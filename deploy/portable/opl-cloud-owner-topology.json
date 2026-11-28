@@ -355,7 +355,9 @@
     "OPL_WORKSPACE_REGISTRY_HOST",
     "OPL_WORKSPACE_REGISTRY_NAMESPACE",
     "OPL_FABRIC_ADDR",
-    "OPL_FABRIC_TOKEN"
+    "OPL_FABRIC_TOKEN",
+    "OPL_LEDGER_ADDR",
+    "OPL_LEDGER_TOKEN"
    ],
    "optionalEnv": [
     "OPL_GRANT_ADDITIONAL_PUBLIC_KEYS_JSON",
@@ -479,10 +481,6 @@
     "OPL_WORKSPACE_DOMAIN",
     "OPL_CONSOLE_DIST_DIR",
     "OPL_WORKSPACE_APPLICATION_DOMAIN",
-    "OPL_WORKSPACE_REGISTRY_HOST",
-    "OPL_WORKSPACE_REGISTRY_USERNAME",
-    "OPL_WORKSPACE_REGISTRY_PASSWORD",
-    "OPL_WORKSPACE_REGISTRY_REPOSITORIES",
     "OPL_WORKSPACE_IMAGE_RELEASES_JSON",
     "OPL_CONTROLLED_BASIC_PILOT_ENABLED",
     "OPL_CONTROLLED_BASIC_PILOT_MAX_IN_FLIGHT",
@@ -931,7 +929,7 @@
      "control-plane"
     ],
     "browserFacing": false,
-    "evidence": "Control Plane registers /internal/cloud/announcements for the authenticated BFF; the original owner revalidates the Cloud session with Gateway."
+    "evidence": "Control Plane registers the retained /internal/cloud/legacy-billing/* and /internal/cloud/operator/* bridges for the authenticated BFF; the original owner revalidates the Cloud session with Gateway."
    },
    {
     "prefix": "/",

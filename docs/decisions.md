@@ -76,6 +76,28 @@ Git log.
   destinations (`Gateway.ReadUserExternalIdentity` / `PUBLISHER_NAMESPACE_MISMATCH`
   enforcement), preventing cross-tenant image overwrite.
 
+### The Console Facts A Workspace Application Receives
+
+- A Workspace application can only guide a customer back to the Console when it
+  knows the Console's absolute address and the Workspace it belongs to. The
+  Console and the Workspace entry run on separate hosts by installation
+  contract, so those two facts are published by Serve on the request it
+  forwards: `X-Opl-Console-Url` and `X-Opl-Console-Workspace-Id`.
+- **The Console address is the installation's declared one, or nothing at all.**
+  Serve publishes it only when the declaration is an absolute http/https URL. An
+  installation that declared none, or declared one a customer could not open,
+  states no address: no relative path, no Workspace domain, no inferred host. A
+  guessed Console address sends the customer to a page that does not exist and
+  reads as a broken product.
+- **The Workspace is the confirmed route's own.** The Workspace a request was
+  routed to is a fact Serve confirmed before it forwards anything; the caller's
+  own value for either name is replaced by Serve's, because an application that
+  builds a Console link from these headers must not be steerable by its caller.
+- **The names are new because `X-Opl-Workspace-Id` already means something
+  else.** That header is the caller's route selector, and Serve strips it
+  before forwarding. Repurposing it would change what an existing header means
+  and would let a caller appear to select a Workspace it did not reach.
+
 ## Identity, Gateway & Workspace Key Boundary
 
 - **Cloud Login Boundary**: Cloud login delegates identity verification to the
@@ -223,6 +245,44 @@ Git log.
   readback that would carry the sub-operations are published but implemented
   nowhere; they are the next slice, and until they exist this command cannot
   pretend to have resumed a Workspace.
+- **Platform Announcement Ownership**: The platform announcements and their read
+  receipts are owned by CloudIdentity rather than by a new service. The audience
+  is every authenticated Cloud User and the receipt is keyed by the reader
+  alone, so the fact is an identity fact and not a Tenant-scoped one; the
+  publisher is a platform administrator, which CloudIdentity already
+  adjudicates; and the Console BFF already holds a resident connection to that
+  owner, so no new service, credential or address is introduced and no second
+  writer is created. The reader is resolved from the live session and never from
+  a request field, and the announcement table carries no Tenant column. Customer
+  read and receipt are registered as session-bound actions rather than tenant
+  role rows, because they are bound to the reader's own live session and not to
+  a role a Tenant grants. Publication and withdrawal are owner commands carrying
+  the caller's idempotency key, so a repeated call publishes one announcement.
+
+- **Administrator Balance Change Ownership**: The Gateway owner
+  (`services/gateway-integration`, `gateway.wallet_operations`) owns the
+  administrator's change to a customer's spendable balance, because the Gateway
+  is the external wallet authority and the owner already resolves the balance
+  from the Gateway's own records. The owner's existing settlement machinery is
+  reused unchanged: the operation is reserved under the operator's idempotency
+  key before any money moves, exactly one adjustment is dispatched, and the
+  outcome is settled from the Gateway's own balance history, so a lost response
+  is reconciled from the native record and never charged again. The operator
+  adjustment is recorded as a wallet operation of its own kinds (`recharge`,
+  `debit`, `business_refund`), so it can never be read as a Workspace purchase
+  or as a deletion refund, and a business refund shares the original charge's
+  cumulative refund cap. The operation row carries the operator and the reason
+  with the money, because the adjustment and who ordered it are one fact. The
+  public surface is the Console BFF route
+  `POST /api/v2/admin/tenants/{tenantId}/wallet-adjustments` plus the owner's
+  `GET /api/v2/admin/recharge-records` readback. The receipt this owner names
+  is appended to the Ledger by the Gateway owner itself: the Ledger admits one
+  receipt kind per owner, so the administrator's balance change is the
+  Gateway owner's own kind, its evidence is the owner's own confirmed wallet
+  operation, and the Ledger re-reads that operation from the owner before it
+  stores anything. The retained Control Plane writer of
+  `gateway.wallet_adjustment.v1` is a different, account-scoped fact and is
+  retired with Control Plane.
 
 ## Non-Spending Publication & Incremental Retirement
 

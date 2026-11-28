@@ -3848,6 +3848,60 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/OpaqueId'
+  /api/v2/admin/tenants/{tenantId}/wallet-adjustments:
+    post:
+      operationId: adjustTenantWallet
+      summary: adjustTenantWallet
+      tags:
+      - gateway
+      x-feature-id:
+      - F14
+      x-owner: gateway
+      x-permission:
+      - platform_admin
+      x-tables:
+      - gateway.wallet_operations
+      - gateway.tenant_wallet_bindings
+      x-operation-kind: wallet_adjustment
+      responses:
+        '202':
+          description: 命令已持久接受，202不代表完成。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+      description: 管理员对单个租户可支配余额的一次明确授权变更；只对已绑定钱包的租户生效，金额以微美元正整数表示。
+      parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema: *id003
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WalletAdjustmentRequest'
   /api/v2/admin/tenants:
     get:
       operationId: listTenants
@@ -6389,6 +6443,245 @@ paths:
                 $ref: '#/components/schemas/ServiceGrantJWKSResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v2/announcements:
+    get:
+      operationId: listAnnouncements
+      summary: List the active platform announcements for the signed-in User
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - authenticated
+      x-tables:
+      - tenant.announcements
+      - tenant.announcement_reads
+      description: >-
+        Reads the active platform announcements every authenticated Cloud User may
+        read. The reader is the live session's own actor; no Tenant role is
+        required and no Tenant, target User or announcement selector is
+        accepted. A withdrawn announcement and an announcement outside its
+        published window are not published to a reader.
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+      responses:
+        '200':
+          description: The active announcements page for the signed-in User.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementPage'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/announcements/{announcementId}/read:
+    post:
+      operationId: markAnnouncementRead
+      summary: Record that the signed-in User has read one announcement
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - authenticated
+      x-tables:
+      - tenant.announcements
+      - tenant.announcement_reads
+      description: >-
+        Records one read receipt for the signed-in User and the named
+        announcement. The receipt is unique per announcement and reader, so a
+        repeated mark returns the original readAt and never writes a second
+        row. A withdrawn announcement is not readable and is answered as not
+        found.
+      parameters:
+      - name: announcementId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/OpaqueId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: The read receipt for this announcement and reader.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementRead'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/announcements:
+    get:
+      operationId: listAdminAnnouncements
+      summary: List every platform announcement for a platform administrator
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.announcements
+      - tenant.announcement_reads
+      description: >-
+        Lists every announcement the owner holds, including a withdrawn one and
+        one outside its published window. Only a platform administrator may read
+        the administrative view.
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+      responses:
+        '200':
+          description: The administrative announcements page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementPage'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/admin/announcements:
+    post:
+      operationId: publishAnnouncement
+      summary: Publish one platform announcement
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.announcements
+      - tenant.audit_events
+      - tenant.idempotency_records
+      description: >-
+        Publishes one platform announcement for every authenticated Cloud User.
+        The publication is immediate unless a start time names a later moment,
+        and it ends at the named end time. The caller's idempotency key makes a
+        repeated publication return the first announcement instead of creating a
+        second one.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishAnnouncementRequest'
+      responses:
+        '201':
+          description: The published announcement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Announcement'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/admin/announcements/{announcementId}/withdraw:
+    post:
+      operationId: withdrawAnnouncement
+      summary: Withdraw one published platform announcement
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.announcements
+      - tenant.audit_events
+      - tenant.idempotency_records
+      description: >-
+        Withdraws one published platform announcement. A reader no longer sees
+        the withdrawn announcement and can no longer record a read receipt for
+        it, while the recorded receipts of the readers who already read it are
+        preserved.
+      parameters:
+      - name: announcementId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/OpaqueId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: The withdrawn announcement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Announcement'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v2/admin/tenants/{tenantId}/operations/{operationId}:
     get:
       operationId: getTenantLifecycleOperation
@@ -7701,6 +7994,103 @@ components:
       - enabled
       - reason
       description: Platform administrator instruction to grant or revoke new Workspace purchase eligibility for one Gateway subject.
+    Announcement:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/OpaqueId'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        body:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        status:
+          type: string
+          minLength: 1
+          description: The announcement's own lifecycle state, published while it is readable and withdrawn once it is not.
+        startsAt:
+          type: string
+        endsAt:
+          type: string
+        publishedAt:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        read:
+          type: boolean
+          description: True when the reader of this answer has already recorded a read receipt for the announcement.
+      required:
+      - id
+      - title
+      - body
+      - status
+      - createdAt
+      - updatedAt
+      - read
+      description: One platform-wide announcement every authenticated Cloud User may read.
+    AnnouncementPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Announcement'
+        total:
+          $ref: '#/components/schemas/NonnegativeInt64'
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 50
+      required:
+      - items
+      - total
+      - page
+      - pageSize
+      description: One page of announcements.
+    AnnouncementRead:
+      type: object
+      additionalProperties: false
+      properties:
+        announcementId:
+          $ref: '#/components/schemas/OpaqueId'
+        readAt:
+          type: string
+      required:
+      - announcementId
+      - readAt
+      description: The read receipt one reader recorded for one announcement.
+    PublishAnnouncementRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        body:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        startsAt:
+          type: string
+          description: The moment the announcement becomes readable. An empty value publishes it immediately.
+        endsAt:
+          type: string
+          description: The moment the announcement stops being readable. An empty value keeps it readable until it is withdrawn.
+      required:
+      - title
+      - body
+      description: Platform administrator instruction to publish one platform announcement.
     WorkspacePurchaseEligibilityCommand:
       type: object
       additionalProperties: false
@@ -8222,6 +8612,28 @@ components:
           minLength: 1
           maxLength: 1024
       required:
+      - reason
+    WalletAdjustmentRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum:
+          - recharge
+          - debit
+          - business_refund
+        amountUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        originalChargeOperationId:
+          $ref: '#/components/schemas/OpaqueId'
+      required:
+      - kind
+      - amountUSDMicros
       - reason
     DeleteTenantRequest:
       type: object
@@ -10829,6 +11241,8 @@ components:
           - charge
           - refund
           - recharge
+          - debit
+          - business_refund
         amountUSDMicros:
           $ref: '#/components/schemas/USDMicros'
         status:
@@ -10871,6 +11285,12 @@ components:
           $ref: '#/components/schemas/NonnegativeInt64'
         coverageEndMilliseconds:
           $ref: '#/components/schemas/NonnegativeInt64'
+        actorId:
+          $ref: '#/components/schemas/OpaqueId'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1024
       required:
       - id
       - kind
@@ -10906,7 +11326,9 @@ components:
           sources:
           - gateway.wallet_operations.refund_entitlement_snapshot
           rule: typed原补差entitlement.coverageEndMilliseconds（或same original charge readback），不可从PG timestamptz重算
-      description: 非第二钱包，只存不透明原付款/幂等引用和观察结果。unknown不重扣/反向退款。 purpose区分基础周期款、升级补差、基础删除、升级确定失败全退、成功补差按自身T..E删除退款、下期计划失败全退。所有refund绑定originalChargeOperationId；unknown退款占同原charge可退额度但不改变wallet权威。
+        actorId: gateway.wallet_operations.actor_id
+        reason: gateway.wallet_operations.reason
+      description: 非第二钱包，只存不透明原付款/幂等引用和观察结果。unknown不重扣/反向退款。 purpose区分基础周期款、升级补差、基础删除、升级确定失败全退、成功补差按自身T..E删除退款、下期计划失败全退。所有refund绑定originalChargeOperationId；unknown退款占同原charge可退额度但不改变wallet权威。 actorId/reason只由operator发起的余额变更（recharge/debit/business_refund）携带；Workspace义务没有operator，二者互斥。
     Wallet:
       type: object
       additionalProperties: false
@@ -12082,6 +12504,7 @@ components:
       - cancel_plan_change
       - compensate_plan_change
       - refund_supplement_on_delete
+      - wallet_adjustment
     OperationStage:
       type: string
       enum:
@@ -12943,6 +13366,7 @@ components:
       - acceptInvitation
       - acquireReference
       - activateRoute
+      - adjustTenantWallet
       - adoptWorkspace
       - appendPlanChangeEvidence
       - appendReceipt
@@ -13009,6 +13433,8 @@ components:
       - inviteMember
       - issueAcceptedOperationGrant
       - listAdminOperations
+      - listAdminAnnouncements
+      - listAnnouncements
       - listAuditEvents
       - listBuildLogs
       - listBuilds
@@ -13046,6 +13472,8 @@ components:
       - getOperatorWorkspaceAccess
       - login
       - logout
+      - markAnnouncementRead
+      - publishAnnouncement
       - observeResources
       - observeRoute
       - provisionAcceptedResources
@@ -13060,6 +13488,7 @@ components:
       - readRenewalConsent
       - readSubscriptionPlanState
       - readWalletAction
+      - readWalletAdjustment
       - reconcileOperation
       - reenableTenant
       - refundConfirmedDeletion
@@ -13099,6 +13528,7 @@ components:
       - updateRenewalSettings
       - updateWorkspaceModels
       - updateWorkspaceVersion
+      - withdrawAnnouncement
       - readExecutionPlan
       - restoreAfterResourceChange
       - debitScheduledPeriod
@@ -15253,6 +15683,22 @@ x-operator-presentation-schemas:
         required: [items, total, page, pageSize]
     required: [source, status, available, fetchedAt, data]
 x-internal-action-policies:
+  appendReceipt:
+    owner: ledger
+    permission: [platform_admin]
+    rpc: LedgerCoordination.AppendReceipt
+    callers: [workspace, fabric, build, gateway_integration]
+    scope: tenant
+    resource: tenant
+    description: "Record one owner's own typed receipt evidence. The Ledger re-reads that evidence from the owner that produced it before it stores anything, so a caller can never mint a fact it does not own; the administrator's balance change is the platform administrator's own command and names the Tenant it changed."
+  readWalletAdjustment:
+    owner: gateway
+    permission: [platform_admin]
+    rpc: GatewayCoordination.ReadWalletAction
+    callers: [ledger]
+    scope: tenant
+    resource: tenant
+    description: "Read one confirmed administrator balance change the Gateway owner recorded. It is tenant-scoped; it names the Tenant whose spendable balance changed and never a Workspace."
   listOperatorDeployments:
     owner: serve
     permission: [platform_admin]
@@ -15469,6 +15915,7 @@ x-service-action-allowlist:
   - readOwnerCommit
   - readRenewalConsent
   - readSubscriptionPlanState
+  - readWalletAdjustment
   resource_catalog:
   - appendReceipt
   - getCapabilityVersion

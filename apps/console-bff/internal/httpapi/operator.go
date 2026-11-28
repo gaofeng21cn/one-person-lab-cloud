@@ -25,15 +25,11 @@ import (
 type OperatorReader interface {
 	OperatorOverview(context.Context, string) ([]byte, error)
 	OperatorAccounts(context.Context, string, int, int) ([]byte, error)
-	OperatorAnnouncements(context.Context, string, int, int) ([]byte, error)
 	OperatorHealth(context.Context, string) ([]byte, error)
 	OperatorRuntimeObservations(context.Context, string) ([]byte, error)
 	OperatorReconciliation(context.Context, string, int, int) ([]byte, error)
 	OperatorWorkspaceLaunchRecovery(context.Context, string, string) ([]byte, error)
 	OperatorWalletAdjustment(context.Context, string, string) ([]byte, error)
-	OperatorApplicationDeployment(context.Context, string, string) ([]byte, error)
-	OperatorRegistryRepositories(context.Context, string, string) ([]byte, error)
-	OperatorRegistryTags(context.Context, string, string, string) ([]byte, error)
 }
 
 const (
@@ -54,15 +50,11 @@ func (s *Server) registerOperatorRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v2/operator/accounts", s.operatorReadHandler("accounts", "tenant+sub2api"))
 	mux.HandleFunc("GET /api/v2/operator/workspaces", s.operatorReadHandler("workspaces", "workspace+fabric+serve"))
 	mux.HandleFunc("GET /api/v2/operator/workspaces/{workspaceId}", s.operatorReadHandler("workspace", "workspace+fabric+serve"))
-	mux.HandleFunc("GET /api/v2/operator/announcements", s.operatorReadHandler("announcements", "control-plane"))
 	mux.HandleFunc("GET /api/v2/operator/health", s.operatorReadHandler("Health", "control-plane"))
 	mux.HandleFunc("GET /api/v2/operator/runtime-observations", s.operatorReadHandler("RuntimeObservations", "control-plane+fabric"))
 	mux.HandleFunc("GET /api/v2/operator/reconciliation", s.operatorReadHandler("Reconciliation", "control-plane"))
 	mux.HandleFunc("GET /api/v2/operator/workspace-launches/{operationId}/recovery", s.operatorReadHandler("WorkspaceLaunchRecovery", ""))
 	mux.HandleFunc("GET /api/v2/operator/wallet-adjustments/{operationId}", s.operatorReadHandler("WalletAdjustment", ""))
-	mux.HandleFunc("GET /api/v2/operator/application-deployments/{operationId}", s.operatorReadHandler("ApplicationDeployment", ""))
-	mux.HandleFunc("GET /api/v2/operator/registry/repositories", s.operatorReadHandler("RegistryRepositories", ""))
-	mux.HandleFunc("GET /api/v2/operator/registry/tags/{namespace}/{repository}", s.operatorReadHandler("RegistryTags", ""))
 }
 
 // operatorReadHandler resolves the live CloudIdentity session, requires an
@@ -86,22 +78,10 @@ func (s *Server) operatorReadHandler(kind, source string) http.HandlerFunc {
 				writePublisherError(w, r, 400, "invalid_pagination", "valid page, pageSize and search are required")
 				return
 			}
-		case "workspaces", "announcements", "Reconciliation":
+		case "workspaces", "Reconciliation":
 			if page, pageSize, err = operatorPage(r); err != nil {
 				writePublisherError(w, r, 400, "invalid_pagination", "one page and pageSize are required")
 				return
-			}
-		case "RegistryRepositories":
-			query, parseErr := url.ParseQuery(r.URL.RawQuery)
-			if parseErr != nil || r.ContentLength != 0 {
-				writePublisherError(w, r, 400, "invalid_operator_read", "invalid registry selector")
-				return
-			}
-			for key, values := range query {
-				if key != "namespace" || len(values) != 1 {
-					writePublisherError(w, r, 400, "invalid_operator_read", "invalid registry selector")
-					return
-				}
 			}
 		default:
 			if r.URL.RawQuery != "" || r.ContentLength != 0 {
@@ -167,8 +147,6 @@ func (s *Server) operatorRead(ctx context.Context, kind, session, workspaceID st
 		return s.operator.OperatorOverview(ctx, session)
 	case "accounts":
 		return s.operator.OperatorAccounts(ctx, session, page, pageSize)
-	case "announcements":
-		return s.operator.OperatorAnnouncements(ctx, session, page, pageSize)
 	case "Health":
 		return s.operator.OperatorHealth(ctx, session)
 	case "RuntimeObservations":
@@ -179,12 +157,6 @@ func (s *Server) operatorRead(ctx context.Context, kind, session, workspaceID st
 		return s.operator.OperatorWorkspaceLaunchRecovery(ctx, session, r.PathValue("operationId"))
 	case "WalletAdjustment":
 		return s.operator.OperatorWalletAdjustment(ctx, session, r.PathValue("operationId"))
-	case "ApplicationDeployment":
-		return s.operator.OperatorApplicationDeployment(ctx, session, r.PathValue("operationId"))
-	case "RegistryRepositories":
-		return s.operator.OperatorRegistryRepositories(ctx, session, r.URL.Query().Get("namespace"))
-	case "RegistryTags":
-		return s.operator.OperatorRegistryTags(ctx, session, r.PathValue("namespace"), r.PathValue("repository"))
 	default:
 		return nil, status.Error(codes.Internal, "unknown operator read")
 	}

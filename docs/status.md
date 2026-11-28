@@ -46,7 +46,12 @@ chronological snapshots.
   pipeline, the retired service directory, the local verification targets, the
   compose files, the retired Control Plane environment variables, the retired
   internal bridge prefix and every repository path that still names the retired
-  source directory; it does not scan the documentation layer.
+  source directory; it does not scan the documentation layer. The first slice it
+  holds is open: the three operator read bridges that no consumer calls, and the
+  Console BFF public paths that only existed to serve them, are gone, and the
+  published installation facts no longer declare a registry credential and
+  repository set that no source reads. The twelve assertions of the slices that
+  have not arrived stay pending.
 - **Single-Binary In-Process Backend & 3-Container Portable Topology (P1)**:
   `Dockerfile` compiles **4** stamped Go binaries (`cmd/opl-cloud` ->
   `/usr/local/bin/opl-cloud` plus CLI helpers `opl-tencent-provisioner`,
@@ -65,8 +70,8 @@ chronological snapshots.
   isolation across all 11 Go services, `console-bff`, `cmd/opl-cloud`, and
   `*/module` `ModuleEnv` boundaries. Clean-host `local-v2` qualification and
   `opl-instance-medopl` TKE rollout of the converged P1 single-binary Candidate
-  are verified / tracked separately, while formal public Release remains at
-  `v0.1.8` (GitHub Releases).
+  are verified / tracked separately, with formal public Releases tracked under
+  GitHub Releases.
 - **Fabric Provider Account Resolution**: Fabric resolves the ordering Tenant of
   an accepted plan to the provider account that runs its package. A binding in
   the deployment-owned provider profile names a Tenant that runs in a particular
@@ -98,7 +103,11 @@ chronological snapshots.
   copy, failed-turn retry, new chat thread reset, and Markdown conversation
   export. Console and model-config links render only when the Runtime explicitly
   publishes an absolute `consoleUrl` (never guessed relative `/console/...`
-  paths across hosts); that upstream publication remains an open item in
+  paths across hosts). Serve now states that Console address and the confirmed
+  route's Workspace on every request it forwards to a Workspace application
+  (`X-Opl-Console-Url`, `X-Opl-Console-Workspace-Id`), so the link facts have one
+  named source instead of a guessed relative URL; the Runtime still has to
+  publish them in `/api/auth/user`, which remains an open item in
   [roadmap.md](roadmap.md).
 - **Console / BFF / Control Plane Boundary**:
   - CloudIdentity routes (`/api/v2/*`) serve Workspace, Quote, Launch, Capability
@@ -179,6 +188,38 @@ chronological snapshots.
     nobody holds it. The gate names how many rows need an operator and shows the
     first ones. The frozen table stays readable for provenance and is never
     deleted.
+  - The administrator's balance change is owned by the Gateway owner:
+    `POST /api/v2/admin/tenants/{tenantId}/wallet-adjustments` is served by the
+    BFF and forwards to `GatewayProductService.AdjustTenantWallet`. A recharge
+    credits the customer, a debit collects from the customer, and a business
+    refund credits back a confirmed original charge the command names. The
+    owner reserves the operation under the operator's idempotency key, moves the
+    balance exactly once, and settles the operation from the Gateway's own
+    balance history, so a lost response is reconciled from the native record
+    instead of being charged again. The operation row is the durable fact: it
+    carries the kind, the amount, the operator, the reason, the Gateway's own
+    adjustment code and the receipt id the Ledger will record. The operator
+    reads the changes back through `GET /api/v2/admin/recharge-records`, which
+    the Gateway owner now serves. The confirmed balance change is also
+    appended to the Ledger by the Gateway owner itself, as the owner's own
+    receipt kind: the Ledger re-reads the owner's confirmed wallet operation
+    before it stores anything, and the receipt reads back by its own
+    reference. The Cloud Console's own administrator write is still locked;
+    that is open in [roadmap.md](roadmap.md).
+  - The platform announcements and the customer's read receipts are now owned by
+    CloudIdentity (`services/gateway-integration`, `opl_tenant`). The announcement
+    is platform content rather than a Tenant fact: its table carries no Tenant
+    column, the reader is the live session's own actor, and the receipt is bound
+    to that reader alone, so one announcement and one reader is one row and a
+    repeated mark keeps its original timestamp. The Console BFF forwards over a
+    typed gRPC client and keeps its own session, CSRF, same-origin and
+    idempotency-key guards; the customer read and receipt keep their existing
+    envelope shape while the administrative surface answers as `cloud-identity`.
+    All three Control Plane announcement bridges (`GET /internal/cloud/announcements`,
+    `POST /internal/cloud/announcements/{id}/read`,
+    `GET /internal/cloud/operator/announcements`) are retired. The contract now
+    publishes five announcement paths and four schemas, and the authorization
+    action enum carries the five matching names.
   - Control Plane image-replacement creation/preview/worker commands and admin
     activation endpoints are retired; only the operator image-policy GET
     (`GET /api/operator/workspace-runtime-image-policy`), Fabric image

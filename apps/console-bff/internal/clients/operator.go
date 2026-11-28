@@ -25,11 +25,6 @@ func (c *Clients) OperatorAccounts(ctx context.Context, session string, page, pa
 	return c.controlPlane.requestRaw(ctx, session, http.MethodGet, path, "", operatorReadMaximumBytes)
 }
 
-func (c *Clients) OperatorAnnouncements(ctx context.Context, session string, page, pageSize int) ([]byte, error) {
-	path := "/internal/cloud/operator/announcements?" + url.Values{"page": {strconv.Itoa(page)}, "pageSize": {strconv.Itoa(pageSize)}}.Encode()
-	return c.controlPlane.requestRaw(ctx, session, http.MethodGet, path, "", operatorReadMaximumBytes)
-}
-
 func (c *Clients) OperatorHealth(ctx context.Context, session string) ([]byte, error) {
 	path := "/internal/cloud/operator/health"
 	return c.controlPlane.requestRaw(ctx, session, http.MethodGet, path, "", operatorReadMaximumBytes)
@@ -52,21 +47,6 @@ func (c *Clients) OperatorWorkspaceLaunchRecovery(ctx context.Context, session s
 
 func (c *Clients) OperatorWalletAdjustment(ctx context.Context, session string, operationId string) ([]byte, error) {
 	path := "/internal/cloud/operator/wallet-adjustments/" + url.PathEscape(operationId)
-	return c.controlPlane.requestRaw(ctx, session, http.MethodGet, path, "", operatorReadMaximumBytes)
-}
-
-func (c *Clients) OperatorApplicationDeployment(ctx context.Context, session string, operationId string) ([]byte, error) {
-	path := "/internal/cloud/operator/application-deployments/" + url.PathEscape(operationId)
-	return c.controlPlane.requestRaw(ctx, session, http.MethodGet, path, "", operatorReadMaximumBytes)
-}
-
-func (c *Clients) OperatorRegistryRepositories(ctx context.Context, session string, namespace string) ([]byte, error) {
-	path := "/internal/cloud/operator/registry/repositories?" + url.Values{"namespace": {namespace}}.Encode()
-	return c.controlPlane.requestRaw(ctx, session, http.MethodGet, path, "", operatorReadMaximumBytes)
-}
-
-func (c *Clients) OperatorRegistryTags(ctx context.Context, session string, namespace, repository string) ([]byte, error) {
-	path := "/internal/cloud/operator/registry/tags/" + url.PathEscape(namespace) + "/" + url.PathEscape(repository)
 	return c.controlPlane.requestRaw(ctx, session, http.MethodGet, path, "", operatorReadMaximumBytes)
 }
 

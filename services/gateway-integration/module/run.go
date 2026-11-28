@@ -149,6 +149,27 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 			}
 			s.SecretStore = identity.NewFabricManagedSecretStore(api.NewFabricCoordinationClient(conn))
 		}
+		// The receipt owner is where this owner's own administrator balance
+		// change is acknowledged. An absent address is a deployment that has not
+		// placed that owner yet, so the owner records no receipt and the command
+		// reports the missing receipt rather than claiming one. The Gateway
+		// Integration process is the tenant deployment unit, so it presents the
+		// tenant transport principal to the receipt owner.
+		if address := strings.TrimSpace(env.Env("OPL_LEDGER_ADDR")); address != "" {
+			options, e := config.TLS.DialOptions(owneridentity.Tenant.Service(), owneridentity.Ledger.Service(), env.Env("OPL_LEDGER_TOKEN"))
+			if e != nil {
+				return e
+			}
+			conn, e := grpc.NewClient(address, options...)
+			if e != nil {
+				return e
+			}
+			if e = server.TrackCloser(conn); e != nil {
+				conn.Close()
+				return e
+			}
+			s.Ledger = api.NewLedgerCoordinationClient(conn)
+		}
 		for _, peer := range []struct {
 			target  owneridentity.Owner
 			address string

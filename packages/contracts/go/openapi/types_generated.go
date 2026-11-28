@@ -87,6 +87,7 @@ const (
 	AuthorizationActionAcceptInvitation                       AuthorizationAction = "acceptInvitation"
 	AuthorizationActionAcquireReference                       AuthorizationAction = "acquireReference"
 	AuthorizationActionActivateRoute                          AuthorizationAction = "activateRoute"
+	AuthorizationActionAdjustTenantWallet                     AuthorizationAction = "adjustTenantWallet"
 	AuthorizationActionAdoptWorkspace                         AuthorizationAction = "adoptWorkspace"
 	AuthorizationActionAppendPlanChangeEvidence               AuthorizationAction = "appendPlanChangeEvidence"
 	AuthorizationActionAppendReceipt                          AuthorizationAction = "appendReceipt"
@@ -164,7 +165,9 @@ const (
 	AuthorizationActionInviteMember                           AuthorizationAction = "inviteMember"
 	AuthorizationActionIssueAcceptedOperationGrant            AuthorizationAction = "issueAcceptedOperationGrant"
 	AuthorizationActionIssueServiceGrant                      AuthorizationAction = "issueServiceGrant"
+	AuthorizationActionListAdminAnnouncements                 AuthorizationAction = "listAdminAnnouncements"
 	AuthorizationActionListAdminOperations                    AuthorizationAction = "listAdminOperations"
+	AuthorizationActionListAnnouncements                      AuthorizationAction = "listAnnouncements"
 	AuthorizationActionListAuditEvents                        AuthorizationAction = "listAuditEvents"
 	AuthorizationActionListBuildLogs                          AuthorizationAction = "listBuildLogs"
 	AuthorizationActionListBuilds                             AuthorizationAction = "listBuilds"
@@ -203,9 +206,11 @@ const (
 	AuthorizationActionListWorkspaces                         AuthorizationAction = "listWorkspaces"
 	AuthorizationActionLogin                                  AuthorizationAction = "login"
 	AuthorizationActionLogout                                 AuthorizationAction = "logout"
+	AuthorizationActionMarkAnnouncementRead                   AuthorizationAction = "markAnnouncementRead"
 	AuthorizationActionObserveResources                       AuthorizationAction = "observeResources"
 	AuthorizationActionObserveRoute                           AuthorizationAction = "observeRoute"
 	AuthorizationActionProvisionAcceptedResources             AuthorizationAction = "provisionAcceptedResources"
+	AuthorizationActionPublishAnnouncement                    AuthorizationAction = "publishAnnouncement"
 	AuthorizationActionPublishOfficialPackage                 AuthorizationAction = "publishOfficialPackage"
 	AuthorizationActionReadApplicationCredentials             AuthorizationAction = "readApplicationCredentials"
 	AuthorizationActionReadApprovedPlanTransition             AuthorizationAction = "readApprovedPlanTransition"
@@ -220,6 +225,7 @@ const (
 	AuthorizationActionReadRenewalConsent                     AuthorizationAction = "readRenewalConsent"
 	AuthorizationActionReadSubscriptionPlanState              AuthorizationAction = "readSubscriptionPlanState"
 	AuthorizationActionReadWalletAction                       AuthorizationAction = "readWalletAction"
+	AuthorizationActionReadWalletAdjustment                   AuthorizationAction = "readWalletAdjustment"
 	AuthorizationActionReconcileOperation                     AuthorizationAction = "reconcileOperation"
 	AuthorizationActionReenableTenant                         AuthorizationAction = "reenableTenant"
 	AuthorizationActionRefundConfirmedDeletion                AuthorizationAction = "refundConfirmedDeletion"
@@ -269,6 +275,7 @@ const (
 	AuthorizationActionUpdateRenewalSettings                  AuthorizationAction = "updateRenewalSettings"
 	AuthorizationActionUpdateWorkspaceModels                  AuthorizationAction = "updateWorkspaceModels"
 	AuthorizationActionUpdateWorkspaceVersion                 AuthorizationAction = "updateWorkspaceVersion"
+	AuthorizationActionWithdrawAnnouncement                   AuthorizationAction = "withdrawAnnouncement"
 )
 
 // Valid indicates whether the value is a known member of the AuthorizationAction enum.
@@ -279,6 +286,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionAcquireReference:
 		return true
 	case AuthorizationActionActivateRoute:
+		return true
+	case AuthorizationActionAdjustTenantWallet:
 		return true
 	case AuthorizationActionAdoptWorkspace:
 		return true
@@ -434,7 +443,11 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionIssueServiceGrant:
 		return true
+	case AuthorizationActionListAdminAnnouncements:
+		return true
 	case AuthorizationActionListAdminOperations:
+		return true
+	case AuthorizationActionListAnnouncements:
 		return true
 	case AuthorizationActionListAuditEvents:
 		return true
@@ -512,11 +525,15 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionLogout:
 		return true
+	case AuthorizationActionMarkAnnouncementRead:
+		return true
 	case AuthorizationActionObserveResources:
 		return true
 	case AuthorizationActionObserveRoute:
 		return true
 	case AuthorizationActionProvisionAcceptedResources:
+		return true
+	case AuthorizationActionPublishAnnouncement:
 		return true
 	case AuthorizationActionPublishOfficialPackage:
 		return true
@@ -545,6 +562,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionReadSubscriptionPlanState:
 		return true
 	case AuthorizationActionReadWalletAction:
+		return true
+	case AuthorizationActionReadWalletAdjustment:
 		return true
 	case AuthorizationActionReconcileOperation:
 		return true
@@ -643,6 +662,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionUpdateWorkspaceModels:
 		return true
 	case AuthorizationActionUpdateWorkspaceVersion:
+		return true
+	case AuthorizationActionWithdrawAnnouncement:
 		return true
 	default:
 		return false
@@ -1819,6 +1840,7 @@ const (
 	OperationKindUpdateModels             OperationKind = "update_models"
 	OperationKindUpdateRenewalSettings    OperationKind = "update_renewal_settings"
 	OperationKindUpdateWorkspace          OperationKind = "update_workspace"
+	OperationKindWalletAdjustment         OperationKind = "wallet_adjustment"
 )
 
 // Valid indicates whether the value is a known member of the OperationKind enum.
@@ -1891,6 +1913,8 @@ func (e OperationKind) Valid() bool {
 	case OperationKindUpdateRenewalSettings:
 		return true
 	case OperationKindUpdateWorkspace:
+		return true
+	case OperationKindWalletAdjustment:
 		return true
 	default:
 		return false
@@ -4213,17 +4237,44 @@ func (e WalletStatus) Valid() bool {
 	}
 }
 
+// Defines values for WalletAdjustmentRequestKind.
+const (
+	WalletAdjustmentRequestKindBusinessRefund WalletAdjustmentRequestKind = "business_refund"
+	WalletAdjustmentRequestKindDebit          WalletAdjustmentRequestKind = "debit"
+	WalletAdjustmentRequestKindRecharge       WalletAdjustmentRequestKind = "recharge"
+)
+
+// Valid indicates whether the value is a known member of the WalletAdjustmentRequestKind enum.
+func (e WalletAdjustmentRequestKind) Valid() bool {
+	switch e {
+	case WalletAdjustmentRequestKindBusinessRefund:
+		return true
+	case WalletAdjustmentRequestKindDebit:
+		return true
+	case WalletAdjustmentRequestKindRecharge:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WalletOperationKind.
 const (
-	WalletOperationKindCharge   WalletOperationKind = "charge"
-	WalletOperationKindRecharge WalletOperationKind = "recharge"
-	WalletOperationKindRefund   WalletOperationKind = "refund"
+	WalletOperationKindBusinessRefund WalletOperationKind = "business_refund"
+	WalletOperationKindCharge         WalletOperationKind = "charge"
+	WalletOperationKindDebit          WalletOperationKind = "debit"
+	WalletOperationKindRecharge       WalletOperationKind = "recharge"
+	WalletOperationKindRefund         WalletOperationKind = "refund"
 )
 
 // Valid indicates whether the value is a known member of the WalletOperationKind enum.
 func (e WalletOperationKind) Valid() bool {
 	switch e {
+	case WalletOperationKindBusinessRefund:
+		return true
 	case WalletOperationKindCharge:
+		return true
+	case WalletOperationKindDebit:
 		return true
 	case WalletOperationKindRecharge:
 		return true
@@ -4943,6 +4994,43 @@ type AdoptWorkspaceRequest struct {
 	// ExpectedWorkspaceVersion 非负int64的JSON十进制字符串，范围0..9223372036854775807；无前导零，不经JavaScript Number转换。
 	ExpectedWorkspaceVersion NonnegativeInt64 `json:"expectedWorkspaceVersion"`
 	ModelSelections          []ModelSelection `json:"modelSelections"`
+}
+
+// Announcement One platform-wide announcement every authenticated Cloud User may read.
+type Announcement struct {
+	Body      string  `json:"body"`
+	CreatedAt string  `json:"createdAt"`
+	EndsAt    *string `json:"endsAt,omitempty"`
+
+	// Id 不透明string；新旧ID原样保留，不假定UUID。
+	Id          OpaqueId `json:"id"`
+	PublishedAt *string  `json:"publishedAt,omitempty"`
+
+	// Read True when the reader of this answer has already recorded a read receipt for the announcement.
+	Read     bool    `json:"read"`
+	StartsAt *string `json:"startsAt,omitempty"`
+
+	// Status The announcement's own lifecycle state, published while it is readable and withdrawn once it is not.
+	Status    string `json:"status"`
+	Title     string `json:"title"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+// AnnouncementPage One page of announcements.
+type AnnouncementPage struct {
+	Items    []Announcement `json:"items"`
+	Page     int            `json:"page"`
+	PageSize int            `json:"pageSize"`
+
+	// Total 非负int64的JSON十进制字符串，范围0..9223372036854775807；无前导零，不经JavaScript Number转换。
+	Total NonnegativeInt64 `json:"total"`
+}
+
+// AnnouncementRead The read receipt one reader recorded for one announcement.
+type AnnouncementRead struct {
+	// AnnouncementId 不透明string；新旧ID原样保留，不假定UUID。
+	AnnouncementId OpaqueId `json:"announcementId"`
+	ReadAt         string   `json:"readAt"`
 }
 
 // AnonymousAccessContract 仅发布者明确声明且平台准入允许；不因访问故障降级为anonymous。
@@ -7209,6 +7297,18 @@ type PricePolicyVersionPage struct {
 	NextCursor *OpaqueId `json:"nextCursor,omitempty"`
 }
 
+// PublishAnnouncementRequest Platform administrator instruction to publish one platform announcement.
+type PublishAnnouncementRequest struct {
+	Body string `json:"body"`
+
+	// EndsAt The moment the announcement stops being readable. An empty value keeps it readable until it is withdrawn.
+	EndsAt *string `json:"endsAt,omitempty"`
+
+	// StartsAt The moment the announcement becomes readable. An empty value publishes it immediately.
+	StartsAt *string `json:"startsAt,omitempty"`
+	Title    string  `json:"title"`
+}
+
 // PublishPackageRequest platform_admin准入官方Package；普通客户不发布公开Marketplace。
 type PublishPackageRequest struct {
 	// AdmissionReceiptId 不透明string；新旧ID原样保留，不假定UUID。
@@ -8501,8 +8601,25 @@ type WalletSource string
 // WalletStatus defines model for Wallet.Status.
 type WalletStatus string
 
-// WalletOperation 非第二钱包，只存不透明原付款/幂等引用和观察结果。unknown不重扣/反向退款。 purpose区分基础周期款、升级补差、基础删除、升级确定失败全退、成功补差按自身T..E删除退款、下期计划失败全退。所有refund绑定originalChargeOperationId；unknown退款占同原charge可退额度但不改变wallet权威。
+// WalletAdjustmentRequest defines model for WalletAdjustmentRequest.
+type WalletAdjustmentRequest struct {
+	// AmountUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	AmountUSDMicros USDMicros                   `json:"amountUSDMicros"`
+	Kind            WalletAdjustmentRequestKind `json:"kind"`
+
+	// OriginalChargeOperationId 不透明string；新旧ID原样保留，不假定UUID。
+	OriginalChargeOperationId *OpaqueId `json:"originalChargeOperationId,omitempty"`
+	Reason                    string    `json:"reason"`
+}
+
+// WalletAdjustmentRequestKind defines model for WalletAdjustmentRequest.Kind.
+type WalletAdjustmentRequestKind string
+
+// WalletOperation 非第二钱包，只存不透明原付款/幂等引用和观察结果。unknown不重扣/反向退款。 purpose区分基础周期款、升级补差、基础删除、升级确定失败全退、成功补差按自身T..E删除退款、下期计划失败全退。所有refund绑定originalChargeOperationId；unknown退款占同原charge可退额度但不改变wallet权威。 actorId/reason只由operator发起的余额变更（recharge/debit/business_refund）携带；Workspace义务没有operator，二者互斥。
 type WalletOperation struct {
+	// ActorId 不透明string；新旧ID原样保留，不假定UUID。
+	ActorId *OpaqueId `json:"actorId,omitempty"`
+
 	// AmountUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
 	AmountUSDMicros USDMicros `json:"amountUSDMicros"`
 
@@ -8533,6 +8650,7 @@ type WalletOperation struct {
 	// PlanChangeId 不透明string；新旧ID原样保留，不假定UUID。
 	PlanChangeId *OpaqueId               `json:"planChangeId,omitempty"`
 	Purpose      *WalletOperationPurpose `json:"purpose,omitempty"`
+	Reason       *string                 `json:"reason,omitempty"`
 
 	// ReceiptId 不透明string；新旧ID原样保留，不假定UUID。
 	ReceiptId *OpaqueId             `json:"receiptId,omitempty"`
@@ -8970,7 +9088,7 @@ type WorkspaceFinancialReceipt struct {
 	// Receipt 无秘密/私网地址；Cloud静态检查、Candidate与Instance资格/部署证据分层。
 	Receipt Receipt `json:"receipt"`
 
-	// WalletOperation 非第二钱包，只存不透明原付款/幂等引用和观察结果。unknown不重扣/反向退款。 purpose区分基础周期款、升级补差、基础删除、升级确定失败全退、成功补差按自身T..E删除退款、下期计划失败全退。所有refund绑定originalChargeOperationId；unknown退款占同原charge可退额度但不改变wallet权威。
+	// WalletOperation 非第二钱包，只存不透明原付款/幂等引用和观察结果。unknown不重扣/反向退款。 purpose区分基础周期款、升级补差、基础删除、升级确定失败全退、成功补差按自身T..E删除退款、下期计划失败全退。所有refund绑定originalChargeOperationId；unknown退款占同原charge可退额度但不改变wallet权威。 actorId/reason只由operator发起的余额变更（recharge/debit/business_refund）携带；Workspace义务没有operator，二者互斥。
 	WalletOperation WalletOperation `json:"walletOperation"`
 
 	// WorkspaceId 不透明string；新旧ID原样保留，不假定UUID。
@@ -9056,6 +9174,24 @@ type Limit = int
 
 // ErrorResponse defines model for ErrorResponse.
 type ErrorResponse = Error
+
+// PublishAnnouncementParams defines parameters for PublishAnnouncement.
+type PublishAnnouncementParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// WithdrawAnnouncementParams defines parameters for WithdrawAnnouncement.
+type WithdrawAnnouncementParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
 
 // ListAuditEventsParams defines parameters for ListAuditEvents.
 type ListAuditEventsParams struct {
@@ -9312,8 +9448,32 @@ type SuspendTenantParams struct {
 	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
 }
 
+// AdjustTenantWalletParams defines parameters for AdjustTenantWallet.
+type AdjustTenantWalletParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
 // BindTenantWalletParams defines parameters for BindTenantWallet.
 type BindTenantWalletParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// ListAnnouncementsParams defines parameters for ListAnnouncements.
+type ListAnnouncementsParams struct {
+	Page     *int `form:"page,omitempty" json:"page,omitempty"`
+	PageSize *int `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+}
+
+// MarkAnnouncementReadParams defines parameters for MarkAnnouncementRead.
+type MarkAnnouncementReadParams struct {
 	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -9623,6 +9783,12 @@ type SetWorkspacePurchaseEligibilityParams struct {
 	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
 }
 
+// ListAdminAnnouncementsParams defines parameters for ListAdminAnnouncements.
+type ListAdminAnnouncementsParams struct {
+	Page     *int `form:"page,omitempty" json:"page,omitempty"`
+	PageSize *int `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+}
+
 // SeedActiveGatewayLinkRelayEntitlementsParams defines parameters for SeedActiveGatewayLinkRelayEntitlements.
 type SeedActiveGatewayLinkRelayEntitlementsParams struct {
 	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
@@ -9920,6 +10086,9 @@ type UpdateWorkspaceVersionParams struct {
 	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
 }
 
+// PublishAnnouncementJSONRequestBody defines body for PublishAnnouncement for application/json ContentType.
+type PublishAnnouncementJSONRequestBody = PublishAnnouncementRequest
+
 // SetBuildRuntimePolicyJSONRequestBody defines body for SetBuildRuntimePolicy for application/json ContentType.
 type SetBuildRuntimePolicyJSONRequestBody = SetBuildRuntimePolicyRequest
 
@@ -9982,6 +10151,9 @@ type RestoreTenantJSONRequestBody = TenantActionRequest
 
 // SuspendTenantJSONRequestBody defines body for SuspendTenant for application/json ContentType.
 type SuspendTenantJSONRequestBody = TenantActionRequest
+
+// AdjustTenantWalletJSONRequestBody defines body for AdjustTenantWallet for application/json ContentType.
+type AdjustTenantWalletJSONRequestBody = WalletAdjustmentRequest
 
 // BindTenantWalletJSONRequestBody defines body for BindTenantWallet for application/json ContentType.
 type BindTenantWalletJSONRequestBody = BindTenantWalletRequest
