@@ -284,20 +284,13 @@ func (s *Service) GetTenant(ctx context.Context, r *api.GetTenantRpcRequest) (*a
 	if e := s.authorize(ctx, c, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETTENANT, tid); e != nil {
 		return nil, e
 	}
-	out := &api.Tenant{AssetCustodyStatus: api.TenantAssetCustodyStatusEnum_TENANT_ASSET_CUSTODY_STATUS_ENUM_TENANT_OWNED}
-	var restore sql.NullTime
-	var created, updated time.Time
-	var st string
-	e := s.DB.QueryRowContext(ctx, `SELECT id,name,status,restore_until,created_at,updated_at FROM tenant.tenants WHERE id=$1`, tid).Scan(&out.Id, &out.Name, &st, &restore, &created, &updated)
+	// The row is projected by the owner's own Tenant projection, so the member's
+	// read and the administrator's read of the same Tenant cannot disagree.
+	row, e := scanTenantRow(s.DB.QueryRowContext(ctx, `SELECT id,name,status,restore_until,created_at,updated_at FROM tenant.tenants WHERE id=$1`, tid))
 	if e != nil {
 		return nil, persistence(e)
 	}
-	out.Status = api.TenantStatusEnum(api.TenantStatusEnum_value["TENANT_STATUS_ENUM_"+strings.ToUpper(st)])
-	if restore.Valid {
-		out.RestoreUntil = timestamppb.New(restore.Time)
-	}
-	out.CreatedAt = timestamppb.New(created)
-	out.UpdatedAt = timestamppb.New(updated)
+	out := row.message()
 	// The Tenant owner exposes the active payer binding as an owner readback.
 	// An unbound Tenant remains readable, but a binding-store failure must not be
 	// hidden as an empty payer because the native purchase path treats that fact
