@@ -43,12 +43,13 @@ test("Go build stage uses the unified root go.mod and copies Go contracts before
   const goBuildStage = dockerfile.slice(dockerfile.indexOf("AS go-build"), dockerfile.indexOf("FROM docker:"));
   const rootGoMod = "COPY go.mod go.sum /src/";
   const contractsCopy = "COPY packages/contracts/go /src/packages/contracts/go";
-  const dependencyDownload = 'RUN GOPROXY="$GOPROXY" go mod download';
+  const downloadMatch = /^RUN(?:\s+--mount=\S+)*\s+GOPROXY="\$GOPROXY" go mod download$/m.exec(goBuildStage);
 
   assert.ok(goBuildStage.includes(rootGoMod), "go-build stage must copy root go.mod and go.sum");
   assert.ok(goBuildStage.includes(contractsCopy), "go-build stage is missing shared Go contracts");
+  assert.ok(downloadMatch, "go-build stage is missing go mod download step");
   assert.ok(
-    goBuildStage.indexOf(rootGoMod) < goBuildStage.indexOf(dependencyDownload),
+    goBuildStage.indexOf(rootGoMod) < downloadMatch.index,
     "go-build must copy root go.mod/go.sum before downloading modules"
   );
   assert.ok(
