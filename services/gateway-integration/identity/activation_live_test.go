@@ -30,7 +30,7 @@ func (r activationHandlerReader) WorkspaceClient() api.WorkspaceProductServiceCl
 // no retained Control Plane writer stands in for it.
 func activationHandler(t *testing.T, system *activationSystem) http.Handler {
 	t.Helper()
-	reader, err := bff.DialOperatorActivationReader("", "", system.address, system.token, system.token, owneridentity.TLSConfig{AllowInsecureLocal: true})
+	reader, err := bff.DialOperatorActivationReader(system.address, system.token, system.token, owneridentity.TLSConfig{AllowInsecureLocal: true})
 	if err != nil {
 		t.Fatal(err)
 	}

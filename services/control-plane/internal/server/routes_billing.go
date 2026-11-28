@@ -40,7 +40,6 @@ func registerBillingRoutes(mux *http.ServeMux, app *controlPlaneServer, service 
 		}
 		app.workspaceSettlementTrendForAccount(w, r, service, stringValue(user["accountId"]), "")
 	}))
-	app.registerCloudLegacyBillingRoutes(mux, service)
 }
 
 func (app *controlPlaneServer) projectCustomerBillingReceipt(ctx context.Context, receipt clients.Receipt) (map[string]any, bool) {

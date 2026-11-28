@@ -234,6 +234,9 @@ export interface BillingController {
   setView: (view: BillingView) => void;
   receipts: RemoteState<SourceEnvelope<BillingReceiptPage>>;
   receiptsNoLegacyAccount: boolean;
+  // The personal history of a retired account is not served any more, so the
+  // page says that instead of rendering an empty bill collection.
+  historicalBillingRetired: boolean;
   trend: RemoteState<SourceEnvelope<WorkspaceSettlementTrend>>;
   trendNoLegacyAccount: boolean;
   detail: RemoteState<SourceEnvelope<BillingReceipt>>;

@@ -18,16 +18,20 @@ const MAX_BYTES = 1024 * 1024;
 // packages/contracts/go/announcements.go: escaped Unicode must remain legal.
 const MAX_ANNOUNCEMENT_BYTES = 50 * ((160 + 20_000) * 6 + 2048) + 4096;
 const TIMEOUT_MS = 10_000;
-// The four customer reads #840 names are asserted in the same session the
-// Console uses: wallet, usage summary, fee records and announcements. Each check
-// proves the Cloud-owned route answered without a session rejection.
-const CHECKS = ["login", "session", "externalBindings", "wallet", "usage", "feeReceipts", "announcements", "logout", "sessionRevoked"] as const;
+// The customer reads #840 names are asserted in the same session the Console
+// uses: wallet, usage summary and announcements. Each check proves the
+// Cloud-owned route answered without a session rejection. The personal
+// historical fee records are not among them: that surface was retired with the
+// Control Plane bridge it read, and no owner serves it any more.
+const CHECKS = ["login", "session", "externalBindings", "wallet", "usage", "announcements", "logout", "sessionRevoked"] as const;
 type Check = typeof CHECKS[number];
 type CandidateIdentity = { receiptDigest: string; productSha: string; productTree: string; cloudImageRef: string; cloudImageDigest: string; cloudImageRevision: string; cloudRuntimeChildDigest: string };
 type Authority = { repository: string; authoritySha: string; runId: string; runAttempt: string };
-// Version 2 adds the usage and fee-record checks to the schema-validated check
-// set (7 -> 9). A version 1 receipt is refused rather than reinterpreted: its
-// schema does not prove those two reads, which is the gap version 2 closes.
+// Version 2 adds the usage check to the schema-validated check set (7 -> 8).
+// The fee-record check it also carried is retired with the personal history it
+// read, so the set no longer claims a read no owner serves. A version 1
+// receipt is refused rather than reinterpreted: its schema does not prove the
+// usage read, which is the gap version 2 closes.
 export type CloudBusinessReadbackReceipt = {
   schemaVersion: 2; kind: "opl_cloud_business_readback"; scope: "customer_reads";
   status: "customer_reads_verified" | "blocked";
@@ -236,32 +240,9 @@ export async function runCloudBusinessReadback(input: { candidate: unknown; inst
       if (!int64String(usage[field])) fail();
     }
     checks.usage=true;
-    // The fee records stay with the original financial owner behind the Cloud
-    // route, and the read must answer that owner's `ledger` envelope with a
-    // bounded page and canonical micro-USD strings. The check does not prove
-    // completeness or that every projected field (workspaceId, createdAt,
-    // periodStart, ...) is present. A 404 is not accepted as a read: the BFF
-    // writes one generic owner-not-found both for a customer with no original
-    // Account and for a missing or older internal route (its client turns any
-    // owner HTTP 404 into gRPC NotFound), so a 404 cannot show that the fee route
-    // works, and the Console renders it as an error rather than an empty bill.
-    const feePage=obj((await request("/api/v2/legacy-billing/receipts?limit=20"))!);
-    if (feePage.source!=="ledger" || feePage.available!==true || !["available","empty"].includes(feePage.status) || !date(feePage.fetchedAt)) fail();
-    const data=obj(feePage.data);
-    if (!Array.isArray(data.receipts) || data.receipts.length>20 || typeof data.hasMore!=="boolean" || typeof data.nextCursor!=="string" || (data.hasMore && !data.nextCursor)) fail();
-    const seen=new Set<string>();
-    for (const item of data.receipts) {
-      const receiptRow=obj(item);
-      if (!text(receiptRow.receiptId) || seen.has(receiptRow.receiptId) || !text(receiptRow.type) || !text(receiptRow.status) || (receiptRow.currency!==undefined && receiptRow.currency!=="USD")) fail();
-      seen.add(receiptRow.receiptId);
-      for (const field of ["chargeUsdMicros","totalUsdMicros","refundUsdMicros"]) {
-        if (Object.hasOwn(receiptRow,field) && !signedMicros(receiptRow[field])) fail();
-      }
-    }
-    checks.feeReceipts=true;
     const announcements=(await request("/api/v2/announcements?page=1&pageSize=20"))!;
     const page=obj(announcements.data);
-    if(announcements.source!=="control-plane" || announcements.available!==true || !["available","empty"].includes(announcements.status) || !date(announcements.fetchedAt) || page.page!==1 || page.pageSize!==20 || !Number.isSafeInteger(page.total) || page.total<0 || !Array.isArray(page.items) || page.items.length>20 || page.items.length>page.total || page.items.some((item: unknown) => { const a=obj(item); return !text(a.id) || !text(a.title) || typeof a.body!=="string" || a.status!=="published" || typeof a.read!=="boolean" || !date(a.createdAt) || !date(a.updatedAt); })) fail();
+    if(announcements.source!=="cloud-identity" || announcements.available!==true || !["available","empty"].includes(announcements.status) || !date(announcements.fetchedAt) || page.page!==1 || page.pageSize!==20 || !Number.isSafeInteger(page.total) || page.total<0 || !Array.isArray(page.items) || page.items.length>20 || page.items.length>page.total || page.items.some((item: unknown) => { const a=obj(item); return !text(a.id) || !text(a.title) || typeof a.body!=="string" || a.status!=="published" || typeof a.read!=="boolean" || !date(a.createdAt) || !date(a.updatedAt); })) fail();
     checks.announcements=true;
   } catch { receipt.errorCode="customer_readback_failed"; }
   finally {

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"context"
 	"sort"
 	"time"
@@ -63,6 +64,11 @@ type workspaceSettlementMeasurement struct {
 	amount      int64
 	effectiveAt time.Time
 }
+
+// errCloudUserLineage reports a retained billing row whose original owner
+// cannot be resolved. The settlement trend refuses it instead of silently
+// passing as this account's silence.
+var errCloudUserLineage = errors.New("original_owner_lineage_invalid")
 
 func newWorkspaceSettlementTrend(now time.Time) workspaceSettlementTrend {
 	location := time.FixedZone(workspaceSettlementTrendTimezone, 8*60*60)

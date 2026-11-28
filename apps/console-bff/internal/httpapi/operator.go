@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -10,26 +9,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
 	"opl-cloud/apps/console-bff/internal/clients"
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
-
-// OperatorReader is the BFF's typed read surface for the operator console
-// surfaces. The retained Control Plane owner answers them; the BFF decides only
-// whether the caller is a CloudIdentity platform operator.
-type OperatorReader interface {
-	OperatorOverview(context.Context, string) ([]byte, error)
-	OperatorHealth(context.Context, string) ([]byte, error)
-	OperatorRuntimeObservations(context.Context, string) ([]byte, error)
-	OperatorReconciliation(context.Context, string, int, int) ([]byte, error)
-	OperatorWorkspaceLaunchRecovery(context.Context, string, string) ([]byte, error)
-	OperatorWalletAdjustment(context.Context, string, string) ([]byte, error)
-}
 
 const (
 	operatorDefaultPageSize = 20
@@ -44,16 +29,16 @@ const operatorPrivilegeAction = api.AuthorizationActionEnum_AUTHORIZATION_ACTION
 
 var errInvalidOperatorPage = errors.New("invalid operator pagination")
 
+// registerOperatorRoutes serves the operator console surfaces. Every one of
+// them is composed from the owner that holds the fact; the Control Plane
+// bridges that used to answer them are retired.
 func (s *Server) registerOperatorRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/v2/operator/overview", s.operatorReadHandler("overview", "control-plane+workspace"))
-	mux.HandleFunc("GET /api/v2/operator/accounts", s.operatorReadHandler("accounts", "tenant+sub2api"))
-	mux.HandleFunc("GET /api/v2/operator/workspaces", s.operatorReadHandler("workspaces", "workspace+fabric+serve"))
-	mux.HandleFunc("GET /api/v2/operator/workspaces/{workspaceId}", s.operatorReadHandler("workspace", "workspace+fabric+serve"))
-	mux.HandleFunc("GET /api/v2/operator/health", s.operatorReadHandler("Health", "control-plane"))
-	mux.HandleFunc("GET /api/v2/operator/runtime-observations", s.operatorReadHandler("RuntimeObservations", "control-plane+fabric"))
-	mux.HandleFunc("GET /api/v2/operator/reconciliation", s.operatorReadHandler("Reconciliation", "control-plane"))
-	mux.HandleFunc("GET /api/v2/operator/workspace-launches/{operationId}/recovery", s.operatorReadHandler("WorkspaceLaunchRecovery", ""))
-	mux.HandleFunc("GET /api/v2/operator/wallet-adjustments/{operationId}", s.operatorReadHandler("WalletAdjustment", ""))
+	mux.HandleFunc("GET /api/v2/operator/overview", s.operatorReadHandler("overview"))
+	mux.HandleFunc("GET /api/v2/operator/accounts", s.operatorReadHandler("accounts"))
+	mux.HandleFunc("GET /api/v2/operator/workspaces", s.operatorReadHandler("workspaces"))
+	mux.HandleFunc("GET /api/v2/operator/workspaces/{workspaceId}", s.operatorReadHandler("workspace"))
+	mux.HandleFunc("GET /api/v2/operator/health", s.operatorReadHandler("health"))
+	mux.HandleFunc("GET /api/v2/operator/runtime-observations", s.operatorReadHandler("runtime-observations"))
 }
 
 // operatorReadHandler resolves the live CloudIdentity session, requires an
@@ -61,7 +46,7 @@ func (s *Server) registerOperatorRoutes(mux *http.ServeMux) {
 // only then reads the declared owners. Each owner is reached with the browser's
 // own session reference; the browser's actor, tenant or cookie never selects
 // another identity.
-func (s *Server) operatorReadHandler(kind, source string) http.HandlerFunc {
+func (s *Server) operatorReadHandler(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		publisherRequestID(r)
 		w.Header().Set("Cache-Control", "private, no-store")
@@ -70,14 +55,15 @@ func (s *Server) operatorReadHandler(kind, source string) http.HandlerFunc {
 			writePublisherIdentityError(w, r, err)
 			return
 		}
-		page, pageSize, search := 1, operatorDefaultPageSize, ""
+		page, pageSize := 1, operatorDefaultPageSize
+		search := ""
 		switch kind {
 		case "accounts":
 			if page, pageSize, search, err = operatorAccountsQuery(r); err != nil {
 				writePublisherError(w, r, 400, "invalid_pagination", "valid page, pageSize and search are required")
 				return
 			}
-		case "workspaces", "Reconciliation":
+		case "workspaces":
 			if page, pageSize, err = operatorPage(r); err != nil {
 				writePublisherError(w, r, 400, "invalid_pagination", "one page and pageSize are required")
 				return
@@ -96,10 +82,6 @@ func (s *Server) operatorReadHandler(kind, source string) http.HandlerFunc {
 				return
 			}
 		}
-		if s.operator == nil && kind != "workspaces" && kind != "workspace" && kind != "overview" && kind != "accounts" {
-			writePublisherError(w, r, 503, "owner_unconfigured", "operator owner is not configured")
-			return
-		}
 		// Operator surfaces are platform-wide. The authorization scope is the
 		// session's own, with the tenant removed exactly as the admin publisher
 		// routes do: a tenant administrator must not inherit platform scope.
@@ -113,50 +95,50 @@ func (s *Server) operatorReadHandler(kind, source string) http.HandlerFunc {
 			writePublisherIdentityError(w, r, err)
 			return
 		}
-		if kind == "overview" {
-			s.readOperatorOverview(w, r, ctx, caller)
-			return
-		}
-		if kind == "accounts" {
+		switch kind {
+		case "overview":
+			s.writeOperatorOverview(w, r, ctx, caller)
+		case "accounts":
 			s.readOperatorAccounts(w, r, ctx, caller, page, pageSize, search)
-			return
-		}
-		if kind == "workspaces" || kind == "workspace" {
+		case "workspaces", "workspace":
 			s.readOperatorWorkspaces(w, r, ctx, caller, workspaceID, page, pageSize)
-			return
+		case "health":
+			s.writeOperatorHealth(w, r, ctx, caller)
+		case "runtime-observations":
+			s.writeOperatorRuntimeObservations(w, r, ctx, caller)
 		}
-		raw, err := s.operatorRead(ctx, kind, caller.SessionID, workspaceID, page, pageSize, r)
-		if err != nil {
-			writeOwnerCallFailure(w, r, err)
-			return
-		}
-		if (source != "" && !validOperatorEnvelope(raw, source)) || (source == "" && !validOperatorObject(raw)) {
-			writePublisherError(w, r, 502, "invalid_owner_response", "invalid operator owner response")
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(raw)
 	}
 }
 
-func (s *Server) operatorRead(ctx context.Context, kind, session, workspaceID string, page, pageSize int, r *http.Request) ([]byte, error) {
-	switch kind {
-	case "overview":
-		return s.operator.OperatorOverview(ctx, session)
-	case "Health":
-		return s.operator.OperatorHealth(ctx, session)
-	case "RuntimeObservations":
-		return s.operator.OperatorRuntimeObservations(ctx, session)
-	case "Reconciliation":
-		return s.operator.OperatorReconciliation(ctx, session, page, pageSize)
-	case "WorkspaceLaunchRecovery":
-		return s.operator.OperatorWorkspaceLaunchRecovery(ctx, session, r.PathValue("operationId"))
-	case "WalletAdjustment":
-		return s.operator.OperatorWalletAdjustment(ctx, session, r.PathValue("operationId"))
-	default:
-		return nil, status.Error(codes.Internal, "unknown operator read")
+// writeOperatorOverview publishes the composed dashboard. The BFF owns none of
+// the facts it carries; every one of them is an owner's own answer.
+func (s *Server) writeOperatorOverview(w http.ResponseWriter, r *http.Request, ctx context.Context, caller Caller) {
+	data, err := s.readOperatorOverview(ctx, caller)
+	if err != nil {
+		writeOwnerCallFailure(w, r, err)
+		return
 	}
+	writeJSON(w, http.StatusOK, operatorSource("tenant+gateway+workspace+fabric", data, "", ""))
+}
+
+// writeOperatorHealth publishes the composed service health.
+func (s *Server) writeOperatorHealth(w http.ResponseWriter, r *http.Request, ctx context.Context, caller Caller) {
+	health, err := s.readOperatorHealth(ctx, caller)
+	if err != nil {
+		writeOwnerCallFailure(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, operatorSource("gateway+workspace+fabric", health, "", ""))
+}
+
+// writeOperatorRuntimeObservations publishes the composed Runtime observation.
+func (s *Server) writeOperatorRuntimeObservations(w http.ResponseWriter, r *http.Request, ctx context.Context, caller Caller) {
+	observations, err := s.readOperatorRuntimeObservations(ctx, caller)
+	if err != nil {
+		writeOwnerCallFailure(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, operatorSource("workspace+fabric", observations, "", operatorNativeObservedAt(observations)))
 }
 
 func operatorAccountsQuery(r *http.Request) (int, int, string, error) {
@@ -208,34 +190,4 @@ func operatorPage(r *http.Request) (int, int, error) {
 		}
 	}
 	return page, pageSize, nil
-}
-
-// validOperatorEnvelope is the minimum retained-owner proof the BFF forwards: a
-// declared source, a non-unavailable status with data, or an explicitly
-// unavailable source with a reason code and no data.
-func validOperatorEnvelope(raw []byte, source string) bool {
-	var envelope struct {
-		Source     string          `json:"source"`
-		Status     string          `json:"status"`
-		Available  bool            `json:"available"`
-		FetchedAt  string          `json:"fetchedAt"`
-		ReasonCode string          `json:"reasonCode"`
-		Data       json.RawMessage `json:"data"`
-	}
-	if json.Unmarshal(raw, &envelope) != nil || envelope.Source != source || envelope.FetchedAt == "" {
-		return false
-	}
-	switch envelope.Status {
-	case "available", "empty":
-		return envelope.Available && envelope.ReasonCode == "" && len(envelope.Data) != 0
-	case "unavailable":
-		return !envelope.Available && envelope.ReasonCode != "" && envelope.Data == nil
-	default:
-		return false
-	}
-}
-
-func validOperatorObject(raw []byte) bool {
-	var value map[string]json.RawMessage
-	return json.Unmarshal(raw, &value) == nil && len(value) > 0
 }

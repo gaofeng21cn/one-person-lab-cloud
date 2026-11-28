@@ -162,15 +162,9 @@ func TestOperatorPurchaseEligibilityWriteRoute(t *testing.T) {
 }
 
 func TestOperatorAccountsProjectsAuthoritativePurchaseEligibility(t *testing.T) {
-	const token = "operator-elig-proj-test-token-0001"
-	cpCalls := 0
-	cpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cpCalls++
-		http.Error(w, "retained control plane accounts must not be consulted", http.StatusInternalServerError)
-	}))
-	defer cpServer.Close()
-
-	readers, err := clients.Dial(clients.Config{ControlPlaneURL: cpServer.URL, ControlPlaneToken: token})
+	// The Console BFF reaches no retained Control Plane owner any more: the
+	// account list is the Tenant owner's own answer.
+	readers, err := clients.Dial(clients.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,9 +199,6 @@ func TestOperatorAccountsProjectsAuthoritativePurchaseEligibility(t *testing.T) 
 	srv.Handler().ServeHTTP(recorder, accountsReq())
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
-	}
-	if cpCalls != 0 {
-		t.Fatalf("expected 0 retained Control Plane calls, got %d", cpCalls)
 	}
 	var env struct {
 		Source string `json:"source"`

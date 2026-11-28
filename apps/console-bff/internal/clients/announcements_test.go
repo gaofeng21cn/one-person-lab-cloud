@@ -3,54 +3,12 @@ package clients
 import (
 	"context"
 	"errors"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	api "opl-cloud/packages/contracts/go/api"
 )
-
-func TestRetainedOwnerConfigurationIsExplicit(t *testing.T) {
-	for _, config := range []Config{
-		{ControlPlaneURL: "http://127.0.0.1:8080"},
-		{ControlPlaneToken: strings.Repeat("a", 32)},
-		{ControlPlaneURL: "https://user:secret@example.test", ControlPlaneToken: strings.Repeat("a", 32)},
-		{ControlPlaneURL: "https://example.test?token=a", ControlPlaneToken: strings.Repeat("a", 32)},
-	} {
-		if c, err := Dial(config); err == nil {
-			c.Close()
-			t.Fatalf("partial/credential URL configuration accepted")
-		}
-	}
-}
-
-// TestRetainedOwnerRedirectDoesNotForwardCredentials keeps the retained
-// owner's own boundary: a redirect never carries this process's credential to
-// another origin.
-func TestRetainedOwnerRedirectDoesNotForwardCredentials(t *testing.T) {
-	var reached bool
-	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		reached = true
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer other.Close()
-	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, other.URL, http.StatusTemporaryRedirect)
-	}))
-	defer origin.Close()
-	reader, err := newControlPlaneReader(origin.URL, strings.Repeat("a", 32))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = reader.requestRaw(context.Background(), "reference", http.MethodGet, "/internal/cloud/legacy-billing/receipts", "", 1<<20); status.Code(err) != codes.Unavailable || reached {
-		t.Fatalf("redirect=%v reached=%v", err, reached)
-	}
-}
 
 // stubAnnouncementOwner is the CloudIdentity announcement owner the BFF
 // reaches over its typed client.

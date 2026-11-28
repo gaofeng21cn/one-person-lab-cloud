@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getBillingReceipt, getBillingReceipts, getWorkspaceSettlementTrend } from "../api/console-read-api.ts";
-import { isLegacyBillingAccountAbsent } from "./authorization-error.ts";
+import { isHistoricalBillingRetired, isLegacyBillingAccountAbsent } from "./authorization-error.ts";
 import { cloudIdentity } from "./console-identity.ts";
 import type {
   AuthSession,
@@ -44,6 +44,9 @@ export function useBillingController({
   const [receiptsNoLegacyAccount, setReceiptsNoLegacyAccount] = useState(false);
   const [trend, setTrend] = useState<RemoteState<SourceEnvelope<WorkspaceSettlementTrend>>>(emptyRemote);
   const [trendNoLegacyAccount, setTrendNoLegacyAccount] = useState(false);
+  // The personal history of a retired account is not served any more. The page
+  // says so; it never renders an empty bill collection that reads as "no bills".
+  const [historicalBillingRetired, setHistoricalBillingRetired] = useState(false);
   const [detail, setDetail] = useState<RemoteState<SourceEnvelope<BillingReceipt>>>(emptyRemote);
   const [selectedReceiptId, setSelectedReceiptId] = useState("");
   const [cursorStack, setCursorStack] = useState<string[]>([]);
@@ -87,6 +90,7 @@ export function useBillingController({
     setView("terms");
     setReceiptsNoLegacyAccount(false);
     setTrendNoLegacyAccount(false);
+    setHistoricalBillingRetired(false);
     setReceipts(emptyRemote());
     setTrend(emptyRemote());
     closeReceipt();
@@ -113,6 +117,7 @@ export function useBillingController({
     const csrfToken = session.csrfToken;
     closeReceipt();
     setReceiptsNoLegacyAccount(false);
+    setHistoricalBillingRetired(false);
     setReceipts((current) => ({ ...current, loading: true, error: "" }));
     try {
       const result = await getBillingReceipts(cursor, limit);
@@ -120,11 +125,18 @@ export function useBillingController({
         || cursor !== cursorRef.current
         || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
       setReceiptsNoLegacyAccount(false);
+      setHistoricalBillingRetired(false);
       setReceipts({ value: result, loading: false, error: "" });
     } catch (error) {
       if (generation !== listGeneration.current
         || cursor !== cursorRef.current
         || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
+      if (cloudIdentity && isHistoricalBillingRetired(error)) {
+        setHistoricalBillingRetired(true);
+        setReceiptsNoLegacyAccount(false);
+        setReceipts(emptyRemote());
+        return;
+      }
       if (cloudIdentity && isLegacyBillingAccountAbsent(error)) {
         setReceiptsNoLegacyAccount(true);
         setReceipts(emptyRemote());
@@ -150,16 +162,24 @@ export function useBillingController({
     const userId = session.user.id;
     const csrfToken = session.csrfToken;
     setTrendNoLegacyAccount(false);
+    setHistoricalBillingRetired(false);
     setTrend((current) => ({ ...current, loading: true, error: "" }));
     try {
       const result = await getWorkspaceSettlementTrend();
       if (generation !== trendGeneration.current
         || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
       setTrendNoLegacyAccount(false);
+      setHistoricalBillingRetired(false);
       setTrend({ value: result, loading: false, error: "" });
     } catch (error) {
       if (generation !== trendGeneration.current
         || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
+      if (cloudIdentity && isHistoricalBillingRetired(error)) {
+        setHistoricalBillingRetired(true);
+        setTrendNoLegacyAccount(false);
+        setTrend(emptyRemote());
+        return;
+      }
       if (cloudIdentity && isLegacyBillingAccountAbsent(error)) {
         setTrendNoLegacyAccount(true);
         setTrend(emptyRemote());
@@ -217,6 +237,11 @@ export function useBillingController({
       if (generation !== detailGeneration.current
         || selectedReceiptIdRef.current !== receiptId
         || !requestOwnsScope(userId, csrfToken, "billing")) return;
+      if (cloudIdentity && isHistoricalBillingRetired(error)) {
+        setHistoricalBillingRetired(true);
+        setDetail(emptyRemote());
+        return;
+      }
       setDetail({
         value: unavailableSource("ledger"),
         loading: false,
@@ -251,6 +276,7 @@ export function useBillingController({
     setView,
     receipts,
     receiptsNoLegacyAccount,
+    historicalBillingRetired,
     trend,
     trendNoLegacyAccount,
     detail,

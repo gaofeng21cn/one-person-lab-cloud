@@ -139,12 +139,23 @@ test("remaining operator GET callers use the same CloudIdentity BFF", async () =
  }) as typeof fetch;
  await getOperatorHealth(undefined, true);
  await getOperatorRuntimeObservations(undefined, true);
- await getOperatorReconciliation(1, 20, undefined, true);
- await getWorkspaceLaunchRecovery("op-1", undefined, true);
- await getWalletAdjustment("op/1", undefined, true);
+ // The reconciliation list, the workspace launch recovery and the wallet
+ // adjustment receipt were the retired Control Plane's own rows. The cloud
+ // build refuses them before any request instead of asking a route that no
+ // longer exists.
+ await assert.rejects(async () => getOperatorReconciliation(1, 20, undefined, true), /operator_reconciliation_not_served/);
+ await assert.rejects(async () => getWorkspaceLaunchRecovery("op-1", undefined, true), /workspace_launch_recovery_not_served/);
+ await assert.rejects(async () => getWalletAdjustment("op/1", undefined, true), /wallet_adjustment_receipt_not_served/);
  assert.deepEqual(requests, [
-  "/api/v2/operator/health", "/api/v2/operator/runtime-observations", "/api/v2/operator/reconciliation?page=1&pageSize=20",
-  "/api/v2/operator/workspace-launches/op-1/recovery", "/api/v2/operator/wallet-adjustments/op%2F1",
+  "/api/v2/operator/health", "/api/v2/operator/runtime-observations",
+ ]);
+ // A retained build keeps the Control Plane reads it authenticated against.
+ await getOperatorReconciliation(1, 20, undefined, false);
+ await getWorkspaceLaunchRecovery("op-1", undefined, false);
+ await getWalletAdjustment("op/1", undefined, false);
+ assert.deepEqual(requests.slice(2), [
+  "/api/operator/reconciliation?page=1&pageSize=20", "/api/operator/workspace-launches/op-1/recovery",
+  "/api/operator/wallet-adjustments/op%2F1",
  ]);
 });
 

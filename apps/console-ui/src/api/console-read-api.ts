@@ -123,12 +123,14 @@ export function walletReadRoute(cloud: boolean): "/api/v2/wallet" | "/api/gatewa
   return cloud ? "/api/v2/wallet" : "/api/gateway/wallet";
 }
 
-// Personal financial history and announcements follow the same baked identity as
-// the wallet. A cloud build reads the BFF route that carries a live CloudIdentity
-// proof; a retained build keeps the Control Plane projection it authenticated
-// against. Neither decision has a runtime fallback to the other route.
-export function billingReadRoute(cloud: boolean): "/api/v2/legacy-billing" | "/api/billing" {
-  return cloud ? "/api/v2/legacy-billing" : "/api/billing";
+// Personal financial history follows the same baked identity as the wallet. A
+// retained build keeps the Control Plane projection it authenticated against.
+// The personal history of a retired account has no owner that serves it any
+// more, so the cloud build refuses the read instead of asking a route that no
+// longer exists. The refusal is a decision, not a fallback to another path.
+export function billingReadRoute(cloud: boolean): "/api/billing" {
+  if (cloud) throw new Error("historical_billing_not_served");
+  return "/api/billing";
 }
 
 export function announcementReadRoute(cloud: boolean): "/api/v2/announcements" | "/api/announcements" {
@@ -590,7 +592,12 @@ export function getOperatorWorkspace(workspaceId: string, signal?: AbortSignal, 
   return sourceGet<OperatorWorkspaceDTO>(`${operatorReadRoute(cloud)}/workspaces/${encodeURIComponent(workspaceId)}`, signal);
 }
 
+// The billing reconciliation rows the retired Control Plane kept have no owner
+// any more, so the cloud build refuses the read instead of asking a route that
+// no longer exists. A retained build keeps the Control Plane list it
+// authenticated against.
 export function getOperatorReconciliation(page = 1, pageSize = 20, signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<SourceEnvelope<OperatorReconciliationPageDTO>> {
+  if (cloud) throw new Error("operator_reconciliation_not_served");
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   return sourceGet<OperatorReconciliationPageDTO>(`${operatorReadRoute(cloud)}/reconciliation?${params}`, signal);
 }
@@ -612,7 +619,13 @@ export function createWalletAdjustment(accountId: string, input: WalletAdjustmen
   return postJson<unknown>(operatorWriteRoute(cloud, `/accounts/${encodeURIComponent(accountId)}/wallet-adjustments`), input, csrfToken, idempotencyKey).then(decodeDto<WalletAdjustmentOperationDTO>);
 }
 
+// The wallet adjustment receipt read reaches the Control Plane itself, which
+// still owns the wallet adjustment operation while it exists. The cloud build
+// refuses the read instead of asking a route that no longer exists: the
+// account-scoped projection was the retired bridge's own. The refusal is a
+// decision, not a fallback to another path.
 export function getWalletAdjustment(operationId: string, signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<WalletAdjustmentOperationDTO> {
+  if (cloud) throw new Error("wallet_adjustment_receipt_not_served");
   return getJson<unknown>(`${operatorReadRoute(cloud)}/wallet-adjustments/${encodeURIComponent(operationId)}`, { signal }).then(decodeDto<WalletAdjustmentOperationDTO>);
 }
 
@@ -673,7 +686,12 @@ function decodeWorkspaceLaunchRecovery(value: unknown, operationId: string): Wor
   return result;
 }
 
+// The workspace launch operation the recovery read served was the retired
+// Control Plane's own row, so the cloud build refuses the read instead of
+// asking a route that no longer exists. A retained build keeps the Control
+// Plane recovery it authenticated against.
 export function getWorkspaceLaunchRecovery(operationId: string, signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<WorkspaceLaunchRecoveryDTO> {
+  if (cloud) throw new Error("workspace_launch_recovery_not_served");
   return getJson<unknown>(`${operatorReadRoute(cloud)}/workspace-launches/${encodeURIComponent(operationId)}/recovery`, { signal })
     .then((value) => decodeWorkspaceLaunchRecovery(value, operationId));
 }

@@ -50,8 +50,7 @@ func TestPlanDerivesTheDependenciesFromTheContractEdges(t *testing.T) {
 		"build": {"capability"},
 		// The Runtime Control owner requires the Capability owner.
 		"runtime-control": {"capability"},
-		// The Control Plane transport to the CloudIdentity deployment unit is
-		// a configured one, so an installation that does not configure it
+		// The Control Plane reaches no owner over the typed contract, so it
 		// waits for nothing.
 		"control-plane": {},
 	}
@@ -111,9 +110,11 @@ func TestPlanActivatesAConfiguredEdgeOnlyWhenTheInstallationConfiguresIt(t *test
 	if err != nil {
 		t.Fatalf("build the composition plan: %v", err)
 	}
+	// The retained Control Plane reaches no owner over the typed contract, so
+	// configuring the CloudIdentity address activates no dependency for it.
 	dependencies = dependenciesOf(t, identity, "control-plane")
-	if strings.Join(dependencies, ",") != "gateway-integration" {
-		t.Fatalf("the Control Plane waits for %v, the configured CloudIdentity transport makes it wait for the CloudIdentity deployment unit", dependencies)
+	if len(dependencies) != 0 {
+		t.Fatalf("the Control Plane waits for %v, it reaches no owner", dependencies)
 	}
 }
 
