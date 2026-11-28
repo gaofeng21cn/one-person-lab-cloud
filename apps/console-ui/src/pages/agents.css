@@ -1,6 +1,6 @@
 .agents-page { max-width: 1040px; padding: 24px; }
 .agents-page > .panel-title { padding: 0 0 18px; margin-bottom: 20px; border-bottom: 1px solid var(--color-border); }
-.agents-page [role="status"] { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-secondary); color: var(--color-text); }
+.agents-page [role="status"]:not(.source-notice) { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-secondary); color: var(--color-text); }
 .agents-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .agent-card, .agent-version, .agent-summary { border: 1px solid var(--color-border); border-radius: 12px; padding: 18px; background: var(--color-surface); }
 .agent-card { display: grid; gap: 14px; }

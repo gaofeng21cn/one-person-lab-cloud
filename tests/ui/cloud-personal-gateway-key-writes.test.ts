@@ -17,6 +17,7 @@ import {
   updateGatewayKey
 } from "../../apps/console-ui/src/api/console-read-api.ts";
 import { cloudIdentity } from "../../apps/console-ui/src/app/console-identity.ts";
+import { isoToLocalDateTimeInput, localDateTimeInputToIso } from "../../apps/console-ui/src/console-model.ts";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -233,4 +234,16 @@ test("the personal Key management actions are not withheld from the cloud identi
   // Console asks it.
   assert.ok(keysPanel.includes("key.manageable"), "the Console ignores the owner's manageable fact");
   assert.ok(keysPanel.includes("key.deletable"), "the Console ignores the owner's deletable fact");
+});
+
+test("personal Gateway Key expiry helpers preserve instant across local datetime-local round-trips", () => {
+  assert.equal(isoToLocalDateTimeInput(""), "");
+  assert.equal(isoToLocalDateTimeInput(undefined), "");
+  assert.equal(localDateTimeInputToIso(""), "");
+
+  for (const iso of ["2026-01-15T23:30:00.000Z", "2026-07-15T18:45:00.000Z"]) {
+    const localValue = isoToLocalDateTimeInput(iso);
+    assert.match(localValue, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+    assert.equal(localDateTimeInputToIso(localValue), iso);
+  }
 });

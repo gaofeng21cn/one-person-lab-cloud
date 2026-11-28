@@ -460,7 +460,7 @@ export function useOperatorAccountController({
     const targetId = cloudIdentity ? String(account.sub2apiUserId).trim() : accountId;
     if (!targetId) {
       releaseAccount(accountId, claim);
-      return;
+      return false;
     }
     try {
       await runCommand(targetId, reason, csrfToken, intent.idempotencyKey);
@@ -478,10 +478,12 @@ export function useOperatorAccountController({
       }
       if (intents.get(intentKey) === intent) intents.delete(intentKey);
       flash(successMessage);
+      return true;
     } catch (error) {
       if (accountClaims.current.get(accountId) === claim && requestOwnsScope(scope, userId, csrfToken)) {
         flash(mutationError(error), "danger");
       }
+      return false;
     } finally {
       releaseAccount(accountId, claim);
     }
@@ -692,9 +694,9 @@ export function useOperatorAccountController({
     const normalizedPackageId = packageId.trim().toLowerCase();
     if (!packageEntitlementIdPattern.test(normalizedPackageId)) {
       flash("软件包 ID 仅支持小写字母、数字、点、短横线或下划线", "danger");
-      return;
+      return false;
     }
-    await executeToggle({
+    return executeToggle({
       accountId,
       enabled,
       intents: packageIntents.current,

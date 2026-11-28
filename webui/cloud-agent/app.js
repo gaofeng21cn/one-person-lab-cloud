@@ -22,6 +22,7 @@ let modelReady = false;
 let consoleBaseUrl = "";
 let workspaceId = "";
 let history = [];
+let loadGeneration = 0;
 
 // The Console and the Workspace entry live on separate hosts by installation
 // contract. Only render console/model links when the Runtime explicitly
@@ -341,11 +342,13 @@ function renderAuthExpiredGuidance() {
 }
 
 async function load() {
+  const generation = ++loadGeneration;
   hideGuidance();
   setStatus("正在连接…");
   hint.textContent = "正在检查运行状态…";
   try {
     const identity = await json("/api/auth/user");
+    if (generation !== loadGeneration) return;
     csrfToken = typeof identity?.csrfToken === "string" ? identity.csrfToken : null;
     consoleBaseUrl = resolveConsoleBase(identity);
     workspaceId = typeof identity?.workspaceId === "string" ? identity.workspaceId.trim() : "";
@@ -359,6 +362,7 @@ async function load() {
     }
 
     const runtime = readRuntimeAgents(await json("/api/opl/state?profile=fast"));
+    if (generation !== loadGeneration) return;
     choices = runtime.choices;
     modelReady = runtime.modelReady;
     agentSelect.replaceChildren(...choices.map((choice) => {
@@ -400,6 +404,7 @@ async function load() {
       modelReady
     }, null, 2);
   } catch (error) {
+    if (generation !== loadGeneration) return;
     promptInput.disabled = true;
     sendButton.disabled = true;
     diagnostics.textContent = error?.stack || String(error);
@@ -514,14 +519,17 @@ async function submitPrompt(promptText, reuseUserMessage = false) {
 
 agentSelect.addEventListener("change", () => {
   threadId = null;
+  history = [];
+  showEmptyState();
   updateSelectedTitle();
+  updateToolbarState();
 });
 
 newChatButton.addEventListener("click", resetConversation);
 exportChatButton.addEventListener("click", exportConversationMarkdown);
 
 promptInput.addEventListener("keydown", (event) => {
-  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+  if (!event.isComposing && (event.metaKey || event.ctrlKey) && event.key === "Enter") {
     event.preventDefault();
     $("composer").requestSubmit();
   }

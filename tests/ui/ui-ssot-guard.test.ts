@@ -66,6 +66,7 @@ test("UI Primitive SSOT: CSS does not use brittle hashed SDK _Badge_ class selec
 test("Customer copy SSOT: no internal manual jargon or fabricated ETA in customer UI sources", () => {
   const uiFiles = [
     "pages/PublicPages.tsx",
+    "app/console-router.ts",
     "pages/AgentPages.tsx",
     "pages/PublisherPage.tsx",
     "pages/CustomerPages.tsx",
@@ -103,6 +104,24 @@ test("Customer copy SSOT: no internal manual jargon or fabricated ETA in custome
   }
 
   assert.deepEqual(violations, [], `forbidden internal jargon found:\n${violations.join("\n")}`);
+});
+
+test("CSS Token SSOT: stylesheets never reference undefined --color-primary token", () => {
+  const cssFiles = listFiles(CONSOLE_UI_SRC, [".css"]);
+  const violations: string[] = [];
+
+  for (const file of cssFiles) {
+    const content = readFileSync(file, "utf8");
+    if (/var\(--color-primary\)/.test(content)) {
+      violations.push(path.relative(CONSOLE_UI_SRC, file));
+    }
+  }
+
+  assert.deepEqual(
+    violations,
+    [],
+    `undefined var(--color-primary) token found in: ${violations.join(", ")}`
+  );
 });
 
 test("Shared status presenters translate readiness, availability and agent statuses to Chinese", () => {

@@ -54,7 +54,7 @@ const CANONICAL_STATIC_ROUTE_DEFINITIONS = {
     requiresSession: true,
     navigationId: "customer.overview"
   },
-  "/console/publisher": { kind: "customer.publisher", surface: "customer", title: "发布 Package", requiresSession: true, navigationId: "customer.agents" },
+  "/console/publisher": { kind: "customer.publisher", surface: "customer", title: "上传智能体", requiresSession: true, navigationId: "customer.agents" },
   "/console/agents": { kind: "customer.agents", surface: "customer", title: "我的智能体", requiresSession: true, navigationId: "customer.agents" },
   "/console/workspaces": {
     kind: "customer.workspaces",

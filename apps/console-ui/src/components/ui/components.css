@@ -26,15 +26,9 @@
   font-weight: var(--font-weight-semibold);
   line-height: 1;
   text-decoration: none;
-  transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease, box-shadow var(--motion-fast) ease, transform var(--motion-fast) ease;
+  transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
   white-space: nowrap;
 }
-.ui-button[data-variant="solid"]:hover:not(:disabled),
-.ui-button[data-variant="outline"]:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--elevation-200); }
-.ui-button[data-variant="solid"]:active:not(:disabled),
-.ui-button[data-variant="outline"]:active:not(:disabled),
-.ui-button[data-variant="soft"]:active:not(:disabled),
-.ui-button[data-variant="ghost"]:active:not(:disabled) { transform: scale(0.98); }
 
 .ui-button[data-size="sm"] { min-height: var(--control-size-sm); padding-inline: 0.625rem; font-size: var(--font-text-xs); }
 .ui-button[data-size="lg"] { min-height: var(--control-size-lg); padding-inline: 1rem; font-size: var(--font-text-md); }
