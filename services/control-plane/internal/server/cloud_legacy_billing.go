@@ -13,16 +13,8 @@ import (
 // Personal historical bills stay with their original Account and order owner.
 // Tenant membership grants no access here and is never an Account selector.
 func (app *controlPlaneServer) registerCloudLegacyBillingRoutes(mux *http.ServeMux, service *controlplane.Service) {
-	for _, route := range []struct {
-		path       string
-		read       func(http.ResponseWriter, *http.Request, *controlplane.Service, string, string)
-		pagination bool
-	}{
-		{"GET /internal/cloud/legacy-billing/receipts", app.listBillingReceiptsForAccount, true},
-		{"GET /internal/cloud/legacy-billing/receipts/{id}", app.getBillingReceiptForAccount, false},
-		{"GET /internal/cloud/legacy-billing/workspace-settlements", app.workspaceSettlementTrendForAccount, false},
-	} {
-		mux.HandleFunc(route.path, func(w http.ResponseWriter, r *http.Request) {
+	handle := func(read func(http.ResponseWriter, *http.Request, *controlplane.Service, string, string), pagination bool) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "private, no-store")
 			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 			defer cancel()
@@ -37,7 +29,7 @@ func (app *controlPlaneServer) registerCloudLegacyBillingRoutes(mux *http.ServeM
 				return
 			}
 			for key, values := range query {
-				if !route.pagination || (key != "cursor" && key != "limit") || len(values) != 1 {
+				if !pagination || (key != "cursor" && key != "limit") || len(values) != 1 {
 					writeError(w, http.StatusBadRequest, "invalid_legacy_billing_query")
 					return
 				}
@@ -57,7 +49,10 @@ func (app *controlPlaneServer) registerCloudLegacyBillingRoutes(mux *http.ServeM
 				writeError(w, http.StatusNotFound, "legacy_billing_account_not_found")
 				return
 			}
-			route.read(w, r, service, identity.legacyAccountID, identity.legacyUserID)
-		})
+			read(w, r, service, identity.legacyAccountID, identity.legacyUserID)
+		}
 	}
+	mux.HandleFunc("GET /internal/cloud/legacy-billing/receipts", handle(app.listBillingReceiptsForAccount, true))
+	mux.HandleFunc("GET /internal/cloud/legacy-billing/receipts/{id}", handle(app.getBillingReceiptForAccount, false))
+	mux.HandleFunc("GET /internal/cloud/legacy-billing/workspace-settlements", handle(app.workspaceSettlementTrendForAccount, false))
 }

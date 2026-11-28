@@ -65,6 +65,7 @@ const (
 	TenantProductService_ListOperatorAnnouncements_FullMethodName              = "/opl.cloud.api.TenantProductService/ListOperatorAnnouncements"
 	TenantProductService_PublishAnnouncement_FullMethodName                    = "/opl.cloud.api.TenantProductService/PublishAnnouncement"
 	TenantProductService_WithdrawAnnouncement_FullMethodName                   = "/opl.cloud.api.TenantProductService/WithdrawAnnouncement"
+	TenantProductService_ProvisionOperatorAccount_FullMethodName               = "/opl.cloud.api.TenantProductService/ProvisionOperatorAccount"
 )
 
 // TenantProductServiceClient is the client API for TenantProductService service.
@@ -116,6 +117,7 @@ type TenantProductServiceClient interface {
 	ListOperatorAnnouncements(ctx context.Context, in *ListAnnouncementsRpcRequest, opts ...grpc.CallOption) (*AnnouncementPage, error)
 	PublishAnnouncement(ctx context.Context, in *PublishAnnouncementRpcRequest, opts ...grpc.CallOption) (*Announcement, error)
 	WithdrawAnnouncement(ctx context.Context, in *WithdrawAnnouncementRpcRequest, opts ...grpc.CallOption) (*Announcement, error)
+	ProvisionOperatorAccount(ctx context.Context, in *ProvisionOperatorAccountRpcRequest, opts ...grpc.CallOption) (*OperatorAccountCommand, error)
 }
 
 type tenantProductServiceClient struct {
@@ -576,6 +578,16 @@ func (c *tenantProductServiceClient) WithdrawAnnouncement(ctx context.Context, i
 	return out, nil
 }
 
+func (c *tenantProductServiceClient) ProvisionOperatorAccount(ctx context.Context, in *ProvisionOperatorAccountRpcRequest, opts ...grpc.CallOption) (*OperatorAccountCommand, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OperatorAccountCommand)
+	err := c.cc.Invoke(ctx, TenantProductService_ProvisionOperatorAccount_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TenantProductServiceServer is the server API for TenantProductService service.
 // All implementations must embed UnimplementedTenantProductServiceServer
 // for forward compatibility.
@@ -625,6 +637,7 @@ type TenantProductServiceServer interface {
 	ListOperatorAnnouncements(context.Context, *ListAnnouncementsRpcRequest) (*AnnouncementPage, error)
 	PublishAnnouncement(context.Context, *PublishAnnouncementRpcRequest) (*Announcement, error)
 	WithdrawAnnouncement(context.Context, *WithdrawAnnouncementRpcRequest) (*Announcement, error)
+	ProvisionOperatorAccount(context.Context, *ProvisionOperatorAccountRpcRequest) (*OperatorAccountCommand, error)
 	mustEmbedUnimplementedTenantProductServiceServer()
 }
 
@@ -769,6 +782,9 @@ func (UnimplementedTenantProductServiceServer) PublishAnnouncement(context.Conte
 }
 func (UnimplementedTenantProductServiceServer) WithdrawAnnouncement(context.Context, *WithdrawAnnouncementRpcRequest) (*Announcement, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method WithdrawAnnouncement not implemented")
+}
+func (UnimplementedTenantProductServiceServer) ProvisionOperatorAccount(context.Context, *ProvisionOperatorAccountRpcRequest) (*OperatorAccountCommand, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ProvisionOperatorAccount not implemented")
 }
 func (UnimplementedTenantProductServiceServer) mustEmbedUnimplementedTenantProductServiceServer() {}
 func (UnimplementedTenantProductServiceServer) testEmbeddedByValue()                              {}
@@ -1601,6 +1617,24 @@ func _TenantProductService_WithdrawAnnouncement_Handler(srv interface{}, ctx con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TenantProductService_ProvisionOperatorAccount_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ProvisionOperatorAccountRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).ProvisionOperatorAccount(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_ProvisionOperatorAccount_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).ProvisionOperatorAccount(ctx, req.(*ProvisionOperatorAccountRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // TenantProductService_ServiceDesc is the grpc.ServiceDesc for TenantProductService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1787,6 +1821,10 @@ var TenantProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "WithdrawAnnouncement",
 			Handler:    _TenantProductService_WithdrawAnnouncement_Handler,
+		},
+		{
+			MethodName: "ProvisionOperatorAccount",
+			Handler:    _TenantProductService_ProvisionOperatorAccount_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
