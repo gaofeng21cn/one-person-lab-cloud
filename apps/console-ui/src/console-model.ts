@@ -36,7 +36,8 @@ export const adminMenu = Object.freeze([
   { id: "admin.billing", label: "计费复核", path: "/admin/billing", icon: "CircleDollarSign" },
   { id: "admin.resources", label: "资源状态", path: "/admin/resources", icon: "HardDrive" },
   { id: "admin.system", label: "系统状态", path: "/admin/system", icon: "Activity" },
-  { id: "admin.announcements", label: "公告管理", path: "/admin/announcements", icon: "Megaphone" }
+  { id: "admin.announcements", label: "公告管理", path: "/admin/announcements", icon: "Megaphone" },
+  { id: "admin.tenants", label: "租户管理", path: "/admin/tenants", icon: "Building2" }
 ] as const satisfies readonly ConsoleMenuItem[]);
 
 export function parseUsdMicros(value: unknown): bigint | null {

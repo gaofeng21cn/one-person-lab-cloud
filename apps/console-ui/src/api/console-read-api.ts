@@ -1,6 +1,8 @@
 import { decodeDto, decodeSource } from "./dtos.ts";
 import { cloudIdentity } from "../app/console-identity.ts";
 import type {
+  AdminTenantDTO,
+  AdminTenantPageDTO,
   AnnouncementPageDTO,
   AnnouncementDTO,
   AnnouncementReadDTO,
@@ -44,6 +46,7 @@ import type {
   OperatorReconciliationPageDTO,
   OperatorWorkspaceDTO,
   OperatorWorkspacePageDTO,
+  TenantLifecycleOperationDTO,
   WalletAdjustmentOperationDTO,
   WalletAdjustmentRecoveryRequest,
   WalletAdjustmentRequest,
@@ -694,4 +697,80 @@ export function publishOperatorAnnouncement(announcementId: string, input: Annou
 
 export function withdrawOperatorAnnouncement(announcementId: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<AnnouncementDTO> {
   return postJson<unknown>(operatorWriteRoute(cloud, `/announcements/${encodeURIComponent(announcementId)}/withdraw`), {}, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
+}
+
+// The administrator's tenant reads and the tenant lifecycle commands.
+//
+// A personal customer owns exactly one Tenant, so suspending that Tenant is
+// what suspends the customer account. The Tenant owner owns those facts, and
+// only the cloud identity Console can reach it: the retained Console talks to
+// the Control Plane directly and has no tenant owner to suspend or re-enable.
+// The decision is baked at build time, never a runtime fallback, so the
+// retained build fails closed instead of silently doing nothing.
+export function adminTenantListRoute(cloud: boolean): "/api/v2/admin/tenants" {
+  if (!cloud) throw new Error("tenant_lifecycle_cloud_only");
+  return "/api/v2/admin/tenants";
+}
+
+export function adminTenantRoute(cloud: boolean, tenantId: string): string {
+  if (!cloud) throw new Error("tenant_lifecycle_cloud_only");
+  return `/api/v2/admin/tenants/${encodeURIComponent(tenantId)}`;
+}
+
+const adminTenantStatuses = ["active", "suspended", "deleting", "deleted"];
+
+// The owner's own Tenant projection is decoded strictly: a row the contract
+// cannot describe is refused rather than shown as a half known tenant.
+export function decodeAdminTenantPage(value: unknown): AdminTenantPageDTO {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_admin_tenant_page");
+  const page = value as { items?: unknown; nextCursor?: unknown };
+  if (!Array.isArray(page.items)) throw new Error("invalid_admin_tenant_page");
+  const items = page.items.map((item) => decodeAdminTenant(item));
+  const nextCursor = typeof page.nextCursor === "string" && page.nextCursor.trim() ? page.nextCursor : undefined;
+  return { items, ...(nextCursor ? { nextCursor } : {}) };
+}
+
+function decodeAdminTenant(value: unknown): AdminTenantDTO {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_admin_tenant");
+  const tenant = value as Record<string, unknown>;
+  if (typeof tenant.id !== "string" || !tenant.id.trim()
+    || typeof tenant.name !== "string"
+    || typeof tenant.status !== "string" || !adminTenantStatuses.includes(tenant.status)
+    || typeof tenant.assetCustodyStatus !== "string" || !tenant.assetCustodyStatus.trim()
+    || typeof tenant.createdAt !== "string" || !tenant.createdAt.trim()
+    || typeof tenant.updatedAt !== "string" || !tenant.updatedAt.trim()) {
+    throw new Error("invalid_admin_tenant");
+  }
+  return {
+    id: tenant.id,
+    name: tenant.name,
+    status: tenant.status as AdminTenantDTO["status"],
+    assetCustodyStatus: tenant.assetCustodyStatus as AdminTenantDTO["assetCustodyStatus"],
+    createdAt: tenant.createdAt,
+    updatedAt: tenant.updatedAt
+  };
+}
+
+/** Reads the platform administrator's tenant page from the Tenant owner. */
+export function getAdminTenants(cursor = "", signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<SourceEnvelope<AdminTenantPageDTO>> {
+  const tenantListPath = cursor.trim()
+    ? `${adminTenantListRoute(cloud)}?cursor=${encodeURIComponent(cursor.trim())}`
+    : adminTenantListRoute(cloud);
+  return getJson<unknown>(tenantListPath, { signal }).then((value) => ({
+    source: "tenant",
+    status: "available" as const,
+    available: true as const,
+    fetchedAt: new Date().toISOString(),
+    data: decodeAdminTenantPage(value)
+  }));
+}
+
+/** Suspends one Tenant. The owner owns the write and the reason it records. */
+export function suspendAdminTenant(tenantId: string, reason: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<TenantLifecycleOperationDTO> {
+  return postJson<unknown>(`${adminTenantRoute(cloud, tenantId)}/suspend`, { reason }, csrfToken, idempotencyKey).then(decodeDto<TenantLifecycleOperationDTO>);
+}
+
+/** Re-enables one suspended Tenant. The owner owns the write and the reason it records. */
+export function reenableAdminTenant(tenantId: string, reason: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<TenantLifecycleOperationDTO> {
+  return postJson<unknown>(`${adminTenantRoute(cloud, tenantId)}/reenable`, { reason }, csrfToken, idempotencyKey).then(decodeDto<TenantLifecycleOperationDTO>);
 }

@@ -1135,6 +1135,33 @@ export interface AnnouncementReadDTO {
 
 export type OperatorAnnouncementPageDTO = AnnouncementPageDTO;
 
+// The administrator's tenant reads are the canonical contract's own Tenant
+// projection: the Tenant id, the name, the status and the timestamps the Tenant
+// owner owns. The tenant's billing subject is not on the Tenant row, so the
+// Console never shows one it has not read.
+export type OpenAPITenant = OpenAPISchemas["Tenant"];
+export type OpenAPITenantPage = OpenAPISchemas["TenantPage"];
+export type AdminTenantDTO = OpenAPITenant;
+export type AdminTenantPageDTO = OpenAPITenantPage;
+
+export interface TenantActionRequestDTO {
+  reason: string;
+}
+
+// The owner's own terminal Operation for a tenant lifecycle command. The
+// Console reads it back rather than assuming the write took effect.
+export interface TenantLifecycleOperationDTO {
+  operationId: string;
+  owner: string;
+  kind: string;
+  resourceId: string;
+  status: string;
+  stage?: string;
+  requestId?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface AnnouncementDraftRequest {
   title: string;
   body: string;

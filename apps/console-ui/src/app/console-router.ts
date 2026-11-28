@@ -15,7 +15,8 @@ export type ConsoleNavigationId =
   | "admin.billing"
   | "admin.resources"
   | "admin.system"
-  | "admin.announcements";
+  | "admin.announcements"
+  | "admin.tenants";
 
 type ConsoleRouteDefinition = {
   kind: string;
@@ -146,6 +147,13 @@ const CANONICAL_STATIC_ROUTE_DEFINITIONS = {
     title: "公告管理",
     requiresSession: true,
     navigationId: "admin.announcements"
+  },
+  "/admin/tenants": {
+    kind: "admin.tenants",
+    surface: "admin",
+    title: "租户管理",
+    requiresSession: true,
+    navigationId: "admin.tenants"
   }
 } as const satisfies Record<string, ConsoleRouteDefinition>;
 
