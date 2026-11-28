@@ -176,12 +176,12 @@ function AgentLaunchPage({
               </RadioGroup>
             </fieldset>
             {isDefaultApp ? controller.agentReadLoading.app ? <p className="workspace-launch-note" role="status">正在读取应用…</p> : controller.agentReadErrors.app ? <Alert color="warning" title="应用目录暂不可用" description="请刷新后重试。" /> : controller.agentRuntimeVersions.length > 1 ? <details className="launch-diagnostic"><summary>应用版本 · {release?.versionLabel || release?.name}</summary>
-              <select aria-label="应用版本" onChange={(event) => controller.setAgentRuntimeVersionId(event.currentTarget.value)} value={controller.agentRuntimeVersionId}>
+              <select aria-label="应用版本" className="console-native-select" onChange={(event) => controller.setAgentRuntimeVersionId(event.currentTarget.value)} value={controller.agentRuntimeVersionId}>
                 {controller.agentRuntimeVersions.map((item) => <option key={item.id} value={item.id}>{item.versionLabel || item.name}</option>)}
               </select>
             </details> : !controller.agentSourceLoading && !release ? <p className="workspace-launch-note">暂无可用应用，请联系管理员。</p> : null : <fieldset><legend>智能体版本</legend>
               {controller.agentReadLoading.agent ? <p className="workspace-launch-note" role="status">正在读取智能体…</p> : controller.agentReadErrors.agent ? <Alert color="warning" title="智能体目录暂不可用" description="请刷新后重试。" /> : <>
-                <select aria-label="智能体版本" disabled={!controller.agentCapabilityVersions.length} onChange={(event) => controller.setAgentCapabilityVersionId(event.currentTarget.value)} value={controller.agentCapabilityVersionId}>
+                <select aria-label="智能体版本" className="console-native-select" disabled={!controller.agentCapabilityVersions.length} onChange={(event) => controller.setAgentCapabilityVersionId(event.currentTarget.value)} value={controller.agentCapabilityVersionId}>
                   <option value="">请选择智能体</option>{controller.agentCapabilityVersions.map((item) => <option key={item.id} value={item.id}>{item.versionLabel}</option>)}
                 </select>
                 {!controller.agentReadLoading.agent && !controller.agentCapabilityVersions.length ? <p className="workspace-launch-note">还没有可用智能体。<a href="/console/publisher" onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return; event.preventDefault(); window.history.pushState(null, "", "/console/publisher"); window.dispatchEvent(new PopStateEvent("popstate")); }}>前往上传智能体</a></p> : null}
@@ -201,7 +201,7 @@ function AgentLaunchPage({
               {!controller.agentSourceLoading && !controller.agentComputePlans.length && !controller.agentSourceError ? <p className="workspace-launch-note">暂无可用套餐，请联系管理员。</p> : null}
             </fieldset>
             {!isDefaultApp && controller.agentReadErrors.models && version?.modelRequirements.length ? <Alert color="warning" title="模型目录暂不可用" description="请刷新后重试。" /> : null}
-            {!isDefaultApp && version?.modelRequirements.map((requirement) => <fieldset key={requirement.slot}><legend>{requirement.slot}{requirement.required ? "（必选）" : "（可选）"}</legend><select aria-label={requirement.slot} onChange={(event) => controller.setAgentModelSelection(requirement.slot, event.currentTarget.value)} value={controller.agentModelSelections[requirement.slot] || ""}><option value="">请选择模型</option>{controller.agentModels.filter((model) => requirement.allowedModelIds.includes(model.id)).map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}</select></fieldset>)}
+            {!isDefaultApp && version?.modelRequirements.map((requirement) => <fieldset key={requirement.slot}><legend>{requirement.slot}{requirement.required ? "（必选）" : "（可选）"}</legend><select aria-label={requirement.slot} className="console-native-select" onChange={(event) => controller.setAgentModelSelection(requirement.slot, event.currentTarget.value)} value={controller.agentModelSelections[requirement.slot] || ""}><option value="">请选择模型</option>{controller.agentModels.filter((model) => requirement.allowedModelIds.includes(model.id)).map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}</select></fieldset>)}
           </section>
           <aside className="workspace-order-summary">
             <header><strong>{isDefaultApp ? (release?.name || "OPL App") : (version?.versionLabel || "未选择智能体")}</strong>{isDefaultApp && release?.versionLabel ? <span>版本 {release.versionLabel}</span> : null}</header>

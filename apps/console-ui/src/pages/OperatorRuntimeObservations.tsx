@@ -5,7 +5,7 @@ import { getOperatorRuntimeObservations } from "../api/console-read-api.ts";
 import type { OperatorRuntimeObservationsDTO, SourceEnvelope } from "../api/dtos.ts";
 import { SourceState } from "../components/source/SourceState.tsx";
 import { Badge, Button, Modal } from "../components/ui/index.ts";
-import { formatCount, formatDate } from "../console-model.ts";
+import { formatCount } from "../console-model.ts";
 import { deletionProgressSummary, formatObservationTime, observationLabel, observationReason } from "./operator-observation-presentation.ts";
 
 export function OperatorRuntimeObservations({ onClose, refreshKey, sessionIdentity }: {
@@ -47,7 +47,7 @@ export function OperatorRuntimeObservations({ onClose, refreshKey, sessionIdenti
       {(data) => {
         const items = view === "all" ? data.items : data.items.filter((item) => item.status === "attention");
         return <>
-          <p>读取时间：{formatDate(data.observedAt, true)} · 来源：{source?.source}</p>
+          <p>读取时间：{formatObservationTime(data.observedAt)} (UTC) · 来源：{source?.source}</p>
           <dl className="data-list">
             <div><dt>业务 Workspace</dt><dd>{formatCount(data.businessTotal)}</dd></div>
             <div><dt>实际运行对象</dt><dd>{formatCount(data.observedTotal)}</dd></div>

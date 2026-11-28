@@ -69,6 +69,7 @@ function NavigationLink({ controller, item }: { controller: ConsoleController; i
 export function ConsoleShell({ children, controller }: { children: ReactNode; controller: ConsoleController }) {
   const sidebarRef = useRef<HTMLElement>(null);
   const mobileMenuRef = useRef<HTMLButtonElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
   const accountHeadingRef = useRef<HTMLHeadingElement>(null);
   const accountReturnFocusRef = useRef<HTMLElement | null>(null);
   const { sidebarOpen, globalSlide, setSidebarOpen, setGlobalSlide } = controller;
@@ -122,18 +123,23 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
         event.preventDefault();
         setSidebarOpen(false);
         setGlobalSlide("");
+        return;
       }
-      if (event.key !== "Tab" || !sidebarOpen || !window.matchMedia("(max-width: 820px)").matches) return;
-      const controls = Array.from(sidebarRef.current?.querySelectorAll<HTMLElement>("a[href], button:not(:disabled)") || [])
+      if (event.key !== "Tab") return;
+      const mobileSidebar = sidebarOpen && window.matchMedia("(max-width: 820px)").matches;
+      const trapContainer = mobileSidebar ? sidebarRef.current : (globalSlide ? accountRef.current : null);
+      if (!trapContainer) return;
+      const controls = Array.from(trapContainer.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), summary, [tabindex]:not([tabindex="-1"])'))
         .filter((element) => element.getClientRects().length > 0);
       const first = controls[0];
       const last = controls[controls.length - 1];
+      if (!first || !last) return;
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
-        last?.focus();
+        last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault();
-        first?.focus();
+        first.focus();
       }
     };
     document.addEventListener("keydown", onKeyDown);
@@ -209,7 +215,7 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
               </Button>
             </Tooltip>
             <Tooltip content="账号信息">
-              <Button aria-controls="console-account" aria-expanded={Boolean(globalSlide)} aria-label="账号信息" onClick={openAccount} size="sm" uniform variant="ghost">
+              <Button aria-controls="console-account" aria-expanded={Boolean(globalSlide)} aria-label="账号信息" onClick={() => (globalSlide ? setGlobalSlide("") : openAccount())} size="sm" uniform variant="ghost">
                 <UserRound aria-hidden size={17} />
               </Button>
             </Tooltip>
@@ -237,9 +243,12 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
       </nav>
 
       {controller.globalSlide ? (
-        <div className="account-band global-slide" role="complementary" aria-label="账号信息" id="console-account">
+        <div className="account-band global-slide" role="complementary" aria-label="账号信息" id="console-account" ref={accountRef}>
           <div className="account-band-copy">
-            <h2 ref={accountHeadingRef} tabIndex={-1}>账号信息</h2>
+            <div className="account-band-head">
+              <h2 ref={accountHeadingRef} tabIndex={-1}>账号信息</h2>
+              <Button aria-label="关闭账号信息" onClick={() => setGlobalSlide("")} size="sm" uniform variant="ghost"><X aria-hidden size={16} /></Button>
+            </div>
             <dl className="data-list">
               <div><dt>邮箱</dt><dd>{controller.session?.user.email || "-"}</dd></div>
               <div><dt>身份</dt><dd>{controller.session?.isOperator ? "管理员" : "客户"}</dd></div>

@@ -49,6 +49,25 @@ function blockedSentence(reasons: string[]) {
   const facts = reasons.map((reason) => blockedReasonText[reason] || reason).join("；");
   return `暂时无法开始构建：${facts || "构建环境暂不可用"}。请联系管理员完成构建配置后再试。`;
 }
+function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+function buildStatusDescription(status: string): string {
+  switch (status) {
+    case "succeeded":
+      return "构建已完成，可以直接创建工作空间。";
+    case "failed":
+      return "构建失败，请展开下方构建日志查看原因，修正压缩包后重新上传。";
+    case "cancelled":
+      return "构建已取消，如需发布请重新上传并构建。";
+    case "needs_attention":
+      return "构建结果待确认，请查看下方日志或稍后刷新构建状态。";
+    default:
+      return "正在后台构建中，可点击刷新查看最新进度。";
+  }
+}
 async function sha256(bytes: ArrayBuffer) {
   const hash = await crypto.subtle.digest("SHA-256", bytes);
   return "sha256:" + Array.from(new Uint8Array(hash), (v) => v.toString(16).padStart(2, "0")).join("");
@@ -361,25 +380,28 @@ export function PublisherPage({ onNavigate, session: initialSession }: { onNavig
     <PublisherSteps current={currentStep} />
     <form onSubmit={(e) => { e.preventDefault(); void run(); }}>
       <fieldset disabled={busy || !session}>
-        <label>所属分组<select aria-label="所属分组" value={namespaceId} onChange={(e) => setNamespaceId(e.target.value)}><option value="">新建分组</option>{namespaces.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
+        <label>所属分组<select aria-label="所属分组" className="console-native-select" value={namespaceId} onChange={(e) => setNamespaceId(e.target.value)}><option value="">新建分组</option>{namespaces.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
         {!namespaceId && <label>分组名称<input value={namespaceName} onChange={(e) => setNamespaceName(e.target.value)} placeholder="例如：my-team" required /></label>}
-        <label>智能体<select aria-label="智能体" value={packageId} onChange={(e) => setPackageId(e.target.value)}><option value="">新建智能体</option>{packages.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
+        <label>智能体<select aria-label="智能体" className="console-native-select" value={packageId} onChange={(e) => setPackageId(e.target.value)}><option value="">新建智能体</option>{packages.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
         {!packageId && <label>智能体名称<input value={packageName} onChange={(e) => setPackageName(e.target.value)} placeholder="例如：研究助手" required /></label>}
         <label>版本号<input value={versionLabel} onChange={(e) => setVersionLabel(e.target.value)} placeholder="例如 0.1.0" required /></label>
-        <label>智能体压缩包（.zip）<input type="file" accept=".zip,application/zip" onChange={(e) => setFile(e.target.files?.[0] || null)} required /></label>
+        <div className="publisher-file-field">
+          <label>智能体压缩包（.zip）<input type="file" accept=".zip,application/zip" onChange={(e) => setFile(e.target.files?.[0] || null)} required /></label>
+          {file ? <small className="publisher-file-meta">已选择：{file.name}（{formatFileSize(file.size)}）</small> : null}
+        </div>
         <Button busy={busy} color="primary" disabled={!canSubmit} type="submit">{hasResumableUpload ? "继续上传并构建" : "上传并构建"}</Button>
       </fieldset>
     </form>
-    {message && <p role="status">{message}</p>}
-    {loadingDefaults && <p role="status">正在检查构建环境…</p>}
-    {defaults && !defaultsReady && <p role="status">{blockedSentence(defaults.reasons)}</p>}
+    {message && <p className="publisher-status-banner" role="status">{message}</p>}
+    {loadingDefaults && <div className="source-loading" role="status"><span className="spinner" />正在检查构建环境…</div>}
+    {defaults && !defaultsReady && <div className="publisher-alert-wrap" role="status"><Alert color="warning" description={blockedSentence(defaults.reasons)} title="暂时无法开始构建" /></div>}
     {error && <Alert color="danger" description={error} title="无法继续" />}
     {build && <section aria-label="构建进度" className="publisher-progress">
       <h3>{stageLabel[build.status] || build.status}</h3>
-      <p>{build.status === "succeeded" ? "构建已完成，可以直接创建工作空间。" : "正在后台构建中，可点击刷新查看最新进度。"}</p>
+      <p>{buildStatusDescription(build.status)}</p>
       {logs.length > 0 && <section aria-label="构建日志" className="publisher-build-logs">
         <h4>构建日志</h4>
-        <ol>{logs.map((log) => <li data-level={log.level} key={log.id}><span className="publisher-build-logs__level">{logLevelText[log.level] || log.level}</span><span className="publisher-build-logs__stage">{log.stage}</span><span className="publisher-build-logs__message">{log.message}</span></li>)}</ol>
+        <ol>{logs.map((log) => <li data-level={log.level} key={log.id}><span className="publisher-build-logs__level">{logLevelText[log.level] || log.level}</span><span className="publisher-build-logs__stage" data-stage={log.stage} title={stageLabel[log.stage] || log.stage}>{log.stage}</span><span className="publisher-build-logs__message">{log.message}</span></li>)}</ol>
         {logsTruncated ? <p className="publisher-build-logs__note">日志条数较多，以上为前 {logs.length} 条。</p> : null}
       </section>}
       <div className="publisher-progress__actions">
