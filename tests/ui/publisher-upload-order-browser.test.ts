@@ -36,7 +36,7 @@ test("Publisher requires successful complete and exact uploaded readback before 
   const browser = await launchBrowser({ headless: true });
   try {
     async function scenario(options: {
-      complete?: unknown; version?: unknown; completeStatus?: number; versionStatus?: number;
+      complete?: unknown; version?: unknown; build?: unknown; completeStatus?: number; versionStatus?: number;
       held?: boolean; succeeds?: boolean; resumeForeignUpload?: boolean;
     } = {}) {
       const context = await browser.newContext();
@@ -109,12 +109,13 @@ test("Publisher requires successful complete and exact uploaded readback before 
           if (options.held) await versionResponse.promise;
           return json(Object.hasOwn(options, "version") ? options.version : uploaded, options.versionStatus ?? 200);
         }
+        const buildBody = Object.hasOwn(options, "build") ? options.build : build;
         if (method === "POST" && path === "/api/v2/builds") {
           builds.push(request.postDataJSON()); buildEntered.release();
           if (options.held) await buildResponse.promise;
-          return json(build, 201);
+          return json(buildBody, 201);
         }
-        if (method === "GET" && path === "/api/v2/builds/build-upload") return json(build);
+        if (method === "GET" && path === "/api/v2/builds/build-upload") return json(buildBody);
         if (method === "GET" && path === "/api/v2/builds/build-upload/logs") {
           logReads.push(url.search);
           return json({ items: [
@@ -158,8 +159,14 @@ test("Publisher requires successful complete and exact uploaded readback before 
           assert.ok((await facts.textContent())?.includes(uploaded.id));
           buildResponse.release();
         }
-        const succeeds = options.held || options.succeeds || Object.keys(options).length === 0;
-        if (succeeds) {
+        const buildFailed = Boolean(options.build && typeof options.build === "object" && (options.build as { status?: string }).status === "failed");
+        const succeeds = !buildFailed && (options.held || options.succeeds || Object.keys(options).length === 0);
+        if (buildFailed) {
+          await page.getByRole("heading", { name: "构建失败", exact: true }).waitFor();
+          await page.getByText("构建失败，请展开下方构建日志查看原因，修正压缩包后重新上传。", { exact: true }).waitFor();
+          assert.equal(await page.getByText("构建已完成", { exact: false }).count(), 0);
+          assert.equal(await page.getByRole("heading", { name: "版本已就绪", exact: true }).count(), 0);
+        } else if (succeeds) {
           await page.getByRole("heading", { name: "版本已就绪", exact: true }).waitFor();
           assert.equal(await page.getByRole("button", { name: "使用此智能体创建工作空间", exact: true }).isVisible(), true);
           const logRegion = page.getByRole("region", { name: "构建日志", exact: true });
@@ -252,6 +259,10 @@ test("Publisher requires successful complete and exact uploaded readback before 
     });
     await t.test("resumed upload cannot replace the saved PackageVersion with a foreign version", async () => {
       assert.equal((await scenario({ resumeForeignUpload: true, completeStatus: 503, complete: { message: "Complete unavailable" } })).versionReads, 0);
+    });
+    await t.test("failed build renders honest failure guidance instead of success copy", async () => {
+      const result = await scenario({ build: { ...build, status: "failed", stage: "building", resultCapabilityVersionId: "" } });
+      assert.equal(result.builds.length, 1);
     });
   } finally {
     await browser.close();

@@ -58,10 +58,18 @@ test("native Default App UI keeps the original command after unknown response an
     assert.equal(await target.locator("option").count(), 2);
     await target.selectOption("rv-next");
     await page.getByRole("button", { name: "升级应用", exact: true }).click();
+    const confirmDialog = page.getByRole("dialog", { name: "确认升级应用" });
+    await confirmDialog.waitFor();
+    await confirmDialog.getByRole("button", { name: "取消", exact: true }).click();
+    assert.equal(writes.length, 0);
+    await page.getByRole("button", { name: "升级应用", exact: true }).click();
+    await confirmDialog.waitFor();
+    await confirmDialog.getByRole("button", { name: "确认升级", exact: true }).click();
     await page.getByRole("alert").waitFor();
     assert.equal(await target.isDisabled(), true);
     assert.equal(await page.locator("body").getAttribute("data-completions"), null);
     await page.getByRole("button", { name: "继续同一次升级", exact: true }).click();
+    assert.equal(await page.getByRole("dialog", { name: "确认升级应用" }).count(), 0);
     await page.getByText("应用升级已完成", { exact: true }).waitFor();
     assert.equal(writes.length, 3);
     assert.ok(writes[0]!.key);

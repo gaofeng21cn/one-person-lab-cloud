@@ -11,7 +11,7 @@ import {
 } from "../../app/workspace-experience-model.ts";
 import { presentWorkspaceDelete, presentWorkspaceDeleteReason } from "../../app/workspace-delete-controller-model.ts";
 import type { WorkspaceDTO, WorkspaceGatewayBudgetDTO, WorkspaceGatewayBudgetUpdateRequest, WorkspaceRuntimeDTO } from "../../api/dtos.ts";
-import { Alert, Button, Checkbox, Field, SegmentedControl, requestConfirm } from "../ui/index.ts";
+import { Alert, Badge, Button, Checkbox, Field, SegmentedControl, requestConfirm } from "../ui/index.ts";
 import { AgentDeliveryPanel } from "./AgentDeliveryPanel.tsx";
 import { WorkspaceSubscriptionPanel } from "./WorkspaceSubscriptionPanel.tsx";
 import { WorkspaceTransactionsPanel } from "./WorkspaceTransactionsPanel.tsx";
@@ -187,7 +187,7 @@ function WorkspaceTechnicalDetails({ controller, detail, runtime }: {
       </div>
       {cloudIdentity ? <div className="workspace-delivery-details" data-agent-delivery>
         <h3>交付状态</h3>
-        <dl className="data-list"><AgentDeliveryPanel workspaceId={detail.id} /></dl>
+        <AgentDeliveryPanel workspaceId={detail.id} />
       </div> : null}
     </div>
   </details>;
@@ -330,9 +330,11 @@ function WorkspaceDeletionProgress({ controller }: { controller: WorkspaceDetail
     : deletion?.pageState === "blocked" ? "已暂停，等待管理员核对"
     : deletion?.pageState === "completed" ? "无需重试"
     : "等待下一次自动重试";
+  const deleteStatusTone = deletion?.status === "deleted" ? "success" : deletion?.status === "manual_review" ? "warning" : "info";
+  const deleteStatusBadge = deletion?.status === "deleted" ? "已确认" : deletion?.status === "manual_review" ? "需核对" : "处理中";
   return <section className="workspace-detail-page" data-slide="C-WS-05">
     <Button onClick={() => controller.navigate("/console/workspaces")} size="sm" variant="ghost"><ChevronLeft aria-hidden size={16} />工作空间列表</Button>
-    <section className="panel workspace-delete-panel"><h2>{title}</h2><p>{description}</p>
+    <section className="panel workspace-delete-panel"><div className="panel-title"><div><h2>{title}</h2><p>{description}</p></div><Badge color={deleteStatusTone}>{deleteStatusBadge}</Badge></div>
       <dl className="data-list" data-workspace-delete-progress>
         {cloudIdentity ? <>
           <div><dt>删除操作</dt><dd><code>{deletion?.operationId || "-"}</code></dd></div>

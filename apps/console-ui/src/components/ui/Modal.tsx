@@ -30,7 +30,9 @@ export function Modal({ children, className = "", description, footer, onClose, 
     returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    rootRef.current?.querySelector<HTMLElement>(focusableSelector)?.focus();
+    if (!rootRef.current?.contains(document.activeElement)) {
+      rootRef.current?.querySelector<HTMLElement>(focusableSelector)?.focus();
+    }
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {

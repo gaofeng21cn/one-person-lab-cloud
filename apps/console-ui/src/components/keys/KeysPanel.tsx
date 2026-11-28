@@ -41,7 +41,7 @@ import type {
   UpdateGatewayKeyRequest
 } from "../../api/dtos.ts";
 import { formatWorkspaceBudgetUsdInput as formatUsdInput } from "../../app/workspace-experience-model.ts";
-import { formatDate, formatUsdMicros, parseUsdMicros } from "../../console-model.ts";
+import { formatDate, formatUsdMicros, isoToLocalDateTimeInput, localDateTimeInputToIso, parseUsdMicros } from "../../console-model.ts";
 import { GatewayKeyReauthentication } from "./GatewayKeyReauthentication.tsx";
 import { SourceState } from "../source/SourceState.tsx";
 import { Alert, Badge, Button, Field, Modal, Select, Tooltip } from "../ui/index.ts";
@@ -241,6 +241,7 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint 
   const [revealed, setRevealed] = useState<GatewayKeySecretDTO | null>(null);
   const [form, setForm] = useState<KeyForm>(emptyForm);
   const sessionGeneration = useRef(0);
+  const panelRef = useRef<HTMLElement | null>(null);
   const listGeneration = useRef(0);
   const csrfRef = useRef(csrfToken);
   const secretTimer = useRef<number | undefined>(undefined);
@@ -248,6 +249,28 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint 
   const updateIntents = useRef(new Map<string, { signature: string; key: string }>());
   const deleteIntents = useRef(new Map<string, string>());
   csrfRef.current = csrfToken;
+
+  useEffect(() => {
+    const closeMoreMenus = (target?: EventTarget | null) => {
+      const root = panelRef.current;
+      if (!root) return;
+      for (const details of root.querySelectorAll<HTMLDetailsElement>("details.key-more-actions[open]")) {
+        if (!target || !(target instanceof Node) || !details.contains(target)) {
+          details.open = false;
+        }
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => closeMoreMenus(event.target);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMoreMenus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
 
   const groups = useMemo(() => groupsSource?.available ? groupsSource.data.items : [], [groupsSource]);
   const endpointSource = endpointState.value;
@@ -371,7 +394,7 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint 
       ipWhitelist: key.ipWhitelist.join("\n"),
       ipBlacklist: key.ipBlacklist.join("\n"),
       expiresInDays: "30",
-      expiresAt: key.expiresAt ? key.expiresAt.slice(0, 16) : "",
+      expiresAt: isoToLocalDateTimeInput(key.expiresAt),
       rateLimit5hUsd: formatUsdInput(String(key.rateLimit5hUsdMicros)),
       rateLimit1dUsd: formatUsdInput(String(key.rateLimit1dUsdMicros)),
       rateLimit7dUsd: formatUsdInput(String(key.rateLimit7dUsdMicros))
@@ -405,7 +428,7 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint 
     ipWhitelist: parseLines(form.ipWhitelist),
     ipBlacklist: parseLines(form.ipBlacklist),
     quotaUsdMicros: usdMicros(form.quotaUsd),
-    expiresAt: form.expiresAt ? new Date(form.expiresAt).toISOString() : "",
+    expiresAt: localDateTimeInputToIso(form.expiresAt),
     rateLimit5hUsdMicros: usdMicros(form.rateLimit5hUsd),
     rateLimit1dUsdMicros: usdMicros(form.rateLimit1dUsd),
     rateLimit7dUsdMicros: usdMicros(form.rateLimit7dUsd)
@@ -637,27 +660,33 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint 
           <div className="key-more-actions__body">
             <div className="key-more-actions__group">
               <span>管理</span>
-              <Tooltip compact content={manageable ? "编辑" : "系统 API 密钥不可编辑"}>
-                <Button aria-label="编辑" disabled={busy || !manageable} onClick={() => openEdit(key)} size="sm" uniform variant="ghost"><Pencil aria-hidden="true" size={16} /></Button>
-              </Tooltip>
-              <Tooltip compact content={manageable ? (key.status === "active" ? "停用" : "启用") : "系统 API 密钥不可启停"}>
-                <Button aria-label={key.status === "active" ? "停用" : "启用"} disabled={busy || !manageable} onClick={() => void runKeyMutation(key, { enabled: key.status !== "active" }, key.status === "active" ? "API 密钥已停用" : "API 密钥已启用")} size="sm" uniform variant="ghost"><Power aria-hidden="true" size={16} /></Button>
-              </Tooltip>
+              <div className="key-more-actions__buttons">
+                <Tooltip compact content={manageable ? "编辑" : "系统 API 密钥不可编辑"}>
+                  <Button aria-label="编辑" disabled={busy || !manageable} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); openEdit(key); }} size="sm" variant="ghost"><Pencil aria-hidden="true" size={14} /><span>编辑</span></Button>
+                </Tooltip>
+                <Tooltip compact content={manageable ? (key.status === "active" ? "停用" : "启用") : "系统 API 密钥不可启停"}>
+                  <Button aria-label={key.status === "active" ? "停用" : "启用"} disabled={busy || !manageable} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); void runKeyMutation(key, { enabled: key.status !== "active" }, key.status === "active" ? "API 密钥已停用" : "API 密钥已启用"); }} size="sm" variant="ghost"><Power aria-hidden="true" size={14} /><span>{key.status === "active" ? "停用" : "启用"}</span></Button>
+                </Tooltip>
+              </div>
             </div>
             <div className="key-more-actions__group">
               <span>维护</span>
-              <Tooltip compact content={manageable ? "重置配额用量" : "系统 API 密钥不可重置"}>
-                <Button aria-label="重置配额用量" disabled={busy || !manageable} onClick={() => void runKeyMutation(key, { resetQuota: true }, "配额用量已重置")} size="sm" uniform variant="ghost"><RotateCcw aria-hidden="true" size={16} /></Button>
-              </Tooltip>
-              <Tooltip compact content={manageable ? "重置消费限额用量" : "系统 API 密钥不可重置"}>
-                <Button aria-label="重置消费限额用量" disabled={busy || !manageable} onClick={() => void runKeyMutation(key, { resetRateLimitUsage: true }, "消费限额用量已重置")} size="sm" uniform variant="ghost"><ShieldCheck aria-hidden="true" size={16} /></Button>
-              </Tooltip>
+              <div className="key-more-actions__buttons">
+                <Tooltip compact content={manageable ? "重置配额用量" : "系统 API 密钥不可重置"}>
+                  <Button aria-label="重置配额用量" disabled={busy || !manageable} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); void runKeyMutation(key, { resetQuota: true }, "配额用量已重置"); }} size="sm" variant="ghost"><RotateCcw aria-hidden="true" size={14} /><span>重置配额用量</span></Button>
+                </Tooltip>
+                <Tooltip compact content={manageable ? "重置消费限额用量" : "系统 API 密钥不可重置"}>
+                  <Button aria-label="重置消费限额用量" disabled={busy || !manageable} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); void runKeyMutation(key, { resetRateLimitUsage: true }, "消费限额用量已重置"); }} size="sm" variant="ghost"><ShieldCheck aria-hidden="true" size={14} /><span>重置消费限额用量</span></Button>
+                </Tooltip>
+              </div>
             </div>
             <div className="key-more-actions__group key-more-actions__group--danger">
-              <span>删除</span>
-              <Tooltip compact content={canDelete(key) ? "删除" : "系统 API 密钥不可删除"}>
-                <Button aria-label="删除" color="danger" disabled={busy || !canDelete(key)} onClick={() => { setPendingDelete(key); setDialog("delete"); }} size="sm" uniform variant="ghost"><Trash2 aria-hidden="true" size={16} /></Button>
-              </Tooltip>
+              <span>危险操作</span>
+              <div className="key-more-actions__buttons">
+                <Tooltip compact content={canDelete(key) ? "删除" : "系统 API 密钥不可删除"}>
+                  <Button aria-label="删除" color="danger" disabled={busy || !canDelete(key)} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setPendingDelete(key); setDialog("delete"); }} size="sm" variant="ghost"><Trash2 aria-hidden="true" size={14} /><span>删除</span></Button>
+                </Tooltip>
+              </div>
             </div>
           </div>
         </details>
@@ -727,7 +756,7 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint 
   );
 
   return (
-    <section className="keys-panel panel" data-slide="C-API-03 C-API-04 C-API-05">
+    <section className="keys-panel panel" data-slide="C-API-03 C-API-04 C-API-05" ref={panelRef}>
       <header className="keys-panel__header panel-title">
         <div className="keys-panel__title">
           <h2>API 密钥</h2>
@@ -758,7 +787,7 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint 
       {groupsSource?.status === "unavailable" ? <Alert color="warning" description="暂时无法读取服务分组，已暂停创建和调整，可刷新后重试。" title="服务配置暂不可用" /> : null}
       {endpointSource?.status === "unavailable" ? <Alert color="warning" description="暂时无法读取 API 地址，请稍后重试。" title="API 地址暂不可用" /> : null}
       {source?.status === "unavailable" || groupsSource?.status === "unavailable" || endpointSource?.status === "unavailable" ? <details className="keys-source-technical-details"><summary>技术详情</summary><dl className="data-list"><div><dt>keys source reason</dt><dd><code>{source?.status === "unavailable" ? source.reasonCode : "-"}</code></dd></div><div><dt>groups source reason</dt><dd><code>{groupsSource?.status === "unavailable" ? groupsSource.reasonCode : "-"}</code></dd></div><div><dt>endpoint source reason</dt><dd><code>{endpointSource?.status === "unavailable" ? endpointSource.reasonCode : "-"}</code></dd></div></dl></details> : null}
-      {notice ? <Alert color={noticeTone === "warning" ? "warning" : "success"} description={notice} title={noticeTone === "warning" ? "密钥已创建，明文未取回" : "操作完成"} /> : null}
+      {notice ? <Alert actions={<Button aria-label="关闭提示" onClick={() => setNotice("")} size="sm" variant="ghost">知道了</Button>} color={noticeTone === "warning" ? "warning" : "success"} description={notice} title={noticeTone === "warning" ? "密钥已创建，明文未取回" : "操作完成"} /> : null}
       {error ? <Alert actions={<Button onClick={() => void refreshAll()} size="sm" variant="ghost">刷新确认</Button>} color="danger" description={error} title="操作未确认" /> : null}
 
       <section className={`keys-filter-disclosure${filtersOpen ? " is-open" : ""}`} aria-label="筛选与排序">
