@@ -1,6 +1,7 @@
 import {
   Activity,
   Bot,
+  Building2,
   ChevronDown,
   CircleDollarSign,
   Database,
@@ -28,6 +29,7 @@ import { Button, Tooltip } from "../components/ui/index.ts";
 const icons: Record<string, ComponentType<{ size?: number; "aria-hidden"?: boolean }>> = {
   Activity,
   Bot,
+  Building2,
   CircleDollarSign,
   Database,
   HardDrive,
