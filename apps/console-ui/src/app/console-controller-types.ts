@@ -271,7 +271,7 @@ export interface OperatorAccountController {
   setPlatformAdmin: (accountId: string, enabled: boolean) => Promise<void>;
   setLinkRelayEntitlement: (accountId: string, enabled: boolean) => Promise<void>;
   seedActiveLinkRelayEntitlements: () => Promise<OperatorSeedLinkRelayEntitlementsCommandDTO | null>;
-  setPackageEntitlement: (accountId: string, packageId: string, enabled: boolean) => Promise<void>;
+  setPackageEntitlement: (accountId: string, packageId: string, enabled: boolean) => Promise<boolean>;
 }
 
 export interface OperatorAnnouncementController {

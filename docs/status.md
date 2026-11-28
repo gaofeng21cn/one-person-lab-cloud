@@ -46,7 +46,12 @@ chronological snapshots.
   pipeline, the retired service directory, the local verification targets, the
   compose files, the retired Control Plane environment variables, the retired
   internal bridge prefix and every repository path that still names the retired
-  source directory; it does not scan the documentation layer.
+  source directory; it does not scan the documentation layer. The first slice it
+  holds is open: the three operator read bridges that no consumer calls, and the
+  Console BFF public paths that only existed to serve them, are gone, and the
+  published installation facts no longer declare a registry credential and
+  repository set that no source reads. The twelve assertions of the slices that
+  have not arrived stay pending.
 - **Single-Binary In-Process Backend & 3-Container Portable Topology (P1)**:
   `Dockerfile` compiles **4** stamped Go binaries (`cmd/opl-cloud` ->
   `/usr/local/bin/opl-cloud` plus CLI helpers `opl-tencent-provisioner`,
@@ -90,12 +95,20 @@ chronological snapshots.
   Workspace and identity owners and are not implemented here.
 - **Generic Agent WebUI Product Surface**: The runtime WebUI (`webui/cloud-agent`)
   presents a Simplified Chinese customer interface aligned with OPL Cloud visual
-  tokens, with friendly expired-session and missing-model guidance, DOM-only
-  safe Markdown answers with code-block and reply copy, failed-turn retry, new
-  chat thread reset, and Markdown conversation export. Console and model-config
-  links render only when the Runtime explicitly publishes an absolute
-  `consoleUrl` (never guessed relative `/console/...` paths across hosts); that
-  upstream publication remains an open item in [roadmap.md](roadmap.md).
+  tokens (`tokens.css` sky-blue `--accent-border` and `Inter` typography, with
+  `@media (prefers-reduced-motion: reduce)` support and `.btn-*[hidden]` CSS
+  guard), with friendly expired-session and missing-model guidance, stale-load
+  generation guards, IME composition Enter protection, thread/history reset on
+  agent switching, DOM-only safe Markdown answers with code-block and reply
+  copy, failed-turn retry, new chat thread reset, and Markdown conversation
+  export. Console and model-config links render only when the Runtime explicitly
+  publishes an absolute `consoleUrl` (never guessed relative `/console/...`
+  paths across hosts). Serve now states that Console address and the confirmed
+  route's Workspace on every request it forwards to a Workspace application
+  (`X-Opl-Console-Url`, `X-Opl-Console-Workspace-Id`), so the link facts have one
+  named source instead of a guessed relative URL; the Runtime still has to
+  publish them in `/api/auth/user`, which remains an open item in
+  [roadmap.md](roadmap.md).
 - **Console / BFF / Control Plane Boundary**:
   - CloudIdentity routes (`/api/v2/*`) serve Workspace, Quote, Launch, Capability
     upload/build, Serve delivery, Gateway wallet/usage summary, Agent read-only
@@ -257,6 +270,30 @@ chronological snapshots.
   `GET /api/v2/operator/software-packages`, `GET /api/v2/software/entitlements`,
   and Stage 1 `sha256`-verified GHCR-to-PVC archive streaming at
   `POST /api/v2/software/packages/{packageId}/download`).
+- **Console UI Modernization & Interaction Hardening (`apps/console-ui`)**:
+  All remaining legacy Console pockets and interaction gaps are closed on the
+  shared design-token and primitive baseline:
+  - Remaining customer and operator controls are aligned with design-system
+    primitives (`NativeDefaultAppUpgrade` adds `Modal` confirmation with cancel
+    `autoFocus`, danger `Alert` state, and `.console-native-select`;
+    `AdminRuntimeManager` and `CustomerPages` `ApiOverview` / `WorkspaceTransactionsPanel`
+    render responsive mobile cards via `useMobileViewport()` without duplicating
+    hidden desktop DOM nodes; `WorkspaceTransactionsPanel` aligns settlement
+    trend axes and legend; `KeysPanel` uses timezone-invariant `datetime-local`
+    expiry round-trip helpers, labeled/auto-closing action groups, and
+    dismissible notices; `ConsoleShell` makes topbar account drawer toggleable
+    with explicit close and Tab trapping; `AdminPages` computes real 5-domain
+    overview health ratios, deduplicates Link Relay rows, adds post-interaction
+    package ID validation/error notices and drawer focus restoration;
+    `AgentPages` and `AgentDeliveryPanel` fix badge/provenance presentation and
+    `<dl>` nesting).
+  - Shared CSS (`styles.css`, `components.css`, `sub2api-style.css`) removes
+    conflicting hover/active transform rules, dead legacy selectors
+    (`.button.primary`/`.button.secondary`, `.admin-nav-links`,
+    `.wallet-target-card.is-confirmed`), and all hardcoded hex colors in
+    `styles.css`, while `tests/ui/ui-ssot-guard.test.ts` enforces
+    `console-router.ts` customer copy rules and forbids undefined
+    `var(--color-primary)` references.
 - **Manual Workspace Renewal At The Workspace Owner**: The Workspace owner accepts
   one manual renewal of a paid Workspace and carries it as its own accepted
   obligation: it asks the identity owner for the renewal grant, accepts the

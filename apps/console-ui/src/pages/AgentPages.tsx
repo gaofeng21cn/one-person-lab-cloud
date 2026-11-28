@@ -64,7 +64,11 @@ async function pages<T>(path: string, signal: AbortSignal): Promise<T[]> {
 }
 
 function AgentStatus({ value }: { value?: string }) {
-  return <span className="agent-status">{presentAgentStatus(value)}</span>;
+  const tone = value === "ready" || value === "active" || value === "succeeded" ? "success"
+    : value === "failed" || value === "rejected" || value === "revoked" ? "danger"
+    : value === "building" || value === "running" || value === "validating" || value === "pushing" || value === "registering" || value === "queued" ? "warning"
+    : "secondary";
+  return <Badge className="agent-status" color={tone}>{presentAgentStatus(value)}</Badge>;
 }
 
 type AgentController = { navigate: (path: string) => void; session?: AuthSession | null };
@@ -126,7 +130,7 @@ function AgentDirectory({ controller }: { controller: AgentController }) {
         )}
       </div>
     </div>
-    {loading && <p role="status">正在加载智能体…</p>}
+    {loading && <div className="source-loading" role="status"><span className="spinner" />正在加载智能体…</div>}
     {restricted && !loading && (
       <div className="source-notice" data-notice-kind="permission" role="status">
         <span className="source-notice__icon" aria-hidden="true"><LockKeyhole size={20} /></span>
@@ -136,7 +140,7 @@ function AgentDirectory({ controller }: { controller: AgentController }) {
       </div>
     )}
     {error && !restricted && <Alert color="warning" description={error} title="读取失败" />}
-    {!loading && !error && !restricted && packages.length === 0 && <p role="status">还没有上传智能体，点击右上角上传你的第一个智能体。</p>}
+    {!loading && !error && !restricted && packages.length === 0 && <div className="empty-panel" role="status">还没有上传智能体，点击右上角上传你的第一个智能体。</div>}
     {!loading && !error && !restricted && packages.length > 0 && <div className="agents-grid">
       {packages.map((agent) => <article className="agent-card" key={agent.id}>
         <div><h3>{agent.name || "未命名智能体"}</h3><p>{agent.description || "暂无简介"}</p></div>
@@ -229,7 +233,7 @@ function AgentDetail({ route, controller }: { route: AgentDetailRoute; controlle
         )}
       </div>
     </div>
-    {loading && <p role="status">正在加载智能体版本…</p>}
+    {loading && <div className="source-loading" role="status"><span className="spinner" />正在加载智能体版本…</div>}
     {restricted && !loading && (
       <div className="source-notice" data-notice-kind="permission" role="status">
         <span className="source-notice__icon" aria-hidden="true"><LockKeyhole size={20} /></span>
@@ -273,7 +277,7 @@ function AgentDetail({ route, controller }: { route: AgentDetailRoute; controlle
                 </div>
               </div>
               <dl>
-                <div><dt>来源</dt><dd>{capability ? `${capability.provenance || "平台构建"}${capability.buildJobId ? ` · 构建 ${capability.buildJobId}` : ""}` : "未构建"}</dd></div>
+                <div><dt>来源</dt><dd>{capability ? `${({ build: "平台构建", legacy_application: "历史应用" } as Record<string, string>)[capability.provenance || ""] || capability.provenance || "平台构建"}${capability.buildJobId ? ` · 构建 ${capability.buildJobId}` : ""}` : "未构建"}</dd></div>
                 <div><dt>使用中的工作空间</dt><dd>{capability ? String(capability.referenceCount ?? "-") : "-"}</dd></div>
                 {build && <div><dt>构建进度</dt><dd>{presentAgentStatus(build.stage || build.status)}{build.errorCode ? ` · ${build.errorCode}` : ""}</dd></div>}
               </dl>
