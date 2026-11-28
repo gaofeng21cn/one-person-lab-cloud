@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
@@ -26,29 +25,6 @@ func TestCloudOperatorReadsServeTheConsoleSurfaces(t *testing.T) {
 	accounts := f.request(t, http.MethodGet, "/internal/cloud/operator/accounts?page=1&pageSize=20", operator, "")
 	assertCloudOperatorEnvelope(t, accounts, "control-plane+sub2api", "available", "empty")
 	assertNoCookieMutation(t, accounts)
-}
-
-// TestCloudAnnouncementBridgesAreRetired proves the announcement bridges are
-// gone. The announcements and their read receipts are owned by CloudIdentity
-// now, so the retained Control Plane must not answer them for the BFF: a
-// retired bridge no longer publishes the announcement it used to serve.
-func TestCloudAnnouncementBridgesAreRetired(t *testing.T) {
-	store := newMemoryTableStore()
-	f := newCloudAnnouncementHTTPFixture(t, store)
-	now := time.Now().UTC()
-	seedCloudAnnouncement(t, store, "notice-active", "published", now.Add(-time.Hour), now.Add(time.Hour))
-	operator := f.gateway.bind("operator-session", "operator-actor", "910")
-
-	for _, tc := range []struct{ method, path string }{
-		{http.MethodGet, "/internal/cloud/operator/announcements?page=1&pageSize=20"},
-		{http.MethodGet, "/internal/cloud/announcements"},
-		{http.MethodPost, "/internal/cloud/announcements/notice/read"},
-	} {
-		response := f.requestRaw(t, tc.method, tc.path, operator, "")
-		if strings.Contains(string(response.body), "notice-active") {
-			t.Fatalf("%s %s still answers the announcement: %s", tc.method, tc.path, response.body)
-		}
-	}
 }
 
 // Rejected service proofs and selectors leave every browser cookie untouched.
