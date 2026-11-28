@@ -17,7 +17,7 @@ import {
   WalletCards,
   X
 } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 
 import type { OperatorAnnouncementController, OperatorResourceReadController } from "../app/console-controller-types.ts";
 import {
@@ -54,7 +54,7 @@ import type {
   WorkspaceLaunchRecoveryRequest
 } from "../api/dtos.ts";
 import { SourceState } from "../components/source/SourceState.tsx";
-import { Badge, Button, Field, Modal, SegmentedControl } from "../components/ui/index.ts";
+import { Alert, Badge, Button, Field, Modal, SegmentedControl } from "../components/ui/index.ts";
 
 import { formatCount, formatDate, formatUsdMicros } from "../console-model.ts";
 import { AdminRuntimeManager } from "./AdminRuntimeManager.tsx";
@@ -295,6 +295,12 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
   const announcementController = controller.operatorAnnouncements;
   const announcements = sourceData(announcementController.announcements.value)?.items || [];
   const health = overallHealth(overview?.health);
+  const healthSource = overview?.health;
+  const healthDomains = ["controlPlane", "gateway", "fabric", "runtime", "ledger"] as const;
+  const healthyDomainCount = healthSource?.available
+    ? healthDomains.filter((key) => healthStatus(healthSource.data[key], key).label === "正常").length
+    : 0;
+  const healthRatio = Math.max(12, Math.round((healthyDomainCount / healthDomains.length) * 100));
   const reconciliationCount = overview?.reconciliation.available ? overview.reconciliation.data.total : null;
   const attentionPath = reconciliationCount && reconciliationCount > 0 ? "/admin/billing" : health.label !== "正常" ? "/admin/system" : "";
   const rows = overview ? [
@@ -336,7 +342,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
               <article className="metric-card--sky"><WalletCards aria-hidden size={20} /><span>汇总余额<strong>{data.wallet.available ? formatUsdMicros(data.wallet.data.usdMicros) : "暂不可用"}</strong><small>OPL 账户 · Gateway 权威余额</small>{data.wallet.status === "unavailable" ? <small>{observationReason(data.wallet.reasonCode)}</small> : null}</span></article>
               <article><Server aria-hidden size={20} /><span>Key 总数<strong>{data.keys.available ? formatCount(data.keys.data.total) : "暂不可用"}</strong><small>OPL 账户 · Gateway Key 汇总</small>{data.keys.status === "unavailable" ? <small>{observationReason(data.keys.reasonCode)}</small> : null}</span></article>
               <article><CircleDollarSign aria-hidden size={20} /><span>累计 API 实际费用<strong>{data.usage.available ? formatUsdMicros(data.usage.data.totalActualCostUsdMicros) : "暂不可用"}</strong><small>OPL 账户 · {data.usage.available ? `今日 ${formatUsdMicros(data.usage.data.todayActualCostUsdMicros)}` : data.usage.status === "unavailable" ? observationReason(data.usage.reasonCode) : "暂不可用"}</small></span></article>
-              <article className={healthOk ? "metric-ok" : "metric-warn"}><Activity aria-hidden size={20} /><span>总体健康<strong>{health.label}</strong><small>五个服务域的最差真实状态</small><span className="metric-gauge" aria-hidden="true"><span className={`metric-gauge__fill ${healthOk ? "is-ok" : "is-warn"}`} style={{ width: healthOk ? "100%" : "38%" }} /></span></span></article>
+              <article className={healthOk ? "metric-ok" : "metric-warn"}><Activity aria-hidden size={20} /><span>总体健康<strong>{health.label}</strong><small>五个服务域的最差真实状态</small><span className="metric-gauge" aria-hidden="true"><span className={`metric-gauge__fill ${healthOk ? "is-ok" : "is-warn"}`} style={{ width: `${healthOk ? 100 : healthRatio}%` }} /></span></span></article>
             </section>
 
             <section className="panel">
@@ -381,6 +387,7 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
           <div className="table-actions">
             <Button onClick={() => void announcementController.refresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button>
             <Button hidden={cloudIdentity} color="primary" onClick={() => setDraftOpen(true)} size="sm"><Plus aria-hidden size={16} />新建草稿</Button>
+            {cloudIdentity ? <span className="account-read-only">Cloud 身份只读</span> : null}
           </div>
         </div>
         <SourceState empty={announcements.length === 0} emptyTitle="暂无公告" error={announcementController.announcements.error} loading={announcementController.announcements.loading} onRetry={() => void announcementController.refresh()} source={announcementController.announcements.value} unavailableTitle="公告暂不可用">
@@ -587,9 +594,30 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
   onOpenWallet: (account: OperatorAccountDTO) => void;
 }) {
   const [customPackageId, setCustomPackageId] = useState("");
+  const [packageTouched, setPackageTouched] = useState(false);
+  const packageErrorId = useId();
+  const drawerRef = useRef<HTMLElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const activeAccountId = account?.accountId || "";
+
   useEffect(() => {
     setCustomPackageId("");
-  }, [account?.accountId]);
+    setPackageTouched(false);
+  }, [activeAccountId]);
+
+  useEffect(() => {
+    if (!activeAccountId) return;
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && !drawerRef.current?.contains(focused)) {
+      returnFocusRef.current = focused;
+    }
+    drawerRef.current?.focus();
+    return () => {
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      if (target?.isConnected && target.getClientRects().length) target.focus();
+    };
+  }, [activeAccountId]);
 
   useEffect(() => {
     if (!account) return;
@@ -619,7 +647,7 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
   return (
     <>
       <div aria-hidden="true" className="account-inspector-scrim" onClick={onClose} />
-      <aside aria-label="用户详情与权限" className="account-inspector-drawer" data-slide="A-ACC-03">
+      <aside aria-label="用户详情与权限" className="account-inspector-drawer" data-slide="A-ACC-03" ref={drawerRef} tabIndex={-1}>
         <header className="account-inspector-drawer__header">
           <div className="account-inspector-drawer__identity">
             <span aria-hidden="true" className={`account-avatar account-avatar--lg ${isAdmin ? "account-avatar--admin" : ""}`}>
@@ -747,7 +775,7 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
               </div>
             </div>
 
-            {(account.serviceEntitlements ?? []).map((item) => {
+            {(account.serviceEntitlements ?? []).filter((item) => item.serviceId !== "link_relay").map((item) => {
               const meta = serviceEntitlementMeta(item.serviceId);
               const statusText = item.effectiveEnabled
                 ? (item.hasExplicitOverride ? "已开通" : "默认开通")
@@ -781,7 +809,7 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
               );
             })}
 
-            {!(account.serviceEntitlements && account.serviceEntitlements.length > 0) && (
+            {!(account.serviceEntitlements && account.serviceEntitlements.some((item) => item.serviceId !== "link_relay")) && (
               <p className="inspector-roadmap-note">
                 当前实例尚未配置伴生服务目录；接入 Service Catalog 后将自动在此展示与控制各服务准入。
               </p>
@@ -789,6 +817,8 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
 
             {cloudIdentity ? (() => {
               const catalogState = controller.operatorAccounts.softwarePackages;
+              const catalogUnavailable = catalogState.value?.available === false;
+              const catalogError = catalogState.error || (catalogUnavailable ? "软件包目录暂不可用，可先查看已授权项或手动输入包 ID。" : "");
               const catalogItems = catalogState.value?.available ? catalogState.value.data.items : [];
               const entitlementByPackage = new Map((account.packageEntitlements || []).map((entry) => [entry.packageId, entry]));
               const packageRows: Array<{
@@ -796,6 +826,7 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
                 displayName: string;
                 summary: string;
                 version: string;
+                expiresAt: string;
                 entitled: boolean;
                 expired: boolean;
               }> = [];
@@ -820,6 +851,7 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
                   displayName: item.displayName || item.packageId,
                   summary: item.summary || "",
                   version: item.version ? `v${item.version}` : "",
+                  expiresAt: entry?.expiresAt || "",
                   entitled: isEntryActive(entry?.enabled, entry?.expiresAt),
                   expired: isEntryExpired(entry?.enabled, entry?.expiresAt)
                 });
@@ -832,17 +864,25 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
                   displayName: entry.packageId,
                   summary: "已按软件包 ID 单独授权（实例目录暂无说明）",
                   version: "",
+                  expiresAt: entry.expiresAt || "",
                   entitled: isEntryActive(entry.enabled, entry.expiresAt),
                   expired: isEntryExpired(entry.enabled, entry.expiresAt)
                 });
               }
               const trimmedCustomPackage = customPackageId.trim().toLowerCase();
               const validCustomPackage = packageEntitlementIdPattern.test(trimmedCustomPackage);
+              const packageInvalid = packageTouched && trimmedCustomPackage.length > 0 && !validCustomPackage;
               const submitCustomPackage = (event: FormEvent) => {
                 event.preventDefault();
+                setPackageTouched(true);
                 if (!validCustomPackage || !active || busy) return;
                 void controller.operatorAccounts.setPackageEntitlement(account.accountId, trimmedCustomPackage, true)
-                  .then(() => setCustomPackageId(""));
+                  .then((ok) => {
+                    if (ok) {
+                      setCustomPackageId("");
+                      setPackageTouched(false);
+                    }
+                  });
               };
               return (
                 <div className="inspector-package-panel">
@@ -855,6 +895,7 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
                       {`已授权 ${packageRows.filter((row) => row.entitled).length} 项`}
                     </Badge>
                   </div>
+                  {catalogError ? <Alert color="warning" description={catalogError} title="软件目录暂不可用" /> : null}
                   {packageRows.length > 0 ? (
                     <ul className="inspector-package-list">
                       {packageRows.map((pkg) => (
@@ -866,6 +907,7 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
                               {pkg.version ? <small className="inspector-package-item__version">{pkg.version}</small> : null}
                             </span>
                             {pkg.summary ? <small className="inspector-package-item__summary">{pkg.summary}</small> : null}
+                            {pkg.expiresAt ? <small className="inspector-package-item__summary">到期：{formatDate(pkg.expiresAt, true)}</small> : null}
                           </div>
                           <div className="inspector-package-item__control">
                             <Badge color={pkg.entitled ? "success" : pkg.expired ? "warning" : "secondary"}>
@@ -896,25 +938,40 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
                     </p>
                   )}
                   {active ? (
-                    <form className="inspector-package-custom" onSubmit={submitCustomPackage}>
-                      <input
-                        aria-label="自定义受限软件包 ID"
-                        className="inspector-package-custom__input"
-                        onChange={(event) => setCustomPackageId(event.currentTarget.value)}
-                        placeholder="输入受限包 ID（如 occ）"
-                        value={customPackageId}
-                      />
-                      <Button
-                        color="secondary"
-                        disabled={busy || !validCustomPackage}
-                        size="sm"
-                        type="submit"
-                        variant="outline"
-                      >
-                        <Plus aria-hidden size={14} />
-                        授予软件
-                      </Button>
-                    </form>
+                    <>
+                      <form className="inspector-package-custom" onSubmit={submitCustomPackage}>
+                        <input
+                          aria-describedby={packageInvalid ? packageErrorId : undefined}
+                          aria-invalid={packageInvalid || undefined}
+                          aria-label="自定义受限软件包 ID"
+                          className="inspector-package-custom__input"
+                          onBlur={() => setPackageTouched(true)}
+                          onChange={(event) => {
+                            setCustomPackageId(event.currentTarget.value);
+                            if (packageTouched && packageEntitlementIdPattern.test(event.currentTarget.value.trim().toLowerCase())) {
+                              setPackageTouched(false);
+                            }
+                          }}
+                          placeholder="输入受限包 ID（如 occ）"
+                          value={customPackageId}
+                        />
+                        <Button
+                          color="secondary"
+                          disabled={busy || !trimmedCustomPackage}
+                          size="sm"
+                          type="submit"
+                          variant="outline"
+                        >
+                          <Plus aria-hidden size={14} />
+                          授予软件
+                        </Button>
+                      </form>
+                      {packageInvalid ? (
+                        <p className="inspector-package-custom__error" id={packageErrorId} role="status">
+                          软件包 ID 仅支持小写字母、数字、点、短横线或下划线
+                        </p>
+                      ) : null}
+                    </>
                   ) : null}
                 </div>
               );
@@ -923,7 +980,7 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
 
           <section className="inspector-section">
             <div className="inspector-section__head">
-              <h3>账户概览与操作</h3>
+              <h3>{cloudIdentity ? "账户概览" : "账户概览与操作"}</h3>
             </div>
             <div className="account-detail-metrics">
               <div><span>钱包余额</span><strong><AccountFact source={account.wallet}>{(data) => formatUsdMicros(data.usdMicros)}</AccountFact></strong></div>
@@ -1164,7 +1221,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
               </div>
               <div className="operator-accounts-summary__cell">
                 <span className="operator-accounts-summary__label">平台管理员</span>
-                <strong className="operator-accounts-summary__value">{formatCount(adminCount)}</strong>
+                <strong className="operator-accounts-summary__value">{formatCount(adminCount)} / {formatCount(items.length)}</strong>
                 <span className="ss-telemetry-note"><span aria-hidden="true" className="ss-dot ss-dot--sky" />普通用户能力 + 管理权限</span>
               </div>
             </div>
@@ -1181,7 +1238,11 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                   <Search aria-hidden size={15} />
                   <input
                     aria-label="筛选当前页用户"
-                    onChange={(event) => setSearchQuery(event.currentTarget.value)}
+                    onChange={(event) => {
+                      const next = event.currentTarget.value;
+                      setSearchQuery(next);
+                      if (cloudIdentity && !next && accountController.searchQuery) void accountController.searchAccounts("");
+                    }}
                     placeholder={cloudIdentity ? "搜索邮箱或 Gateway ID（回车查全库）…" : "搜索邮箱、Gateway ID 或 Account ID…"}
                     type="search"
                     value={searchQuery}
@@ -1199,6 +1260,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                       <X aria-hidden size={14} />
                     </button>
                   ) : null}
+                  {cloudIdentity ? <Button className="operator-accounts-search__submit" size="sm" type="submit" variant="outline">搜索</Button> : null}
                 </form>
                 <div aria-label="按权限与状态筛选" className="ss-filter-bar" role="group">
                   {filterOptions.map((option) => (
@@ -1415,14 +1477,14 @@ function LaunchResultCheck({ controller, operationId, intent }: { controller: Co
     {closeout ? <div role="status"><strong>{closeout.title}</strong><p>{closeout.summary}</p></div> : recovery ? <p>当前状态：{statusLabel(recovery.status)}</p> : null}
     {issue ? <p role="alert">{issue}</p> : null}
     {message ? <p role="status">{message}</p> : null}
-    {recovery?.allowedActions.length ? <>
+    {!cloudIdentity && recovery?.allowedActions.length ? <>
       <Field disabled={busy || pendingIntent} label="核对原因" onChange={(event) => setReason(event.target.value)} value={reason} />
-      {!cloudIdentity && recovery.allowedActions.includes("close_unfulfilled") ? <p>结束未完成的开通后，将确认停止服务并将应退费用退回原账户余额；若工作空间已就绪，将继续完成原开通，不执行退款。</p> : null}
+      {recovery.allowedActions.includes("close_unfulfilled") ? <p>结束未完成的开通后，将确认停止服务并将应退费用退回原账户余额；若工作空间已就绪，将继续完成原开通，不执行退款。</p> : null}
       <div className="page-actions">
-        {!cloudIdentity && recovery.allowedActions.includes("check_result") ? <Button busy={busy && intent.current?.input.action === "check_result"} color="primary" disabled={busy || loading || !reason.trim() || pendingIntent && intent.current?.input.action !== "check_result"} onClick={() => void submitRecovery("check_result")}>重新核对原开通结果</Button> : null}
-        {!cloudIdentity && recovery.allowedActions.includes("close_unfulfilled") ? <Button busy={busy && intent.current?.input.action === "close_unfulfilled"} color="danger" disabled={busy || loading || !reason.trim() || pendingIntent && intent.current?.input.action !== "close_unfulfilled"} onClick={() => void submitRecovery("close_unfulfilled")}>结束未完成开通并退款</Button> : null}
+        {recovery.allowedActions.includes("check_result") ? <Button busy={busy && intent.current?.input.action === "check_result"} color="primary" disabled={busy || loading || !reason.trim() || pendingIntent && intent.current?.input.action !== "check_result"} onClick={() => void submitRecovery("check_result")}>重新核对原开通结果</Button> : null}
+        {recovery.allowedActions.includes("close_unfulfilled") ? <Button busy={busy && intent.current?.input.action === "close_unfulfilled"} color="danger" disabled={busy || loading || !reason.trim() || pendingIntent && intent.current?.input.action !== "close_unfulfilled"} onClick={() => void submitRecovery("close_unfulfilled")} variant="outline">结束未完成开通并退款</Button> : null}
       </div>
-    </> : !loading && recovery ? <p>当前没有服务端允许的核对动作。</p> : null}
+    </> : !loading && recovery ? <p>{cloudIdentity ? "Cloud 模式暂不提供历史恢复操作。" : "当前没有服务端允许的核对动作。"}</p> : null}
   </section>;
 }
 
@@ -1530,13 +1592,13 @@ function ResourceRow({ resource }: { resource: OperatorResourceDTO }) {
               <small><SourceValue source={resource.ownerUser}>{(data) => data.email}</SourceValue> · <SourceValue source={resource.ownerAccount}>{(data) => data.id}</SourceValue></small>
             </span>
             <span className="resource-detail-card__type">
-              <SourceValue source={resource.resourceType}>{(data) => ({ compute: "计算资源", storage: "存储", attachment: "挂载", runtime: "运行环境" } as Record<string, string>)[data] || data}</SourceValue>
+              <SourceValue source={resource.resourceType}>{(data) => resourceKindLabel(data)}</SourceValue>
               <SourceValue source={resource.packageOrSpec}>{(data) => data}</SourceValue>
             </span>
             <ResourceObservation resource={resource} showReadTime />
           </div>
           <dl className="resource-detail-card__facts">
-            <div><dt>provider ID</dt><dd><SourceValue source={resource.providerId}>{(data) => data}</SourceValue></dd></div>
+            <div><dt>服务商编号</dt><dd><SourceValue source={resource.providerId}>{(data) => data}</SourceValue></dd></div>
             <div><dt>可用区</dt><dd><SourceValue source={resource.zone}>{(data) => data}</SourceValue></dd></div>
             <div><dt>创建时间</dt><dd><SourceValue source={resource.createdAt}>{(data) => formatDate(data, true)}</SourceValue></dd></div>
             <div><dt>到期时间</dt><dd><SourceValue source={resource.expiresAt}>{(data) => formatDate(data, true)}</SourceValue></dd></div>
@@ -1558,17 +1620,17 @@ function OperatorResourceMobileCard({ resource }: { resource: OperatorResourceDT
         <ResourceObservation resource={resource} />
       </header>
       <dl className="operator-object-card__facts">
-        <div><dt>资源类型</dt><dd><SourceValue source={resource.resourceType}>{(data) => data}</SourceValue></dd></div>
+        <div><dt>资源类型</dt><dd><SourceValue source={resource.resourceType}>{(data) => resourceKindLabel(data)}</SourceValue></dd></div>
         <div><dt>套餐 / 规格</dt><dd><SourceValue source={resource.packageOrSpec}>{(data) => data}</SourceValue></dd></div>
-        <div className="operator-object-card__wide"><dt>provider ID</dt><dd><SourceValue source={resource.providerId}>{(data) => data}</SourceValue></dd></div>
-        <div><dt>owner Account</dt><dd><SourceValue source={resource.ownerAccount}>{(data) => data.id}</SourceValue></dd></div>
-        <div><dt>owner User</dt><dd><SourceValue source={resource.ownerUser}>{(data) => data.email}</SourceValue></dd></div>
-        <div><dt>Zone</dt><dd><SourceValue source={resource.zone}>{(data) => data}</SourceValue></dd></div>
+        <div className="operator-object-card__wide"><dt>服务商编号</dt><dd><SourceValue source={resource.providerId}>{(data) => data}</SourceValue></dd></div>
+        <div><dt>归属账户</dt><dd><SourceValue source={resource.ownerAccount}>{(data) => data.id}</SourceValue></dd></div>
+        <div><dt>归属用户</dt><dd><SourceValue source={resource.ownerUser}>{(data) => data.email}</SourceValue></dd></div>
+        <div><dt>可用区</dt><dd><SourceValue source={resource.zone}>{(data) => data}</SourceValue></dd></div>
         <div><dt>创建时间</dt><dd><SourceValue source={resource.createdAt}>{(data) => formatDate(data, true)}</SourceValue></dd></div>
         <div><dt>到期时间</dt><dd><SourceValue source={resource.expiresAt}>{(data) => formatDate(data, true)}</SourceValue></dd></div>
-        <div><dt>最近 provider 读回</dt><dd><SourceValue source={resource.lastReadAt}>{(data) => formatDate(data, true)}</SourceValue></dd></div>
-        <div><dt>operation reference</dt><dd><SourceValue source={resource.operationRef}>{(data) => data}</SourceValue></dd></div>
-        <div className="operator-object-card__wide"><dt>Receipt reference</dt><dd><SourceValue source={resource.receiptRef}>{(data) => data}</SourceValue></dd></div>
+        <div><dt>最近读回时间</dt><dd><SourceValue source={resource.lastReadAt}>{(data) => formatDate(data, true)}</SourceValue></dd></div>
+        <div><dt>操作引用</dt><dd><SourceValue source={resource.operationRef}>{(data) => data}</SourceValue></dd></div>
+        <div className="operator-object-card__wide"><dt>回执引用</dt><dd><SourceValue source={resource.receiptRef}>{(data) => data}</SourceValue></dd></div>
       </dl>
     </article>
   );

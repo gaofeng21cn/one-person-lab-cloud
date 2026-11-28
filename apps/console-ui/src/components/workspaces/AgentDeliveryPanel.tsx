@@ -51,16 +51,16 @@ export function AgentDeliveryPanel({ workspaceId }: { workspaceId: string }) {
 
   if (state.loading) return <div className="source-loading" aria-live="polite"><span className="spinner" />正在读取交付链</div>;
   if (state.error || !state.value) {
-    return <div>
+    return <dl className="data-list"><div>
       <dt>交付链</dt>
       <dd><code>{state.error || "delivery_unavailable"}</code></dd>
-    </div>;
+    </div></dl>;
   }
   const value = state.value;
-  return <>
+  return <dl className="data-list">
     <OwnerRow fact={value.workspace} />
     <OwnerRow fact={value.capabilityVersion} />
     <OwnerRow fact={value.build} />
     <OwnerRow fact={value.serve} />
-  </>;
+  </dl>;
 }

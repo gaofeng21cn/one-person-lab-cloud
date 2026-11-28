@@ -7,18 +7,29 @@ import { CONSOLE_DEMO_CREDENTIALS, startConsoleDemoServer } from "../../tools/st
 
 const digest = "sha256:" + "a".repeat(64);
 
-function runtimeState(modelReady = true) {
+function runtimeState(modelReady = true, extraAgents = false) {
+  const entries = [{
+    package_id: "local-agent", display_name: "Local Agent", package_role: "standard_agent",
+    readiness: { operational_ready: true, launch_allowed: true },
+    capability_metadata: { required_skill_ids: ["ibd-evidence"] },
+    home_shortcuts: [{ shortcut_id: "ask", route: {
+      route_kind: "agent_package_shortcut", executor: "codex_cli", codex_visible_entry: "$local-agent"
+    } }]
+  }];
+  if (extraAgents) {
+    entries.push({
+      package_id: "second-agent", display_name: "Second Agent", package_role: "standard_agent",
+      readiness: { operational_ready: true, launch_allowed: true },
+      capability_metadata: { required_skill_ids: [] },
+      home_shortcuts: [{ shortcut_id: "run", route: {
+        route_kind: "agent_package_shortcut", executor: "codex_cli", codex_visible_entry: "$second-agent"
+      } }]
+    });
+  }
   return { app_state: { version: "g2", app_state: {
     schema_version: "opl_app_state.v1",
     core: { codex: { model_access_ready: modelReady } },
-    agent_packages: { directory: { entries: [{
-      package_id: "local-agent", display_name: "Local Agent", package_role: "standard_agent",
-      readiness: { operational_ready: true, launch_allowed: true },
-      capability_metadata: { required_skill_ids: ["ibd-evidence"] },
-      home_shortcuts: [{ shortcut_id: "ask", route: {
-        route_kind: "agent_package_shortcut", executor: "codex_cli", codex_visible_entry: "$local-agent"
-      } }]
-    }] } }
+    agent_packages: { directory: { entries } }
   } } };
 }
 
@@ -157,6 +168,7 @@ test("Cloud Agent with missing model access never sends a message and never gues
     await page.getByText("尚未配置可用模型", { exact: true }).waitFor();
     assert.equal(await page.getByRole("link", { name: "前往控制台配置模型", exact: true }).count(), 0, "must not guess same-host /console URL when Runtime omits consoleUrl");
     assert.equal(await page.getByRole("link", { name: "返回控制台", exact: true }).count(), 0);
+    assert.equal(await page.locator("#console-link").isVisible(), false, "#console-link[hidden] must stay display:none when consoleUrl is omitted");
     const prompt = page.getByLabel("输入任务", { exact: true });
     assert.equal(await page.getByLabel("智能体", { exact: true }).isEnabled(), true);
     assert.equal(await prompt.isDisabled(), true);
@@ -216,6 +228,33 @@ test("Cloud Agent renders safe Markdown, resets thread on new chat, and shows fr
   } finally {
     await server.close();
     await browser.close();
+  }
+
+  const switchServer = await startAgentWebuiServer(runtimeState(true, true));
+  const browserSwitch = await launchBrowser({ headless: true });
+  try {
+    const page = await browserSwitch.newPage();
+    await page.goto(`${switchServer.origin}/`);
+    await page.getByText("运行就绪", { exact: true }).waitFor();
+    await page.getByLabel("输入任务", { exact: true }).fill("Thread on first agent");
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    await switchServer.firstMessage;
+    switchServer.complete(0, runtimeReply("turn-agent1", "Agent one reply"));
+    await page.getByText("Agent one reply", { exact: true }).waitFor();
+
+    await page.getByLabel("智能体", { exact: true }).selectOption({ index: 1 });
+    await page.getByText("开始对话", { exact: true }).waitFor();
+    assert.equal(await page.getByText("Agent one reply", { exact: true }).count(), 0);
+    await page.getByLabel("输入任务", { exact: true }).fill("Turn on second agent");
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    await switchServer.secondMessage;
+    const secondPayload = switchServer.messages[1].body as Record<string, unknown>;
+    assert.equal("threadId" in secondPayload, false, "switching agent must clear threadId");
+    switchServer.complete(1, runtimeReply("turn-agent2", "Agent two reply"));
+    await page.getByText("Agent two reply", { exact: true }).waitFor();
+  } finally {
+    await switchServer.close();
+    await browserSwitch.close();
   }
 
   const unauthorizedServer = await startAgentWebuiServer(runtimeState(), { authStatus: 401, authBody: { error: { message: "Unauthorized" } } });

@@ -10,7 +10,8 @@ import {
   Server,
   WalletCards
 } from "lucide-react";
-import { type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 
 import type { BillingController, CustomerAnnouncementController } from "../app/console-controller-types.ts";
 import type { CustomerConsoleRoute } from "../app/console-router.ts";
@@ -320,6 +321,7 @@ function ApiTabs({ controller, route }: { controller: ConsoleController; route: 
 
 function ApiOverview({ controller }: { controller: ConsoleController }) {
   const gatewayAccountRead = controller.gatewayAccountRead;
+  const isMobile = useMobileViewport();
   const wallet = sourceData(gatewayAccountRead.wallet.value);
   const usage = sourceData(gatewayAccountRead.accountUsage.value);
   const endpointSource = gatewayAccountRead.endpoint.value;
@@ -331,7 +333,7 @@ function ApiOverview({ controller }: { controller: ConsoleController }) {
         {(endpoint) => <div className="api-endpoint-row"><div><span>OpenAI 兼容地址</span><code>{endpoint.baseUrl}</code></div><Button aria-label="复制 API 地址" disabled={!endpoint.baseUrl} onClick={() => void controller.copyText(endpoint.baseUrl, "API 地址已复制")} size="sm" title="复制 API 地址" uniform variant="outline"><Copy aria-hidden size={16} /></Button></div>}
       </SourceState>
     </section>
-    <section className="panel"><div className="panel-title"><h2>余额历史</h2></div><SourceState emptyTitle="暂无余额历史" error={gatewayAccountRead.balanceHistory.error} errorDescription="暂时无法读取余额历史，请稍后重试。" loading={gatewayAccountRead.balanceHistory.loading} onRetry={() => void gatewayAccountRead.refresh()} source={gatewayAccountRead.balanceHistory.value} unavailableDescription="暂时无法读取余额历史，请稍后重试。" unavailableTitle="余额历史暂不可用">{(data) => <><div className="table-wrap"><table><thead><tr><th>时间</th><th>类型</th><th>金额</th><th>状态</th></tr></thead><tbody>{data.items.map((item, index) => <tr key={`${item.createdAt}-${index}`}><td>{formatDate(item.usedAt || item.createdAt, true)}</td><td>{presentBalanceHistoryType(item.type).label}</td><td>{formatUsdMicros(item.valueUsdMicros)}</td><td>{presentBalanceHistoryStatus(item.status).label}</td></tr>)}</tbody></table></div><Pagination current={data.page} label="余额历史分页" onChange={(page) => void gatewayAccountRead.changeBalancePage(page)} pages={data.pages} /></>}</SourceState></section>
+    <section className="panel"><div className="panel-title"><h2>余额历史</h2></div><SourceState emptyTitle="暂无余额历史" error={gatewayAccountRead.balanceHistory.error} errorDescription="暂时无法读取余额历史，请稍后重试。" loading={gatewayAccountRead.balanceHistory.loading} onRetry={() => void gatewayAccountRead.refresh()} source={gatewayAccountRead.balanceHistory.value} unavailableDescription="暂时无法读取余额历史，请稍后重试。" unavailableTitle="余额历史暂不可用">{(data) => <>{isMobile ? <div className="api-balance-mobile">{data.items.map((item, index) => <article className="tx-card" key={`${item.createdAt}-${index}`}><div className="tx-card__head"><div><strong>{presentBalanceHistoryType(item.type).label}</strong><small>{formatDate(item.usedAt || item.createdAt, true)}</small></div><div className="tx-card__amount"><strong>{formatUsdMicros(item.valueUsdMicros)}</strong><small>{presentBalanceHistoryStatus(item.status).label}</small></div></div></article>)}</div> : <div className="table-wrap api-balance-table-desktop"><table><thead><tr><th>时间</th><th>类型</th><th>金额</th><th>状态</th></tr></thead><tbody>{data.items.map((item, index) => <tr key={`${item.createdAt}-${index}`}><td>{formatDate(item.usedAt || item.createdAt, true)}</td><td>{presentBalanceHistoryType(item.type).label}</td><td>{formatUsdMicros(item.valueUsdMicros)}</td><td>{presentBalanceHistoryStatus(item.status).label}</td></tr>)}</tbody></table></div>}<Pagination current={data.page} label="余额历史分页" onChange={(page) => void gatewayAccountRead.changeBalancePage(page)} pages={data.pages} /></>}</SourceState></section>
   </div>;
 }
 
@@ -392,7 +394,15 @@ function ReceiptCursorNotice({ controller }: { controller: BillingController }) 
 }
 
 function ReceiptDetail({ controller, workspaceName }: { controller: BillingController; workspaceName: string }) {
-  return <section className="panel receipt-detail" data-slide="C-BIL-03"><div className="panel-title"><h2>收据详情</h2><Button aria-label="关闭收据详情" onClick={controller.closeReceipt} size="sm" variant="ghost">关闭</Button></div><SourceState error={controller.detail.error} errorDescription="暂时无法读取收据详情，请稍后重试。" loading={controller.detail.loading} onRetry={() => controller.selectedReceiptId && void controller.openReceipt(controller.selectedReceiptId)} source={controller.detail.value} unavailableDescription="暂时无法读取收据详情，请稍后重试。" unavailableTitle="收据详情暂不可用">{(detail) => <dl className="data-list"><div><dt>类型</dt><dd>{presentBillingReceiptType(detail.type, detail.kind).label}</dd></div><div><dt>状态</dt><dd>{presentBillingStatus(detail.status).label}</dd></div><div><dt>日期</dt><dd>{formatDate(detail.createdAt, true)}</dd></div><div><dt>金额</dt><dd>{presentBillingReceiptAmount(detail)}</dd></div><div><dt>计费周期</dt><dd>{detail.periodStart && detail.paidThrough ? `${formatDate(detail.periodStart)} 至 ${formatDate(detail.paidThrough)}` : detail.type === "billing.workspace_closed.v1" && !detail.periodStart && !detail.paidThrough ? "未开始计费" : "-"}</dd></div><div><dt>工作空间</dt><dd><ReceiptWorkspaceIdentity workspaceId={detail.workspaceId} workspaceName={workspaceName} /></dd></div>{detail.operationId ? <div><dt>订单编号</dt><dd>{detail.operationId}</dd></div> : null}{detail.relatedOperationId ? <div><dt>原订单编号</dt><dd>{detail.relatedOperationId}</dd></div> : null}{detail.refundUsdMicros !== undefined ? <div><dt>退款去向</dt><dd>原账户余额</dd></div> : null}</dl>}</SourceState></section>;
+  const sectionRef = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!controller.selectedReceiptId) return;
+    const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    sectionRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+    headingRef.current?.focus();
+  }, [controller.selectedReceiptId]);
+  return <section className="panel receipt-detail" data-slide="C-BIL-03" ref={sectionRef}><div className="panel-title"><h2 ref={headingRef} tabIndex={-1}>收据详情</h2><Button aria-label="关闭收据详情" onClick={controller.closeReceipt} size="sm" variant="ghost">关闭</Button></div><SourceState error={controller.detail.error} errorDescription="暂时无法读取收据详情，请稍后重试。" loading={controller.detail.loading} onRetry={() => controller.selectedReceiptId && void controller.openReceipt(controller.selectedReceiptId)} source={controller.detail.value} unavailableDescription="暂时无法读取收据详情，请稍后重试。" unavailableTitle="收据详情暂不可用">{(detail) => <dl className="data-list"><div><dt>类型</dt><dd>{presentBillingReceiptType(detail.type, detail.kind).label}</dd></div><div><dt>状态</dt><dd>{presentBillingStatus(detail.status).label}</dd></div><div><dt>日期</dt><dd>{formatDate(detail.createdAt, true)}</dd></div><div><dt>金额</dt><dd>{presentBillingReceiptAmount(detail)}</dd></div><div><dt>计费周期</dt><dd>{detail.periodStart && detail.paidThrough ? `${formatDate(detail.periodStart)} 至 ${formatDate(detail.paidThrough)}` : detail.type === "billing.workspace_closed.v1" && !detail.periodStart && !detail.paidThrough ? "未开始计费" : "-"}</dd></div><div><dt>工作空间</dt><dd><ReceiptWorkspaceIdentity workspaceId={detail.workspaceId} workspaceName={workspaceName} /></dd></div>{detail.operationId ? <div><dt>订单编号</dt><dd>{detail.operationId}</dd></div> : null}{detail.relatedOperationId ? <div><dt>原订单编号</dt><dd>{detail.relatedOperationId}</dd></div> : null}{detail.refundUsdMicros !== undefined ? <div><dt>退款去向</dt><dd>原账户余额</dd></div> : null}</dl>}</SourceState></section>;
 }
 
 function AnnouncementRows({ announcements, compact, controller }: { announcements: AnnouncementDTO[]; compact?: boolean; controller: CustomerAnnouncementController }) {

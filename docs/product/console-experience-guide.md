@@ -119,19 +119,29 @@ To prevent visual, component and copy drift across contributors and sessions,
 `apps/console-ui` enforces four single-source rules:
 
 1. **Design Token SSOT**: `apps/console-ui/src/components/ui/tokens.css` is the
-   sole `:root` CSS custom-property sheet. `styles.css` and page stylesheets
-   consume tokens from `tokens.css` and never add competing `:root` token
-   blocks or brittle hashed SDK class selectors (e.g. `[class*="_Badge_..."]`).
+   sole `:root` CSS custom-property sheet. `styles.css`, `components.css` and
+   page stylesheets consume tokens from `tokens.css`, avoid hardcoded hex
+   colors in shared styles, and never add competing `:root` token blocks,
+   undefined token references (e.g. `var(--color-primary)`, checked by
+   `tests/ui/ui-ssot-guard.test.ts`), or brittle hashed SDK class selectors
+   (e.g. `[class*="_Badge_..."]`).
 2. **UI Primitive SSOT**: All customer and operator pages (including Agent
-   directory and Publisher) compose primitives from
-   `apps/console-ui/src/components/ui/` (`Button`, `Field`, `Select`, `Modal`,
-   `Badge`, `Alert`, `SegmentedControl`). Destructive or financial
-   confirmations use `Modal`, never native `window.confirm` or `window.prompt`.
+   directory, Publisher, Runtime management and default App upgrades) compose
+   primitives from `apps/console-ui/src/components/ui/` (`Button`, `Field`,
+   `Select`, `Modal`, `Badge`, `Alert`, `SegmentedControl`). When native
+   `<select>` is retained for form/test ergonomics, apply
+   `.console-native-select`; service-disrupting or irreversible confirmations
+   use `Modal` with cancel `autoFocus` (never native `window.confirm` or
+   `window.prompt`); responsive table-vs-card switches use
+   `useMobileViewport()` (`max-width: 820px`) to keep one active view in the
+   DOM; and inline form validation reveals errors only after `blur`/`submit`
+   with `aria-invalid` and `aria-describedby`.
 3. **Status & Glossary Presenter SSOT**: Customer-facing lifecycle, readiness,
    availability and agent/build statuses are translated exclusively in
    `customer-experience-model.ts` and `workspace-experience-model.ts`. Standard
-   Chinese product terms stay uniform: `工作空间` (not `Workspace`), `智能体`
-   (not `Package`), `API 密钥` (not `API Key`).
+   Chinese product terms stay uniform across pages and `app/console-router.ts`:
+   `工作空间` (not `Workspace`), `智能体` (not `Package`), `API 密钥` (not
+   `API Key`).
 4. **Concise Task-First Copy (No Manuals)**: Keep headings, subtitles and empty
    states short and action-oriented. Never place architecture disclaimers,
    internal service names (`Control Plane`, `Capability owner readback`,

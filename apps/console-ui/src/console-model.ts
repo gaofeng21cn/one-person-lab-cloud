@@ -82,3 +82,24 @@ export function formatDate(value: unknown, includeTime = false): string {
     ? { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }
     : { year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
+
+export function isoToLocalDateTimeInput(iso?: string): string {
+  const raw = iso?.trim();
+  if (!raw) return "";
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw.slice(0, 16);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function localDateTimeInputToIso(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  const localMatch = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
+  if (localMatch) {
+    const [, year, month, day, hour, minute, second = "0"] = localMatch;
+    return new Date(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second)).toISOString();
+  }
+  const date = new Date(trimmed);
+  return Number.isNaN(date.getTime()) ? trimmed : date.toISOString();
+}

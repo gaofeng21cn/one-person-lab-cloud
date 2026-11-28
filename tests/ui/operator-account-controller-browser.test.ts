@@ -843,6 +843,7 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
   const packageCommands: Array<{ actorId: string; packageId: string; enabled: boolean }> = [];
   let seedCalls = 0;
 
+  let catalogUnavailable = false;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.route("**/api/v2/**", async (route) => {
@@ -907,6 +908,15 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
         });
       }
       if (url.pathname === "/api/v2/operator/software-packages" && route.request().method() === "GET") {
+        if (catalogUnavailable) {
+          return fulfill(route, {
+            source: "console-bff",
+            status: "unavailable",
+            available: false,
+            fetchedAt,
+            reasonCode: "catalog_unavailable"
+          });
+        }
         return fulfill(route, {
           source: "console-bff",
           status: "available",
@@ -1004,6 +1014,15 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
     await accountRow(page, gatewayUser.email).getByText("occ", { exact: true }).waitFor({ state: "visible" });
 
     const customPackageInput = gwInspector.getByRole("textbox", { name: "自定义受限软件包 ID" });
+    await customPackageInput.fill("Bad Pack!");
+    await customPackageInput.blur();
+    await gwInspector.getByText("软件包 ID 仅支持小写字母、数字、点、短横线或下划线", { exact: true }).waitFor({ state: "visible" });
+
+    await customPackageInput.fill("keep-pack");
+    await gwInspector.getByRole("button", { name: "授予软件", exact: true }).click();
+    await page.getByRole("dialog", { name: "授予软件「keep-pack」白名单" }).getByRole("button", { name: "取消", exact: true }).click();
+    assert.equal(await customPackageInput.inputValue(), "keep-pack", "cancelling custom package confirmation must preserve typed ID");
+
     await customPackageInput.fill("custom-pack");
     await gwInspector.getByRole("button", { name: "授予软件", exact: true }).click();
     await page.getByRole("dialog", { name: "授予软件「custom-pack」白名单" }).getByRole("button", { name: "确认授予", exact: true }).click();
@@ -1038,6 +1057,11 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
     ]);
     assert.equal(seedCalls, 1);
     assert.ok(searchQueries.includes("gatewayonly"));
+
+    catalogUnavailable = true;
+    await openAccounts(page, demo.origin);
+    const unavailableInspector = await openInspector(page, gatewayUser.email);
+    await unavailableInspector.getByText("软件目录暂不可用", { exact: true }).waitFor({ state: "visible" });
   } finally {
     await browser.close();
     await demo.close();
