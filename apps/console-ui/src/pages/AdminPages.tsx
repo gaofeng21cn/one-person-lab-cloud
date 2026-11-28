@@ -219,6 +219,20 @@ function SourceTable({ rows }: { rows: Array<{ label: string; source: SourceEnve
   );
 }
 
+// The announcement vocabulary follows the owner's own commands.
+//
+// The Cloud announcement owner publishes one announcement per command and keeps
+// no draft state, so the cloud build publishes straight from the form. The
+// retained Control Plane product still saves a draft and publishes it with a
+// second command, so its buttons keep their own wording until that product is
+// retired.
+const announcementCreateLabel = cloudIdentity ? "发布公告" : "新建草稿";
+const announcementSubmitLabel = cloudIdentity ? "确认发布" : "保存草稿";
+const announcementModalTitle = cloudIdentity ? "发布公告" : "新建公告草稿";
+const announcementModalDescription = cloudIdentity
+  ? "公告由公告所有者发布，发布后对所有已登录用户可见；撤下会单独确认并写入审计。"
+  : "草稿由 Control Plane 保存；发布和撤下会单独确认并写入审计。";
+
 function AnnouncementList({ announcements, controller }: {
   announcements: AnnouncementDTO[];
   controller: OperatorAnnouncementController;
@@ -243,7 +257,7 @@ function AnnouncementList({ announcements, controller }: {
               </div>
               <div className="table-actions">
                 {!cloudIdentity && ["draft", "scheduled"].includes(announcement.status) ? <Button busy={controller.busyAnnouncementIds.includes(announcement.id)} onClick={() => void controller.publish(announcement.id)} size="sm" variant="outline">发布</Button> : null}
-                {!cloudIdentity && announcement.status === "published" ? <Button busy={controller.busyAnnouncementIds.includes(announcement.id)} color="danger" onClick={() => void controller.withdraw(announcement.id)} size="sm" variant="outline">撤下</Button> : null}
+                {announcement.status === "published" ? <Button busy={controller.busyAnnouncementIds.includes(announcement.id)} color="danger" onClick={() => void controller.withdraw(announcement.id)} size="sm" variant="outline">撤下</Button> : null}
               </div>
             </footer>
           </article>
@@ -273,11 +287,11 @@ function AnnouncementDraftModal({ controller, onClose, open }: { controller: Ope
   return (
     <Modal
       className="modal"
-      description="草稿由 Control Plane 保存；发布和撤下会单独确认并写入审计。"
-      footer={<><Button disabled={controller.createBusy} onClick={onClose} variant="outline">取消</Button><Button busy={controller.createBusy} color="primary" form="announcement-draft-form" type="submit">保存草稿</Button></>}
+      description={announcementModalDescription}
+      footer={<><Button disabled={controller.createBusy} onClick={onClose} variant="outline">取消</Button><Button busy={controller.createBusy} color="primary" form="announcement-draft-form" type="submit">{announcementSubmitLabel}</Button></>}
       onClose={onClose}
       open={open}
-      title="新建公告草稿"
+      title={announcementModalTitle}
     >
       <form id="announcement-draft-form" onSubmit={submit}>
         <Field autoFocus label="标题" maxLength={120} onChange={(event) => updateForm("title", event.currentTarget.value)} required value={form.title} />
@@ -366,7 +380,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
       </SourceState>
 
       <section className="panel" data-slide="A-OV-02">
-        <div className="panel-title"><div><h2>公告管理</h2></div><div className="table-actions"><Button onClick={() => controller.navigate("/admin/announcements")} size="sm" variant="outline">管理全部公告</Button><Button hidden={cloudIdentity} color="primary" onClick={() => setDraftOpen(true)} size="sm"><Plus aria-hidden size={16} />新建草稿</Button></div></div>
+        <div className="panel-title"><div><h2>公告管理</h2></div><div className="table-actions"><Button onClick={() => controller.navigate("/admin/announcements")} size="sm" variant="outline">管理全部公告</Button><Button color="primary" onClick={() => setDraftOpen(true)} size="sm"><Plus aria-hidden size={16} />{announcementCreateLabel}</Button></div></div>
         <SourceState empty={announcements.length === 0} emptyTitle="暂无公告" error={announcementController.announcements.error} loading={announcementController.announcements.loading} onRetry={() => void announcementController.refresh()} source={announcementController.announcements.value} unavailableTitle="公告暂不可用">
           {() => <AnnouncementList announcements={announcements} controller={announcementController} />}
         </SourceState>
@@ -387,8 +401,7 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
           <div><h2>公告管理</h2><span>{announcements.length ? `${announcements.length} 条` : ""}</span></div>
           <div className="table-actions">
             <Button onClick={() => void announcementController.refresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button>
-            <Button hidden={cloudIdentity} color="primary" onClick={() => setDraftOpen(true)} size="sm"><Plus aria-hidden size={16} />新建草稿</Button>
-            {cloudIdentity ? <span className="account-read-only">Cloud 身份只读</span> : null}
+            <Button color="primary" onClick={() => setDraftOpen(true)} size="sm"><Plus aria-hidden size={16} />{announcementCreateLabel}</Button>
           </div>
         </div>
         <SourceState empty={announcements.length === 0} emptyTitle="暂无公告" error={announcementController.announcements.error} loading={announcementController.announcements.loading} onRetry={() => void announcementController.refresh()} source={announcementController.announcements.value} unavailableTitle="公告暂不可用">
@@ -512,10 +525,60 @@ function OperatorAccountMobileCard({ account, selected, onInspect }: {
   );
 }
 
+// The account-opening receipt.
+//
+// The owner accepts the command and answers with its own receipt: the
+// operation it writes, the account the command is about, the eligibility it
+// granted and its own poll cadence. A receipt that is not yet succeeded is an
+// open command, so the Console shows the receipt and the operation to poll
+// instead of an account the owner has not opened.
+function ProvisionAccountReceipt({ controller, email, account }: {
+  controller: ConsoleController;
+  email: string;
+  account: OperatorAccountDTO | null;
+}) {
+  const receipt = controller.operatorAccounts.provisionOperation;
+  const step = controller.operatorAccounts.provisionStep;
+  if (!receipt) return null;
+  const succeeded = receipt.status === "succeeded";
+  return (
+    <section className="wallet-adjustment-readback" data-slide="A-ACC-02">
+      <div className="inline-notice">
+        <span>
+          {succeeded
+            ? "账户映射已完成权威读回"
+            : receipt.status === "awaiting_confirmation"
+              ? "开户命令已受理，等待所有者确认结果"
+              : "开户命令已受理，正在开通中"}
+        </span>
+      </div>
+      <dl className="data-list">
+        <div><dt>登录邮箱</dt><dd>{email}</dd></div>
+        <div><dt>Account ID</dt><dd>{receipt.accountId}</dd></div>
+        <div><dt>operation ID</dt><dd>{receipt.operationId}</dd></div>
+        <div><dt>命令状态</dt><dd>{receipt.status}</dd></div>
+        <div><dt>授予的 Workspace 购买资格</dt><dd>{receipt.workspacePurchaseEnabled ? "是" : "否"}</dd></div>
+        <div><dt>轮询间隔（秒）</dt><dd>{receipt.pollAfterSeconds ? String(receipt.pollAfterSeconds) : "终态，已停止轮询"}</dd></div>
+        <div><dt>步骤</dt><dd>{step ? `${step.stage} · ${step.observationResult || step.status}` : "暂不可用"}</dd></div>
+        <div><dt>步骤错误码</dt><dd>{step?.errorCode || "—"}</dd></div>
+        {account?.consoleUserId ? <div><dt>Console User ID</dt><dd>{account.consoleUserId}</dd></div> : null}
+        <div><dt>Sub2API User ID</dt><dd>{account?.gatewayIdentity.available ? account.gatewayIdentity.data.userId : account?.sub2apiUserId || "暂不可用"}</dd></div>
+      </dl>
+      {!succeeded ? (
+        <div className="page-actions">
+          <span>该命令尚未完成，请按 operation ID 轮询所有者结果。</span>
+          <Button busy={controller.operatorAccounts.provisionBusy} onClick={() => void controller.operatorAccounts.refreshProvisionStep()} size="sm" variant="outline">
+            <RefreshCw aria-hidden size={14} />刷新步骤
+          </Button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function ProvisionAccountModal({ controller, onClose, open }: { controller: ConsoleController; onClose: () => void; open: boolean }) {
   const [form, setForm] = useState({ email: "", password: "", name: "", admission: "full_cloud_customer" as "full_cloud_customer" | "gateway_only" });
   const [submittedEmail, setSubmittedEmail] = useState("");
-  const [completed, setCompleted] = useState(false);
   const [account, setAccount] = useState<OperatorAccountDTO | null>(null);
   const updateForm = (field: keyof typeof form, value: string) => setForm((current) => ({ ...current, [field]: value }));
   const submit = async (event: FormEvent) => {
@@ -527,41 +590,30 @@ function ProvisionAccountModal({ controller, onClose, open }: { controller: Cons
     if (operation) {
       setSubmittedEmail(email);
       setAccount(operation.account);
-      setCompleted(Boolean(operation.account));
       setForm((value) => ({ ...value, password: "" }));
     }
   };
   const close = () => {
     setForm({ email: "", password: "", name: "", admission: "full_cloud_customer" });
     setSubmittedEmail("");
-    setCompleted(false);
     setAccount(null);
     controller.operatorAccounts.setProvisionOperation(null);
     onClose();
   };
+  const receipt = controller.operatorAccounts.provisionOperation;
   return (
     <Modal
       className="modal"
       description="将创建 Account、Console User、Sub2API 身份及一对一映射；产品范围由本次准入选择决定。"
-      footer={completed ? <Button onClick={close} variant="outline">完成</Button> : <><Button disabled={controller.operatorAccounts.provisionBusy} onClick={close} variant="outline">取消</Button><Button busy={controller.operatorAccounts.provisionBusy} color="primary" form="provision-account-form" type="submit">开通用户</Button></>}
+      footer={receipt
+        ? <Button onClick={close} variant="outline">完成</Button>
+        : <><Button disabled={controller.operatorAccounts.provisionBusy} onClick={close} variant="outline">取消</Button><Button busy={controller.operatorAccounts.provisionBusy} color="primary" form="provision-account-form" type="submit">开通用户</Button></>}
       onClose={close}
       open={open}
       title="开通用户"
     >
-      {completed ? (
-        <section className="wallet-adjustment-readback" data-slide="A-ACC-02">
-          <div className="inline-notice"><span>账户映射已完成权威读回</span></div>
-          <dl className="data-list">
-            <div><dt>登录邮箱</dt><dd>{submittedEmail}</dd></div>
-            {account?.consoleUserId ? <div><dt>Account ID</dt><dd>{account.accountId}</dd></div> : null}
-            {account?.consoleUserId ? <div><dt>Console User ID</dt><dd>{account.consoleUserId}</dd></div> : null}
-            <div><dt>Sub2API User ID</dt><dd>{account?.gatewayIdentity.available ? account.gatewayIdentity.data.userId : account?.sub2apiUserId || "暂不可用"}</dd></div>
-            <div><dt>operation ID</dt><dd>{controller.operatorAccounts.provisionOperation?.operationId || "暂不可用"}</dd></div>
-            <div><dt>状态</dt><dd>{controller.operatorAccounts.provisionOperation?.status || "暂不可用"}</dd></div>
-            <div><dt>phase</dt><dd>{controller.operatorAccounts.provisionOperation?.phase || "暂不可用"}</dd></div>
-            <div><dt>errorCode</dt><dd>{controller.operatorAccounts.provisionOperation?.errorCode || "暂不可用"}</dd></div>
-          </dl>
-        </section>
+      {receipt ? (
+        <ProvisionAccountReceipt account={account} controller={controller} email={submittedEmail} />
       ) : (
         <form id="provision-account-form" onSubmit={submit}>
           <Field autoComplete="email" autoFocus label="登录邮箱" onChange={(event) => updateForm("email", event.currentTarget.value)} required type="email" value={form.email} />
@@ -1844,7 +1896,7 @@ export function AdminPages({ controller, route }: { controller: ConsoleControlle
     case "admin.announcements":
       return <AnnouncementsPage controller={controller} />;
     case "admin.tenants":
-      return <AdminTenantPage controller={controller.tenantLifecycle} />;
+      return <AdminTenantPage controller={controller.tenantLifecycle} wallet={controller.adminWallet} />;
     default:
       return assertNever(route);
   }
