@@ -273,6 +273,9 @@ jobs:
         run: |
           set -euo pipefail
           receipt="artifacts/installability/opl-cloud-bundle-installability.json"
+          contract="release-authority/packages/contracts/opl-cloud-distribution-contract.json"
+          expected_installed="$(jq -er '.bundleFormats.formats["portable-v1"].installability.installedFacts' "$contract")"
+          expected_manual="$(jq -er '.bundleFormats.formats["portable-v1"].installability.manualFacts' "$contract")"
           # The receipt is bound to the bytes that produced it, to this product
           # commit and to the image this release publishes. A receipt about any
           # other bundle proves nothing about this release.
@@ -281,12 +284,14 @@ jobs:
           jq -e \
             --arg sha "$PRODUCT_SHA" \
             --arg image_ref "$CANDIDATE_IMAGE_REF" \
-            --arg digest "$INSTALLABILITY_DIGEST" '
+            --arg digest "$INSTALLABILITY_DIGEST" \
+            --argjson installed_facts "$expected_installed" \
+            --argjson manual_facts "$expected_manual" '
               .schemaVersion == 1 and .kind == "opl_cloud_bundle_installability" and
               .dryRun == "verified" and .bundleFormat == "portable-v1" and
               .productSha == $sha and .imageRef == $image_ref and
-              .installedFacts == 71 and .manualFacts == 13 and
-              (.facts | length == 13) and
+              .installedFacts == $installed_facts and .manualFacts == $manual_facts and
+              (.facts | length == $manual_facts) and
               (.facts[] | has("name") and has("source") and has("value"))
             ' "$receipt" >/dev/null
       - name: Upload the bundle installability receipt

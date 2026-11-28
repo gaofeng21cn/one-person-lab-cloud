@@ -70,8 +70,8 @@ chronological snapshots.
   isolation across all 11 Go services, `console-bff`, `cmd/opl-cloud`, and
   `*/module` `ModuleEnv` boundaries. Clean-host `local-v2` qualification and
   `opl-instance-medopl` TKE rollout of the converged P1 single-binary Candidate
-  are verified / tracked separately, while formal public Release remains at
-  `v0.1.8` (GitHub Releases).
+  are verified / tracked separately, with formal public Releases tracked under
+  GitHub Releases.
 - **Fabric Provider Account Resolution**: Fabric resolves the ordering Tenant of
   an accepted plan to the provider account that runs its package. A binding in
   the deployment-owned provider profile names a Tenant that runs in a particular

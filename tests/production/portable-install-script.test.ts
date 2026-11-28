@@ -457,6 +457,24 @@ test("current release admission verifies a frozen bundle that predates the insta
     assert.equal(receipt.productSha, SOURCE_SHA);
     assert.equal(receipt.imageRef, IMAGE_REFERENCE);
     assert.equal(receipt.dryRun, "verified");
+    const verifyStep = release.jobs.admission.steps.find((step: any) => step.name === "Verify the bundle installability receipt");
+    assert.ok(verifyStep?.run, "release workflow must verify the bundle installability receipt");
+    if (spawnSync("jq", ["--version"]).status === 0 && spawnSync("sha256sum", ["--version"]).status === 0) {
+      const outputText = await readFile(join(root, "output"), "utf8");
+      const digestLine = outputText.split(/\r?\n/).find((line) => line.startsWith("receipt_digest="));
+      assert.ok(digestLine, "installability step must emit receipt_digest");
+      const verifyResult = spawnSync("bash", ["-c", verifyStep.run], {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PRODUCT_SHA: SOURCE_SHA,
+          CANDIDATE_IMAGE_REF: IMAGE_REFERENCE,
+          INSTALLABILITY_DIGEST: digestLine.slice("receipt_digest=".length).trim(),
+        },
+      });
+      assert.equal(verifyResult.status, 0, `${verifyResult.stdout}${verifyResult.stderr}`);
+    }
     assert.equal(await readFile(join(bundle, "opl-cloud-distribution-contract.json"), "utf8"), originalContract);
     assert.ok(!(await mock.calls()).some(args => args.includes("pull") || args.includes("up")));
   }, { "opl-cloud-distribution-contract.json": `${JSON.stringify(oldContract)}\n` });
