@@ -154,11 +154,197 @@ const operatorCommands: Array<[string, string, (cloud: boolean) => Promise<unkno
   ["disable account", "/accounts/acct/disable", cloud => operatorApi.disableOperatorAccount("acct", "reason", "csrf", "key", cloud)],
   ["billing review", "/billing-reviews/workspace/ws/resolve", cloud => operatorApi.resolveBillingReview("workspace", "ws", {} as never, "csrf", "key", cloud)],
   ["launch recovery", "/workspace-launches/op/recover", cloud => operatorApi.recoverWorkspaceLaunch("op", {} as never, "csrf", "key", cloud)],
-  ["announcement create", "/announcements", cloud => operatorApi.createOperatorAnnouncement({} as never, "csrf", "key", cloud)],
-  ["announcement update", "/announcements/a", cloud => operatorApi.updateOperatorAnnouncement("a", {} as never, "csrf", "key", cloud)],
-  ["announcement publish", "/announcements/a/publish", cloud => operatorApi.publishOperatorAnnouncement("a", {} as never, "csrf", "key", cloud)],
-  ["announcement withdraw", "/announcements/a/withdraw", cloud => operatorApi.withdrawOperatorAnnouncement("a", "csrf", "key", cloud)],
 ];
+
+// The announcement owner publishes one announcement per command and keeps no
+// draft state, so the cloud build reaches the owner's own publish and
+// withdraw commands. The owner has no update command and no command that
+// publishes an announcement it already holds, so those fail closed by name.
+test("announcement commands reach the announcement owner's own routes", async () => {
+  const calls: string[] = [];
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({
+      id: "announcement-a", title: "t", body: "b", status: "published",
+      createdAt: "2026-11-29T00:00:00Z", updatedAt: "2026-11-29T00:00:00Z", read: false
+    }), { status: 201, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+
+  await operatorApi.createOperatorAnnouncement({ title: "t", body: "b" }, "csrf", "key", true);
+  await operatorApi.withdrawOperatorAnnouncement("announcement-a", "csrf", "key", true);
+  assert.deepEqual(calls, [
+    "/api/v2/admin/announcements",
+    "/api/v2/admin/announcements/announcement-a/withdraw"
+  ]);
+
+  calls.length = 0;
+  await assert.rejects(
+    async () => operatorApi.updateOperatorAnnouncement("announcement-a", { title: "t", body: "b" }, "csrf", "key", true),
+    /announcement_update_unavailable/
+  );
+  await assert.rejects(
+    async () => operatorApi.publishOperatorAnnouncement("announcement-a", { startsAt: "2026-11-29T00:00:00Z" }, "csrf", "key", true),
+    /announcement_publish_unavailable/
+  );
+  assert.deepEqual(calls, []);
+});
+
+test("the retained Console keeps the Control Plane announcement commands", async () => {
+  const calls: string[] = [];
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({
+      id: "announcement-a", title: "t", body: "b", status: "draft",
+      createdAt: "2026-11-29T00:00:00Z", updatedAt: "2026-11-29T00:00:00Z", read: false
+    }), { status: 201, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+
+  await operatorApi.createOperatorAnnouncement({ title: "t", body: "b" }, "csrf", "key", false);
+  await operatorApi.updateOperatorAnnouncement("announcement-a", { title: "t", body: "b" }, "csrf", "key", false);
+  await operatorApi.publishOperatorAnnouncement("announcement-a", { startsAt: "2026-11-29T00:00:00Z" }, "csrf", "key", false);
+  await operatorApi.withdrawOperatorAnnouncement("announcement-a", "csrf", "key", false);
+  assert.deepEqual(calls, [
+    "/api/operator/announcements",
+    "/api/operator/announcements/announcement-a",
+    "/api/operator/announcements/announcement-a/publish",
+    "/api/operator/announcements/announcement-a/withdraw"
+  ]);
+});
+
+// The administrator's balance change is the Gateway owner's own money command
+// and it is addressed to a Tenant, because a Tenant's wallet is the fact it
+// changes. The owner's own record of the change is read back from the same
+// owner's wallet operation list.
+test("the administrator's balance change reaches the Gateway owner's tenant-scoped command", async () => {
+  const calls: string[] = [];
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({
+      operationId: "wallet-op-1", owner: "gateway", kind: "wallet_adjustment",
+      resourceId: "tenant-alpha", status: "succeeded", stage: "succeeded",
+      requestId: "req-1", createdAt: "2026-11-29T00:00:00Z", updatedAt: "2026-11-29T00:00:00Z"
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+
+  const operation = await operatorApi.createAdminWalletAdjustment(
+    "tenant-alpha",
+    { kind: "recharge", amountUSDMicros: "2500000", reason: "support correction" },
+    "csrf",
+    "key",
+    true
+  );
+  assert.equal(operation.resourceId, "tenant-alpha");
+  assert.deepEqual(calls, ["/api/v2/admin/tenants/tenant-alpha/wallet-adjustments"]);
+
+  calls.length = 0;
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({
+      items: [{
+        id: "wallet-op-1", kind: "recharge", amountUSDMicros: "2500000", status: "confirmed",
+        createdAt: "2026-11-29T00:00:00Z", updatedAt: "2026-11-29T00:00:00Z"
+      }]
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  const records = await operatorApi.getAdminWalletAdjustments("tenant-alpha", "", undefined, true);
+  assert.equal(records.available, true);
+  assert.equal(records.available && records.data.items[0].id, "wallet-op-1");
+  assert.deepEqual(calls, ["/api/v2/admin/recharge-records?tenantId=tenant-alpha"]);
+
+  calls.length = 0;
+  await assert.rejects(
+    async () => operatorApi.createAdminWalletAdjustment(
+      "tenant-alpha",
+      { kind: "recharge", amountUSDMicros: "2500000", reason: "support correction" },
+      "csrf",
+      "key",
+      false
+    ),
+    /wallet_adjustment_cloud_only/
+  );
+  await assert.rejects(
+    async () => operatorApi.getAdminWalletAdjustments("tenant-alpha", "", undefined, false),
+    /wallet_adjustment_cloud_only/
+  );
+  assert.deepEqual(calls, []);
+});
+
+// A balance change the owner answers for another Tenant is not this command's
+// answer, so the Console refuses it instead of showing it as this Tenant's
+// balance change.
+test("a balance change whose Operation names another Tenant is refused", async () => {
+  const calls: string[] = [];
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({
+      operationId: "wallet-op-1", owner: "gateway", kind: "wallet_adjustment",
+      resourceId: "tenant-beta", status: "succeeded", stage: "succeeded",
+      requestId: "req-1", createdAt: "2026-11-29T00:00:00Z", updatedAt: "2026-11-29T00:00:00Z"
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+
+  await assert.rejects(
+    async () => operatorApi.createAdminWalletAdjustment(
+      "tenant-alpha",
+      { kind: "recharge", amountUSDMicros: "2500000", reason: "support correction" },
+      "csrf",
+      "key",
+      true
+    ),
+    /invalid_admin_wallet_adjustment_operation/
+  );
+  assert.deepEqual(calls, ["/api/v2/admin/tenants/tenant-alpha/wallet-adjustments"]);
+});
+
+// The owner's Operation is read through the contract's own published route, and
+// a value the contract cannot describe is refused instead of rendered as a
+// plausible step. The vocabulary is closed on purpose: the contract names every
+// owner, kind, status and observation it publishes.
+test("the owner's Operation is read through the contract's published route", async () => {
+  const calls: string[] = [];
+  const legal = {
+    operationId: "wallet-op-1", owner: "gateway", kind: "wallet_adjustment",
+    resourceId: "tenant-alpha", status: "accepted", stage: "payment_authorization",
+    requestId: "req-1", createdAt: "2026-11-29T00:00:00Z", updatedAt: "2026-11-29T00:00:00Z",
+    pollAfterSeconds: 5
+  };
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify(legal), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+
+  const operation = await operatorApi.getAdminOperation("gateway", "wallet-op-1");
+  assert.equal(operation.operationId, "wallet-op-1");
+  assert.equal(operation.kind, "wallet_adjustment");
+  assert.equal(operation.stage, "payment_authorization");
+  assert.deepEqual(calls, ["/api/v2/operations/gateway/wallet-op-1"]);
+
+  const refused: Array<[string, Record<string, unknown>]> = [
+    ["a kind the contract does not name", { kind: "invented_kind" }],
+    ["an owner the contract does not name", { owner: "invented_owner" }],
+    ["a status the contract does not name", { status: "invented_status" }],
+    ["an observation the contract does not name", { observationResult: "invented_observation" }],
+    ["a poll cadence outside the contract's range", { pollAfterSeconds: 0 }],
+    ["a poll cadence above the contract's range", { pollAfterSeconds: 301 }],
+    ["a poll cadence that is not a whole number", { pollAfterSeconds: 1.5 }]
+  ];
+  for (const [name, overrides] of refused) {
+    calls.length = 0;
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      calls.push(String(url));
+      return new Response(JSON.stringify({ ...legal, ...overrides }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      });
+    }) as typeof fetch;
+    await assert.rejects(
+      async () => operatorApi.getAdminOperation("gateway", "wallet-op-1"),
+      /invalid_admin_operation/,
+      `${name} must be refused`
+    );
+    assert.deepEqual(calls, ["/api/v2/operations/gateway/wallet-op-1"]);
+  }
+});
 
 for (const [name, path, invoke] of operatorCommands) {
   test(`${name} refuses Cloud before fetch and preserves its legacy command`, async () => {
@@ -214,7 +400,16 @@ test("activation uses its Cloud BFF owner and refuses the retired legacy route",
   const calls: string[] = [];
   globalThis.fetch = (async (url: string | URL | Request) => {
     calls.push(String(url));
-    return new Response("{}", { status: 201, headers: { "content-type": "application/json" } });
+    // The owner's own receipt for the accepted command: the operation the
+    // browser polls, the account the command is about, the granted eligibility
+    // and the owner's poll cadence while the command is open.
+    return new Response(JSON.stringify({
+      operationId: "op_provision_1",
+      accountId: "acct-1",
+      status: "awaiting_confirmation",
+      workspacePurchaseEnabled: false,
+      pollAfterSeconds: 5
+    }), { status: 202, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
   await assert.rejects(async () => operatorApi.provisionOperatorAccount({} as never, "csrf", "key", false), /activation_moved/);
   assert.deepEqual(calls, []);

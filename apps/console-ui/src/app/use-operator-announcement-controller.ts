@@ -16,7 +16,9 @@ import type {
 import { authorizationFailureState } from "./authorization-error.ts";
 import { requestConfirm } from "./confirm-dialog-store.ts";
 import type { OperatorAnnouncementController, RemoteState } from "./console-controller-types.ts";
+import { cloudIdentity } from "./console-identity.ts";
 import {
+  announcementCreatedStatus,
   announcementProjectionMatches,
   createAnnouncementCommandMatches,
   publishAnnouncementCommandMatches,
@@ -165,7 +167,7 @@ export function useOperatorAnnouncementController({
       const command = await createOperatorAnnouncement(intent.input, csrfToken, intent.idempotencyKey);
       if (generation !== createGeneration.current || createClaim.current !== claim
         || !requestOwnsScope(scope, userId, csrfToken)) return false;
-      if (!createAnnouncementCommandMatches(command, intent.input)) {
+      if (!createAnnouncementCommandMatches(command, intent.input, announcementCreatedStatus(cloudIdentity))) {
         throw new Error("operator_announcement_create_identity_mismatch");
       }
       const projection = await readback(session, scope, command);
@@ -174,7 +176,7 @@ export function useOperatorAnnouncementController({
       if (!projection) throw new Error("operator_announcement_create_readback_mismatch");
       if (projectionGeneration === listGeneration.current) commitProjection(projection.result);
       if (createIntent.current === intent) createIntent.current = null;
-      flash("公告草稿已创建");
+      flash(cloudIdentity ? "公告已发布" : "公告草稿已创建");
       return true;
     } catch (error) {
       if (generation === createGeneration.current && createClaim.current === claim

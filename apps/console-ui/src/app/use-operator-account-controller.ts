@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   disableOperatorAccount as disableOperatorAccountCommand,
+  getAdminOperation,
   getOperatorAccountsPage,
   getOperatorSoftwarePackages,
   provisionOperatorAccount,
@@ -13,6 +14,7 @@ import {
   setOperatorWorkspacePurchaseEligibility as setOperatorWorkspacePurchaseEligibilityCommand
 } from "../api/console-read-api.ts";
 import type {
+  AdminOperationDTO,
   AuthSession,
   OperatorAccountDTO,
   OperatorAccountPageDTO,
@@ -35,7 +37,10 @@ import {
   packageEntitlementCommandSucceeded,
   packageEntitlementIdPattern,
   platformAdminCommandSucceeded,
+  provisionAccountOutcome,
+  provisionCommandAccepted,
   provisionCommandSucceeded,
+  provisionOwnerReadbackMatches,
   provisionReadbackMatches,
   resolveProvisionAccountIntent,
   sameAccountIdentity,
@@ -91,6 +96,8 @@ export function useOperatorAccountController({
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
   const [provisionOperation, setProvisionOperation] = useState<OperatorProvisionAccountCommandDTO | null>(null);
+  const [provisionStep, setProvisionStep] = useState<AdminOperationDTO | null>(null);
+  const [provisionStepReadable, setProvisionStepReadable] = useState(false);
   const [provisionBusy, setProvisionBusy] = useState(false);
   const [relaySeedBusy, setRelaySeedBusy] = useState(false);
   const [busyAccountIds, setBusyAccountIds] = useState<string[]>([]);
@@ -102,6 +109,7 @@ export function useOperatorAccountController({
   const listGeneration = useRef(0);
   const catalogGeneration = useRef(0);
   const provisionGeneration = useRef(0);
+  const provisionStepGeneration = useRef(0);
   const provisionClaim = useRef<symbol | null>(null);
   const relaySeedClaim = useRef<symbol | null>(null);
   const accountClaims = useRef(new Map<string, symbol>());
@@ -128,6 +136,7 @@ export function useOperatorAccountController({
     listGeneration.current += 1;
     catalogGeneration.current += 1;
     provisionGeneration.current += 1;
+    provisionStepGeneration.current += 1;
     pageRef.current = 1;
     searchRef.current = "";
     provisionClaim.current = null;
@@ -145,6 +154,8 @@ export function useOperatorAccountController({
     setPage(1);
     setSearchQuery("");
     setProvisionOperation(null);
+    setProvisionStep(null);
+    setProvisionStepReadable(false);
     setRelaySeedBusy(false);
   }, []);
 
@@ -153,6 +164,7 @@ export function useOperatorAccountController({
     listGeneration.current += 1;
     catalogGeneration.current += 1;
     provisionGeneration.current += 1;
+    provisionStepGeneration.current += 1;
   }, [active]);
 
   useEffect(() => reset, [reset]);
@@ -279,7 +291,34 @@ export function useOperatorAccountController({
 
   const setProvisionOperationProjection = useCallback((operation: OperatorProvisionAccountCommandDTO | null) => {
     setProvisionOperation(operation);
+    setProvisionStep(null);
+    setProvisionStepReadable(false);
   }, []);
+
+  // The owner's own Operation for the open command.
+  //
+  // The receipt names the operation the browser polls, so the Console reads
+  // that operation to show which step the command reached. An owner that
+  // cannot answer the operation read leaves the step unavailable: the Console
+  // says so instead of showing an empty success.
+  const readProvisionStep = useCallback(async (operationId: string) => {
+    const session = currentSession();
+    if (!session || !activeRef.current || !operationId.trim()) return;
+    const generation = ++provisionStepGeneration.current;
+    const scope = scopeGeneration.current;
+    const userId = session.user.id;
+    const csrfToken = session.csrfToken;
+    try {
+      const operation = await getAdminOperation("tenant", operationId);
+      if (generation !== provisionStepGeneration.current || !requestOwnsScope(scope, userId, csrfToken)) return;
+      setProvisionStep(operation);
+      setProvisionStepReadable(true);
+    } catch {
+      if (generation !== provisionStepGeneration.current || !requestOwnsScope(scope, userId, csrfToken)) return;
+      setProvisionStep(null);
+      setProvisionStepReadable(false);
+    }
+  }, [currentSession, requestOwnsScope]);
 
   const provision = useCallback(async (input: ProvisionAccountRequest) => {
     const session = currentSession();
@@ -303,19 +342,35 @@ export function useOperatorAccountController({
       const result = await provisionOperatorAccount(nextIntent.input, csrfToken, nextIntent.idempotencyKey);
       if (generation !== provisionGeneration.current || provisionClaim.current !== claim
         || !requestOwnsScope(scope, userId, csrfToken)) return null;
-      if (!provisionCommandSucceeded(result, nextIntent.input)) {
+      if (!provisionCommandAccepted(result)) {
         throw new Error("operator_account_provision_identity_mismatch");
       }
       setProvisionOperation(result);
+      const outcome = provisionAccountOutcome(result);
+      if (outcome !== "succeeded") {
+        // The command is still open. The owner's receipt is the answer: the
+        // Console shows the receipt and the operation to poll, and never an
+        // account the owner has not opened yet.
+        await readProvisionStep(result.operationId);
+        flash(outcome === "awaiting_confirmation"
+          ? "开户命令待所有者确认，请按 operation ID 轮询结果"
+          : "开户命令已受理，正在开通中");
+        return { operation: result, account: null };
+      }
+      if (!provisionCommandSucceeded(result, nextIntent.input)) {
+        throw new Error("operator_account_provision_identity_mismatch");
+      }
       const readback = await findAccountProjection(
         session,
         scope,
-        (candidate) => provisionReadbackMatches(candidate, result, nextIntent.input)
+        (candidate) => cloudIdentity
+          ? provisionOwnerReadbackMatches(candidate, result, nextIntent.input)
+          : provisionReadbackMatches(candidate, result, nextIntent.input)
       );
       if (generation !== provisionGeneration.current || provisionClaim.current !== claim
         || !requestOwnsScope(scope, userId, csrfToken)) return null;
       if (!readback?.account) {
-        flash("开户命令已返回，但账户映射读回暂不可用，请重试", "danger");
+        flash("开户命令已完成，但账户映射读回暂不可用，请重试", "danger");
         return { operation: result, account: null };
       }
       if (projectionGeneration === listGeneration.current && pageRef.current === projectionPage) {
@@ -334,7 +389,13 @@ export function useOperatorAccountController({
         setProvisionBusy(false);
       }
     }
-  }, [commitPage, currentSession, findAccountProjection, flash, mutationError, requestOwnsScope]);
+  }, [commitPage, currentSession, findAccountProjection, flash, mutationError, readProvisionStep, requestOwnsScope]);
+
+  const refreshProvisionStep = useCallback(async () => {
+    const operationId = provisionOperation?.operationId || "";
+    if (!operationId) return;
+    await readProvisionStep(operationId);
+  }, [provisionOperation?.operationId, readProvisionStep]);
 
   const claimAccount = useCallback((accountId: string) => {
     if (accountClaims.current.has(accountId)) return null;
@@ -733,6 +794,8 @@ export function useOperatorAccountController({
     pages,
     searchQuery,
     provisionOperation,
+    provisionStep,
+    provisionStepReadable,
     provisionBusy,
     relaySeedBusy,
     busyAccountIds,
@@ -741,6 +804,7 @@ export function useOperatorAccountController({
     searchAccounts,
     setProvisionOperation: setProvisionOperationProjection,
     provision,
+    refreshProvisionStep,
     disable,
     setWorkspacePurchaseEligibility,
     setServiceEntitlement,
