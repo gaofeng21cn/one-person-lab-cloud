@@ -9,6 +9,7 @@ import type {
   OperatorAnnouncementPageDTO,
   SourceEnvelope
 } from "../../apps/console-ui/src/api/dtos.ts";
+import { adminMenu } from "../../apps/console-ui/src/console-model.ts";
 import {
   CONSOLE_DEMO_CREDENTIALS,
   startConsoleDemoServer
@@ -131,7 +132,16 @@ test("Operator Announcement route renders its own page without the overview proj
           "page"
         );
       } else {
-        assert.equal(await page.locator(".mobile-bottom-nav a").count(), 5);
+        // The fixed tab bar must render every admin task on one row: a wrapped
+        // bar grows past the space the shell reserves and covers the page's
+        // last actions. The bar carries one column per admin destination except
+        // the announcement destination the admin surface keeps off it.
+        const mobileLinks = page.locator(".mobile-bottom-nav a");
+        const adminMobileTasks = adminMenu.filter((item) => item.id !== "admin.announcements");
+        assert.equal(await mobileLinks.count(), adminMobileTasks.length, "the admin surface exposes one mobile task per admin destination except announcements");
+        const mobileRows = await mobileLinks.evaluateAll((links) =>
+          [...new Set(links.map((link) => Math.round(link.getBoundingClientRect().y)))]);
+        assert.equal(mobileRows.length, 1, `mobile navigation must render one row: ${JSON.stringify(mobileRows)}`);
         assert.equal(await page.locator(".mobile-bottom-nav").getByRole("link", { name: "公告管理", exact: true }).count(), 0);
         assert.equal(await page.evaluate(() => document.body.scrollWidth <= document.body.clientWidth), true);
       }
