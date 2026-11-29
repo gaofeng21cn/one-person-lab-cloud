@@ -93,6 +93,15 @@ func (s *Service) ReadResources(ctx context.Context, r *api.ResourceReadbackRequ
 	if err != nil {
 		return nil, err
 	}
+	// A hot-retained resource set reports the lifecycle the provider
+	// confirmed: its compute no longer runs and its volume is retained. These
+	// are the provider-neutral lifecycle facts of the converged stop, not a
+	// second resource authority.
+	var hotRetainedAt sql.NullTime
+	if err = tx.QueryRowContext(ctx, `SELECT hot_retained_at FROM fabric.resource_sets WHERE id=$1`, setID).Scan(&hotRetainedAt); err != nil {
+		return nil, persistenceError(err)
+	}
+	hotRetained := hotRetainedAt.Valid
 	rows, err := tx.QueryContext(ctx, `SELECT id,kind,COALESCE(provider_resource_ref,''),observation_result,observed_at,COALESCE(deletion_evidence_ref,''),deleted_at FROM fabric.resources WHERE resource_set_id=$1 ORDER BY kind,id`, setID)
 	if err != nil {
 		return nil, persistenceError(err)
@@ -123,6 +132,12 @@ func (s *Service) ReadResources(ctx context.Context, r *api.ResourceReadbackRequ
 			fact.State = recordedDeletions[fact.Kind].state
 		case fact.OpaqueProviderReference == "" && !resourceObserved.Valid && state == "unknown":
 			fact.State = "not_dispatched"
+		case hotRetained && fact.Kind == "compute" && state == "confirmed":
+			// The provider confirmed that this compute no longer runs.
+			fact.State = LifecycleStateStopped
+		case hotRetained && fact.Kind == "storage" && state == "confirmed":
+			// The provider confirmed that this volume is retained.
+			fact.State = LifecycleStateRetained
 		}
 		out.Resources = append(out.Resources, fact)
 	}

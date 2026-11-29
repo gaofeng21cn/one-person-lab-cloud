@@ -51,6 +51,21 @@ func TestSelectedProviderRejectsUnknownName(t *testing.T) {
 	}
 }
 
+// TestSelectedProviderAcceptsTheConvergedServerlessSubstrate proves that the
+// hosted substrate is a selected provider, exactly like the local one and the
+// transitional prepaid one.
+func TestSelectedProviderAcceptsTheConvergedServerlessSubstrate(t *testing.T) {
+	provider, err := selectedProvider(func(key string) string {
+		if key == "OPL_FABRIC_PROVIDER" {
+			return "tencent-tke-serverless"
+		}
+		return ""
+	})
+	if err != nil || provider.Descriptor().Name != "tencent-tke-serverless" {
+		t.Fatalf("selected provider = %#v, %v", provider, err)
+	}
+}
+
 func TestHTTPServerHasFiniteTimeouts(t *testing.T) {
 	server := newHTTPServer(":8082", http.NotFoundHandler())
 	if server.ReadHeaderTimeout <= 0 || server.ReadTimeout <= 0 || server.WriteTimeout <= 0 || server.IdleTimeout <= 0 {

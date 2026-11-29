@@ -16,6 +16,9 @@ import (
 const (
 	providerLocalDocker = "local-docker"
 	providerTencentTKE  = "tencent-tke"
+	// providerTencentTKEServerless is the converged hosted substrate: TKE
+	// Super Node Serverless Pods with a per-Pod pay-as-you-go volume.
+	providerTencentTKEServerless = fabric.ProviderTencentTKEServerless
 	// Billing modes are the only approved provider purchase shapes.
 	billingLocalNoCharge  = "LOCAL_NO_CHARGE"
 	billingPrepaidMonthly = "PREPAID_MONTHLY"
@@ -140,6 +143,20 @@ type ResourceDispatcher interface {
 	// ResizeResources applies an approved, funded resource resize execution plan
 	// against the process's single provider adapter and returns confirmed readback.
 	ResizeResources(context.Context, ResourceResizeIntent) (ResourceResizeResult, error)
+	// StopResources stops the compute of one accepted resource set while
+	// retaining its pay-as-you-go volume. The adapter confirms that the
+	// compute no longer runs and that the volume is still there; a pending or
+	// unreadable provider is never reported as a stopped compute.
+	StopResources(context.Context, ResourceStopIntent) (ResourceStopFact, error)
+	// StartResources restarts one hot-retained resource set on the very same
+	// retained volume. It never buys a second volume and never starts a
+	// compute the caller did not pay for.
+	StartResources(context.Context, ResourceStartIntent) (ResourceStartFact, error)
+	// ReleaseResources releases one retained volume. It destroys the
+	// Workspace's data, so it only runs against a volume whose compute
+	// absence the provider already confirmed, and its absence is reported
+	// from the provider's own volume readback.
+	ReleaseResources(context.Context, ResourceReleaseIntent) (ResourceReleaseFact, error)
 }
 
 // SecretBindIntent is one committed request to confirm an approved-store Secret
@@ -211,6 +228,15 @@ const (
 	DeletionStateAbsent  = "absent"
 	DeletionStatePending = "pending"
 	DeletionStateUnknown = "unknown"
+)
+
+// The lifecycle states a confirmed hot-retention stop projects onto the
+// resource readback. They describe the provider-confirmed state of the
+// Workspace's own resources: the compute no longer runs, and the volume is
+// retained under its original identity.
+const (
+	LifecycleStateStopped  = "stopped"
+	LifecycleStateRetained = "retained"
 )
 
 // deleteResourceKinds returns the release order of one resource set: the

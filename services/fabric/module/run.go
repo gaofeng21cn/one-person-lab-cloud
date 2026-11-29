@@ -54,6 +54,8 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 			dispatcher = coordination.NewLocalDispatcher(fabricService, typed)
 		case *fabric.TencentProvider:
 			dispatcher = coordination.NewTencentDispatcher(fabricService, typed)
+		case *fabric.TencentServerlessProvider:
+			dispatcher = coordination.NewServerlessDispatcher(fabricService, typed)
 		}
 	}
 
@@ -100,6 +102,10 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 }
 
 // SelectedProvider resolves the configured Fabric provider adapter using env.
+//
+// The converged hosted substrate is `tencent-tke-serverless`; the
+// transitional `tencent-tke` adapter still serves the prepaid CVM NodePool
+// substrate until it is retired.
 func SelectedProvider(env ownerservice.ModuleEnv) (fabric.Provider, error) {
 	name := strings.TrimSpace(env.Env("OPL_FABRIC_PROVIDER"))
 	if name == "" {
@@ -110,8 +116,10 @@ func SelectedProvider(env ownerservice.ModuleEnv) (fabric.Provider, error) {
 		return fabric.NewLocalDockerProviderWithEnv(env.Env, env.Lookup), nil
 	case "tencent-tke":
 		return fabric.NewTencentProviderWithEnv(env.Env), nil
+	case fabric.ProviderTencentTKEServerless:
+		return fabric.NewTencentServerlessProviderWithEnv(env.Env), nil
 	default:
-		return nil, errors.New("OPL_FABRIC_PROVIDER must be local-docker or tencent-tke")
+		return nil, errors.New("OPL_FABRIC_PROVIDER must be local-docker, tencent-tke or tencent-tke-serverless")
 	}
 }
 
