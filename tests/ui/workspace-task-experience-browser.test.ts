@@ -1156,7 +1156,11 @@ async function verifyWorkspaceDetailExperience() {
       await tabs.getByRole("radio", { name: "安全与删除", exact: true }).waitFor({ state: "visible" });
       assert.equal(await page.locator(".workspace-budget-panel").count(), 0);
       assert.equal(await page.locator(".workspace-maintenance-panel").count(), 0);
-      assert.equal(await page.locator(".workspace-settings-panel").count(), 0);
+      // The budget and usage section is gone with its owner. The default App
+      // upgrade panel is a different surface and keeps its own class, so the
+      // retired section is named by its own title rather than by a shared one.
+      assert.equal(await page.getByText("预算与用量", { exact: true }).count(), 0);
+      assert.equal(await page.locator(".workspace-advanced-details").count(), 0);
 
       // The technical disclosure stays closed until the customer opens it.
       const technical = page.locator("details.workspace-technical-details");
@@ -1185,9 +1189,13 @@ async function verifyWorkspaceDetailExperience() {
       }
 
       // The Console reads the owner and writes nothing but the customer's own
-      // credential reveal.
+      // sign-in and the customer's own credential reveal. Every write is on the
+      // one surface the Console is allowed to name.
       assert.ok(ownerReads.includes("/api/v2/workspaces/ws-1"));
-      assert.deepEqual(ownerWrites, ["POST /api/v2/workspaces/ws-1/application-credentials/reveal"]);
+      assert.deepEqual(ownerWrites, [
+        "POST /api/v2/auth/login",
+        "POST /api/v2/workspaces/ws-1/application-credentials/reveal"
+      ]);
       await assertNoHorizontalOverflow(page);
       assertBrowserAuditClean(audit);
       await context.close();
