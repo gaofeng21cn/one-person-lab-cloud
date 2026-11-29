@@ -50,10 +50,18 @@ func (s *Service) readActorLinkRelayEntitlement(ctx context.Context, actorID str
 	return enabled, reason, &utc, nil
 }
 
-// linkRelayEntitlementStates reads explicit Link Relay overrides for a batch of actors.
-func (s *Service) linkRelayEntitlementStates(ctx context.Context, actorIDs []string) (map[string]bool, error) {
+type linkRelayEntitlementRow struct {
+	enabled   bool
+	reason    string
+	updatedBy string
+	updatedAt time.Time
+}
+
+// linkRelayEntitlementRows reads explicit Link Relay overrides and audit
+// metadata from tenant.link_relay_entitlements for a batch of actors.
+func (s *Service) linkRelayEntitlementRows(ctx context.Context, actorIDs []string) (map[string]linkRelayEntitlementRow, error) {
 	if len(actorIDs) == 0 {
-		return map[string]bool{}, nil
+		return map[string]linkRelayEntitlementRow{}, nil
 	}
 	args := make([]any, 0, len(actorIDs))
 	placeholders := make([]string, 0, len(actorIDs))
@@ -63,24 +71,43 @@ func (s *Service) linkRelayEntitlementStates(ctx context.Context, actorIDs []str
 	}
 	rows, err := s.DB.QueryContext(
 		ctx,
-		`SELECT actor_id,relay_enabled FROM tenant.link_relay_entitlements WHERE actor_id IN (`+strings.Join(placeholders, ",")+`)`,
+		`SELECT actor_id,relay_enabled,reason,updated_by,updated_at FROM tenant.link_relay_entitlements WHERE actor_id IN (`+strings.Join(placeholders, ",")+`)`,
 		args...,
 	)
 	if err != nil {
 		return nil, persistence(err)
 	}
 	defer rows.Close()
-	out := make(map[string]bool, len(actorIDs))
+	out := make(map[string]linkRelayEntitlementRow, len(actorIDs))
 	for rows.Next() {
-		var actorID string
+		var actorID, reason, updatedBy string
 		var enabled bool
-		if scanErr := rows.Scan(&actorID, &enabled); scanErr != nil {
+		var updatedAt time.Time
+		if scanErr := rows.Scan(&actorID, &enabled, &reason, &updatedBy, &updatedAt); scanErr != nil {
 			return nil, persistence(scanErr)
 		}
-		out[actorID] = enabled
+		out[actorID] = linkRelayEntitlementRow{
+			enabled:   enabled,
+			reason:    reason,
+			updatedBy: updatedBy,
+			updatedAt: updatedAt,
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, persistence(err)
+	}
+	return out, nil
+}
+
+// linkRelayEntitlementStates reads explicit Link Relay overrides for a batch of actors.
+func (s *Service) linkRelayEntitlementStates(ctx context.Context, actorIDs []string) (map[string]bool, error) {
+	rows, err := s.linkRelayEntitlementRows(ctx, actorIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(rows))
+	for actorID, row := range rows {
+		out[actorID] = row.enabled
 	}
 	return out, nil
 }
