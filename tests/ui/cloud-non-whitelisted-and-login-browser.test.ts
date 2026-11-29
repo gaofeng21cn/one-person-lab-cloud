@@ -13,6 +13,7 @@ interface CloudStubOptions {
   tenantId?: string;
   loginReject?: boolean;
   workspaceMode?: "forbidden" | "unavailable";
+  tenantBillingMode?: "ok" | "unavailable" | "forbidden";
   onRestrictedCall?: (path: string) => void;
 }
 
@@ -21,9 +22,11 @@ async function installCloudRoutes(page: Page, origin: string, options: CloudStub
     tenantId,
     loginReject = false,
     workspaceMode = "forbidden",
+    tenantBillingMode = "ok",
     onRestrictedCall
   } = options;
   let signedIn = false;
+  let agentCreds: Array<{ id: string; label: string; audience: string; issuedAt: string; expiresAt: string; revokedAt?: string }> = [];
 
   await page.route("**/*", async (route) => {
     const request = route.request();
@@ -102,6 +105,107 @@ async function installCloudRoutes(page: Page, origin: string, options: CloudStub
         fetchedAt,
         data: { items: [], total: 0, page: pageNum, pageSize }
       });
+    }
+
+    if (url.pathname === "/api/v2/account/entitlements") {
+      return json({
+        actorId: "120",
+        hasWorkspaceTenant: Boolean(tenantId),
+        linkRelay: { available: true, enabled: true, updatedAt: fetchedAt },
+        services: {
+          available: true,
+          items: [
+            {
+              serviceId: "netfleet_cloud",
+              admissionMode: "active_gateway_default_with_overrides",
+              enabled: true,
+              effectiveEnabled: true,
+              role: "user",
+              origin: "https://netfleet.example.test"
+            }
+          ]
+        },
+        softwarePackages: {
+          available: true,
+          catalogConfigured: true,
+          items: [
+            {
+              packageId: "occ",
+              enabled: true,
+              catalogAvailable: true,
+              displayName: "OPL Claude Code",
+              summary: "受限 AI 命令行客户端",
+              version: "1.2.3",
+              sha256: "a".repeat(64),
+              sizeBytes: 2048,
+              filename: "occ-1.2.3.tar.gz"
+            }
+          ]
+        }
+      });
+    }
+
+    if (url.pathname === "/api/v2/gateway/balance-history") {
+      return json({
+        source: "gateway",
+        status: "empty",
+        available: true,
+        fetchedAt,
+        data: { items: [], total: 0, page: 1, pageSize: 20, pages: 1 }
+      });
+    }
+
+    if (url.pathname === "/api/v2/auth/agent-credentials" && request.method() === "GET") {
+      return json({ items: agentCreds });
+    }
+    if (url.pathname === "/api/v2/auth/agent-credentials" && request.method() === "POST") {
+      const body = request.postDataJSON() as { label: string };
+      const created = {
+        id: "cred-cloud-1",
+        label: body.label,
+        audience: "opl-cloud-mcp",
+        issuedAt: fetchedAt,
+        expiresAt: "2099-01-01T00:00:00Z"
+      };
+      agentCreds = [created, ...agentCreds];
+      return json({ ...created, credential: "secret-agent-token-once" }, 201);
+    }
+    const revokeMatch = /^\/api\/v2\/auth\/agent-credentials\/([^/]+)$/.exec(url.pathname);
+    if (revokeMatch && request.method() === "DELETE") {
+      const targetId = decodeURIComponent(revokeMatch[1]);
+      agentCreds = agentCreds.map((entry) => entry.id === targetId ? { ...entry, revokedAt: fetchedAt } : entry);
+      return route.fulfill({ status: 204 });
+    }
+
+    if (url.pathname === "/api/v2/tenant/transactions" || url.pathname === "/api/v2/tenant/transactions/trend") {
+      if (!tenantId) {
+        onRestrictedCall?.(url.pathname);
+        return json({ code: "FORBIDDEN", message: "action is not authorized", requestId: "req-tx-403" }, 403);
+      }
+      if (tenantBillingMode === "forbidden") {
+        return json({ code: "FORBIDDEN", message: "action is not authorized", requestId: "req-tx-403" }, 403);
+      }
+      if (tenantBillingMode === "unavailable") {
+        return json({ code: "DEPENDENCY_UNAVAILABLE", message: "publisher request could not be completed", requestId: "req-tx-503" }, 503);
+      }
+      if (url.pathname.endsWith("/trend")) {
+        const days = Array.from({ length: 14 }, (_, idx) => ({
+          date: new Date(Date.UTC(2026, 10, 1 + idx)).toISOString().slice(0, 10),
+          confirmedChargeUSDMicros: "0",
+          confirmedRefundUSDMicros: "0"
+        }));
+        return json({
+          tenantId,
+          periodStart: "2026-11-01T00:00:00Z",
+          periodEnd: "2026-11-15T00:00:00Z",
+          days,
+          unknownChargeUSDMicros: "0",
+          unknownRefundUSDMicros: "0",
+          requestedChargeUSDMicros: "0",
+          requestedRefundUSDMicros: "0"
+        });
+      }
+      return json({ items: [] });
     }
 
     if (url.pathname.startsWith("/api/v2/workspaces")
@@ -200,7 +304,7 @@ test("Non-whitelisted CloudIdentity users see calm notices instead of unavailabl
       const pageErrors: string[] = [];
       page.on("pageerror", (error) => pageErrors.push(error.message));
       await installCloudRoutes(page, server.origin, {
-          onRestrictedCall: (path) => restrictedCalls.push(path)
+        onRestrictedCall: (path) => restrictedCalls.push(path)
       });
 
       await loginOnPage(page, server.origin);
@@ -209,8 +313,16 @@ test("Non-whitelisted CloudIdentity users see calm notices instead of unavailabl
       await page.getByText("221,566", { exact: true }).waitFor({ state: "visible" });
       await page.getByText("暂无消息", { exact: true }).waitFor({ state: "visible" });
       await page.getByText("工作空间尚未开通", { exact: true }).waitFor({ state: "visible" });
+      // The personal history of a retired account is not served any more: the
+      // overview announces it instead of showing an empty bill collection.
       await page.getByText("工作空间扣款记录不再提供", { exact: true }).waitFor({ state: "visible" });
       await page.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
+      await page.getByRole("heading", { name: /桌面与本地能力/ }).waitFor({ state: "visible" });
+      await page.getByText("OPL Link Relay", { exact: true }).waitFor({ state: "visible" });
+      assert.equal(await page.getByText("无历史工作空间扣款记录", { exact: true }).count(), 0);
+      assert.equal(await page.getByText("无历史费用记录", { exact: true }).count(), 0);
+      assert.equal(await page.locator('.side-nav a[href="/console/workspaces"]').getAttribute("data-nav-muted"), "true");
+      assert.equal(await page.locator('.side-nav a[href="/console/agents"]').getAttribute("data-nav-muted"), "true");
       assert.equal(await page.locator(".overview-summary").getByText("未开通", { exact: true }).count(), 1);
       assert.equal(await page.locator('[role="alert"]').count(), 0);
       assert.equal(await page.getByText("暂不可用", { exact: false }).count(), 0);
@@ -219,7 +331,24 @@ test("Non-whitelisted CloudIdentity users see calm notices instead of unavailabl
       assert.equal(await page.getByRole("button", { name: "重试读取工作空间" }).count(), 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
 
-      // Workspace list, Launch, Agents, Publisher, and both Billing tabs must all stay calm with zero alerts.
+      // Navigate to /console/connections (Desktop Capabilities & Agent Credentials)
+      await page.getByRole("button", { name: /管理连接与授权/ }).click();
+      await page.waitForURL(/\/console\/connections$/);
+      await page.getByRole("heading", { name: /OPL Link Relay 远程桌面中继/ }).waitFor({ state: "visible" });
+      await page.getByText("OPL NetFleet 算力与设备网络", { exact: true }).waitFor({ state: "visible" });
+      await page.getByText("OPL Claude Code", { exact: true }).waitFor({ state: "visible" });
+      assert.equal(await page.locator('a[href="/api/v2/agent/connections"]').getAttribute("target"), "_blank");
+      if (viewport.width === 1280) {
+        await page.getByLabel("连接名称").fill("MacBook OPL App");
+        await page.getByRole("button", { name: /签发连接凭据/ }).click();
+        await page.getByText("连接凭据已就绪", { exact: true }).waitFor({ state: "visible" });
+        await page.getByRole("button", { name: "撤销", exact: true }).first().click();
+        await page.getByRole("dialog", { name: "撤销本地连接凭据" }).getByRole("button", { name: "确认撤销", exact: true }).click();
+        await page.getByText("连接凭据已撤销", { exact: true }).waitFor({ state: "visible" });
+      }
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, "/console/connections overflow");
+
+      // Workspace list, Launch, Agents, Publisher stay calm with zero alerts.
       for (const routePath of ["/console/workspaces", "/console/workspaces/new", "/console/agents", "/console/publisher"]) {
         await page.goto(`${server.origin}${routePath}`, { waitUntil: "networkidle" });
         await page.locator('.source-notice[data-notice-kind="permission"]').waitFor({ state: "visible" });
@@ -232,9 +361,11 @@ test("Non-whitelisted CloudIdentity users see calm notices instead of unavailabl
 
       await page.goto(`${server.origin}/console/billing`, { waitUntil: "networkidle" });
       await page.getByText("工作空间订阅尚未开通", { exact: true }).waitFor({ state: "visible" });
-      assert.equal(await page.locator('[role="alert"]').count(), 0);
-      assert.equal(await page.getByText("暂不可用", { exact: false }).count(), 0);
-      await page.getByRole("radio", { name: "个人历史账单", exact: true }).click();
+      await page.getByRole("heading", { name: "网关余额历史", exact: true }).waitFor({ state: "visible" });
+      assert.equal(await page.getByRole("radio", { name: "个人历史账单", exact: true }).count(), 0);
+      assert.equal(await page.getByRole("radio", { name: "历史账单归档", exact: true }).count(), 0);
+      // The personal history of a retired account is announced, not read: the
+      // retired Control Plane route is never asked for.
       await page.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
       assert.equal(await page.locator('[role="alert"]').count(), 0);
       assert.equal(await page.getByText("暂不可用", { exact: false }).count(), 0);
@@ -262,24 +393,32 @@ test("Real upstream failures and role denials remain explicit and fail-closed fo
     const outagePage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await installCloudRoutes(outagePage, server.origin, {
       tenantId: "tenant-1",
-      workspaceMode: "unavailable"
+      workspaceMode: "unavailable",
+      tenantBillingMode: "unavailable"
     });
     await loginOnPage(outagePage, server.origin);
     await outagePage.locator(".overview-workspaces").getByText("暂时无法读取工作空间，请稍后重试。", { exact: true }).waitFor({ state: "visible" });
+    // The tenant-wide trend and transaction reads are the live owner reads, so
+    // their outage stays explicit with a retry. The personal history of a
+    // retired account is announced instead of retried.
+    await outagePage.getByText("工作空间扣款趋势暂不可用", { exact: true }).waitFor({ state: "visible" });
+    await outagePage.getByText("费用记录暂不可用", { exact: true }).waitFor({ state: "visible" });
     await outagePage.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
     await outagePage.getByRole("button", { name: "重试读取工作空间" }).waitFor({ state: "visible" });
-    assert.equal(await outagePage.getByRole("button", { name: "重试", exact: true }).count(), 1);
+    assert.equal(await outagePage.getByRole("button", { name: "重试", exact: true }).count(), 3);
     await outagePage.close();
 
-    // Case 2: 403 forbidden role vs 422 legacy lineage conflict
+    // Case 2: 403 forbidden role keeps permission notices calm without outage retries
     const mixedPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await installCloudRoutes(mixedPage, server.origin, {
       tenantId: "tenant-1",
       workspaceMode: "forbidden",
-      workspaceMode: "forbidden"
+      tenantBillingMode: "forbidden"
     });
     await loginOnPage(mixedPage, server.origin);
     await mixedPage.getByText("无权查看工作空间", { exact: true }).waitFor({ state: "visible" });
+    await mixedPage.getByText("仅账户所有者或管理员可查看消费趋势；API 用量与个人余额可正常使用。", { exact: true }).waitFor({ state: "visible" });
+    await mixedPage.getByText("仅账户所有者或管理员可查看账户资金流水。", { exact: true }).waitFor({ state: "visible" });
     await mixedPage.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
     assert.equal(await mixedPage.getByRole("button", { name: "重试读取工作空间" }).count(), 0);
     await mixedPage.close();

@@ -275,7 +275,7 @@ test("the composed unit is admitted with the live workload behind every Service 
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.report.ok, true);
   assert.deepEqual(result.report.errors, []);
-  assert.equal(result.report.communication.edges.length, 50);
+  assert.equal(result.report.communication.edges.length, 52);
 });
 
 // The API server writes an EndpointSlice that publishes no address with a null
@@ -411,7 +411,7 @@ test("the composed unit admits an endpoint object that lists no address", async 
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(result.report.ok, true);
     assert.deepEqual(result.report.errors, []);
-    assert.equal(result.report.communication.edges.length, 50);
+    assert.equal(result.report.communication.edges.length, 52);
   });
 });
 
@@ -691,7 +691,7 @@ test("Service aliases resolve per edge without global listener cardinality restr
     if (useAlias) composedSharedConfigMap(list).data.OPL_WORKSPACE_URL = "workspace-extra-alias:8184";
     const result = await invoke(list);
     assert.equal(result.status, 0, result.stdout);
-    assert.equal(result.report.communication.edges.length, 50);
+    assert.equal(result.report.communication.edges.length, 52);
     const edge = result.report.communication.edges.find(edge => edge.caller === "console_bff" && edge.target === "workspace")!;
     assert.equal(edge.serviceRef?.name, useAlias ? "workspace-extra-alias" : "opl-cloud-workspace");
     const localEdge = result.report.communication.edges.find(edge => edge.caller === "serve" && edge.target === "workspace")!;

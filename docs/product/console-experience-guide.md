@@ -26,15 +26,22 @@ must not hard-code medopl or another instance identity; instance branding and
 deployment facts belong to the instance owner.
 
 The desktop customer destinations are `概览`, `智能体`, `工作空间`,
-`OPL Gateway`, and `费用`, in that order; mobile uses the shorter `Gateway` label for the same
-destination. Messages stay in the top bar and account facts in one account
-menu. Gateway has local Service Information, Usage and API Key destinations;
-Billing separates subscription terms from transaction history. The platform
-brand remains `OPL Cloud` with its canonical `public/opl-app-icon.png` asset.
+`OPL Gateway`, and `费用`, in that order (with desktop/client capabilities and
+local Agent connection credentials surfaced cleanly from the Console); mobile
+uses the shorter `Gateway` label for the same destination. For accounts that do
+not yet hold Workspace eligibility, `工作空间` and `智能体` remain reachable but
+visually de-emphasized so Gateway and client capabilities stay primary. Messages
+stay in the top bar and account facts in one account menu. Gateway has local
+Service Information, Usage and API Key destinations; Billing presents Cloud
+subscriptions and tenant/account transaction history first, reserving any
+legacy billing history solely as a conditional archive when historical records
+actually exist. The platform brand remains `OPL Cloud` with its canonical
+`public/opl-app-icon.png` asset.
 
-The account menu presents email, customer identity, account status and safe
-logout. Internal account, user and Session IDs are not customer tasks. Account
-and mobile navigation overlays are mutually exclusive and preserve focus.
+The account menu presents email, customer identity, account status, desktop
+capabilities entry, and safe logout. Internal account, user and Session IDs are
+not customer tasks. Account and mobile navigation overlays are mutually exclusive
+and preserve focus.
 
 ## Experience Principles
 
@@ -60,13 +67,14 @@ and mobile navigation overlays are mutually exclusive and preserve focus.
 
 | Surface | Required customer outcome and information priority |
 | --- | --- |
-| Overview | Read existing balance, monthly actual API cost/request count and Workspace total, then the currently loaded Workspace with its available next action; recent fees and messages are secondary |
-| Workspace list and launch | Find a Workspace or configure, review the actual amount due, explicitly confirm and submit once; distinguish preparing, manual review, failed, refunded and unconfirmed results without inventing refund or completion |
+| Overview | Read existing balance, monthly actual API cost/request count, Workspace total and desktop/client entitlement summary, then the active Workspace or native 14-day settlement trend (suppressing legacy billing placeholders when an account has no legacy records); recent fees and messages are secondary |
+| Workspace list and launch | Find a Workspace or configure, see a non-blocking low/zero-balance notice in step 1 without hiding plans, review the actual amount due, explicitly confirm and submit once; render actual operation status rather than hardcoded sync placeholders, and distinguish preparing, manual review, failed, refunded and unconfirmed results without inventing refund or completion |
 | Workspace detail | Availability and Open first, then credentials, plan/renewal/storage and advanced budget controls; maintenance resets remain distinct and Delete has its own confirmed high-risk group |
+| Desktop capabilities & Agent connections | Read active OPL Link Relay, companion service entitlements, and authorized Software Center packages, and manage short-lived local OPL App / Codex connection credentials |
 | API Keys | Current Key identity, status, limits, expiry and usage first; create, reveal/copy and usage instructions stay reachable; edit, enable/disable, the two distinct usage resets and Delete retain their permissions and confirmations |
 | Gateway Usage | Current Key and period contextualize requests, total Tokens and actual cost; records show time, model, input/output Tokens and cost; searchable paginated selection does not become another Key-management surface |
 | Subscriptions | Desktop and mobile expose Workspace identity, plan, owner monthly amount, the complete billing period, renewal and auto-renew state before entering detail; missing period endpoints or unknown flags stay explicitly unavailable |
-| Transactions and Receipt | Read-only history and detail expose business type, status, date, amount, billing period and Workspace name/number; failure to resolve a Workspace name must not hide a valid Receipt |
+| Transactions and Receipt | Read-only tenant-wide history and detail expose business type, status, date, amount, billing period and Workspace name/number (including deleted Workspaces); failure to resolve a Workspace name must not hide a valid Receipt, and legacy billing archives remain hidden when absent |
 
 Mobile results and primary actions precede filters and low-frequency controls.
 Long names, identifiers, dates and complete amounts remain readable without
@@ -137,16 +145,21 @@ To prevent visual, component and copy drift across contributors and sessions,
    DOM; and inline form validation reveals errors only after `blur`/`submit`
    with `aria-invalid` and `aria-describedby`.
 3. **Status & Glossary Presenter SSOT**: Customer-facing lifecycle, readiness,
-   availability and agent/build statuses are translated exclusively in
+   availability, operation and agent/build statuses are translated exclusively in
    `customer-experience-model.ts` and `workspace-experience-model.ts`. Standard
-   Chinese product terms stay uniform across pages and `app/console-router.ts`:
-   `工作空间` (not `Workspace`), `智能体` (not `Package`), `API 密钥` (not
-   `API Key`).
+   Chinese product terms stay uniform across pages, controllers and `app/console-router.ts`:
+   `工作空间` (not `Workspace`), `工作空间编号` (not `Workspace ID`),
+   `工作空间所有者` (not `Workspace 所有者`), `默认 OPL App` (not `默认 App`),
+   `智能体` (not `Package`), `API 密钥` (not `API Key`), `模型配置项` (not
+   `模型槽位`), `登录会话` (not `Session`), `实时同步` (not `权威回读`), and
+   `个人工作台` / `当前账户` wording (never exposing `租户`, `团队账单尚未开放`,
+   or `旧版个人工作空间` notices to accounts without historical records).
 4. **Concise Task-First Copy (No Manuals)**: Keep headings, subtitles and empty
    states short and action-oriented. Never place architecture disclaimers,
    internal service names (`Control Plane`, `Capability owner readback`,
    `Runtime Control`, `defaultForNewBuilds`, `OCI 字节销毁`, `Session`,
-   `operator`, `Docker`), raw English enums or fabricated ETAs in customer UI.
+   `operator`, `Docker`, `权威回读`, `模型槽位`, `Workspace 所有者`), raw
+   English enums or fabricated ETAs in customer UI.
 
 ## Capability And Currentness
 

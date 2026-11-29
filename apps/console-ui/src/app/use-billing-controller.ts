@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getBillingReceipt, getBillingReceipts, getWorkspaceSettlementTrend } from "../api/console-read-api.ts";
-import { isHistoricalBillingRetired, isLegacyBillingAccountAbsent } from "./authorization-error.ts";
+import {
+  getTenantTransactions,
+  getTenantTransactionTrend,
+  type TenantTransactionPage,
+  type TenantTransactionTrend
+} from "../api/workspace-transactions-api.ts";
+import {
+  hasCloudTenantAccess,
+  isHistoricalBillingRetired,
+  isLegacyBillingAccountAbsent,
+  isPermissionDeniedError
+} from "./authorization-error.ts";
 import { cloudIdentity } from "./console-identity.ts";
 import type {
   AuthSession,
@@ -47,6 +58,10 @@ export function useBillingController({
   // The personal history of a retired account is not served any more. The page
   // says so; it never renders an empty bill collection that reads as "no bills".
   const [historicalBillingRetired, setHistoricalBillingRetired] = useState(false);
+  const [tenantTransactions, setTenantTransactions] = useState<RemoteState<TenantTransactionPage>>(emptyRemote);
+  const [tenantTransactionsPermissionDenied, setTenantTransactionsPermissionDenied] = useState(false);
+  const [tenantTrend, setTenantTrend] = useState<RemoteState<TenantTransactionTrend>>(emptyRemote);
+  const [tenantTrendPermissionDenied, setTenantTrendPermissionDenied] = useState(false);
   const [detail, setDetail] = useState<RemoteState<SourceEnvelope<BillingReceipt>>>(emptyRemote);
   const [selectedReceiptId, setSelectedReceiptId] = useState("");
   const [cursorStack, setCursorStack] = useState<string[]>([]);
@@ -57,6 +72,8 @@ export function useBillingController({
   const selectedReceiptIdRef = useRef("");
   const listGeneration = useRef(0);
   const trendGeneration = useRef(0);
+  const tenantListGeneration = useRef(0);
+  const tenantTrendGeneration = useRef(0);
   const detailGeneration = useRef(0);
   routeRef.current = route;
 
@@ -87,12 +104,18 @@ export function useBillingController({
   const reset = useCallback(() => {
     listGeneration.current += 1;
     trendGeneration.current += 1;
+    tenantListGeneration.current += 1;
+    tenantTrendGeneration.current += 1;
     setView("terms");
     setReceiptsNoLegacyAccount(false);
     setTrendNoLegacyAccount(false);
     setHistoricalBillingRetired(false);
     setReceipts(emptyRemote());
     setTrend(emptyRemote());
+    setTenantTransactions(emptyRemote());
+    setTenantTransactionsPermissionDenied(false);
+    setTenantTrend(emptyRemote());
+    setTenantTrendPermissionDenied(false);
     closeReceipt();
     resetPagination();
   }, [closeReceipt, resetPagination]);
@@ -100,6 +123,8 @@ export function useBillingController({
   useEffect(() => {
     listGeneration.current += 1;
     trendGeneration.current += 1;
+    tenantListGeneration.current += 1;
+    tenantTrendGeneration.current += 1;
     detailGeneration.current += 1;
   }, [route]);
 
@@ -131,13 +156,17 @@ export function useBillingController({
       if (generation !== listGeneration.current
         || cursor !== cursorRef.current
         || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
+      // The retired personal history is announced, not surfaced as an error:
+      // the cloud build never asks the retired Control Plane route at all.
       if (cloudIdentity && isHistoricalBillingRetired(error)) {
         setHistoricalBillingRetired(true);
         setReceiptsNoLegacyAccount(false);
         setReceipts(emptyRemote());
         return;
       }
-      if (cloudIdentity && isLegacyBillingAccountAbsent(error)) {
+      // In Cloud mode, legacy-billing is strictly an optional historical archive:
+      // 404/unavailable/empty suppresses error banners instead of surfacing legacy boilerplate.
+      if (cloudIdentity || isLegacyBillingAccountAbsent(error)) {
         setReceiptsNoLegacyAccount(true);
         setReceipts(emptyRemote());
         return;
@@ -150,6 +179,73 @@ export function useBillingController({
     }
   }, [closeReceipt, friendlyError, requestOwnsScope, unavailableSource]);
 
+  const loadTenantList = useCallback(async (
+    session: AuthSession,
+    expectedRoute: Exclude<BillingRoute, "">,
+    cursor: string,
+    append: boolean,
+    limit: number
+  ) => {
+    if (routeRef.current !== expectedRoute) return;
+    const generation = ++tenantListGeneration.current;
+    const userId = session.user.id;
+    const csrfToken = session.csrfToken;
+    setTenantTransactionsPermissionDenied(false);
+    setTenantTransactions((current) => ({ ...current, loading: true, error: "" }));
+    try {
+      const page = await getTenantTransactions(cursor, undefined, limit);
+      if (generation !== tenantListGeneration.current || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
+      setTenantTransactions((current) => ({
+        value: append && current.value
+          ? { items: [...current.value.items, ...page.items], ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}) }
+          : page,
+        loading: false,
+        error: ""
+      }));
+    } catch (error) {
+      if (generation !== tenantListGeneration.current || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
+      if (isPermissionDeniedError(error)) {
+        setTenantTransactionsPermissionDenied(true);
+        setTenantTransactions(emptyRemote());
+        return;
+      }
+      setTenantTransactions((current) => ({
+        value: append ? current.value : null,
+        loading: false,
+        error: friendlyError(error)
+      }));
+    }
+  }, [friendlyError, requestOwnsScope]);
+
+  const loadTenantTrendData = useCallback(async (
+    session: AuthSession,
+    expectedRoute: Exclude<BillingRoute, "">
+  ) => {
+    if (routeRef.current !== expectedRoute) return;
+    const generation = ++tenantTrendGeneration.current;
+    const userId = session.user.id;
+    const csrfToken = session.csrfToken;
+    setTenantTrendPermissionDenied(false);
+    setTenantTrend((current) => ({ ...current, loading: true, error: "" }));
+    try {
+      const value = await getTenantTransactionTrend();
+      if (generation !== tenantTrendGeneration.current || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
+      setTenantTrend({ value, loading: false, error: "" });
+    } catch (error) {
+      if (generation !== tenantTrendGeneration.current || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
+      if (isPermissionDeniedError(error)) {
+        setTenantTrendPermissionDenied(true);
+        setTenantTrend(emptyRemote());
+        return;
+      }
+      setTenantTrend({
+        value: null,
+        loading: false,
+        error: friendlyError(error)
+      });
+    }
+  }, [friendlyError, requestOwnsScope]);
+
   // The trend is one owner read: Control Plane projects confirmed Workspace
   // wallet movements from its retained orders and the wallet record that
   // applied the money. Console never re-buckets days or re-derives money.
@@ -157,7 +253,7 @@ export function useBillingController({
     session: AuthSession,
     expectedRoute: Exclude<BillingRoute, "">
   ) => {
-    if (routeRef.current !== expectedRoute) return;
+    if (routeRef.current !== expectedRoute || cloudIdentity) return;
     const generation = ++trendGeneration.current;
     const userId = session.user.id;
     const csrfToken = session.csrfToken;
@@ -174,6 +270,9 @@ export function useBillingController({
     } catch (error) {
       if (generation !== trendGeneration.current
         || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
+      // The cloud build skips the retired trend read entirely, so the retired
+      // history is announced by the list read. These guards keep the refusal
+      // explicit for the retained build, which still reads the Control Plane.
       if (cloudIdentity && isHistoricalBillingRetired(error)) {
         setHistoricalBillingRetired(true);
         setTrendNoLegacyAccount(false);
@@ -197,22 +296,53 @@ export function useBillingController({
     const session = currentSession();
     if (!session || routeRef.current !== "overview") return;
     resetPagination();
+    if (cloudIdentity) {
+      await Promise.all([
+        ...(hasCloudTenantAccess(session)
+          ? [loadTenantList(session, "overview", "", false, 5), loadTenantTrendData(session, "overview")]
+          : []),
+        loadList(session, "overview", "", 3)
+      ]);
+      return;
+    }
     await Promise.all([
       loadList(session, "overview", "", 3),
       loadTrend(session, "overview")
     ]);
-  }, [currentSession, loadList, loadTrend, resetPagination]);
+  }, [currentSession, loadList, loadTenantList, loadTenantTrendData, loadTrend, resetPagination]);
 
   const loadBilling = useCallback(async () => {
     const session = currentSession();
     if (!session || routeRef.current !== "billing") return;
+    if (cloudIdentity) {
+      await Promise.all([
+        ...(hasCloudTenantAccess(session)
+          ? [loadTenantList(session, "billing", "", false, 25), loadTenantTrendData(session, "billing")]
+          : []),
+        loadList(session, "billing", cursorRef.current, 20)
+      ]);
+      return;
+    }
     await loadList(session, "billing", cursorRef.current, 20);
-  }, [currentSession, loadList]);
+  }, [currentSession, loadList, loadTenantList, loadTenantTrendData]);
 
   const refresh = useCallback(async () => {
     if (routeRef.current === "overview") await loadOverview();
     else if (routeRef.current === "billing") await loadBilling();
   }, [loadBilling, loadOverview]);
+
+  const loadMoreTenantTransactions = useCallback(async () => {
+    const session = currentSession();
+    const nextCursor = tenantTransactions.value?.nextCursor;
+    if (!session || !nextCursor || tenantTransactions.loading || routeRef.current !== "billing") return;
+    await loadTenantList(session, "billing", nextCursor, true, 25);
+  }, [currentSession, loadTenantList, tenantTransactions.loading, tenantTransactions.value?.nextCursor]);
+
+  const resetTenantTransactions = useCallback(async () => {
+    const session = currentSession();
+    if (!session || tenantTransactions.loading || routeRef.current !== "billing") return;
+    await loadTenantList(session, "billing", "", false, 25);
+  }, [currentSession, loadTenantList, tenantTransactions.loading]);
 
   const openReceipt = useCallback(async (receiptId: string) => {
     const session = currentSession();
@@ -271,6 +401,7 @@ export function useBillingController({
   }, [currentSession, loadList, receipts.loading]);
 
   const page = receipts.value?.available ? receipts.value.data : null;
+  const hasLegacyArchive = Boolean(page && page.receipts.length > 0);
   return {
     view,
     setView,
@@ -279,6 +410,14 @@ export function useBillingController({
     historicalBillingRetired,
     trend,
     trendNoLegacyAccount,
+    hasLegacyArchive,
+    tenantTransactions,
+    tenantTransactionsPermissionDenied,
+    tenantTransactionsHasMore: Boolean(tenantTransactions.value?.nextCursor),
+    loadMoreTenantTransactions,
+    resetTenantTransactions,
+    tenantTrend,
+    tenantTrendPermissionDenied,
     detail,
     selectedReceiptId,
     pageNumber: cursorStack.length + 1,

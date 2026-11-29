@@ -9,6 +9,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -36,12 +37,6 @@ func (s *Service) AcceptQuote(ctx context.Context, r *api.AcceptQuoteRequest) (*
 	if r.GetQuoteId() == "" || r.GetObligationId() == "" || r.GetWorkspaceId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "quoteId, workspaceId and obligationId are required")
 	}
-	if r.GetPlanChangeId() != "" {
-		// A plan change is a resize acceptance. This slice prices the deploy variant
-		// only, so accepting a plan-change quote would silently extend the same
-		// subscription model to a variant that does not exist yet.
-		return nil, status.Error(codes.Unimplemented, "this slice accepts only a deploy quote; a plan-change acceptance depends on a Workspace subscription and paid period that do not exist yet")
-	}
 
 	tenantID := r.GetContext().GetScope().GetTenant().GetTenantId()
 	if tenantID == "" {
@@ -59,19 +54,21 @@ func (s *Service) AcceptQuote(ctx context.Context, r *api.AcceptQuoteRequest) (*
 	defer tx.Rollback()
 
 	var (
-		storedState        string
-		storedPurpose      string
-		storedWorkspace    sql.NullString
-		acceptedBy         sql.NullString
-		acceptedAt         sql.NullTime
-		expiresAt, created time.Time
-		snapshotRaw        []byte
-		snapshot           quoteSnapshot
+		storedState     string
+		storedPurpose   string
+		storedWorkspace sql.NullString
+		acceptedBy      sql.NullString
+		acceptedAt      sql.NullTime
+		expiresAt       time.Time
+		created         time.Time
+		snapshotRaw     []byte
+		storedSourceVer sql.NullInt64
+		snapshot        quoteSnapshot
 	)
 	// The row is locked so two concurrent acceptances cannot both observe an
 	// unaccepted offer.
-	err = tx.QueryRowContext(ctx, `SELECT status,purpose,workspace_id,accepted_by_operation_id,accepted_at,expires_at,created_at,admission_snapshot FROM resource_catalog.quotes WHERE id=$1 AND tenant_id=$2 FOR UPDATE`, r.GetQuoteId(), tenantID).
-		Scan(&storedState, &storedPurpose, &storedWorkspace, &acceptedBy, &acceptedAt, &expiresAt, &created, &snapshotRaw)
+	err = tx.QueryRowContext(ctx, `SELECT status,purpose,workspace_id,accepted_by_operation_id,accepted_at,expires_at,created_at,admission_snapshot,source_subscription_version FROM resource_catalog.quotes WHERE id=$1 AND tenant_id=$2 FOR UPDATE`, r.GetQuoteId(), tenantID).
+		Scan(&storedState, &storedPurpose, &storedWorkspace, &acceptedBy, &acceptedAt, &expiresAt, &created, &snapshotRaw, &storedSourceVer)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, status.Error(codes.NotFound, "no such quote for this tenant")
 	}
@@ -86,6 +83,19 @@ func (s *Service) AcceptQuote(ctx context.Context, r *api.AcceptQuoteRequest) (*
 	}
 	if json.Unmarshal(snapshotRaw, &snapshot) != nil || snapshot.ResourcePlan == nil {
 		return nil, status.Error(codes.FailedPrecondition, "quote has no frozen resource plan; request a new quote")
+	}
+	if storedPurpose == "resize" {
+		if r.GetPlanChangeId() == "" || r.SourceSubscriptionVersion == nil {
+			return nil, status.Error(codes.InvalidArgument, "planChangeId and sourceSubscriptionVersion are required to accept a resize quote")
+		}
+		if !storedWorkspace.Valid || storedWorkspace.String != r.GetWorkspaceId() {
+			return nil, status.Error(codes.FailedPrecondition, "this resize offer is bound to another workspace")
+		}
+		if !storedSourceVer.Valid || r.GetSourceSubscriptionVersion() != storedSourceVer.Int64 {
+			return nil, owneridentity.WithErrorCode(status.Error(codes.FailedPrecondition, "source subscription version changed since quote creation"), api.ErrorCodeEnum_ERROR_CODE_ENUM_SUBSCRIPTION_VERSION_CONFLICT)
+		}
+	} else if r.GetPlanChangeId() != "" {
+		return nil, status.Error(codes.InvalidArgument, "planChangeId is only valid when accepting a resize quote")
 	}
 	switch storedState {
 	case "accepted":
@@ -125,6 +135,10 @@ func (s *Service) AcceptQuote(ctx context.Context, r *api.AcceptQuoteRequest) (*
 	accepted.WorkspaceId = snapshot.AcceptedWorkspaceID
 	accepted.ObligationId = r.GetObligationId()
 	accepted.AcceptanceId = acceptanceID(r.GetQuoteId())
+	if len(snapshot.SourceFinancialSnapshotBytes) > 0 {
+		accepted.SourceFinancialSnapshotBytes = append([]byte(nil), snapshot.SourceFinancialSnapshotBytes...)
+		accepted.SourceFinancialSnapshotDigest = proto.String(snapshot.SourceFinancialSnapshotDigest)
+	}
 	snapshotDigest, err := acceptedSnapshotDigest(quote)
 	if err != nil {
 		return nil, err
@@ -192,6 +206,16 @@ func (s *Service) readQuoteTx(ctx context.Context, tx *sql.Tx, quoteID, tenantID
 	if scheduledChange.Valid {
 		quote.ScheduledPlanChangeId = proto.String(scheduledChange.String)
 	}
+	if sourceSubscriptionVersion.Valid {
+		value := sourceSubscriptionVersion.Int64
+		quote.SourceSubscriptionVersion = &value
+	}
+	if len(planChange) > 0 {
+		quote.PlanChangeCalculation = &api.PlanChangeCalculation{}
+		if err := protojson.Unmarshal(planChange, quote.PlanChangeCalculation); err != nil {
+			return nil, status.Error(codes.DataLoss, "the stored plan change calculation is not readable")
+		}
+	}
 	var selections []map[string]string
 	if err := json.Unmarshal(models, &selections); err != nil {
 		return nil, status.Error(codes.DataLoss, "the stored model selections are not readable")
@@ -204,20 +228,28 @@ func (s *Service) readQuoteTx(ctx context.Context, tx *sql.Tx, quoteID, tenantID
 		return nil, status.Error(codes.DataLoss, "the stored quote admission snapshot is not readable")
 	}
 	quote.RuntimeReadbackRequirement = runtimeReadbackRequirementFor(snapshot, applicationKind.String)
-	rows, err := tx.QueryContext(ctx, `SELECT kind,description,quantity,amount_usd_micros FROM resource_catalog.quote_items WHERE quote_id=$1 ORDER BY sort_order`, quoteID)
+	rows, err := tx.QueryContext(ctx, `SELECT kind,description,quantity,amount_usd_micros,credit_source FROM resource_catalog.quote_items WHERE quote_id=$1 ORDER BY sort_order`, quoteID)
 	if err != nil {
 		return nil, dbError(err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var (
-			line api.QuoteLine
-			kind string
+			line      api.QuoteLine
+			kind      string
+			creditRaw []byte
 		)
-		if err := rows.Scan(&kind, &line.Description, &line.Quantity, &line.AmountUsdMicros); err != nil {
+		if err := rows.Scan(&kind, &line.Description, &line.Quantity, &line.AmountUsdMicros, &creditRaw); err != nil {
 			return nil, dbError(err)
 		}
 		line.Kind = api.QuoteLineKindEnum(api.QuoteLineKindEnum_value["QUOTE_LINE_KIND_ENUM_"+upper(kind)])
+		if len(creditRaw) > 0 {
+			credit := &api.CreditSource{}
+			if err := protojson.Unmarshal(creditRaw, credit); err != nil {
+				return nil, status.Error(codes.DataLoss, "the stored quote credit source is not readable")
+			}
+			line.CreditSource = credit
+		}
 		quote.LineItems = append(quote.LineItems, &line)
 	}
 	return &quote, dbError(rows.Err())
@@ -264,6 +296,10 @@ func (s *Service) ReadQuoteResourcePlan(ctx context.Context, r *api.QuoteResourc
 		return nil, err
 	}
 	out := &api.QuoteAcceptance{Quote: quote, ResourcePlan: snapshot.ResourcePlan, WorkspaceId: snapshot.AcceptedWorkspaceID, ObligationId: obligation.String}
+	if len(snapshot.SourceFinancialSnapshotBytes) > 0 {
+		out.SourceFinancialSnapshotBytes = append([]byte(nil), snapshot.SourceFinancialSnapshotBytes...)
+		out.SourceFinancialSnapshotDigest = proto.String(snapshot.SourceFinancialSnapshotDigest)
+	}
 	if quote.Status == api.QuoteStatusEnum_QUOTE_STATUS_ENUM_ACCEPTED {
 		out.AcceptanceId = acceptanceID(quote.Id)
 		out.SnapshotDigest, err = acceptedSnapshotDigest(quote)

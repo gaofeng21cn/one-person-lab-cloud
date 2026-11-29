@@ -72,6 +72,7 @@ opl-instance-medopl (Instance profile + protected workflows)
 
 - `OPL_DEPLOYMENT_MODE` (`platform_owned`, `managed_tke`, `customer_owned`) and `OPL_FABRIC_PROVIDER` (`local-docker`, `tencent-tke`) vary independently; `opl-instance-medopl` binds `managed_tke` + `tencent-tke`. macOS does not support `local-docker` project quotas for production Workspace verification.
 - Domain boundaries do not force separate deployment containers: Cloud ships a unified 3-container portable topology (`compose.cloud.yaml`: PostgreSQL + single-PID `cloud-backend` running all 11 domain modules in-process via `opl-cloud-composition` -> `opl-cloud` over `owneridentity.InProcTransport` and external mTLS/HTTP listeners against the image-baked `/app/contracts/opl-cloud-owner-topology.json` + same-origin proxy `cloud-local-v2`) while keeping BuildKit workers and running customer Workspace containers outside backend privileges. The runtime image (`debian:bookworm-slim`) contains no Node.js runtime or `node_modules`.
+- **Composed Unit Stability vs Hot-Path Optimization**: Because single-PID composition already eliminates multi-container overhead, physical topology consolidation (such as merging lightweight modules like `runtime-control`) waits until `services/control-plane` completes full retirement (`S10`) to avoid churning 20+ topology and distribution contracts prematurely; latency optimization focuses on concurrent BFF read fan-out with cloned `CallContext`s and removing duplicate authorization lookups inside `CloudIdentity`.
 
 ## Candidate And Installation-Data Boundary
 
@@ -103,4 +104,5 @@ Before introducing a new service, contract or cross-owner integration, verify:
 1. Exactly one canonical writer owns each stateful table/fact;
 2. Cross-owner data flows use typed public protobuf/gRPC or authenticated HTTP readbacks (no cross-DB joins or sibling source imports);
 3. Provider-specific SDKs (`tencentcloud-sdk-go`, `github.com/moby/*`) remain isolated inside `services/fabric/`; Kubernetes SSA client access stays isolated behind `services/internal/tkeapply` (`services/fabric/` and `services/serve/`), and BuildKit CLI invocation stays isolated inside `services/build/`;
-4. Monetary, Secret, and irreversible deletion paths enforce idempotency keys, CAS revisions and readback-before-retry fences.
+4. Monetary, Secret, and irreversible deletion paths enforce idempotency keys, CAS revisions and readback-before-retry fences;
+5. Proto contract additions/retirements distinguish active P2 roadmap RPCs from superseded RPCs (recorded in [decisions.md](decisions.md)) rather than leaving parallel implementations or unattributed dead contracts.

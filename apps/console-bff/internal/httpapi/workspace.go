@@ -39,15 +39,11 @@ func (s *Server) registerWorkspaceRoutes(mux *http.ServeMux, workspace api.Works
 			if err := require(); err != nil {
 				return nil, err
 			}
-			limit := int32(25)
-			if r.URL.Query().Has("limit") {
-				value := optionalLimit(r)
-				if value == nil || *value < 1 || *value > 100 {
-					return nil, status.Error(codes.InvalidArgument, "limit must be an integer from 1 to 100")
-				}
-				limit = *value
+			limit, err := boundedLimit(r)
+			if err != nil {
+				return nil, err
 			}
-			return workspace.ListWorkspaces(r.Context(), &api.ListWorkspacesRpcRequest{Context: call, QueryCursor: optionalQuery(r, "cursor"), QueryLimit: &limit})
+			return workspace.ListWorkspaces(r.Context(), &api.ListWorkspacesRpcRequest{Context: call, QueryCursor: optionalQuery(r, "cursor"), QueryLimit: limit})
 		})
 	// Subscription financial facts retain their own authorization and route; the
 	// member-readable Workspace detail never embeds them.
@@ -69,6 +65,49 @@ func (s *Server) registerWorkspaceRoutes(mux *http.ServeMux, workspace api.Works
 				return nil, err
 			}
 			return workspace.RenewWorkspace(r.Context(), &api.RenewWorkspaceRpcRequest{Context: call, WorkspaceId: r.PathValue("workspaceId"), Body: body.(*api.ApplyQuoteRequest)})
+		})
+	s.publisherRoute(mux, "PUT /api/v2/workspaces/{workspaceId}/subscription/renewal", owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATERENEWALSETTINGS, kind, "workspaceId", func() proto.Message { return &api.UpdateRenewalSettingsRequest{} },
+		func(r *http.Request, call *api.CallContext, body proto.Message) (proto.Message, error) {
+			if err := require(); err != nil {
+				return nil, err
+			}
+			return workspace.UpdateRenewalSettings(r.Context(), &api.UpdateRenewalSettingsRpcRequest{Context: call, WorkspaceId: r.PathValue("workspaceId"), Body: body.(*api.UpdateRenewalSettingsRequest)})
+		})
+	// PlanChange (D17) belongs to the Workspace owner: the BFF forwards only the
+	// caller's own quote identifier or schedule cancellation request and projects
+	// the owner's authoritative Operation / PlanChange records without local pricing
+	// or policy re-derivation.
+	s.publisherRoute(mux, "POST /api/v2/workspaces/{workspaceId}/resize", owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESIZEWORKSPACE, kind, "workspaceId", func() proto.Message { return &api.ApplyQuoteRequest{} },
+		func(r *http.Request, call *api.CallContext, body proto.Message) (proto.Message, error) {
+			if err := require(); err != nil {
+				return nil, err
+			}
+			return workspace.ResizeWorkspace(r.Context(), &api.ResizeWorkspaceRpcRequest{Context: call, WorkspaceId: r.PathValue("workspaceId"), Body: body.(*api.ApplyQuoteRequest)})
+		})
+	s.publisherRoute(mux, "GET /api/v2/workspaces/{workspaceId}/plan-changes", owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPLANCHANGES, kind, "workspaceId", nil,
+		func(r *http.Request, call *api.CallContext, _ proto.Message) (proto.Message, error) {
+			if err := require(); err != nil {
+				return nil, err
+			}
+			limit, err := boundedLimit(r)
+			if err != nil {
+				return nil, err
+			}
+			return workspace.ListPlanChanges(r.Context(), &api.ListPlanChangesRpcRequest{Context: call, WorkspaceId: r.PathValue("workspaceId"), QueryCursor: optionalQuery(r, "cursor"), QueryLimit: limit})
+		})
+	s.publisherRoute(mux, "GET /api/v2/workspaces/{workspaceId}/plan-changes/{planChangeId}", owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPLANCHANGE, kind, "workspaceId", nil,
+		func(r *http.Request, call *api.CallContext, _ proto.Message) (proto.Message, error) {
+			if err := require(); err != nil {
+				return nil, err
+			}
+			return workspace.GetPlanChange(r.Context(), &api.GetPlanChangeRpcRequest{Context: call, WorkspaceId: r.PathValue("workspaceId"), PlanChangeId: r.PathValue("planChangeId")})
+		})
+	s.publisherRoute(mux, "POST /api/v2/workspaces/{workspaceId}/plan-changes/{planChangeId}/cancel", owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CANCELPLANCHANGE, kind, "workspaceId", func() proto.Message { return &api.CancelPlanChangeRequest{} },
+		func(r *http.Request, call *api.CallContext, body proto.Message) (proto.Message, error) {
+			if err := require(); err != nil {
+				return nil, err
+			}
+			return workspace.CancelPlanChange(r.Context(), &api.CancelPlanChangeRpcRequest{Context: call, WorkspaceId: r.PathValue("workspaceId"), PlanChangeId: r.PathValue("planChangeId"), Body: body.(*api.CancelPlanChangeRequest)})
 		})
 	// The model configuration belongs to the Workspace owner: the owner persists the
 	// accepted intent, its own applied version, and the operation that carries the
@@ -201,4 +240,16 @@ func (s *Server) registerWorkspaceRoutes(mux *http.ServeMux, workspace api.Works
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(raw)
 	})
+}
+
+func boundedLimit(r *http.Request) (*int32, error) {
+	limit := int32(25)
+	if r.URL.Query().Has("limit") {
+		value := optionalLimit(r)
+		if value == nil || *value < 1 || *value > 100 {
+			return nil, status.Error(codes.InvalidArgument, "limit must be an integer from 1 to 100")
+		}
+		limit = *value
+	}
+	return &limit, nil
 }

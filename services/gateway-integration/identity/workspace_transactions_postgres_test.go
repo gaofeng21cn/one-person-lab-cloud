@@ -246,3 +246,72 @@ func TestWorkspaceTransactionTrendUsesOriginalConfirmationTimesAndWholeWindow(t 
 		t.Fatalf("overflow not refused: %v", err)
 	}
 }
+
+func TestTenantTransactionsAndTrendAggregateAllWorkspacesAndOperatorAdjustmentsPostgres(t *testing.T) {
+	client, tenant, service := gatewayProductSystem(t)
+	if _, err := service.DB.ExecContext(t.Context(), `UPDATE tenant.tenant_members SET role='owner' WHERE actor_id='101'`); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := login(t, tenant)
+	call := &api.CallContext{
+		RequestId: "tenant-tx-read",
+		ActorId:   "101",
+		SessionId: proto.String(owneridentity.SessionReference(raw)),
+		Scope:     &api.AuthorizationScope{Scope: &api.AuthorizationScope_Tenant{Tenant: &api.TenantScope{TenantId: "tenant-test"}}},
+	}
+	if _, err := service.GatewayStore.DB().ExecContext(t.Context(), `
+		INSERT INTO gateway.tenant_wallet_bindings(id,tenant_id,billing_sub2api_user_id,delegation_ref,verification_evidence_ref,bound_at,revoked_at)
+		VALUES('bind-test','tenant-test','101','d','v',now(),NULL),('bind-other','tenant-other','202','d','v',now(),NULL);
+		INSERT INTO gateway.wallet_operations(id,tenant_id,wallet_binding_id,workspace_id,kind,status,amount_usd_micros,business_idempotency_key,request_fingerprint,external_reference,confirmed_at,created_at)
+		VALUES
+			('t-charge-1','tenant-test','bind-test','ws-1','charge','confirmed',5000000,'tc-1','fp-1','ext-1',now()-interval '1 day',now()-interval '1 day'),
+			('t-charge-2','tenant-test','bind-test','deleted-ws','charge','unknown',2000000,'tc-2','fp-2',NULL,NULL,now()),
+			('t-other-tenant','tenant-other','bind-other','ws-other','charge','confirmed',9999999,'tc-other','fp-other','ext-other',now(),now());
+		INSERT INTO gateway.wallet_operations(id,tenant_id,wallet_binding_id,workspace_id,kind,status,amount_usd_micros,business_idempotency_key,request_fingerprint,external_reference,confirmed_at,created_at,actor_id,reason)
+		VALUES
+			('t-recharge-1','tenant-test','bind-test',NULL,'recharge','confirmed',10000000,'tr-1','fp-r1','ext-r1',now(),now(),'admin-1','manual_topup');`); err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := client.ListTenantTransactions(t.Context(), &api.ListTenantTransactionsRpcRequest{Context: call, QueryLimit: proto.Int32(2)})
+	if err != nil || len(first.GetItems()) != 2 || first.GetNextCursor() == "" {
+		t.Fatalf("first tenant tx page=%+v err=%v", first, err)
+	}
+	second, err := client.ListTenantTransactions(t.Context(), &api.ListTenantTransactionsRpcRequest{Context: call, QueryCursor: first.NextCursor, QueryLimit: proto.Int32(2)})
+	if err != nil || len(second.GetItems()) != 1 || second.GetNextCursor() != "" {
+		t.Fatalf("second tenant tx page=%+v err=%v", second, err)
+	}
+	seenIDs := map[string]bool{
+		first.Items[0].GetId():  true,
+		first.Items[1].GetId():  true,
+		second.Items[0].GetId(): true,
+	}
+	if !seenIDs["t-charge-1"] || !seenIDs["t-charge-2"] || !seenIDs["t-recharge-1"] || seenIDs["t-other-tenant"] {
+		t.Fatalf("unexpected tenant transaction set: %+v", seenIDs)
+	}
+
+	trend, err := client.GetTenantTransactionTrend(t.Context(), &api.GetTenantTransactionTrendRpcRequest{Context: call})
+	if err != nil || trend.GetTenantId() != "tenant-test" || len(trend.GetDays()) != 14 {
+		t.Fatalf("unexpected tenant trend: trend=%+v err=%v", trend, err)
+	}
+	if trend.Days[12].GetConfirmedChargeUsdMicros() != 5000000 || trend.GetUnknownChargeUsdMicros() != 2000000 {
+		t.Fatalf("unexpected tenant trend aggregates: %+v", trend)
+	}
+
+	// Cross-tenant & member role are refused fail-closed.
+	forged := &api.CallContext{
+		RequestId: "tenant-tx-forged",
+		ActorId:   "101",
+		SessionId: proto.String(owneridentity.SessionReference(raw)),
+		Scope:     &api.AuthorizationScope{Scope: &api.AuthorizationScope_Tenant{Tenant: &api.TenantScope{TenantId: "tenant-other"}}},
+	}
+	if _, err := client.ListTenantTransactions(t.Context(), &api.ListTenantTransactionsRpcRequest{Context: forged}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("cross-tenant tx allowed: %v", err)
+	}
+	if _, err := service.DB.ExecContext(t.Context(), `UPDATE tenant.tenant_members SET role='member' WHERE actor_id='101'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.GetTenantTransactionTrend(t.Context(), &api.GetTenantTransactionTrendRpcRequest{Context: call}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("member tenant trend allowed: %v", err)
+	}
+}

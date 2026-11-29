@@ -1084,6 +1084,7 @@ type provisionerAllocation struct {
 type provisionerStorage struct {
 	ID                         string `json:"id,omitempty"`
 	SizeGB                     uint64 `json:"sizeGb,omitempty"`
+	CurrentSizeGB              uint64 `json:"currentSizeGb,omitempty"`
 	Zone                       string `json:"zone,omitempty"`
 	DiskType                   string `json:"diskType,omitempty"`
 	Deadline                   string `json:"deadline,omitempty"`

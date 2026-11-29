@@ -17,7 +17,13 @@ import (
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
 
-func (s *Service) authorizeWorkspaceTransactionRead(ctx context.Context, call *api.CallContext, workspaceID string, action api.AuthorizationActionEnum) (string, error) {
+func (s *Service) authorizeTransactionRead(
+	ctx context.Context,
+	call *api.CallContext,
+	kind api.AuthorizationResourceKind,
+	resourceID string,
+	action api.AuthorizationActionEnum,
+) (string, error) {
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
 		return "", err
 	}
@@ -28,20 +34,23 @@ func (s *Service) authorizeWorkspaceTransactionRead(ctx context.Context, call *a
 	if err != nil {
 		return "", err
 	}
-	// This is a team read, not a platform-admin or personal-wallet read. Bind
-	// the database predicate to the live session's Tenant, never browser input.
+	// Bind the database predicate to the live session's Tenant, never browser input.
 	tenantID := session.GetTenantId()
 	if tenantID == "" || session.GetActorId() != call.GetActorId() || !scopeMatchesSession(session, call.GetScope()) {
 		return "", denied()
 	}
-	if strings.TrimSpace(workspaceID) == "" || workspaceID != strings.TrimSpace(workspaceID) {
-		return "", status.Error(codes.InvalidArgument, "workspace id required")
+	if kind == api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE {
+		if strings.TrimSpace(resourceID) == "" || resourceID != strings.TrimSpace(resourceID) {
+			return "", status.Error(codes.InvalidArgument, "workspace id required")
+		}
+	} else {
+		resourceID = tenantID
 	}
 	request := &api.AuthorizationRequest{
 		Scope: call.GetScope(), ActorId: call.GetActorId(), SessionId: call.SessionId,
 		AudienceOwner: api.OwnerEnum_OWNER_ENUM_GATEWAY,
 		Action:        action,
-		Resource:      &api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, Id: proto.String(workspaceID)},
+		Resource:      &api.AuthorizationResource{Kind: kind, Id: proto.String(resourceID)},
 		RequestId:     call.GetRequestId(),
 	}
 	if call.GetAuthorizationContextId() != "" {
@@ -53,33 +62,41 @@ func (s *Service) authorizeWorkspaceTransactionRead(ctx context.Context, call *a
 	return tenantID, nil
 }
 
-// ListWorkspaceTransactions reads the Gateway's recorded operations. It never
-// reconciles unknown outcomes or requires an active Workspace/wallet binding:
-// retiring either must not hide the team's historical charges and refunds.
-func (s *Service) ListWorkspaceTransactions(ctx context.Context, r *api.ListWorkspaceTransactionsRpcRequest) (*api.WalletOperationPage, error) {
-	workspaceID := r.GetWorkspaceId()
-	tenantID, err := s.authorizeWorkspaceTransactionRead(ctx, r.GetContext(), workspaceID, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTWORKSPACETRANSACTIONS)
-	if err != nil {
-		return nil, err
-	}
-	after, afterID, ok := parseCursor(r.GetQueryCursor())
+func (s *Service) listTransactionsByScope(
+	ctx context.Context,
+	tenantID, workspaceID string,
+	queryCursor string,
+	queryLimit *int32,
+) (*api.WalletOperationPage, error) {
+	after, afterID, ok := parseCursor(queryCursor)
 	if !ok {
 		return nil, status.Error(codes.InvalidArgument, "invalid cursor")
 	}
 	limit := 25
-	if r.QueryLimit != nil {
-		if r.GetQueryLimit() < 1 || r.GetQueryLimit() > 100 {
+	if queryLimit != nil {
+		if *queryLimit < 1 || *queryLimit > 100 {
 			return nil, status.Error(codes.InvalidArgument, "limit must be between 1 and 100")
 		}
-		limit = int(r.GetQueryLimit())
+		limit = int(*queryLimit)
 	}
 	if s.GatewayStore == nil {
 		return nil, status.Error(codes.Unavailable, "Gateway persistence unavailable")
 	}
-	rows, err := s.GatewayStore.db.QueryContext(ctx, walletSelect+`
-		WHERE tenant_id=$1 AND workspace_id=$2
-		AND ($3::timestamptz IS NULL OR (created_at,id)<($3,$4))
-		ORDER BY created_at DESC,id DESC LIMIT $5`, tenantID, workspaceID, sql.NullTime{Time: after, Valid: afterID != ""}, afterID, limit+1)
+	var rows *sql.Rows
+	var err error
+	if workspaceID != "" {
+		rows, err = s.GatewayStore.db.QueryContext(ctx, walletSelect+`
+			WHERE tenant_id=$1 AND workspace_id=$2
+			AND ($3::timestamptz IS NULL OR (created_at,id)<($3,$4))
+			ORDER BY created_at DESC,id DESC LIMIT $5`,
+			tenantID, workspaceID, sql.NullTime{Time: after, Valid: afterID != ""}, afterID, limit+1)
+	} else {
+		rows, err = s.GatewayStore.db.QueryContext(ctx, walletSelect+`
+			WHERE tenant_id=$1
+			AND ($2::timestamptz IS NULL OR (created_at,id)<($2,$3))
+			ORDER BY created_at DESC,id DESC LIMIT $4`,
+			tenantID, sql.NullTime{Time: after, Valid: afterID != ""}, afterID, limit+1)
+	}
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "Gateway persistence unavailable")
 	}
@@ -103,40 +120,59 @@ func (s *Service) ListWorkspaceTransactions(ctx context.Context, r *api.ListWork
 	return page, nil
 }
 
-// GetWorkspaceTransactionTrend aggregates the owner's original financial facts,
-// independently of list pagination. Confirmation time determines settled days;
-// requested/unknown records are separately reported by their creation window.
-func (s *Service) GetWorkspaceTransactionTrend(ctx context.Context, r *api.GetWorkspaceTransactionTrendRpcRequest) (*api.WorkspaceTransactionTrend, error) {
-	tenantID, err := s.authorizeWorkspaceTransactionRead(ctx, r.GetContext(), r.GetWorkspaceId(), api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACETRANSACTIONTREND)
-	if err != nil {
-		return nil, err
-	}
+type aggregatedTransactionTrend struct {
+	periodStart              time.Time
+	periodEnd                time.Time
+	days                     []*api.WorkspaceTransactionTrendDay
+	unknownChargeUSDMicros   int64
+	unknownRefundUSDMicros   int64
+	requestedChargeUSDMicros int64
+	requestedRefundUSDMicros int64
+}
+
+func (s *Service) computeTransactionTrend(ctx context.Context, tenantID, workspaceID string) (*aggregatedTransactionTrend, error) {
 	if s.GatewayStore == nil {
 		return nil, status.Error(codes.Unavailable, "Gateway persistence unavailable")
 	}
 	end := time.Now().UTC()
 	start := end.Truncate(24*time.Hour).AddDate(0, 0, -13)
-	result := &api.WorkspaceTransactionTrend{WorkspaceId: r.GetWorkspaceId(), PeriodStart: timestamppb.New(start), PeriodEnd: timestamppb.New(end)}
+	out := &aggregatedTransactionTrend{
+		periodStart: start,
+		periodEnd:   end,
+		days:        make([]*api.WorkspaceTransactionTrendDay, 0, 14),
+	}
 	days := make(map[string]*api.WorkspaceTransactionTrendDay, 14)
 	for i := 0; i < 14; i++ {
 		day := &api.WorkspaceTransactionTrendDay{Date: start.AddDate(0, 0, i).Format("2006-01-02")}
 		days[day.Date] = day
-		result.Days = append(result.Days, day)
+		out.days = append(out.days, day)
 	}
-	rows, err := s.GatewayStore.db.QueryContext(ctx, `
+	workspacePredicate := ""
+	originalWorkspacePredicate := ""
+	args := []any{tenantID, start, end}
+	if workspaceID != "" {
+		workspacePredicate = " AND r.workspace_id=$4"
+		originalWorkspacePredicate = " AND original.workspace_id=w.workspace_id"
+		args = append(args, workspaceID)
+	}
+	mainWorkspacePredicate := ""
+	if workspaceID != "" {
+		mainWorkspacePredicate = " AND w.workspace_id=$4"
+	}
+	query := `
 		WITH refund_totals AS (
 			SELECT r.original_wallet_operation_id, sum(r.amount_usd_micros)::bigint AS total_refund_usd_micros
 			FROM gateway.wallet_operations r
 			JOIN gateway.wallet_operations original ON original.id=r.original_wallet_operation_id
-			WHERE r.tenant_id=$1 AND r.workspace_id=$2 AND r.kind='refund' AND r.status IN ('requested','unknown','confirmed')
-				AND r.tenant_id=original.tenant_id AND r.workspace_id=original.workspace_id
+			WHERE r.tenant_id=$1` + workspacePredicate + ` AND r.kind='refund' AND r.status IN ('requested','unknown','confirmed')
+				AND r.tenant_id=original.tenant_id` + strings.ReplaceAll(originalWorkspacePredicate, "w.workspace_id", "r.workspace_id") + `
 			GROUP BY r.original_wallet_operation_id
 		), normalized AS (
 			SELECT w.*,
 				CASE
 					WHEN w.status='confirmed' AND w.kind='refund'
 						AND original.kind='charge' AND original.status='confirmed'
-						AND original.tenant_id=w.tenant_id AND original.workspace_id=w.workspace_id
+						AND original.tenant_id=w.tenant_id` + originalWorkspacePredicate + `
 						AND COALESCE(refund_totals.total_refund_usd_micros, 0) <= original.amount_usd_micros
 					THEN 'confirmed'
 					WHEN w.status='confirmed' AND w.kind='refund' THEN 'unknown'
@@ -146,21 +182,23 @@ func (s *Service) GetWorkspaceTransactionTrend(ctx context.Context, r *api.GetWo
 					WHEN w.status='confirmed' AND w.kind='charge' THEN w.confirmed_at
 					WHEN w.status='confirmed' AND w.kind='refund'
 						AND original.kind='charge' AND original.status='confirmed'
-						AND original.tenant_id=w.tenant_id AND original.workspace_id=w.workspace_id
+						AND original.tenant_id=w.tenant_id` + originalWorkspacePredicate + `
 						AND COALESCE(refund_totals.total_refund_usd_micros, 0) <= original.amount_usd_micros
 					THEN w.confirmed_at
 					ELSE w.created_at
-					END AS effective_at
+				END AS effective_at
 			FROM gateway.wallet_operations w
 			LEFT JOIN gateway.wallet_operations original ON original.id=w.original_wallet_operation_id
 			LEFT JOIN refund_totals ON refund_totals.original_wallet_operation_id=w.original_wallet_operation_id
-			WHERE w.tenant_id=$1 AND w.workspace_id=$2 AND w.kind IN ('charge','refund')
+			WHERE w.tenant_id=$1` + mainWorkspacePredicate + ` AND w.kind IN ('charge','refund')
 			AND w.status IN ('confirmed','unknown','requested')
 		)
 		SELECT (effective_at AT TIME ZONE 'UTC')::date::text, effective_status, kind, sum(amount_usd_micros)::bigint
 		FROM normalized
-		WHERE effective_at>=$3 AND effective_at<$4
-		GROUP BY 1,2,3`, tenantID, r.GetWorkspaceId(), start, end)
+		WHERE effective_at>=$2 AND effective_at<$3
+		GROUP BY 1,2,3`
+
+	rows, err := s.GatewayStore.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, transactionTrendError(err)
 	}
@@ -182,13 +220,13 @@ func (s *Service) GetWorkspaceTransactionTrend(ctx context.Context, r *api.GetWo
 		case state == "confirmed" && kind == "refund":
 			total = &day.ConfirmedRefundUsdMicros
 		case state == "unknown" && kind == "charge":
-			total = &result.UnknownChargeUsdMicros
+			total = &out.unknownChargeUSDMicros
 		case state == "unknown" && kind == "refund":
-			total = &result.UnknownRefundUsdMicros
+			total = &out.unknownRefundUSDMicros
 		case state == "requested" && kind == "charge":
-			total = &result.RequestedChargeUsdMicros
+			total = &out.requestedChargeUSDMicros
 		case state == "requested" && kind == "refund":
-			total = &result.RequestedRefundUsdMicros
+			total = &out.requestedRefundUSDMicros
 		default:
 			return nil, status.Error(codes.Unavailable, "invalid Gateway transaction aggregate")
 		}
@@ -200,7 +238,100 @@ func (s *Service) GetWorkspaceTransactionTrend(ctx context.Context, r *api.GetWo
 	if err := rows.Err(); err != nil {
 		return nil, transactionTrendError(err)
 	}
-	return result, nil
+	return out, nil
+}
+
+// ListWorkspaceTransactions reads the Gateway's recorded operations. It never
+// reconciles unknown outcomes or requires an active Workspace/wallet binding:
+// retiring either must not hide the Workspace's historical charges and refunds.
+func (s *Service) ListWorkspaceTransactions(ctx context.Context, r *api.ListWorkspaceTransactionsRpcRequest) (*api.WalletOperationPage, error) {
+	workspaceID := r.GetWorkspaceId()
+	tenantID, err := s.authorizeTransactionRead(
+		ctx,
+		r.GetContext(),
+		api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE,
+		workspaceID,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTWORKSPACETRANSACTIONS,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return s.listTransactionsByScope(ctx, tenantID, workspaceID, r.GetQueryCursor(), r.QueryLimit)
+}
+
+// ListTenantTransactions reads all recorded Gateway wallet operations for the
+// caller's Tenant (including deleted Workspaces and tenant-level adjustments).
+func (s *Service) ListTenantTransactions(ctx context.Context, r *api.ListTenantTransactionsRpcRequest) (*api.WalletOperationPage, error) {
+	tenantID, err := s.authorizeTransactionRead(
+		ctx,
+		r.GetContext(),
+		api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT,
+		"",
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTTENANTTRANSACTIONS,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return s.listTransactionsByScope(ctx, tenantID, "", r.GetQueryCursor(), r.QueryLimit)
+}
+
+// GetWorkspaceTransactionTrend aggregates the owner's original financial facts,
+// independently of list pagination. Confirmation time determines settled days;
+// requested/unknown records are separately reported by their creation window.
+func (s *Service) GetWorkspaceTransactionTrend(ctx context.Context, r *api.GetWorkspaceTransactionTrendRpcRequest) (*api.WorkspaceTransactionTrend, error) {
+	tenantID, err := s.authorizeTransactionRead(
+		ctx,
+		r.GetContext(),
+		api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE,
+		r.GetWorkspaceId(),
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACETRANSACTIONTREND,
+	)
+	if err != nil {
+		return nil, err
+	}
+	trend, err := s.computeTransactionTrend(ctx, tenantID, r.GetWorkspaceId())
+	if err != nil {
+		return nil, err
+	}
+	return &api.WorkspaceTransactionTrend{
+		WorkspaceId:              r.GetWorkspaceId(),
+		PeriodStart:              timestamppb.New(trend.periodStart),
+		PeriodEnd:                timestamppb.New(trend.periodEnd),
+		Days:                     trend.days,
+		UnknownChargeUsdMicros:   trend.unknownChargeUSDMicros,
+		UnknownRefundUsdMicros:   trend.unknownRefundUSDMicros,
+		RequestedChargeUsdMicros: trend.requestedChargeUSDMicros,
+		RequestedRefundUsdMicros: trend.requestedRefundUSDMicros,
+	}, nil
+}
+
+// GetTenantTransactionTrend aggregates the 14-day UTC transaction trend across
+// all Workspaces (including deleted ones) belonging to the caller's Tenant.
+func (s *Service) GetTenantTransactionTrend(ctx context.Context, r *api.GetTenantTransactionTrendRpcRequest) (*api.TenantTransactionTrend, error) {
+	tenantID, err := s.authorizeTransactionRead(
+		ctx,
+		r.GetContext(),
+		api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT,
+		"",
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETTENANTTRANSACTIONTREND,
+	)
+	if err != nil {
+		return nil, err
+	}
+	trend, err := s.computeTransactionTrend(ctx, tenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	return &api.TenantTransactionTrend{
+		TenantId:                 tenantID,
+		PeriodStart:              timestamppb.New(trend.periodStart),
+		PeriodEnd:                timestamppb.New(trend.periodEnd),
+		Days:                     trend.days,
+		UnknownChargeUsdMicros:   trend.unknownChargeUSDMicros,
+		UnknownRefundUsdMicros:   trend.unknownRefundUSDMicros,
+		RequestedChargeUsdMicros: trend.requestedChargeUSDMicros,
+		RequestedRefundUsdMicros: trend.requestedRefundUSDMicros,
+	}, nil
 }
 
 func transactionTrendError(err error) error {

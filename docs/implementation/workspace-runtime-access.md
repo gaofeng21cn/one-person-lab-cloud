@@ -84,17 +84,15 @@ the application origin and on the retained path entry alike. A verdict this
 build does not name — an empty answer, a misspelling, or a value an owner adds
 later — and a verdict the entry could not read at all answer `503`
 `workspace_application_entitlement_unavailable`; an owner answer Serve cannot
-interpret is never passed through as permission. `unverified` and `permitted`
-both proceed, which is the posture the entry has always run in; whether an
-unanswered Workspace may be served is an owner decision that this page records
-rather than settles. An entry wired to no verdict source resolves on binding
-readiness alone and logs that once at startup, so the gap is visible in the
-process log instead of being implicit in the resolve path.
+interpret is never passed through as permission. Only `permitted` proceeds, while
+`unverified` (such as an unexpired legacy Workspace without a published owner term)
+or an entry wired to no verdict source refuses as `503`
+`workspace_application_entitlement_unavailable` and logs an unwired gate once at
+startup so missing wiring is visible immediately rather than silently bypassed.
 
-This stage is what makes "an expired Workspace is refused at access" executable
-at all. It is not expiry enforcement by itself: whether a Workspace ever
-reaches `closed` depends on the owner's renewal sweep reaching the data plane,
-and that link is not built yet.
+This stage makes fail-closed Workspace entitlement enforcement executable at the
+Serve data plane; active installations must wire `OPL_WORKSPACE_ADDR` and
+`OPL_WORKSPACE_TOKEN` in Serve and admit the `serve` peer in Workspace.
 
 The proxy states the external origin itself: `X-Forwarded-Host` from the request
 and `X-Forwarded-Proto` from the installation's TLS fact. A client-supplied value

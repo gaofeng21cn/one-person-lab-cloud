@@ -878,19 +878,110 @@ test("Cloud billing refuses the retired personal history and says so", { timeout
       return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "isolated_owner_unavailable" }) });
     });
     await page.goto(`${demo.origin}/console/billing`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("radio", { name: "个人历史账单", exact: true }).click();
-    await page.getByRole("heading", { name: "个人历史账单", exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("heading", { name: "网关余额历史", exact: true }).waitFor({ state: "visible" });
+    await page.getByText("$1.23", { exact: true }).waitFor({ state: "visible" });
+    // The personal historical fee records were retired with the Control Plane
+    // bridge that read them: the cloud build says the history is not served
+    // instead of asking a route that no longer exists. The archive view is
+    // therefore absent and no personal history route is asked for.
     await page.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
     await page.getByText("个人历史账单已停止提供，这条历史不再由任何 Owner 提供。API 消费明细可在 OPL Gateway 中查看。", { exact: true }).waitFor({ state: "visible" });
-    // The cloud billing page asks for no personal history route at all: the
-    // retired surface is announced instead of read. The session is the only
-    // /api/v2/ route the page asks for.
-    assert.deepEqual([...new Set(requested)], ["/api/v2/auth/session"]);
+    assert.equal(await page.getByRole("radio", { name: "历史账单归档", exact: true }).count(), 0);
+    assert.deepEqual(requested.filter(path => path.includes("legacy-billing")), []);
     await page.goto(`${demo.origin}/console/api`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "余额历史", exact: true }).waitFor({ state: "visible" });
     await page.getByText("$1.23", { exact: true }).waitFor({ state: "visible" });
     assert.ok(reads.includes("/api/v2/gateway/balance-history"));
     assert.deepEqual(retained, []);
+  } finally {
+    await browser.close();
+    await demo.close();
+    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
+    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
+  }
+});
+
+test("Cloud tenant billing displays tenant-wide transactions, deleted workspaces, and operator recharges", { timeout: 60_000 }, async () => {
+  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
+  process.env.VITE_CONSOLE_IDENTITY = "cloud";
+  const demo = await startConsoleDemoServer({ port: 0, log: false });
+  const browser = await launchBrowser({ headless: true });
+  const reads: string[] = [];
+  const days = Array.from({ length: 14 }, (_, i) => {
+    const start = new Date(Date.UTC(2026, 10, 1 + i));
+    return {
+      date: start.toISOString().slice(0, 10),
+      confirmedChargeUSDMicros: i === 13 ? "5000000" : "0",
+      confirmedRefundUSDMicros: "0"
+    };
+  });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.route("**/api/v2/**", async (route) => {
+      const url = new URL(route.request().url());
+      reads.push(url.pathname);
+      if (url.pathname === "/api/v2/auth/session") {
+        return fulfill(route, {
+          actorId: "actor-101", tenantId: "tenant-1", role: "owner",
+          displayName: "owner@example.com", permissions: [], csrfToken: "csrf-tenant", expiresAt: "2099-01-01T00:00:00Z"
+        });
+      }
+      if (url.pathname === "/api/v2/wallet") {
+        return fulfill(route, { source: "gateway", status: "available", currency: "USD", balanceUSDMicros: "15000000", fetchedAt });
+      }
+      if (url.pathname === "/api/v2/usage/summary") {
+        return fulfill(route, { totalRequests: "10", totalInputTokens: "100", totalOutputTokens: "50", totalTokens: "150", totalActualCostUSDMicros: "500000" });
+      }
+      if (url.pathname === "/api/v2/workspaces") {
+        return fulfill(route, { items: [], nextCursor: undefined });
+      }
+      if (url.pathname === "/api/v2/announcements" || url.pathname === "/api/v2/gateway/balance-history") {
+        return fulfill(route, { source: "control-plane", status: "empty", available: true, fetchedAt, data: { items: [], total: 0, page: 1, pageSize: 20, pages: 1 } });
+      }
+      if (url.pathname === "/api/v2/account/entitlements") {
+        return fulfill(route, {
+          actorId: "actor-101", hasWorkspaceTenant: true,
+          linkRelay: { available: true, enabled: true },
+          services: { available: true, items: [] },
+          softwarePackages: { available: true, catalogConfigured: false, items: [] }
+        });
+      }
+      if (url.pathname === "/api/v2/tenant/transactions") {
+        return fulfill(route, {
+          items: [
+            { id: "tx-recharge", kind: "recharge", amountUSDMicros: "10000000", status: "confirmed", actorId: "admin-1", reason: "manual_topup", createdAt: fetchedAt, updatedAt: fetchedAt },
+            { id: "tx-deleted-ws", workspaceId: "ws-deleted", kind: "charge", amountUSDMicros: "5000000", status: "confirmed", purpose: "base_period", createdAt: fetchedAt, updatedAt: fetchedAt }
+          ]
+        });
+      }
+      if (url.pathname === "/api/v2/tenant/transactions/trend") {
+        return fulfill(route, {
+          tenantId: "tenant-1",
+          periodStart: "2026-11-01T00:00:00Z",
+          periodEnd: "2026-11-15T00:00:00Z",
+          days,
+          unknownChargeUSDMicros: "0",
+          unknownRefundUSDMicros: "0",
+          requestedChargeUSDMicros: "0",
+          requestedRefundUSDMicros: "0"
+        });
+      }
+      return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+    });
+
+    await page.goto(`${demo.origin}/console/overview`, { waitUntil: "networkidle" });
+    await page.getByText("管理员充值", { exact: true }).first().waitFor({ state: "visible" });
+    await page.getByText("$10.00", { exact: true }).first().waitFor({ state: "visible" });
+    assert.equal(await page.getByText("历史账单归档", { exact: true }).count(), 0);
+
+    await page.goto(`${demo.origin}/console/billing`, { waitUntil: "networkidle" });
+    await page.getByRole("radio", { name: "账单流水", exact: true }).click();
+    await page.getByRole("heading", { name: "账户资金流水", exact: true }).waitFor({ state: "visible" });
+    await page.locator(".billing-table-desktop").getByText("manual_topup", { exact: true }).waitFor({ state: "visible" });
+    await page.locator(".billing-table-desktop").getByText("工作空间 ws-deleted", { exact: true }).waitFor({ state: "visible" });
+    assert.equal(await page.getByRole("radio", { name: "历史账单归档", exact: true }).count(), 0);
+    assert.ok(reads.includes("/api/v2/tenant/transactions"));
+    assert.ok(reads.includes("/api/v2/tenant/transactions/trend"));
   } finally {
     await browser.close();
     await demo.close();

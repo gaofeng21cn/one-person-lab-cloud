@@ -1,11 +1,13 @@
 import { PublisherPage } from "./PublisherPage.tsx";
 import { AgentPages } from "./AgentPages.tsx";
+import { DesktopCapabilitiesPage } from "./DesktopCapabilitiesPage.tsx";
 import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
   Copy,
+  MonitorSmartphone,
   RefreshCw,
   Server,
   WalletCards
@@ -16,6 +18,7 @@ import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 import type { BillingController, CustomerAnnouncementController } from "../app/console-controller-types.ts";
 import type { CustomerConsoleRoute } from "../app/console-router.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
+import { hasCloudTenantAccess } from "../app/authorization-error.ts";
 import {
   presentBalanceHistoryStatus,
   presentBalanceHistoryType,
@@ -23,7 +26,8 @@ import {
   presentBillingReceiptAmount,
   presentBillingStatus
 } from "../app/customer-experience-model.ts";
-import { presentWorkspaceRenewal } from "../app/workspace-experience-model.ts";
+import { formatWorkspaceTransactionAmount, presentWorkspaceRenewal } from "../app/workspace-experience-model.ts";
+import type { TenantTransactionTrend } from "../api/workspace-transactions-api.ts";
 import type { AnnouncementDTO, SourceEnvelope, WorkspaceSettlementTrend } from "../api/dtos.ts";
 import { GatewayUsagePage } from "../components/gateway-usage/GatewayUsagePage.tsx";
 import { KeysPanel } from "../components/keys/KeysPanel.tsx";
@@ -35,7 +39,7 @@ import { cloudIdentity } from "../app/console-identity.ts";
 import { WorkspaceListPage, WorkspaceSummaryRow } from "../components/workspaces/WorkspaceListPage.tsx";
 import { WorkspaceModelsPage } from "../components/workspaces/WorkspaceModelsPage.tsx";
 import { SourceState } from "../components/source/SourceState.tsx";
-import { Badge, Button, SegmentedControl } from "../components/ui/index.ts";
+import { Alert, Badge, Button, SegmentedControl } from "../components/ui/index.ts";
 import { apiMenu, formatCount, formatDate, formatUsdMicros, parseUsdMicros } from "../console-model.ts";
 
 type CustomerApiRoute = Extract<CustomerConsoleRoute, { navigationId: "customer.api" }>;
@@ -138,7 +142,7 @@ function settlementDayLabel(date: string): string {
   return year && month && day ? `${Number(month)}/${Number(day)}` : date;
 }
 
-function settlementAxisTicks(days: WorkspaceSettlementTrend["days"]): Array<{ date: string; label: string }> {
+function settlementAxisTicks(days: readonly { date: string }[]): Array<{ date: string; label: string }> {
   const n = days.length;
   if (n === 0) return [];
   const raw = n === 1 ? [0] : [0, Math.floor((n - 1) / 3), Math.floor(((n - 1) * 2) / 3), n - 1];
@@ -150,6 +154,131 @@ function settlementAxisTicks(days: WorkspaceSettlementTrend["days"]): Array<{ da
     ticks.push({ date: days[idx].date, label: settlementDayLabel(days[idx].date) });
   }
   return ticks;
+}
+
+function tenantTxKindLabel(kind: string): string {
+  return ({
+    charge: "工作空间消费",
+    refund: "工作空间退款",
+    recharge: "管理员充值",
+    debit: "余额扣减",
+    business_refund: "业务退款"
+  } as Record<string, string>)[kind] || kind;
+}
+
+function tenantTxStatusLabel(status: string): string {
+  return ({
+    confirmed: "已确认",
+    requested: "处理中",
+    rejected: "已拒绝",
+    unknown: "结果待确认"
+  } as Record<string, string>)[status] || status;
+}
+
+function sumTenantTrendMicros(values: string[]): bigint {
+  let total = 0n;
+  for (const raw of values) {
+    if (/^(0|[1-9]\d{0,18})$/.test(raw)) total += BigInt(raw);
+  }
+  return total;
+}
+
+function TenantTrendChart({ trend }: { trend: TenantTransactionTrend }) {
+  const chargeTotal = sumTenantTrendMicros(trend.days.map((day) => day.confirmedChargeUSDMicros));
+  const refundTotal = sumTenantTrendMicros(trend.days.map((day) => day.confirmedRefundUSDMicros));
+  const netSigned = chargeTotal - refundTotal;
+  const peak = trend.days.reduce((max, day) => {
+    const charge = /^(0|[1-9]\d{0,18})$/.test(day.confirmedChargeUSDMicros) ? BigInt(day.confirmedChargeUSDMicros) : 0n;
+    const refund = /^(0|[1-9]\d{0,18})$/.test(day.confirmedRefundUSDMicros) ? BigInt(day.confirmedRefundUSDMicros) : 0n;
+    const abs = charge >= refund ? charge - refund : refund - charge;
+    return abs > max ? abs : max;
+  }, 0n);
+  const hasRefundDay = trend.days.some((day) => {
+    const charge = /^(0|[1-9]\d{0,18})$/.test(day.confirmedChargeUSDMicros) ? BigInt(day.confirmedChargeUSDMicros) : 0n;
+    const refund = /^(0|[1-9]\d{0,18})$/.test(day.confirmedRefundUSDMicros) ? BigInt(day.confirmedRefundUSDMicros) : 0n;
+    return refund > charge;
+  });
+  const peakLabel = peak > 0n ? formatWorkspaceTransactionAmount(peak.toString()) : "$0.00";
+  const midLabel = peak > 0n ? formatWorkspaceTransactionAmount((peak / 2n).toString()) : "";
+  const axisTicks = settlementAxisTicks(trend.days);
+  const netLabel = netSigned < 0n ? `-${formatWorkspaceTransactionAmount((-netSigned).toString())}` : formatWorkspaceTransactionAmount(netSigned.toString());
+  const pendingUnknown = /^(0|[1-9]\d{0,18})$/.test(trend.unknownChargeUSDMicros) && BigInt(trend.unknownChargeUSDMicros) > 0n
+    || /^(0|[1-9]\d{0,18})$/.test(trend.unknownRefundUSDMicros) && BigInt(trend.unknownRefundUSDMicros) > 0n;
+  const pendingRequested = /^(0|[1-9]\d{0,18})$/.test(trend.requestedChargeUSDMicros) && BigInt(trend.requestedChargeUSDMicros) > 0n
+    || /^(0|[1-9]\d{0,18})$/.test(trend.requestedRefundUSDMicros) && BigInt(trend.requestedRefundUSDMicros) > 0n;
+  return (
+    <>
+      <div className="trend-chart-header" aria-hidden="true">
+        <div className="trend-legend">
+          <span><i className="ss-dot ss-dot--sky" />净扣款</span>
+          {hasRefundDay ? <span><i className="ss-dot ss-dot--ok" />净退款</span> : null}
+          <span><i className="ss-dot ss-dot--muted" />无变动</span>
+        </div>
+        <span className="trend-peak-label">峰值 {peakLabel}</span>
+      </div>
+      <div className="trend-chart-frame">
+        <div className="trend-y-axis" aria-hidden="true">
+          <span>{peakLabel}</span>
+          <span>{midLabel}</span>
+          <span>$0.00</span>
+        </div>
+        <div className="trend-chart" role="img" aria-label={`账户近 ${trend.days.length} 天每日净扣款趋势，峰值 ${peakLabel}`}>
+          {trend.days.map((day) => {
+            const charge = /^(0|[1-9]\d{0,18})$/.test(day.confirmedChargeUSDMicros) ? BigInt(day.confirmedChargeUSDMicros) : 0n;
+            const refund = /^(0|[1-9]\d{0,18})$/.test(day.confirmedRefundUSDMicros) ? BigInt(day.confirmedRefundUSDMicros) : 0n;
+            const net = charge - refund;
+            const abs = net < 0n ? -net : net;
+            const height = peak > 0n && abs > 0n ? Number((abs * 100n) / peak) : 0;
+            return (
+              <div className="trend-col" key={day.date} title={`${settlementDayLabel(day.date)} · 扣款 ${formatWorkspaceTransactionAmount(day.confirmedChargeUSDMicros)} · 退款 ${formatWorkspaceTransactionAmount(day.confirmedRefundUSDMicros)}`}>
+                <span className="trend-bar" data-empty={abs === 0n} data-refund={net < 0n} style={abs > 0n ? { height: `${Math.max(6, Math.min(100, height))}%` } : undefined} />
+              </div>
+            );
+          })}
+        </div>
+        {axisTicks.length > 0 ? <div className="trend-x-axis" aria-hidden="true">{axisTicks.map((tick) => <span key={tick.date}>{tick.label}</span>)}</div> : null}
+      </div>
+      <p className={`trend-note${pendingUnknown ? " trend-note--warning" : ""}`}>
+        近 {trend.days.length} 天{pendingUnknown ? "已确认部分：" : ""}扣款 {formatWorkspaceTransactionAmount(chargeTotal.toString())}、退款 {formatWorkspaceTransactionAmount(refundTotal.toString())}，净额 {netLabel}（UTC · 含已删除工作空间历史）
+      </p>
+      {pendingUnknown ? <p className="trend-note trend-note--warning">另有待核实交易：扣款 {formatWorkspaceTransactionAmount(trend.unknownChargeUSDMicros)}、退款 {formatWorkspaceTransactionAmount(trend.unknownRefundUSDMicros)}，未计入已确认汇总。</p> : null}
+      {pendingRequested ? <p className="trend-note">另有处理中交易：扣款 {formatWorkspaceTransactionAmount(trend.requestedChargeUSDMicros)}、退款 {formatWorkspaceTransactionAmount(trend.requestedRefundUSDMicros)}。</p> : null}
+    </>
+  );
+}
+
+function DesktopCapabilitiesSummaryCard({ controller }: { controller: ConsoleController }) {
+  const entState = controller.accountEntitlements;
+  const entitlements = entState?.value;
+  const enabledServices = entitlements?.services.available
+    ? entitlements.services.items.filter((item) => item.effectiveEnabled).length
+    : null;
+  const enabledPackages = entitlements?.softwarePackages.available
+    ? entitlements.softwarePackages.items.filter((item) => item.enabled).length
+    : null;
+  const relayLabel = !entitlements
+    ? (entState?.loading ? "读取中" : "查看详情")
+    : !entitlements.linkRelay.available
+      ? "查看详情"
+      : entitlements.linkRelay.enabled ? "已开通" : "未开通";
+  return (
+    <section className="panel" aria-label="桌面与本地能力">
+      <div className="panel-title">
+        <div>
+          <h2><MonitorSmartphone aria-hidden size={18} /> 桌面与本地能力</h2>
+          <span>远程桌面中继、配套云服务与 OPL App / Codex MCP 凭据</span>
+        </div>
+        <Button onClick={() => controller.navigate("/console/connections")} size="sm" variant="outline">
+          管理连接与授权<ArrowRight aria-hidden size={15} />
+        </Button>
+      </div>
+      <dl className="data-list">
+        <div><dt>OPL Link Relay</dt><dd>{relayLabel}</dd></div>
+        <div><dt>配套云服务</dt><dd>{enabledServices !== null ? `${formatCount(enabledServices)} 项可用` : "查看详情"}</dd></div>
+        <div><dt>受限软件授权</dt><dd>{enabledPackages !== null ? `${formatCount(enabledPackages)} 项已授权` : "查看详情"}</dd></div>
+      </dl>
+    </section>
+  );
 }
 
 function PageLink({ children, controller, path, className = "" }: { children: ReactNode; controller: ConsoleController; path: string; className?: string }) {
@@ -170,10 +299,12 @@ function Pagination({ current, pages, onChange, label }: { current: number; page
 function OverviewPage({ controller }: { controller: ConsoleController }) {
   const workspaceRead = controller.customerWorkspaceRead;
   const gatewayAccountRead = controller.gatewayAccountRead;
+  const billing = controller.billing;
   const workspaces = sourceData(workspaceRead.workspaces.value);
   const wallet = sourceData(gatewayAccountRead.wallet.value);
   const usage = sourceData(gatewayAccountRead.accountUsage.value);
-  const receipts = sourceData(controller.billing.receipts.value)?.receipts || [];
+  const receipts = sourceData(billing.receipts.value)?.receipts || [];
+  const hasTenant = hasCloudTenantAccess(controller.session);
   const announcementController = controller.customerAnnouncements;
   const announcements = sourceData(announcementController.announcements.value)?.items || [];
   const primaryWorkspace = workspaces?.items[0];
@@ -244,56 +375,114 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
           </SourceState>
         </section>
 
-        <section className="panel overview-trend" aria-label="工作空间净扣款趋势">
-          <div className="panel-title">
-            <div><h2>{cloudIdentity ? "个人历史工作空间净扣款" : "工作空间净扣款趋势"}</h2><span>近 14 天 · 开通与续费扣款、关联退款（按资金发生日）</span></div>
-            <Button onClick={() => { controller.billing.setView("receipts"); controller.navigate("/console/billing"); }} size="sm" variant="ghost">查看账单记录<ArrowRight aria-hidden size={15} /></Button>
-          </div>
-          <SourceState
-            emptyDescription="这段时间内该账户没有工作空间开通、续费扣款或关联退款。"
-            emptyTitle="近 14 天没有工作空间扣款或退款"
-            error={controller.billing.trend.error}
-            errorDescription="暂时无法确认工作空间扣款与退款，请稍后重试。"
-            loading={controller.billing.trend.loading}
-            notice={controller.billing.trendNoLegacyAccount || controller.billing.historicalBillingRetired}
-            noticeDescription={controller.billing.historicalBillingRetired ? "个人历史账单已停止提供，这条历史不再由任何 Owner 提供。API 用量与余额仍可正常查看。" : "当前账号没有旧版个人工作空间扣款记录，API 用量与余额可正常查看。"}
-            noticeKind="info"
-            noticeTitle={controller.billing.historicalBillingRetired ? "工作空间扣款记录不再提供" : "无历史工作空间扣款记录"}
-            onRetry={() => void controller.billing.refresh()}
-            source={controller.billing.trend.value}
-            unavailableDescription="暂时无法从钱包资金记录确认工作空间扣款与退款，请稍后重试。"
-            unavailableTitle="工作空间扣款趋势暂不可用"
-          >
-            {(trend) => <TrendChart trend={trend} />}
-          </SourceState>
-        </section>
+        {cloudIdentity && hasTenant ? (
+          <>
+            <section className="panel overview-trend" aria-label="账户扣款趋势">
+              <div className="panel-title">
+                <div><h2>账户消费与扣款趋势</h2><span>近 14 天 · 含全部工作空间与关联退款</span></div>
+                <Button onClick={() => { billing.setView("ledger"); controller.navigate("/console/billing"); }} size="sm" variant="ghost">查看账单流水<ArrowRight aria-hidden size={15} /></Button>
+              </div>
+              {billing.tenantTrendPermissionDenied ? (
+                <div className="source-notice" data-notice-kind="permission" role="status"><p>仅账户所有者或管理员可查看消费趋势；API 用量与个人余额可正常使用。</p></div>
+              ) : billing.tenantTrend?.error ? (
+                <div className="source-notice" role="status">
+                  <h3>工作空间扣款趋势暂不可用</h3>
+                  <p>暂时无法从钱包资金记录确认扣款与退款，请稍后重试。</p>
+                  <div className="source-notice__action"><Button onClick={() => void billing.refresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={14} />重试</Button></div>
+                </div>
+              ) : billing.tenantTrend?.loading && !billing.tenantTrend.value ? (
+                <div className="source-loading" aria-live="polite"><span className="spinner" />正在读取消费趋势</div>
+              ) : billing.tenantTrend?.value ? (
+                <TenantTrendChart trend={billing.tenantTrend.value} />
+              ) : (
+                <p className="workspace-launch-note">近 14 天暂无资金变动记录。</p>
+              )}
+            </section>
+            <section className="panel overview-receipts">
+              <div className="panel-title">
+                <h2>最近账户流水</h2>
+                <Button onClick={() => { billing.setView("ledger"); controller.navigate("/console/billing"); }} size="sm" variant="ghost">全部</Button>
+              </div>
+              {billing.tenantTransactionsPermissionDenied ? (
+                <div className="source-notice" data-notice-kind="permission" role="status"><p>仅账户所有者或管理员可查看账户资金流水。</p></div>
+              ) : billing.tenantTransactions?.error ? (
+                <div className="source-notice" role="status">
+                  <h3>费用记录暂不可用</h3>
+                  <p>暂时无法读取费用记录，请稍后重试。</p>
+                  <div className="source-notice__action"><Button onClick={() => void billing.refresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={14} />重试</Button></div>
+                </div>
+              ) : billing.tenantTransactions?.loading && !billing.tenantTransactions.value ? (
+                <div className="source-loading" aria-live="polite"><span className="spinner" />正在读取流水记录</div>
+              ) : billing.tenantTransactions?.value?.items.length ? (
+                <div className="overview-receipt-list">
+                  {billing.tenantTransactions.value.items.slice(0, 5).map((tx) => (
+                    <button key={tx.id} onClick={() => { billing.setView("ledger"); controller.navigate("/console/billing"); }} type="button">
+                      <span><strong>{tenantTxKindLabel(tx.kind)}</strong><small>{formatDate(tx.createdAt, true)}</small></span>
+                      <span><strong>{formatWorkspaceTransactionAmount(tx.amountUSDMicros)}</strong><small>{tenantTxStatusLabel(tx.status)}</small></span>
+                      <ChevronRight aria-hidden size={17} />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="workspace-launch-note">暂无账户资金流水记录。</p>
+              )}
+            </section>
+          </>
+        ) : null}
 
-        <section className="panel overview-receipts">
-          <div className="panel-title"><h2>{cloudIdentity ? "个人历史费用" : "最近费用"}</h2><Button onClick={() => controller.navigate("/console/billing")} size="sm" variant="ghost">全部</Button></div>
-          <SourceState
-            empty={controller.billing.receipts.value?.status === "empty"}
-            emptyTitle="暂无费用记录"
-            error={controller.billing.receipts.error}
-            errorDescription="暂时无法读取费用记录，请稍后重试。"
-            loading={controller.billing.receipts.loading}
-            notice={controller.billing.receiptsNoLegacyAccount || controller.billing.historicalBillingRetired}
-            noticeDescription={controller.billing.historicalBillingRetired ? "个人历史账单已停止提供，这条历史不再由任何 Owner 提供。" : "当前账号没有旧版个人费用记录。"}
-            noticeKind="info"
-            noticeTitle={controller.billing.historicalBillingRetired ? "历史账单不再提供" : "无历史费用记录"}
-            onRetry={() => void controller.billing.refresh()}
-            source={controller.billing.receipts.value}
-            unavailableDescription="暂时无法读取费用记录，请稍后重试。"
-            unavailableTitle="费用记录暂不可用"
-          >
-            {() => <div className="overview-receipt-list">{receipts.map((receipt) => (
-              <button key={receipt.receiptId} onClick={() => { controller.billing.setView("receipts"); controller.navigate("/console/billing"); }} type="button">
-                <span><strong>{presentBillingReceiptType(receipt.type, receipt.kind).label}</strong><small>{formatDate(receipt.createdAt, true)}</small></span>
-                <span><strong>{presentBillingReceiptAmount(receipt)}</strong><small>{presentBillingStatus(receipt.status).label}</small></span>
-                <ChevronRight aria-hidden size={17} />
-              </button>
-            ))}</div>}
-          </SourceState>
-        </section>
+        <>
+          <section className="panel overview-trend" aria-label="工作空间净扣款趋势">
+            <div className="panel-title">
+              <div><h2>{cloudIdentity ? "个人历史工作空间净扣款" : "工作空间净扣款趋势"}</h2><span>近 14 天 · 开通与续费扣款、关联退款（按资金发生日）</span></div>
+              <Button onClick={() => { controller.billing.setView("receipts"); controller.navigate("/console/billing"); }} size="sm" variant="ghost">查看账单记录<ArrowRight aria-hidden size={15} /></Button>
+            </div>
+            <SourceState
+              emptyDescription="这段时间内该账户没有工作空间开通、续费扣款或关联退款。"
+              emptyTitle="近 14 天没有工作空间扣款或退款"
+              error={controller.billing.trend.error}
+              errorDescription="暂时无法确认工作空间扣款与退款，请稍后重试。"
+              loading={controller.billing.trend.loading}
+              notice={controller.billing.trendNoLegacyAccount || controller.billing.historicalBillingRetired}
+              noticeDescription={controller.billing.historicalBillingRetired ? "个人历史账单已停止提供，这条历史不再由任何 Owner 提供。API 用量与余额仍可正常查看。" : "当前账号没有旧版个人工作空间扣款记录，API 用量与余额可正常查看。"}
+              noticeKind="info"
+              noticeTitle={controller.billing.historicalBillingRetired ? "工作空间扣款记录不再提供" : "无历史工作空间扣款记录"}
+              onRetry={() => void controller.billing.refresh()}
+              source={controller.billing.trend.value}
+              unavailableDescription="暂时无法从钱包资金记录确认工作空间扣款与退款，请稍后重试。"
+              unavailableTitle="工作空间扣款趋势暂不可用"
+            >
+              {(trend) => <TrendChart trend={trend} />}
+            </SourceState>
+          </section>
+          <section className="panel overview-receipts">
+            <div className="panel-title"><h2>{cloudIdentity ? "个人历史费用" : "最近费用"}</h2><Button onClick={() => controller.navigate("/console/billing")} size="sm" variant="ghost">全部</Button></div>
+            <SourceState
+              empty={controller.billing.receipts.value?.status === "empty"}
+              emptyTitle="暂无费用记录"
+              error={controller.billing.receipts.error}
+              errorDescription="暂时无法读取费用记录，请稍后重试。"
+              loading={controller.billing.receipts.loading}
+              notice={controller.billing.receiptsNoLegacyAccount || controller.billing.historicalBillingRetired}
+              noticeDescription={controller.billing.historicalBillingRetired ? "个人历史账单已停止提供，这条历史不再由任何 Owner 提供。" : "当前账号没有旧版个人费用记录。"}
+              noticeKind="info"
+              noticeTitle={controller.billing.historicalBillingRetired ? "历史账单不再提供" : "无历史费用记录"}
+              onRetry={() => void controller.billing.refresh()}
+              source={controller.billing.receipts.value}
+              unavailableDescription="暂时无法读取费用记录，请稍后重试。"
+              unavailableTitle="费用记录暂不可用"
+            >
+              {() => <div className="overview-receipt-list">{receipts.map((receipt) => (
+                <button key={receipt.receiptId} onClick={() => { controller.billing.setView("receipts"); controller.navigate("/console/billing"); }} type="button">
+                  <span><strong>{presentBillingReceiptType(receipt.type, receipt.kind).label}</strong><small>{formatDate(receipt.createdAt, true)}</small></span>
+                  <span><strong>{presentBillingReceiptAmount(receipt)}</strong><small>{presentBillingStatus(receipt.status).label}</small></span>
+                  <ChevronRight aria-hidden size={17} />
+                </button>
+              ))}</div>}
+            </SourceState>
+          </section>
+        </>
+
+        {cloudIdentity ? <DesktopCapabilitiesSummaryCard controller={controller} /> : null}
 
         <section className="panel overview-announcements">
           <div className="panel-title"><h2>消息</h2><Button onClick={() => controller.navigate("/console/announcements")} size="sm" variant="ghost">全部</Button></div>
@@ -358,20 +547,125 @@ function ApiPage({ controller, route }: { controller: ConsoleController; route: 
 function BillingPage({ controller }: { controller: ConsoleController }) {
   const billing = controller.billing;
   const workspaceRead = controller.customerWorkspaceRead;
+  const gatewayAccountRead = controller.gatewayAccountRead;
+  const isMobile = useMobileViewport();
+  const hasTenant = hasCloudTenantAccess(controller.session);
   const receipts = sourceData(billing.receipts.value)?.receipts || [];
+  const hasLegacyArchive = billing.hasLegacyArchive ?? receipts.length > 0;
   const receipt = sourceData(billing.detail.value);
   const workspaces = sourceData(workspaceRead.workspaces.value)?.items || [];
+  const gatewayWallet = sourceData(gatewayAccountRead?.wallet?.value);
   const subscriptionPlans = useWorkspaceSubscriptionPlans(controller.session, cloudIdentity && billing.view === "terms" && workspaces.length > 0);
-  const workspaceName = (workspaceId?: string) => workspaces.find((item) => item.id === workspaceId)?.name || "工作空间名称暂不可用";
+  const workspaceName = (workspaceId?: string) => workspaces.find((item) => item.id === workspaceId)?.name || (workspaceId ? `工作空间 ${workspaceId}` : "账户余额变动");
   const workspacesForbidden = workspaceRead.access === "forbidden";
   const workspacesRestricted = workspaceRead.access === "not_enabled" || workspacesForbidden;
+
+  if (cloudIdentity && !hasTenant) {
+    const gwHistory = sourceData(gatewayAccountRead?.balanceHistory?.value);
+    const activeGatewayView = hasLegacyArchive && billing.view === "receipts" ? "receipts" : "terms";
+    return (
+      <section className="billing-page">
+        <p>当前账号主要使用 OPL Gateway（API 与本地能力），余额与 API 消费明细始终可用。<PageLink controller={controller} path="/console/api/usage">查看 API 用量</PageLink></p>
+        {billing.historicalBillingRetired ? (
+          <div className="source-notice" data-notice-kind="info" role="status">
+            <h3>历史账单不再提供</h3>
+            <p>个人历史账单已停止提供，这条历史不再由任何 Owner 提供。API 消费明细可在 OPL Gateway 中查看。</p>
+          </div>
+        ) : null}
+        {hasLegacyArchive ? (
+          <SegmentedControl
+            ariaLabel="费用视图"
+            onChange={(value) => billing.setView(value)}
+            options={[{ value: "terms", label: "余额与订阅" }, { value: "receipts", label: "历史账单归档" }]}
+            value={activeGatewayView}
+          />
+        ) : null}
+        {activeGatewayView === "terms" ? (
+          <>
+            <section className="spend-strip">
+              <div><WalletCards aria-hidden size={19} /><span>可用余额</span><strong>{gatewayWallet ? formatUsdMicros(gatewayWallet.usdMicros) : "暂不可用"}</strong></div>
+              <div><Button onClick={() => controller.navigate("/console/api")} size="sm" variant="outline">前往 OPL Gateway</Button></div>
+            </section>
+            <section className="panel billing-surface" data-slide="C-BIL-01">
+              <div className="source-notice" data-notice-kind="permission" role="status">
+                <h3>工作空间订阅尚未开通</h3>
+                <p>当前账号尚未开通工作空间白名单，暂无订阅与续费信息；API 用量与余额仍可正常使用。</p>
+              </div>
+            </section>
+            {gatewayAccountRead ? (
+              <section className="panel billing-surface" data-slide="C-BIL-02">
+                <div className="panel-title"><h2>网关余额历史</h2></div>
+                {gwHistory ? (
+                  <>
+                    {isMobile ? (
+                      <div className="api-balance-mobile">
+                        {gwHistory.items.map((item, index) => (
+                          <article className="tx-card" key={`${item.createdAt}-${index}`}>
+                            <div className="tx-card__head">
+                              <div><strong>{presentBalanceHistoryType(item.type).label}</strong><small>{formatDate(item.usedAt || item.createdAt, true)}</small></div>
+                              <div className="tx-card__amount"><strong>{formatUsdMicros(item.valueUsdMicros)}</strong><small>{presentBalanceHistoryStatus(item.status).label}</small></div>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="table-wrap api-balance-table-desktop">
+                        <table>
+                          <thead><tr><th>时间</th><th>类型</th><th>金额</th><th>状态</th></tr></thead>
+                          <tbody>{gwHistory.items.map((item, index) => <tr key={`${item.createdAt}-${index}`}><td>{formatDate(item.usedAt || item.createdAt, true)}</td><td>{presentBalanceHistoryType(item.type).label}</td><td>{formatUsdMicros(item.valueUsdMicros)}</td><td>{presentBalanceHistoryStatus(item.status).label}</td></tr>)}</tbody>
+                        </table>
+                      </div>
+                    )}
+                    <Pagination current={gwHistory.page} label="余额历史分页" onChange={(page) => void gatewayAccountRead.changeBalancePage(page)} pages={gwHistory.pages} />
+                  </>
+                ) : (
+                  <p className="workspace-launch-note">当前暂无网关余额历史，可前往 <PageLink controller={controller} path="/console/api">OPL Gateway</PageLink> 查看密钥与实时用量。</p>
+                )}
+              </section>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <section className="panel billing-surface" data-slide="C-BIL-02">
+              <div className="panel-title"><h2>历史账单归档</h2><span>历史工作空间与账户归档记录</span></div>
+              <div className="table-wrap billing-table-desktop"><table><thead><tr><th>时间</th><th>类型</th><th>工作空间</th><th>金额</th><th>状态</th><th>操作</th></tr></thead><tbody>{receipts.map((item) => <tr key={item.receiptId}><td>{formatDate(item.createdAt, true)}</td><td>{presentBillingReceiptType(item.type, item.kind).label}</td><td><ReceiptWorkspaceIdentity workspaceId={item.workspaceId} workspaceName={workspaceName(item.workspaceId)} /></td><td>{presentBillingReceiptAmount(item)}</td><td>{presentBillingStatus(item.status).label}</td><td><Button onClick={() => void billing.openReceipt(item.receiptId)} size="sm" variant="ghost">查看</Button></td></tr>)}</tbody></table></div>
+              <div className="billing-list-mobile" role="list">{receipts.map((item) => <button key={item.receiptId} onClick={() => void billing.openReceipt(item.receiptId)} role="listitem"><span className="billing-receipt-mobile__identity"><strong>{presentBillingReceiptType(item.type, item.kind).label}</strong><ReceiptWorkspaceIdentity workspaceId={item.workspaceId} workspaceName={workspaceName(item.workspaceId)} /><small>{formatDate(item.createdAt, true)}</small></span><span className="billing-receipt-mobile__result"><strong>{presentBillingReceiptAmount(item)}</strong><small>{presentBillingStatus(item.status).label}</small></span><ChevronRight aria-hidden size={18} /></button>)}</div>
+              <ReceiptCursorNotice controller={billing} />
+            </section>
+            {billing.selectedReceiptId ? <ReceiptDetail controller={billing} workspaceName={workspaceName(receipt?.workspaceId)} /> : null}
+          </>
+        )}
+      </section>
+    );
+  }
+
+  const activeCloudView = cloudIdentity && billing.view === "receipts" && !hasLegacyArchive ? "terms" : billing.view;
+  const viewOptions = cloudIdentity
+    ? [
+      { value: "terms" as const, label: "订阅与续费" },
+      { value: "ledger" as const, label: "账单流水" },
+      ...(hasLegacyArchive ? [{ value: "receipts" as const, label: "历史账单归档" }] : [])
+    ]
+    : [{ value: "terms" as const, label: "订阅与续费" }, { value: "receipts" as const, label: "账单记录" }];
+
   return <section className="billing-page">
     <p>工作空间月费与 API 用量从同一账户余额扣除；退款退回原账户余额。<PageLink controller={controller} path="/console/api/usage">查看 API 用量</PageLink></p>
-    <SegmentedControl ariaLabel="费用视图" onChange={(value) => billing.setView(value)} options={[{ value: "terms", label: "订阅与续费" }, { value: "receipts", label: cloudIdentity ? "个人历史账单" : "账单记录" }]} value={billing.view} />
-    {billing.view === "terms" ? <section className="panel billing-surface" data-slide="C-BIL-01"><div className="panel-title"><h2>订阅与续费</h2></div><SourceState source={workspaceRead.workspaces.value} empty={workspaceRead.workspaces.value?.status === "empty"} emptyTitle="暂无订阅" error={workspaceRead.workspaces.error} errorDescription="暂时无法读取订阅与续费信息，请稍后重试。" loading={workspaceRead.workspaces.loading} notice={workspacesRestricted} noticeDescription={workspacesForbidden ? "当前账号暂无工作空间访问权限，请联系管理员。" : "当前账号尚未开通工作空间白名单，暂无订阅与续费信息；API 用量与余额仍可正常使用。"} noticeKind="permission" noticeTitle={workspacesForbidden ? "无权查看工作空间订阅" : "工作空间订阅尚未开通"} onRetry={() => void workspaceRead.refresh()} unavailableDescription="暂时无法读取订阅与续费信息，请稍后重试。" unavailableTitle="订阅与续费暂不可用">{(data) => <>{cloudIdentity ? <div className="billing-subscriptions" role="list">{data.items.map((item) => <article className="billing-subscription-row" key={item.id} role="listitem"><header className="billing-subscription-row__heading"><h3><PageLink controller={controller} path={`/console/workspaces/${encodeURIComponent(item.id)}`}>{item.name || "未命名工作空间"}</PageLink></h3></header><WorkspaceSubscriptionPanel layout="billing" plans={subscriptionPlans} session={controller.session} workspace={item} /></article>)}</div> : <><div className="table-wrap billing-table-desktop"><table><thead><tr><th>工作空间</th><th>套餐</th><th>月度总价</th><th>计费周期</th><th>续费状态</th><th>自动续费</th></tr></thead><tbody>{data.items.map((item) => <tr key={item.id}><td><PageLink controller={controller} path={`/console/workspaces/${encodeURIComponent(item.id)}`}>{item.name || "未命名工作空间"}</PageLink></td><td>{item.packageId?.toUpperCase() || "-"}</td><td>{formatUsdMicros(item.totalUsdMicros)}</td><td>{item.periodStart && item.paidThrough ? `${formatDate(item.periodStart)} 至 ${formatDate(item.paidThrough)}` : "-"}</td><td>{presentWorkspaceRenewal(item.renewalStatus).label}</td><td>{item.autoRenew === true ? "开启" : item.autoRenew === false ? "关闭" : "-"}</td></tr>)}</tbody></table></div><div className="billing-list-mobile" role="list">{data.items.map((item) => {
+    {cloudIdentity && gatewayWallet ? (
+      <section className="spend-strip">
+        <div><WalletCards aria-hidden size={19} /><span>当前可用余额</span><strong>{formatUsdMicros(gatewayWallet.usdMicros)}</strong></div>
+      </section>
+    ) : null}
+    {cloudIdentity && billing.historicalBillingRetired ? (
+      <div className="source-notice" data-notice-kind="info" role="status">
+        <h3>历史账单不再提供</h3>
+        <p>个人历史账单已停止提供，这条历史不再由任何 Owner 提供。API 用量与余额仍可正常查看。</p>
+      </div>
+    ) : null}
+    <SegmentedControl ariaLabel="费用视图" onChange={(value) => billing.setView(value)} options={viewOptions} value={activeCloudView} />
+    {activeCloudView === "terms" ? <section className="panel billing-surface" data-slide="C-BIL-01"><div className="panel-title"><h2>订阅与续费</h2></div><SourceState source={workspaceRead.workspaces.value} empty={workspaceRead.workspaces.value?.status === "empty"} emptyTitle="暂无订阅" error={workspaceRead.workspaces.error} errorDescription="暂时无法读取订阅与续费信息，请稍后重试。" loading={workspaceRead.workspaces.loading} notice={workspacesRestricted} noticeDescription={workspacesForbidden ? "当前账号暂无工作空间访问权限，请联系管理员。" : "当前账号尚未开通工作空间白名单，暂无订阅与续费信息；API 用量与余额仍可正常使用。"} noticeKind="permission" noticeTitle={workspacesForbidden ? "无权查看工作空间订阅" : "工作空间订阅尚未开通"} onRetry={() => void workspaceRead.refresh()} unavailableDescription="暂时无法读取订阅与续费信息，请稍后重试。" unavailableTitle="订阅与续费暂不可用">{(data) => <>{cloudIdentity ? <div className="billing-subscriptions" role="list">{data.items.map((item) => <article className="billing-subscription-row" key={item.id} role="listitem"><header className="billing-subscription-row__heading"><h3><PageLink controller={controller} path={`/console/workspaces/${encodeURIComponent(item.id)}`}>{item.name || "未命名工作空间"}</PageLink></h3></header><WorkspaceSubscriptionPanel layout="billing" plans={subscriptionPlans} session={controller.session} workspace={item} /></article>)}</div> : <><div className="table-wrap billing-table-desktop"><table><thead><tr><th>工作空间</th><th>套餐</th><th>月度总价</th><th>计费周期</th><th>续费状态</th><th>自动续费</th></tr></thead><tbody>{data.items.map((item) => <tr key={item.id}><td><PageLink controller={controller} path={`/console/workspaces/${encodeURIComponent(item.id)}`}>{item.name || "未命名工作空间"}</PageLink></td><td>{item.packageId?.toUpperCase() || "-"}</td><td>{formatUsdMicros(item.totalUsdMicros)}</td><td>{item.periodStart && item.paidThrough ? `${formatDate(item.periodStart)} 至 ${formatDate(item.paidThrough)}` : "-"}</td><td>{presentWorkspaceRenewal(item.renewalStatus).label}</td><td>{item.autoRenew === true ? "开启" : item.autoRenew === false ? "关闭" : "-"}</td></tr>)}</tbody></table></div><div className="billing-list-mobile" role="list">{data.items.map((item) => {
       const path = item.id ? `/console/workspaces/${encodeURIComponent(item.id)}` : null;
       const card = <>
-        <div className="billing-subscription-mobile__identity"><strong>{item.name || "未命名工作空间"}</strong><small>Workspace ID: {item.id || "暂不可用"}</small></div>
+        <div className="billing-subscription-mobile__identity"><strong>{item.name || "未命名工作空间"}</strong><small>工作空间编号：{item.id || "暂不可用"}</small></div>
         <div className="billing-subscription-mobile__plan"><div><small>套餐</small><strong>{item.packageId?.toUpperCase() || "暂不可用"}</strong></div><div className="billing-subscription-mobile__amount"><small>月度总价</small><strong>{formatUsdMicros(item.totalUsdMicros)}</strong></div></div>
         <div className="billing-subscription-mobile__period"><small>计费周期</small><strong>{item.periodStart && item.paidThrough ? `${formatDate(item.periodStart)} 至 ${formatDate(item.paidThrough)}` : "暂不可用"}</strong></div>
         <div className="billing-subscription-mobile__renewal"><div><small>续费状态</small><strong>{presentWorkspaceRenewal(item.renewalStatus).label}</strong></div><div><small>自动续费</small><strong>{item.autoRenew === true ? "开启" : item.autoRenew === false ? "关闭" : "暂不可用"}</strong></div></div>
@@ -380,8 +674,73 @@ function BillingPage({ controller }: { controller: ConsoleController }) {
       return path
         ? <PageLink className="billing-subscription-mobile" controller={controller} key={item.id} path={path}>{card}</PageLink>
         : <div className="billing-subscription-mobile billing-subscription-mobile--static" key={item.id || item.name} role="listitem">{card}</div>;
-    })}</div></>}<Pagination current={workspaceRead.page} label="订阅分页" onChange={(page) => void workspaceRead.changePage(page)} pages={workspaceRead.pages} /></>}</SourceState></section> : <>
-      <section className="panel billing-surface" data-slide="C-BIL-02"><div className="panel-title"><h2>{cloudIdentity ? "个人历史账单" : "账单记录"}</h2><span>{cloudIdentity ? "本人旧账户的原始记录；团队账单尚未开放" : "按时间顺序分页"}</span></div><SourceState source={billing.receipts.value} empty={billing.receipts.value?.status === "empty"} emptyTitle="暂无账单记录" error={billing.receipts.error} errorDescription="暂时无法读取账单记录，请稍后重试。" loading={billing.receipts.loading} notice={billing.receiptsNoLegacyAccount || billing.historicalBillingRetired} noticeDescription={billing.historicalBillingRetired ? "个人历史账单已停止提供，这条历史不再由任何 Owner 提供。API 消费明细可在 OPL Gateway 中查看。" : "当前账号没有旧版个人账单记录，API 消费明细可在 OPL Gateway 中查看。"} noticeKind="info" noticeTitle={billing.historicalBillingRetired ? "历史账单不再提供" : "无历史账单记录"} onRetry={() => void billing.refresh()} unavailableDescription="暂时无法读取账单记录，请稍后重试。" unavailableTitle="账单记录暂不可用">{() => <><div className="table-wrap billing-table-desktop"><table><thead><tr><th>时间</th><th>类型</th><th>工作空间</th><th>金额</th><th>状态</th><th>操作</th></tr></thead><tbody>{receipts.map((item) => <tr key={item.receiptId}><td>{formatDate(item.createdAt, true)}</td><td>{presentBillingReceiptType(item.type, item.kind).label}</td><td><ReceiptWorkspaceIdentity workspaceId={item.workspaceId} workspaceName={workspaceName(item.workspaceId)} /></td><td>{presentBillingReceiptAmount(item)}</td><td>{presentBillingStatus(item.status).label}</td><td><Button onClick={() => void billing.openReceipt(item.receiptId)} size="sm" variant="ghost">查看</Button></td></tr>)}</tbody></table></div><div className="billing-list-mobile" role="list">{receipts.map((item) => <button key={item.receiptId} onClick={() => void billing.openReceipt(item.receiptId)} role="listitem"><span className="billing-receipt-mobile__identity"><strong>{presentBillingReceiptType(item.type, item.kind).label}</strong><ReceiptWorkspaceIdentity workspaceId={item.workspaceId} workspaceName={workspaceName(item.workspaceId)} /><small>{formatDate(item.createdAt, true)}</small></span><span className="billing-receipt-mobile__result"><strong>{presentBillingReceiptAmount(item)}</strong><small>{presentBillingStatus(item.status).label}</small></span><ChevronRight aria-hidden size={18} /></button>)}</div><ReceiptCursorNotice controller={billing} /></>}</SourceState></section>
+    })}</div></>}<Pagination current={workspaceRead.page} label="订阅分页" onChange={(page) => void workspaceRead.changePage(page)} pages={workspaceRead.pages} /></>}</SourceState></section> : activeCloudView === "ledger" ? (
+      <>
+        <section className="panel billing-surface" data-slide="C-BIL-02">
+          <div className="panel-title"><h2>近 14 天消费趋势</h2><span>涵盖工作空间开通、续费与退款</span></div>
+          {billing.tenantTrendPermissionDenied ? (
+            <Alert color="info" description="仅账户所有者或管理员可查看消费趋势与全部资金流水。" title="无权查看账户趋势" />
+          ) : billing.tenantTrend?.error ? (
+            <Alert actions={<Button onClick={() => void billing.refresh()} size="sm" variant="outline">重试</Button>} color="warning" description={billing.tenantTrend.error} title="消费趋势暂不可用" />
+          ) : billing.tenantTrend?.value ? (
+            <TenantTrendChart trend={billing.tenantTrend.value} />
+          ) : billing.tenantTrend?.loading ? (
+            <div className="source-loading" role="status"><span className="spinner" />正在读取消费趋势</div>
+          ) : null}
+        </section>
+        <section className="panel billing-surface" data-slide="C-BIL-02">
+          <div className="panel-title">
+            <h2>账户资金流水</h2>
+            <Button onClick={() => void billing.resetTenantTransactions?.()} size="sm" variant="outline"><RefreshCw aria-hidden size={14} />刷新</Button>
+          </div>
+          {billing.tenantTransactionsPermissionDenied ? (
+            <Alert color="info" description="账户资金流水（含已删除工作空间历史和充值记录）仅向所有者与管理员开放。" title="无权查看资金流水" />
+          ) : billing.tenantTransactions?.error ? (
+            <Alert actions={<Button onClick={() => void billing.refresh()} size="sm" variant="outline">重试</Button>} color="warning" description={billing.tenantTransactions.error} title="资金流水暂不可用" />
+          ) : billing.tenantTransactions?.loading && !billing.tenantTransactions.value ? (
+            <div className="source-loading" role="status"><span className="spinner" />正在读取资金流水</div>
+          ) : !billing.tenantTransactions?.value?.items.length ? (
+            <p className="workspace-launch-note">暂无账户资金流水记录。</p>
+          ) : (
+            <>
+              <div className="table-wrap billing-table-desktop">
+                <table>
+                  <thead><tr><th>时间</th><th>类型</th><th>工作空间 / 来源</th><th>金额</th><th>状态</th><th>备注与明细</th></tr></thead>
+                  <tbody>
+                    {billing.tenantTransactions.value.items.map((item) => (
+                      <tr key={item.id}>
+                        <td>{formatDate(item.createdAt, true)}</td>
+                        <td>{tenantTxKindLabel(item.kind)}</td>
+                        <td>{workspaceName(item.workspaceId)}</td>
+                        <td>{formatWorkspaceTransactionAmount(item.amountUSDMicros)}</td>
+                        <td>{tenantTxStatusLabel(item.status)}</td>
+                        <td>{item.reason || item.purpose || item.receiptId || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="billing-list-mobile" role="list">
+                {billing.tenantTransactions.value.items.map((item) => (
+                  <article className="tx-card" key={item.id} role="listitem">
+                    <div className="tx-card__head">
+                      <div><strong>{tenantTxKindLabel(item.kind)}</strong><small>{workspaceName(item.workspaceId)} · {formatDate(item.createdAt, true)}</small></div>
+                      <div className="tx-card__amount"><strong>{formatWorkspaceTransactionAmount(item.amountUSDMicros)}</strong><small>{tenantTxStatusLabel(item.status)}</small></div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+              {billing.tenantTransactionsHasMore ? (
+                <div className="workspace-actions">
+                  <Button busy={billing.tenantTransactions.loading} onClick={() => void billing.loadMoreTenantTransactions?.()} size="sm" variant="outline">加载更多流水</Button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </section>
+      </>
+    ) : <>
+      <section className="panel billing-surface" data-slide="C-BIL-02"><div className="panel-title"><h2>{cloudIdentity ? "历史账单归档" : "账单记录"}</h2><span>{cloudIdentity ? "历史归档账单记录" : "按时间顺序分页"}</span></div><SourceState source={billing.receipts.value} empty={billing.receipts.value?.status === "empty"} emptyTitle="暂无账单记录" error={billing.receipts.error} errorDescription="暂时无法读取账单记录，请稍后重试。" loading={billing.receipts.loading} notice={billing.receiptsNoLegacyAccount || billing.historicalBillingRetired} noticeDescription={billing.historicalBillingRetired ? "个人历史账单已停止提供，这条历史不再由任何 Owner 提供。API 消费明细可在 OPL Gateway 中查看。" : "当前账号没有旧版个人账单记录，API 消费明细可在 OPL Gateway 中查看。"} noticeKind="info" noticeTitle={billing.historicalBillingRetired ? "历史账单不再提供" : "无历史账单记录"} onRetry={() => void billing.refresh()} unavailableDescription="暂时无法读取账单记录，请稍后重试。" unavailableTitle="账单记录暂不可用">{() => <><div className="table-wrap billing-table-desktop"><table><thead><tr><th>时间</th><th>类型</th><th>工作空间</th><th>金额</th><th>状态</th><th>操作</th></tr></thead><tbody>{receipts.map((item) => <tr key={item.receiptId}><td>{formatDate(item.createdAt, true)}</td><td>{presentBillingReceiptType(item.type, item.kind).label}</td><td><ReceiptWorkspaceIdentity workspaceId={item.workspaceId} workspaceName={workspaceName(item.workspaceId)} /></td><td>{presentBillingReceiptAmount(item)}</td><td>{presentBillingStatus(item.status).label}</td><td><Button onClick={() => void billing.openReceipt(item.receiptId)} size="sm" variant="ghost">查看</Button></td></tr>)}</tbody></table></div><div className="billing-list-mobile" role="list">{receipts.map((item) => <button key={item.receiptId} onClick={() => void billing.openReceipt(item.receiptId)} role="listitem"><span className="billing-receipt-mobile__identity"><strong>{presentBillingReceiptType(item.type, item.kind).label}</strong><ReceiptWorkspaceIdentity workspaceId={item.workspaceId} workspaceName={workspaceName(item.workspaceId)} /><small>{formatDate(item.createdAt, true)}</small></span><span className="billing-receipt-mobile__result"><strong>{presentBillingReceiptAmount(item)}</strong><small>{presentBillingStatus(item.status).label}</small></span><ChevronRight aria-hidden size={18} /></button>)}</div><ReceiptCursorNotice controller={billing} /></>}</SourceState></section>
       {billing.selectedReceiptId ? <ReceiptDetail controller={billing} workspaceName={workspaceName(receipt?.workspaceId)} /> : null}
     </>}
   </section>;
@@ -440,6 +799,8 @@ export function CustomerPages({ controller, route }: { controller: ConsoleContro
       return <BillingPage controller={controller} />;
     case "customer.announcements":
       return <AnnouncementsPage controller={controller} />;
+    case "customer.connections":
+      return <DesktopCapabilitiesPage controller={controller} />;
     default:
       return assertNever(route);
   }

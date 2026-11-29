@@ -74,6 +74,33 @@ type ResourceRenewalResult struct {
 	ObservedAt time.Time                `json:"observedAt"`
 }
 
+// ErrResizeRejected marks a terminal provider refusal during resource resize.
+var ErrResizeRejected = errors.New("provider resize rejected")
+
+// ErrIrreversibleStorageExpanded marks a failure occurring after persistent storage
+// was already irreversibly expanded; callers must move the operation to needs_attention
+// and never fabricate a rollback/shrink.
+var ErrIrreversibleStorageExpanded = errors.New("irreversible storage already expanded")
+
+// ResourceResizeIntent describes one frozen, funded resource resize operation.
+type ResourceResizeIntent struct {
+	TenantID      string
+	WorkspaceID   string
+	OperationID   string
+	ResourceSetID string
+	PlanChangeID  string
+	Source        *api.ResourcePlanSnapshot
+	Target        *api.ResourcePlanSnapshot
+	Current       *ResourceResult
+	ExecutionPlan *api.ProviderPlanChangeExecutionPlan
+}
+
+// ResourceResizeResult captures the confirmed provider allocations after a resize.
+type ResourceResizeResult struct {
+	Result          *ResourceResult
+	StorageExpanded bool
+}
+
 // NetworkFact is the provider-authoritative network placement of the compute
 // resource: the concrete provider network the compute joined plus its zone and
 // region. It is a read projection of the same provider mutation, not a second
@@ -110,6 +137,9 @@ type ResourceDispatcher interface {
 	// compute and storage under the same provider claim and reads back their
 	// extended deadlines, never a second purchase.
 	RenewResource(context.Context, ResourceRenewalIntent) (ResourceRenewalResult, error)
+	// ResizeResources applies an approved, funded resource resize execution plan
+	// against the process's single provider adapter and returns confirmed readback.
+	ResizeResources(context.Context, ResourceResizeIntent) (ResourceResizeResult, error)
 }
 
 // SecretBindIntent is one committed request to confirm an approved-store Secret

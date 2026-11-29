@@ -1,9 +1,15 @@
-import { getJson } from "./console-api.ts";
-import type { OpenAPISubscription } from "./dtos.ts";
+import { getJson, putJson } from "./console-api.ts";
+import type { OpenAPIOperation, OpenAPISubscription } from "./dtos.ts";
 
 // Read model of the generated OpenAPI Subscription schema. Workspace remains the sole
 // writer of accepted price, period, renewal and provenance facts.
 export type WorkspaceSubscription = OpenAPISubscription;
+
+export type UpdateWorkspaceRenewalSettingsRequest = {
+  renewalMode: "manual" | "automatic";
+  expectedRenewalSettingsVersion: string;
+  automaticRenewalConsent?: true;
+};
 
 function nonnegativeInt64(value: unknown): value is string {
   return typeof value === "string" && /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n;
@@ -44,4 +50,36 @@ export async function getWorkspaceSubscription(workspaceId: string, signal?: Abo
   } else if (subscription.legacyPurchaseId === undefined || subscription.acceptedQuoteId !== undefined) throw invalid();
   if (subscription.renewalMode === "automatic" && subscription.renewalConsentId === undefined) throw invalid();
   return subscription as unknown as WorkspaceSubscription;
+}
+
+export async function updateWorkspaceRenewalSettings(
+  workspaceId: string,
+  body: UpdateWorkspaceRenewalSettingsRequest,
+  csrfToken: string,
+  idempotencyKey: string
+): Promise<OpenAPIOperation> {
+  if (!workspaceId.trim()
+    || (body.renewalMode !== "manual" && body.renewalMode !== "automatic")
+    || !nonnegativeInt64(body.expectedRenewalSettingsVersion)
+    || (body.renewalMode === "automatic" ? body.automaticRenewalConsent !== true : body.automaticRenewalConsent !== undefined)) {
+    throw new Error("invalid_renewal_settings_request");
+  }
+  const payload = body.renewalMode === "automatic"
+    ? { renewalMode: "automatic", expectedRenewalSettingsVersion: body.expectedRenewalSettingsVersion, automaticRenewalConsent: true }
+    : { renewalMode: "manual", expectedRenewalSettingsVersion: body.expectedRenewalSettingsVersion };
+  const value = await putJson<unknown>(
+    `/api/v2/workspaces/${encodeURIComponent(workspaceId)}/subscription/renewal`,
+    payload,
+    csrfToken,
+    idempotencyKey
+  );
+  const invalid = () => new Error("invalid_renewal_settings_operation");
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw invalid();
+  const operation = value as Record<string, unknown>;
+  const text = (v: unknown) => typeof v === "string" && v.trim() !== "";
+  if (!text(operation.operationId) || operation.owner !== "workspace" || operation.kind !== "update_renewal_settings"
+    || !text(operation.status) || !text(operation.stage)) {
+    throw invalid();
+  }
+  return operation as unknown as OpenAPIOperation;
 }

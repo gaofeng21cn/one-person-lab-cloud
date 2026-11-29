@@ -38,5 +38,5 @@ services:
     environment:
       OPL_FABRIC_PROVIDER: local-docker
     labels:
-      opl.fabric.local-docker.gateway: control-plane
+      opl.fabric.local-docker.gateway: opl-cloud
       opl.cloud.fabric-provider: local-docker

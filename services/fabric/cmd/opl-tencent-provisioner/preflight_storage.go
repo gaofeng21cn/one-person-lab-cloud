@@ -1088,6 +1088,108 @@ func (client *tencentSDKClient) RenewStorageVolume(request Request, _ map[string
 	return response
 }
 
+func (client *tencentSDKClient) ResizeStorageVolume(request Request, _ map[string]string) Response {
+	if client == nil || client.nativeCbsClient == nil {
+		return Response{Ok: false, ErrorCode: "tencent_sdk_client_missing", Message: "Tencent CBS SDK client is missing.", Retryable: false}
+	}
+	if identityFailure := client.storageProviderRegionFailure(request); identityFailure != nil {
+		return *identityFailure
+	}
+	storage := request.Storage
+	storage.DiskType = strings.TrimSpace(storage.DiskType)
+	if !validCBSReadbackInput(storage, request.Tags) {
+		return Response{Ok: false, ErrorCode: "tencent_cbs_input_invalid", Message: "Exact CBS disk identity, target size, compute Zone, and ownership tags are required.", Retryable: false}
+	}
+	if storage.CurrentSizeGB > 0 && storage.SizeGB < storage.CurrentSizeGB {
+		return Response{Ok: false, ErrorCode: "storage_shrink_unsupported", Message: "Persistent CBS disks cannot shrink below current allocated size.", Retryable: false}
+	}
+	if storage.CurrentSizeGB > 0 && storage.SizeGB == storage.CurrentSizeGB {
+		return Response{Ok: false, ErrorCode: "storage_size_unchanged", Message: "Target CBS size equals current allocated size.", Retryable: false}
+	}
+
+	describeSingleDisk := func() (*cbs2017.Disk, string, *Response) {
+		describe := cbs2017.NewDescribeDisksRequest()
+		describe.DiskIds = []*string{common.StringPtr(storage.Id)}
+		result, err := client.nativeCbsClient.DescribeDisks(describe)
+		if err != nil {
+			errResp := sdkErrorResponse("tencent_describe_cbs_failed", err)
+			return nil, "", &errResp
+		}
+		requestID := ""
+		if result != nil && result.Response != nil {
+			requestID = stringValue(result.Response.RequestId)
+		}
+		if result == nil || result.Response == nil || result.Response.TotalCount == nil || *result.Response.TotalCount != 1 || len(result.Response.DiskSet) != 1 || result.Response.DiskSet[0] == nil {
+			return nil, requestID, &Response{Ok: false, ErrorCode: "tencent_cbs_readback_cardinality_mismatch", Message: "Tencent CBS readback must return exactly one disk.", ProviderRequestId: requestID, Retryable: true}
+		}
+		return result.Response.DiskSet[0], requestID, nil
+	}
+
+	disk, describeReqID, failResp := describeSingleDisk()
+	if failResp != nil {
+		return *failResp
+	}
+	facts, actualSize, err := validateCBSIdentityAndFacts(disk, storage, request.Tags, false)
+	if err != nil {
+		return Response{Ok: false, ErrorCode: cbsReadbackValidationErrorCode(err), Message: "Tencent CBS billing or identity facts do not match the requested volume.", ProviderRequestId: describeReqID, Retryable: true}
+	}
+	facts["describeCbsRequestId"] = describeReqID
+	facts["region"] = client.region
+	state := stringValue(disk.DiskState)
+
+	if actualSize > storage.SizeGB {
+		return Response{Ok: false, ErrorCode: "storage_shrink_unsupported", Message: "Persistent CBS disk cannot shrink below provisioned size.", StorageVolumeId: storage.Id, CBSStatus: state, ProviderRequestId: describeReqID, ProviderData: facts, Retryable: false}
+	}
+	if actualSize == storage.SizeGB {
+		if state == "EXPANDING" {
+			return Response{Ok: false, ErrorCode: "tencent_cbs_resize_expanding", Message: "Tencent CBS resize is still expanding.", StorageVolumeId: storage.Id, CBSStatus: state, Status: "pending", ProviderRequestId: describeReqID, ProviderData: facts, Retryable: true}
+		}
+		facts["resizeResult"] = "already_resized"
+		status := "pending"
+		if state == "UNATTACHED" || state == "ATTACHED" {
+			status = "provider_ready"
+		}
+		return Response{Ok: true, StorageVolumeId: storage.Id, CBSStatus: state, Status: status, ProviderRequestId: describeReqID, ProviderData: facts}
+	}
+	if storage.CurrentSizeGB > 0 && actualSize != storage.CurrentSizeGB {
+		return Response{Ok: false, ErrorCode: "tencent_cbs_readback_size_mismatch", Message: "Live CBS disk size does not match expected current size.", StorageVolumeId: storage.Id, CBSStatus: state, ProviderRequestId: describeReqID, ProviderData: facts, Retryable: false}
+	}
+	if state == "EXPANDING" {
+		return Response{Ok: false, ErrorCode: "tencent_cbs_resize_expanding", Message: "Tencent CBS disk is currently expanding.", StorageVolumeId: storage.Id, CBSStatus: state, Status: "pending", ProviderRequestId: describeReqID, ProviderData: facts, Retryable: true}
+	}
+
+	resizeReq := cbs2017.NewResizeDiskRequest()
+	resizeReq.DiskId = common.StringPtr(storage.Id)
+	resizeReq.DiskSize = common.Uint64Ptr(storage.SizeGB)
+	resized, resizeErr := client.nativeCbsClient.ResizeDisk(resizeReq)
+	if resizeErr != nil {
+		return sdkErrorResponse("tencent_resize_cbs_failed", resizeErr)
+	}
+	resizeReqID := ""
+	if resized != nil && resized.Response != nil {
+		resizeReqID = stringValue(resized.Response.RequestId)
+	}
+	afterDisk, afterReqID, afterFail := describeSingleDisk()
+	if afterFail != nil {
+		return Response{Ok: false, ErrorCode: "tencent_cbs_resize_expanding", Message: "Tencent CBS resize accepted; awaiting DescribeDisks confirmation.", StorageVolumeId: storage.Id, Status: "pending", ProviderRequestId: resizeReqID, MutationCount: 1, Retryable: true}
+	}
+	afterFacts, afterSize, err := validateCBSIdentityAndFacts(afterDisk, storage, request.Tags, false)
+	if err != nil {
+		return Response{Ok: false, ErrorCode: cbsReadbackValidationErrorCode(err), Message: "Tencent CBS post-resize readback identity mismatch.", StorageVolumeId: storage.Id, ProviderRequestId: firstNonEmpty(resizeReqID, afterReqID), MutationCount: 1, Retryable: true}
+	}
+	afterFacts["describeCbsRequestId"] = afterReqID
+	afterFacts["region"] = client.region
+	if resizeReqID != "" {
+		afterFacts["resizeCbsRequestId"] = resizeReqID
+	}
+	afterState := stringValue(afterDisk.DiskState)
+	if afterSize == storage.SizeGB && (afterState == "UNATTACHED" || afterState == "ATTACHED") {
+		afterFacts["resizeResult"] = "resized"
+		return Response{Ok: true, StorageVolumeId: storage.Id, CBSStatus: afterState, Status: "provider_ready", ProviderRequestId: firstNonEmpty(resizeReqID, afterReqID), ProviderData: afterFacts, MutationCount: 1}
+	}
+	return Response{Ok: false, ErrorCode: "tencent_cbs_resize_expanding", Message: "Tencent CBS resize accepted and still expanding.", StorageVolumeId: storage.Id, CBSStatus: afterState, Status: "pending", ProviderRequestId: firstNonEmpty(resizeReqID, afterReqID), ProviderData: afterFacts, MutationCount: 1, Retryable: true}
+}
+
 func (client *tencentSDKClient) storageVolumeReadback(request Request, allowAbsent bool) Response {
 	storage := request.Storage
 	storage.DiskType = strings.TrimSpace(storage.DiskType)
@@ -1248,8 +1350,19 @@ func validCBSOwnershipTags(tags map[string]string) bool {
 }
 
 func validateCBSVolume(disk *cbs2017.Disk, storage StorageInput, expectedTags map[string]string, deleting bool) (map[string]string, error) {
+	facts, actualSize, err := validateCBSIdentityAndFacts(disk, storage, expectedTags, deleting)
+	if err != nil {
+		return nil, err
+	}
+	if actualSize != storage.SizeGB {
+		return nil, cbsReadbackValidationError{code: "tencent_cbs_readback_size_mismatch"}
+	}
+	return facts, nil
+}
+
+func validateCBSIdentityAndFacts(disk *cbs2017.Disk, storage StorageInput, expectedTags map[string]string, deleting bool) (map[string]string, uint64, error) {
 	if disk == nil || !validCBSReadbackInput(storage, expectedTags) {
-		return nil, cbsReadbackValidationError{code: "tencent_cbs_readback_identity_missing"}
+		return nil, 0, cbsReadbackValidationError{code: "tencent_cbs_readback_identity_missing"}
 	}
 	zone := ""
 	if disk.Placement != nil {
@@ -1263,35 +1376,35 @@ func validateCBSVolume(disk *cbs2017.Disk, storage StorageInput, expectedTags ma
 		}
 		key := stringValue(tag.Key)
 		if _, duplicate := actualTags[key]; duplicate {
-			return nil, cbsReadbackValidationError{code: "tencent_cbs_readback_tag_duplicate"}
+			return nil, 0, cbsReadbackValidationError{code: "tencent_cbs_readback_tag_duplicate"}
 		}
 		actualTags[key] = stringValue(tag.Value)
 	}
 	switch {
 	case stringValue(disk.DiskId) != storage.Id:
-		return nil, cbsReadbackValidationError{code: "tencent_cbs_readback_disk_id_mismatch"}
+		return nil, 0, cbsReadbackValidationError{code: "tencent_cbs_readback_disk_id_mismatch"}
 	case stringValue(disk.DiskName) != expectedTags["opl_resource_id"]:
-		return nil, cbsReadbackValidationError{code: "tencent_cbs_readback_disk_name_mismatch"}
+		return nil, 0, cbsReadbackValidationError{code: "tencent_cbs_readback_disk_name_mismatch"}
 	case stringValue(disk.DiskUsage) != "DATA_DISK":
-		return nil, cbsReadbackValidationError{code: "tencent_cbs_readback_disk_usage_mismatch"}
+		return nil, 0, cbsReadbackValidationError{code: "tencent_cbs_readback_disk_usage_mismatch"}
 	case strings.TrimSpace(stringValue(disk.DiskState)) == "":
-		return nil, cbsReadbackValidationError{code: "tencent_cbs_readback_disk_state_missing"}
+		return nil, 0, cbsReadbackValidationError{code: "tencent_cbs_readback_disk_state_missing"}
 	case stringValue(disk.DiskChargeType) != "PREPAID":
-		return nil, cbsReadbackValidationError{code: "tencent_cbs_readback_charge_type_mismatch"}
+		return nil, 0, cbsReadbackValidationError{code: "tencent_cbs_readback_charge_type_mismatch"}
 	case stringValue(disk.RenewFlag) != "NOTIFY_AND_MANUAL_RENEW" && !(deleting && stringValue(disk.RenewFlag) == "DISABLE_NOTIFY_AND_MANUAL_RENEW"):
-		return nil, cbsReadbackValidationError{code: cbsRenewFlagMismatchCode(stringValue(disk.RenewFlag))}
+		return nil, 0, cbsReadbackValidationError{code: cbsRenewFlagMismatchCode(stringValue(disk.RenewFlag))}
 	case stringValue(disk.DiskType) != storage.DiskType:
-		return nil, cbsReadbackValidationError{code: "tencent_cbs_readback_disk_type_mismatch"}
-	case disk.DiskSize == nil || *disk.DiskSize != storage.SizeGB:
-		return nil, cbsReadbackValidationError{code: "tencent_cbs_readback_size_mismatch"}
+		return nil, 0, cbsReadbackValidationError{code: "tencent_cbs_readback_disk_type_mismatch"}
+	case disk.DiskSize == nil || *disk.DiskSize == 0:
+		return nil, 0, cbsReadbackValidationError{code: "tencent_cbs_readback_size_mismatch"}
 	case zone != storage.Zone:
-		return nil, cbsReadbackValidationError{code: "tencent_cbs_readback_zone_mismatch"}
+		return nil, 0, cbsReadbackValidationError{code: "tencent_cbs_readback_zone_mismatch"}
 	case deadline == "":
-		return nil, cbsReadbackValidationError{code: "tencent_cbs_readback_deadline_missing"}
+		return nil, 0, cbsReadbackValidationError{code: "tencent_cbs_readback_deadline_missing"}
 	}
 	for _, key := range cbsOwnershipTagKeys {
 		if actualTags[key] != expectedTags[key] {
-			return nil, cbsReadbackValidationError{code: "tencent_cbs_readback_" + key + "_tag_mismatch"}
+			return nil, 0, cbsReadbackValidationError{code: "tencent_cbs_readback_" + key + "_tag_mismatch"}
 		}
 	}
 	facts := map[string]string{
@@ -1302,7 +1415,7 @@ func validateCBSVolume(disk *cbs2017.Disk, storage StorageInput, expectedTags ma
 	for _, key := range cbsOwnershipTagKeys {
 		facts[key] = actualTags[key]
 	}
-	return facts, nil
+	return facts, *disk.DiskSize, nil
 }
 
 func cbsReadbackValidationErrorCode(err error) string {

@@ -82,7 +82,7 @@ services:
       - opl-cloud-local-v2
     command: ["/usr/local/bin/opl-cloud-composition"]
     labels:
-      opl.fabric.local-docker.gateway: control-plane
+      opl.fabric.local-docker.gateway: opl-cloud
       opl.cloud.fabric-provider: local-docker
     environment:
       NODE_ENV: production

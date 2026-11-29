@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	contracts "opl-cloud/packages/contracts/go"
@@ -75,6 +76,109 @@ func TestClosedWorkspaceChargeAbsenceRejectsALateOriginalDebit(t *testing.T) {
 	}
 	if _, err = workspace.Debit(t.Context(), original); status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("a late original charge crossed its absence fence: %v", err)
+	}
+}
+
+type renewalCommitReadback struct {
+	base api.OwnerCommitReadbackClient
+}
+
+func (c renewalCommitReadback) ReadOwnerCommit(ctx context.Context, req *api.ReadOwnerCommitRequest, opts ...grpc.CallOption) (*api.OwnerCommitEvidence, error) {
+	ev, err := c.base.ReadOwnerCommit(ctx, req, opts...)
+	if err != nil {
+		return nil, err
+	}
+	if req.GetOperationId() == "op-renew-1" {
+		ev.OperationId = "op-renew-1"
+		ev.AuthorizationContextId = "ctx-renew-1"
+		ev.AcceptedAction = api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWWORKSPACE
+	}
+	return ev, nil
+}
+
+func TestWorkspaceRenewalFailureRefundAndXORValidationPostgres(t *testing.T) {
+	stub := &gatewayWalletStub{}
+	s, tenantDB, cookie, console, workspace := coordinationSystem(t, stub)
+	s.WorkspaceCommit = renewalCommitReadback{base: s.WorkspaceCommit}
+	if _, err := tenantDB.ExecContext(t.Context(), `INSERT INTO tenant.authorization_contexts
+		(id,scope_type,tenant_id,actor_id,session_id,permission_version,audience_owner,action,resource_kind,resource_id,issuer,issued_at,expires_at,accepted_operation_grant_id)
+		SELECT 'ctx-renew-1',scope_type,tenant_id,actor_id,session_id,permission_version,audience_owner,'RENEWWORKSPACE',resource_kind,resource_id,issuer,issued_at,expires_at,accepted_operation_grant_id
+		FROM tenant.authorization_contexts WHERE id='ctx-1'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := console.BindWallet(t.Context(), &api.WalletBindingCommand{Context: platformCaller("bind-ren-refund", cookie), TargetTenantId: "tenant-coord", BillingSub2ApiUserId: "77", AuthorizationReceiptId: "auth-ren-refund"}); err != nil {
+		t.Fatal(err)
+	}
+	// Issue one launch charge first under launch grant, and a renewal charge under renewal grant.
+	issueGrant(t, tenantDB, "grant-workspace", "op-launch-1", "ws-1", "createworkspace")
+	if _, err := tenantDB.ExecContext(t.Context(), `UPDATE tenant.accepted_operation_grants SET allowed_actions=array_append(allowed_actions,'CHARGEACCEPTEDOBLIGATION') WHERE id='grant-workspace'`); err != nil {
+		t.Fatal(err)
+	}
+	issueGrant(t, tenantDB, "grant-renewal", "op-renew-1", "ws-1", "renewworkspace")
+	if _, err := tenantDB.ExecContext(t.Context(), `UPDATE tenant.accepted_operation_grants SET allowed_actions=ARRAY['RENEWACCEPTEDRESOURCES','OBSERVERESOURCES','GETQUOTE','COMPLETEACCEPTEDOBLIGATION','CHARGEACCEPTEDOBLIGATION','READWALLETACTION','APPENDRECEIPT','GETRECEIPT','REFUNDRENEWALFAILURE'] WHERE id='grant-renewal'`); err != nil {
+		t.Fatal(err)
+	}
+
+	chargeCmd := walletDebitCommand("renew-charge-key-1")
+	chargeCmd.Context.AcceptedOperationGrantId = strPtr("grant-renewal")
+	chargeCmd.ObligationId = "op-renew-1"
+	charged, err := workspace.Debit(t.Context(), chargeCmd)
+	if err != nil || charged.GetStatus() != api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_CONFIRMED {
+		t.Fatalf("renewal charge: %v %v", charged, err)
+	}
+
+	// Both empty or both set references are rejected with InvalidArgument.
+	if _, err := workspace.Refund(t.Context(), &api.WalletRefundCommand{
+		Context: grantedCaller("both-empty", "grant-renewal"), WorkspaceId: "ws-1",
+		OriginalWalletOperationId: charged.GetId(), AmountUsdMicros: 1_000_000,
+		RefundPolicyVersionId: contracts.WorkspaceRefundPolicyVersion,
+	}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("both-empty refund err = %v, want InvalidArgument", err)
+	}
+	if _, err := workspace.Refund(t.Context(), &api.WalletRefundCommand{
+		Context: grantedCaller("both-set", "grant-renewal"), WorkspaceId: "ws-1",
+		OriginalWalletOperationId: charged.GetId(), AmountUsdMicros: 1_000_000,
+		RefundPolicyVersionId:              contracts.WorkspaceRefundPolicyVersion,
+		ConfirmedDeletionReceiptId:         "receipt-del-1",
+		ConfirmedRenewalRejectionReference: "fabric-op-rej-1",
+	}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("both-set refund err = %v, want InvalidArgument", err)
+	}
+
+	// A launch grant without REFUNDRENEWALFAILURE cannot invoke renewal-failure refund.
+	if _, err := workspace.Refund(t.Context(), &api.WalletRefundCommand{
+		Context: grantedCaller("wrong-grant", "grant-workspace"), WorkspaceId: "ws-1",
+		OriginalWalletOperationId: charged.GetId(), AmountUsdMicros: 1_000_000,
+		RefundPolicyVersionId:              contracts.WorkspaceRefundPolicyVersion,
+		ConfirmedRenewalRejectionReference: "fabric-op-rej-1",
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("launch grant issued renewal refund: %v", err)
+	}
+
+	// Valid REFUNDRENEWALFAILURE succeeds once and rejects over-refund.
+	refundCmd := &api.WalletRefundCommand{
+		Context: grantedCaller("valid-renewal-refund-1", "grant-renewal"), WorkspaceId: "ws-1",
+		OriginalWalletOperationId: charged.GetId(), AmountUsdMicros: 1_000_000,
+		RefundPolicyVersionId:              contracts.WorkspaceRefundPolicyVersion,
+		ConfirmedRenewalRejectionReference: "fabric-op-rej-1",
+		SubscriptionPeriodId:               "period-renewal-1",
+	}
+	refunded, err := workspace.Refund(t.Context(), refundCmd)
+	if err != nil || refunded.GetStatus() != api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_CONFIRMED {
+		t.Fatalf("renewal failure refund: %v %v", refunded, err)
+	}
+	replay, err := workspace.Refund(t.Context(), refundCmd)
+	if err != nil || replay.GetId() != refunded.GetId() {
+		t.Fatalf("renewal failure refund replay mismatch: %v %v", replay, err)
+	}
+	overCmd := &api.WalletRefundCommand{
+		Context: grantedCaller("valid-renewal-refund-2", "grant-renewal"), WorkspaceId: "ws-1",
+		OriginalWalletOperationId: charged.GetId(), AmountUsdMicros: 1_000_000,
+		RefundPolicyVersionId:              contracts.WorkspaceRefundPolicyVersion,
+		ConfirmedRenewalRejectionReference: "fabric-op-rej-1",
+	}
+	if _, err := workspace.Refund(t.Context(), overCmd); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("second refund exceeded charge: %v", err)
 	}
 }
 

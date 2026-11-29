@@ -84,3 +84,16 @@ func (p *TencentProvider) acceptedTencentAccount(tenant string) (string, error) 
 	}
 	return account, nil
 }
+
+// ResolvePlanSKUs resolves configured Tencent compute SKU and CBS diskType matching target plan dimensions.
+func (p *TencentProvider) ResolvePlanSKUs(vcpus, memoryMiB, capacityGiB int32) (string, string, bool) {
+	if p == nil || p.profileErr != nil || p.installationErr != nil {
+		return "", "", false
+	}
+	for _, item := range p.profile.Packages {
+		if item.Available && int32(item.Compute.CPU) == vcpus && int32(item.Compute.MemoryGB*1024) == memoryMiB && int32(item.Storage.SizeGB) == capacityGiB && item.Compute.ID != "" && item.Storage.DiskType != "" {
+			return item.Compute.ID, item.Storage.DiskType, true
+		}
+	}
+	return "", "", false
+}

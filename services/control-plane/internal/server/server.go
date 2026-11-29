@@ -184,6 +184,10 @@ func (app *controlPlaneServer) consoleStatic(w http.ResponseWriter, r *http.Requ
 		app.proxyWorkspaceRoot(w, r, service)
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, "/internal/") {
+		http.NotFound(w, r)
+		return
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.NotFound(w, r)
 		return

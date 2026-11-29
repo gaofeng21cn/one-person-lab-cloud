@@ -54,12 +54,14 @@ const (
 	// idempotency key is the step identity the Gateway owner replays.
 	lifecycleStep = "apply_managed_key_lifecycle"
 
-	lifecycleReasonUnpaidExpiry   = "unpaid_expiry"
-	lifecycleReasonResourceAbsent = "provider_resource_absent"
+	lifecycleReasonUnpaidExpiry    = "unpaid_expiry"
+	lifecycleReasonResourceAbsent  = "provider_resource_absent"
+	lifecycleReasonTenantSuspended = "tenant_suspended"
 
-	lifecycleTriggerExpiry    = "expiry_sweep"
-	lifecycleTriggerReconcile = "resource_reconcile"
-	lifecycleTriggerRecovery  = "paid_period_recovery"
+	lifecycleTriggerExpiry          = "expiry_sweep"
+	lifecycleTriggerReconcile       = "resource_reconcile"
+	lifecycleTriggerRecovery        = "paid_period_recovery"
+	lifecycleTriggerTenantLifecycle = "tenant_lifecycle"
 
 	// The typed outcome vocabulary of one lifecycle key effect. It is the same
 	// vocabulary the deletion closeout records, so a refusal, a lost answer and a
@@ -83,29 +85,34 @@ const lifecycleRetryDelay = 15 * time.Second
 // launch whose grant authorizes the continuation and the boundary that produced
 // the event; it never carries a key, a secret or a session.
 type lifecycleOrder struct {
-	LaunchOperationID string `json:"launchOperationId"`
-	GrantID           string `json:"grantId,omitempty"`
-	Reason            string `json:"reason"`
-	Trigger           string `json:"trigger"`
-	SubscriptionID    string `json:"subscriptionId,omitempty"`
-	PeriodEnd         string `json:"periodEnd,omitempty"`
-	ResourceSetID     string `json:"resourceSetId,omitempty"`
+	LaunchOperationID   string `json:"launchOperationId"`
+	GrantID             string `json:"grantId,omitempty"`
+	Reason              string `json:"reason"`
+	Trigger             string `json:"trigger"`
+	SubscriptionID      string `json:"subscriptionId,omitempty"`
+	PeriodEnd           string `json:"periodEnd,omitempty"`
+	ResourceSetID       string `json:"resourceSetId,omitempty"`
+	TenantOperationID   string `json:"tenantOperationId,omitempty"`
+	ReenableOperationID string `json:"reenableOperationId,omitempty"`
 }
 
 // lifecycleResult is the durable outcome of one lifecycle event. The managed key
 // fields are the typed record of what the Gateway owner answered, independent of
 // whether the event itself landed.
 type lifecycleResult struct {
-	PendingAttempts     int    `json:"pendingAttempts,omitempty"`
-	ManagedKeyBindingID string `json:"managedKeyBindingId,omitempty"`
-	KeyLifecycleAction  string `json:"keyLifecycleAction,omitempty"`
-	KeyLifecycleOutcome string `json:"keyLifecycleOutcome,omitempty"`
-	KeyLifecycleCode    string `json:"keyLifecycleCode,omitempty"`
-	KeyLifecycleVersion int64  `json:"keyLifecycleVersion,omitempty"`
-	KeyLifecycleKey     string `json:"keyLifecycleIdempotencyKey,omitempty"`
-	KeyReadOutcome      string `json:"keyReadOutcome,omitempty"`
-	SuspendedAt         string `json:"suspendedAt,omitempty"`
-	ResumedAt           string `json:"resumedAt,omitempty"`
+	PendingAttempts            int    `json:"pendingAttempts,omitempty"`
+	ManagedKeyBindingID        string `json:"managedKeyBindingId,omitempty"`
+	KeyLifecycleAction         string `json:"keyLifecycleAction,omitempty"`
+	KeyLifecycleOutcome        string `json:"keyLifecycleOutcome,omitempty"`
+	KeyLifecycleCode           string `json:"keyLifecycleCode,omitempty"`
+	KeyLifecycleVersion        int64  `json:"keyLifecycleVersion,omitempty"`
+	KeyLifecycleKey            string `json:"keyLifecycleIdempotencyKey,omitempty"`
+	KeyReadOutcome             string `json:"keyReadOutcome,omitempty"`
+	FabricLifecycleOperationID string `json:"fabricLifecycleOperationId,omitempty"`
+	FabricLifecycleOutcome     string `json:"fabricLifecycleOutcome,omitempty"`
+	FabricLifecycleCode        string `json:"fabricLifecycleCode,omitempty"`
+	SuspendedAt                string `json:"suspendedAt,omitempty"`
+	ResumedAt                  string `json:"resumedAt,omitempty"`
 }
 
 // lifecycleEffect is one answer of the Gateway owner, before it is recorded.
@@ -124,15 +131,17 @@ type lifecycleEffect struct {
 // stored standing, the confirmed paid period that bounds it, and the succeeded
 // launch whose granted continuation authorizes its lifecycle effects.
 type workspaceStanding struct {
-	Status          string
-	TenantID        string
-	SubscriptionID  string
-	PeriodStart     sql.NullTime
-	PeriodEnd       sql.NullTime
-	PeriodConfirmed bool
-	Launch          ownerstore.Operation
-	LaunchGrantID   string
-	ResourceSetID   string
+	Status                       string
+	SuspendReason                string
+	SuspendedByTenantOperationID string
+	TenantID                     string
+	SubscriptionID               string
+	PeriodStart                  sql.NullTime
+	PeriodEnd                    sql.NullTime
+	PeriodConfirmed              bool
+	Launch                       ownerstore.Operation
+	LaunchGrantID                string
+	ResourceSetID                string
 }
 
 // paidTerm reports whether the confirmed paid period contains now.
@@ -172,14 +181,14 @@ type standingQuerier interface {
 
 func readWorkspaceStandingFrom(ctx context.Context, db standingQuerier, workspaceID string) (workspaceStanding, error) {
 	var st workspaceStanding
-	err := db.QueryRowContext(ctx, `SELECT w.status,COALESCE(w.tenant_id,''),COALESCE(s.id,''),
+	err := db.QueryRowContext(ctx, `SELECT w.status,COALESCE(w.suspend_reason,''),COALESCE(w.suspended_by_tenant_operation_id,''),COALESCE(w.tenant_id,''),COALESCE(s.id,''),
 		s.current_period_start,s.current_period_end,
 		EXISTS(SELECT 1 FROM workspace.subscription_periods p WHERE p.subscription_id=s.id
 		AND p.period_start=s.current_period_start AND p.period_end=s.current_period_end
 		AND p.charge_wallet_operation_id=s.last_charge_wallet_operation_id
 		AND COALESCE(p.charge_receipt_id,'')<>'')
 		FROM workspace.workspaces w LEFT JOIN workspace.subscriptions s ON s.workspace_id=w.id
-		WHERE w.id=$1`, workspaceID).Scan(&st.Status, &st.TenantID, &st.SubscriptionID, &st.PeriodStart, &st.PeriodEnd, &st.PeriodConfirmed)
+		WHERE w.id=$1`, workspaceID).Scan(&st.Status, &st.SuspendReason, &st.SuspendedByTenantOperationID, &st.TenantID, &st.SubscriptionID, &st.PeriodStart, &st.PeriodEnd, &st.PeriodConfirmed)
 	if err != nil {
 		return st, dbError(err)
 	}
@@ -205,8 +214,8 @@ func readWorkspaceStandingFrom(ctx context.Context, db standingQuerier, workspac
 // lifecycleApplicable decides whether one event still describes this Workspace's
 // standing. It is re-read under the same lock that creates the event, so a
 // deletion or a concurrent recovery cannot be overtaken by a stale trigger.
-func lifecycleApplicable(kind, reason string, st workspaceStanding, now time.Time) bool {
-	if st.Launch.ID == "" {
+func lifecycleApplicable(kind, reason, tenantOperationID string, st workspaceStanding, now time.Time) bool {
+	if st.Launch.ID == "" && reason != lifecycleReasonTenantSuspended {
 		return false
 	}
 	switch kind {
@@ -219,13 +228,17 @@ func lifecycleApplicable(kind, reason string, st workspaceStanding, now time.Tim
 			return st.expiredTerm(now)
 		case lifecycleReasonResourceAbsent:
 			return st.ResourceSetID != ""
+		case lifecycleReasonTenantSuspended:
+			return tenantOperationID != ""
 		}
 		return false
 	case lifecycleResume:
-		// Recovery is only an authorized recovery of a still-recoverable
-		// Workspace: it must still be suspended, it must still own its original
-		// resources, and the customer must hold a confirmed paid term again.
-		return st.Status == "suspended" && st.paidTerm(now) && st.ResourceSetID != ""
+		if reason == lifecycleReasonTenantSuspended {
+			return st.Status == "suspended" && st.SuspendReason == lifecycleReasonTenantSuspended &&
+				tenantOperationID != "" && st.SuspendedByTenantOperationID == tenantOperationID && st.paidTerm(now)
+		}
+		// Automatic paid-term recovery must never bypass an explicit tenant suspension fence.
+		return st.Status == "suspended" && st.SuspendReason != lifecycleReasonTenantSuspended && st.paidTerm(now) && st.ResourceSetID != ""
 	}
 	return false
 }
@@ -235,6 +248,10 @@ func lifecycleApplicable(kind, reason string, st workspaceStanding, now time.Tim
 // The advisory lock serializes the triggers, so they share one event and one
 // idempotency key instead of sending two effects for one binding.
 func (s *Service) openLifecycleOperation(ctx context.Context, workspaceID, kind, reason, trigger string) (string, error) {
+	return s.openLifecycleOperationWithTenant(ctx, workspaceID, kind, reason, trigger, "", "")
+}
+
+func (s *Service) openLifecycleOperationWithTenant(ctx context.Context, workspaceID, kind, reason, trigger, tenantOperationID, reenableOperationID string) (string, error) {
 	now := s.lifecycleNow()
 	tx, err := s.Store.DB().BeginTx(ctx, nil)
 	if err != nil {
@@ -245,9 +262,21 @@ func (s *Service) openLifecycleOperation(ctx context.Context, workspaceID, kind,
 		return "", dbError(err)
 	}
 	var existing string
-	err = tx.QueryRowContext(ctx, `SELECT id FROM workspace.operations WHERE resource_id=$1 AND kind=$2
-		AND status IN ('accepted','running','awaiting_confirmation','needs_attention')
-		ORDER BY created_at DESC,id DESC LIMIT 1`, workspaceID, kind).Scan(&existing)
+	if reason == lifecycleReasonTenantSuspended {
+		if kind == lifecycleResume && reenableOperationID != "" {
+			err = tx.QueryRowContext(ctx, `SELECT id FROM workspace.operations WHERE resource_id=$1 AND kind=$2
+				AND accepted_input->>'reenableOperationId'=$3
+				ORDER BY created_at DESC,id DESC LIMIT 1`, workspaceID, kind, reenableOperationID).Scan(&existing)
+		} else {
+			err = tx.QueryRowContext(ctx, `SELECT id FROM workspace.operations WHERE resource_id=$1 AND kind=$2
+				AND accepted_input->>'tenantOperationId'=$3
+				ORDER BY created_at DESC,id DESC LIMIT 1`, workspaceID, kind, tenantOperationID).Scan(&existing)
+		}
+	} else {
+		err = tx.QueryRowContext(ctx, `SELECT id FROM workspace.operations WHERE resource_id=$1 AND kind=$2
+			AND status IN ('accepted','running','awaiting_confirmation','needs_attention')
+			ORDER BY created_at DESC,id DESC LIMIT 1`, workspaceID, kind).Scan(&existing)
+	}
 	if err == nil {
 		return existing, nil
 	}
@@ -258,15 +287,19 @@ func (s *Service) openLifecycleOperation(ctx context.Context, workspaceID, kind,
 	if err != nil {
 		return "", err
 	}
-	if !lifecycleApplicable(kind, reason, st, now) {
+	if !lifecycleApplicable(kind, reason, tenantOperationID, st, now) {
 		return "", nil
 	}
 	stage, request := lifecycleStageSuspension, trigger+"/"+reason+"/"+workspaceID
 	if kind == lifecycleResume {
 		stage, request = lifecycleStageResumption, trigger+"/resume/"+workspaceID
 	}
+	actorID := st.Launch.ActorID
+	if actorID == "" {
+		actorID = "system"
+	}
 	order := lifecycleOrder{LaunchOperationID: st.Launch.ID, GrantID: st.LaunchGrantID, Reason: reason, Trigger: trigger,
-		SubscriptionID: st.SubscriptionID, ResourceSetID: st.ResourceSetID}
+		SubscriptionID: st.SubscriptionID, ResourceSetID: st.ResourceSetID, TenantOperationID: tenantOperationID, ReenableOperationID: reenableOperationID}
 	if st.PeriodEnd.Valid {
 		order.PeriodEnd = st.PeriodEnd.Time.UTC().Format(time.RFC3339Nano)
 	}
@@ -275,7 +308,7 @@ func (s *Service) openLifecycleOperation(ctx context.Context, workspaceID, kind,
 		return "", status.Error(codes.Internal, "Workspace lifecycle event cannot be encoded")
 	}
 	op, err := s.Store.CreateOperation(ctx, tx, ownerstore.OperationInput{
-		ID: id("operation_"), TenantID: st.TenantID, ActorID: st.Launch.ActorID, Kind: kind,
+		ID: id("operation_"), TenantID: st.TenantID, ActorID: actorID, Kind: kind,
 		ResourceID: workspaceID, Stage: stage, RequestID: request, AcceptedInput: accepted,
 	})
 	if err != nil {
@@ -403,12 +436,16 @@ func (s *Service) applySuspension(ctx context.Context, op ownerstore.Operation, 
 	switch st.Status {
 	case "active", "suspended":
 		if st.Status == "active" {
+			dbReason, dbTenantOp := order.Reason, ""
+			if order.Reason == lifecycleReasonTenantSuspended {
+				dbTenantOp = order.TenantOperationID
+			}
 			// Suspend first: the Workspace's own standing records that it no
 			// longer offers its obligation, before any external owner is asked
 			// anything. Its access readback already refuses a non-active
 			// Workspace, so Serve observes the closure immediately.
-			if _, err = s.Store.DB().ExecContext(ctx, `UPDATE workspace.workspaces SET status='suspended',version=version+1,updated_at=now()
-				WHERE id=$1 AND status='active'`, op.ResourceID); err != nil {
+			if _, err = s.Store.DB().ExecContext(ctx, `UPDATE workspace.workspaces SET status='suspended',suspend_reason=$2,suspended_by_tenant_operation_id=$3,version=version+1,updated_at=now()
+				WHERE id=$1 AND status='active'`, op.ResourceID, dbReason, dbTenantOp); err != nil {
 				return dbError(err)
 			}
 		}
@@ -419,24 +456,44 @@ func (s *Service) applySuspension(ctx context.Context, op ownerstore.Operation, 
 		// A deleting, deleted or failed Workspace is no longer suspended by this
 		// event; its own closure owns whatever key remains.
 		result.KeyLifecycleAction, result.KeyLifecycleOutcome, result.KeyLifecycleCode = "none", lifecycleNotApplicable, "WORKSPACE_NOT_ACTIVE"
+		result.FabricLifecycleOutcome = lifecycleNotApplicable
 		return s.checkpointLifecycle(ctx, op, token, lifecycleStageSuperseded, lifecycleSucceeded, lifecycleConfirmed, result)
 	}
 	launch, err := s.eventLaunchOperation(ctx, st, order)
 	if err != nil {
 		return err
 	}
+	if order.Reason == lifecycleReasonResourceAbsent || st.ResourceSetID == "" || s.Fabric == nil {
+		if result.FabricLifecycleOutcome == "" {
+			result.FabricLifecycleOutcome = lifecycleNotApplicable
+		}
+	} else if result.FabricLifecycleOutcome != lifecycleConfirmed && result.FabricLifecycleOutcome != lifecycleRejected && result.FabricLifecycleOutcome != lifecycleNotApplicable {
+		if err = s.applyFabricLifecycle(ctx, op, launch, token, order, st.ResourceSetID, &result, true); err != nil {
+			return err
+		}
+	}
 	effect, err := s.applyManagedKeyLifecycle(ctx, op, token, launch, order, &result, api.ManagedKeyLifecycleState_MANAGED_KEY_LIFECYCLE_STATE_DISABLED)
 	if err != nil {
 		return err
 	}
 	result.KeyLifecycleAction, result.KeyLifecycleOutcome, result.KeyLifecycleCode = effect.Action, effect.Outcome, effect.Code
+	if result.FabricLifecycleOutcome == lifecycleUnknown || effect.Outcome == lifecycleUnknown {
+		return s.checkpointLifecycle(ctx, op, token, lifecycleStageSuspension, lifecycleAwaiting, lifecycleUnknown, result)
+	}
 	switch effect.Outcome {
 	case lifecycleConfirmed, lifecycleNotApplicable, lifecycleRejected:
+		opObs := effect.Outcome
+		if opObs == lifecycleNotApplicable {
+			opObs = lifecycleConfirmed
+		}
+		if opObs == lifecycleConfirmed && result.FabricLifecycleOutcome == lifecycleRejected {
+			opObs = lifecycleRejected
+		}
 		// The suspension itself is settled. A definite refusal is a recorded fact
-		// of this event and repeating the same command cannot change the Gateway
-		// owner's decision, so the event completes with that answer instead of
-		// claiming a key state it does not have.
-		return s.checkpointLifecycle(ctx, op, token, lifecycleStageSuspension, lifecycleSucceeded, effect.Outcome, result)
+		// of this event and repeating the same command cannot change the owner's
+		// decision, so the event completes with that answer instead of claiming
+		// state it does not have.
+		return s.checkpointLifecycle(ctx, op, token, lifecycleStageSuspension, lifecycleSucceeded, opObs, result)
 	default:
 		// An unanswered call leaves the event open and is retried with the
 		// Gateway's authoritative state re-read first; the Workspace stays
@@ -455,13 +512,37 @@ func (s *Service) applyRecovery(ctx context.Context, op ownerstore.Operation, to
 		return err
 	}
 	now := s.lifecycleNow()
-	if st.Status != "suspended" || !st.paidTerm(now) {
+	applicable := st.Status == "suspended" && st.paidTerm(now)
+	if applicable {
+		if order.Reason == lifecycleReasonTenantSuspended {
+			applicable = st.SuspendReason == lifecycleReasonTenantSuspended && order.TenantOperationID != "" && st.SuspendedByTenantOperationID == order.TenantOperationID
+		} else {
+			applicable = st.SuspendReason != lifecycleReasonTenantSuspended
+		}
+	}
+	if !applicable {
 		result.KeyLifecycleAction, result.KeyLifecycleOutcome, result.KeyLifecycleCode = "none", lifecycleNotApplicable, "RECOVERY_NOT_APPLICABLE"
+		result.FabricLifecycleOutcome = lifecycleNotApplicable
 		return s.checkpointLifecycle(ctx, op, token, lifecycleStageSuperseded, lifecycleSucceeded, lifecycleConfirmed, result)
 	}
 	launch, err := s.eventLaunchOperation(ctx, st, order)
 	if err != nil {
 		return err
+	}
+	if st.ResourceSetID == "" || s.Fabric == nil {
+		if result.FabricLifecycleOutcome == "" {
+			result.FabricLifecycleOutcome = lifecycleNotApplicable
+		}
+	} else if result.FabricLifecycleOutcome != lifecycleConfirmed {
+		if err = s.applyFabricLifecycle(ctx, op, launch, token, order, st.ResourceSetID, &result, false); err != nil {
+			return err
+		}
+		switch result.FabricLifecycleOutcome {
+		case lifecycleRejected:
+			return s.checkpointLifecycle(ctx, op, token, lifecycleStageResumption, "needs_attention", lifecycleRejected, result)
+		case lifecycleUnknown:
+			return s.checkpointLifecycle(ctx, op, token, lifecycleStageResumption, lifecycleAwaiting, lifecycleUnknown, result)
+		}
 	}
 	effect, err := s.applyManagedKeyLifecycle(ctx, op, token, launch, order, &result, api.ManagedKeyLifecycleState_MANAGED_KEY_LIFECYCLE_STATE_ACTIVE)
 	if err != nil {
@@ -470,9 +551,9 @@ func (s *Service) applyRecovery(ctx context.Context, op ownerstore.Operation, to
 	result.KeyLifecycleAction, result.KeyLifecycleOutcome, result.KeyLifecycleCode = effect.Action, effect.Outcome, effect.Code
 	switch {
 	case effect.Outcome == lifecycleConfirmed || effect.Outcome == lifecycleNotApplicable:
-		// Recovery restores the Workspace only after the original binding is
-		// confirmed usable again, so access never reopens without its key.
-		if _, err = s.Store.DB().ExecContext(ctx, `UPDATE workspace.workspaces SET status='active',version=version+1,updated_at=now()
+		// Recovery restores the Workspace only after the original resources and
+		// binding are confirmed usable again, so access never reopens without them.
+		if _, err = s.Store.DB().ExecContext(ctx, `UPDATE workspace.workspaces SET status='active',suspend_reason='',suspended_by_tenant_operation_id='',version=version+1,updated_at=now()
 			WHERE id=$1 AND status='suspended'`, op.ResourceID); err != nil {
 			return dbError(err)
 		}
@@ -489,6 +570,58 @@ func (s *Service) applyRecovery(ctx context.Context, op ownerstore.Operation, to
 	default:
 		return s.checkpointLifecycle(ctx, op, token, lifecycleStageResumption, lifecycleAwaiting, lifecycleUnknown, result)
 	}
+}
+
+func (s *Service) applyFabricLifecycle(ctx context.Context, op, launch ownerstore.Operation, token string, order lifecycleOrder, resourceSetID string, result *lifecycleResult, suspend bool) error {
+	stepKey := "resume_resources"
+	stage := lifecycleStageResumption
+	if suspend {
+		stepKey = "suspend_resources"
+		stage = lifecycleStageSuspension
+	}
+	cmd := &api.MutateResourcesCommand{
+		Context:       lifecycleContinuation(launch, op, order.GrantID, stepKey),
+		WorkspaceId:   op.ResourceID,
+		ResourceSetId: resourceSetID,
+	}
+	if err := s.beginStep(ctx, op, token, stepKey, 0, "fabric", stage, cmd); err != nil {
+		return err
+	}
+	var fabOp *api.Operation
+	var fabErr error
+	if suspend {
+		fabOp, fabErr = s.Fabric.SuspendResources(ctx, cmd)
+	} else {
+		fabOp, fabErr = s.Fabric.ResumeResources(ctx, cmd)
+	}
+	if fabErr != nil {
+		switch status.Code(fabErr) {
+		case codes.FailedPrecondition, codes.NotFound, codes.InvalidArgument:
+			result.FabricLifecycleOutcome = lifecycleRejected
+			result.FabricLifecycleCode = "OWNER_CAPABILITY_UNAVAILABLE"
+		default:
+			result.FabricLifecycleOutcome = lifecycleUnknown
+			result.FabricLifecycleCode = "DEPENDENCY_UNAVAILABLE"
+		}
+		return nil
+	}
+	if fabOp.GetOperationId() != "" {
+		result.FabricLifecycleOperationID = fabOp.GetOperationId()
+	}
+	switch {
+	case fabOp.GetStatus() == api.OperationStatusEnum_OPERATION_STATUS_ENUM_SUCCEEDED &&
+		fabOp.GetObservationResult() == api.OperationObservationResultEnum_OPERATION_OBSERVATION_RESULT_ENUM_CONFIRMED:
+		result.FabricLifecycleOutcome = lifecycleConfirmed
+		result.FabricLifecycleCode = ""
+	case fabOp.GetStatus() == api.OperationStatusEnum_OPERATION_STATUS_ENUM_FAILED &&
+		fabOp.GetObservationResult() == api.OperationObservationResultEnum_OPERATION_OBSERVATION_RESULT_ENUM_REJECTED:
+		result.FabricLifecycleOutcome = lifecycleRejected
+		result.FabricLifecycleCode = "OWNER_CAPABILITY_UNAVAILABLE"
+	default:
+		result.FabricLifecycleOutcome = lifecycleUnknown
+		result.FabricLifecycleCode = "DEPENDENCY_UNAVAILABLE"
+	}
+	return nil
 }
 
 // applyManagedKeyLifecycle asks the Gateway owner for one reversible state of the
@@ -619,13 +752,22 @@ func (s *Service) checkpointLifecycle(ctx context.Context, op ownerstore.Operati
 		return status.Error(codes.Internal, "Workspace lifecycle result cannot be encoded")
 	}
 	stepObservation := result.KeyLifecycleOutcome
-	if stepObservation == "" {
+	if stepObservation == "" || stepObservation == lifecycleNotApplicable {
 		stepObservation = observation
 	}
 	if state == lifecycleAwaiting && result.PendingAttempts >= lifecycleRecoveryLimit {
 		// The bounded budget is spent. The event stays visible for an operator and
 		// stops consuming attempts; the Workspace's own standing is unaffected.
 		state = "needs_attention"
+	}
+	opErrorCode := result.KeyLifecycleCode
+	if opErrorCode == "KEY_BINDING_ABSENT" && state == lifecycleSucceeded {
+		opErrorCode = ""
+	}
+	if opErrorCode == "" || (state == lifecycleAwaiting && result.FabricLifecycleOutcome == lifecycleUnknown) {
+		if result.FabricLifecycleCode != "" {
+			opErrorCode = result.FabricLifecycleCode
+		}
 	}
 	tx, err := s.Store.DB().BeginTx(ctx, nil)
 	if err != nil {
@@ -635,9 +777,26 @@ func (s *Service) checkpointLifecycle(ctx context.Context, op ownerstore.Operati
 	res, err := tx.ExecContext(ctx, `UPDATE workspace.operations SET result=$3,status=$4,stage=$5,observation_result=$6,
 		error_code=NULLIF($7,''),updated_at=now(),completed_at=CASE WHEN $4 IN ('succeeded','failed','cancelled') THEN now() ELSE NULL END
 		WHERE id=$1 AND worker_lease_token=$2 AND worker_lease_until>now() AND status NOT IN ('succeeded','failed','cancelled')`,
-		op.ID, token, raw, state, stage, observation, result.KeyLifecycleCode)
+		op.ID, token, raw, state, stage, observation, opErrorCode)
 	if err = fenced(res, err); err != nil {
 		return err
+	}
+	if result.FabricLifecycleOutcome != "" {
+		fabStep := "suspend_resources"
+		if op.Kind == lifecycleResume {
+			fabStep = "resume_resources"
+		}
+		fabObs := result.FabricLifecycleOutcome
+		if fabObs == lifecycleNotApplicable {
+			fabObs = lifecycleConfirmed
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE workspace.saga_steps SET observation_result=$3,owner_result_ref=NULLIF($4,''),error_code=NULLIF($5,''),
+			confirmed_at=CASE WHEN $3='confirmed' THEN now() ELSE NULL END,
+			next_attempt_at=CASE WHEN $3='unknown' THEN now()+make_interval(secs=>$6) ELSE NULL END,updated_at=now()
+			WHERE operation_id=$1 AND step_key=$2`,
+			op.ID, fabStep, fabObs, result.FabricLifecycleOperationID, result.FabricLifecycleCode, lifecycleRetryDelay.Seconds()); err != nil {
+			return dbError(err)
+		}
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE workspace.saga_steps SET observation_result=$3,owner_result_ref=NULLIF($4,''),error_code=NULLIF($5,''),
 		confirmed_at=CASE WHEN $3='confirmed' THEN now() ELSE NULL END,
@@ -784,7 +943,8 @@ func (s *Service) suspendLostWorkspaces(ctx context.Context, now time.Time) erro
 func (s *Service) recoverRestoredWorkspaces(ctx context.Context, now time.Time) error {
 	rows, err := s.Store.DB().QueryContext(ctx, `SELECT w.id FROM workspace.workspaces w
 		JOIN workspace.subscriptions s ON s.workspace_id=w.id
-		WHERE w.status='suspended' AND s.current_period_start <= $1 AND s.current_period_end > $1
+		WHERE w.status='suspended' AND w.suspend_reason <> 'tenant_suspended'
+		AND s.current_period_start <= $1 AND s.current_period_end > $1
 		AND EXISTS (SELECT 1 FROM workspace.subscription_periods p WHERE p.subscription_id=s.id
 			AND p.period_start=s.current_period_start AND p.period_end=s.current_period_end
 			AND p.charge_wallet_operation_id=s.last_charge_wallet_operation_id

@@ -173,3 +173,12 @@ Fabric may prepare the sandbox and return resource facts, but a
 successful resource readback is not an Agent-ready result. Existing remote jobs,
 Connect-backed access, App, Workspace and domain-agent callers remain valid
 outside this specific delivery chain.
+
+## Currentness
+
+Current production and portable implementations in `services/fabric/` cover the
+prepaid/fixed-resource `tencent-tke` and quota-enforced `local-docker`
+adapters. Logical `OPL Connect` external data/device connectors and
+GPU/SSH/HPC compute adapters are target architecture extensions tracked outside
+current implemented adapters (see [status.md](status.md) and
+[roadmap.md](roadmap.md)).

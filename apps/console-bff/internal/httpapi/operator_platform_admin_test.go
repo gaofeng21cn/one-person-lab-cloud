@@ -208,3 +208,63 @@ func TestOperatorPlatformAdminWriteRoute(t *testing.T) {
 		t.Fatalf("expected 422 on FailedPrecondition, got %d body=%s", preRec.Code, preRec.Body.String())
 	}
 }
+
+func TestOperatorAccountsWalletBindingProjection(t *testing.T) {
+	now := timestamppb.New(time.Date(2026, 11, 28, 2, 0, 0, 0, time.UTC))
+	tenant := &platformAdminTenantProbe{
+		listResp: &api.OperatorGatewayAccountPage{
+			Total:    2,
+			Page:     1,
+			PageSize: 20,
+			Items: []*api.OperatorGatewayAccount{
+				{
+					ActorId:             "45",
+					Email:               "bound@example.test",
+					Status:              "active",
+					TenantId:            proto.String("tenant-45"),
+					WalletBindingActive: true,
+					GatewayUpdatedAt:    now,
+				},
+				{
+					ActorId:             "46",
+					Email:               "unbound@example.test",
+					Status:              "active",
+					WalletBindingActive: false,
+					GatewayUpdatedAt:    now,
+				},
+			},
+		},
+	}
+	identity := &fakeIdentity{
+		session: &api.Session{ActorId: "admin-1", CsrfToken: "csrf-admin"},
+		decisions: map[api.AuthorizationActionEnum]*api.AuthorizationDecision{
+			operatorPrivilegeAction: activationPlatformDecision(operatorPrivilegeAction, api.OwnerEnum_OWNER_ENUM_CAPABILITY, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", "op-1"),
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORACCOUNTS: activationPlatformDecision(api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORACCOUNTS, api.OwnerEnum_OWNER_ENUM_TENANT, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM, "", "list-op-1"),
+		},
+	}
+	handler := (&Server{identity: identity, tenant: tenant}).Handler()
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/operator/accounts", nil)
+	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "session-admin"})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var env struct {
+		Data struct {
+			Items []map[string]any `json:"items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.Data.Items) != 2 {
+		t.Fatalf("unexpected items: %+v", env.Data.Items)
+	}
+	if env.Data.Items[0]["tenantId"] != "tenant-45" || env.Data.Items[0]["walletBindingActive"] != true {
+		t.Fatalf("expected active binding on item 0, got %+v", env.Data.Items[0])
+	}
+	if _, hasTenantID := env.Data.Items[1]["tenantId"]; hasTenantID || env.Data.Items[1]["walletBindingActive"] != false {
+		t.Fatalf("expected omitted tenantId and false walletBindingActive on item 1, got %+v", env.Data.Items[1])
+	}
+}

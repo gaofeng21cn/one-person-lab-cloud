@@ -50,6 +50,7 @@ type Service struct {
 	api.UnimplementedServeAgentCoordinationServer
 	api.UnimplementedServeRuntimeAdapterServer
 	api.UnimplementedServeAccessControlServer
+	api.UnimplementedServePlanChangeControlServer
 	api.UnimplementedOwnerCommitReadbackServer
 	api.UnimplementedClaimUsageReadbackServer
 	DB         *sql.DB
@@ -104,6 +105,7 @@ func (s *Service) Register(server *ownerservice.Server) error {
 		api.RegisterServeAgentCoordinationServer(g, s)
 		api.RegisterServeRuntimeAdapterServer(g, s)
 		api.RegisterServeAccessControlServer(g, s)
+		api.RegisterServePlanChangeControlServer(g, s)
 		api.RegisterOwnerCommitReadbackServer(g, s)
 		api.RegisterClaimUsageReadbackServer(g, s)
 	})

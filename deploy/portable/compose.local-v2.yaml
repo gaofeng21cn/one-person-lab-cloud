@@ -549,7 +549,7 @@ services:
     # labels are the same two the fabric-local-docker overlay declares, so the
     # name above and the identity checked below cannot drift apart.
     labels:
-      opl.fabric.local-docker.gateway: control-plane
+      opl.fabric.local-docker.gateway: opl-cloud
       opl.cloud.fabric-provider: local-docker
     environment:
       <<: *opl-v2-environment

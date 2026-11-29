@@ -337,19 +337,48 @@ func (s *Server) ReadReceiptByReference(ctx context.Context, r *api.GetReceiptBy
 		if status.Code(localErr) != codes.NotFound {
 			return nil, localErr
 		}
-		// The provider action is the third arm of this resolver and is deliberately not
-		// a separate RPC: no owner reads its typed evidence envelope, because a caller
-		// that already holds the appended Receipt reads it back in Receipt space. So the
-		// arm reaches the store directly, under the same Workspace authorization the two
-		// funded readbacks apply, and returns the stored Receipt.
+		// The provider action arm is followed by PlanChange and PlanChangeRefund
+		// evidence so Fabric and Workspace can resolve any PlanChange receipt under
+		// the same Workspace owner reference space.
 		stored, storeErr := s.store.ReadProviderActionReceipt(ctx, r.GetOwnerEvidenceReference())
-		if storeErr != nil {
+		if storeErr == nil {
+			if err = s.authorizeStoredReceipt(ctx, r, stored.WorkspaceID, stored.TenantID, stored.Evidence.GetOwnerCommitEvidence()); err != nil {
+				return nil, err
+			}
+			return stored.Evidence.Receipt, nil
+		}
+		if !errors.Is(storeErr, ledger.ErrReceiptNotFound) {
 			return nil, receiptError(storeErr)
 		}
-		if err = s.authorizeStoredReceipt(ctx, r, stored.WorkspaceID, stored.TenantID, stored.Evidence.GetOwnerCommitEvidence()); err != nil {
+		peer, ok := ownerservice.PeerOwner(ctx)
+		if !ok || (peer != owneridentity.Workspace.Service() && peer != owneridentity.Fabric.Service()) {
+			return nil, status.Error(codes.Unauthenticated, "verified Workspace or Fabric peer required")
+		}
+		if err := ownerservice.ValidateCallContext(ctx, r.GetContext()); err != nil {
 			return nil, err
 		}
-		return stored.Evidence.Receipt, nil
+		if pc, pcErr := s.store.ReadPlanChangeReceipt(ctx, r.GetOwnerEvidenceReference()); pcErr == nil {
+			if pc.CommittingActorID == "" {
+				return nil, status.Error(codes.FailedPrecondition, "stored receipt evidence names no committing actor")
+			}
+			if err = s.authorizeReceipt(ctx, r.GetContext(), api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETRECEIPT, pc.WorkspaceID, pc.TenantID, pc.CommittingActorID); err != nil {
+				return nil, err
+			}
+			return pc.Receipt, nil
+		} else if !errors.Is(pcErr, ledger.ErrReceiptNotFound) {
+			return nil, receiptError(pcErr)
+		}
+		ref, refErr := s.store.ReadPlanChangeRefundReceipt(ctx, r.GetOwnerEvidenceReference())
+		if refErr != nil {
+			return nil, receiptError(refErr)
+		}
+		if ref.CommittingActorID == "" {
+			return nil, status.Error(codes.FailedPrecondition, "stored receipt evidence names no committing actor")
+		}
+		if err = s.authorizeReceipt(ctx, r.GetContext(), api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETRECEIPT, ref.WorkspaceID, ref.TenantID, ref.CommittingActorID); err != nil {
+			return nil, err
+		}
+		return ref.Receipt, nil
 	default:
 		return nil, status.Error(codes.InvalidArgument, "original owner reference required")
 	}

@@ -135,6 +135,11 @@ func (p *fakeTencentProvider) ReadStorageAttachment(_ context.Context, attachmen
 	return attachment, nil
 }
 
+func (p *fakeTencentProvider) ResizeStorageVolume(_ context.Context, volume fabric.StorageVolume, targetSizeGB int) (fabric.StorageVolume, error) {
+	volume.SizeGB = targetSizeGB
+	return volume, nil
+}
+
 func (p *fakeTencentProvider) DetachStorageAttachment(context.Context, fabric.StorageAttachment) (fabric.StorageAttachment, error) {
 	return fabric.StorageAttachment{}, nil
 }

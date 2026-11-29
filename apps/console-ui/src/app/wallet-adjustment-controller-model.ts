@@ -17,6 +17,7 @@ export function sameWalletAdjustmentInput(left: WalletAdjustmentRequest, right: 
     && left.amountUsd === right.amountUsd
     && left.reason === right.reason
     && (left.relatedOperationId || "") === (right.relatedOperationId || "")
+    && (left.tenantId || "") === (right.tenantId || "")
     && left.confirmationAccountId === right.confirmationAccountId;
 }
 

@@ -10,7 +10,8 @@ import { isAgentLaunchSurface } from "../../app/workspace-launch-controller-mode
 import type { AgentWorkspaceLaunchController } from "../../app/use-workspace-launch-controller.ts";
 import {
   presentWorkspaceApplicationAvailability, presentWorkspaceApplicationInstallation,
-  presentWorkspaceLaunch, presentWorkspaceLaunchStage, presentWorkspaceResourceReadiness
+  presentWorkspaceLaunch, presentWorkspaceLaunchStage, presentWorkspaceOperationStatus,
+  presentWorkspaceResourceReadiness
 } from "../../app/workspace-experience-model.ts";
 import { Alert, Button, Checkbox, Field } from "../ui/index.ts";
 import { formatDate, formatUsdMicros } from "../../console-model.ts";
@@ -95,11 +96,11 @@ function AgentLaunchPage({
         <WorkspaceLaunchSteps current="operation" />
         <div className="workspace-launch-layout workspace-launch-layout--operation">
           <section className="launch-operation">
-            <div className="launch-operation-head"><div><h2>{operation.status === "succeeded" && canOpen ? "工作空间已就绪" : operation.status === "succeeded" ? "正在完成开通" : operation.status === "needs_attention" ? "需要管理员处理" : operation.status === "failed" ? "工作空间开通失败" : "正在开通工作空间"}</h2><p>{operation.status === "succeeded" && canOpen ? "现在可以打开使用，订单仍在后台同步确认中。" : operation.status === "succeeded" ? "正在同步订单与应用状态，请刷新查看进度，暂勿重复提交。" : operation.status === "needs_attention" ? "本次开通需要管理员核实，请勿重复提交。" : operation.status === "failed" ? "开通未完成，请联系管理员查看原因。" : "正在准备资源并部署应用。"}</p></div></div>
+            <div className="launch-operation-head"><div><h2>{operation.status === "succeeded" && canOpen ? "工作空间已就绪" : operation.status === "succeeded" ? "正在完成开通" : operation.status === "needs_attention" ? "需要管理员处理" : operation.status === "failed" ? "工作空间开通失败" : "正在开通工作空间"}</h2><p>{operation.status === "succeeded" && canOpen ? "现在可以打开使用；后台订单同步与最终确认将在片刻内完成。" : operation.status === "succeeded" ? "正在同步订单与应用状态，请刷新查看进度，暂勿重复提交。" : operation.status === "needs_attention" ? "本次开通需要管理员核实，请勿重复提交。" : operation.status === "failed" ? "开通未完成，请联系管理员查看原因。" : "正在准备资源并部署应用。"}</p></div></div>
             <details className="launch-diagnostic"><summary>技术详情</summary><dl className="operation-readback"><div><dt>操作编号</dt><dd>{operation.operationId}</dd></div><div><dt>阶段</dt><dd>{operation.stage}</dd></div><div><dt>状态</dt><dd>{operation.status}</dd></div></dl></details>
             {controller.agentPollIssue === "unknown" ? <Alert color="warning" title="进度同步中" description="暂时无法获取最新进度，请勿重复提交；稍后刷新即可继续查看。" /> : null}
             {controller.agentPollIssue === "timeout" ? <Alert color="warning" title="仍在处理中" description="处理时间较长，请稍后刷新查看进度。" /> : null}
-            {controller.agentWorkspace ? <details className="launch-diagnostic"><summary>工作空间详情</summary><dl className="operation-readback"><div><dt>工作空间</dt><dd>{controller.agentWorkspace.name}</dd></div><div><dt>资源</dt><dd>{presentWorkspaceResourceReadiness(controller.agentWorkspace.resourceReadiness)}</dd></div><div><dt>应用</dt><dd>{presentWorkspaceApplicationAvailability(controller.agentWorkspace.applicationAvailability)}</dd></div><div><dt>订单状态</dt><dd>同步中</dd></div></dl></details> : null}
+            {controller.agentWorkspace ? <details className="launch-diagnostic"><summary>工作空间详情</summary><dl className="operation-readback"><div><dt>工作空间</dt><dd>{controller.agentWorkspace.name}</dd></div><div><dt>资源</dt><dd>{presentWorkspaceResourceReadiness(controller.agentWorkspace.resourceReadiness)}</dd></div><div><dt>应用</dt><dd>{presentWorkspaceApplicationAvailability(controller.agentWorkspace.applicationAvailability)}</dd></div><div><dt>订单状态</dt><dd>{presentWorkspaceOperationStatus(operation.status, canOpen)}</dd></div></dl></details> : null}
             <div className="launch-operation-actions">
               {canOpen ? <Button color="primary" onClick={controller.openAgentWorkspace}>打开应用</Button> : null}
               {operation.status === "succeeded" && canOpen ? <Button onClick={controller.startAnotherAgentLaunch} variant="outline">创建另一个工作空间</Button> : null}
@@ -174,6 +175,11 @@ function AgentLaunchPage({
                 <RadioGroup.Item block value="opl_app">OPL App</RadioGroup.Item>
                 <RadioGroup.Item block value="agent">已构建智能体</RadioGroup.Item>
               </RadioGroup>
+              <p className="workspace-launch-note">
+                {isDefaultApp
+                  ? "OPL App：开箱即用的云端工作环境，内置常用工具与模型接入。"
+                  : "已构建智能体：将你在「我的智能体」上传并获批的专属智能体部署为独立工作空间。"}
+              </p>
             </fieldset>
             {isDefaultApp ? controller.agentReadLoading.app ? <p className="workspace-launch-note" role="status">正在读取应用…</p> : controller.agentReadErrors.app ? <Alert color="warning" title="应用目录暂不可用" description="请刷新后重试。" /> : controller.agentRuntimeVersions.length > 1 ? <details className="launch-diagnostic"><summary>应用版本 · {release?.versionLabel || release?.name}</summary>
               <select aria-label="应用版本" className="console-native-select" onChange={(event) => controller.setAgentRuntimeVersionId(event.currentTarget.value)} value={controller.agentRuntimeVersionId}>
@@ -205,7 +211,13 @@ function AgentLaunchPage({
           </section>
           <aside className="workspace-order-summary">
             <header><strong>{isDefaultApp ? (release?.name || "OPL App") : (version?.versionLabel || "未选择智能体")}</strong>{isDefaultApp && release?.versionLabel ? <span>版本 {release.versionLabel}</span> : null}</header>
-            <dl className="workspace-order-summary__facts"><div><dt>套餐</dt><dd>{compute?.name || "未选择"}</dd></div><div><dt>包含存储</dt><dd>{offer ? `${offer.storageCapacityGiB} GiB` : "未选择"}</dd></div><div><dt>每月合计</dt><dd>{offer ? formatUsdMicros(offer.monthlyUSDMicros) : "未选择"}</dd></div><div><dt>可用余额</dt><dd>{controller.agentPayerWallet ? formatUsdMicros(controller.agentPayerWallet.balanceUSDMicros) : controller.agentReadLoading.wallet ? "读取中" : "暂不可用"}</dd></div></dl>{controller.agentReadErrors.wallet ? <p className="workspace-launch-note" role="status">可用余额暂不可用，请刷新后重试。</p> : null}
+            <dl className="workspace-order-summary__facts"><div><dt>套餐</dt><dd>{compute?.name || "未选择"}</dd></div><div><dt>包含存储</dt><dd>{offer ? `${offer.storageCapacityGiB} GiB` : "未选择"}</dd></div><div><dt>每月合计</dt><dd>{offer ? formatUsdMicros(offer.monthlyUSDMicros) : "未选择"}</dd></div><div><dt>可用余额</dt><dd>{controller.agentPayerWallet ? formatUsdMicros(controller.agentPayerWallet.balanceUSDMicros) : controller.agentReadLoading.wallet ? "读取中" : "暂不可用"}</dd></div></dl>
+            {controller.agentReadErrors.wallet ? <p className="workspace-launch-note" role="status">可用余额暂不可用，请刷新后重试。</p> : null}
+            {controller.agentPayerWallet && offer && BigInt(controller.agentPayerWallet.balanceUSDMicros) < BigInt(offer.monthlyUSDMicros) ? (
+              <Alert color="info" description="你仍可先查看精确报价，确认下单前请联系管理员充值。" title="当前可用余额低于所选套餐月费" />
+            ) : controller.agentPayerWallet && BigInt(controller.agentPayerWallet.balanceUSDMicros) <= 0n ? (
+              <Alert color="info" description="你仍可先查看精确报价，确认下单前请联系管理员充值。" title="当前可用余额为 $0.00" />
+            ) : null}
             <div className="workspace-order-summary__action"><Button busy={controller.agentBusy} color="primary" disabled={!controller.agentCanQuote} onClick={controller.reviewAgentLaunch}>查看报价</Button></div>
           </aside>
         </div>

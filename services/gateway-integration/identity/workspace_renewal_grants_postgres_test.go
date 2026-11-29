@@ -1,9 +1,11 @@
 package identity_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -202,4 +204,52 @@ func TestWorkspaceRenewalGrantAuthorizesTheProviderExtension(t *testing.T) {
 			t.Fatalf("the launch grant reached the provider extension: %v", err)
 		}
 	})
+}
+
+type stubRenewalConsentReadback struct {
+	api.WorkspaceAuthorizationReadbackClient
+	readback *api.RenewalConsentReadback
+	err      error
+	calls    int
+	last     *api.ReadRenewalConsentRequest
+}
+
+func (c *stubRenewalConsentReadback) ReadRenewalConsent(_ context.Context, r *api.ReadRenewalConsentRequest, _ ...grpc.CallOption) (*api.RenewalConsentReadback, error) {
+	c.calls++
+	c.last = proto.Clone(r).(*api.ReadRenewalConsentRequest)
+	if c.err != nil {
+		return nil, c.err
+	}
+	return proto.Clone(c.readback).(*api.RenewalConsentReadback), nil
+}
+
+func TestRenewalGrantWithConsentReadbackPostgres(t *testing.T) {
+	f := renewalGrantSystem(t)
+	wsCtx := ownerservice.WithPeerOwner(t.Context(), owneridentity.Workspace.Service())
+
+	// Missing WorkspaceAuthReadback fails closed.
+	req := proto.Clone(f.request).(*api.AcceptedOperationGrantRequest)
+	req.RenewalConsentId = proto.String("rconsent-active")
+	req.SubscriptionPeriodId = proto.String("period-auto-1")
+	if _, err := f.s.IssueAcceptedOperationGrant(wsCtx, req); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("auto-renewal grant allowed without WorkspaceAuthReadback: %v", err)
+	}
+
+	// Inactive consent is denied.
+	reader := &stubRenewalConsentReadback{readback: &api.RenewalConsentReadback{
+		SubscriptionId: "workspace-renewal", ConsentId: "rconsent-active", Active: false, Outcome: api.Observation_OBSERVATION_REJECTED,
+	}}
+	f.s.WorkspaceAuthReadback = reader
+	if _, err := f.s.IssueAcceptedOperationGrant(wsCtx, req); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("inactive renewal consent was accepted: %v", err)
+	}
+
+	// Active confirmed matching consent issues the grant.
+	reader.readback = &api.RenewalConsentReadback{
+		SubscriptionId: "workspace-renewal", ConsentId: "rconsent-active", Active: true, Outcome: api.Observation_OBSERVATION_CONFIRMED,
+	}
+	grant, err := f.s.IssueAcceptedOperationGrant(wsCtx, req)
+	if err != nil || grant.GetId() == "" || reader.calls != 2 {
+		t.Fatalf("expected auto-renewal grant with confirmed active consent: grant=%v err=%v calls=%d", grant, err, reader.calls)
+	}
 }

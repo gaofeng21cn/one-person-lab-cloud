@@ -34,6 +34,7 @@ const (
 	serviceGrantDefaultTTL          = 120 * time.Second
 	maxServiceEntitlementReasonRune = 200
 	maxServiceEntitlementBatchSize  = 100
+	LinkRelayServiceID              = "link_relay"
 	AdmissionAllowlistOnly          = "allowlist_only"
 	AdmissionActiveGatewayDefault   = "active_gateway_default_with_overrides"
 )
@@ -491,32 +492,45 @@ func (s *Service) IssueServiceGrant(ctx context.Context, r *api.IssueServiceGran
 	role := "user"
 	limits := cloneAndMergeLimits(entry.DefaultLimits, nil)
 
-	switch {
-	case errors.Is(scanErr, sql.ErrNoRows):
-		if entry.AdmissionMode != AdmissionActiveGatewayDefault {
+	if serviceID == LinkRelayServiceID {
+		relayEnabled, _, _, relayErr := s.readActorLinkRelayEntitlement(ctx, actorID)
+		if relayErr != nil {
+			return nil, relayErr
+		}
+		if !relayEnabled {
 			return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
 		}
-	case scanErr != nil:
-		return nil, persistence(scanErr)
-	default:
-		if !rowEnabled || (rowExpiresAt.Valid && !rowExpiresAt.Time.After(now)) {
-			return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
+		if scanErr != nil && !errors.Is(scanErr, sql.ErrNoRows) {
+			return nil, persistence(scanErr)
 		}
-		if rowRole = strings.TrimSpace(rowRole); rowRole != "" {
-			role = rowRole
-		}
-		if rowOrigin.Valid && strings.TrimSpace(rowOrigin.String) != "" {
-			override := strings.TrimSpace(rowOrigin.String)
-			if !validCanonicalHTTPSOrigin(override) {
-				return nil, status.Error(codes.FailedPrecondition, "service entitlement origin_override is invalid")
+		if scanErr == nil {
+			if rowExpiresAt.Valid && !rowExpiresAt.Time.After(now) {
+				return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
 			}
-			origin = override
+			var err error
+			role, origin, limits, err = applyServiceEntitlementOverrides(rowRole, rowOrigin, rowLimitsRaw, origin, role, limits)
+			if err != nil {
+				return nil, err
+			}
 		}
-		overrideLimits, limitErr := limitsFromRawJSON(rowLimitsRaw)
-		if limitErr != nil {
-			return nil, status.Error(codes.FailedPrecondition, "service entitlement limits_json is invalid")
+	} else {
+		switch {
+		case errors.Is(scanErr, sql.ErrNoRows):
+			if entry.AdmissionMode != AdmissionActiveGatewayDefault {
+				return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
+			}
+		case scanErr != nil:
+			return nil, persistence(scanErr)
+		default:
+			if !rowEnabled || (rowExpiresAt.Valid && !rowExpiresAt.Time.After(now)) {
+				return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
+			}
+			var err error
+			role, origin, limits, err = applyServiceEntitlementOverrides(rowRole, rowOrigin, rowLimitsRaw, origin, role, limits)
+			if err != nil {
+				return nil, err
+			}
 		}
-		limits = cloneAndMergeLimits(limits, overrideLimits)
 	}
 
 	expiresAt := now.Add(s.grantSigner.ttl)
@@ -636,6 +650,9 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 	if _, err := s.Gateway.directoryIdentity(ctx, targetActorID); err != nil {
 		return nil, err
 	}
+	if serviceID == LinkRelayServiceID && !body.GetEnabled() && s.isBootstrapAdmin(targetActorID) {
+		return nil, status.Error(codes.PermissionDenied, "bootstrap platform administrator link relay access is reserved")
+	}
 
 	canonicalBody := proto.Clone(body).(*api.SetServiceEntitlementRequest)
 	canonicalBody.ConfirmationAccountId = targetActorID
@@ -647,6 +664,11 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 	}
 	out := &api.ServiceEntitlementCommand{}
 	err = s.command(ctx, c, "platform", "SetServiceEntitlement", canonicalReq, out, func(tx *sql.Tx) error {
+		if serviceID == LinkRelayServiceID {
+			if _, lockErr := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "tenant:link_relay:"+targetActorID); lockErr != nil {
+				return persistence(lockErr)
+			}
+		}
 		var prevExists bool
 		var prevEnabled bool
 		var prevRole string
@@ -667,6 +689,24 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 			prevRole = "user"
 		default:
 			return persistence(scanErr)
+		}
+		if serviceID == LinkRelayServiceID {
+			var lrEnabled bool
+			lrErr := tx.QueryRowContext(ctx, `SELECT relay_enabled FROM tenant.link_relay_entitlements WHERE actor_id=$1 FOR UPDATE`, targetActorID).Scan(&lrEnabled)
+			switch {
+			case lrErr == nil:
+				prevEnabled = lrEnabled
+			case errors.Is(lrErr, sql.ErrNoRows):
+				if !prevExists {
+					isAdmin, adminErr := s.isPlatformAdmin(ctx, targetActorID)
+					if adminErr != nil {
+						return adminErr
+					}
+					prevEnabled = isAdmin
+				}
+			default:
+				return persistence(lrErr)
+			}
 		}
 
 		nextEnabled := body.GetEnabled()
@@ -728,6 +768,18 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 			    updated_at=now()`,
 			targetActorID, serviceID, nextEnabled, nextRole, nextOrigin, string(nextLimitsBytes), nextExpires, reason, c.GetActorId()); execErr != nil {
 			return persistence(execErr)
+		}
+		if serviceID == LinkRelayServiceID {
+			if _, execErr := tx.ExecContext(ctx, `
+				INSERT INTO tenant.link_relay_entitlements(actor_id,relay_enabled,reason,updated_by,updated_at)
+				VALUES($1,$2,$3,$4,now())
+				ON CONFLICT (actor_id) DO UPDATE
+				SET relay_enabled=EXCLUDED.relay_enabled,
+				    reason=EXCLUDED.reason,
+				    updated_by=EXCLUDED.updated_by,
+				    updated_at=now()`, targetActorID, nextEnabled, reason, c.GetActorId()); execErr != nil {
+				return persistence(execErr)
+			}
 		}
 
 		action := "account.service_entitlement.update"
@@ -828,6 +880,24 @@ func (s *Service) ListServiceEntitlements(ctx context.Context, r *api.ListServic
 	if len(rawIDs) > maxServiceEntitlementBatchSize {
 		return nil, status.Error(codes.InvalidArgument, "too many actor ids requested")
 	}
+	return s.evaluateServiceEntitlements(ctx, rawIDs, true, true)
+}
+
+// ListCallerServiceEntitlements returns effective companion service entitlements
+// for the authenticated caller's Gateway subject without exposing operator-only
+// override/audit metadata.
+func (s *Service) ListCallerServiceEntitlements(ctx context.Context, r *api.ListCallerServiceEntitlementsRpcRequest) (*api.ServiceEntitlementList, error) {
+	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
+		return nil, err
+	}
+	actorID, _, active, err := s.resolveCallerGatewaySubject(ctx, r.GetContext(), "")
+	if err != nil {
+		return nil, err
+	}
+	return s.evaluateServiceEntitlements(ctx, []string{actorID}, false, active)
+}
+
+func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []string, includeAdminMetadata, gatewayActive bool) (*api.ServiceEntitlementList, error) {
 	if len(rawIDs) == 0 || len(s.serviceCatalog) == 0 {
 		return &api.ServiceEntitlementList{}, nil
 	}
@@ -896,6 +966,19 @@ func (s *Service) ListServiceEntitlements(ctx context.Context, r *api.ListServic
 		return nil, persistence(err)
 	}
 
+	var linkRelayRows map[string]linkRelayEntitlementRow
+	var linkRelayAdmins map[string]bool
+	if _, hasLinkRelay := s.serviceCatalog[LinkRelayServiceID]; hasLinkRelay {
+		linkRelayRows, err = s.linkRelayEntitlementRows(ctx, unique)
+		if err != nil {
+			return nil, err
+		}
+		linkRelayAdmins, err = s.platformAdminStates(ctx, unique)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	now := time.Now().UTC()
 	serviceIDs := s.sortedCatalogServiceIDs()
 	items := make([]*api.ServiceEntitlementReadback, 0, len(unique)*len(serviceIDs))
@@ -903,6 +986,55 @@ func (s *Service) ListServiceEntitlements(ctx context.Context, r *api.ListServic
 		for _, serviceID := range serviceIDs {
 			entry := s.serviceCatalog[serviceID]
 			row, found := stored[actorID+":"+serviceID]
+			if serviceID == LinkRelayServiceID {
+				lrRow, hasExplicit := linkRelayRows[actorID]
+				enabled := lrRow.enabled
+				if !hasExplicit {
+					enabled = linkRelayAdmins[actorID]
+				}
+				origin := entry.DefaultOrigin
+				role := "user"
+				mergedLimits := cloneAndMergeLimits(entry.DefaultLimits, nil)
+				expired := false
+				if found {
+					if row.originOverride.Valid && strings.TrimSpace(row.originOverride.String) != "" {
+						origin = strings.TrimSpace(row.originOverride.String)
+					}
+					if trimmedRole := strings.TrimSpace(row.role); trimmedRole != "" {
+						role = trimmedRole
+					}
+					mergedLimits = cloneAndMergeLimits(mergedLimits, row.limits)
+					expired = row.expiresAt.Valid && !row.expiresAt.Time.After(now)
+				}
+				limitsStruct, structErr := limitsToStruct(mergedLimits)
+				if structErr != nil {
+					return nil, status.Error(codes.Internal, "failed to encode service limits")
+				}
+				readback := &api.ServiceEntitlementReadback{
+					ActorId:             actorID,
+					ServiceId:           serviceID,
+					AdmissionMode:       entry.AdmissionMode,
+					HasExplicitOverride: hasExplicit,
+					Enabled:             enabled,
+					EffectiveEnabled:    gatewayActive && enabled && !expired,
+					Role:                role,
+					Origin:              origin,
+					Limits:              limitsStruct,
+				}
+				if hasExplicit {
+					readback.Reason = proto.String(lrRow.reason)
+					readback.UpdatedBy = proto.String(lrRow.updatedBy)
+					readback.UpdatedAt = timestamppb.New(lrRow.updatedAt)
+				}
+				if found && row.originOverride.Valid {
+					readback.OriginOverride = proto.String(row.originOverride.String)
+				}
+				if found && row.expiresAt.Valid {
+					readback.ExpiresAt = timestamppb.New(row.expiresAt.Time)
+				}
+				items = append(items, readback)
+				continue
+			}
 			if !found {
 				defaultEnabled := entry.AdmissionMode == AdmissionActiveGatewayDefault
 				limitsStruct, structErr := limitsToStruct(entry.DefaultLimits)
@@ -915,7 +1047,7 @@ func (s *Service) ListServiceEntitlements(ctx context.Context, r *api.ListServic
 					AdmissionMode:       entry.AdmissionMode,
 					HasExplicitOverride: false,
 					Enabled:             defaultEnabled,
-					EffectiveEnabled:    defaultEnabled,
+					EffectiveEnabled:    gatewayActive && defaultEnabled,
 					Role:                "user",
 					Origin:              entry.DefaultOrigin,
 					Limits:              limitsStruct,
@@ -935,7 +1067,7 @@ func (s *Service) ListServiceEntitlements(ctx context.Context, r *api.ListServic
 			if structErr != nil {
 				return nil, status.Error(codes.Internal, "failed to encode service limits")
 			}
-			effectiveEnabled := row.enabled && (!row.expiresAt.Valid || row.expiresAt.Time.After(now))
+			effectiveEnabled := gatewayActive && row.enabled && (!row.expiresAt.Valid || row.expiresAt.Time.After(now))
 			readback := &api.ServiceEntitlementReadback{
 				ActorId:             actorID,
 				ServiceId:           serviceID,
@@ -946,12 +1078,14 @@ func (s *Service) ListServiceEntitlements(ctx context.Context, r *api.ListServic
 				Role:                role,
 				Origin:              origin,
 				Limits:              limitsStruct,
-				Reason:              proto.String(row.reason),
-				UpdatedBy:           proto.String(row.updatedBy),
-				UpdatedAt:           timestamppb.New(row.updatedAt),
 			}
-			if row.originOverride.Valid {
-				readback.OriginOverride = proto.String(row.originOverride.String)
+			if includeAdminMetadata {
+				readback.Reason = proto.String(row.reason)
+				readback.UpdatedBy = proto.String(row.updatedBy)
+				readback.UpdatedAt = timestamppb.New(row.updatedAt)
+				if row.originOverride.Valid {
+					readback.OriginOverride = proto.String(row.originOverride.String)
+				}
 			}
 			if row.expiresAt.Valid {
 				readback.ExpiresAt = timestamppb.New(row.expiresAt.Time)
@@ -960,4 +1094,24 @@ func (s *Service) ListServiceEntitlements(ctx context.Context, r *api.ListServic
 		}
 	}
 	return &api.ServiceEntitlementList{Items: items}, nil
+}
+
+func applyServiceEntitlementOverrides(rowRole string, rowOrigin sql.NullString, rowLimitsRaw []byte, baseOrigin, baseRole string, baseLimits map[string]any) (string, string, map[string]any, error) {
+	role := baseRole
+	if trimmed := strings.TrimSpace(rowRole); trimmed != "" {
+		role = trimmed
+	}
+	origin := baseOrigin
+	if rowOrigin.Valid && strings.TrimSpace(rowOrigin.String) != "" {
+		override := strings.TrimSpace(rowOrigin.String)
+		if !validCanonicalHTTPSOrigin(override) {
+			return "", "", nil, status.Error(codes.FailedPrecondition, "service entitlement origin_override is invalid")
+		}
+		origin = override
+	}
+	overrideLimits, limitErr := limitsFromRawJSON(rowLimitsRaw)
+	if limitErr != nil {
+		return "", "", nil, status.Error(codes.FailedPrecondition, "service entitlement limits_json is invalid")
+	}
+	return role, origin, cloneAndMergeLimits(baseLimits, overrideLimits), nil
 }

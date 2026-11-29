@@ -40,10 +40,14 @@ Console -> Console BFF -> Workspace / Resource Catalog -> Fabric + Serve + Ledge
 ```
 
 The retained Control Plane Local-Docker path remains implemented for its
-existing callers. Completion requires create, authoritative readback, use and
-lifecycle evidence for the same exact Candidate on a supported host. Compose
-startup of the control services does not satisfy this boundary; see
-[current capability](status.md) and the current [P0 gaps](roadmap.md).
+existing callers. Current Workspace capabilities cover quote-based launch,
+manual pre-expiry renewal, model updates, and multi-stage deletion; local-to-cloud
+project sync/round-trip workflows, auto-renewal, post-expiry revival, and D17
+plan resizing (`PlanChange`) remain phased roadmap items. Completion requires
+create, authoritative readback, use and lifecycle evidence for the same exact
+Candidate on a supported host. Compose startup of the control services does not
+satisfy this boundary; see [current capability](status.md) and the current
+[gaps](roadmap.md).
 
 ## Workspace Product Flow
 

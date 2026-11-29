@@ -47,6 +47,26 @@ func (d *rebindDispatcher) RenewResource(context.Context, coordination.ResourceR
 	return coordination.ResourceRenewalResult{}, fmt.Errorf("fixture_provider_renew_unavailable")
 }
 
+func (d *localFixture) ResizeResources(context.Context, coordination.ResourceResizeIntent) (coordination.ResourceResizeResult, error) {
+	return coordination.ResourceResizeResult{}, fmt.Errorf("fixture_provider_resize_unavailable")
+}
+
+func (d *managedSecretDispatcher) ResizeResources(context.Context, coordination.ResourceResizeIntent) (coordination.ResourceResizeResult, error) {
+	return coordination.ResourceResizeResult{}, fmt.Errorf("fixture_provider_resize_unavailable")
+}
+
+func (d *tencentFixture) ResizeResources(context.Context, coordination.ResourceResizeIntent) (coordination.ResourceResizeResult, error) {
+	return coordination.ResourceResizeResult{}, fmt.Errorf("fixture_provider_resize_unavailable")
+}
+
+func (d *secretDispatcher) ResizeResources(context.Context, coordination.ResourceResizeIntent) (coordination.ResourceResizeResult, error) {
+	return coordination.ResourceResizeResult{}, fmt.Errorf("fixture_provider_resize_unavailable")
+}
+
+func (d *rebindDispatcher) ResizeResources(context.Context, coordination.ResourceResizeIntent) (coordination.ResourceResizeResult, error) {
+	return coordination.ResourceResizeResult{}, fmt.Errorf("fixture_provider_resize_unavailable")
+}
+
 // renewalLedger answers the confirmed wallet charge of each renewal
 // obligation. An obligation the fixture does not hold is not answered, so the
 // renewal path refuses the same way it would against the live Ledger.
@@ -79,6 +99,7 @@ type renewalFixture struct {
 	mu       sync.Mutex
 	calls    int
 	fail     bool
+	err      error
 	deadline time.Time
 }
 
@@ -104,6 +125,9 @@ func (d *renewalFixture) RenewResource(_ context.Context, in coordination.Resour
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.calls++
+	if d.err != nil {
+		return coordination.ResourceRenewalResult{}, d.err
+	}
 	if d.fail {
 		return coordination.ResourceRenewalResult{}, fmt.Errorf("fixture provider pending")
 	}
@@ -115,6 +139,10 @@ func (d *renewalFixture) RenewResource(_ context.Context, in coordination.Resour
 		Storage:    fabric.StorageVolume{ID: in.StorageID, AccountID: "acct-renew", WorkspaceID: in.WorkspaceID, Status: "ready", Provider: "tencent-tke", ProviderResourceID: "disk-" + in.StorageID, ProviderRequestID: "req-renew-storage", Deadline: deadline},
 		ObservedAt: time.Now().UTC(),
 	}, nil
+}
+
+func (d *renewalFixture) ResizeResources(context.Context, coordination.ResourceResizeIntent) (coordination.ResourceResizeResult, error) {
+	return coordination.ResourceResizeResult{}, fmt.Errorf("fixture_provider_resize_unavailable")
 }
 
 func (d *renewalFixture) renewals() int {
@@ -294,6 +322,40 @@ func TestRenewResourcesExtendsThePrepaidProviderPeriodOnlyWithConfirmedFunding(t
 		}
 		if !deadline.Equal(original.UTC()) {
 			t.Fatalf("refused renewal stored a provider deadline: %s", deadline)
+		}
+	})
+	t.Run("terminal provider rejection records failed rejected operation without retrying provider", func(t *testing.T) {
+		rej := renewalCommand("rejected")
+		seedRenewableResourceSet(t, db, "rejected", "PREPAID_MONTHLY", original)
+		ledgerOwner.mu.Lock()
+		ledgerOwner.receipts["obligation-rejected"] = confirmedCharge("rejected")
+		ledgerOwner.mu.Unlock()
+		dispatcher.mu.Lock()
+		dispatcher.err = coordination.ErrRenewalRejected
+		beforeCalls := dispatcher.calls
+		dispatcher.mu.Unlock()
+		defer func() {
+			dispatcher.mu.Lock()
+			dispatcher.err = nil
+			dispatcher.mu.Unlock()
+		}()
+
+		op, err := client.RenewResources(ctx, rej)
+		if err != nil {
+			t.Fatalf("terminal rejection should return failed Operation, got err=%v", err)
+		}
+		if op.GetStatus() != api.OperationStatusEnum_OPERATION_STATUS_ENUM_FAILED ||
+			op.GetObservationResult() != api.OperationObservationResultEnum_OPERATION_OBSERVATION_RESULT_ENUM_REJECTED ||
+			op.GetErrorCode() != api.ErrorCodeEnum_ERROR_CODE_ENUM_OWNER_CAPABILITY_UNAVAILABLE {
+			t.Fatalf("unexpected terminal rejection operation: %+v", op)
+		}
+		// Replay must return the recorded failed operation without re-dispatching.
+		replay, err := client.RenewResources(ctx, rej)
+		if err != nil || replay.GetOperationId() != op.GetOperationId() || replay.GetStatus() != api.OperationStatusEnum_OPERATION_STATUS_ENUM_FAILED {
+			t.Fatalf("terminal rejection replay mismatch: op=%+v err=%v", replay, err)
+		}
+		if dispatcher.renewals()-beforeCalls != 1 {
+			t.Fatalf("terminal rejection dispatched %d times, want 1", dispatcher.renewals()-beforeCalls)
 		}
 	})
 }

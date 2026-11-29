@@ -63,6 +63,28 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 			}
 			service.Ledger = api.NewDomainInboxClient(conn)
 		}
+		if address := strings.TrimSpace(env.Env("OPL_WORKSPACE_ADDR")); address != "" {
+			conn, err := dialPeer(config, env.Env, owneridentity.Workspace, address)
+			if err != nil {
+				return err
+			}
+			if err := server.TrackCloser(conn); err != nil {
+				conn.Close()
+				return err
+			}
+			service.WorkspacePlanState = api.NewWorkspacePlanChangeReadbackClient(conn)
+		}
+		if address := strings.TrimSpace(env.Env("OPL_FABRIC_ADDR")); address != "" {
+			conn, err := dialPeer(config, env.Env, owneridentity.Fabric, address)
+			if err != nil {
+				return err
+			}
+			if err := server.TrackCloser(conn); err != nil {
+				conn.Close()
+				return err
+			}
+			service.FabricPlanTransition = api.NewFabricPlanTransitionReadbackClient(conn)
+		}
 		if err := service.Register(server); err != nil {
 			return err
 		}
