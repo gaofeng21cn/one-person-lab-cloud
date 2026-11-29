@@ -68,26 +68,40 @@ consume those owner and carrier references without creating competing truth.
 
 ## MVP Focus
 
-The current delivery target is a thin Console for Workspace, balance, and usage
-management, with a default OPL App/native UI or an optional built Agent delivered
-through the same Workspace chain. Cloud-identity authentication, Workspace,
-Publisher and delivery surfaces use `Console -> Console BFF -> domain owners`;
-shared Gateway/Billing panels and the legacy Workspace path retain Control
-Plane APIs. Sub2API remains the wallet authority. The accepted public beta adds
-zero-balance registration, administrator top-up and controlled purchase;
-customer-operated payment/top-up remains deferred.
+The current public-beta focus is a streamlined **OPL Console** for managing
+online Workspaces, account quota and balance, and usage—delivering either the
+default **OPL App** workbench (with its native UI) or a built and published
+**Agent** service through the same Workspace chain. The public-beta flow
+supports zero-balance registration, administrator top-up, and controlled
+Workspace purchases; self-service customer payment and top-up remain deferred.
 
-The repository contains a `local-docker` Workspace provider for supported
-Linux hosts. It requires Workspace storage on a dedicated ext4/XFS mount with
-project quota enabled and fails readiness when the host cannot enforce it.
+<details>
+  <summary><strong>Implementation and runtime adapter details</strong></summary>
 
-Source capability, a public Product Release, and a concrete Instance are three
-different evidence layers. The current public Product Release is `v0.1.8`;
-it carries the portable Cloud product source and deployment bundle. A concrete
-Instance has its own configuration and deployment evidence. See [current capability](docs/status.md) for
-verified implementation and runtime facts, [installation](docs/installation.md)
-for the exact public-release boundary, and the [roadmap](docs/roadmap.md) for
-open end-to-end outcomes.
+- **Console, domain services, and wallet adapters**: Cloud-identity
+  authentication, Workspace, Publisher, and Serve delivery flows route through
+  `Console BFF` to their respective domain services, while shared
+  Gateway/Billing panels and legacy Workspace paths retain Control Plane
+  adapters. External wallet authority (`Sub2API`) remains the owner of
+  spendable balance, API keys, and usage records; see
+  [architecture](docs/architecture.md) and [current capability](docs/status.md).
+- **Local Linux Workspace provider (`local-docker`)**: The repository includes a
+  `local-docker` Workspace provider for supported Linux hosts. It requires
+  Workspace storage on a dedicated `ext4`/`XFS` mount with project quota enabled
+  and fails readiness when the host cannot enforce it.
+
+</details>
+
+Source capability, a public Product Release, and a concrete deployment instance
+are three distinct evidence layers. Portable Cloud Product Releases and
+deployment bundles are published on
+[GitHub Releases](https://github.com/gaofeng21cn/one-person-lab-cloud/releases),
+while each concrete instance maintains its own configuration and deployment
+evidence. See [current capability](docs/status.md) for verified implementation
+and runtime facts, [installation](docs/installation.md) for the exact
+public-release boundary, [architecture](docs/architecture.md) for system
+ownership boundaries, and the [roadmap](docs/roadmap.md) for open end-to-end
+outcomes.
 
 ## One Continuous Work Chain
 
@@ -119,12 +133,13 @@ Releases, and reusable provider adapters. `opl-cloud` remains the short identifi
 for npm packages, images, binaries, services, namespaces, environment variables,
 and runner labels; it is not a second repository.
 
-`opl-instance-medopl` is the only owner of the `medopl` instance's domains,
-Tencent/TKE selection, enabled subset of Cloud-defined plans, production
-environment and Secrets, deployment workflows, image pins, rollback, and
-receipts. Cloud Resource Catalog owns the extracted plans and versioned pricing
-policies; Control Plane retains its legacy price catalog for existing callers.
-The Instance consumes an immutable Cloud product SHA and image digest without
+Concrete deployment instances (for example, hosted production deployments) own
+their domains, cloud/cluster selection, enabled subset of Cloud-defined plans,
+production environments and secrets, deployment workflows, image pins,
+rollback, and receipts. Cloud Resource Catalog owns the extracted plans and
+versioned pricing policies; Control Plane retains its legacy price catalog for
+existing callers, and instances cannot override pricing independently. Each
+instance consumes an immutable Cloud product SHA and image digest without
 copying product source.
 A design, contract, generated artifact, passing test, or published image does
 not prove that an instance is deployed or ready.
