@@ -57,6 +57,10 @@ type deletionOrder struct {
 	OriginalChargeReceiptID         string `json:"originalChargeReceiptId"`
 	OriginalChargeUSDMicros         int64  `json:"originalChargeUsdMicros"`
 	RefundPolicyVersionID           string `json:"refundPolicyVersionId"`
+	// StoppedHot marks a deletion of a Workspace whose compute was stopped and
+	// whose volume was retained. The stop already settled the unused whole days
+	// of the paid period, so the deletion settles nothing a second time.
+	StoppedHot bool `json:"stoppedHot,omitempty"`
 }
 
 // deletionResult records the exact identities this deletion already obtained from
@@ -103,9 +107,9 @@ type deletionResult struct {
 	// confirmed, rejected, unknown or not_applicable. It is a separate fact from
 	// resource deletion and settlement: a refused or unobservable key closeout
 	// never blocks them and is never rewritten as confirmed.
-	KeyCloseoutOutcome  string                                     `json:"keyCloseoutOutcome,omitempty"`
-	KeyCloseoutCode     string                                     `json:"keyCloseoutCode,omitempty"`
-	DeletedAt           string                                     `json:"deletedAt,omitempty"`
+	KeyCloseoutOutcome  string                                      `json:"keyCloseoutOutcome,omitempty"`
+	KeyCloseoutCode     string                                      `json:"keyCloseoutCode,omitempty"`
+	DeletedAt           string                                      `json:"deletedAt,omitempty"`
 	SupplementalRefunds map[string]*supplementalDeletionRefundState `json:"supplementalRefunds,omitempty"`
 }
 
@@ -249,7 +253,7 @@ func (s *Service) DeleteWorkspace(ctx context.Context, r *api.DeleteWorkspaceRpc
 	if err = owneridentity.ValidateDecision(decisionRequest, decision, time.Now()); err != nil || decision.GetAuthorizationContextId() == "" {
 		return nil, status.Error(codes.PermissionDenied, "fresh Workspace authorization required")
 	}
-	order, err := s.freezeDeletion(ctx, tx, workspaceID, name, version, decision.GetAuthorizationContextId())
+	order, err := s.freezeDeletion(ctx, tx, workspaceID, name, version, currentState, decision.GetAuthorizationContextId())
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +320,7 @@ func (s *Service) replayDeletion(ctx context.Context, op ownerstore.Operation) (
 // resource set, and a paid order must still carry its original confirmed charge;
 // an order whose funding evidence is missing is refused instead of being deleted
 // without a refundable original.
-func (s *Service) freezeDeletion(ctx context.Context, tx *sql.Tx, workspaceID, name string, version int64, authorizationContextID string) (deletionOrder, error) {
+func (s *Service) freezeDeletion(ctx context.Context, tx *sql.Tx, workspaceID, name string, version int64, state, authorizationContextID string) (deletionOrder, error) {
 	var launchID, launchStatus string
 	var originalCount int
 	var raw []byte
@@ -391,6 +395,7 @@ func (s *Service) freezeDeletion(ctx context.Context, tx *sql.Tx, workspaceID, n
 		SubscriptionPeriodID: periodID, PeriodStart: periodStart.UTC().Format(time.RFC3339Nano),
 		OriginalChargeWalletOperationID: chargeOperation.String, OriginalChargeReceiptID: chargeReceipt.String,
 		OriginalChargeUSDMicros: amount, RefundPolicyVersionID: contracts.WorkspaceRefundPolicyVersion,
+		StoppedHot: state == "stopped_hot",
 	}
 	material, err := json.Marshal(struct {
 		Request json.RawMessage `json:"request"`
@@ -1176,6 +1181,15 @@ func (s *Service) refundConfirmedDeletion(ctx context.Context, op ownerstore.Ope
 			return err
 		}
 	}
+	if order.StoppedHot {
+		// The stop already settled the unused whole days of this paid period and
+		// issued that refund against the same original charge. A deletion of a
+		// stopped Workspace settles nothing a second time, so it records that
+		// explicitly instead of issuing a refund the wallet authority would
+		// refuse as exceeding the original charge's cumulative cap.
+		result.RefundStatus, result.RefundAmountUSDMicros = "not_applicable", 0
+		return s.checkpointDeletion(ctx, op, token, "refund_confirmed_deletion", "refund", "running", "confirmed", "", "", result)
+	}
 	if order.OriginalChargeUSDMicros <= 0 {
 		// A Local no-charge order has no original platform charge to settle, so its
 		// deletion has no refund entitlement.
@@ -1459,7 +1473,7 @@ func (s *Service) refundAppliedSupplementsOnDeletion(ctx context.Context, op own
 		return dbError(err)
 	}
 	type suppRow struct {
-		planChangeID, origOpID, origReceiptID  string
+		planChangeID, origOpID, origReceiptID string
 		confirmedMicros, covStartMs, covEndMs int64
 	}
 	var supplements []suppRow
@@ -1520,22 +1534,22 @@ func (s *Service) refundAppliedSupplementsOnDeletion(ctx context.Context, op own
 		}
 
 		ev := &api.SupplementalRefundEvidence{
-			SchemaVersion:                1,
-			Purpose:                      api.SupplementalRefundEvidencePurposeEnum_SUPPLEMENTAL_REFUND_EVIDENCE_PURPOSE_ENUM_SUPPLEMENT_DELETE_UNUSED,
-			WorkspaceId:                  op.ResourceID,
-			PlanChangeId:                 sc.planChangeID,
-			OriginalChargeOperationId:    sc.origOpID,
-			OriginalChargeReceiptId:      sc.origReceiptID,
-			OriginalConfirmedUsdMicros:   sc.confirmedMicros,
-			RequestedRefundUsdMicros:     entry.RefundAmount,
-			PolicyVersion:                api.SupplementalRefundEvidencePolicyVersionEnum_SUPPLEMENTAL_REFUND_EVIDENCE_POLICY_VERSION_ENUM_WORKSPACE_PLAN_CHANGE_V1,
-			CoverageStart:                timestamppb.New(time.UnixMilli(sc.covStartMs).UTC()),
-			CoverageEnd:                  timestamppb.New(time.UnixMilli(sc.covEndMs).UTC()),
-			DeleteConfirmedAt:            timestamppb.New(deletedAt.UTC()),
-			DeletionReceiptId:            proto.String(receiptID),
-			CoverageStartMilliseconds:    sc.covStartMs,
+			SchemaVersion:                 1,
+			Purpose:                       api.SupplementalRefundEvidencePurposeEnum_SUPPLEMENTAL_REFUND_EVIDENCE_PURPOSE_ENUM_SUPPLEMENT_DELETE_UNUSED,
+			WorkspaceId:                   op.ResourceID,
+			PlanChangeId:                  sc.planChangeID,
+			OriginalChargeOperationId:     sc.origOpID,
+			OriginalChargeReceiptId:       sc.origReceiptID,
+			OriginalConfirmedUsdMicros:    sc.confirmedMicros,
+			RequestedRefundUsdMicros:      entry.RefundAmount,
+			PolicyVersion:                 api.SupplementalRefundEvidencePolicyVersionEnum_SUPPLEMENTAL_REFUND_EVIDENCE_POLICY_VERSION_ENUM_WORKSPACE_PLAN_CHANGE_V1,
+			CoverageStart:                 timestamppb.New(time.UnixMilli(sc.covStartMs).UTC()),
+			CoverageEnd:                   timestamppb.New(time.UnixMilli(sc.covEndMs).UTC()),
+			DeleteConfirmedAt:             timestamppb.New(deletedAt.UTC()),
+			DeletionReceiptId:             proto.String(receiptID),
+			CoverageStartMilliseconds:     sc.covStartMs,
 			DeleteConfirmedAtMilliseconds: proto.Int64(deleteAtMs),
-			CoverageEndMilliseconds:      sc.covEndMs,
+			CoverageEndMilliseconds:       sc.covEndMs,
 		}
 
 		var walletRefund *api.WalletOperation

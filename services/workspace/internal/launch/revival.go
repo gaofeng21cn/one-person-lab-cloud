@@ -38,6 +38,50 @@ type revivableWorkspaceState struct {
 	Standing      workspaceStanding
 	ComputePlanID string
 	StoragePlanID string
+	// HotRetained marks a Workspace whose compute is stopped and whose volume
+	// is retained. Its revival reattaches the same volume instead of
+	// provisioning or resuming a new resource set.
+	HotRetained bool
+}
+
+// revivalContinuationActionsFor is the continuation surface of an accepted
+// revival.
+//
+// A revival of a hot-retained Workspace reattaches the same retained volume
+// through the provider's start command, so it carries that write as well. The
+// surface deliberately excludes the provisioning write: a revival may never
+// create a new resource set under its own grant.
+func revivalContinuationActionsFor(hotRetained bool) []api.AuthorizationActionEnum {
+	actions := append([]api.AuthorizationActionEnum(nil), revivalContinuationActions...)
+	if hotRetained {
+		actions = append(actions, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_STARTACCEPTEDRESOURCES)
+	}
+	return actions
+}
+
+// paidPrepaidBillingModes are the money modes a Workspace may be revived
+// under.
+//
+// The contract declares the platform's billing modes, and every prepaid mode in
+// it reserves the customer's money up front, so this owner reads the contract's
+// own vocabulary instead of hardcoding one literal. A prepaid mode the platform
+// adds later is therefore accepted by the contract rather than by a second list
+// in this owner.
+var paidPrepaidBillingModes = prepaidBillingModes()
+
+func prepaidBillingModes() map[string]bool {
+	modes := map[string]bool{}
+	for _, name := range api.ComputePlanBillingModeEnum_name {
+		if strings.HasPrefix(name, "COMPUTE_PLAN_BILLING_MODE_ENUM_PREPAID_") {
+			modes[strings.TrimPrefix(name, "COMPUTE_PLAN_BILLING_MODE_ENUM_")] = true
+		}
+	}
+	for _, name := range api.StoragePlanBillingModeEnum_name {
+		if strings.HasPrefix(name, "STORAGE_PLAN_BILLING_MODE_ENUM_PREPAID_") {
+			modes[strings.TrimPrefix(name, "STORAGE_PLAN_BILLING_MODE_ENUM_")] = true
+		}
+	}
+	return modes
 }
 
 // ReviveWorkspace accepts a paid purpose=revive quote for an expired, suspended
@@ -105,8 +149,8 @@ func (s *Service) ReviveWorkspace(ctx context.Context, r *api.ReviveWorkspaceRpc
 	if q.GetWorkspaceId() != workspaceID {
 		return nil, status.Error(codes.FailedPrecondition, "the revive quote is bound to another workspace")
 	}
-	if quote.GetResourcePlan().GetBillingMode() != "PREPAID_MONTHLY" {
-		return nil, status.Error(codes.FailedPrecondition, "only a prepaid monthly workspace can be revived")
+	if !paidPrepaidBillingModes[quote.GetResourcePlan().GetBillingMode()] {
+		return nil, status.Error(codes.FailedPrecondition, "only a prepaid workspace can be revived")
 	}
 
 	rev, err := s.requireRevivableWorkspace(ctx, tid, workspaceID, q)
@@ -148,6 +192,11 @@ func (s *Service) ReviveWorkspace(ctx context.Context, r *api.ReviveWorkspaceRpc
 		Quote:                  wire(quote),
 		AuthorizationContextID: decision.GetAuthorizationContextId(),
 		InputDigest:            "sha256:" + ownerstore.HashRequestBody(material),
+		// The hot-retained fact is frozen with the accepted intent: it decides
+		// whether this revival reattaches the retained volume or resumes the
+		// suspended resources, and it must not be re-derived from a state that
+		// may have moved.
+		HotRetained: rev.HotRetained,
 	}
 	raw, _ := json.Marshal(accepted)
 	op, err := s.Store.CreateOperation(ctx, tx, ownerstore.OperationInput{
@@ -205,20 +254,40 @@ func (s *Service) requireRevivableWorkspace(ctx context.Context, tenant, workspa
 	if st.SubscriptionID == "" || !st.PeriodConfirmed {
 		return out, status.Error(codes.FailedPrecondition, "only a workspace with a confirmed subscription can be revived")
 	}
-	if st.Status != "suspended" {
-		return out, status.Error(codes.FailedPrecondition, "only a suspended workspace can be revived")
-	}
-	if st.SuspendReason == lifecycleReasonTenantSuspended {
-		return out, status.Error(codes.FailedPrecondition, "a tenant-suspended workspace cannot be revived until tenant is reenabled")
-	}
-	if st.SuspendReason == lifecycleReasonResourceAbsent {
-		return out, status.Error(codes.FailedPrecondition, "a workspace suspended due to missing resources cannot be revived")
-	}
-	if st.paidTerm(s.lifecycleNow()) {
-		return out, status.Error(codes.FailedPrecondition, "workspace paid period has not expired")
-	}
-	if st.ResourceSetID == "" {
-		return out, status.Error(codes.FailedPrecondition, "the workspace has no confirmed resource set to revive")
+	if st.Status == "stopped_hot" {
+		// A hot-retained Workspace keeps its volume for the bounded retention
+		// window. A revival inside that window reattaches the same volume, so
+		// it needs no expired paid term: the stop already settled the unused
+		// whole days, and the revival buys a fresh paid term.
+		if st.SuspendReason == lifecycleReasonTenantSuspended {
+			return out, status.Error(codes.FailedPrecondition, "a tenant-suspended workspace cannot be revived until tenant is reenabled")
+		}
+		if !st.HotRetentionDeadlineAt.Valid {
+			return out, status.Error(codes.FailedPrecondition, "the stopped workspace has no hot-retention window")
+		}
+		if !s.lifecycleNow().Before(st.HotRetentionDeadlineAt.Time) {
+			return out, status.Error(codes.FailedPrecondition, "the hot-retention window of the stopped workspace has ended")
+		}
+		if st.ResourceSetID == "" {
+			return out, status.Error(codes.FailedPrecondition, "the workspace has no confirmed resource set to revive")
+		}
+		out.HotRetained = true
+	} else {
+		if st.Status != "suspended" {
+			return out, status.Error(codes.FailedPrecondition, "only a suspended or stopped workspace can be revived")
+		}
+		if st.SuspendReason == lifecycleReasonTenantSuspended {
+			return out, status.Error(codes.FailedPrecondition, "a tenant-suspended workspace cannot be revived until tenant is reenabled")
+		}
+		if st.SuspendReason == lifecycleReasonResourceAbsent {
+			return out, status.Error(codes.FailedPrecondition, "a workspace suspended due to missing resources cannot be revived")
+		}
+		if st.paidTerm(s.lifecycleNow()) {
+			return out, status.Error(codes.FailedPrecondition, "workspace paid period has not expired")
+		}
+		if st.ResourceSetID == "" {
+			return out, status.Error(codes.FailedPrecondition, "the workspace has no confirmed resource set to revive")
+		}
 	}
 	if err = s.Store.DB().QueryRowContext(ctx, `SELECT compute_plan_id, storage_plan_id FROM workspace.workspaces WHERE id=$1`, workspaceID).Scan(&out.ComputePlanID, &out.StoragePlanID); err != nil {
 		return out, dbError(err)
@@ -302,7 +371,7 @@ func (s *Service) resumeRevival(ctx context.Context, operationID string) error {
 		request := &api.AcceptedOperationGrantRequest{
 			AuthorizationContextId: a.AuthorizationContextID,
 			OwnerCommitEvidence:    e,
-			AllowedActions:         revivalContinuationActions,
+			AllowedActions:         revivalContinuationActionsFor(a.HotRetained),
 		}
 		if err = s.beginStep(ctx, op, token, "grant", 0, "identity", "identity_verification", request); err != nil {
 			return err
@@ -401,7 +470,60 @@ func (s *Service) resumeRevival(ctx context.Context, operationID string) error {
 		resourceSetID = st.ResourceSetID
 	}
 
-	if result.FabricOperationID == "" {
+	if a.HotRetained {
+		// A hot-retained Workspace keeps the same volume. Its revival
+		// reattaches that volume through the provider's start command and
+		// never provisions a new resource set, so the application, its models
+		// and its data are the ones the stop retained.
+		if !result.ResumeConfirmed {
+			observed, obsErr := s.Fabric.ReadResources(ctx, &api.ResourceReadbackRequest{Context: continuation(op, result.GrantID, "read_resources_before_start"), ResourceSetId: resourceSetID})
+			if obsErr != nil {
+				return s.failedRevival(ctx, op, token, "read_resources_before_start", "resource_preflight", result, obsErr)
+			}
+			if observed.GetResourceSetId() != resourceSetID || observed.GetWorkspaceId() != op.ResourceID {
+				return s.failedRevival(ctx, op, token, "read_resources_before_start", "resource_preflight", result, status.Error(codes.DataLoss, "Fabric readback does not identify the retained resources"))
+			}
+			startRequest := &api.StartResourcesCommand{
+				Context:                  continuation(op, result.GrantID, "start_resources"),
+				WorkspaceId:              op.ResourceID,
+				ResourceSetId:            resourceSetID,
+				ExpectedResourceVersion:  observed.GetResourceVersion(),
+				ConfirmedChargeReceiptId: receiptID,
+				ObligationId:             op.ID,
+			}
+			if err = s.beginStep(ctx, op, token, "start_resources", 4, "fabric", "provider_resume", startRequest); err != nil {
+				return err
+			}
+			started, startErr := s.Fabric.StartResources(ctx, startRequest)
+			if startErr != nil {
+				switch code := status.Code(startErr); code {
+				case codes.FailedPrecondition, codes.InvalidArgument, codes.NotFound, codes.AlreadyExists:
+					return s.checkpointOutcome(ctx, op, token, "start_resources", "provider_resume", "needs_attention", "rejected", "rejected", "", "OWNER_CAPABILITY_UNAVAILABLE", "OWNER_CAPABILITY_UNAVAILABLE", result, stepRetryDelay)
+				default:
+					return s.failedRevival(ctx, op, token, "start_resources", "provider_resume", result, startErr)
+				}
+			}
+			if started.GetOperationId() == "" || started.GetOwner() != api.OperationOwnerEnum_OPERATION_OWNER_ENUM_FABRIC ||
+				(started.GetResourceId() != resourceSetID && started.GetResourceId() != op.ResourceID) {
+				return s.failedRevival(ctx, op, token, "start_resources", "provider_resume", result, status.Error(codes.DataLoss, "Fabric returned a different start operation"))
+			}
+			result.FabricOperationID = started.GetOperationId()
+			result.ResumeOperationID = started.GetOperationId()
+			switch {
+			case started.GetStatus() == api.OperationStatusEnum_OPERATION_STATUS_ENUM_SUCCEEDED &&
+				started.GetObservationResult() == api.OperationObservationResultEnum_OPERATION_OBSERVATION_RESULT_ENUM_CONFIRMED:
+				result.ResumeConfirmed = true
+				if err = s.checkpoint(ctx, op, token, "start_resources", "provider_resume", "running", "confirmed", started.GetOperationId(), "", result); err != nil {
+					return err
+				}
+			case started.GetStatus() == api.OperationStatusEnum_OPERATION_STATUS_ENUM_FAILED &&
+				started.GetObservationResult() == api.OperationObservationResultEnum_OPERATION_OBSERVATION_RESULT_ENUM_REJECTED:
+				return s.checkpointOutcome(ctx, op, token, "start_resources", "provider_resume", "needs_attention", "rejected", "rejected", started.GetOperationId(), "OWNER_CAPABILITY_UNAVAILABLE", "OWNER_CAPABILITY_UNAVAILABLE", result, stepRetryDelay)
+			default:
+				return s.checkpoint(ctx, op, token, "start_resources", "provider_resume", "awaiting_confirmation", "unknown", started.GetOperationId(), "DEPENDENCY_UNAVAILABLE", result)
+			}
+		}
+	} else if result.FabricOperationID == "" {
 		renewalRequest := &api.RenewResourcesCommand{
 			Context:                  continuation(op, result.GrantID, "renew_resources"),
 			WorkspaceId:              op.ResourceID,
@@ -610,7 +732,14 @@ func (s *Service) activateRevivedWorkspace(ctx context.Context, op ownerstore.Op
 	if err != nil {
 		return dbError(err)
 	}
-	if wsStatus != "suspended" || suspendReason == lifecycleReasonTenantSuspended {
+	// A revival restores the Workspace from the state its own accepted intent
+	// named: a suspended Workspace resumes, and a hot-retained Workspace
+	// reattaches its retained volume. Neither may restore a Workspace whose
+	// Tenant suspended it.
+	if wsStatus != "suspended" && wsStatus != "stopped_hot" {
+		return status.Error(codes.FailedPrecondition, "workspace is no longer eligible to be activated from suspended state")
+	}
+	if suspendReason == lifecycleReasonTenantSuspended {
 		return status.Error(codes.FailedPrecondition, "workspace is no longer eligible to be activated from suspended state")
 	}
 
@@ -639,8 +768,8 @@ func (s *Service) activateRevivedWorkspace(ctx context.Context, op ownerstore.Op
 		return dbError(err)
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE workspace.workspaces
-		SET status='active', suspend_reason='', suspended_by_tenant_operation_id='', version=version+1, updated_at=now()
-		WHERE id=$1 AND status='suspended' AND suspend_reason <> $2`, op.ResourceID, lifecycleReasonTenantSuspended); err != nil {
+		SET status='active', suspend_reason='', suspended_by_tenant_operation_id='', stopped_at=NULL, hot_retention_deadline_at=NULL, version=version+1, updated_at=now()
+		WHERE id=$1 AND status IN ('suspended','stopped_hot') AND suspend_reason <> $2`, op.ResourceID, lifecycleReasonTenantSuspended); err != nil {
 		return dbError(err)
 	}
 	completed, err := tx.ExecContext(ctx, `UPDATE workspace.operations

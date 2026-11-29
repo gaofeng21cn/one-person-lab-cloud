@@ -115,7 +115,15 @@ func (s *Server) AppendReceipt(ctx context.Context, r *api.AppendReceiptRequest)
 // so a fabricated or replayed deletion is refused. There is no accepted quote and
 // no wallet operation to read: this receipt moves no money, and a confirmed
 // absence is stored only against its own Workspace commit.
+//
+// A purge credential is the second provider action this kind carries: it proves
+// that the retained volume of a stopped Workspace was released. It is a different
+// fact with a different owner obligation, so it has its own receipt type and its
+// own validation, and it never stands in for a deletion receipt.
 func (s *Server) appendProviderActionReceipt(ctx context.Context, r *api.AppendReceiptRequest) (*api.Receipt, error) {
+	if r.GetOwnerCommitEvidence().GetAcceptedAction() == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RELEASEACCEPTEDRESOURCES {
+		return s.appendPurgeCredentialReceipt(ctx, r)
+	}
 	if err := ledger.ValidateProviderActionReceiptInput(r); err != nil {
 		return nil, receiptError(err)
 	}
@@ -131,6 +139,40 @@ func (s *Server) appendProviderActionReceipt(ctx context.Context, r *api.AppendR
 		return nil, err
 	}
 	stored, err := s.store.RecordProviderActionReceipt(ctx, r, func(ctx context.Context) error {
+		freshCall := proto.Clone(r.Context).(*api.CallContext)
+		freshCall.AuthorizationContextId = ""
+		return s.authorizeReceipt(ctx, freshCall, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDRECEIPT, workspaceID, commit.Scope.GetTenant().GetTenantId(), commit.ActorId)
+	})
+	if err != nil {
+		return nil, receiptError(err)
+	}
+	return stored.Evidence.Receipt, nil
+}
+
+// appendPurgeCredentialReceipt records the owner-authoritative proof that the
+// retained volume of a stopped Workspace was released and the customer data
+// left the platform.
+//
+// The Workspace owner commit is re-read from its own owner before anything is
+// stored, so a fabricated or replayed purge is refused. The credential also has
+// to name the exact released volume and the confirmed release outcome: a
+// credential that claims a release the provider did not confirm is not evidence.
+func (s *Server) appendPurgeCredentialReceipt(ctx context.Context, r *api.AppendReceiptRequest) (*api.Receipt, error) {
+	if err := ledger.ValidatePurgeCredentialReceiptInput(r); err != nil {
+		return nil, receiptError(err)
+	}
+	commit := r.OwnerCommitEvidence
+	workspaceID := commit.GetResourceId()
+	if err := s.authorizeReceipt(ctx, r.Context, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDRECEIPT, workspaceID, commit.Scope.GetTenant().GetTenantId(), commit.ActorId); err != nil {
+		return nil, err
+	}
+	if s.Workspace == nil {
+		return nil, status.Error(codes.Unavailable, "Workspace owner readback required")
+	}
+	if err := s.readWorkspaceCommit(ctx, r); err != nil {
+		return nil, err
+	}
+	stored, err := s.store.RecordPurgeCredentialReceipt(ctx, r, func(ctx context.Context) error {
 		freshCall := proto.Clone(r.Context).(*api.CallContext)
 		freshCall.AuthorizationContextId = ""
 		return s.authorizeReceipt(ctx, freshCall, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDRECEIPT, workspaceID, commit.Scope.GetTenant().GetTenantId(), commit.ActorId)
@@ -349,6 +391,19 @@ func (s *Server) ReadReceiptByReference(ctx context.Context, r *api.GetReceiptBy
 		}
 		if !errors.Is(storeErr, ledger.ErrReceiptNotFound) {
 			return nil, receiptError(storeErr)
+		}
+		// The purge credential arm proves that a retained volume was released.
+		// It is a different fact from a deletion receipt, so it is read under its
+		// own receipt type and never as a deletion.
+		purge, purgeErr := s.store.ReadPurgeCredentialReceipt(ctx, r.GetOwnerEvidenceReference())
+		if purgeErr == nil {
+			if err = s.authorizeStoredReceipt(ctx, r, purge.WorkspaceID, purge.TenantID, purge.Evidence.OwnerCommitEvidence); err != nil {
+				return nil, err
+			}
+			return purge.Evidence.Receipt, nil
+		}
+		if !errors.Is(purgeErr, ledger.ErrReceiptNotFound) {
+			return nil, receiptError(purgeErr)
 		}
 		peer, ok := ownerservice.PeerOwner(ctx)
 		if !ok || (peer != owneridentity.Workspace.Service() && peer != owneridentity.Fabric.Service()) {

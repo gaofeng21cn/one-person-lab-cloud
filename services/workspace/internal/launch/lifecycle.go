@@ -139,9 +139,12 @@ type workspaceStanding struct {
 	PeriodStart                  sql.NullTime
 	PeriodEnd                    sql.NullTime
 	PeriodConfirmed              bool
-	Launch                       ownerstore.Operation
-	LaunchGrantID                string
-	ResourceSetID                string
+	// HotRetentionDeadlineAt is the instant a stopped Workspace's retained
+	// volume is released. It is set only for a hot-retained Workspace.
+	HotRetentionDeadlineAt sql.NullTime
+	Launch                 ownerstore.Operation
+	LaunchGrantID          string
+	ResourceSetID          string
 }
 
 // paidTerm reports whether the confirmed paid period contains now.
@@ -182,13 +185,13 @@ type standingQuerier interface {
 func readWorkspaceStandingFrom(ctx context.Context, db standingQuerier, workspaceID string) (workspaceStanding, error) {
 	var st workspaceStanding
 	err := db.QueryRowContext(ctx, `SELECT w.status,COALESCE(w.suspend_reason,''),COALESCE(w.suspended_by_tenant_operation_id,''),COALESCE(w.tenant_id,''),COALESCE(s.id,''),
-		s.current_period_start,s.current_period_end,
+		s.current_period_start,s.current_period_end,w.hot_retention_deadline_at,
 		EXISTS(SELECT 1 FROM workspace.subscription_periods p WHERE p.subscription_id=s.id
 		AND p.period_start=s.current_period_start AND p.period_end=s.current_period_end
 		AND p.charge_wallet_operation_id=s.last_charge_wallet_operation_id
 		AND COALESCE(p.charge_receipt_id,'')<>'')
 		FROM workspace.workspaces w LEFT JOIN workspace.subscriptions s ON s.workspace_id=w.id
-		WHERE w.id=$1`, workspaceID).Scan(&st.Status, &st.SuspendReason, &st.SuspendedByTenantOperationID, &st.TenantID, &st.SubscriptionID, &st.PeriodStart, &st.PeriodEnd, &st.PeriodConfirmed)
+		WHERE w.id=$1`, workspaceID).Scan(&st.Status, &st.SuspendReason, &st.SuspendedByTenantOperationID, &st.TenantID, &st.SubscriptionID, &st.PeriodStart, &st.PeriodEnd, &st.HotRetentionDeadlineAt, &st.PeriodConfirmed)
 	if err != nil {
 		return st, dbError(err)
 	}

@@ -129,6 +129,9 @@ type acceptedOrder struct {
 	StoragePlanID          string          `json:"storagePlanId,omitempty"`
 	PeriodMonths           int32           `json:"periodMonths,omitempty"`
 	TargetPeriodStart      string          `json:"targetPeriodStart,omitempty"`
+	// HotRetained marks a revival that reattaches a retained volume instead of
+	// resuming suspended resources. It is frozen with the accepted intent.
+	HotRetained bool `json:"hotRetained,omitempty"`
 }
 type orderResult struct {
 	GrantID             string          `json:"grantId,omitempty"`
@@ -178,6 +181,9 @@ type orderResult struct {
 	ResumeOperationID string          `json:"resumeOperationId,omitempty"`
 	ResumeConfirmed   bool            `json:"resumeConfirmed,omitempty"`
 	ManagedKeyResumed bool            `json:"managedKeyResumed,omitempty"`
+	// HotRetained marks a revival that reattaches a retained volume instead of
+	// resuming suspended resources.
+	HotRetained bool `json:"hotRetained,omitempty"`
 }
 
 func decodeOrder(op ownerstore.Operation) (acceptedOrder, orderResult, error) {
@@ -355,6 +361,16 @@ func (s *Service) ReadOwnerCommit(ctx context.Context, r *api.ReadOwnerCommitReq
 	}
 	if op.Kind == revivalKind {
 		return revivalEvidence(op)
+	}
+	if op.Kind == stopKind {
+		// A stop is its own accepted commit: the confirmation input, the original
+		// launch and charge it froze and the stop action it accepted.
+		return stopEvidence(op)
+	}
+	if op.Kind == purgeKind {
+		// A purge continues the stop obligation that created the retention
+		// window, so its commit names the release of the retained volume.
+		return purgeEvidence(op)
 	}
 	if op.Kind == resizeKind {
 		return resizeEvidence(op)
