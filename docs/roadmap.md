@@ -207,6 +207,20 @@ process-local custody onto canonical domain owners:
      scans that prose, so these are stale statements rather than executable
      residue; they have to be rewritten to the current owners before the
      published contract stops describing a service that no longer exists.
+   - The retirement changes the `source` label three of the operator reads
+     answer, and the Instance repository reads those labels. On `main` the
+     Console BFF answers `control-plane+workspace` for the overview,
+     `control-plane` for the health read and `control-plane+fabric` for the
+     runtime observations; after the retirement it answers
+     `tenant+gateway+workspace+fabric`, `gateway+workspace+fabric` and
+     `workspace+fabric`. The remaining operator reads keep their labels. A
+     consumer that asserts one of the three changed labels therefore matches
+     the product it was written against and nothing else: the Instance's
+     re-pointing to `/api/v2/operator/*` works against the product that runs
+     today, and its label assertions have to hold for both the product that
+     runs today and the one this pull request builds. Asserting that the
+     retired owner is no longer named holds for both; asserting one exact
+     string holds for only one of them.
    - `opl-instance-medopl` still calls three routes that no process in this
      repository serves: `GET /api/management/state`,
      `GET /api/operator/application-deployments/{operationId}` and
@@ -217,6 +231,19 @@ process-local custody onto canonical domain owners:
      `tools/workspace-runtime-image-client.mjs:135`,
      `tools/workspace-special-chain-acceptance.mjs:860`, and the allowed-route
      list in `tools/validate-workflow-boundary.mjs:175-176`.
+     Two of the three are not leftovers but surfaces the retired service kept
+     **only** for the Instance installation, and its own source says so:
+     `services/control-plane/internal/server/routes_state.go` registers
+     `GET /api/management/state` with the comment "The Instance installation
+     reads this surface directly, so the route stays registered even though no
+     Cloud repository calls it", and
+     `services/control-plane/internal/server/workspace_application_history_routes.go`
+     registers `GET /api/operator/application-deployments/{operationId}` with
+     the same sentence. The first assembled a snapshot of fourteen fact
+     families out of the retired service's own tables; the second read one row
+     of the retired service's own `runtime_operations` table. Neither has a
+     surviving owner, and neither may simply be retired, because the acceptance
+     run this release exists for reads them.
    - Two more of the retired service's reads have no owner either, and the
      Instance repository still calls them:
      `GET /api/workspaces/{workspaceId}/runtime-status` and
