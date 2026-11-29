@@ -170,3 +170,56 @@ test("Console UI reaches the owners only through the same-origin Console BFF API
   const transport = await text("apps/console-ui/src/api/console-api.ts");
   assert.equal((transport.match(/fetch\(consoleApiPath\(path\)/g) || []).length, 2);
 });
+
+test("PostgreSQL owner isolation covers all ten post-S10 databases and Console BFF stays stateless", async () => {
+  const dbInitScript = await text("deploy/portable/owner-databases.sh");
+  const pairedOwners = dbInitScript.match(/^owners="([^"]+)"$/m)?.[1]?.trim().split(/\s+/) ?? [];
+  const flatOwners = [...dbInitScript.matchAll(/^for owner in ([^;]+); do$/gm)]
+    .map((match) => match[1].trim())
+    .filter((owner) => owner !== "$owners");
+  const declaredOwners = [...new Set([...pairedOwners, ...flatOwners])].sort();
+  assert.deepEqual(declaredOwners, [
+    "build",
+    "capability",
+    "fabric",
+    "gateway",
+    "ledger",
+    "resource_catalog",
+    "runtime_control",
+    "serve",
+    "tenant",
+    "workspace",
+  ]);
+  assert.doesNotMatch(dbInitScript, /\bopl_(?:console_bff|control_plane)\b/);
+
+  const isolationFiles = await filesUnder("services", (path) => path.endsWith("isolation_test.go"));
+  const isolationContents = await Promise.all(isolationFiles.map(async (path) => ({ path, source: await text(path) })));
+  const crossDbTest = isolationContents.find((entry) => entry.path === "services/internal/ownerstore/ownerstoretest/all_owners_isolation_test.go");
+  assert.ok(crossDbTest, "missing cross-database owner isolation suite");
+  assert.match(crossDbTest.source, /func TestAllOwnersCrossDatabaseIsolation\(t \*testing\.T\)/);
+
+  for (const owner of declaredOwners) {
+    const dbPattern = new RegExp(`(?:Name:\\s*"${owner}"|Database:\\s*"opl_${owner}"|database\\s*=\\s*"opl_${owner}")`);
+    const ownerSuite = isolationContents.find((entry) =>
+      entry.path !== "services/internal/ownerstore/ownerstoretest/all_owners_isolation_test.go" &&
+      entry.source.includes("func TestOwnerDatabaseIsolation(t *testing.T)") &&
+      dbPattern.test(entry.source));
+    assert.ok(ownerSuite, `missing TestOwnerDatabaseIsolation suite for owner ${owner}`);
+  }
+
+  for (const file of await filesUnder("apps/console-bff", (path) => path.endsWith(".go") && !path.endsWith("_test.go"))) {
+    const source = await text(file);
+    for (const imported of goImports(source)) {
+      assert.doesNotMatch(
+        imported,
+        /^(?:database\/sql|github\.com\/jackc\/pgx(?:\/.*)?|opl-cloud\/services\/internal\/(?:ownerstore|postgresmigrate)(?:\/.*)?)$/,
+        `${file} must remain stateless and not import DB driver ${imported}`,
+      );
+    }
+    assert.doesNotMatch(
+      source,
+      /\b(?:OPL_)?(?:CONSOLE_BFF_)?DATABASE_URL\b/,
+      `${file} must not read a PostgreSQL DSN environment variable`,
+    );
+  }
+});
