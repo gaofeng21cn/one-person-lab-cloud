@@ -483,7 +483,13 @@ func (s *Service) executePlanChangeWalletOp(ctx context.Context, call *api.CallC
 		CoverageEnd:               params.covEnd,
 		RefundEntitlementSnapshot: params.snapshotJSON,
 	})
-	if err == ErrGatewayWalletConflict {
+	if errors.Is(err, ErrGatewayRefundAboveCharge) {
+		// The cumulative refund cap of the original charge is a money fence, not
+		// a replay conflict: the refund asked for more than the charge it names
+		// can ever return.
+		return nil, status.Error(codes.FailedPrecondition, "the refund exceeds the original charge and its reserved refunds")
+	}
+	if errors.Is(err, ErrGatewayWalletConflict) {
 		return nil, status.Error(codes.FailedPrecondition, "wallet command differs from its original execution")
 	}
 	if err != nil {

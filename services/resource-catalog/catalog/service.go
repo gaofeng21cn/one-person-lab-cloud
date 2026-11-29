@@ -80,8 +80,11 @@ func New(db *sql.DB, auth *ownerservice.Authorizer, profile Profile) (*Service, 
 	if strings.TrimSpace(profile.Provider) == "" || strings.TrimSpace(profile.Region) == "" {
 		return nil, fmt.Errorf("resource catalog provider and region profile are required")
 	}
-	if profile.BillingMode != "PREPAID_MONTHLY" && profile.BillingMode != "LOCAL_NO_CHARGE" {
-		return nil, fmt.Errorf("resource catalog billing mode must be PREPAID_MONTHLY or LOCAL_NO_CHARGE")
+	// The v1.0 money mode is the prepaid daily deposit: the approved plans of a
+	// deployment share one billing mode, and the deposit mode prices them from
+	// the daily price of their price version instead of a monthly one.
+	if profile.BillingMode != "PREPAID_MONTHLY" && profile.BillingMode != "LOCAL_NO_CHARGE" && profile.BillingMode != prepaidDepositDailyBillingMode {
+		return nil, fmt.Errorf("resource catalog billing mode must be PREPAID_MONTHLY, LOCAL_NO_CHARGE or %s", prepaidDepositDailyBillingMode)
 	}
 	if strings.TrimSpace(profile.ProviderCapabilityVersion) == "" {
 		return nil, fmt.Errorf("resource catalog provider capability version is required")

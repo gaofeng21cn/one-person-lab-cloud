@@ -42,12 +42,26 @@ func storageAvailabilityEnum(v string) api.StoragePlanAvailabilityEnum {
 	return api.StoragePlanAvailabilityEnum(api.StoragePlanAvailabilityEnum_value["STORAGE_PLAN_AVAILABILITY_ENUM_"+upper(v)])
 }
 
-func computeBillingEnum(v string) api.ComputePlanBillingModeEnum {
-	return api.ComputePlanBillingModeEnum(api.ComputePlanBillingModeEnum_value["COMPUTE_PLAN_BILLING_MODE_ENUM_"+upper(v)])
+// computeBillingEnum maps the stored plan billing mode onto the contract enum.
+// A stored mode the contract cannot name is a data-loss fact, not an
+// unspecified plan: a plan priced under an unknown mode would be quoted as if
+// it were a monthly plan, so it is refused instead.
+func computeBillingEnum(v string) (api.ComputePlanBillingModeEnum, error) {
+	value, ok := api.ComputePlanBillingModeEnum_value["COMPUTE_PLAN_BILLING_MODE_ENUM_"+upper(v)]
+	if !ok {
+		return api.ComputePlanBillingModeEnum_COMPUTE_PLAN_BILLING_MODE_ENUM_UNSPECIFIED, status.Errorf(codes.DataLoss, "unknown stored compute plan billing mode %q", v)
+	}
+	return api.ComputePlanBillingModeEnum(value), nil
 }
 
-func storageBillingEnum(v string) api.StoragePlanBillingModeEnum {
-	return api.StoragePlanBillingModeEnum(api.StoragePlanBillingModeEnum_value["STORAGE_PLAN_BILLING_MODE_ENUM_"+upper(v)])
+// storageBillingEnum maps the stored plan billing mode onto the contract enum,
+// with the same refusal for a mode the contract cannot name.
+func storageBillingEnum(v string) (api.StoragePlanBillingModeEnum, error) {
+	value, ok := api.StoragePlanBillingModeEnum_value["STORAGE_PLAN_BILLING_MODE_ENUM_"+upper(v)]
+	if !ok {
+		return api.StoragePlanBillingModeEnum_STORAGE_PLAN_BILLING_MODE_ENUM_UNSPECIFIED, status.Errorf(codes.DataLoss, "unknown stored storage plan billing mode %q", v)
+	}
+	return api.StoragePlanBillingModeEnum(value), nil
 }
 
 type rowScanner interface{ Scan(...any) error }
@@ -100,8 +114,12 @@ func scanComputePlan(row rowScanner, now time.Time) (*api.ComputePlan, error) {
 	if err != nil {
 		return nil, err
 	}
+	mode, err := computeBillingEnum(billing)
+	if err != nil {
+		return nil, err
+	}
 	plan.Availability = computeAvailabilityEnum(raw)
-	plan.BillingMode = computeBillingEnum(billing)
+	plan.BillingMode = mode
 	plan.ValidFrom = timestamppb.New(validFrom.UTC())
 	if validUntil.Valid {
 		plan.ValidUntil = timestamppb.New(validUntil.Time.UTC())
@@ -206,7 +224,11 @@ func (s *Service) CreateComputePlan(ctx context.Context, r *api.CreateComputePla
 		out.MemoryMiB = b.MemoryMiB
 		out.ProviderCapabilityVersion = s.Profile.ProviderCapabilityVersion
 		out.Availability = computeAvailabilityEnum("available")
-		out.BillingMode = computeBillingEnum(s.Profile.BillingMode)
+		billing, err := computeBillingEnum(s.Profile.BillingMode)
+		if err != nil {
+			return err
+		}
+		out.BillingMode = billing
 		out.ValidFrom = timestamppb.New(b.ValidFrom.AsTime().UTC())
 		if b.ValidUntil != nil {
 			out.ValidUntil = timestamppb.New(b.ValidUntil.AsTime().UTC())
@@ -283,8 +305,12 @@ func scanStoragePlan(row rowScanner, now time.Time) (*api.StoragePlan, error) {
 	if err != nil {
 		return nil, err
 	}
+	mode, err := storageBillingEnum(billing)
+	if err != nil {
+		return nil, err
+	}
 	plan.Availability = storageAvailabilityEnum(raw)
-	plan.BillingMode = storageBillingEnum(billing)
+	plan.BillingMode = mode
 	plan.ValidFrom = timestamppb.New(validFrom.UTC())
 	if validUntil.Valid {
 		plan.ValidUntil = timestamppb.New(validUntil.Time.UTC())
@@ -352,7 +378,11 @@ func (s *Service) CreateStoragePlan(ctx context.Context, r *api.CreateStoragePla
 		out.CapacityGiB = b.CapacityGiB
 		out.ShrinkSupported = b.ShrinkSupported
 		out.Availability = storageAvailabilityEnum("available")
-		out.BillingMode = storageBillingEnum(s.Profile.BillingMode)
+		billing, err := storageBillingEnum(s.Profile.BillingMode)
+		if err != nil {
+			return err
+		}
+		out.BillingMode = billing
 		out.ValidFrom = timestamppb.New(b.ValidFrom.AsTime().UTC())
 		if b.ValidUntil != nil {
 			out.ValidUntil = timestamppb.New(b.ValidUntil.AsTime().UTC())

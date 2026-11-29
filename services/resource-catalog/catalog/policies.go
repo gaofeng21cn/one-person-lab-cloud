@@ -24,14 +24,14 @@ func (s *Service) ListPricePolicyVersions(ctx context.Context, r *api.ListPriceP
 		return nil, err
 	}
 	n := limit(r.GetQueryLimit())
-	rows, err := s.DB.QueryContext(ctx, `SELECT id,version_label,compute_plan_id,storage_plan_id,compute_monthly_usd_micros,storage_monthly_usd_micros,product_monthly_usd_micros,currency,renewal_rules,valid_from,valid_until,created_at,period_months,plan_change_policy_version FROM resource_catalog.price_policy_versions WHERE id>$1 ORDER BY id LIMIT $2`, r.GetQueryCursor(), n+1)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,version_label,compute_plan_id,storage_plan_id,compute_monthly_usd_micros,storage_monthly_usd_micros,product_monthly_usd_micros,currency,renewal_rules,valid_from,valid_until,created_at,period_months,plan_change_policy_version,compute_daily_usd_micros,storage_daily_usd_micros,product_daily_usd_micros FROM resource_catalog.price_policy_versions WHERE id>$1 ORDER BY id LIMIT $2`, r.GetQueryCursor(), n+1)
 	if err != nil {
 		return nil, dbError(err)
 	}
 	defer rows.Close()
 	out := &api.PricePolicyVersionPage{}
 	for rows.Next() {
-		v, err := s.scanPricePolicy(rows)
+		v, _, err := s.scanPricePolicy(rows)
 		if err != nil {
 			return nil, dbError(err)
 		}
@@ -44,21 +44,28 @@ func (s *Service) ListPricePolicyVersions(ctx context.Context, r *api.ListPriceP
 	return out, dbError(rows.Err())
 }
 
-func (s *Service) scanPricePolicy(row rowScanner) (*api.PricePolicyVersion, error) {
+// scanPricePolicy reads one price policy version row. The published daily
+// price of the pair travels with it: a deposit price version carries the daily
+// amounts and no monthly ones, so the quote can price a deposit from the same
+// immutable version that a monthly quote reads.
+func (s *Service) scanPricePolicy(row rowScanner) (*api.PricePolicyVersion, dailyPrice, error) {
 	var (
 		v                    api.PricePolicyVersion
 		currency, policyName string
 		rules                []byte
 		validFrom, createdAt time.Time
 		validUntil           sql.NullTime
+		computeDaily         sql.NullInt64
+		storageDaily         sql.NullInt64
+		productDaily         sql.NullInt64
 	)
-	if err := row.Scan(&v.Id, &v.VersionLabel, &v.ComputePlanId, &v.StoragePlanId, &v.ComputeMonthlyUsdMicros, &v.StorageMonthlyUsdMicros, &v.ProductMonthlyUsdMicros, &currency, &rules, &validFrom, &validUntil, &createdAt, &v.PeriodMonths, &policyName); err != nil {
-		return nil, err
+	if err := row.Scan(&v.Id, &v.VersionLabel, &v.ComputePlanId, &v.StoragePlanId, &v.ComputeMonthlyUsdMicros, &v.StorageMonthlyUsdMicros, &v.ProductMonthlyUsdMicros, &currency, &rules, &validFrom, &validUntil, &createdAt, &v.PeriodMonths, &policyName, &computeDaily, &storageDaily, &productDaily); err != nil {
+		return nil, dailyPrice{}, err
 	}
 	v.Currency = api.PricePolicyVersionCurrencyEnum(api.PricePolicyVersionCurrencyEnum_value["PRICE_POLICY_VERSION_CURRENCY_ENUM_"+upper(currency)])
 	v.RenewalPolicy = &api.RenewalPolicy{}
 	if err := publicjson.Unmarshal(rules, v.RenewalPolicy); err != nil {
-		return nil, status.Error(codes.DataLoss, "stored renewal policy is not readable")
+		return nil, dailyPrice{}, status.Error(codes.DataLoss, "stored renewal policy is not readable")
 	}
 	v.PlanChangePolicyVersion = planChangePolicyVersionEnum(policyName)
 	// The typed D17 policy is fixed by version, not stored per row: the frozen
@@ -69,7 +76,11 @@ func (s *Service) scanPricePolicy(row rowScanner) (*api.PricePolicyVersion, erro
 		v.ValidUntil = timestamppb.New(validUntil.Time.UTC())
 	}
 	v.CreatedAt = timestamppb.New(createdAt.UTC())
-	return &v, nil
+	daily := dailyPrice{}
+	if computeDaily.Valid && storageDaily.Valid && productDaily.Valid {
+		daily = dailyPrice{present: true, computeUSDMicros: computeDaily.Int64, storageUSDMicros: storageDaily.Int64, productUSDMicros: productDaily.Int64}
+	}
+	return &v, daily, nil
 }
 
 func (s *Service) CreatePricePolicyVersion(ctx context.Context, r *api.CreatePricePolicyVersionRpcRequest) (*api.PricePolicyVersion, error) {

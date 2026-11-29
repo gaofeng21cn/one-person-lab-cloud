@@ -29,6 +29,9 @@ type priceResolution struct {
 	Price     *api.PricePolicyVersion
 	Refund    *api.RefundPolicyVersion
 	Retention *api.RetentionPolicyVersion
+	// Daily is the published daily price of the pair, present only for a
+	// deposit price version. A monthly version carries no daily price.
+	Daily dailyPrice
 }
 
 // resolvePrice selects the single effective price, refund and retention version
@@ -37,10 +40,12 @@ type priceResolution struct {
 // silently falling back would reprice an offer.
 func (s *Service) resolvePrice(ctx context.Context, tx *sql.Tx, computePlanID, storagePlanID string, at time.Time) (*priceResolution, error) {
 	resolution := &priceResolution{}
-	var err error
-	if resolution.Price, err = s.effectivePricePolicy(ctx, tx, computePlanID, storagePlanID, at); err != nil {
+	price, daily, err := s.effectivePricePolicy(ctx, tx, computePlanID, storagePlanID, at)
+	if err != nil {
 		return nil, err
 	}
+	resolution.Price = price
+	resolution.Daily = daily
 	if resolution.Refund, err = s.effectiveRefundPolicy(ctx, tx, at); err != nil {
 		return nil, err
 	}
@@ -50,16 +55,16 @@ func (s *Service) resolvePrice(ctx context.Context, tx *sql.Tx, computePlanID, s
 	return resolution, nil
 }
 
-func (s *Service) effectivePricePolicy(ctx context.Context, tx *sql.Tx, computePlanID, storagePlanID string, at time.Time) (*api.PricePolicyVersion, error) {
-	row := tx.QueryRowContext(ctx, `SELECT id,version_label,compute_plan_id,storage_plan_id,compute_monthly_usd_micros,storage_monthly_usd_micros,product_monthly_usd_micros,currency,renewal_rules,valid_from,valid_until,created_at,period_months,plan_change_policy_version FROM resource_catalog.price_policy_versions WHERE compute_plan_id=$1 AND storage_plan_id=$2 AND valid_from<=$3 ORDER BY valid_from DESC,id DESC LIMIT 1`, computePlanID, storagePlanID, at)
-	version, err := s.scanPricePolicy(row)
+func (s *Service) effectivePricePolicy(ctx context.Context, tx *sql.Tx, computePlanID, storagePlanID string, at time.Time) (*api.PricePolicyVersion, dailyPrice, error) {
+	row := tx.QueryRowContext(ctx, `SELECT id,version_label,compute_plan_id,storage_plan_id,compute_monthly_usd_micros,storage_monthly_usd_micros,product_monthly_usd_micros,currency,renewal_rules,valid_from,valid_until,created_at,period_months,plan_change_policy_version,compute_daily_usd_micros,storage_daily_usd_micros,product_daily_usd_micros FROM resource_catalog.price_policy_versions WHERE compute_plan_id=$1 AND storage_plan_id=$2 AND valid_from<=$3 ORDER BY valid_from DESC,id DESC LIMIT 1`, computePlanID, storagePlanID, at)
+	version, daily, err := s.scanPricePolicy(row)
 	if err != nil {
-		return nil, status.Error(codes.FailedPrecondition, "the exact compute and storage plan pair has no approved price")
+		return nil, dailyPrice{}, status.Error(codes.FailedPrecondition, "the exact compute and storage plan pair has no approved price")
 	}
 	if version.GetValidUntil() != nil && !at.Before(version.GetValidUntil().AsTime()) {
-		return nil, status.Error(codes.FailedPrecondition, "the effective price version has expired; a new price version is required")
+		return nil, dailyPrice{}, status.Error(codes.FailedPrecondition, "the effective price version has expired; a new price version is required")
 	}
-	return version, nil
+	return version, daily, nil
 }
 
 func (s *Service) effectiveRefundPolicy(ctx context.Context, tx *sql.Tx, at time.Time) (*api.RefundPolicyVersion, error) {
@@ -95,6 +100,14 @@ type quoteSnapshot struct {
 	ExecutionPlanID               string                    `json:"executionPlanId,omitempty"`
 	ExecutionPlanDigest           string                    `json:"executionPlanDigest,omitempty"`
 	TransitionID                  string                    `json:"transitionId,omitempty"`
+	// BillingMode is the money mode the quote was priced under. It is present
+	// only for a prepaid daily deposit, so a monthly quote keeps exactly the
+	// admission snapshot and the input digest it had before.
+	BillingMode string `json:"billingMode,omitempty"`
+	// DailyPriceUSDMicros is the published daily price the deposit reserved.
+	DailyPriceUSDMicros int64 `json:"dailyPriceUsdMicros,omitempty"`
+	// PeriodDays is the whole-day deposit period the quote reserved.
+	PeriodDays int `json:"periodDays,omitempty"`
 }
 
 // CreateQuote prices one offer exactly once and stores the immutable offer.
@@ -145,8 +158,8 @@ func (s *Service) createDeployQuote(ctx context.Context, r *api.CreateQuoteRpcRe
 		if err != nil {
 			return err
 		}
-		periodStart, periodEnd := now.UTC(), now.UTC().AddDate(0, 1, 0)
-		lines, total, err := pricedLineItems(resolution.Price)
+		periodStart, periodEnd := quotePeriodWindow(now.UTC(), plan.GetBillingMode(), request.PeriodMonths)
+		lines, total, err := pricedPlanLines(plan.GetBillingMode(), resolution.Price, resolution.Daily)
 		if err != nil {
 			return err
 		}
@@ -160,6 +173,9 @@ func (s *Service) createDeployQuote(ctx context.Context, r *api.CreateQuoteRpcRe
 			PeriodMonths:             request.PeriodMonths,
 			PricingBasisUnixMillis:   now.UnixMilli(),
 			ResourcePlan:             plan,
+			BillingMode:              depositBillingMode(plan.GetBillingMode()),
+			DailyPriceUSDMicros:      depositDailyPrice(plan.GetBillingMode(), resolution.Daily),
+			PeriodDays:               depositPeriodLength(plan.GetBillingMode()),
 		})
 		if err != nil {
 			return status.Error(codes.Internal, "encode the quote admission snapshot")
@@ -249,8 +265,8 @@ func (s *Service) createWorkspacePeriodQuote(ctx context.Context, r *api.CreateQ
 		if err != nil {
 			return err
 		}
-		periodStart, periodEnd := now.UTC(), now.UTC().AddDate(0, int(request.PeriodMonths), 0)
-		lines, total, err := pricedLineItems(resolution.Price)
+		periodStart, periodEnd := quotePeriodWindow(now.UTC(), plan.GetBillingMode(), request.PeriodMonths)
+		lines, total, err := pricedPlanLines(plan.GetBillingMode(), resolution.Price, resolution.Daily)
 		if err != nil {
 			return err
 		}
@@ -264,6 +280,9 @@ func (s *Service) createWorkspacePeriodQuote(ctx context.Context, r *api.CreateQ
 			PeriodMonths:             request.PeriodMonths,
 			PricingBasisUnixMillis:   now.UnixMilli(),
 			ResourcePlan:             plan,
+			BillingMode:              depositBillingMode(plan.GetBillingMode()),
+			DailyPriceUSDMicros:      depositDailyPrice(plan.GetBillingMode(), resolution.Daily),
+			PeriodDays:               depositPeriodLength(plan.GetBillingMode()),
 		})
 		if err != nil {
 			return status.Error(codes.Internal, "encode the "+storedPurpose+" admission snapshot")
@@ -506,6 +525,12 @@ func modelSelections(selections []*api.ModelSelection) []map[string]string {
 
 // quoteInputDigest binds the offer to its exact input so an acceptance can prove
 // it accepted this offer and not another with the same plan pair.
+//
+// The admission snapshot is part of the digest material, so the money facts it
+// carries are covered by the digest too: the billing mode the offer was priced
+// under, the published daily price a prepaid daily deposit reserved and the
+// whole-day period it covered. A monthly offer carries none of them, so its
+// digest is exactly the one it had before.
 func quoteInputDigest(request *api.QuoteRequest, selection *api.WorkspaceApplicationSelection, snapshot []byte) string {
 	material, _ := json.Marshal([]any{
 		request.GetPurpose().String(), request.GetComputePlanId(), request.GetStoragePlanId(),

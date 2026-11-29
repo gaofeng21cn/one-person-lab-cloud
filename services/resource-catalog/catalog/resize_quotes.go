@@ -101,6 +101,14 @@ func (s *Service) createResizeQuote(ctx context.Context, r *api.CreateQuoteRpcRe
 		if err != nil {
 			return err
 		}
+		// The plan-change policy prices a monthly rate against a monthly rate.
+		// A prepaid daily deposit is priced from the daily price of its own
+		// version over its own whole-day period, so a resize into such a pair
+		// is refused here instead of being priced by arithmetic that does not
+		// describe it.
+		if strings.EqualFold(strings.TrimSpace(plan.GetBillingMode()), prepaidDepositDailyBillingMode) {
+			return status.Error(codes.FailedPrecondition, "a prepaid daily deposit plan pair is not priced by the monthly plan-change policy")
+		}
 		targetLines, targetMonthly, err := pricedLineItems(resolution.Price)
 		if err != nil {
 			return err

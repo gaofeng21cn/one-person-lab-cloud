@@ -27,6 +27,12 @@ var ErrGatewayWalletUnknown = errors.New("gateway wallet operation not found")
 // the submitted command identity.
 var ErrGatewayWalletConflict = errors.New("gateway wallet operation conflicts with stored evidence")
 
+// ErrGatewayRefundAboveCharge reports a refund that exceeds the original charge
+// it names once the refunds already reserved against that charge are counted.
+// It is a money fence rather than a replay conflict, so the caller can say
+// which of the two happened; it still is a conflict with the stored evidence.
+var ErrGatewayRefundAboveCharge = fmt.Errorf("gateway refund exceeds the original charge: %w", ErrGatewayWalletConflict)
+
 // NewGatewayStore opens the gateway owner store over an already-migrated
 // opl_gateway connection.
 func NewGatewayStore(db *sql.DB) (*GatewayStore, error) {
@@ -330,7 +336,7 @@ func (s *GatewayStore) ReserveWalletOperation(ctx context.Context, record Wallet
 			return WalletRecord{}, false, err
 		}
 		if record.AmountUSDMicros > original.AmountUSDMicros-reserved {
-			return WalletRecord{}, false, ErrGatewayWalletConflict
+			return WalletRecord{}, false, ErrGatewayRefundAboveCharge
 		}
 		record.WalletBindingID = original.WalletBindingID
 	}
