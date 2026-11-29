@@ -963,9 +963,32 @@
       ]
      }
     ]
+   },
+   {
+    "consumer": "one-person-lab",
+    "rule": "The Cloud Connect helper of the Framework repository consumes the agent surface of this repository, and the credential it consumes is minted by a page of this surface. Neither half has a call site in this repository, so the declaration owns the fact that these routes exist for that consumer.",
+    "paths": [
+     {
+      "method": "POST",
+      "path": "/api/v2/mcp",
+      "evidence": [
+       "docs/runtime/cloud-connect.md:60",
+       "The Cloud Connect helper sends initialize, notifications/initialized and tools/call to the /api/v2/mcp endpoint of the bound origin, and the protocol version it speaks is 2025-03-26. The helper lives in the Framework repository as scripts/cloud-connect.py, so the call site is not in this tree."
+      ]
+     },
+     {
+      "method": "GET",
+      "path": "/api/v2/agent/connections",
+      "evidence": [
+       "docs/runtime/cloud-connect.md:3",
+       "docs/opl-console.md:22",
+       "The helper has no credential of its own: the Console issues the one hour program credential the helper imports from the Agent connections page, so the page stays registered while that consumer calls the surface."
+      ]
+     }
+    ]
    }
   ],
-  "requirement": "The Console is served from one origin and calls the browser-facing surface, so a browser-facing installation routes /api/v2/ to console-bff on the same public host. Every route on a browser facing surface names a client in the owning source: a Console call site, an operator tool, one of the installation probes declared here, or a consumer in another repository declared under externalConsumers."
+  "requirement": "The Console is served from one origin and calls the browser-facing surface, so a browser-facing installation routes /api/v2/ to console-bff on the same public host. Every route on a browser facing surface names its owner: a Console call site, an operator tool, a call site inside a page the surface serves, a path the surface publishes in its own answer, one of the installation probes declared here, a consumer in another repository declared under externalConsumers, or a path the published API contract declares."
  },
  "communication": {
   "schemaVersion": 1,

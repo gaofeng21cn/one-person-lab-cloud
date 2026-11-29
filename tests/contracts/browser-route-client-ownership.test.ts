@@ -934,6 +934,14 @@ function routeMatches(route: ScannedRoute, client: ClientCall): boolean {
   return routeSegments.every((segment, index) => segmentMatches(clientSegments[index], segment));
 }
 
+// routeServesMethod reports whether a registered route answers a declared
+// method. A route registered without a method answers every method, so it
+// serves a consumer that calls one of them.
+function routeServesMethod(route: ScannedRoute, method: string): boolean {
+  if (!route.method) return true;
+  return route.method === method;
+}
+
 // --------------------------------------------------------------- contract
 
 type Topology = {
@@ -986,7 +994,9 @@ test("every registered browser facing /api/ route names the client that calls it
     if (probe) continue;
     // A route another repository calls is owned by the contract's declaration,
     // not by a call site in this repository.
-    const external = declaredExternalPaths.find((declared) => declared.path === route.path && declared.method === route.method);
+    const external = declaredExternalPaths.find(
+      (declared) => declared.path === route.path && routeServesMethod(route, declared.method),
+    );
     if (external) continue;
     // A path the published API contract declares is owned by that contract:
     // the surface serves it for the consumers the contract publishes it to.
@@ -1001,7 +1011,7 @@ test("every registered browser facing /api/ route names the client that calls it
 
 test("every external consumer path the contract declares is a registered route", () => {
   const unregistered = declaredExternalPaths
-    .filter((declared) => !apiRoutes.some((route) => route.path === declared.path && route.method === declared.method))
+    .filter((declared) => !apiRoutes.some((route) => route.path === declared.path && routeServesMethod(route, declared.method)))
     .map((declared) => `${declared.method} ${declared.path} (${declared.consumer})`);
   assert.deepStrictEqual(
     unregistered,
@@ -1031,7 +1041,7 @@ test("the installation's declared probes are registered routes", () => {
     // repository registers. A probe this repository's own process owns has to
     // be a route that process registers.
     if (!BROWSER_FACE_PROCESS_DIRECTORIES[probe.owner]) return false;
-    return !apiRoutes.some((route) => route.path === probe.path && route.method === probe.method);
+    return !apiRoutes.some((route) => route.path === probe.path && routeServesMethod(route, probe.method));
   });
   assert.deepStrictEqual(unregistered, [], "a declared probe must be a route its owner registers");
 });
