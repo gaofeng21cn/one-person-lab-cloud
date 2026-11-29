@@ -852,7 +852,120 @@
    }
   ],
   "probes": [],
-  "requirement": "The Console is served from one origin and calls the browser-facing surface, so a browser-facing installation routes /api/v2/ to console-bff on the same public host. Every route on a browser facing surface names a client in the owning source: a Console call site, an operator tool, one of the installation probes declared here."
+  "externalConsumers": [
+   {
+    "consumer": "opl-instance-medopl",
+    "rule": "A route that only a consumer in another repository calls stays registered while that consumer calls it. This declaration owns that fact: the route exists for a named consumer outside this repository, not because a Cloud repository happens to call it. Every declared path must be a route the Console BFF registers, so a Cloud change cannot silently drop a surface another repository still uses.",
+    "paths": [
+     {
+      "method": "POST",
+      "path": "/api/v2/admin/catalog/compute-plans",
+      "evidence": [
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1189",
+       "The declaration owns the Cloud route, not the survival of its call sites. platform-catalog-admission.mjs is the Instance installation's own platform catalog admission lane, dispatched by the Instance readback and admission workflow, so the route stays registered while that lane admits the installation's declared plan."
+      ]
+     },
+     {
+      "method": "GET",
+      "path": "/api/v2/admin/catalog/price-policies",
+      "evidence": [
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1078",
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1260"
+      ]
+     },
+     {
+      "method": "POST",
+      "path": "/api/v2/admin/catalog/price-policies",
+      "evidence": [
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1228"
+      ]
+     },
+     {
+      "method": "GET",
+      "path": "/api/v2/admin/catalog/publisher-namespaces",
+      "evidence": [
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:982",
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1039",
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1360",
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1481"
+      ]
+     },
+     {
+      "method": "POST",
+      "path": "/api/v2/admin/catalog/publisher-namespaces",
+      "evidence": [
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1022"
+      ]
+     },
+     {
+      "method": "GET",
+      "path": "/api/v2/admin/catalog/refund-policies",
+      "evidence": [
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1080",
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1262"
+      ]
+     },
+     {
+      "method": "POST",
+      "path": "/api/v2/admin/catalog/refund-policies",
+      "evidence": [
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1171"
+      ]
+     },
+     {
+      "method": "GET",
+      "path": "/api/v2/admin/catalog/retention-policies",
+      "evidence": [
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1082",
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1264"
+      ]
+     },
+     {
+      "method": "POST",
+      "path": "/api/v2/admin/catalog/retention-policies",
+      "evidence": [
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1155"
+      ]
+     },
+     {
+      "method": "POST",
+      "path": "/api/v2/admin/catalog/storage-plans",
+      "evidence": [
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1208"
+      ]
+     },
+     {
+      "method": "POST",
+      "path": "/api/v2/admin/catalog/webui-versions",
+      "evidence": [
+       "opl-instance-medopl tools/platform-catalog-admission.mjs:1397"
+      ]
+     },
+     {
+      "method": "POST",
+      "path": "/api/v2/admin/tenants",
+      "evidence": [
+       "opl-instance-medopl tools/tenant-admission-readback.mjs:258"
+      ]
+     },
+     {
+      "method": "PUT",
+      "path": "/api/v2/admin/tenants/{tenantId}/wallet-binding",
+      "evidence": [
+       "opl-instance-medopl tools/cloud-workspace-launch-readback.mjs:431"
+      ]
+     },
+     {
+      "method": "GET",
+      "path": "/api/v2/workspaces/{workspaceId}/deployments/{deploymentId}",
+      "evidence": [
+       "opl-instance-medopl tools/package-build-delivery-readback.mjs:429"
+      ]
+     }
+    ]
+   }
+  ],
+  "requirement": "The Console is served from one origin and calls the browser-facing surface, so a browser-facing installation routes /api/v2/ to console-bff on the same public host. Every route on a browser facing surface names a client in the owning source: a Console call site, an operator tool, one of the installation probes declared here, or a consumer in another repository declared under externalConsumers."
  },
  "communication": {
   "schemaVersion": 1,
