@@ -211,19 +211,37 @@ process-local custody onto canonical domain owners:
      repository serves: `GET /api/management/state`,
      `GET /api/operator/application-deployments/{operationId}` and
      `GET /api/operator/workspace-runtime-image-policy`. The Instance owner has to
-     change those callers.
+     change those callers. Verified on the Instance repository's current head, the
+     callers are `tools/workspace-application-deployment-qualification-readback.mjs:427`
+     and `:444`, `tools/workspace-state-observation.mjs:1453`,
+     `tools/workspace-runtime-image-client.mjs:135`,
+     `tools/workspace-special-chain-acceptance.mjs:860`, and the allowed-route
+     list in `tools/validate-workflow-boundary.mjs:175-176`.
    - The installation's own probes point at three routes the retired service was
      the only process to register: `GET /api/healthz`,
      `GET /api/runtime/readiness` and `GET /api/production/readiness`. The base
      topology declared all three with `control-plane` as their owner; no route in
      this repository carries them now. The surviving owners register `/healthz`
      and `/readyz` at the root, so the Instance owner has to point the probes at
-     the health surface that survives the retirement.
+     the health surface that survives the retirement. The Instance repository
+     still probes them at `tools/deployment-verification-receipt.mjs:1099`, `:1120`
+     and `:1124-1125`, including the retired process's own `127.0.0.1:18787`
+     origin, and at `tools/fresh-workspace-readback.mjs:827`.
    - `opl-instance-medopl` also still renders a Kubernetes readiness probe for
      the retired principal: `tools/render-tke-manifest.ts` emits
      `opl-owner-probe --owner control_plane --health-only`. The probe no longer
      answers that identity, so the Instance owner has to drop the principal from
-     the manifest it renders.
+     the manifest it renders. The Instance repository builds that command from
+     the delivered Cloud contract (`tools/owner-topology-contract.mjs`, which
+     reads `deploy/portable/opl-cloud-owner-topology.json` from the product
+     revision and never writes one of its own), so this pull request's contract
+     removes the probe on its own; the Instance repository's own copy of the
+     contract in `tests/fixtures/opl-cloud-owner-topology.contract.json` is
+     hand-maintained, still names the retired process and its three probe paths,
+     and has already drifted from the delivered contract. The Instance owner has
+     to re-sync that copy and drop the `--health-only` special case at
+     `tools/render-tke-manifest.ts:808` with the assertion at
+     `tests/tools/render-tke-manifest.test.ts:829`.
    - The `control_plane` transport principal and the `GetSelfUserIdentity` read it
      admits are a dead contract face: the principal was only the retired process,
      the read had no caller before the retirement either, and nothing in this
