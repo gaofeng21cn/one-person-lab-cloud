@@ -4,7 +4,7 @@ import test from "node:test";
 import type { Page, Route } from "playwright";
 
 import { launchBrowser } from "../../tools/launch-browser.ts";
-import { CONSOLE_DEMO_CREDENTIALS, startConsoleDemoServer } from "../../tools/start-console-demo.ts";
+import { startConsoleDemoServer } from "../../tools/start-console-demo.ts";
 
 // The administrator's tenant page over the real Console.
 //
@@ -36,14 +36,7 @@ async function fulfill(route: Route, body: unknown, status = 200) {
   await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 }
 
-async function loginOperator(page: Page, origin: string) {
-  const session = await page.request.post(`${origin}/api/auth/login`, { data: CONSOLE_DEMO_CREDENTIALS.admin });
-  assert.equal(session.ok(), true);
-}
-
 test("Cloud 租户管理 suspends a tenant and reads the owner's status back", { timeout: 60_000 }, async () => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   const server = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   let status = "active";
@@ -82,7 +75,6 @@ test("Cloud 租户管理 suspends a tenant and reads the owner's status back", {
       return fulfill(route, { error: "unexpected_tenant_request", path: url.pathname }, 500);
     });
 
-    await loginOperator(page, server.origin);
     await page.goto(`${server.origin}/admin/tenants`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { level: 2, name: "租户管理", exact: true }).waitFor({ state: "visible" });
     const row = page.locator(".admin-tenant-table tbody tr").filter({ hasText: "tenant-alpha" });
@@ -118,34 +110,38 @@ test("Cloud 租户管理 suspends a tenant and reads the owner's status back", {
   } finally {
     await browser.close();
     await server.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });
 
-test("The retained Console fails the tenant page closed", { timeout: 60_000 }, async () => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  delete process.env.VITE_CONSOLE_IDENTITY;
+test("The Console always serves the tenant page and never reads a retired tenant route", { timeout: 60_000 }, async () => {
   const server = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
-  let tenantReads = 0;
+  const retired: string[] = [];
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/**", async (route) => {
+    await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
       const url = new URL(route.request().url());
-      if (url.pathname.startsWith("/api/v2/admin/tenants")) tenantReads += 1;
-      return route.continue();
+      // The retired Control Plane tenant surface has no route of its own any
+      // more, so the single track must never ask for one.
+      if (!url.pathname.startsWith("/api/v2/")) retired.push(url.pathname);
+      if (url.pathname === "/api/v2/auth/session") return fulfill(route, operatorSession);
+      if (url.pathname === "/api/v2/admin/tenants" && route.request().method() === "GET") {
+        return fulfill(route, { items: [tenant("tenant-alpha", "Alpha customer", "active")] });
+      }
+      return fulfill(route, { error: "unexpected_tenant_request", path: url.pathname }, 500);
     });
 
-    await loginOperator(page, server.origin);
     await page.goto(`${server.origin}/admin/tenants`, { waitUntil: "domcontentloaded" });
-    await page.getByText("租户管理仅在 Cloud 身份 Console 中可用", { exact: true }).waitFor({ state: "visible" });
-    assert.equal(tenantReads, 0);
-    assert.equal(await page.getByRole("button", { name: "停用", exact: true }).count(), 0);
+    await page.getByRole("heading", { level: 2, name: "租户管理", exact: true }).waitFor({ state: "visible" });
+    await page.locator(".admin-tenant-table tbody tr").filter({ hasText: "tenant-alpha" })
+      .waitFor({ state: "visible" });
+    // The tenant page is not behind an identity switch any more: the owner read
+    // is the only path to it.
+    assert.equal(await page.getByText("租户管理仅在 Cloud 身份 Console 中可用", { exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "停用", exact: true }).count(), 1);
+    assert.deepEqual(retired, []);
   } finally {
     await browser.close();
     await server.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });

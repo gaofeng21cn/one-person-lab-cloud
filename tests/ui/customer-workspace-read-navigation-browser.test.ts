@@ -3,100 +3,20 @@ import test from "node:test";
 
 import type { Page, Route } from "playwright";
 
-import type {
-  RuntimeCredentialResponse,
-  SourceEnvelope,
-  WorkspaceDTO,
-  WorkspaceGatewayBudgetDTO,
-  WorkspaceListData,
-  WorkspaceRenewalResponse,
-  WorkspaceRuntimeDTO
-} from "../../apps/console-ui/src/api/dtos.ts";
 import {
   CONSOLE_DEMO_CREDENTIALS,
   startConsoleDemoServer
 } from "../../tools/start-console-demo.ts";
 import { launchBrowser } from "../../tools/launch-browser.ts";
+import { cloudWorkspaceOwner, routeCloudConsole } from "./cloud-browser-session.ts";
 
-const fetchedAt = "2026-08-27T00:00:00Z";
+// The Console reads customer Workspaces from the Workspace owner. The owner
+// publishes the list by cursor and the detail of one Workspace, so the browser
+// lane exercises those two reads and the rules that keep a late answer from
+// replacing a newer one.
 
-function workspaceSource(
-  workspace: WorkspaceDTO,
-  page: number,
-  pageSize: number
-): SourceEnvelope<WorkspaceListData> {
-  return {
-    source: "control-plane",
-    status: "available",
-    available: true,
-    fetchedAt,
-    data: { items: [workspace], total: 1, page, pageSize }
-  };
-}
-
-function workspacePageSource(
-  items: WorkspaceDTO[],
-  total: number,
-  page: number,
-  pageSize: number
-): SourceEnvelope<WorkspaceListData> {
-  return {
-    source: "control-plane",
-    status: items.length ? "available" : "empty",
-    available: true,
-    fetchedAt,
-    data: { items, total, page, pageSize }
-  };
-}
-
-function unavailable<T>(source: string): SourceEnvelope<T> {
-  return {
-    source,
-    status: "unavailable",
-    available: false,
-    fetchedAt,
-    reasonCode: `${source.replace(/-/g, "_")}_unavailable`
-  };
-}
-
-function available<T>(source: string, data: T): SourceEnvelope<T> {
-  return {
-    source,
-    status: "available",
-    available: true,
-    fetchedAt,
-    data
-  };
-}
-
-function workspace(id: string, name: string, overrides: Partial<WorkspaceDTO> = {}): WorkspaceDTO {
-  return {
-    id,
-    ownerAccountId: "acct-1",
-    ownerUserId: "user-customer",
-    state: "running",
-    createdAt: "2026-07-01T00:00:00Z",
-    updatedAt: fetchedAt,
-    name,
-    packageId: "basic",
-    storageGb: 10,
-    autoRenew: false,
-    priceVersion: "pilot-usd-2026-07-v1",
-    currency: "USD",
-    totalUsdMicros: 52_580_000,
-    periodStart: "2026-07-01T00:00:00Z",
-    paidThrough: "2026-08-01T00:00:00Z",
-    nextRenewalAt: "2026-08-01T00:00:00Z",
-    renewalStatus: "active",
-    workspaceApiKeyId: "9",
-    ...overrides
-  };
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
-  return { promise, resolve };
+function ownerWorkspace(id: string, name: string, overrides: Record<string, unknown> = {}) {
+  return cloudWorkspaceOwner({ id, name, ...overrides });
 }
 
 async function login(page: Page, origin: string) {
@@ -107,427 +27,279 @@ async function login(page: Page, origin: string) {
   await page.waitForURL(/\/console\/overview$/);
 }
 
-async function openWorkspaceDisclosure(page: Page, selector: string) {
-  const details = page.locator(selector);
-  if (await details.getAttribute("open") === null) await details.locator("summary").click();
+async function waitForRequest(requests: string[], needle: string): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (requests.some((entry) => entry.includes(needle))) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.fail(`expected a request for ${needle}, saw ${requests.join(" | ")}`);
 }
 
-test("Customer Workspace routes use their exact list and detail read identities", { timeout: 60_000 }, async () => {
+async function settle(page: Page): Promise<void> {
+  await page.waitForFunction(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  }));
+}
+
+test("Customer Workspace routes read the owner's list and the owner's own detail", { timeout: 60_000 }, async () => {
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    const reads: string[] = [];
-    page.on("request", (request) => {
-      const url = new URL(request.url());
-      if (request.method() === "GET" && url.pathname === "/api/workspaces") {
-        reads.push(url.search);
-      }
+    const requests: string[] = [];
+    await routeCloudConsole(page, {
+      onRequest: (method, path) => { if (method === "GET") requests.push(path); },
+      workspaces: [ownerWorkspace("ws-1", "Pilot Workspace")]
     });
 
     await login(page, demo.origin);
-    await page.getByText("Pilot Workspace", { exact: true }).first().waitFor();
-    assert.ok(reads.includes("?page=1&pageSize=1"));
+    await waitForRequest(requests, "/api/v2/workspaces");
+    const overviewReads = requests.filter((path) => path === "/api/v2/workspaces").length;
+    assert.ok(overviewReads >= 1, `expected the owner list on the overview, saw ${requests.join(" | ")}`);
 
+    requests.length = 0;
     await page.goto(`${demo.origin}/console/workspaces`, { waitUntil: "domcontentloaded" });
     await page.locator(".workspace-list-row").first().waitFor();
-    assert.ok(reads.includes("?page=1&pageSize=10"));
+    assert.deepEqual([...new Set(requests.filter((path) => path === "/api/v2/workspaces" || path.startsWith("/api/v2/workspaces/")))], ["/api/v2/workspaces"]);
 
+    requests.length = 0;
     await page.goto(`${demo.origin}/console/workspaces/ws-1`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "Pilot Workspace", exact: true }).waitFor();
-    assert.ok(reads.includes("?page=1&pageSize=50"));
+    // The detail route reads the Workspace the owner publishes for it, not the
+    // list the owner publishes for the account.
+    assert.deepEqual([...new Set(requests.filter((path) => path === "/api/v2/workspaces" || path.startsWith("/api/v2/workspaces/")))], ["/api/v2/workspaces/ws-1", "/api/v2/workspaces/ws-1/deletion"]);
 
+    requests.length = 0;
     await page.goto(`${demo.origin}/console/billing`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "订阅与续费", exact: true }).waitFor();
-    assert.ok(reads.filter((query) => query === "?page=1&pageSize=10").length >= 2);
+    // The billing route reads the owner's list and the owner's own subscription
+    // for each Workspace it shows, so both reads belong to this route.
+    await waitForRequest(requests, "/api/v2/workspaces/ws-1/subscription");
+    assert.deepEqual([...new Set(requests.filter((path) => path === "/api/v2/workspaces" || path.startsWith("/api/v2/workspaces/")))], ["/api/v2/workspaces", "/api/v2/workspaces/ws-1/subscription"]);
   } finally {
     await browser.close();
     await demo.close();
   }
 });
 
-test("a late page response cannot replace a newer page selection on the same route", { timeout: 60_000 }, async () => {
+test("a late owner page response cannot replace a newer page selection on the same route", { timeout: 60_000 }, async () => {
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
-  const stalePageHeld = deferred<Route>();
-  const releaseStalePage = deferred<void>();
-  const stalePageSettled = deferred<void>();
+  let ownerReads = 0;
+  let onListPage = false;
+  let releaseStalePage: (() => void) | undefined;
+  const stalePageReleased = new Promise<void>((resolve) => { releaseStalePage = resolve; });
+  let stalePageHeld: ((route: Route) => void) | undefined;
+  const stalePageWaiting = new Promise<Route>((resolve) => { stalePageHeld = resolve; });
+  const rows = Array.from({ length: 30 }, (_, index) => ownerWorkspace(`ws-${index + 1}`, `Owner Workspace ${index + 1}`));
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await login(page, demo.origin);
-
-    let pageOneReads = 0;
-    await page.route("**/api/workspaces?*", async (route) => {
-      const url = new URL(route.request().url());
-      const pageSize = Number(url.searchParams.get("pageSize"));
-      if (pageSize !== 10) {
-        await route.continue();
-        return;
-      }
-      const pageNumber = Number(url.searchParams.get("page"));
-      if (pageNumber === 3) {
-        stalePageHeld.resolve(route);
-        await releaseStalePage.promise;
+    const requests: string[] = [];
+    await routeCloudConsole(page, {
+      workspaces: rows,
+      onRequest: (method, path) => { if (method === "GET") requests.push(path); },
+      overrides: [async (route, path) => {
+        if (!onListPage || path !== "/api/v2/workspaces" || route.request().method() !== "GET") return false;
+        ownerReads += 1;
+        // The Console reads the owner's list again for every page it shows,
+        // so the stale answer is the read behind the second page change.
+        if (ownerReads !== 3) return false;
+        stalePageHeld?.(route);
+        await stalePageReleased;
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify(workspacePageSource([workspace("ws-stale-3", "Stale Page Three")], 30, 3, 10))
+          body: JSON.stringify({ items: [ownerWorkspace("ws-stale", "Stale Owner Workspace")] })
         });
-        stalePageSettled.resolve();
-        return;
-      }
-      if (pageNumber === 1) pageOneReads += 1;
-      const name = pageNumber === 2
-        ? "Current Page Two"
-        : pageOneReads === 1 ? "Initial Page One" : "Fresh Page One";
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(workspacePageSource([workspace(`ws-page-${pageNumber}`, name)], 30, pageNumber, 10))
-      });
+        return true;
+      }]
     });
 
+    await login(page, demo.origin);
+    // The overview reads the owner's list too. The list page's own read is the
+    // one the stale answer competes with.
+    await waitForRequest(requests, "/api/v2/workspaces");
+    onListPage = true;
     await page.goto(`${demo.origin}/console/workspaces`, { waitUntil: "domcontentloaded" });
     const pagination = page.getByRole("navigation", { name: "工作空间分页" });
-    await page.getByText("Initial Page One", { exact: true }).waitFor();
+    await page.getByText("Owner Workspace 1", { exact: true }).waitFor();
     await pagination.getByRole("button", { name: "下一页" }).click();
-    await page.getByText("Current Page Two", { exact: true }).waitFor();
+    await page.getByText("Owner Workspace 11", { exact: true }).waitFor();
     await pagination.getByText("第 2 / 3 页", { exact: true }).waitFor();
 
     await pagination.getByRole("button", { name: "下一页" }).click();
-    await stalePageHeld.promise;
+    await stalePageWaiting;
     await pagination.getByRole("button", { name: "上一页" }).click();
-    await page.getByText("Fresh Page One", { exact: true }).waitFor();
+    await page.getByText("Owner Workspace 1", { exact: true }).waitFor();
     await pagination.getByText("第 1 / 3 页", { exact: true }).waitFor();
 
-    releaseStalePage.resolve();
-    await stalePageSettled.promise;
-    await page.waitForTimeout(100);
+    releaseStalePage?.();
+    await settle(page);
 
     assert.equal(await pagination.getByText("第 1 / 3 页", { exact: true }).count(), 1);
-    assert.equal(await page.getByText("Fresh Page One", { exact: true }).count(), 1);
-    assert.equal(await page.getByText("Stale Page Three", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("Owner Workspace 1", { exact: true }).count(), 1);
+    assert.equal(await page.getByText("Owner Workspace 11", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("Stale Owner Workspace", { exact: true }).count(), 0);
   } finally {
-    releaseStalePage.resolve();
+    releaseStalePage?.();
     await browser.close();
     await demo.close();
   }
 });
 
-test("Renewal readback invalidates an older Workspace detail refresh", { timeout: 60_000 }, async () => {
+test("the owner's subscription settles independently from the owner's Workspace detail", { timeout: 60_000 }, async () => {
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
-  const staleRefreshHeld = deferred<Route>();
-  const releaseStaleRefresh = deferred<void>();
-  const staleRefreshSettled = deferred<void>();
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await login(page, demo.origin);
-
-    const initial = workspace("ws-1", "Initial Workspace");
-    const stale = workspace("ws-1", "Stale Refresh Workspace");
-    const renewed = workspace("ws-1", "Renewed Workspace", {
-      autoRenew: true,
-      nextRenewalAt: "2026-09-01T00:00:00Z",
-      paidThrough: "2026-09-01T00:00:00Z"
+    await routeCloudConsole(page, {
+      workspaces: [ownerWorkspace("ws-1", "Pilot Workspace")],
+      overrides: [async (route, path) => {
+        if (path !== "/api/v2/workspaces/ws-1/subscription") return false;
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "owner_unavailable" })
+        });
+        return true;
+      }]
     });
-    let detailReads = 0;
-    await page.route("**/api/workspaces?*", async (route) => {
-      const url = new URL(route.request().url());
-      if (url.searchParams.get("pageSize") !== "50") {
-        await route.continue();
-        return;
-      }
-      detailReads += 1;
-      if (detailReads === 2) {
-        staleRefreshHeld.resolve(route);
-        await releaseStaleRefresh.promise;
+
+    await login(page, demo.origin);
+    await page.goto(`${demo.origin}/console/workspaces/ws-1`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Pilot Workspace", exact: true }).waitFor();
+    await page.getByRole("radio", { name: "订阅与费用", exact: true }).click();
+    // The subscription read fails on its own surface. The Workspace detail the
+    // owner published stays on screen.
+    await page.getByText("订阅暂不可用", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("heading", { name: "Pilot Workspace", exact: true }).count(), 1);
+  } finally {
+    await browser.close();
+    await demo.close();
+  }
+});
+
+test("the application credentials reveal uses the owner's route and changes no projection", { timeout: 60_000 }, async () => {
+  const demo = await startConsoleDemoServer({ port: 0, log: false });
+  const browser = await launchBrowser({ headless: true });
+  const secretReads: string[] = [];
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await routeCloudConsole(page, {
+      workspaces: [ownerWorkspace("ws-1", "Workspace Credentials")],
+      overrides: [async (route, path, method) => {
+        if (path !== "/api/v2/workspaces/ws-1/application-credentials/reveal" || method !== "POST") return false;
+        secretReads.push(path);
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify(workspaceSource(stale, 1, 50))
+          body: JSON.stringify({ workspaceId: "ws-1", runtimeInstanceId: "runtime-ws-1", username: "workspace-owner", password: "current-workspace-password" })
         });
-        staleRefreshSettled.resolve();
-        return;
-      }
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(workspaceSource(detailReads === 1 ? initial : renewed, 1, 50))
-      });
+        return true;
+      }]
     });
 
-    const renewalResponse: WorkspaceRenewalResponse = {
-      autoRenew: true,
-      effectiveAfter: renewed.updatedAt,
-      nextRenewalAt: renewed.nextRenewalAt!,
-      paidThrough: renewed.paidThrough!,
-      renewalStatus: renewed.renewalStatus!
-    };
-    await page.route("**/api/workspaces/ws-1/auto-renew", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(renewalResponse)
-      });
-    });
-
-    await page.goto(`${demo.origin}/console/workspaces/ws-1`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("heading", { name: initial.name!, exact: true }).waitFor();
-    await page.getByRole("main").getByRole("button", { name: "刷新", exact: true }).click();
-    await staleRefreshHeld.promise;
-    await page.getByRole("checkbox", { name: "已关闭", exact: true }).click();
-    await page.getByRole("heading", { name: renewed.name!, exact: true }).waitFor();
-    await page.getByRole("checkbox", { name: "已开启", exact: true }).waitFor();
-
-    releaseStaleRefresh.resolve();
-    await staleRefreshSettled.promise;
-    await page.waitForTimeout(100);
-
-    assert.equal(await page.getByRole("heading", { name: renewed.name!, exact: true }).count(), 1);
-    assert.equal(await page.getByText(stale.name!, { exact: true }).count(), 0);
-    assert.equal(await page.getByRole("checkbox", { name: "已开启", exact: true }).count(), 1);
-  } finally {
-    releaseStaleRefresh.resolve();
-    await browser.close();
-    await demo.close();
-  }
-});
-
-test("Workspace password and Key reveal and copy use owner routes without changing projections", { timeout: 60_000 }, async () => {
-  const demo = await startConsoleDemoServer({ port: 0, log: false });
-  const browser = await launchBrowser({ headless: true });
-  try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
     await login(page, demo.origin);
-
-    const initialWorkspace = workspace("ws-1", "Workspace Credentials");
-    const initialRuntime: WorkspaceRuntimeDTO = {
-      workspaceId: "ws-1",
-      status: "running",
-      ready: true,
-      checks: [{ name: "workspace_service_ready", ok: true }],
-      runtimeId: "runtime-ws-1",
-      url: "https://runtime-current.example/ws-1",
-      access: { username: "workspace-owner", credentialStatus: "active", credentialVersion: "1" }
-    };
-    const initialBudget: WorkspaceGatewayBudgetDTO = {
-      workspaceId: "ws-1",
-      keyId: "9",
-      status: "active",
-      quotaUsdMicros: "10000000",
-      quotaUsedUsdMicros: "100000",
-      rateLimit5hUsdMicros: "1000000",
-      rateLimit1dUsdMicros: "2000000",
-      rateLimit7dUsdMicros: "3000000",
-      usage5hUsdMicros: "10000",
-      usage1dUsdMicros: "20000",
-      usage7dUsdMicros: "30000",
-      enabled: true,
-      updatedAt: fetchedAt
-    };
-    const credential: RuntimeCredentialResponse = {
-      workspaceId: "ws-1",
-      access: {
-        account: "owner",
-        username: "workspace-owner",
-        password: "current-runtime-password",
-        credentialStatus: "active",
-        credentialVersion: "2"
-      }
-    };
-
-    let detailReads = 0;
-    let runtimeReads = 0;
-    let budgetReads = 0;
-    const secretReads: string[] = [];
-    await page.route("**/api/workspaces?*", async (route) => {
-      const url = new URL(route.request().url());
-      if (url.searchParams.get("pageSize") !== "50") {
-        await route.continue();
-        return;
-      }
-      detailReads += 1;
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(workspaceSource(initialWorkspace, 1, 50))
-      });
-    });
-    await page.route("**/api/workspaces/ws-1/runtime-status", async (route) => {
-      runtimeReads += 1;
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(available("fabric", initialRuntime))
-      });
-    });
-    await page.route("**/api/workspaces/ws-1/gateway-budget", async (route) => {
-      budgetReads += 1;
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(available("sub2api", initialBudget))
-      });
-    });
-    await page.route("**/api/workspaces/ws-1/runtime-credentials/reveal", async (route) => {
-      assert.equal(route.request().method(), "POST");
-      assert.match(route.request().headers()["idempotency-key"] || "", /^runtime-credential-reveal:/);
-      secretReads.push(new URL(route.request().url()).pathname);
-      await route.fulfill({ json: credential });
-    });
-    const key = { id: initialWorkspace.workspaceApiKeyId!, name: "Workspace Key", status: "active", value: "current-workspace-key" };
-    await page.route(`**/api/gateway/keys/${key.id}/reveal`, async (route) => {
-      assert.equal(route.request().method(), "POST");
-      secretReads.push(new URL(route.request().url()).pathname);
-      await route.fulfill({ json: available("sub2api", key) });
-    });
-
     await page.goto(`${demo.origin}/console/workspaces/ws-1`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("heading", { name: initialWorkspace.name!, exact: true }).waitFor();
-    await openWorkspaceDisclosure(page, "details.workspace-technical-details");
-    await openWorkspaceDisclosure(page, "details.workspace-advanced-details");
-    await page.getByRole("link", { name: initialRuntime.url!, exact: true }).waitFor();
-    await page.locator(".workspace-budget-panel .data-list > div")
-      .filter({ hasText: "总额度已用" }).getByText("$0.10", { exact: true }).waitFor();
-    assert.deepEqual({ detailReads, runtimeReads, budgetReads }, { detailReads: 1, runtimeReads: 1, budgetReads: 1 });
+    await page.getByRole("heading", { name: "Workspace Credentials", exact: true }).waitFor();
 
-    const passwordRow = page.locator(".workspace-access-panel .data-list > div")
-      .filter({ hasText: "登录密码" }).first();
-    const keyRow = page.locator(".workspace-access-panel .data-list > div")
-      .filter({ hasText: "API 密钥" }).first();
+    const panel = page.locator("section[aria-label='应用登录凭据']");
     assert.deepEqual(secretReads, []);
-    await passwordRow.getByRole("button", { name: "显示", exact: true }).click();
-    await passwordRow.getByText(credential.access.password, { exact: true }).waitFor();
-    await passwordRow.getByRole("button", { name: "复制", exact: true }).click();
-    await page.getByText("登录密码已复制", { exact: true }).waitFor();
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), credential.access.password);
-    await keyRow.getByRole("button", { name: "显示", exact: true }).click();
-    await keyRow.getByText(key.value, { exact: true }).waitFor();
-    assert.match(String(await passwordRow.locator("code").textContent()), /••/);
-    await keyRow.getByRole("button", { name: "复制", exact: true }).click();
-    await page.getByText("API 密钥已复制", { exact: true }).waitFor();
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), key.value);
-    assert.deepEqual(secretReads, [
-      "/api/workspaces/ws-1/runtime-credentials/reveal",
-      `/api/gateway/keys/${key.id}/reveal`
-    ]);
-    assert.deepEqual({ detailReads, runtimeReads, budgetReads }, { detailReads: 1, runtimeReads: 1, budgetReads: 1 });
+    assert.equal(await panel.getByText("current-workspace-password", { exact: true }).count(), 0);
+    await panel.getByRole("button", { name: "查看登录凭据", exact: true }).click();
+    await panel.locator("dt", { hasText: "登录密码" }).waitFor({ state: "visible" });
+    assert.deepEqual(secretReads, ["/api/v2/workspaces/ws-1/application-credentials/reveal"]);
+    // Reading a secret does not change the Workspace the owner published.
+    assert.equal(await page.getByRole("heading", { name: "Workspace Credentials", exact: true }).count(), 1);
   } finally {
     await browser.close();
     await demo.close();
   }
 });
 
-test("Workspace detail failure settles before and independently from Runtime", { timeout: 60_000 }, async () => {
+test("a failed owner detail read settles on its own and names the owner's reason", { timeout: 60_000 }, async () => {
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
-  const runtimeHeld = deferred<Route>();
-  const releaseRuntime = deferred<void>();
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await routeCloudConsole(page, {
+      overrides: [async (route, path) => {
+        if (path !== "/api/v2/workspaces/ws-1" || route.request().method() !== "GET") return false;
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "owner_unavailable" })
+        });
+        return true;
+      }]
+    });
+
     await login(page, demo.origin);
-
-    let budgetReads = 0;
-    page.on("request", (request) => {
-      if (new URL(request.url()).pathname.endsWith("/gateway-budget")) budgetReads += 1;
-    });
-    await page.route("**/api/workspaces?*", async (route) => {
-      const url = new URL(route.request().url());
-      if (url.searchParams.get("pageSize") !== "50") {
-        await route.continue();
-        return;
-      }
-      await route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: JSON.stringify(unavailable<WorkspaceListData>("control-plane"))
-      });
-    });
-    await page.route("**/api/workspaces/ws-1/runtime-status", async (route) => {
-      runtimeHeld.resolve(route);
-      await releaseRuntime.promise;
-      await route.continue();
-    });
-
     await page.goto(`${demo.origin}/console/workspaces/ws-1`, { waitUntil: "domcontentloaded" });
-    await runtimeHeld.promise;
     await page.getByText("工作空间详情暂不可用", { exact: true }).waitFor();
     const technical = page.locator("details.workspace-technical-details");
-    assert.equal(await technical.getByText("control_plane_unavailable", { exact: true }).isVisible(), false);
     await technical.locator("summary").click();
-    await technical.getByText("control_plane_unavailable", { exact: true }).waitFor({ state: "visible" });
-
-    assert.equal(budgetReads, 0);
-    releaseRuntime.resolve();
+    await technical.getByText("workspace_unavailable", { exact: true }).waitFor({ state: "visible" });
   } finally {
-    releaseRuntime.resolve();
     await browser.close();
     await demo.close();
   }
 });
 
-test("a late Workspace detail cannot replace the current route Workspace", { timeout: 60_000 }, async () => {
+test("a late owner detail cannot replace the current route Workspace", { timeout: 60_000 }, async () => {
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
-  const staleReadHeld = deferred<Route>();
-  const releaseStaleRead = deferred<void>();
-  const staleReadSettled = deferred<void>();
+  let releaseStaleRead: (() => void) | undefined;
+  const staleReadReleased = new Promise<void>((resolve) => { releaseStaleRead = resolve; });
+  let staleReadHeld: ((route: Route) => void) | undefined;
+  const staleReadWaiting = new Promise<Route>((resolve) => { staleReadHeld = resolve; });
+  let detailReads = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await login(page, demo.origin);
-
-    const staleWorkspace: WorkspaceDTO = {
-      id: "ws-1",
-      ownerAccountId: "acct-1",
-      ownerUserId: "user-customer",
-      state: "running",
-      createdAt: "2026-07-01T00:00:00Z",
-      updatedAt: fetchedAt,
-      name: "Stale Pilot Workspace",
-      packageId: "basic",
-      storageGb: 10,
-      workspaceApiKeyId: "9"
-    };
-    let detailReads = 0;
-    await page.route("**/api/workspaces?*", async (route) => {
-      const url = new URL(route.request().url());
-      if (url.searchParams.get("pageSize") !== "50") {
-        await route.continue();
-        return;
-      }
-      detailReads += 1;
-      if (detailReads !== 1) {
-        await route.continue();
-        return;
-      }
-      staleReadHeld.resolve(route);
-      await releaseStaleRead.promise;
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(workspaceSource(staleWorkspace, 1, 50))
-      });
-      staleReadSettled.resolve();
+    const requests: string[] = [];
+    await routeCloudConsole(page, {
+      workspaces: [
+        ownerWorkspace("ws-1", "Stale Owner Workspace"),
+        ownerWorkspace("ws-2", "Second Owner Workspace")
+      ],
+      onRequest: (method, path) => { if (method === "GET") requests.push(path); },
+      overrides: [async (route, path) => {
+        if (path !== "/api/v2/workspaces/ws-1" || route.request().method() !== "GET") return false;
+        detailReads += 1;
+        if (detailReads !== 1) return false;
+        staleReadHeld?.(route);
+        await staleReadReleased;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(ownerWorkspace("ws-1", "Stale Owner Workspace"))
+        });
+        return true;
+      }]
     });
 
+    await login(page, demo.origin);
+    // The overview reads the owner's list too. Let it settle before the detail
+    // route claims the Workspace.
+    await waitForRequest(requests, "/api/v2/workspaces");
     await page.goto(`${demo.origin}/console/workspaces/ws-1`, { waitUntil: "domcontentloaded" });
-    await staleReadHeld.promise;
-    await page.getByRole("button", { name: "工作空间列表", exact: true }).click();
+    await staleReadWaiting;
+    // The detail page is still reading, so the customer leaves through the
+    // shell navigation instead of a detail control that is not there yet.
+    await page.locator(".side-nav").getByRole("link", { name: "工作空间", exact: true }).click();
     await page.waitForURL(/\/console\/workspaces$/);
-    await page.getByRole("link", { name: /Second Workspace/ }).first().click();
+    await page.getByRole("link", { name: /Second Owner Workspace/ }).first().click();
     await page.waitForURL(/\/console\/workspaces\/ws-2$/);
-    await page.getByRole("heading", { name: "Second Workspace", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Second Owner Workspace", exact: true }).waitFor();
 
-    releaseStaleRead.resolve();
-    await staleReadSettled.promise;
-    await page.waitForTimeout(100);
+    releaseStaleRead?.();
+    await settle(page);
 
     assert.match(page.url(), /\/console\/workspaces\/ws-2$/);
-    assert.equal(await page.getByRole("heading", { name: "Second Workspace", exact: true }).count(), 1);
-    assert.equal(await page.getByRole("heading", { name: staleWorkspace.name!, exact: true }).count(), 0);
+    assert.equal(await page.getByRole("heading", { name: "Second Owner Workspace", exact: true }).count(), 1);
+    assert.equal(await page.getByRole("heading", { name: "Stale Owner Workspace", exact: true }).count(), 0);
   } finally {
-    releaseStaleRead.resolve();
+    releaseStaleRead?.();
     await browser.close();
     await demo.close();
   }

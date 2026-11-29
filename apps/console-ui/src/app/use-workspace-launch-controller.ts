@@ -3,7 +3,6 @@ import { useRef, useState } from "react";
 import type {
   AuthSession,
   GatewayWallet,
-  PlanId,
   SourceEnvelope,
   CapabilityVersionDTO,
   ComputePlanDTO,
@@ -14,11 +13,9 @@ import type {
   WorkspaceOwnerDTO,
   WorkspaceOwnerAccessDTO,
   GatewayWalletReadbackDTO,
-  RuntimeVersionDTO,
-  WorkspaceLaunchResponse
+  RuntimeVersionDTO
 } from "../api/dtos.ts";
 import { hasCloudTenantAccess, isPermissionDeniedError } from "./authorization-error.ts";
-import { cloudIdentity } from "./console-identity.ts";
 import {
   createAgentWorkspace,
   createWorkspaceQuote,
@@ -37,13 +34,8 @@ import type { RemoteState, WorkspaceLaunchController, WorkspaceLaunchStep } from
 import {
   canCreateAgentQuote,
   canCreateAgentWorkspace,
-  canSubmitWorkspaceLaunch,
   operationPollDelayMs,
-  workspaceLaunchReviewBlocked,
-  workspaceLaunchReviewReadiness,
-  workspaceLaunchSubmission,
-  type AgentLaunchReadiness,
-  type WorkspaceLaunchReviewState
+  type AgentLaunchReadiness
 } from "./workspace-launch-controller-model.ts";
 
 type ApplicationReadSource = "app" | "agent" | "models" | "wallet";
@@ -106,7 +98,6 @@ interface WorkspaceLaunchDependencies {
   isRequestCurrent: (generation: number, userId?: string) => boolean;
   currentMutationRequest: () => () => boolean;
   currentRequestGeneration: () => number;
-  navigate: (path: string) => void;
   flash: (text: string, tone?: "good" | "danger") => void;
   friendlyError: (error: unknown) => string;
 }
@@ -141,14 +132,11 @@ export function useWorkspaceLaunchController({
   isRequestCurrent,
   currentMutationRequest,
   currentRequestGeneration,
-  navigate,
   flash,
   friendlyError
 }: WorkspaceLaunchDependencies): WorkspaceLaunchCapability {
   const [launchName, setLaunchName] = useState("");
-  const [launchAutoRenew, setLaunchAutoRenew] = useState(false);
   const [launchStep, setLaunchStep] = useState<WorkspaceLaunchStep>("configure");
-  const [launchConfirmed, setLaunchConfirmed] = useState(false);
   const [agentCapabilityVersions, setAgentCapabilityVersions] = useState<CapabilityVersionDTO[]>([]);
   const [agentRuntimeVersions, setAgentRuntimeVersions] = useState<RuntimeVersionDTO[]>([]);
   const [agentApplicationKind, setAgentApplicationKindState] = useState<"opl_app" | "agent">("opl_app");
@@ -175,10 +163,6 @@ export function useWorkspaceLaunchController({
   const [agentRecoveryPending, setAgentRecoveryPending] = useState(() => Boolean(sessionStorage.getItem(agentOperationStorageKey)));
   const intent = useRef<PersistedAgentIntent | null>(null);
   const quoteRevision = useRef(0);
-  // Normal workspace launch state
-  const [normalLaunchPlan, setNormalLaunchPlan] = useState<PlanId>("basic");
-  const [normalLaunchBusy, setNormalLaunchBusy] = useState(false);
-  const [normalLaunchOperation, setNormalLaunchOperation] = useState<WorkspaceLaunchResponse | null>(null);
 
   const invalidateQuote = () => {
     quoteRevision.current += 1;
@@ -190,9 +174,7 @@ export function useWorkspaceLaunchController({
   const reset = () => {
     quoteRevision.current += 1;
     setLaunchName("");
-    setLaunchAutoRenew(false);
     setLaunchStep("configure");
-    setLaunchConfirmed(false);
     setAgentCapabilityVersions([]);
     setAgentRuntimeVersions([]);
     setAgentApplicationKindState("opl_app");
@@ -344,8 +326,7 @@ export function useWorkspaceLaunchController({
 
   const recover = async (generation: number, activeSession: AuthSession) => {
     // This locator belongs to native Workspace orders and a CloudIdentity
-    // session. Retained CP orders are read through their own owner surfaces.
-    if (!cloudIdentity) return;
+    // session.
     const raw = sessionStorage.getItem(agentOperationStorageKey);
     if (!raw) { setAgentRecoveryPending(false); return; }
     try {
@@ -521,87 +502,17 @@ export function useWorkspaceLaunchController({
     window.open(agentAccess.url, "_blank", "noopener,noreferrer");
   };
 
-  // Normal workspace launch implementation
-  const reviewNormalWorkspaceLaunch = () => {
-    if (workspaceLaunchReviewBlocked(reviewState)) return;
-    setLaunchStep("confirm");
-  };
-
-  const submitNormalWorkspaceLaunch = async () => {
-    if (!session || !canSubmitWorkspaceLaunch({
-      ...workspaceLaunchReviewReadiness(reviewState),
-      sessionAvailable: true,
-      busy: launchBusy,
-      step: launchStep,
-      confirmed: launchConfirmed
-    })) return;
-
-    const stillCurrent = currentMutationRequest();
-    setNormalLaunchBusy(true);
-
-    try {
-      const { launchWorkspace } = await import("../api/workspaces-api.ts");
-      const operation = await launchWorkspace(
-        workspaceLaunchSubmission(
-          { name: launchName.trim(), packageId: normalLaunchPlan, autoRenew: launchAutoRenew }
-        ),
-        session.csrfToken,
-        workspaceLaunchIdempotencyKey()
-      );
-
-      if (!stillCurrent()) {
-        return;
-      }
-
-      setNormalLaunchOperation(operation);
-      setLaunchStep("confirm");
-      flash("工作空间创建请求已提交", "good");
-    } catch (error) {
-      if (!stillCurrent()) return;
-      flash(friendlyError(error), "danger");
-    } finally {
-      if (stillCurrent()) {
-        setNormalLaunchBusy(false);
-      }
-    }
-  };
-
-  const openNormalWorkspace = async () => {
-    if (!normalLaunchOperation?.workspaceId) return;
-    navigate(`/console/workspaces/${normalLaunchOperation.workspaceId}`);
-  };
-
-  const launchBusy = normalLaunchBusy || agentBusy;
-  const reviewState: WorkspaceLaunchReviewState = {
-    launchRecoveryState: "clear",
-    launchName,
-    selectedPlanId: normalLaunchPlan
-  };
-
+  const launchBusy = agentBusy;
 
   return {
     launchName,
     setLaunchName,
-    launchPlan: normalLaunchPlan,
-    setLaunchPlan: setNormalLaunchPlan,
-    launchAutoRenew,
-    setLaunchAutoRenew: (value) => { setLaunchAutoRenew(value); invalidateQuote(); },
     launchStep,
     setLaunchStep,
-    launchConfirmed,
-    setLaunchConfirmed,
-    selectedPlanId: normalLaunchPlan,
     walletUsdMicros: gatewayBalanceMicros(wallet),
     customerOwned: false,
-    launchOperation: normalLaunchOperation,
-    launchRecoveryState: "clear",
-    launchPollIssue: "",
     launchSessionAvailable: Boolean(session),
     busy: launchBusy,
-    reviewWorkspaceLaunch: reviewNormalWorkspaceLaunch,
-    submitWorkspaceLaunch: submitNormalWorkspaceLaunch,
-    openLaunchedWorkspace: openNormalWorkspace,
-    openLaunchBilling: () => navigate("/console/billing"),
     prepareNewWorkspaceLaunch: () => { if (agentRecoveryPending) return; setAgentOperation(null); setAgentWorkspace(null); setAgentAccess(null); setLaunchStep("configure"); setAgentConfirmed(false); },
     agentCapabilityVersions,
     agentRuntimeVersions,

@@ -106,8 +106,8 @@ export async function startConsoleDemoServer({ port = 5197, log = true } = {}) {
         const body = await requestBody(request);
         const cookies = parseCookies(request.headers.cookie);
         const existingSessionId = cookies[SESSION_COOKIE] || "";
-        const isLogin = parsedUrl.pathname === "/api/auth/login" && request.method === "POST";
-        const isLogout = parsedUrl.pathname === "/api/auth/logout" && request.method === "POST";
+        const isLogin = parsedUrl.pathname === "/api/v2/auth/login" && request.method === "POST";
+        const isLogout = parsedUrl.pathname === "/api/v2/auth/logout" && request.method === "POST";
         const sessionId = isLogin ? randomBytes(24).toString("base64url") : existingSessionId;
         const session = isLogin
           ? createConsoleFixtureSession()

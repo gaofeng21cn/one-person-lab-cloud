@@ -231,29 +231,3 @@ export function packageEntitlementCommandSucceeded(
     && command.packageId === packageId
     && command.enabled === enabled;
 }
-
-export function provisionReadbackMatches(
-  account: OperatorAccountDTO,
-  command: OperatorProvisionAccountCommandDTO,
-  input: ProvisionAccountRequest
-) {
-  const email = normalizedEmail(input.email);
-  const gatewayFirstProjection = Boolean(command.sub2apiUserId)
-    && !account.consoleUserId
-    && account.sub2apiUserId === command.sub2apiUserId
-    && account.accountId === command.sub2apiUserId;
-  const identityMatches = gatewayFirstProjection
-    ? (account.role === "user" || account.role === "owner" || account.role === "admin")
-    : account.accountId === command.accountId
-      && account.role === "owner"
-      && Boolean(account.consoleUserId);
-  return identityMatches
-    && normalizedEmail(account.email) === email
-    && account.status === "active"
-    && Boolean(account.sub2apiUserId)
-    && account.workspacePurchaseEnabled === expectedWorkspacePurchaseEligibility(input)
-    && account.gatewayIdentity.available
-    && account.gatewayIdentity.data.userId === account.sub2apiUserId
-    && normalizedEmail(account.gatewayIdentity.data.email) === email
-    && account.gatewayIdentity.data.status === "active";
-}

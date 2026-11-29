@@ -14,7 +14,6 @@ import type {
   GatewayBalanceHistoryPageDTO,
   GatewayEndpointDTO,
   GatewayKeyPageDTO,
-  GatewayKeySecretDTO,
   GatewayKeySummaryDTO,
   GatewayKeyUsagePageDTO,
   GatewayUsagePeriod,
@@ -32,25 +31,15 @@ import type {
   OperatorReconciliationPageDTO,
   OperatorWorkspaceDTO,
   OperatorWorkspacePageDTO,
-  PlanId,
   SourceEnvelope,
-  WalletAdjustmentOperationDTO,
-  WorkspaceCredentialAccess,
   WorkspaceDTO,
   WorkspaceDeletionDTO,
-  WorkspaceGatewayBudgetDTO,
-  WorkspaceGatewayBudgetUpdateRequest,
-  WorkspaceLaunchResponse,
   WorkspaceModelConfigurationDTO,
   WorkspaceModelSelectionDTO,
   WorkspaceOwnerOperationDTO,
   WorkspaceListData,
-  WorkspaceRuntimeDTO,
-  WorkspaceRenewalReadDTO,
   WorkspaceSettlementTrend,
-  WalletAdjustmentRequest
 } from "../api/dtos.ts";
-import type { WorkspaceLaunchRecoveryState } from "./workspace-launch-controller-model.ts";
 
 export interface RemoteState<T> {
   value: T | null;
@@ -64,7 +53,6 @@ export interface WorkspaceSourceProjectionLease {
 }
 
 export interface ConsoleSources {
-  workspaceBudget: RemoteState<SourceEnvelope<WorkspaceGatewayBudgetDTO>>;
   operatorOverview: RemoteState<SourceEnvelope<OperatorOverviewDTO>>;
   operatorReconciliation: RemoteState<SourceEnvelope<OperatorReconciliationPageDTO>>;
   operatorHealth: RemoteState<SourceEnvelope<OperatorHealthDTO>>;
@@ -106,11 +94,6 @@ export interface WorkspaceModelsController {
   update: (selections: WorkspaceModelSelectionDTO[]) => Promise<boolean>;
 }
 
-export interface FabricRuntimeReadController {
-  runtime: RemoteState<SourceEnvelope<WorkspaceRuntimeDTO>>;
-  refresh: () => Promise<void>;
-}
-
 export interface OperatorResourceReadController {
   workspaces: RemoteState<SourceEnvelope<OperatorWorkspacePageDTO>>;
   detail: RemoteState<SourceEnvelope<OperatorWorkspaceDTO>>;
@@ -130,50 +113,23 @@ export type BillingView = "terms" | "receipts";
 export type WorkspaceLaunchStep = "configure" | "confirm";
 export type GlobalSlide = "account" | "";
 
-export interface WorkspaceSecretController {
-  credential: WorkspaceCredentialAccess | null;
-  gatewayKey: GatewayKeySecretDTO | null;
-  workspaceBusy: boolean;
-  gatewayKeyBusy: boolean;
-  clear: () => void;
-  revealWorkspacePassword: () => Promise<void>;
-  revealWorkspaceKey: () => Promise<void>;
-  copyWorkspacePassword: () => Promise<void>;
-  copyWorkspaceKey: () => Promise<void>;
-}
-
 export interface ConsoleTransientState {
   session: AuthSession | null;
   authStatus: AuthStatus;
   authError: string;
   toast: { text: string; tone: "good" | "danger" };
   globalSlide: GlobalSlide;
-  walletAdjustmentOperation: WalletAdjustmentOperationDTO | null;
 }
 
 export interface WorkspaceLaunchController {
   launchName: string;
   setLaunchName: (value: string) => void;
-  launchPlan: PlanId;
-  setLaunchPlan: (value: PlanId) => void;
-  launchAutoRenew: boolean;
-  setLaunchAutoRenew: (value: boolean) => void;
   launchStep: WorkspaceLaunchStep;
   setLaunchStep: (value: WorkspaceLaunchStep) => void;
-  launchConfirmed: boolean;
-  setLaunchConfirmed: (value: boolean) => void;
-  selectedPlanId: PlanId;
   walletUsdMicros: string | null;
   customerOwned: boolean;
-  launchOperation: WorkspaceLaunchResponse | null;
-  launchRecoveryState: WorkspaceLaunchRecoveryState;
-  launchPollIssue: "" | "error" | "timeout" | "readback";
   launchSessionAvailable: boolean;
   busy: boolean;
-  reviewWorkspaceLaunch: () => void;
-  submitWorkspaceLaunch: () => Promise<void>;
-  openLaunchedWorkspace: () => Promise<void>;
-  openLaunchBilling: () => void;
   prepareNewWorkspaceLaunch: () => void;
 }
 
@@ -184,30 +140,6 @@ export interface WorkspaceDeleteController {
   operation: WorkspaceDeletionDTO | null;
   refresh: () => Promise<void>;
   deleteCurrentWorkspace: () => Promise<void>;
-}
-
-export interface WorkspaceRenewalController {
-  busy: boolean;
-  issue: "" | "unconfirmed";
-  loading: boolean;
-  renewal: WorkspaceRenewalReadDTO | null;
-  refresh: () => Promise<void>;
-  updateCurrentWorkspaceRenewal: (autoRenew: boolean) => Promise<boolean>;
-}
-
-export interface WorkspaceBudgetController {
-  busy: boolean;
-  update: (input: WorkspaceGatewayBudgetUpdateRequest) => Promise<boolean>;
-}
-
-export interface WalletAdjustmentController {
-  operation: WalletAdjustmentOperationDTO | null;
-  busy: boolean;
-  setOperation: (operation: WalletAdjustmentOperationDTO | null) => void;
-  submit: (accountId: string, input: WalletAdjustmentRequest) => Promise<WalletAdjustmentOperationDTO | null>;
-  refresh: () => Promise<void>;
-  recover: () => Promise<void>;
-  reset: () => void;
 }
 
 export interface GatewayUsageController {

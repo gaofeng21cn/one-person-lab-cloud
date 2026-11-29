@@ -60,7 +60,7 @@ async function fulfill(route: Route, body: unknown, status = 200) {
 }
 
 async function loginOperator(page: Page, origin: string) {
-  const session = await page.request.post(`${origin}/api/auth/login`, { data: CONSOLE_DEMO_CREDENTIALS.admin });
+  const session = await page.request.post(`${origin}/api/v2/auth/login`, { data: { username: CONSOLE_DEMO_CREDENTIALS.admin.email, password: CONSOLE_DEMO_CREDENTIALS.admin.password } });
   assert.equal(session.ok(), true);
 }
 
@@ -74,8 +74,6 @@ async function openProvisionDialog(page: Page, origin: string) {
 }
 
 test("Cloud 开户 shows the owner's own receipt while the command is still open", { timeout: 60_000 }, async () => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   const server = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   const commands: Array<{ path: string; body: unknown }> = [];
@@ -147,14 +145,10 @@ test("Cloud 开户 shows the owner's own receipt while the command is still open
   } finally {
     await browser.close();
     await server.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });
 
 test("Cloud 开户 keeps the step unavailable when the owner cannot answer the operation read", { timeout: 60_000 }, async () => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   const server = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   try {
@@ -196,7 +190,5 @@ test("Cloud 开户 keeps the step unavailable when the owner cannot answer the o
   } finally {
     await browser.close();
     await server.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });

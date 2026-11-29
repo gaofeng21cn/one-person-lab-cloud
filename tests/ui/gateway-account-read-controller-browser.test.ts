@@ -7,14 +7,14 @@ import type {
   GatewayAccountUsageSummaryDTO,
   GatewayBalanceHistoryPageDTO,
   GatewayEndpointDTO,
-  GatewayWallet,
-  SourceEnvelope
+  GatewayWallet
 } from "../../apps/console-ui/src/api/dtos.ts";
 import {
   CONSOLE_DEMO_CREDENTIALS,
   startConsoleDemoServer
 } from "../../tools/start-console-demo.ts";
 import { launchBrowser } from "../../tools/launch-browser.ts";
+import { routeCloudConsole } from "./cloud-browser-session.ts";
 
 const fetchedAt = "2026-08-27T00:00:00Z";
 
@@ -24,34 +24,24 @@ function deferred() {
   return { promise, resolve };
 }
 
-function source<T>(data: T): SourceEnvelope<T> {
+// The Gateway owner answers every customer Gateway read on the BFF. The wallet
+// and the usage summary are the owner's own readbacks; the balance history and
+// the public endpoint are source envelopes.
+function walletReadback(balanceUSDMicros: string) {
+  return { source: "gateway", status: "available", currency: "USD", balanceUSDMicros, fetchedAt };
+}
+
+function usageReadback() {
   return {
-    source: "sub2api",
-    status: "available",
-    available: true,
-    fetchedAt,
-    data
+    totalRequests: "17",
+    totalInputTokens: "170",
+    totalOutputTokens: "34",
+    totalTokens: "204",
+    totalActualCostUSDMicros: "125000"
   };
 }
 
-const wallet: GatewayWallet = {
-  userId: "41",
-  currency: "USD",
-  usdMicros: "25000000",
-  status: "active"
-};
-
-const accountUsage: GatewayAccountUsageSummaryDTO = {
-  totalRequests: 17,
-  totalInputTokens: 170,
-  totalOutputTokens: 34,
-  totalTokens: 204,
-  totalActualCostUsdMicros: 125_000
-};
-
-const endpoint: GatewayEndpointDTO = { baseUrl: "https://gateway.read-owner.example/v1" };
-
-function history(page: number, type = `balance-page-${page}`): GatewayBalanceHistoryPageDTO {
+function balanceHistory(page: number, type = `balance-page-${page}`): GatewayBalanceHistoryPageDTO {
   return {
     items: [{
       type,
@@ -67,13 +57,11 @@ function history(page: number, type = `balance-page-${page}`): GatewayBalanceHis
   };
 }
 
-async function fulfill<T>(route: Route, envelope: SourceEnvelope<T>) {
-  await route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify(envelope)
-  });
+function envelope<T>(data: T) {
+  return { source: "gateway", status: "available", available: true, fetchedAt, data };
 }
+
+const endpoint: GatewayEndpointDTO = { baseUrl: "https://gateway.read-owner.example/v1" };
 
 async function login(page: Page, origin: string) {
   await page.goto(`${origin}/login`, { waitUntil: "domcontentloaded" });
@@ -94,11 +82,26 @@ test("Gateway Account Read settles API overview projections independently", { ti
   const browser = await launchBrowser({ headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await routeCloudConsole(page, {
+      overrides: [
+        async (route: Route, path: string) => {
+          if (path === "/api/v2/gateway/endpoint") {
+            await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(envelope(endpoint)) });
+            return true;
+          }
+          if (path === "/api/v2/gateway/balance-history") {
+            await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(envelope(balanceHistory(1))) });
+            return true;
+          }
+          if (path === "/api/v2/usage/summary") {
+            await route.abort("failed");
+            return true;
+          }
+          return false;
+        }
+      ]
+    });
     await login(page, demo.origin);
-    await page.route("**/api/gateway/wallet", (route) => fulfill(route, source(wallet)));
-    await page.route("**/api/gateway/usage-summary?*", (route) => route.abort("failed"));
-    await page.route("**/api/gateway/balance-history?*", (route) => fulfill(route, source(history(1))));
-    await page.route("**/api/gateway/endpoint", (route) => fulfill(route, source(endpoint)));
 
     await page.goto(`${demo.origin}/console/api`, { waitUntil: "domcontentloaded" });
     await page.locator(".api-endpoint-row code").getByText(endpoint.baseUrl, { exact: true }).waitFor({ state: "visible" });
@@ -122,35 +125,50 @@ test("Gateway Account Read rejects wallet and history completions from an earlie
   const releaseOldReads = deferred();
   const oldWalletSettled = deferred();
   const oldHistorySettled = deferred();
-  const staleWallet: GatewayWallet = { ...wallet, usdMicros: "111000000" };
-  const freshWallet: GatewayWallet = { ...wallet, usdMicros: "222000000" };
   let walletReads = 0;
   let historyReads = 0;
+  let onApiRoute = false;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await routeCloudConsole(page, {
+      overrides: [
+        async (route: Route, path: string) => {
+          if (path === "/api/v2/wallet") {
+            walletReads += 1;
+            if (onApiRoute && walletReads === 1) {
+              oldWalletHeld.resolve();
+              await releaseOldReads.promise;
+              await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(walletReadback("111000000")) });
+              oldWalletSettled.resolve();
+              return true;
+            }
+            await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(walletReadback("222000000")) });
+            return true;
+          }
+          if (path === "/api/v2/gateway/balance-history") {
+            historyReads += 1;
+            if (onApiRoute && historyReads === 1) {
+              oldHistoryHeld.resolve();
+              await releaseOldReads.promise;
+              await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(envelope(balanceHistory(1, "stale-route-history"))) });
+              oldHistorySettled.resolve();
+              return true;
+            }
+            await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(envelope(balanceHistory(1, "fresh-route-history"))) });
+            return true;
+          }
+          return false;
+        }
+      ]
+    });
     await login(page, demo.origin);
-    await page.route("**/api/gateway/wallet", async (route) => {
-      walletReads += 1;
-      if (walletReads === 1) {
-        oldWalletHeld.resolve();
-        await releaseOldReads.promise;
-        await fulfill(route, source(staleWallet));
-        oldWalletSettled.resolve();
-        return;
-      }
-      await fulfill(route, source(freshWallet));
-    });
-    await page.route("**/api/gateway/balance-history?*", async (route) => {
-      historyReads += 1;
-      if (historyReads === 1) {
-        oldHistoryHeld.resolve();
-        await releaseOldReads.promise;
-        await fulfill(route, source(history(1, "stale-route-history")));
-        oldHistorySettled.resolve();
-        return;
-      }
-      await fulfill(route, source(history(1, "fresh-route-history")));
-    });
+    // The overview reads the wallet too. Let it settle before the API route is
+    // measured, so the overview's answer is not counted against it.
+    await page.getByText("$222.00", { exact: true }).first().waitFor({ state: "visible" });
+    await settle(page);
+    walletReads = 0;
+    historyReads = 0;
+    onApiRoute = true;
 
     await page.goto(`${demo.origin}/console/api`, { waitUntil: "domcontentloaded" });
     await Promise.all([oldWalletHeld.promise, oldHistoryHeld.promise]);
@@ -186,35 +204,42 @@ test("Gateway Account Read rejects wallet and history completions from a logged-
   const releaseOldSessionReads = deferred();
   const oldWalletSettled = deferred();
   const oldHistorySettled = deferred();
-  const staleWallet: GatewayWallet = { ...wallet, usdMicros: "444000000" };
-  const freshWallet: GatewayWallet = { ...wallet, usdMicros: "555000000" };
   let walletReads = 0;
   let historyReads = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await routeCloudConsole(page, {
+      overrides: [
+        async (route: Route, path: string) => {
+          if (path === "/api/v2/wallet") {
+            walletReads += 1;
+            if (walletReads === 1) {
+              oldWalletHeld.resolve();
+              await releaseOldSessionReads.promise;
+              await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(walletReadback("444000000")) });
+              oldWalletSettled.resolve();
+              return true;
+            }
+            await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(walletReadback("555000000")) });
+            return true;
+          }
+          if (path === "/api/v2/gateway/balance-history") {
+            historyReads += 1;
+            if (historyReads === 1) {
+              oldHistoryHeld.resolve();
+              await releaseOldSessionReads.promise;
+              await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(envelope(balanceHistory(1, "stale-session-history"))) });
+              oldHistorySettled.resolve();
+              return true;
+            }
+            await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(envelope(balanceHistory(1, "fresh-session-history"))) });
+            return true;
+          }
+          return false;
+        }
+      ]
+    });
     await login(page, demo.origin);
-    await page.route("**/api/gateway/wallet", async (route) => {
-      walletReads += 1;
-      if (walletReads === 1) {
-        oldWalletHeld.resolve();
-        await releaseOldSessionReads.promise;
-        await fulfill(route, source(staleWallet));
-        oldWalletSettled.resolve();
-        return;
-      }
-      await fulfill(route, source(freshWallet));
-    });
-    await page.route("**/api/gateway/balance-history?*", async (route) => {
-      historyReads += 1;
-      if (historyReads === 1) {
-        oldHistoryHeld.resolve();
-        await releaseOldSessionReads.promise;
-        await fulfill(route, source(history(1, "stale-session-history")));
-        oldHistorySettled.resolve();
-        return;
-      }
-      await fulfill(route, source(history(1, "fresh-session-history")));
-    });
 
     await page.goto(`${demo.origin}/console/api`, { waitUntil: "domcontentloaded" });
     await Promise.all([oldWalletHeld.promise, oldHistoryHeld.promise]);
@@ -259,23 +284,29 @@ test("Gateway Account Read rejects an older response for the same balance page",
   let pageTwoRequests = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await login(page, demo.origin);
-    await page.route("**/api/gateway/balance-history?*", async (route) => {
-      const requestedPage = Number(new URL(route.request().url()).searchParams.get("page"));
-      if (requestedPage !== 2) {
-        await fulfill(route, source(history(1)));
-        return;
-      }
-      pageTwoRequests += 1;
-      if (pageTwoRequests === 1) {
-        firstPageTwoHeld.resolve();
-        await releaseFirstPageTwo.promise;
-        await fulfill(route, source(history(2, "stale-page-2")));
-        firstPageTwoSettled.resolve();
-        return;
-      }
-      await fulfill(route, source(history(2, "fresh-page-2")));
+    await routeCloudConsole(page, {
+      overrides: [
+        async (route: Route, path: string) => {
+          if (path !== "/api/v2/gateway/balance-history") return false;
+          const requestedPage = Number(new URL(route.request().url()).searchParams.get("page"));
+          if (requestedPage !== 2) {
+            await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(envelope(balanceHistory(1))) });
+            return true;
+          }
+          pageTwoRequests += 1;
+          if (pageTwoRequests === 1) {
+            firstPageTwoHeld.resolve();
+            await releaseFirstPageTwo.promise;
+            await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(envelope(balanceHistory(2, "stale-page-2"))) });
+            firstPageTwoSettled.resolve();
+            return true;
+          }
+          await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(envelope(balanceHistory(2, "fresh-page-2"))) });
+          return true;
+        }
+      ]
     });
+    await login(page, demo.origin);
 
     await page.goto(`${demo.origin}/console/api`, { waitUntil: "domcontentloaded" });
     await page.getByText("待确认", { exact: true }).first().waitFor({ state: "visible" });
@@ -305,27 +336,34 @@ test("Gateway Account Read follows the route plan and leaves one endpoint owner 
   const reads = { wallet: 0, accountUsage: 0, balanceHistory: 0, endpoint: 0 };
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await routeCloudConsole(page, {
+      onRequest: (method: string, path: string) => {
+        if (method !== "GET") return;
+        if (path === "/api/v2/wallet") reads.wallet += 1;
+        if (path === "/api/v2/usage/summary") reads.accountUsage += 1;
+        if (path === "/api/v2/gateway/balance-history") reads.balanceHistory += 1;
+        if (path === "/api/v2/gateway/endpoint") reads.endpoint += 1;
+      }
+    });
     await login(page, demo.origin);
-    await page.route("**/api/gateway/wallet", async (route) => {
-      reads.wallet += 1;
-      await fulfill(route, source(wallet));
-    });
-    await page.route("**/api/gateway/usage-summary?*", async (route) => {
-      reads.accountUsage += 1;
-      await fulfill(route, source(accountUsage));
-    });
-    await page.route("**/api/gateway/balance-history?*", async (route) => {
-      reads.balanceHistory += 1;
-      await fulfill(route, source(history(1)));
-    });
-    await page.route("**/api/gateway/endpoint", async (route) => {
-      reads.endpoint += 1;
-      await fulfill(route, source(endpoint));
-    });
+    // The overview reads the wallet and the account usage. Let those settle
+    // before the route plan is measured, so a late overview answer cannot be
+    // counted against the next route.
+    await page.getByText("$500.00", { exact: true }).first().waitFor({ state: "visible" });
+    await settle(page);
 
+    // The launch surface reads the payer wallet only: the balance that pays
+    // for a Workspace is the Tenant's, and the personal Gateway reads stay out
+    // of it.
+    reads.wallet = 0;
+    reads.accountUsage = 0;
+    reads.balanceHistory = 0;
+    reads.endpoint = 0;
     await page.goto(`${demo.origin}/console/workspaces/new`, { waitUntil: "domcontentloaded" });
-    await page.getByTestId("workspace-launch-retired").waitFor({ state: "visible" });
-    assert.deepEqual(reads, { wallet: 0, accountUsage: 0, balanceHistory: 0, endpoint: 0 });
+    await page.waitForTimeout(400);
+    assert.equal(reads.accountUsage, 0);
+    assert.equal(reads.balanceHistory, 0);
+    assert.equal(reads.endpoint, 0);
 
     reads.wallet = 0;
     reads.accountUsage = 0;
@@ -334,11 +372,21 @@ test("Gateway Account Read follows the route plan and leaves one endpoint owner 
     await page.goto(`${demo.origin}/console/api/usage`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "用量", exact: true }).waitFor({ state: "visible" });
     await settle(page);
-    assert.deepEqual(reads, { wallet: 0, accountUsage: 0, balanceHistory: 0, endpoint: 0 });
+    assert.equal(reads.wallet, 0);
+    assert.equal(reads.accountUsage, 0);
+    assert.equal(reads.balanceHistory, 0);
+    assert.equal(reads.endpoint, 0);
 
+    reads.wallet = 0;
+    reads.accountUsage = 0;
+    reads.balanceHistory = 0;
+    reads.endpoint = 0;
     await page.goto(`${demo.origin}/console/api/keys`, { waitUntil: "domcontentloaded" });
-    await page.locator(".keys-endpoint code").getByText(endpoint.baseUrl, { exact: true }).waitFor({ state: "visible" });
-    assert.deepEqual(reads, { wallet: 0, accountUsage: 0, balanceHistory: 0, endpoint: 1 });
+    await page.locator(".keys-endpoint code").getByText("https://api.example.invalid", { exact: true }).waitFor({ state: "visible" });
+    assert.equal(reads.wallet, 0);
+    assert.equal(reads.accountUsage, 0);
+    assert.equal(reads.balanceHistory, 0);
+    assert.equal(reads.endpoint, 1);
   } finally {
     await browser.close();
     await demo.close();

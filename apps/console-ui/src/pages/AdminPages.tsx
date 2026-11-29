@@ -1,6 +1,5 @@
 import {
   Activity,
-  Ban,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -28,7 +27,6 @@ import {
 } from "../app/operator-account-controller-model.ts";
 import type { AdminConsoleRoute } from "../app/console-router.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
-import { cloudIdentity } from "../app/console-identity.ts";
 import { recoverWorkspaceLaunch, getWorkspaceLaunchRecovery } from "../api/console-read-api.ts";
 import {
   presentWorkspaceApplicationAvailability,
@@ -48,7 +46,6 @@ import type {
   OperatorWorkspaceDTO,
   ReadinessFact,
   SourceEnvelope,
-  WalletAdjustmentRequest,
   WorkspaceDTO,
   WorkspaceLaunchRecoveryDTO,
   WorkspaceLaunchRecoveryRequest
@@ -222,16 +219,12 @@ function SourceTable({ rows }: { rows: Array<{ label: string; source: SourceEnve
 // The announcement vocabulary follows the owner's own commands.
 //
 // The Cloud announcement owner publishes one announcement per command and keeps
-// no draft state, so the cloud build publishes straight from the form. The
-// retained Control Plane product still saves a draft and publishes it with a
-// second command, so its buttons keep their own wording until that product is
-// retired.
-const announcementCreateLabel = cloudIdentity ? "发布公告" : "新建草稿";
-const announcementSubmitLabel = cloudIdentity ? "确认发布" : "保存草稿";
-const announcementModalTitle = cloudIdentity ? "发布公告" : "新建公告草稿";
-const announcementModalDescription = cloudIdentity
-  ? "公告由公告所有者发布，发布后对所有已登录用户可见；撤下会单独确认并写入审计。"
-  : "草稿由 Control Plane 保存；发布和撤下会单独确认并写入审计。";
+// The announcement owner publishes straight from the form: there is no draft
+// state behind the announcement command.
+const announcementCreateLabel = "发布公告";
+const announcementSubmitLabel = "确认发布";
+const announcementModalTitle = "发布公告";
+const announcementModalDescription = "公告由公告所有者发布，发布后对所有已登录用户可见；撤下会单独确认并写入审计。";
 
 function AnnouncementList({ announcements, controller }: {
   announcements: AnnouncementDTO[];
@@ -256,7 +249,6 @@ function AnnouncementList({ announcements, controller }: {
                 <span>结束 {announcement.endsAt ? formatDate(announcement.endsAt, true) : "未设置"}</span>
               </div>
               <div className="table-actions">
-                {!cloudIdentity && ["draft", "scheduled"].includes(announcement.status) ? <Button busy={controller.busyAnnouncementIds.includes(announcement.id)} onClick={() => void controller.publish(announcement.id)} size="sm" variant="outline">发布</Button> : null}
                 {announcement.status === "published" ? <Button busy={controller.busyAnnouncementIds.includes(announcement.id)} color="danger" onClick={() => void controller.withdraw(announcement.id)} size="sm" variant="outline">撤下</Button> : null}
               </div>
             </footer>
@@ -344,7 +336,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
         <div className="account-band-copy"><h2>运营总览</h2></div>
         <div className="band-metrics operator-metrics">
           <Metric label="计费账户" note={accountsTotal === null ? "来源暂不可用" : `正常 ${formatCount(accountsActive ?? 0)} · 停用 ${formatCount(accountsDisabled ?? 0)}`} value={accountsTotal === null ? "暂不可用" : formatCount(accountsTotal)} />
-          <Metric label="Workspace" note={cloudIdentity ? "Workspace owner" : "历史 Control Plane"} value={overview?.workspaces.available ? formatCount(overview.workspaces.data.total) : "暂不可用"} />
+          <Metric label="Workspace" note="Workspace owner" value={overview?.workspaces.available ? formatCount(overview.workspaces.data.total) : "暂不可用"} />
           <Metric label="资源" note="Fabric 聚合" value={overview?.resources.available ? formatCount(overview.resources.data.total) : "暂不可用"} />
           <Metric label="待复核" note="Ledger / Control Plane" value={reconciliationCount === null ? "暂不可用" : formatCount(reconciliationCount)} />
         </div>
@@ -413,7 +405,7 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
   );
 }
 
-type AccountDialog = "provision" | "wallet" | "";
+type AccountDialog = "provision" | "";
 
 function AccountSourceSummary({ account }: { account: OperatorAccountDTO }) {
   const sources = [
@@ -465,7 +457,7 @@ function AccountCapabilityTags({ account }: { account: OperatorAccountDTO }) {
         <span aria-hidden="true" className={`ss-dot ${account.workspacePurchaseEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
         {account.workspacePurchaseEnabled ? "可新购 Workspace" : "不可新购 Workspace"}
       </Badge>
-      {(cloudIdentity || typeof account.linkRelayEnabled === "boolean") ? (
+      {typeof account.linkRelayEnabled === "boolean" ? (
         <Badge color={account.linkRelayEnabled ? "success" : "secondary"}>
           <span aria-hidden="true" className={`ss-dot ${account.linkRelayEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
           {account.linkRelayEnabled ? "Link Relay" : "无 Relay"}
@@ -640,11 +632,10 @@ function ProvisionAccountModal({ controller, onClose, open }: { controller: Cons
 
 type PermissionFilter = "all" | "eligible" | "relay" | "restricted" | "admin" | "disabled";
 
-function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: {
+function AccountInspectorDrawer({ account, controller, onClose }: {
   account: OperatorAccountDTO | null;
   controller: ConsoleController;
   onClose: () => void;
-  onOpenWallet: (account: OperatorAccountDTO) => void;
 }) {
   const [customPackageId, setCustomPackageId] = useState("");
   const [packageTouched, setPackageTouched] = useState(false);
@@ -739,23 +730,21 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
                 <span className={`account-role-pill ${isAdmin ? "account-role-pill--admin" : ""}`}>{bootstrapAdmin ? "引导根管理员" : isAdmin ? "管理员" : "普通用户"}</span>
                 {bootstrapAdmin
                   ? <span className="account-read-only">根管理员不可撤销</span>
-                  : cloudIdentity
-                    ? isAdmin && selfAccount
-                      ? <span className="account-read-only">不可撤销当前登录账户</span>
-                      : active
-                        ? <Button
-                            className="account-permission-toggle"
-                            color={isAdmin ? "danger" : "secondary"}
-                            disabled={busy}
-                            onClick={() => void controller.operatorAccounts.setPlatformAdmin(account.accountId, !isAdmin)}
-                            size="sm"
-                            variant="outline"
-                          >
-                            {isAdmin ? <ShieldOff aria-hidden size={14} /> : <ShieldCheck aria-hidden size={14} />}
-                            {isAdmin ? "撤销管理员" : "授予管理员"}
-                          </Button>
-                        : <span className="account-read-only">账户已停用</span>
-                    : null}
+                  : isAdmin && selfAccount
+                    ? <span className="account-read-only">不可撤销当前登录账户</span>
+                    : active
+                      ? <Button
+                          className="account-permission-toggle"
+                          color={isAdmin ? "danger" : "secondary"}
+                          disabled={busy}
+                          onClick={() => void controller.operatorAccounts.setPlatformAdmin(account.accountId, !isAdmin)}
+                          size="sm"
+                          variant="outline"
+                        >
+                          {isAdmin ? <ShieldOff aria-hidden size={14} /> : <ShieldCheck aria-hidden size={14} />}
+                          {isAdmin ? "撤销管理员" : "授予管理员"}
+                        </Button>
+                      : <span className="account-read-only">账户已停用</span>}
               </div>
             </div>
 
@@ -810,21 +799,19 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
                 </Badge>
                 {bootstrapAdmin && account.linkRelayEnabled
                   ? <span className="account-read-only">默认拥有平台权限</span>
-                  : cloudIdentity
-                    ? active
-                      ? <Button
-                          className="account-permission-toggle"
-                          color={account.linkRelayEnabled ? "danger" : "primary"}
-                          disabled={busy}
-                          onClick={() => void controller.operatorAccounts.setLinkRelayEntitlement(account.accountId, !account.linkRelayEnabled)}
-                          size="sm"
-                          variant="outline"
-                        >
-                          {account.linkRelayEnabled ? <ShieldOff aria-hidden size={14} /> : <ShieldCheck aria-hidden size={14} />}
-                          {account.linkRelayEnabled ? "撤销 Relay" : "授予 Relay"}
-                        </Button>
-                      : <span className="account-read-only">账户已停用</span>
-                    : <span className="account-read-only">仅 Cloud 模式可配置</span>}
+                  : active
+                    ? <Button
+                        className="account-permission-toggle"
+                        color={account.linkRelayEnabled ? "danger" : "primary"}
+                        disabled={busy}
+                        onClick={() => void controller.operatorAccounts.setLinkRelayEntitlement(account.accountId, !account.linkRelayEnabled)}
+                        size="sm"
+                        variant="outline"
+                      >
+                        {account.linkRelayEnabled ? <ShieldOff aria-hidden size={14} /> : <ShieldCheck aria-hidden size={14} />}
+                        {account.linkRelayEnabled ? "撤销 Relay" : "授予 Relay"}
+                      </Button>
+                    : <span className="account-read-only">账户已停用</span>}
               </div>
             </div>
 
@@ -868,7 +855,7 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
               </p>
             )}
 
-            {cloudIdentity ? (() => {
+            {(() => {
               const catalogState = controller.operatorAccounts.softwarePackages;
               const catalogUnavailable = catalogState.value?.available === false;
               const catalogError = catalogState.error || (catalogUnavailable ? "软件包目录暂不可用，可先查看已授权项或手动输入包 ID。" : "");
@@ -1028,12 +1015,12 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
                   ) : null}
                 </div>
               );
-            })() : null}
+            })()}
           </section>
 
           <section className="inspector-section">
             <div className="inspector-section__head">
-              <h3>{cloudIdentity ? "账户概览" : "账户概览与操作"}</h3>
+              <h3>账户概览</h3>
             </div>
             <div className="account-detail-metrics">
               <div><span>钱包余额</span><strong><AccountFact source={account.wallet}>{(data) => formatUsdMicros(data.usdMicros)}</AccountFact></strong></div>
@@ -1041,20 +1028,6 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
               <div><span>累计 API 费用</span><strong><AccountFact source={account.usage}>{(data) => formatUsdMicros(data.totalActualCostUsdMicros)}</AccountFact></strong></div>
               <div><span>Key / 历史 Workspace</span><strong><AccountFact source={account.keyCount}>{formatCount}</AccountFact> / <AccountFact source={account.workspaceCount}>{formatCount}</AccountFact></strong></div>
             </div>
-            {!cloudIdentity ? (
-              <div className="inspector-actions-bar">
-                <Button onClick={() => onOpenWallet(account)} size="sm" variant="outline">
-                  <WalletCards aria-hidden size={14} />
-                  余额操作
-                </Button>
-                {!bootstrapAdmin && active ? (
-                  <Button color="danger" disabled={busy} onClick={() => void controller.operatorAccounts.disable(account.accountId)} size="sm" variant="outline">
-                    <Ban aria-hidden size={14} />
-                    停用
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
           </section>
 
           <details className="inspector-tech-details">
@@ -1093,124 +1066,21 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
   );
 }
 
-function WalletOperationReadback({ controller }: { controller: ConsoleController }) {
-  const operation = controller.walletAdjustmentOperation;
-  if (!operation) return null;
-  const recoverable = operation.status === "manual_review" && operation.allowedActions?.includes("recover_wallet_adjustment");
-  const settled = operation.status === "succeeded" || operation.status === "failed";
-  const facts = [
-    { label: "操作 ID", value: operation.operationId },
-    { label: "调整前余额", value: operation.beforeBalance.available ? formatUsdMicros(operation.beforeBalance.data.usdMicros) : "暂不可用" },
-    { label: "调整后余额", value: operation.afterBalance.available ? formatUsdMicros(operation.afterBalance.data.usdMicros) : "暂不可用" },
-    { label: "原因", value: operation.reason },
-    { label: "关联操作", value: operation.relatedOperationId || "—" },
-    { label: "余额历史引用", value: operation.balanceHistoryRef || "—" },
-    { label: "回执 ID", value: operation.receiptId || "—" },
-    { label: "操作人", value: operation.actor || "暂不可用" },
-    { label: "错误码", value: operation.errorCode || "—" },
-    { label: "上游阶段 / HTTP", value: operation.upstreamFailure ? `${operation.upstreamFailure.phase} / ${operation.upstreamFailure.httpStatus ?? "暂不可用"}` : "—" },
-    { label: "上游错误码 / 请求 ID", value: operation.upstreamFailure ? `${operation.upstreamFailure.errorCode} / ${operation.upstreamFailure.requestId || "暂不可用"}` : "—" },
-    { label: "允许动作", value: operation.allowedActions?.length ? operation.allowedActions.join(", ") : "无" }
-  ];
-  return (
-    <section className="wallet-adjustment-readback">
-      <div className="wallet-readback-banner" data-status={operation.status}>
-        <div className="wallet-readback-banner__main">
-          <strong>{settled ? (operation.status === "succeeded" ? "操作完成" : "操作失败") : "结果待确认"}</strong>
-          <small>操作 ID {operation.operationId} · 当前状态：{statusLabel(operation.status)}</small>
-        </div>
-        {settled ? null : <Button onClick={() => void controller.refreshWalletOperation()} size="sm" variant="outline"><RefreshCw aria-hidden size={14} />刷新</Button>}
-      </div>
-      <details className="wallet-readback-facts" open={settled ? false : true}>
-        <summary>操作详情与证据引用</summary>
-        <dl className="wallet-readback-grid">
-          {facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}
-        </dl>
-      </details>
-      {recoverable ? <div className="page-actions"><span>仅核对原操作结果，不会再次扣款或退款。</span><Button busy={controller.walletAdjustmentBusy} color="primary" onClick={() => void controller.recoverWalletOperation()}>重新核验</Button></div> : null}
-    </section>
-  );
-}
-
-function WalletAdjustmentModal({ account, controller, onClose }: { account: OperatorAccountDTO | null; controller: ConsoleController; onClose: () => void }) {
-  const [form, setForm] = useState<WalletAdjustmentRequest>({ kind: "recharge", amountUsd: "", reason: "", relatedOperationId: "", confirmationAccountId: "" });
-  const open = Boolean(account);
-  const updateForm = (field: keyof WalletAdjustmentRequest, value: string) => setForm((current) => ({ ...current, [field]: value }));
-  const reset = () => {
-    setForm({ kind: "recharge", amountUsd: "", reason: "", relatedOperationId: "", confirmationAccountId: "" });
-    controller.setWalletAdjustmentOperation(null);
-    onClose();
-  };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!account) return;
-    const input: WalletAdjustmentRequest = {
-      kind: form.kind,
-      amountUsd: form.amountUsd.trim(),
-      reason: form.reason.trim(),
-      confirmationAccountId: account.accountId,
-      ...(form.kind === "business_refund" && form.relatedOperationId?.trim() ? { relatedOperationId: form.relatedOperationId.trim() } : {})
-    };
-    void controller.submitWalletAdjustment(account.accountId, input);
-  };
-  const valid = Boolean(account && form.amountUsd.trim() && form.reason.trim() && (form.kind !== "business_refund" || form.relatedOperationId?.trim()));
-  return (
-    <Modal
-      className="modal wallet-adjustment-modal"
-      description={account ? `目标 Account ID：${account.accountId}` : undefined}
-      footer={<><Button disabled={controller.walletAdjustmentBusy} onClick={reset} variant="outline">关闭</Button>{controller.walletAdjustmentOperation ? null : <Button busy={controller.walletAdjustmentBusy} color="primary" disabled={!valid} form="wallet-adjustment-form" type="submit">确认操作</Button>}</>}
-      onClose={reset}
-      open={open}
-      title="余额操作"
-    >
-      {account ? (
-        <div data-slide="A-ACC-03">
-          {controller.walletAdjustmentOperation ? null : <>
-            <div className="wallet-target-card">
-              <div className="wallet-target-card__id"><small>目标账户</small><code>{account.accountId}</code></div>
-              <div className="wallet-target-card__balance"><AccountFact source={account.wallet}>{(wallet) => <><small>当前余额</small><strong>{formatUsdMicros(wallet.usdMicros)}</strong></>}</AccountFact></div>
-            </div>
-            <form id="wallet-adjustment-form" onSubmit={submit}>
-              <div className="wallet-kind-picker">
-                <span className="wallet-kind-picker__label">操作类型</span>
-                <SegmentedControl ariaLabel="操作类型" block onChange={(kind) => setForm((value) => ({ ...value, kind: kind as WalletAdjustmentRequest["kind"] }))} options={[{ value: "recharge", label: "充值" }, { value: "debit", label: "扣减" }, { value: "business_refund", label: "业务退款" }]} value={form.kind} />
-              </div>
-              <div className="wallet-amount-row">
-                <Field inputMode="decimal" label="金额（USD）" min="0.000001" onChange={(event) => updateForm("amountUsd", event.currentTarget.value)} required step="0.000001" type="number" value={form.amountUsd} />
-              </div>
-              <Field label="业务原因" maxLength={200} multiline onChange={(event) => updateForm("reason", event.currentTarget.value)} required rows={3} value={form.reason} />
-              {form.kind === "business_refund" ? <Field label="关联 operation ID" onChange={(event) => updateForm("relatedOperationId", event.currentTarget.value)} required value={form.relatedOperationId || ""} /> : null}
-            </form>
-          </>}
-          <WalletOperationReadback controller={controller} />
-        </div>
-      ) : null}
-    </Modal>
-  );
-}
-
 function AccountsPage({ controller }: { controller: ConsoleController }) {
   const [dialog, setDialog] = useState<AccountDialog>("");
   const [inspectedAccountId, setInspectedAccountId] = useState("");
-  const [walletAccountId, setWalletAccountId] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [permissionFilter, setPermissionFilter] = useState<PermissionFilter>("all");
   const accountController = controller.operatorAccounts;
   const accounts = sourceData(accountController.accounts.value)?.items || [];
   const inspectedAccount = accounts.find((account) => account.accountId === inspectedAccountId) || null;
-  const walletAccount = accounts.find((account) => account.accountId === walletAccountId) || null;
   const openInspector = (account: OperatorAccountDTO) => {
     setInspectedAccountId(account.accountId);
-  };
-  const openWallet = (account: OperatorAccountDTO) => {
-    controller.setWalletAdjustmentOperation(null);
-    setWalletAccountId(account.accountId);
-    setDialog("wallet");
   };
   const resetFilters = () => {
     setSearchQuery("");
     setPermissionFilter("all");
-    if (cloudIdentity && accountController.searchQuery) {
+    if (accountController.searchQuery) {
       void accountController.searchAccounts("");
     }
   };
@@ -1222,8 +1092,8 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
             <div className="operator-accounts-title"><h2>用户与权限</h2></div>
             <div className="operator-accounts-panel-actions">
               <Button aria-label="刷新账户列表" disabled={accountController.accounts.loading} onClick={() => void accountController.refresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={14} />刷新</Button>
-              <Button disabled={accountController.relaySeedBusy || accountController.accounts.loading} hidden={!cloudIdentity} onClick={() => void accountController.seedActiveLinkRelayEntitlements()} size="sm" variant="outline"><ShieldCheck aria-hidden size={14} />{accountController.relaySeedBusy ? "补录中…" : "补录存量 Relay 白名单"}</Button>
-              <Button hidden={!cloudIdentity} color="primary" onClick={() => setDialog("provision")}><Plus aria-hidden size={16} />开通用户</Button>
+              <Button disabled={accountController.relaySeedBusy || accountController.accounts.loading} onClick={() => void accountController.seedActiveLinkRelayEntitlements()} size="sm" variant="outline"><ShieldCheck aria-hidden size={14} />{accountController.relaySeedBusy ? "补录中…" : "补录存量 Relay 白名单"}</Button>
+              <Button color="primary" onClick={() => setDialog("provision")}><Plus aria-hidden size={16} />开通用户</Button>
             </div>
           </div>
       <SourceState empty={accounts.length === 0 && !accountController.searchQuery} emptyTitle="暂无用户" error={accountController.accounts.error} loading={accountController.accounts.loading} onRetry={() => void accountController.refresh()} source={accountController.accounts.value} unavailableTitle="账户数据暂不可用">
@@ -1239,7 +1109,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
           const filterOptions: Array<{ id: PermissionFilter; label: string; count: number }> = [
             { id: "all", label: "全部", count: items.length },
             { id: "eligible", label: "已开放 Workspace", count: eligibleCount },
-            ...(cloudIdentity ? [{ id: "relay" as const, label: "Link Relay", count: relayCount }] : []),
+            { id: "relay" as const, label: "Link Relay", count: relayCount },
             { id: "restricted", label: "仅 Gateway", count: restrictedCount },
             { id: "admin", label: "管理员", count: adminCount },
             { id: "disabled", label: "已停用", count: disabledCount }
@@ -1270,7 +1140,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
               <div className="operator-accounts-summary__cell">
                 <span className="operator-accounts-summary__label">Workspace 白名单</span>
                 <strong className="operator-accounts-summary__value">{formatCount(eligibleCount)} / {formatCount(items.length)}</strong>
-                <span className="ss-telemetry-note"><span aria-hidden="true" className="ss-dot ss-dot--ok" />{cloudIdentity ? `Relay ${formatCount(relayCount)} 位` : "显式白名单放行"}</span>
+                <span className="ss-telemetry-note"><span aria-hidden="true" className="ss-dot ss-dot--ok" />`Relay ${formatCount(relayCount)} 位`</span>
               </div>
               <div className="operator-accounts-summary__cell">
                 <span className="operator-accounts-summary__label">平台管理员</span>
@@ -1285,7 +1155,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                   className="operator-accounts-search"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    if (cloudIdentity) void accountController.searchAccounts(searchQuery);
+                    void accountController.searchAccounts(searchQuery);
                   }}
                 >
                   <Search aria-hidden size={15} />
@@ -1294,9 +1164,9 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                     onChange={(event) => {
                       const next = event.currentTarget.value;
                       setSearchQuery(next);
-                      if (cloudIdentity && !next && accountController.searchQuery) void accountController.searchAccounts("");
+                      if (!next && accountController.searchQuery) void accountController.searchAccounts("");
                     }}
-                    placeholder={cloudIdentity ? "搜索邮箱或 Gateway ID（回车查全库）…" : "搜索邮箱、Gateway ID 或 Account ID…"}
+                    placeholder="搜索邮箱或 Gateway ID（回车查全库）…"
                     type="search"
                     value={searchQuery}
                   />
@@ -1306,14 +1176,14 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                       className="operator-accounts-search__clear"
                       onClick={() => {
                         setSearchQuery("");
-                        if (cloudIdentity && accountController.searchQuery) void accountController.searchAccounts("");
+                        if (accountController.searchQuery) void accountController.searchAccounts("");
                       }}
                       type="button"
                     >
                       <X aria-hidden size={14} />
                     </button>
                   ) : null}
-                  {cloudIdentity ? <Button className="operator-accounts-search__submit" size="sm" type="submit" variant="outline">搜索</Button> : null}
+                  <Button className="operator-accounts-search__submit" size="sm" type="submit" variant="outline">搜索</Button>
                 </form>
                 <div aria-label="按权限与状态筛选" className="ss-filter-bar" role="group">
                   {filterOptions.map((option) => (
@@ -1402,12 +1272,10 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
         }}
       </SourceState>
           <Pagination current={accountController.page} label="账号分页" onChange={(page) => void accountController.changePage(page)} pages={accountController.pages} />
-          {cloudIdentity ? null : <p className="inline-notice">新用户开通请使用 Cloud 控制台。</p>}
         </section>
-        <AccountInspectorDrawer account={inspectedAccount} controller={controller} onClose={() => setInspectedAccountId("")} onOpenWallet={openWallet} />
+        <AccountInspectorDrawer account={inspectedAccount} controller={controller} onClose={() => setInspectedAccountId("")} />
       </div>
-      {cloudIdentity ? <ProvisionAccountModal controller={controller} onClose={() => setDialog("")} open={dialog === "provision"} /> : null}
-      <WalletAdjustmentModal account={dialog === "wallet" ? walletAccount : null} controller={controller} onClose={() => { setDialog(""); setWalletAccountId(""); }} />
+      <ProvisionAccountModal controller={controller} onClose={() => setDialog("")} open={dialog === "provision"} />
     </>
   );
 }
@@ -1530,14 +1398,14 @@ function LaunchResultCheck({ controller, operationId, intent }: { controller: Co
     {closeout ? <div role="status"><strong>{closeout.title}</strong><p>{closeout.summary}</p></div> : recovery ? <p>当前状态：{statusLabel(recovery.status)}</p> : null}
     {issue ? <p role="alert">{issue}</p> : null}
     {message ? <p role="status">{message}</p> : null}
-    {!cloudIdentity && recovery?.allowedActions.length ? <>
+    {recovery?.allowedActions.length ? <>
       <Field disabled={busy || pendingIntent} label="核对原因" onChange={(event) => setReason(event.target.value)} value={reason} />
       {recovery.allowedActions.includes("close_unfulfilled") ? <p>结束未完成的开通后，将确认停止服务并将应退费用退回原账户余额；若工作空间已就绪，将继续完成原开通，不执行退款。</p> : null}
       <div className="page-actions">
         {recovery.allowedActions.includes("check_result") ? <Button busy={busy && intent.current?.input.action === "check_result"} color="primary" disabled={busy || loading || !reason.trim() || pendingIntent && intent.current?.input.action !== "check_result"} onClick={() => void submitRecovery("check_result")}>重新核对原开通结果</Button> : null}
         {recovery.allowedActions.includes("close_unfulfilled") ? <Button busy={busy && intent.current?.input.action === "close_unfulfilled"} color="danger" disabled={busy || loading || !reason.trim() || pendingIntent && intent.current?.input.action !== "close_unfulfilled"} onClick={() => void submitRecovery("close_unfulfilled")} variant="outline">结束未完成开通并退款</Button> : null}
       </div>
-    </> : !loading && recovery ? <p>{cloudIdentity ? "Cloud 模式暂不提供历史恢复操作。" : "当前没有服务端允许的核对动作。"}</p> : null}
+    </> : !loading && recovery ? <p>当前没有服务端允许的核对动作。</p> : null}
   </section>;
 }
 
@@ -1875,7 +1743,7 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
           </>}
         </SourceState>
       </section>
-      {cloudIdentity && controller.session?.isOperator ? <AdminRuntimeManager key={`${controller.session.user.id}:${controller.session.csrfToken}`} csrfToken={controller.session.csrfToken} /> : null}
+      {controller.session?.isOperator ? <AdminRuntimeManager key={`${controller.session.user.id}:${controller.session.csrfToken}`} csrfToken={controller.session.csrfToken} /> : null}
       {runtimeDetailsOpen && controller.session ? <OperatorRuntimeObservations key={`${controller.session.user.id}:${controller.session.csrfToken}`} onClose={() => setRuntimeDetailsOpen(false)} refreshKey={healthSource?.fetchedAt || ""} sessionIdentity={`${controller.session.user.id}:${controller.session.csrfToken}`} /> : null}
     </section>
   );

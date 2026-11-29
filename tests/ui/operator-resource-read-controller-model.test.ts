@@ -269,34 +269,27 @@ test("operator resource page navigation accepts only positive integers", () => {
   assert.equal(isValidOperatorResourcePage(-1), false);
 });
 
-test("operator resource fallback sources distinguish Cloud composition from retained reads", () => {
-  assert.equal(operatorResourceFallbackSource("workspaces", true), "workspace+fabric+serve");
-  assert.equal(operatorResourceFallbackSource("detail", true), "workspace+fabric+serve");
-  assert.equal(operatorResourceFallbackSource("workspaces", false), "control-plane+fabric+sub2api");
-  assert.equal(operatorResourceFallbackSource("detail", false), "control-plane+fabric+ledger");
+test("the operator resource fallback names the owner composition the Console reads", () => {
+  assert.equal(operatorResourceFallbackSource, "workspace+fabric+serve");
 });
 
-for (const cloud of [true, false]) {
-  test(`operator resource completions preserve ${cloud ? "Cloud" : "legacy"} owner envelopes and unavailable readback`, () => {
-    const scope = createOperatorResourceDetailScope({ ...epoch(), requestGeneration: 1, workspaceId: workspace.id });
-    const owner = cloud ? "workspace" : "control-plane";
-    const item: OperatorWorkspaceDTO = {
-      ...detail,
-      workspace: { ...source(workspace), source: owner },
-      ...(cloud ? {
-        tenant: { ...source({ id: "tenant-alpha" }), source: owner },
-        createdBy: { ...source({ id: "actor-alpha" }), source: owner },
-        resourcesReadback: { ...unavailable("fabric_read_unavailable"), source: "fabric" },
-        resources: []
-      } : {})
-    };
-    const result = applyOperatorResourceCompletion(createOperatorResourceReadState(), {
-      kind: "detail", activeScope: scope, responseScope: scope,
-      source: { ...source(item), source: operatorResourceFallbackSource("detail", cloud) }
-    });
-    assert.ok(result?.detail.value?.available);
-    assert.deepEqual(result.detail.value.data, item);
-    assert.equal(result.detail.value.source, operatorResourceFallbackSource("detail", cloud));
-    assert.equal(result.detail.value.data.workspace.source, owner);
+test("operator resource completions preserve the owner envelopes and unavailable readback", () => {
+  const scope = createOperatorResourceDetailScope({ ...epoch(), requestGeneration: 1, workspaceId: workspace.id });
+  const owner = "workspace";
+  const item: OperatorWorkspaceDTO = {
+    ...detail,
+    workspace: { ...source(workspace), source: owner },
+    tenant: { ...source({ id: "tenant-alpha" }), source: owner },
+    createdBy: { ...source({ id: "actor-alpha" }), source: owner },
+    resourcesReadback: { ...unavailable("fabric_read_unavailable"), source: "fabric" },
+    resources: []
+  };
+  const result = applyOperatorResourceCompletion(createOperatorResourceReadState(), {
+    kind: "detail", activeScope: scope, responseScope: scope,
+    source: { ...source(item), source: operatorResourceFallbackSource }
   });
-}
+  assert.ok(result?.detail.value?.available);
+  assert.deepEqual(result.detail.value.data, item);
+  assert.equal(result.detail.value.source, operatorResourceFallbackSource);
+  assert.equal(result.detail.value.data.workspace.source, owner);
+});

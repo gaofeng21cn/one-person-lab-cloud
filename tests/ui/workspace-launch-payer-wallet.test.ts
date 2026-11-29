@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { walletReadRoute } from "../../apps/console-ui/src/api/console-read-api.ts";
 import { getLaunchPayerWallet } from "../../apps/console-ui/src/api/workspaces-api.ts";
 
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
@@ -58,8 +57,10 @@ test("the launch gate reads the Tenant's paying balance", async () => {
 // interaction spec keeps the default balance and token usage on the logged-in
 // user. Only the purchase gate moves to the Tenant's payer.
 test("the personal wallet read still names the caller's own account", () => {
-  assert.equal(walletReadRoute(true), "/api/v2/wallet");
-  assert.equal(walletReadRoute(false), "/api/gateway/wallet");
+  const readApi = sourceText("apps/console-ui/src/api/console-read-api.ts");
+  assert.ok(readApi.includes('"/api/v2/wallet"'), "the personal wallet read must name the Gateway owner route");
+  assert.equal(readApi.includes('"/api/gateway/wallet"'), false,
+    "the personal wallet read still names a retired Control Plane route");
 
   const launchApi = sourceText("apps/console-ui/src/api/workspaces-api.ts");
   assert.doesNotMatch(launchApi, /"\/api\/v2\/wallet"/, "the launch module must not read the caller's personal wallet");

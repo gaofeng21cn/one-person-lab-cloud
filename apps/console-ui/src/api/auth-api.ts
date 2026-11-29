@@ -1,49 +1,5 @@
-import { decodeDto, decodeSource } from "./dtos.ts";
-import type { AuthIdentity, AuthMeData, AuthSession, LoginRequest, OpenAPILoginContext, OpenAPILoginRequest, OpenAPISession, SourceEnvelope } from "./dtos.ts";
+import type { AuthSession, LoginRequest, OpenAPILoginContext, OpenAPILoginRequest, OpenAPISession } from "./dtos.ts";
 import { getJson, postJson } from "./console-api.ts";
-import { cloudIdentity } from "../app/console-identity.ts";
-
-function identityFromLogin(value: unknown): AuthIdentity {
-  const user = decodeDto<Record<string, unknown>>(value);
-  const id = String(user.id || "");
-  const accountId = String(user.accountId || "");
-  const email = String(user.email || "");
-  const role = String(user.role || "");
-  const status = user.status === "disabled" ? "disabled" : "active";
-  if (!id || !accountId || !email || !role) throw new Error("session_check_failed");
-  return { id, accountId, email, role, status, ...(typeof user.name === "string" ? { name: user.name } : {}) };
-}
-
-function sessionFromLogin(value: unknown): AuthSession {
-  const payload = decodeDto<Record<string, unknown>>(value);
-  const user = identityFromLogin(payload.user);
-  const csrfToken = String(payload.csrfToken || "");
-  if (!csrfToken) throw new Error("session_check_failed");
-  return {
-    user,
-    isOperator: payload.isOperator === true,
-    csrfToken,
-    ...(typeof payload.expiresAt === "string" ? { expiresAt: payload.expiresAt } : {})
-  };
-}
-
-function sessionFromAuthMe(value: unknown, csrfToken: string): AuthSession {
-  const envelope: SourceEnvelope<AuthMeData> = decodeSource<AuthMeData>(value);
-  if (!envelope.available) throw new Error("authentication_unavailable");
-  const data = envelope.data;
-  const user: AuthIdentity = {
-    id: data.consoleUserId,
-    consoleUserId: data.consoleUserId,
-    accountId: data.accountId,
-    role: data.role,
-    email: data.email,
-    status: data.status,
-    sub2apiUserId: data.sub2apiUserId
-  };
-  if (!user.id || !user.accountId || !user.email || !user.sub2apiUserId) throw new Error("session_check_failed");
-  if (!csrfToken) throw new Error("session_check_failed");
-  return { user, isOperator: data.role === "admin", csrfToken };
-}
 
 type CloudSession = OpenAPISession;
 function fromCloudSession(value: CloudSession): AuthSession {
@@ -52,39 +8,20 @@ function fromCloudSession(value: CloudSession): AuthSession {
 }
 
 export async function currentSession(): Promise<AuthSession | null> {
-  if (cloudIdentity) {
-    const response = await fetch("/api/v2/auth/session", { signal: AbortSignal.timeout(10_000) });
-    if (response.status === 401) return null;
-    if (!response.ok) throw new Error("session_check_failed");
-    return fromCloudSession(await response.json() as CloudSession);
-  }
-  const response = await fetch("/api/auth/me", { signal: AbortSignal.timeout(3_000) });
-  const payload = await response.json().catch(() => null);
-  if (response.status === 401) {
-    const errorCode = payload && typeof payload === "object" ? String((payload as Record<string, unknown>).error || "") : "";
-    if (errorCode === "not_authenticated" || errorCode === "reauthentication_required") return null;
-    throw new Error(errorCode || "session_check_failed");
-  }
-  if (!response.ok) throw new Error(String((payload as Record<string, unknown> | null)?.error || "session_check_failed"));
-  try {
-    return sessionFromAuthMe(payload, response.headers.get("x-opl-csrf-token") || "");
-  } catch (error) {
-    if (error instanceof Error && error.message === "authentication_unavailable") throw error;
-    throw new Error("session_check_failed");
-  }
+  const response = await fetch("/api/v2/auth/session", { signal: AbortSignal.timeout(10_000) });
+  if (response.status === 401) return null;
+  if (!response.ok) throw new Error("session_check_failed");
+  return fromCloudSession(await response.json() as CloudSession);
 }
 
 export async function login(credentials: LoginRequest, signal?: AbortSignal): Promise<AuthSession> {
-  if (cloudIdentity) {
-    const context = await getJson<OpenAPILoginContext>("/api/v2/auth/context", { signal });
-    const body: OpenAPILoginRequest = { username: credentials.email, password: credentials.password };
-    return fromCloudSession(await postJson<CloudSession>("/api/v2/auth/login", body, context.csrfToken, crypto.randomUUID(), 10_000, signal));
-  }
-  return postJson<unknown>("/api/auth/login", credentials, "", "", 10_000, signal).then(sessionFromLogin);
+  const context = await getJson<OpenAPILoginContext>("/api/v2/auth/context", { signal });
+  const body: OpenAPILoginRequest = { username: credentials.email, password: credentials.password };
+  return fromCloudSession(await postJson<CloudSession>("/api/v2/auth/login", body, context.csrfToken, crypto.randomUUID(), 10_000, signal));
 }
 
 export function logout(csrfToken: string): Promise<unknown> {
-  return postJson(cloudIdentity ? "/api/v2/auth/logout" : "/api/auth/logout", {}, csrfToken, crypto.randomUUID());
+  return postJson("/api/v2/auth/logout", {}, csrfToken, crypto.randomUUID());
 }
 
 export type LogoutConfirmation =

@@ -1075,41 +1075,6 @@ export interface OperatorWorkspacePageDTO {
   pageSize: number;
 }
 
-export interface WalletAdjustmentRequest {
-  kind: "recharge" | "debit" | "business_refund";
-  amountUsd: string;
-  reason: string;
-  relatedOperationId?: string;
-  confirmationAccountId: string;
-}
-
-export interface WalletAdjustmentRecoveryRequest {
-  accountId: string;
-  evidenceRef: string;
-}
-
-export interface WalletAdjustmentUpstreamFailureDTO {
-  phase: string;
-  httpStatus?: number;
-  errorCode: string;
-  requestId?: string;
-}
-
-export interface WalletAdjustmentOperationDTO extends OperationStatusDTO {
-  accountId: string;
-  kind: WalletAdjustmentRequest["kind"];
-  amountUsd: string;
-  reason: string;
-  beforeBalance: SourceEnvelope<MoneyDTO>;
-  afterBalance: SourceEnvelope<MoneyDTO>;
-  balanceHistoryRef?: string;
-  receiptId?: string;
-  actor: string;
-  relatedOperationId?: string;
-  upstreamFailure?: WalletAdjustmentUpstreamFailureDTO;
-  allowedActions?: Array<"recover_wallet_adjustment">;
-}
-
 export interface AnnouncementDTO {
   id: string;
   title: string;

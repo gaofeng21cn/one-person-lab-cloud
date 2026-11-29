@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getBillingReceipt, getBillingReceipts, getWorkspaceSettlementTrend } from "../api/console-read-api.ts";
 import { isHistoricalBillingRetired, isLegacyBillingAccountAbsent } from "./authorization-error.ts";
-import { cloudIdentity } from "./console-identity.ts";
 import type {
   AuthSession,
   BillingReceipt,
@@ -131,13 +130,13 @@ export function useBillingController({
       if (generation !== listGeneration.current
         || cursor !== cursorRef.current
         || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
-      if (cloudIdentity && isHistoricalBillingRetired(error)) {
+      if (isHistoricalBillingRetired(error)) {
         setHistoricalBillingRetired(true);
         setReceiptsNoLegacyAccount(false);
         setReceipts(emptyRemote());
         return;
       }
-      if (cloudIdentity && isLegacyBillingAccountAbsent(error)) {
+      if (isLegacyBillingAccountAbsent(error)) {
         setReceiptsNoLegacyAccount(true);
         setReceipts(emptyRemote());
         return;
@@ -174,13 +173,13 @@ export function useBillingController({
     } catch (error) {
       if (generation !== trendGeneration.current
         || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
-      if (cloudIdentity && isHistoricalBillingRetired(error)) {
+      if (isHistoricalBillingRetired(error)) {
         setHistoricalBillingRetired(true);
         setTrendNoLegacyAccount(false);
         setTrend(emptyRemote());
         return;
       }
-      if (cloudIdentity && isLegacyBillingAccountAbsent(error)) {
+      if (isLegacyBillingAccountAbsent(error)) {
         setTrendNoLegacyAccount(true);
         setTrend(emptyRemote());
         return;
@@ -237,7 +236,7 @@ export function useBillingController({
       if (generation !== detailGeneration.current
         || selectedReceiptIdRef.current !== receiptId
         || !requestOwnsScope(userId, csrfToken, "billing")) return;
-      if (cloudIdentity && isHistoricalBillingRetired(error)) {
+      if (isHistoricalBillingRetired(error)) {
         setHistoricalBillingRetired(true);
         setDetail(emptyRemote());
         return;
