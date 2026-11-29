@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AuthSession } from "../api/dtos.ts";
 import {
   createWorkspaceRenewalQuote,
+  createWorkspaceReviveQuote,
   renewWorkspace,
+  reviveWorkspace,
   type WorkspaceRenewalQuote
 } from "../api/workspace-renewal-api.ts";
 import { getWorkspaceOwnerOperation } from "../api/workspaces-api.ts";
@@ -15,6 +17,7 @@ import {
   renewalQuoteIsCurrent,
   renewalRequestFailureText,
   renewalSuccessText,
+  type WorkspaceRenewalMode,
   type WorkspaceRenewalStage
 } from "./workspace-manual-renewal-model.ts";
 
@@ -29,6 +32,7 @@ interface WorkspaceManualRenewalDependencies {
   workspaceId: string;
   computePlanId?: string;
   storagePlanId?: string;
+  mode?: WorkspaceRenewalMode;
   onRenewed: () => void;
 }
 
@@ -52,6 +56,7 @@ export function useWorkspaceManualRenewal({
   workspaceId,
   computePlanId,
   storagePlanId,
+  mode = "renew",
   onRenewed
 }: WorkspaceManualRenewalDependencies): WorkspaceManualRenewalCapability {
   const [stage, setStage] = useState<WorkspaceRenewalStage>("idle");
@@ -88,30 +93,31 @@ export function useWorkspaceManualRenewal({
 
     let offer: WorkspaceRenewalQuote;
     try {
-      offer = await createWorkspaceRenewalQuote(
+      const createQuote = mode === "revive" ? createWorkspaceReviveQuote : createWorkspaceRenewalQuote;
+      offer = await createQuote(
         { workspaceId, computePlanId, storagePlanId },
         csrfToken,
-        `workspace-renewal-quote:${workspaceId}:${crypto.randomUUID()}`
+        `workspace-${mode}-quote:${workspaceId}:${crypto.randomUUID()}`
       );
     } catch (error) {
       if (!owns()) return;
       setStage("failed");
-      setMessage(renewalRequestFailureText(error));
+      setMessage(renewalRequestFailureText(error, mode));
       return;
     }
     if (!owns()) return;
     if (!renewalQuoteIsCurrent(offer, Date.now())) {
       setStage("failed");
-      setMessage("续费报价已过期，请重新发起续费。");
+      setMessage(mode === "revive" ? "恢复报价已过期，请重新发起恢复。" : "续费报价已过期，请重新发起续费。");
       return;
     }
     setQuote(offer);
     setStage("confirming");
 
     const confirmed = await requestConfirm({
-      title: "确认续费",
-      description: renewalConfirmationText(offer),
-      confirmLabel: "确认续费",
+      title: mode === "revive" ? "确认恢复并续费" : "确认续费",
+      description: renewalConfirmationText(offer, mode),
+      confirmLabel: mode === "revive" ? "确认恢复并续费" : "确认续费",
       cancelLabel: "取消"
     });
     if (!owns()) return;
@@ -124,16 +130,17 @@ export function useWorkspaceManualRenewal({
     setStage("charging");
     let operation;
     try {
-      operation = await renewWorkspace(
+      const submitAction = mode === "revive" ? reviveWorkspace : renewWorkspace;
+      operation = await submitAction(
         workspaceId,
         offer.id,
         csrfToken,
-        `workspace-renewal:${workspaceId}:${crypto.randomUUID()}`
+        `workspace-${mode}:${workspaceId}:${crypto.randomUUID()}`
       );
     } catch (error) {
       if (!owns()) return;
       setStage("failed");
-      setMessage(renewalRequestFailureText(error));
+      setMessage(renewalRequestFailureText(error, mode));
       return;
     }
     if (!owns()) return;
@@ -149,18 +156,18 @@ export function useWorkspaceManualRenewal({
     if (!owns()) return;
     if (!renewalOperationIsTerminal(state)) {
       setStage("failed");
-      setMessage("续费结果待确认，请刷新订阅查看当前付费期。");
+      setMessage(mode === "revive" ? "恢复运行结果待确认，请刷新工作空间状态查看最新订阅周期。" : "续费结果待确认，请刷新订阅查看当前付费期。");
       return;
     }
     if (state.status === "succeeded") {
       setStage("succeeded");
-      setMessage(renewalSuccessText());
+      setMessage(renewalSuccessText(mode));
       onRenewed();
       return;
     }
     setStage("failed");
-    setMessage(renewalFailureText(state));
-  }, [computePlanId, onRenewed, session, stage, storagePlanId, workspaceId]);
+    setMessage(renewalFailureText(state, mode));
+  }, [computePlanId, mode, onRenewed, session, stage, storagePlanId, workspaceId]);
 
   return {
     stage,

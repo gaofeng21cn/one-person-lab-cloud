@@ -252,4 +252,169 @@ func TestRenewalGrantWithConsentReadbackPostgres(t *testing.T) {
 	if err != nil || grant.GetId() == "" || reader.calls != 2 {
 		t.Fatalf("expected auto-renewal grant with confirmed active consent: grant=%v err=%v calls=%d", grant, err, reader.calls)
 	}
+
+	// Derive RENEWWORKSPACE from an interactive UPDATERENEWALSETTINGS decision, issue grant
+	// with CREATEQUOTE, verify CREATEQUOTE works while active and is denied in closeout_only.
+	settingsDec, err := f.s.AuthorizeAction(ownerservice.WithPeerOwner(t.Context(), owneridentity.ConsoleBFF), &api.AuthorizationRequest{
+		Scope:         f.decision.GetScope(),
+		ActorId:       f.decision.GetActorId(),
+		SessionId:     &f.session,
+		AudienceOwner: api.OwnerEnum_OWNER_ENUM_WORKSPACE,
+		Action:        api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATERENEWALSETTINGS,
+		Resource:      &api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, Id: proto.String("workspace-auto-renew")},
+		RequestId:     "update-renewal-settings-auto",
+	})
+	if err != nil {
+		t.Fatalf("AuthorizeAction(UPDATERENEWALSETTINGS): %v", err)
+	}
+	derivedDec, err := f.s.AuthorizeAction(wsCtx, &api.AuthorizationRequest{
+		Scope:                  settingsDec.GetScope(),
+		ActorId:                settingsDec.GetActorId(),
+		SessionId:              &f.session,
+		AuthorizationContextId: settingsDec.AuthorizationContextId,
+		AudienceOwner:          api.OwnerEnum_OWNER_ENUM_WORKSPACE,
+		Action:                 api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWWORKSPACE,
+		Resource:               settingsDec.GetResource(),
+		RequestId:              "derive-renew-workspace",
+	})
+	if err != nil || derivedDec.GetAuthorizationContextId() == "" {
+		t.Fatalf("derive RENEWWORKSPACE from UPDATERENEWALSETTINGS: dec=%v err=%v", derivedDec, err)
+	}
+	autoProof := &api.OwnerCommitEvidence{
+		Owner:                  api.OwnerEnum_OWNER_ENUM_WORKSPACE,
+		OperationId:            "op-auto-renew-1",
+		ResourceId:             "workspace-auto-renew",
+		AcceptedInputDigest:    "sha256:" + strings.Repeat("a", 64),
+		CommittedVersion:       1,
+		AcceptedAt:             derivedDec.GetIssuedAt(),
+		AuthorizationContextId: derivedDec.GetAuthorizationContextId(),
+		ActorId:                derivedDec.GetActorId(),
+		Scope:                  derivedDec.GetScope(),
+		AcceptedAction:         api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWWORKSPACE,
+		AuthorizationResource:  derivedDec.GetResource(),
+		ContinuationResources: []*api.AuthorizationResource{
+			derivedDec.GetResource(),
+			{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_SUBSCRIPTION, Id: proto.String("sub-auto-1")},
+		},
+	}
+	f.reader.actual = autoProof
+	autoGrantReq := &api.AcceptedOperationGrantRequest{
+		AuthorizationContextId: derivedDec.GetAuthorizationContextId(),
+		OwnerCommitEvidence:    autoProof,
+		RenewalConsentId:       proto.String("rconsent-active"),
+		SubscriptionPeriodId:   proto.String("period-auto-2"),
+		AllowedActions: []api.AuthorizationActionEnum{
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEQUOTE,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_COMPLETEACCEPTEDOBLIGATION,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWACCEPTEDRESOURCES,
+		},
+	}
+	autoGrant, err := f.s.IssueAcceptedOperationGrant(wsCtx, autoGrantReq)
+	if err != nil {
+		t.Fatalf("IssueAcceptedOperationGrant(auto renew with CREATEQUOTE): %v", err)
+	}
+	createQuoteAuth := &api.AuthorizationRequest{
+		Scope:                    autoGrant.GetScope(),
+		ActorId:                  autoGrant.GetActorId(),
+		AcceptedOperationGrantId: proto.String(autoGrant.GetId()),
+		AudienceOwner:            api.OwnerEnum_OWNER_ENUM_RESOURCE_CATALOG,
+		Action:                   api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEQUOTE,
+		Resource:                 &api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG},
+		RequestId:                "auto-renew-create-quote",
+	}
+	if _, err := f.s.AuthorizeAction(ownerservice.WithPeerOwner(t.Context(), owneridentity.ResourceCatalog.Service()), createQuoteAuth); err != nil {
+		t.Fatalf("AuthorizeAction(CREATEQUOTE via auto-renewal grant): %v", err)
+	}
+	// Switching Tenant to suspended downgrades the grant to closeout_only and must reject CREATEQUOTE.
+	if _, err := f.s.DB.ExecContext(t.Context(), `UPDATE tenant.tenants SET status='suspended' WHERE id='tenant-test'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.AuthorizeAction(ownerservice.WithPeerOwner(t.Context(), owneridentity.ResourceCatalog.Service()), createQuoteAuth); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("suspended tenant CREATEQUOTE under grant = %v, want PermissionDenied", err)
+	}
+	if _, err := f.s.DB.ExecContext(t.Context(), `UPDATE tenant.tenants SET status='active' WHERE id='tenant-test'`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReviveWorkspaceGrantBoundariesPostgres(t *testing.T) {
+	f := renewalGrantSystem(t)
+	bffCtx := ownerservice.WithPeerOwner(t.Context(), owneridentity.ConsoleBFF)
+	wsCtx := ownerservice.WithPeerOwner(t.Context(), owneridentity.Workspace.Service())
+
+	reviveReq := &api.AuthorizationRequest{
+		Scope:         f.decision.GetScope(),
+		ActorId:       f.decision.GetActorId(),
+		SessionId:     &f.session,
+		AudienceOwner: api.OwnerEnum_OWNER_ENUM_WORKSPACE,
+		Action:        api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVIVEWORKSPACE,
+		Resource:      &api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, Id: proto.String("workspace-revive")},
+		RequestId:     "revive-workspace",
+	}
+	dec, err := f.s.AuthorizeAction(bffCtx, reviveReq)
+	if err != nil {
+		t.Fatalf("AuthorizeAction(REVIVEWORKSPACE): %v", err)
+	}
+	proof := &api.OwnerCommitEvidence{
+		Owner:                  api.OwnerEnum_OWNER_ENUM_WORKSPACE,
+		OperationId:            "op-revive-1",
+		ResourceId:             "workspace-revive",
+		AcceptedInputDigest:    "sha256:" + strings.Repeat("b", 64),
+		CommittedVersion:       1,
+		AcceptedAt:             timestamppb.Now(),
+		AuthorizationContextId: dec.GetAuthorizationContextId(),
+		ActorId:                dec.GetActorId(),
+		Scope:                  dec.GetScope(),
+		AcceptedAction:         api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVIVEWORKSPACE,
+		AuthorizationResource:  dec.GetResource(),
+	}
+	f.reader.actual = proof
+
+	// Provisioning and deletion actions must never be admitted onto a revive grant.
+	for _, forbidden := range []api.AuthorizationActionEnum{
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_PROVISIONACCEPTEDRESOURCES,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES,
+	} {
+		if _, err := f.s.IssueAcceptedOperationGrant(wsCtx, &api.AcceptedOperationGrantRequest{
+			AuthorizationContextId: dec.GetAuthorizationContextId(),
+			OwnerCommitEvidence:    proof,
+			AllowedActions:         []api.AuthorizationActionEnum{forbidden},
+		}); status.Code(err) != codes.PermissionDenied {
+			t.Fatalf("revive grant accepted forbidden action %s: %v", forbidden, err)
+		}
+	}
+
+	grant, err := f.s.IssueAcceptedOperationGrant(wsCtx, &api.AcceptedOperationGrantRequest{
+		AuthorizationContextId: dec.GetAuthorizationContextId(),
+		OwnerCommitEvidence:    proof,
+		AllowedActions: []api.AuthorizationActionEnum{
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWACCEPTEDRESOURCES,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_OBSERVERESOURCES,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETQUOTE,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_COMPLETEACCEPTEDOBLIGATION,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CHARGEACCEPTEDOBLIGATION,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READWALLETACTION,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_BINDMANAGEDSECRET,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDRECEIPT,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETRECEIPT,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDRENEWALFAILURE,
+		},
+	})
+	if err != nil {
+		t.Fatalf("IssueAcceptedOperationGrant(REVIVEWORKSPACE): %v", err)
+	}
+	for _, check := range []struct {
+		owner  api.OwnerEnum
+		peer   owneridentity.Service
+		action api.AuthorizationActionEnum
+	}{
+		{api.OwnerEnum_OWNER_ENUM_FABRIC, owneridentity.Fabric.Service(), api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWACCEPTEDRESOURCES},
+		{api.OwnerEnum_OWNER_ENUM_FABRIC, owneridentity.Fabric.Service(), api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES},
+		{api.OwnerEnum_OWNER_ENUM_GATEWAY, owneridentity.Gateway.Service(), api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_BINDMANAGEDSECRET},
+	} {
+		if _, err := f.s.AuthorizeAction(ownerservice.WithPeerOwner(t.Context(), check.peer), workspaceContinuation(grant, check.owner, check.action)); err != nil {
+			t.Fatalf("revive continuation %s denied: %v", check.action, err)
+		}
+	}
 }

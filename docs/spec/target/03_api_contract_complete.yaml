@@ -2700,6 +2700,71 @@ paths:
               $ref: '#/components/schemas/ApplyQuoteRequest'
       x-operation-kind: renew_workspace
       description: ' 存在scheduled downgrade时，唯一(subscriptionId,nextPeriodStart)义务绑定目标计划与已接受目标价，手动/自动/边界worker不能先按旧价扣款；提前支付仍等原E才降资源。'
+  /api/v2/workspaces/{workspaceId}/revive:
+    post:
+      operationId: reviveWorkspace
+      summary: reviveWorkspace
+      tags:
+      - workspace
+      x-feature-id:
+      - F12
+      x-owner: workspace
+      x-permission:
+      - admin
+      - owner
+      x-tables:
+      - workspace.workspaces
+      - workspace.subscriptions
+      - workspace.subscription_periods
+      - workspace.operations
+      - workspace.saga_steps
+      responses:
+        '202':
+          description: 命令已持久接受，202不代表完成。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+          headers:
+            Retry-After:
+              description: 非终态必填整数秒，等于Operation.pollAfterSeconds；终态省略并停止轮询。
+              schema:
+                type: integer
+                minimum: 1
+                maximum: 300
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+      parameters:
+      - name: workspaceId
+        in: path
+        required: true
+        schema: *id003
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplyQuoteRequest'
+      x-operation-kind: revive_workspace
+      description: 接受purpose=revive报价恢复到期已暂停工作空间：一次扣费后执行Fabric续期与恢复并重新激活原托管密钥，生成新付费周期并置为active。
   /api/v2/workspaces/{workspaceId}/subscription:
     get:
       operationId: getSubscription
@@ -10461,6 +10526,7 @@ components:
           - deploy
           - resize
           - renew
+          - revive
         workspaceId:
           $ref: '#/components/schemas/OpaqueId'
         capabilityVersionId:
@@ -10511,6 +10577,7 @@ components:
           purpose:
             enum:
             - renew
+            - revive
         required:
         - workspaceId
       allOf:
@@ -10524,6 +10591,7 @@ components:
               enum:
               - deploy
               - resize
+              - revive
           not:
             required:
             - scheduledPlanChangeId
@@ -10592,6 +10660,7 @@ components:
           - deploy
           - resize
           - renew
+          - revive
         workspaceId:
           $ref: '#/components/schemas/OpaqueId'
         capabilityVersionId:
@@ -10741,6 +10810,18 @@ components:
         - properties:
             purpose:
               enum:
+              - revive
+          required:
+          - workspaceId
+          not:
+            anyOf:
+            - required:
+              - planChangeCalculation
+            - required:
+              - scheduledPlanChangeId
+        - properties:
+            purpose:
+              enum:
               - deploy
           not:
             anyOf:
@@ -10807,6 +10888,7 @@ components:
               enum:
               - resize
               - renew
+              - revive
             runtimeReadbackRequirement:
               enum:
               - required
@@ -10817,6 +10899,7 @@ components:
               enum:
               - resize
               - renew
+              - revive
             runtimeReadbackRequirement:
               enum:
               - not_applicable
@@ -12734,6 +12817,7 @@ components:
       - rollback_workspace
       - resize_workspace
       - renew_workspace
+      - revive_workspace
       - delete_workspace
       - create_tenant
       - bind_tenant_wallet
@@ -13819,6 +13903,7 @@ components:
       - suspendAcceptedResources
       - resumeAcceptedResources
       - refundRenewalFailure
+      - reviveWorkspace
       - provisionOperatorAccount
     ServiceIdentity:
       type: string
@@ -16112,6 +16197,7 @@ x-service-action-allowlist:
   - registerWebuiVersion
   - removeMember
   - renewWorkspace
+  - reviveWorkspace
   - resizeWorkspace
   - restoreTenant
   - retryBuild
@@ -16279,9 +16365,20 @@ x-accepted-operation-actions:
   renew_workspace:
   - getQuote
   - readRenewalConsent
+  - createQuote
   - chargeAcceptedObligation
   - readWalletAction
   - renewAcceptedResources
+  - observeResources
+  - refundRenewalFailure
+  - appendReceipt
+  revive_workspace:
+  - getQuote
+  - chargeAcceptedObligation
+  - readWalletAction
+  - renewAcceptedResources
+  - resumeAcceptedResources
+  - bindManagedSecret
   - observeResources
   - refundRenewalFailure
   - appendReceipt

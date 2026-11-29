@@ -211,3 +211,52 @@ func TestQuoteRouteSerializesResizePlanChangeCalculation(t *testing.T) {
 		t.Fatalf("protobuf UsdMicros spelling leaked: %s", body)
 	}
 }
+
+func TestQuoteRouteAcceptsAndSerializesRevivePurpose(t *testing.T) {
+	identity := allowedIdentity()
+	identity.decision.Action = api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEQUOTE
+	identity.decision.AudienceOwner = api.OwnerEnum_OWNER_ENUM_RESOURCE_CATALOG
+	identity.decision.Resource = &api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG}
+	probe := &quoteProbe{
+		reply: &api.Quote{
+			Id:                         "quote-revive-1",
+			Purpose:                    api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_REVIVE,
+			WorkspaceId:                ptr("ws-1"),
+			ComputePlanId:              "compute-1",
+			StoragePlanId:              "storage-1",
+			PeriodMonths:               1,
+			PeriodStart:                timestamppb.Now(),
+			PeriodEnd:                  timestamppb.Now(),
+			PricePolicyVersionId:       "price-1",
+			RefundPolicyVersionId:      "refund-1",
+			RetentionPolicyVersionId:   "retention-1",
+			RefundTerms:                "refund",
+			RetentionTerms:             "retention",
+			ExpectedInterruption:       "resume_from_suspended",
+			LineItems:                  []*api.QuoteLine{{Kind: api.QuoteLineKindEnum_QUOTE_LINE_KIND_ENUM_COMPUTE, Description: "compute", Quantity: 1, AmountUsdMicros: 52_580_000}},
+			TotalUsdMicros:             52_580_000,
+			Status:                     api.QuoteStatusEnum_QUOTE_STATUS_ENUM_OFFERED,
+			ExpiresAt:                  timestamppb.Now(),
+			CreatedAt:                  timestamppb.Now(),
+			RuntimeReadbackRequirement: api.QuoteRuntimeReadbackRequirementEnum_QUOTE_RUNTIME_READBACK_REQUIREMENT_ENUM_REQUIRED,
+		},
+	}
+	handler := NewCatalogHandler(probe, identity)
+	request := sessionRequest(http.MethodPost, "/api/v2/quotes")
+	request.Body = io.NopCloser(strings.NewReader(`{"purpose":"revive","workspaceId":"ws-1","computePlanId":"compute-1","storagePlanId":"storage-1","modelSelections":[],"periodMonths":1}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-CSRF-Token", "csrf-1")
+	request.Header.Set("Idempotency-Key", "quote-revive-1")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusCreated {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	if probe.request.GetBody().GetPurpose() != api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_REVIVE || probe.request.GetBody().GetWorkspaceId() != "ws-1" {
+		t.Fatalf("unexpected CreateQuote RPC request: %+v", probe.request)
+	}
+	if !strings.Contains(response.Body.String(), `"purpose":"revive"`) || !strings.Contains(response.Body.String(), `"totalUSDMicros":"52580000"`) {
+		t.Fatalf("unexpected revive quote JSON: %s", response.Body.String())
+	}
+}

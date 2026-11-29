@@ -34,6 +34,7 @@ type Service struct {
 	Store                *ownerstore.Store
 	Auth                 *ownerservice.Authorizer
 	Catalog              api.CatalogCoordinationClient
+	CatalogProduct       api.ResourceCatalogProductServiceClient
 	Fabric               api.FabricCoordinationClient
 	FabricPlanTransition api.FabricPlanTransitionReadbackClient
 	PurchaseEligibility  PurchaseEligibilityReader
@@ -115,10 +116,19 @@ func (s *Service) authorize(ctx context.Context, c *api.CallContext, a api.Autho
 // acceptedOrder is immutable user intent. Transport session secrets are never
 // persisted; recovery uses the bounded grant issued for this exact commit.
 type acceptedOrder struct {
-	Request                json.RawMessage `json:"request"`
-	Quote                  json.RawMessage `json:"quote"`
+	Request                json.RawMessage `json:"request,omitempty"`
+	Quote                  json.RawMessage `json:"quote,omitempty"`
 	AuthorizationContextID string          `json:"authorizationContextId"`
 	InputDigest            string          `json:"inputDigest"`
+	AutoRenewal            bool            `json:"autoRenewal,omitempty"`
+	ConsentAcceptedAt      string          `json:"consentAcceptedAt,omitempty"`
+	RenewalConsentID       string          `json:"renewalConsentId,omitempty"`
+	SubscriptionID         string          `json:"subscriptionId,omitempty"`
+	SubscriptionPeriodID   string          `json:"subscriptionPeriodId,omitempty"`
+	ComputePlanID          string          `json:"computePlanId,omitempty"`
+	StoragePlanID          string          `json:"storagePlanId,omitempty"`
+	PeriodMonths           int32           `json:"periodMonths,omitempty"`
+	TargetPeriodStart      string          `json:"targetPeriodStart,omitempty"`
 }
 type orderResult struct {
 	GrantID             string          `json:"grantId,omitempty"`
@@ -162,6 +172,12 @@ type orderResult struct {
 	RefundCommand             json.RawMessage `json:"refundCommand,omitempty"`
 	WalletRefund              json.RawMessage `json:"walletRefund,omitempty"`
 	RefundReceiptID           string          `json:"refundReceiptId,omitempty"`
+
+	// Auto-renewal and Workspace revival state checkpoints.
+	AutoQuote         json.RawMessage `json:"autoQuote,omitempty"`
+	ResumeOperationID string          `json:"resumeOperationId,omitempty"`
+	ResumeConfirmed   bool            `json:"resumeConfirmed,omitempty"`
+	ManagedKeyResumed bool            `json:"managedKeyResumed,omitempty"`
 }
 
 func decodeOrder(op ownerstore.Operation) (acceptedOrder, orderResult, error) {
@@ -337,6 +353,9 @@ func (s *Service) ReadOwnerCommit(ctx context.Context, r *api.ReadOwnerCommitReq
 		// renewal action it committed.
 		return renewalEvidence(op)
 	}
+	if op.Kind == revivalKind {
+		return revivalEvidence(op)
+	}
 	if op.Kind == resizeKind {
 		return resizeEvidence(op)
 	}
@@ -353,6 +372,9 @@ func evidence(op ownerstore.Operation) (*api.OwnerCommitEvidence, error) {
 		// A renewal is its own accepted obligation, so the funding evidence it
 		// records names the renewal action and not the launch.
 		return renewalEvidence(op)
+	}
+	if op.Kind == revivalKind {
+		return revivalEvidence(op)
 	}
 	a, _, err := decodeOrder(op)
 	if err != nil {

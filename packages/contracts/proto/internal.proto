@@ -1887,6 +1887,12 @@ message RenewWorkspaceRpcRequest {
  string workspace_id = 3;
 }
 
+message ReviveWorkspaceRpcRequest {
+ CallContext context = 1;
+ ApplyQuoteRequest body = 2;
+ string workspace_id = 3;
+}
+
 message GetSubscriptionRpcRequest {
  CallContext context = 1;
  string workspace_id = 2;
@@ -2761,6 +2767,7 @@ service WorkspaceProductService {
  rpc UpdateWorkspaceModels(UpdateWorkspaceModelsRpcRequest) returns (Operation);
  rpc ResizeWorkspace(ResizeWorkspaceRpcRequest) returns (Operation);
  rpc RenewWorkspace(RenewWorkspaceRpcRequest) returns (Operation);
+ rpc ReviveWorkspace(ReviveWorkspaceRpcRequest) returns (Operation);
  rpc GetSubscription(GetSubscriptionRpcRequest) returns (Subscription);
  rpc GetWorkspaceDeletion(GetWorkspaceDeletionRpcRequest) returns (WorkspaceDeletion);
  rpc GetOperation(GetOperationRpcRequest) returns (Operation);
@@ -3667,6 +3674,7 @@ enum OperationKindEnum {
  OPERATION_KIND_ENUM_REFUND_SUPPLEMENT_ON_DELETE = 34;
 OPERATION_KIND_ENUM_WALLET_ADJUSTMENT = 35;
  OPERATION_KIND_ENUM_PROVISION_ACCOUNT = 36;
+ OPERATION_KIND_ENUM_REVIVE_WORKSPACE = 37;
 }
 
 enum OperationStageEnum {
@@ -3962,6 +3970,7 @@ AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES = 153;
  AUTHORIZATION_ACTION_ENUM_SUSPENDACCEPTEDRESOURCES = 199;
  AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES = 200;
  AUTHORIZATION_ACTION_ENUM_REFUNDRENEWALFAILURE = 201;
+ AUTHORIZATION_ACTION_ENUM_REVIVEWORKSPACE = 202;
 }
 
 enum ServiceIdentityEnum {
@@ -4219,6 +4228,7 @@ enum QuoteRequestPurposeEnum {
  QUOTE_REQUEST_PURPOSE_ENUM_DEPLOY = 1;
  QUOTE_REQUEST_PURPOSE_ENUM_RESIZE = 2;
  QUOTE_REQUEST_PURPOSE_ENUM_RENEW = 3;
+ QUOTE_REQUEST_PURPOSE_ENUM_REVIVE = 4;
 }
 
 enum QuoteLineKindEnum {
@@ -4240,6 +4250,7 @@ enum QuotePurposeEnum {
  QUOTE_PURPOSE_ENUM_DEPLOY = 1;
  QUOTE_PURPOSE_ENUM_RESIZE = 2;
  QUOTE_PURPOSE_ENUM_RENEW = 3;
+ QUOTE_PURPOSE_ENUM_REVIVE = 4;
 }
 
 enum QuoteStatusEnum {

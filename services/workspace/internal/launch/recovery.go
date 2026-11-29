@@ -45,14 +45,20 @@ func (s *Service) RunOnce(ctx context.Context) error {
 	if err := s.sweepScheduledPlanChanges(ctx); err != nil {
 		return err
 	}
+	// Non-downgrade automatic renewals sweep inside the renewal lead window before
+	// pending operation resumption and expiry checks so an active paid subscription
+	// advances cleanly when automatic consent is active.
+	if err := s.sweepAutoRenewals(ctx); err != nil {
+		return err
+	}
 	// Pending deletions stay awaiting_confirmation and remain recoverable. Legacy
 	// needs_attention rows cannot distinguish a retry-limit wait from invalid
 	// owner evidence: both used unknown/DEPENDENCY_UNAVAILABLE. Keep every such
 	// row for the existing freshly authorized DeleteWorkspace replay instead of
 	// guessing its cause from a retry count and dispatching another owner call.
 	rows, err := s.Store.DB().QueryContext(ctx, `SELECT o.id FROM workspace.operations o
-		WHERE o.kind IN ('create_workspace','delete_workspace','suspend_workspace','resume_workspace','renew_workspace','resize_workspace','apply_scheduled_plan_change') AND o.status IN ('accepted','running','awaiting_confirmation','needs_attention')
-		AND NOT (o.kind IN ('delete_workspace','suspend_workspace','resume_workspace','resize_workspace','apply_scheduled_plan_change') AND o.status='needs_attention')
+		WHERE o.kind IN ('create_workspace','delete_workspace','suspend_workspace','resume_workspace','renew_workspace','revive_workspace','resize_workspace','apply_scheduled_plan_change') AND o.status IN ('accepted','running','awaiting_confirmation','needs_attention')
+		AND NOT (o.kind IN ('delete_workspace','suspend_workspace','resume_workspace','renew_workspace','revive_workspace','resize_workspace','apply_scheduled_plan_change') AND o.status='needs_attention')
 		AND (o.worker_lease_until IS NULL OR o.worker_lease_until<now())
 		AND NOT EXISTS (SELECT 1 FROM workspace.saga_steps st WHERE st.operation_id=o.id AND st.next_attempt_at>now())
 		ORDER BY o.updated_at,o.id LIMIT 20`)
@@ -167,6 +173,9 @@ func (s *Service) Resume(ctx context.Context, operationID string) error {
 		// A committed renewal continues its own ordered continuation: it accepts
 		// the offer, charges it once and extends the prepaid period.
 		return s.resumeRenewal(ctx, operationID)
+	}
+	if op.Kind == revivalKind {
+		return s.resumeRevival(ctx, operationID)
 	}
 	if op.Kind == resizeKind {
 		return s.resumePlanChange(ctx, operationID)

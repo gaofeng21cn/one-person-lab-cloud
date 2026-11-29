@@ -81,9 +81,9 @@ async function startFixture(t: { after: (fn: () => Promise<unknown>) => void }) 
             import { WorkspaceSubscriptionPanel } from "/apps/console-ui/src/components/workspaces/WorkspaceSubscriptionPanel.tsx";
             import { ConfirmDialogHost } from "/apps/console-ui/src/components/ui/ConfirmDialog.tsx";
             const root = createRoot(document.getElementById("root"));
-            window.mountRenewal = () => {
+            window.mountRenewal = (workspaceState = "active") => {
               const session = { user: { id: "user-1", accountId: "acct-1", role: "owner", email: "owner@example.test", status: "active" }, isOperator: false, csrfToken: "csrf-1" };
-              const workspace = { id: "workspace-one", computePlanId: "compute-original", storagePlanId: "storage-original" };
+              const workspace = { id: "workspace-one", computePlanId: "compute-original", storagePlanId: "storage-original", state: workspaceState };
               flushSync(() => root.render(React.createElement(React.Fragment, null,
                 React.createElement(WorkspaceSubscriptionPanel, { session, workspace }),
                 React.createElement(ConfirmDialogHost))));
@@ -201,5 +201,49 @@ test("an automatic or ended subscription never offers the manual renewal entry",
   await panel(page).getByRole("button", { name: "刷新订阅", exact: true }).click();
   await panel(page).getByText("已到期", { exact: true }).waitFor();
   assert.equal(await panel(page).getByRole("button", { name: "立即续费", exact: true }).count(), 0, "an ended paid period has no renewal entry");
+  assert.deepEqual(errors, []);
+});
+
+test("an expired suspended workspace can quote purpose=revive, confirm and recover via POST /revive", { timeout: 60_000 }, async (t) => {
+  const { page, origin, errors } = await startFixture(t);
+  let subStatus: "expired" | "active" = "expired";
+  const quoteBodies: unknown[] = [];
+  const reviveBodies: unknown[] = [];
+  await page.route("**/api/v2/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/v2/catalog/compute-plans" || path === "/api/v2/catalog/storage-plans") {
+      return route.fulfill({ json: { items: [] } });
+    }
+    if (path === "/api/v2/workspaces/workspace-one/subscription") {
+      return route.fulfill({ json: subscription({ status: subStatus }) });
+    }
+    if (path === "/api/v2/quotes") {
+      quoteBodies.push(request.postDataJSON());
+      return route.fulfill({ json: { ...renewalQuote(), id: "quote-revive-1", purpose: "revive", expectedInterruption: "resume_from_suspended" } });
+    }
+    if (path === "/api/v2/workspaces/workspace-one/revive") {
+      reviveBodies.push(request.postDataJSON());
+      subStatus = "active";
+      return route.fulfill({ json: { ...acceptedOperation(), operationId: "op-revive-1", kind: "revive_workspace" } });
+    }
+    if (path === "/api/v2/operations/workspace/op-revive-1") {
+      return route.fulfill({ json: { ...acceptedOperation(), operationId: "op-revive-1", kind: "revive_workspace", status: "succeeded", stage: "succeeded" } });
+    }
+    return route.fulfill({ status: 503, json: { error: "owner_unavailable" } });
+  });
+  await page.goto(`${origin}__renewal`);
+  await page.evaluate(() => (window as unknown as { mountRenewal: (s: string) => void }).mountRenewal("suspended"));
+
+  await panel(page).getByRole("button", { name: "续费并恢复运行", exact: true }).waitFor();
+  await panel(page).getByRole("button", { name: "续费并恢复运行", exact: true }).click();
+  await page.getByRole("dialog").waitFor();
+  assert.deepEqual(quoteBodies, [{
+    purpose: "revive", workspaceId: "workspace-one", computePlanId: "compute-original",
+    storagePlanId: "storage-original", modelSelections: [], periodMonths: 1
+  }]);
+  await page.getByRole("button", { name: "确认恢复并续费", exact: true }).click();
+  await panel(page).getByText("工作空间已恢复运行并续费，订阅周期已更新。", { exact: true }).waitFor();
+  assert.deepEqual(reviveBodies, [{ quoteId: "quote-revive-1" }]);
   assert.deepEqual(errors, []);
 });

@@ -62,7 +62,7 @@ func TestGeneratedPolicyCoversAssignedOwners(t *testing.T) {
 		api.OwnerEnum_OWNER_ENUM_RUNTIME_CONTROL:  5,
 		api.OwnerEnum_OWNER_ENUM_RESOURCE_CATALOG: 14,
 		api.OwnerEnum_OWNER_ENUM_SERVE:            7,
-		api.OwnerEnum_OWNER_ENUM_WORKSPACE:        23,
+		api.OwnerEnum_OWNER_ENUM_WORKSPACE:        24,
 		api.OwnerEnum_OWNER_ENUM_FABRIC:           1,
 		api.OwnerEnum_OWNER_ENUM_GATEWAY:          14,
 		api.OwnerEnum_OWNER_ENUM_LEDGER:           5,

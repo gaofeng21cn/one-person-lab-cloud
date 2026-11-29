@@ -4001,6 +4001,7 @@ const (
 	WorkspaceProductService_UpdateWorkspaceModels_FullMethodName                 = "/opl.cloud.api.WorkspaceProductService/UpdateWorkspaceModels"
 	WorkspaceProductService_ResizeWorkspace_FullMethodName                       = "/opl.cloud.api.WorkspaceProductService/ResizeWorkspace"
 	WorkspaceProductService_RenewWorkspace_FullMethodName                        = "/opl.cloud.api.WorkspaceProductService/RenewWorkspace"
+	WorkspaceProductService_ReviveWorkspace_FullMethodName                       = "/opl.cloud.api.WorkspaceProductService/ReviveWorkspace"
 	WorkspaceProductService_GetSubscription_FullMethodName                       = "/opl.cloud.api.WorkspaceProductService/GetSubscription"
 	WorkspaceProductService_GetWorkspaceDeletion_FullMethodName                  = "/opl.cloud.api.WorkspaceProductService/GetWorkspaceDeletion"
 	WorkspaceProductService_GetOperation_FullMethodName                          = "/opl.cloud.api.WorkspaceProductService/GetOperation"
@@ -4028,6 +4029,7 @@ type WorkspaceProductServiceClient interface {
 	UpdateWorkspaceModels(ctx context.Context, in *UpdateWorkspaceModelsRpcRequest, opts ...grpc.CallOption) (*Operation, error)
 	ResizeWorkspace(ctx context.Context, in *ResizeWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error)
 	RenewWorkspace(ctx context.Context, in *RenewWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error)
+	ReviveWorkspace(ctx context.Context, in *ReviveWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error)
 	GetSubscription(ctx context.Context, in *GetSubscriptionRpcRequest, opts ...grpc.CallOption) (*Subscription, error)
 	GetWorkspaceDeletion(ctx context.Context, in *GetWorkspaceDeletionRpcRequest, opts ...grpc.CallOption) (*WorkspaceDeletion, error)
 	GetOperation(ctx context.Context, in *GetOperationRpcRequest, opts ...grpc.CallOption) (*Operation, error)
@@ -4143,6 +4145,16 @@ func (c *workspaceProductServiceClient) RenewWorkspace(ctx context.Context, in *
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Operation)
 	err := c.cc.Invoke(ctx, WorkspaceProductService_RenewWorkspace_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *workspaceProductServiceClient) ReviveWorkspace(ctx context.Context, in *ReviveWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Operation)
+	err := c.cc.Invoke(ctx, WorkspaceProductService_ReviveWorkspace_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -4273,6 +4285,7 @@ type WorkspaceProductServiceServer interface {
 	UpdateWorkspaceModels(context.Context, *UpdateWorkspaceModelsRpcRequest) (*Operation, error)
 	ResizeWorkspace(context.Context, *ResizeWorkspaceRpcRequest) (*Operation, error)
 	RenewWorkspace(context.Context, *RenewWorkspaceRpcRequest) (*Operation, error)
+	ReviveWorkspace(context.Context, *ReviveWorkspaceRpcRequest) (*Operation, error)
 	GetSubscription(context.Context, *GetSubscriptionRpcRequest) (*Subscription, error)
 	GetWorkspaceDeletion(context.Context, *GetWorkspaceDeletionRpcRequest) (*WorkspaceDeletion, error)
 	GetOperation(context.Context, *GetOperationRpcRequest) (*Operation, error)
@@ -4323,6 +4336,9 @@ func (UnimplementedWorkspaceProductServiceServer) ResizeWorkspace(context.Contex
 }
 func (UnimplementedWorkspaceProductServiceServer) RenewWorkspace(context.Context, *RenewWorkspaceRpcRequest) (*Operation, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RenewWorkspace not implemented")
+}
+func (UnimplementedWorkspaceProductServiceServer) ReviveWorkspace(context.Context, *ReviveWorkspaceRpcRequest) (*Operation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReviveWorkspace not implemented")
 }
 func (UnimplementedWorkspaceProductServiceServer) GetSubscription(context.Context, *GetSubscriptionRpcRequest) (*Subscription, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetSubscription not implemented")
@@ -4555,6 +4571,24 @@ func _WorkspaceProductService_RenewWorkspace_Handler(srv interface{}, ctx contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(WorkspaceProductServiceServer).RenewWorkspace(ctx, req.(*RenewWorkspaceRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _WorkspaceProductService_ReviveWorkspace_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReviveWorkspaceRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkspaceProductServiceServer).ReviveWorkspace(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: WorkspaceProductService_ReviveWorkspace_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkspaceProductServiceServer).ReviveWorkspace(ctx, req.(*ReviveWorkspaceRpcRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -4803,6 +4837,10 @@ var WorkspaceProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RenewWorkspace",
 			Handler:    _WorkspaceProductService_RenewWorkspace_Handler,
+		},
+		{
+			MethodName: "ReviveWorkspace",
+			Handler:    _WorkspaceProductService_ReviveWorkspace_Handler,
 		},
 		{
 			MethodName: "GetSubscription",

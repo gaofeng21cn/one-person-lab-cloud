@@ -25,6 +25,7 @@ type renewalConsentSnapshot struct {
 	ActorID                 string `json:"actorId"`
 	AcceptedAt              string `json:"acceptedAt"`
 	AcceptedPolicyVersionID string `json:"acceptedPolicyVersionId,omitempty"`
+	AuthorizationContextID  string `json:"authorizationContextId,omitempty"`
 	SettingsVersion         int64  `json:"settingsVersion"`
 	RenewalMode             string `json:"renewalMode"`
 }
@@ -124,31 +125,93 @@ func (s *Service) UpdateRenewalSettings(ctx context.Context, r *api.UpdateRenewa
 	oid := id("op_")
 	nextVersion := currentSettingsVersion + 1
 	var consentID string
-	var snapBytes []byte
-	now := time.Now().UTC()
+	var authContextID string
 	if targetMode == "automatic" {
+		if s.Identity == nil {
+			return nil, status.Error(codes.Unavailable, "CloudIdentity authorization unavailable for automatic renewal consent")
+		}
+		settingsReq := &api.AuthorizationRequest{
+			Scope:         c.GetScope(),
+			ActorId:       c.GetActorId(),
+			SessionId:     c.SessionId,
+			AudienceOwner: api.OwnerEnum_OWNER_ENUM_WORKSPACE,
+			Action:        api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATERENEWALSETTINGS,
+			Resource:      workspaceResource(workspaceID),
+			RequestId:     c.GetRequestId() + ":settings",
+		}
+		settingsDecision, decErr := s.Identity.AuthorizeAction(ctx, settingsReq)
+		if decErr != nil {
+			return nil, decErr
+		}
+		if err = owneridentity.ValidateDecision(settingsReq, settingsDecision, time.Now()); err != nil || settingsDecision.GetAuthorizationContextId() == "" {
+			return nil, status.Error(codes.PermissionDenied, "fresh renewal settings authorization required")
+		}
+		renewReq := &api.AuthorizationRequest{
+			Scope:                  c.GetScope(),
+			ActorId:                c.GetActorId(),
+			SessionId:              c.SessionId,
+			AuthorizationContextId: proto.String(settingsDecision.GetAuthorizationContextId()),
+			AudienceOwner:          api.OwnerEnum_OWNER_ENUM_WORKSPACE,
+			Action:                 api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWWORKSPACE,
+			Resource:               workspaceResource(workspaceID),
+			RequestId:              c.GetRequestId() + ":auto-renew",
+		}
+		renewDecision, renewErr := s.Identity.AuthorizeAction(ctx, renewReq)
+		if renewErr != nil {
+			return nil, renewErr
+		}
+		if err = owneridentity.ValidateDecision(renewReq, renewDecision, time.Now()); err != nil || renewDecision.GetAuthorizationContextId() == "" {
+			return nil, status.Error(codes.PermissionDenied, "automatic renewal authorization derivation failed")
+		}
+		authContextID = renewDecision.GetAuthorizationContextId()
 		consentID = derivedID("rconsent-", oid)
-		snapBytes, err = json.Marshal(renewalConsentSnapshot{
+
+		// PostgreSQL now() equals transaction-start time, which precedes the fresh
+		// decision.IssuedAt; clock_timestamp() captures the actual commit instant.
+		var committedAt time.Time
+		if err = tx.QueryRowContext(ctx, `UPDATE workspace.subscriptions
+			SET renewal_mode='automatic',
+			    renewal_consent_id=$2,
+			    renewal_consent_snapshot='{}'::jsonb,
+			    renewal_settings_version=$3,
+			    renewal_authorization_context_id=$4,
+			    renewal_consent_committed_at=clock_timestamp(),
+			    renewal_consent_actor_id=$5,
+			    version=version+1,
+			    updated_at=now()
+			WHERE id=$1
+			RETURNING renewal_consent_committed_at`,
+			subscriptionID, consentID, nextVersion, authContextID, c.GetActorId()).Scan(&committedAt); err != nil {
+			return nil, dbError(err)
+		}
+		snapBytes, err := json.Marshal(renewalConsentSnapshot{
 			ConsentID:               consentID,
 			SubscriptionID:          subscriptionID,
 			WorkspaceID:             workspaceID,
 			ActorID:                 c.GetActorId(),
-			AcceptedAt:              now.Format(time.RFC3339Nano),
+			AcceptedAt:              committedAt.UTC().Format(time.RFC3339Nano),
 			AcceptedPolicyVersionID: pricePolicy.String,
+			AuthorizationContextID:  authContextID,
 			SettingsVersion:         nextVersion,
 			RenewalMode:             targetMode,
 		})
 		if err != nil {
 			return nil, status.Error(codes.Internal, "renewal consent cannot be encoded")
 		}
-		if _, err = tx.ExecContext(ctx, `UPDATE workspace.subscriptions
-			SET renewal_mode='automatic',renewal_consent_id=$2,renewal_consent_snapshot=$3,renewal_settings_version=$4,version=version+1,updated_at=now()
-			WHERE id=$1`, subscriptionID, consentID, snapBytes, nextVersion); err != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE workspace.subscriptions SET renewal_consent_snapshot=$2 WHERE id=$1`, subscriptionID, snapBytes); err != nil {
 			return nil, dbError(err)
 		}
 	} else {
 		if _, err = tx.ExecContext(ctx, `UPDATE workspace.subscriptions
-			SET renewal_mode='manual',renewal_consent_id=NULL,renewal_consent_snapshot=NULL,renewal_settings_version=$2,version=version+1,updated_at=now()
+			SET renewal_mode='manual',
+			    renewal_consent_id=NULL,
+			    renewal_consent_snapshot=NULL,
+			    renewal_authorization_context_id=NULL,
+			    renewal_consent_committed_at=NULL,
+			    renewal_consent_actor_id=NULL,
+			    renewal_settings_version=$2,
+			    version=version+1,
+			    updated_at=now()
 			WHERE id=$1`, subscriptionID, nextVersion); err != nil {
 			return nil, dbError(err)
 		}
@@ -220,13 +283,14 @@ func (s *Service) ReadRenewalConsent(ctx context.Context, r *api.ReadRenewalCons
 		return nil, status.Error(codes.InvalidArgument, "subscriptionId and consentId are required")
 	}
 	var subscriptionID, mode string
-	var storedConsent, pricePolicy sql.NullString
+	var storedConsent, pricePolicy, consentActor sql.NullString
 	var snapRaw []byte
 	var settingsVersion int64
 	var updated time.Time
-	err := s.Store.DB().QueryRowContext(ctx, `SELECT id,renewal_mode,renewal_consent_id,COALESCE(renewal_consent_snapshot,'{}'::jsonb),renewal_settings_version,current_price_policy_version_id,updated_at
+	var committedAt sql.NullTime
+	err := s.Store.DB().QueryRowContext(ctx, `SELECT id,renewal_mode,renewal_consent_id,COALESCE(renewal_consent_snapshot,'{}'::jsonb),renewal_settings_version,current_price_policy_version_id,updated_at,renewal_consent_committed_at,renewal_consent_actor_id
 		FROM workspace.subscriptions WHERE id=$1 OR workspace_id=$1 LIMIT 1`, subOrWorkspaceID).
-		Scan(&subscriptionID, &mode, &storedConsent, &snapRaw, &settingsVersion, &pricePolicy, &updated)
+		Scan(&subscriptionID, &mode, &storedConsent, &snapRaw, &settingsVersion, &pricePolicy, &updated, &committedAt, &consentActor)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, status.Error(codes.NotFound, "subscription not found")
 	}
@@ -247,10 +311,16 @@ func (s *Service) ReadRenewalConsent(ctx context.Context, r *api.ReadRenewalCons
 	var snap renewalConsentSnapshot
 	_ = json.Unmarshal(snapRaw, &snap)
 	acceptedAt := updated.UTC()
-	if snap.AcceptedAt != "" {
+	if committedAt.Valid {
+		acceptedAt = committedAt.Time.UTC()
+	} else if snap.AcceptedAt != "" {
 		if parsed, parseErr := time.Parse(time.RFC3339Nano, snap.AcceptedAt); parseErr == nil {
 			acceptedAt = parsed.UTC()
 		}
+	}
+	actorID := snap.ActorID
+	if actorID == "" {
+		actorID = consentActor.String
 	}
 	policyID := snap.AcceptedPolicyVersionID
 	if policyID == "" {
@@ -259,7 +329,7 @@ func (s *Service) ReadRenewalConsent(ctx context.Context, r *api.ReadRenewalCons
 	out.Active = true
 	out.Outcome = api.Observation_OBSERVATION_CONFIRMED
 	out.AcceptedPolicyVersionId = policyID
-	out.ActorId = snap.ActorID
+	out.ActorId = actorID
 	out.AcceptedAt = timestamppb.New(acceptedAt)
 	return out, nil
 }

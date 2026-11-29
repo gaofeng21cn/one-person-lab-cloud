@@ -780,6 +780,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/workspaces/{workspaceId}/revive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * reviveWorkspace
+         * @description 接受purpose=revive报价恢复到期已暂停工作空间：一次扣费后执行Fabric续期与恢复并重新激活原托管密钥，生成新付费周期并置为active。
+         */
+        post: operations["reviveWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspaces/{workspaceId}/subscription": {
         parameters: {
             query?: never;
@@ -3331,7 +3351,7 @@ export interface components {
         /** @description deploy无workspaceId；resize必须当前有效已付Workspace、无其他未完成PlanChange、target为批准可比较transition；renew服务端读取唯一scheduledPlanChange并按其已接受目标价生成下一期款项，不允许客户隐藏计划或先扣旧价。scheduledPlanChangeId仅renew可提供且必须匹配服务端唯一计划。客户端永不提交价格/T/计算比例。 */
         QuoteRequest: ({
             /** @enum {string} */
-            purpose: "deploy" | "resize" | "renew";
+            purpose: "deploy" | "resize" | "renew" | "revive";
             workspaceId?: components["schemas"]["OpaqueId"];
             capabilityVersionId?: components["schemas"]["OpaqueId"];
             applicationSelection?: components["schemas"]["WorkspaceApplicationSelection"];
@@ -3346,7 +3366,7 @@ export interface components {
             purpose?: "renew";
         } | {
             /** @enum {unknown} */
-            purpose?: "deploy" | "resize";
+            purpose?: "deploy" | "resize" | "revive";
         })) & (({
             /** @enum {unknown} */
             purpose?: "deploy";
@@ -3355,7 +3375,7 @@ export interface components {
             purpose?: "resize";
         } | {
             /** @enum {unknown} */
-            purpose?: "renew";
+            purpose?: "renew" | "revive";
         });
         /** @description amountUSDMicros每项均非负且是该行总金额；quantity是解释用数量，不再二次相乘。total=sum(compute,storage,product amounts)-sum(adjustment_credit amounts)，total>=0，整数安全；不能把credit存负号。 */
         QuoteLine: {
@@ -3377,7 +3397,7 @@ export interface components {
         Quote: {
             id: components["schemas"]["OpaqueId"];
             /** @enum {string} */
-            purpose: "deploy" | "resize" | "renew";
+            purpose: "deploy" | "resize" | "renew" | "revive";
             workspaceId?: components["schemas"]["OpaqueId"];
             capabilityVersionId?: components["schemas"]["OpaqueId"];
             runtimeVersionId?: components["schemas"]["OpaqueId"];
@@ -3417,6 +3437,9 @@ export interface components {
             purpose?: "renew";
         } | {
             /** @enum {unknown} */
+            purpose?: "revive";
+        } | {
+            /** @enum {unknown} */
             purpose?: "deploy";
         }) & ({
             /** @enum {unknown} */
@@ -3446,12 +3469,12 @@ export interface components {
             runtimeReadbackRequirement?: "required";
         } | {
             /** @enum {unknown} */
-            purpose?: "resize" | "renew";
+            purpose?: "resize" | "renew" | "revive";
             /** @enum {unknown} */
             runtimeReadbackRequirement?: "required";
         } | {
             /** @enum {unknown} */
-            purpose?: "resize" | "renew";
+            purpose?: "resize" | "renew" | "revive";
             /** @enum {unknown} */
             runtimeReadbackRequirement?: "not_applicable";
         }));
@@ -4068,7 +4091,7 @@ export interface components {
             modelSelections: components["schemas"]["ModelSelection"][];
         };
         /** @enum {string} */
-        OperationKind: "complete_upload" | "build" | "delete_capability_version" | "create_workspace" | "update_models" | "update_workspace" | "rollback_workspace" | "resize_workspace" | "renew_workspace" | "delete_workspace" | "create_tenant" | "bind_tenant_wallet" | "suspend_tenant" | "delete_tenant" | "restore_tenant" | "revoke_key" | "reconcile" | "adopt_workspace" | "resource_provision" | "resource_resize" | "resource_renew" | "resource_suspend" | "resource_resume" | "resource_delete" | "runtime_deploy" | "runtime_reload" | "runtime_retire" | "reenable_tenant" | "migration" | "update_renewal_settings" | "apply_scheduled_plan_change" | "cancel_plan_change" | "compensate_plan_change" | "refund_supplement_on_delete" | "wallet_adjustment" | "provision_account";
+        OperationKind: "complete_upload" | "build" | "delete_capability_version" | "create_workspace" | "update_models" | "update_workspace" | "rollback_workspace" | "resize_workspace" | "renew_workspace" | "revive_workspace" | "delete_workspace" | "create_tenant" | "bind_tenant_wallet" | "suspend_tenant" | "delete_tenant" | "restore_tenant" | "revoke_key" | "reconcile" | "adopt_workspace" | "resource_provision" | "resource_resize" | "resource_renew" | "resource_suspend" | "resource_resume" | "resource_delete" | "runtime_deploy" | "runtime_reload" | "runtime_retire" | "reenable_tenant" | "migration" | "update_renewal_settings" | "apply_scheduled_plan_change" | "cancel_plan_change" | "compensate_plan_change" | "refund_supplement_on_delete" | "wallet_adjustment" | "provision_account";
         /** @enum {string} */
         OperationStage: "absence_verification" | "access_enablement" | "access_revocation" | "activation" | "actual_resource_evidence" | "admission" | "asset_custody" | "attachment" | "attachment_deletion" | "building" | "cancellation_guard" | "catalog_tombstone" | "compatibility" | "compute" | "compute_deletion" | "configuration" | "consent_commit" | "consent_validation" | "coverage_calculation" | "debit" | "deletion_evidence" | "failure_fence" | "grant_revocation" | "identity_verification" | "key" | "key_revocation" | "membership" | "obligation_check" | "original_action_readback" | "owner_switch" | "payment_authorization" | "period_boundary" | "period_update" | "plan_change_commit" | "plan_commit" | "provider_renewal" | "provider_resume" | "provider_suspend" | "pushing" | "queued" | "quote_binding" | "readback" | "receipt" | "reconciliation" | "reference_check" | "refund" | "refund_original_charge" | "registering" | "reload" | "resource_preflight" | "restore_window_check" | "retirement" | "runtime" | "runtime_deletion" | "schedule_cancel" | "schedule_commit" | "secret_unbinding" | "snapshot_import" | "source_verification" | "storage" | "storage_deletion" | "succeeded" | "supplement_payment" | "target_period_payment" | "tenant_state_check" | "upload_verification" | "validating" | "verification" | "wallet_binding" | "workspace_deletion" | "workspace_resumption" | "workspace_suspension" | "write_barrier";
         BuildRuntimePolicy: {
@@ -4319,7 +4342,7 @@ export interface components {
             pageSize: number;
         };
         /** @enum {string} */
-        AuthorizationAction: "acceptInvitation" | "acquireReference" | "activateRoute" | "adjustTenantWallet" | "adoptWorkspace" | "appendPlanChangeEvidence" | "appendReceipt" | "archiveNamespace" | "archivePackage" | "bindManagedSecret" | "bindReference" | "bindTenantWallet" | "cancelAcceptedObligation" | "cancelPlanChange" | "chargeAcceptedObligation" | "chargePlanChangeSupplement" | "claimNextPeriodObligation" | "closeoutAcceptedObligation" | "completeAcceptedObligation" | "completeUpload" | "createBuild" | "createComputePlan" | "createGatewayKey" | "createNamespace" | "createPackage" | "createPricePolicyVersion" | "createPublisherNamespace" | "createQuote" | "createRefundPolicyVersion" | "createRetentionPolicyVersion" | "createStoragePlan" | "createTenant" | "createUpload" | "createUploadPart" | "createWorkspace" | "deleteAcceptedResources" | "deleteCapabilityVersion" | "deleteTenant" | "deleteWorkspace" | "executeScheduledPlanChange" | "fenceRouteEpoch" | "getAdminTenant" | "getBuild" | "getBuildRuntimePolicy" | "getCapabilityVersion" | "getDeployment" | "getLoginContext" | "getOperation" | "getPackage" | "getPackageVersion" | "getPlanChange" | "getQuote" | "getReceipt" | "getWorkspaceFinancialReceipt" | "getSession" | "getSelfUserExternalBinding" | "getSubscription" | "getTenant" | "getTenantAssetCustody" | "getTenantLifecycleOperation" | "getTenantWallet" | "getUpload" | "getWallet" | "getWorkspace" | "getWorkspaceAccess" | "getWorkspaceDeletion" | "getWorkspaceModels" | "inviteMember" | "issueAcceptedOperationGrant" | "listAdminOperations" | "listAdminAnnouncements" | "listAnnouncements" | "listAuditEvents" | "listBuildLogs" | "listBuilds" | "listCapabilityVersions" | "listComputePlans" | "listDeployments" | "listGatewayKeys" | "listInvitations" | "listMembers" | "listModels" | "listNamespaces" | "listPackageVersions" | "listPackages" | "listPlanChanges" | "listPricePolicyVersions" | "listPublisherNamespaces" | "listQualifications" | "listReceipts" | "listRechargeRecords" | "listRefundPolicyVersions" | "listRetentionPolicyVersions" | "listRuntimeVersions" | "listStoragePlans" | "listTenants" | "getUsageSummary" | "listUsage" | "listWebuiVersions" | "listWorkspaceTransactions" | "getWorkspaceTransactionTrend" | "listWorkspaces" | "listOperatorWorkspaces" | "getOperatorWorkspace" | "readOperatorResources" | "listOperatorDeployments" | "getOperatorWorkspaceAccess" | "login" | "logout" | "markAnnouncementRead" | "publishAnnouncement" | "observeResources" | "observeRoute" | "provisionAcceptedResources" | "publishOfficialPackage" | "readApplicationCredentials" | "readApprovedPlanTransition" | "readArtifact" | "readAuthorizationContext" | "readClaimUsage" | "readNextPeriodObligation" | "readOwnerCommit" | "readRenewalConsent" | "readSubscriptionPlanState" | "readWalletAction" | "readWalletAdjustment" | "reconcileOperation" | "reenableTenant" | "refundConfirmedDeletion" | "refundPlanChangeCompensation" | "refundSupplementOnDeletion" | "registerRuntimeVersion" | "registerWebuiVersion" | "releaseReference" | "removeMember" | "renewAcceptedResources" | "renewWorkspace" | "reserveRuntime" | "resizeAcceptedResources" | "resizeWorkspace" | "resolveBuildInput" | "resolvePublisherContract" | "restoreTenant" | "resumeTenantWorkspaces" | "retireRuntime" | "retryBuild" | "revealGatewayKey" | "revealWorkspaceApplicationCredentials" | "revokeGatewayKey" | "revokeInvitation" | "revokePublisherNamespace" | "rollbackRoute" | "rollbackWorkspace" | "setBuildRuntimePolicy" | "setComputePlanAvailability" | "setRuntimeVersionStatus" | "setStoragePlanAvailability" | "setWebuiVersionStatus" | "suspendTenant" | "updateMemberRole" | "updateNamespace" | "updatePackage" | "updateRenewalSettings" | "updateWorkspaceModels" | "updateWorkspaceVersion" | "withdrawAnnouncement" | "readExecutionPlan" | "restoreAfterResourceChange" | "debitScheduledPeriod" | "readPlanChangeFailure" | "listPersonalGatewayKeys" | "getPersonalGatewayKey" | "listPersonalGatewayGroups" | "listPersonalGatewayKeyUsage" | "getPersonalGatewayKeyUsageSummary" | "createPersonalGatewayKey" | "updatePersonalGatewayKey" | "revealPersonalGatewayKey" | "revokePersonalGatewayKey" | "setWorkspacePurchaseEligibility" | "listOperatorAccounts" | "setPlatformAdmin" | "setServiceEntitlement" | "issueServiceGrant" | "getServiceGrantJWKS" | "setLinkRelayEntitlement" | "seedActiveGatewayLinkRelayEntitlements" | "getLinkRelayEntitlement" | "setPackageEntitlement" | "listOperatorSoftwarePackages" | "listSoftwareEntitlements" | "downloadSoftwarePackage" | "listTenantTransactions" | "getTenantTransactionTrend" | "listCallerServiceEntitlements" | "suspendTenantWorkspaces" | "deleteTenantWorkspaces" | "suspendAcceptedResources" | "resumeAcceptedResources" | "refundRenewalFailure" | "provisionOperatorAccount";
+        AuthorizationAction: "acceptInvitation" | "acquireReference" | "activateRoute" | "adjustTenantWallet" | "adoptWorkspace" | "appendPlanChangeEvidence" | "appendReceipt" | "archiveNamespace" | "archivePackage" | "bindManagedSecret" | "bindReference" | "bindTenantWallet" | "cancelAcceptedObligation" | "cancelPlanChange" | "chargeAcceptedObligation" | "chargePlanChangeSupplement" | "claimNextPeriodObligation" | "closeoutAcceptedObligation" | "completeAcceptedObligation" | "completeUpload" | "createBuild" | "createComputePlan" | "createGatewayKey" | "createNamespace" | "createPackage" | "createPricePolicyVersion" | "createPublisherNamespace" | "createQuote" | "createRefundPolicyVersion" | "createRetentionPolicyVersion" | "createStoragePlan" | "createTenant" | "createUpload" | "createUploadPart" | "createWorkspace" | "deleteAcceptedResources" | "deleteCapabilityVersion" | "deleteTenant" | "deleteWorkspace" | "executeScheduledPlanChange" | "fenceRouteEpoch" | "getAdminTenant" | "getBuild" | "getBuildRuntimePolicy" | "getCapabilityVersion" | "getDeployment" | "getLoginContext" | "getOperation" | "getPackage" | "getPackageVersion" | "getPlanChange" | "getQuote" | "getReceipt" | "getWorkspaceFinancialReceipt" | "getSession" | "getSelfUserExternalBinding" | "getSubscription" | "getTenant" | "getTenantAssetCustody" | "getTenantLifecycleOperation" | "getTenantWallet" | "getUpload" | "getWallet" | "getWorkspace" | "getWorkspaceAccess" | "getWorkspaceDeletion" | "getWorkspaceModels" | "inviteMember" | "issueAcceptedOperationGrant" | "listAdminOperations" | "listAdminAnnouncements" | "listAnnouncements" | "listAuditEvents" | "listBuildLogs" | "listBuilds" | "listCapabilityVersions" | "listComputePlans" | "listDeployments" | "listGatewayKeys" | "listInvitations" | "listMembers" | "listModels" | "listNamespaces" | "listPackageVersions" | "listPackages" | "listPlanChanges" | "listPricePolicyVersions" | "listPublisherNamespaces" | "listQualifications" | "listReceipts" | "listRechargeRecords" | "listRefundPolicyVersions" | "listRetentionPolicyVersions" | "listRuntimeVersions" | "listStoragePlans" | "listTenants" | "getUsageSummary" | "listUsage" | "listWebuiVersions" | "listWorkspaceTransactions" | "getWorkspaceTransactionTrend" | "listWorkspaces" | "listOperatorWorkspaces" | "getOperatorWorkspace" | "readOperatorResources" | "listOperatorDeployments" | "getOperatorWorkspaceAccess" | "login" | "logout" | "markAnnouncementRead" | "publishAnnouncement" | "observeResources" | "observeRoute" | "provisionAcceptedResources" | "publishOfficialPackage" | "readApplicationCredentials" | "readApprovedPlanTransition" | "readArtifact" | "readAuthorizationContext" | "readClaimUsage" | "readNextPeriodObligation" | "readOwnerCommit" | "readRenewalConsent" | "readSubscriptionPlanState" | "readWalletAction" | "readWalletAdjustment" | "reconcileOperation" | "reenableTenant" | "refundConfirmedDeletion" | "refundPlanChangeCompensation" | "refundSupplementOnDeletion" | "registerRuntimeVersion" | "registerWebuiVersion" | "releaseReference" | "removeMember" | "renewAcceptedResources" | "renewWorkspace" | "reserveRuntime" | "resizeAcceptedResources" | "resizeWorkspace" | "resolveBuildInput" | "resolvePublisherContract" | "restoreTenant" | "resumeTenantWorkspaces" | "retireRuntime" | "retryBuild" | "revealGatewayKey" | "revealWorkspaceApplicationCredentials" | "revokeGatewayKey" | "revokeInvitation" | "revokePublisherNamespace" | "rollbackRoute" | "rollbackWorkspace" | "setBuildRuntimePolicy" | "setComputePlanAvailability" | "setRuntimeVersionStatus" | "setStoragePlanAvailability" | "setWebuiVersionStatus" | "suspendTenant" | "updateMemberRole" | "updateNamespace" | "updatePackage" | "updateRenewalSettings" | "updateWorkspaceModels" | "updateWorkspaceVersion" | "withdrawAnnouncement" | "readExecutionPlan" | "restoreAfterResourceChange" | "debitScheduledPeriod" | "readPlanChangeFailure" | "listPersonalGatewayKeys" | "getPersonalGatewayKey" | "listPersonalGatewayGroups" | "listPersonalGatewayKeyUsage" | "getPersonalGatewayKeyUsageSummary" | "createPersonalGatewayKey" | "updatePersonalGatewayKey" | "revealPersonalGatewayKey" | "revokePersonalGatewayKey" | "setWorkspacePurchaseEligibility" | "listOperatorAccounts" | "setPlatformAdmin" | "setServiceEntitlement" | "issueServiceGrant" | "getServiceGrantJWKS" | "setLinkRelayEntitlement" | "seedActiveGatewayLinkRelayEntitlements" | "getLinkRelayEntitlement" | "setPackageEntitlement" | "listOperatorSoftwarePackages" | "listSoftwareEntitlements" | "downloadSoftwarePackage" | "listTenantTransactions" | "getTenantTransactionTrend" | "listCallerServiceEntitlements" | "suspendTenantWorkspaces" | "deleteTenantWorkspaces" | "suspendAcceptedResources" | "resumeAcceptedResources" | "refundRenewalFailure" | "reviveWorkspace" | "provisionOperatorAccount";
         /** @enum {string} */
         ServiceIdentity: "console_bff" | "capability" | "build" | "workspace" | "runtime_control" | "fabric" | "gateway_integration" | "resource_catalog" | "ledger";
         WorkspaceApplicationExecution: {
@@ -6874,6 +6897,48 @@ export interface operations {
         };
     };
     renewWorkspace: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description 匹配同源session并校验Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                workspaceId: components["schemas"]["OpaqueId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyQuoteRequest"];
+            };
+        };
+        responses: {
+            /** @description 命令已持久接受，202不代表完成。 */
+            202: {
+                headers: {
+                    /** @description 非终态必填整数秒，等于Operation.pollAfterSeconds；终态省略并停止轮询。 */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            429: components["responses"]["ErrorResponse"];
+            500: components["responses"]["ErrorResponse"];
+            503: components["responses"]["ErrorResponse"];
+        };
+    };
+    reviveWorkspace: {
         parameters: {
             query?: never;
             header: {

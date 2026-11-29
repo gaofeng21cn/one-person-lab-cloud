@@ -166,3 +166,50 @@ func TestQuoteResourcePlanFrozenAndBoundToWorkspace(t *testing.T) {
 		t.Fatalf("acceptance readback differs: %v %v", read, err)
 	}
 }
+
+func TestReviveQuoteCreatedAndBoundToWorkspacePostgres(t *testing.T) {
+	s, _ := system(t)
+	ctx := peerContext(t)
+	compute, storage := quoteFixture(t, s)
+	call := tenantCall("101", "tenant-test", "revive-offer", "revive-offer")
+
+	reviveReq := &api.QuoteRequest{
+		Purpose:       api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_REVIVE,
+		WorkspaceId:   proto.String("ws-revive-1"),
+		ComputePlanId: compute,
+		StoragePlanId: storage,
+		PeriodMonths:  1,
+	}
+	q, err := s.CreateQuote(ctx, &api.CreateQuoteRpcRequest{Context: call, Body: reviveReq})
+	if err != nil {
+		t.Fatalf("CreateQuote(revive): %v", err)
+	}
+	if q.GetPurpose() != api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_REVIVE || q.GetWorkspaceId() != "ws-revive-1" ||
+		q.GetExpectedInterruption() != "resume_from_suspended" || q.GetTotalUsdMicros() <= 0 {
+		t.Fatalf("unexpected revive quote: %+v", q)
+	}
+
+	got, err := s.GetQuote(ctx, &api.GetQuoteRpcRequest{Context: call, QuoteId: q.GetId()})
+	if err != nil || got.GetPurpose() != api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_REVIVE {
+		t.Fatalf("GetQuote(revive): got=%v err=%v", got, err)
+	}
+
+	peer := ownerservice.WithPeerOwner(t.Context(), ownerservice.OwnerWorkspace.Service())
+	if _, err := s.AcceptQuote(peer, &api.AcceptQuoteRequest{
+		Context: call, QuoteId: q.GetId(), WorkspaceId: "ws-other", ObligationId: "op-revive-wrong",
+	}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("cross-workspace AcceptQuote(revive) = %v, want FailedPrecondition", err)
+	}
+
+	accepted, err := s.AcceptQuote(peer, &api.AcceptQuoteRequest{
+		Context: call, QuoteId: q.GetId(), WorkspaceId: "ws-revive-1", ObligationId: "op-revive-1",
+	})
+	if err != nil {
+		t.Fatalf("AcceptQuote(revive): %v", err)
+	}
+	if accepted.GetQuote().GetPurpose() != api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_REVIVE ||
+		accepted.GetQuote().GetStatus() != api.QuoteStatusEnum_QUOTE_STATUS_ENUM_ACCEPTED ||
+		accepted.GetWorkspaceId() != "ws-revive-1" || accepted.GetObligationId() != "op-revive-1" {
+		t.Fatalf("unexpected accepted revive quote: %+v", accepted)
+	}
+}

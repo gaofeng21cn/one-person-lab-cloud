@@ -379,14 +379,22 @@ chronological snapshots.
   (`PUT /api/v2/workspaces/{workspaceId}/subscription/renewal` in Console BFF)
   manages manual/automatic `renewal_mode` with optimistic
   `expected_renewal_settings_version` locking and `update_renewal_settings`
-  operation tracking, while `WorkspaceAuthorizationReadback.ReadRenewalConsent`
-  and `IssueAcceptedOperationGrant` verify renewal consent fail-closed. In Cloud
-  `Console UI`, `WorkspaceSubscriptionPanel` provides the customer auto-renewal
-  mode toggle (`PUT /api/v2/workspaces/{workspaceId}/subscription/renewal` with
-  explicit consent confirmation and optimistic version-conflict recovery). Live
-  Tencent/TKE renewal acceptance, the background non-downgrade scheduled
-  auto-renewal execution loop, and explicit post-expiry Workspace revival remain
-  tracked in [roadmap.md](roadmap.md).
+  operation tracking, while persisting the derived `RENEWWORKSPACE` authorization
+  context, commit timestamp, and actor (`services/workspace/migrations/0004_auto_renewal_and_revival.sql`);
+  `WorkspaceAuthorizationReadback.ReadRenewalConsent`, `IssueAcceptedOperationGrant`,
+  and `Recovery.RunOnce` (`sweepAutoRenewals` within the 24h lead window) execute
+  non-downgrade automatic renewals through `ResourceCatalogProductService.CreateQuote`
+  (authorized under the consent-bound `RENEWWORKSPACE` grant) without live user sessions.
+  For expired suspended Workspaces (excluding `tenant_suspended` and
+  `provider_resource_absent`), `WorkspaceProductService.ReviveWorkspace`
+  (`POST /api/v2/workspaces/{workspaceId}/revive` with `purpose=revive` Catalog quotes,
+  `services/resource-catalog/migrations/0005_revive_quote_purpose.sql`) charges once,
+  extends and resumes Fabric resources (`RenewResources` + `ResumeResources`),
+  re-enables the existing Gateway managed key under `REVIVEWORKSPACE`, records a
+  fresh `[now, now+periodMonths]` period, and restores the Workspace to `active`. In Cloud
+  `Console UI`, `WorkspaceSubscriptionPanel` provides both the auto-renewal
+  mode toggle and explicit post-expiry `续费并恢复运行` revival flow. Live
+  Tencent/TKE renewal and revival qualification remains tracked in [roadmap.md](roadmap.md).
 - **PlanChange v2 (D17 Resource Plan Resize & Next-Period Downgrade Across Owners, BFF & Console)**:
   D17 resize/downgrade lifecycle and settlement are implemented across all five
   participating Go owners (18 proto RPCs: `WorkspacePlanChangeReadback`,
@@ -427,11 +435,20 @@ chronological snapshots.
   `GET /api/v2/tenant/transactions{,/trend}`, `GET /api/v2/admin/receipts*`,
   `GET /api/v2/account/entitlements`, and `GET /api/v2/agent/connections` are
   implemented and wired into `Console UI` / `Console BFF`.
+- **All-10-Owner PostgreSQL Role Isolation & Stateless Console BFF Boundary**:
+  All 10 post-S10 owner databases declared in `deploy/portable/owner-databases.sh`
+  (`build`, `capability`, `fabric`, `gateway`, `ledger`, `resource_catalog`,
+  `runtime_control`, `serve`, `tenant`, `workspace`) have per-owner PostgreSQL 16
+  `TestOwnerDatabaseIsolation` suites (`services/ledger/internal/ledger/isolation_test.go`
+  for flat-role `opl_ledger` plus all 9 paired-role owner suites) and a domain-neutral
+  cross-database/schema privilege denial suite (`TestAllOwnersCrossDatabaseIsolation`
+  in `services/internal/ownerstore/ownerstoretest/all_owners_isolation_test.go`).
+  `tests/contracts/module-physical-boundaries.test.ts` pins exact 10-database parity
+  and verifies `apps/console-bff` remains strictly stateless with zero SQL/pgx/`ownerstore`
+  or `DATABASE_URL` dependencies.
 - **What Remains Unproven Here**: Same-Candidate paid customer purchase
   execution on Tencent/TKE, J0 READY qualification bound to the latest
   Candidate, end-to-end custom Agent Package build-to-serve production delivery,
-  live Tencent/TKE paid PlanChange (D17) and renewal acceptance, background
-  non-downgrade scheduled auto-renewal execution and post-expiry Workspace
-  revival (`ReviveWorkspace`), all-owner cross-DB PostgreSQL role-isolation
-  tests beyond `ownerstoretest`, and installed qualification of the
+  live Tencent/TKE paid PlanChange (D17), automatic renewal, and Workspace revival
+  (`ReviveWorkspace`) qualification, and installed qualification of the
   application deployment driver (tracked in [roadmap.md](roadmap.md)).
