@@ -20,11 +20,6 @@ func (c *Clients) OperatorOverview(ctx context.Context, session string) ([]byte,
 	return c.controlPlane.requestRaw(ctx, session, http.MethodGet, "/internal/cloud/operator/overview", "", operatorReadMaximumBytes)
 }
 
-func (c *Clients) OperatorAnnouncements(ctx context.Context, session string, page, pageSize int) ([]byte, error) {
-	path := "/internal/cloud/operator/announcements?" + url.Values{"page": {strconv.Itoa(page)}, "pageSize": {strconv.Itoa(pageSize)}}.Encode()
-	return c.controlPlane.requestRaw(ctx, session, http.MethodGet, path, "", operatorReadMaximumBytes)
-}
-
 func (c *Clients) OperatorHealth(ctx context.Context, session string) ([]byte, error) {
 	path := "/internal/cloud/operator/health"
 	return c.controlPlane.requestRaw(ctx, session, http.MethodGet, path, "", operatorReadMaximumBytes)
@@ -48,12 +43,4 @@ func (c *Clients) OperatorWorkspaceLaunchRecovery(ctx context.Context, session s
 func (c *Clients) OperatorWalletAdjustment(ctx context.Context, session string, operationId string) ([]byte, error) {
 	path := "/internal/cloud/operator/wallet-adjustments/" + url.PathEscape(operationId)
 	return c.controlPlane.requestRaw(ctx, session, http.MethodGet, path, "", operatorReadMaximumBytes)
-}
-
-// OperatorProvisionAccount runs the one activation command on the retained owner
-// through the BFF proof. The BFF forwards the operator's exact command and the
-// caller's idempotency key; the owner keeps its own session, CSRF and duplicate
-// rules, and returns the receipt the BFF reads the Gateway subject from.
-func (c *Clients) OperatorProvisionAccount(ctx context.Context, session, key string, body []byte) ([]byte, error) {
-	return c.controlPlane.requestJSONBody(ctx, session, http.MethodPost, "/internal/cloud/operator/accounts", key, body, operatorReadMaximumBytes)
 }

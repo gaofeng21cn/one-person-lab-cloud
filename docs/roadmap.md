@@ -45,8 +45,8 @@ Track retirement strictly through `tools/verify-no-control-plane.ts` in
 
 - **Repo-Actionable Prep (`S4..S7`)**:
   - **S4 (`legacy-billing-bridges-absent`)**: `LedgerProductService.{ListReceipts, GetReceipt}` and Console BFF `/api/v2/admin/receipts*` are implemented; retiring Control Plane `/internal/cloud/legacy-billing/*` stays open pending Gateway/Tenant historical billing archive cutover.
-  - **S5 (`operator-read-bridges-absent`)**: Dead `GET /internal/cloud/operator/accounts` is removed and Control Plane `consoleStatic` fails closed on `/internal/`; migrating the remaining 6 operator read bridges (`overview`, `announcements`, `health`, `runtime-observations`, `reconciliation`, `workspace-launches/*/recovery`, `wallet-adjustments/*`) stays open.
-  - **S6 (`announcement-bridges-absent`)**: Extract an independent Announcement owner preserving historical user read acknowledgements before retiring `/internal/cloud/announcements`.
+  - **S5 (`operator-read-bridges-absent`)**: Dead `GET /internal/cloud/operator/accounts` is removed and Control Plane `consoleStatic` fails closed on `/internal/`; migrating the remaining operator read bridges (`overview`, `health`, `runtime-observations`, `reconciliation`, `workspace-launches/*/recovery`, `wallet-adjustments/*`), retiring the retained Control Plane `control_plane_accounts` writer (`PR-5`), and wiring Console Workspace counts plus `GET /api/v2/operations/tenant/{id}` operation readback stay open.
+  - **S6 (`announcement-bridges-absent`)**: Publication, withdrawal, customer read, and read receipts are owned by CloudIdentity and the three `/internal/cloud/announcements*` bridges are retired; removing the legacy Control Plane announcement table/routes, unused BFF announcement client, and frontend unlock closes `S6`.
   - **S7 (`local-docker-gateway-not-control-plane`)**: `opl.fabric.local-docker.gateway=opl-cloud` labels/constants are updated across `compose.*` and `local_docker_*`; the gate flips once `S4..S6` close.
 - **Instance-Gated Retirement (`S8 -> S10`, Do Not Delete Prematurely)**:
   - Keep `services/control-plane` (`workspace.launch.v2`, `workspace.application.deploy`, deletion/refund/renewal executors, `GET /api/operator/workspace-runtime-image-policy`, `POST /api/operator/accounts/{accountId}/disable` / `workspace-purchase-eligibility`, `/api/gateway/*` reads for non-browser consumers, and legacy `/api/*` Console calls in `workspaces-api.ts`) until an owner-scoped operation census on `opl-instance-medopl` confirms zero non-terminal v0.1.8 obligations (including unresolved `workspace.gateway_key.rotate` parents and pending refunds/renewals) and zero non-browser callers, plus clean `local-v2` and TKE rollout of single-binary `opl-cloud-composition`.
@@ -59,10 +59,12 @@ Track retirement strictly through `tools/verify-no-control-plane.ts` in
 - Customer Desktop Capabilities (`GET /api/v2/account/entitlements` /
   `DesktopCapabilitiesPage`), non-whitelisted navigation de-emphasis, and
   `ui-ssot-guard` Chinese glossary enforcement are complete.
-- **Generic Agent WebUI Cross-Host Links**: Close upstream `consoleUrl` /
-  `workspaceId` publication consistency across Runtime deployments so
-  `webui/cloud-agent` renders Console and model-config links cleanly on isolated
-  origins.
+- **Generic Agent WebUI Cross-Host Links**: Serve already publishes
+  `OPL_PUBLIC_URL` and the confirmed route's Workspace as `X-Opl-Console-Url`
+  and `X-Opl-Console-Workspace-Id` on requests forwarded to Workspace apps;
+  what remains is the Runtime reading those headers into `/api/auth/user` so
+  `webui/cloud-agent` renders Console and model-config links cleanly across
+  isolated origins.
 - **Cross-Repo Client Alignment**: Complete `opl-link` Gateway-token admission
   enforcement (`403` -> `companion_access_denied`), `@opl/pack` Gateway-session
   source consumption in `one-person-lab`, `opl-studio` Software Center

@@ -26,15 +26,15 @@ Machine boundary: 面向读者的产品与架构入口。本仓库同时持有 C
 
 科研、基金申请、汇报、书籍和智能体开发，很少能在一次会话或一台设备上完成。工作往往从本机开始，随后需要私有数据、远程算力和人工审阅，最后还可能成为可供他人调用的服务。如果这些环节分散在互不相通的工具里，项目状态、权限、成本和证据很快就会彼此脱节。
 
-OPL Cloud 是 One Person Lab 生态的**统一账号/权限/计费治理枢纽与按需托管运行层**：
+OPL Cloud 把这些环节留在同一条 OPL 工作链中：
 
-- 用同一个 OPL 身份零配置打通本机 `OPL App`、AI Gateway 模型接入、伴生服务与私有软件授权（`Service Grant` / `Link Relay` / 受限软件分发）以及隔离的云端 OPL Workspace；
-- 在不转移原负责人权限的前提下，按需使用获准的模型、软件环境、存储和算力；
-- 通过统一 Console 治理账号额度、订阅账期、用量与不可变财务/生命周期收据；
-- 把专业判断留给相应的领域智能体和人类负责人；
-- 并按后续分期逐步扩展到外部智能体服务交付（`API / 嵌入组件 / 托管界面`）、Fabric Connect 外部数据/算力连接、本机与云端项目回流以及科研工作血缘证据链。
+- 将本机 OPL App 项目延续到云端 OPL Workspace；
+- 在不转移原负责人权限的前提下，使用获准的模型、数据源、软件环境、存储和算力；
+- 将经过验证的精确智能体版本发布为 API、嵌入组件或托管界面；
+- 让审批、用量、来源、审阅和后续入口始终与原项目相连；
+- 把专业判断留给相应的领域智能体和人类负责人。
 
-OPL Cloud 是 OPL 产品体系中的第四层，仍在持续演进中。`OPL Base` 提供 Framework 宿主，`OPL App` 提供本地工作台，`OPL Packages` 提供可安装能力，OPL Cloud 则补上统一生态权益治理、在线工作空间、托管资源与智能体运行承接。OPL Cloud 只引用这些产品各自维护的权威信息，不替代 OPL Base，不代替各仓库发布软件包，也不取得 Framework 或 Studio 各自限定的宿主权限。
+OPL Cloud 是 OPL 产品体系中的第四层，仍在持续实现中。`OPL Base` 提供 Framework 宿主，`OPL App` 提供本地工作台，`OPL Packages` 提供可安装能力，OPL Cloud 则补上在线工作空间、账户治理、托管资源、协作和智能体服务。OPL Cloud 只引用这些产品各自维护的权威信息，不替代 OPL Base，不代替各仓库发布软件包，也不取得 Framework 或 Studio 各自限定的宿主权限。
 
 ## 产品模型
 
@@ -51,15 +51,17 @@ OPL Cloud 是 OPL 产品体系中的第四层，仍在持续演进中。`OPL Bas
 
 ## 当前聚焦
 
-当前交付聚焦两条核心主线：
-1. **统一身份与生态权益门禁**：以 Gateway 为首的账号目录、默认关闭（fail-closed）的工作空间准入、`OPL Link Relay` 准入、受限软件中心包分发，以及面向伴生服务的 Ed25519 短周期 `service-grant` 端点发现；
-2. **克制控制台与按需工作空间**：工作空间全生命周期、统一账户余额与工作空间账单/趋势、Gateway API 密钥与用量，以及向单槽位工作空间交付默认 `OPL App` 或不可变构建的自定义智能体。
+当前公开 Beta 聚焦于提供精简的 **OPL Console**，用于管理在线工作空间（Workspace）、账户额度/余额与用量，并通过同一条工作空间链交付默认的 **OPL App** 工作台（及其原生界面），或交付已构建并发布的 **Agent** 服务。公开 Beta 流程支持零余额注册、管理员充值和受控购买；客户自助支付与充值仍属后续范围。
 
-Cloud 身份模式的认证、工作空间、Publisher、生态权益与交付能力均通过 `Console -> Console BFF -> 领域服务` 访问各自负责人；尚在退休进程中的历史工作空间及少量公告/历史账单过渡桥接暂留 Control Plane API。`Sub2API` 仍是唯一钱包负责人。当前公测仍采用零余额准入与管理员调账/受控开通模式；客户自助在线支付、D17 升降配、Serve 外部交付模板（`API / 嵌入组件 / 托管界面`）、Fabric Connect/HPC 连接器及本机↔云端项目回流属于分期路线图目标，详见[路线图](docs/roadmap.md)。
+<details>
+  <summary><strong>实现与运行时适配器细节</strong></summary>
 
-当前源码已经包含适用于 Linux 主机的 `local-docker` 工作空间适配器。它要求工作空间存储位于启用项目配额的独立 ext4/XFS 挂载点上；主机条件不满足时会明确失败，不会假装配额已经生效。
+- **Console、领域服务与钱包适配器**：Cloud 身份模式的认证、工作空间、Publisher 与 Serve 交付链路经由 `Console BFF` 访问各自领域服务，共用的 Gateway/Billing 面板及旧版工作空间路径仍保留 Control Plane 适配器；外部钱包权威（`Sub2API`）继续持有可用余额、API Key 与用量记录。详见[架构与职责边界](docs/architecture.md)和[当前状态](docs/status.md)。
+- **本地 Linux 工作空间适配器（`local-docker`）**：当前源码已包含适用于 Linux 主机的 `local-docker` 工作空间适配器，要求工作空间存储位于启用项目配额（project quota）的独立 `ext4`/`XFS` 挂载点上；主机条件不满足时会明确失败，不会假装配额已经生效。
 
-源码能力、公开版本和具体实例是三个不同层次。当前公开 Product Release 是 `v0.1.8`，它承载可移植的 Cloud 源码与部署包；具体实例仍有独立的配置和部署证据。请从[当前状态](docs/status.md)了解已经验证的能力，从[安装说明](docs/installation.md)了解公开版本边界，从[路线图](docs/roadmap.md)了解仍未闭合的端到端结果。
+</details>
+
+源码能力、公开版本和具体部署实例是三个不同层次。可移植的 OPL Cloud 产品发布版本与部署包统一发布于 [GitHub Releases](https://github.com/gaofeng21cn/one-person-lab-cloud/releases)，各具体实例拥有独立的配置与部署证据。请从[当前状态](docs/status.md)了解已经验证的能力，从[安装说明](docs/installation.md)了解公开版本与部署边界，从[架构说明](docs/architecture.md)了解职责划分，从[路线图](docs/roadmap.md)了解仍未闭合的端到端结果。
 
 ## 一条连续的工作链
 
@@ -78,7 +80,7 @@ Cloud 身份模式的认证、工作空间、Publisher、生态权益与交付�
 
 `one-person-lab-cloud` 是 OPL Cloud 唯一的产品与实现仓库，负责公开愿景、目标架构、白皮书、路线图、Console UI/BFF、Capability、Build、Runtime Control、Workspace、Resource Catalog、Serve、Gateway Integration/CloudIdentity、Fabric、Ledger、保留的 Control Plane 路径、机器合同、通用安装资产、GHCR 镜像、GitHub Release 和可复用的服务商适配器。`opl-cloud` 仍是 npm 包、镜像、二进制、服务、命名空间、环境变量和运行器标签中的短名称，不代表另一个仓库。
 
-`opl-instance-medopl` 是 `medopl` 实例的唯一负责人，管理域名、Tencent/TKE 选择、启用的 OPL Cloud 套餐、生产环境与密钥、部署流程、镜像固定、回滚和回执。已抽取的套餐与版本化价格策略由 OPL Cloud Resource Catalog 持有，Control Plane 为原有调用者保留旧价格目录；实例不能自行改价。实例只使用不可变的 OPL Cloud 源码提交标识和镜像摘要，不复制产品源码或运行时代码。
+具体的部署实例（例如托管生产部署）各自负责其域名、云平台与集群选型、启用的 OPL Cloud 套餐子集、生产环境与密钥、部署流程、镜像摘要固定、回滚和回执。已抽取的套餐与版本化价格策略由 OPL Cloud Resource Catalog 持有，Control Plane 为原有调用者保留旧价格目录；部署实例不能自行改价。各实例只使用不可变的 OPL Cloud 源码提交标识和镜像摘要，不复制产品源码或运行时代码。
 
 设计、合同、生成物、测试通过或镜像发布，都不能单独证明某个实例已经部署并可用。能力、健康、安全、账单、发布和验收结论，必须分别读取相应的实现、机器合同、运行结果和负责人回执。[路线图](docs/roadmap.md)只负责记录尚未完成的 OPL Cloud 结果和下一步，不是运行状态看板。
 

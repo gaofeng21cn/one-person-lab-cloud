@@ -121,7 +121,7 @@ chronological snapshots.
   - CloudIdentity routes (`/api/v2/*`) serve Workspace, Quote, Launch, Capability
     upload/build, Serve delivery, Gateway wallet/usage summary, Agent read-only
     MCP (`/api/v2/mcp`), quote review and Gateway session-backed customer
-    reads (announcements and legacy personal billing through authenticated
+    reads (legacy personal billing through authenticated
     Control Plane bridges).
   - The publisher can read the structured build log: the contract's
     `GET /api/v2/builds/{buildId}/logs` route is served by the BFF and forwards
@@ -238,6 +238,44 @@ chronological snapshots.
     (`apps/console-bff/internal/httpapi/admin_receipts.go`) are implemented and
     verified against PG16 `-race`; retiring Control Plane's legacy billing
     bridges (`S4`) remains tracked in [roadmap.md](roadmap.md).
+  - The platform announcements and the customer's read receipts are now owned by
+    CloudIdentity (`services/gateway-integration`, `opl_tenant`). The announcement
+    is platform content rather than a Tenant fact: its table carries no Tenant
+    column, the reader is the live session's own actor, and the receipt is bound
+    to that reader alone, so one announcement and one reader is one row and a
+    repeated mark keeps its original timestamp. The Console BFF forwards over a
+    typed gRPC client and keeps its own session, CSRF, same-origin and
+    idempotency-key guards; the customer read and receipt keep their existing
+    envelope shape while the administrative surface answers as `cloud-identity`.
+    All three Control Plane announcement bridges (`GET /internal/cloud/announcements`,
+    `POST /internal/cloud/announcements/{id}/read`,
+    `GET /internal/cloud/operator/announcements`) are retired. The contract now
+    publishes five announcement paths and four schemas, and the authorization
+    action enum carries the five matching names.
+  - The platform operator account-opening command is now one CloudIdentity owner
+    command. `POST /api/v2/operator/accounts` publishes `provisionOperatorAccount`
+    (202, `OperatorAccountCommand`, `Retry-After` while the command is open) and
+    belongs to the tenant owner. The owner opens the Gateway account, admits the
+    single-tenant Workspace owner, grants the Workspace purchase eligibility and
+    binds the Gateway wallet under one persistent operation record and one
+    `Idempotency-Key`, so any replay converges on the same account, Tenant and
+    wallet binding and the external Gateway account write is dispatched at most
+    once. The Console BFF no longer bridges the account write through
+    `/internal/cloud/operator/accounts`, and the retained Control Plane no longer
+    opens customer accounts. The operator account *list*
+    (`GET /api/v2/operator/accounts`) is not this slice: the tenant owner serves
+    it over the OPL Gateway directory, joined with the owner's eligibility and
+    entitlement policies, so it lists every active OPL Gateway user rather than
+    only the accounts this product opened. The Control Plane account bridges are
+    retired with this slice, so Control Plane no longer answers the Console BFF
+    for accounts and no longer opens them. The retained
+    `GET /api/operator/accounts` route stays for the legacy Console build and is
+    retired with the retained Control Plane. Verified against real PostgreSQL: five
+    owner behaviour cases and two live Console activation cases pass, including
+    the customer's own workspace read after activation. Not proven here:
+    production deployment, Instance installation receipts, and downstream
+    adoption of the new published receipt beyond the existing controller
+    contract.
   - Control Plane image-replacement creation/preview/worker commands and admin
     activation endpoints are retired; only the operator image-policy GET
     (`GET /api/operator/workspace-runtime-image-policy`), Fabric image

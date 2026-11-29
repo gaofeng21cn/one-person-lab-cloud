@@ -1,4 +1,5 @@
 import type {
+  AdminTenantPageDTO,
   AnnouncementDraftRequest,
   AnnouncementPageDTO,
   AuthSession,
@@ -298,4 +299,17 @@ export interface CustomerAnnouncementController {
   busyAnnouncementId: string;
   refresh: () => Promise<void>;
   markRead: (announcementId: string) => Promise<void>;
+}
+
+// The administrator's tenant lifecycle. The Tenant owner owns the Tenant's
+// status, so the Console reads that status and offers only the command the
+// owner accepts for it.
+export interface TenantLifecycleController {
+  tenants: RemoteState<SourceEnvelope<AdminTenantPageDTO>>;
+  busy: boolean;
+  busyTenantIds: string[];
+  refresh: () => Promise<void>;
+  loadMore: () => Promise<void>;
+  suspend: (tenantId: string) => Promise<void>;
+  reenable: (tenantId: string) => Promise<void>;
 }

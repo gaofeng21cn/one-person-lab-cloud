@@ -30,25 +30,20 @@ remote compute, and human review before becoming a service that others can use.
 When those stages live in unrelated tools, project state, permissions, cost,
 and evidence gradually fall out of sync.
 
-OPL Cloud is the unified account, entitlement, and billing governance hub plus
-on-demand hosted runtime layer for the One Person Lab ecology:
+OPL Cloud keeps those needs in one OPL work chain:
 
-- connect local `OPL App`, AI Gateway access, companion services (`Service Grant`
-  / `Link Relay`), restricted Software Center packages, and isolated online OPL
-  Workspaces under one OPL identity;
-- use approved models, software environments, storage, and compute without
-  moving the owner's authority;
-- manage per-account Workspace eligibility, billing periods, usage, and financial
-  or lifecycle receipts from one Console;
-- leave professional judgment with the responsible domain Agent and human owner;
-- expand over subsequent phases toward external Serve (`API / Embed / Hosted UI`)
-  delivery, Fabric Connect data/compute connectors, local-to-cloud project
-  round-trip sync, and research-lineage receipts in Ledger.
+- continue a local OPL App project in an online OPL Workspace;
+- use approved models, data sources, software environments, storage, and compute
+  without moving the owner's authority;
+- publish an exact, verified Agent Revision as an API, embed, or hosted UI;
+- keep approval, usage, provenance, review, and continuation connected to the
+  original work;
+- leave professional judgment with the responsible domain Agent and human owner.
 
 OPL Cloud is the fourth product layer in the stable OPL ecology and is under active implementation:
 `OPL Base` supplies the Framework Host, `OPL App` supplies the local workbench,
 `OPL Packages` supply installable capabilities, and Cloud adds online Workspace,
-ecosystem entitlement governance, hosted resources, and Agent delivery. Cloud consumes
+governance, hosted resources, collaboration, and Agent services. Cloud consumes
 their owner references; it does not replace Base, publish Packages, or acquire
 the scoped Framework or Studio Host authority.
 
@@ -73,37 +68,40 @@ consume those owner and carrier references without creating competing truth.
 
 ## MVP Focus
 
-The current delivery target centers on:
-1. **Unified Identity & Ecosystem Entitlements**: Gateway-first user directory,
-   fail-closed Workspace eligibility, `OPL Link Relay` admission, restricted
-   Software Center package delivery, and short-lived Ed25519 `service-grant`
-   discovery for companion services;
-2. **Thin Console & On-Demand Workspaces**: Workspace lifecycle, unified tenant
-   balance and billing transactions, and Gateway API Keys/usage, delivering a
-   default `OPL App`/native UI or an optional immutable built Agent into each
-   Workspace's single application slot.
+The current public-beta focus is a streamlined **OPL Console** for managing
+online Workspaces, account quota and balance, and usage—delivering either the
+default **OPL App** workbench (with its native UI) or a built and published
+**Agent** service through the same Workspace chain. The public-beta flow
+supports zero-balance registration, administrator top-up, and controlled
+Workspace purchases; self-service customer payment and top-up remain deferred.
 
-Cloud-identity authentication, Workspace, Publisher, entitlement, and delivery
-surfaces use `Console -> Console BFF -> domain owners`; unmigrated legacy
-Workspace paths and transitional announcement/legacy-billing bridges retain
-Control Plane APIs until their retirement slices close. `Sub2API` remains the
-wallet authority. Public beta remains gated by administrator top-up and
-controlled purchase; customer self-service payment/top-up, D17 PlanChange
-resizing, external Serve `API / Embed / Hosted UI` templates, Fabric Connect /
-HPC adapters, and local-to-cloud project sync are phased follow-on outcomes in
-the [roadmap](docs/roadmap.md).
+<details>
+  <summary><strong>Implementation and runtime adapter details</strong></summary>
 
-The repository contains a `local-docker` Workspace provider for supported
-Linux hosts. It requires Workspace storage on a dedicated ext4/XFS mount with
-project quota enabled and fails readiness when the host cannot enforce it.
+- **Console, domain services, and wallet adapters**: Cloud-identity
+  authentication, Workspace, Publisher, and Serve delivery flows route through
+  `Console BFF` to their respective domain services, while shared
+  Gateway/Billing panels and legacy Workspace paths retain Control Plane
+  adapters. External wallet authority (`Sub2API`) remains the owner of
+  spendable balance, API keys, and usage records; see
+  [architecture](docs/architecture.md) and [current capability](docs/status.md).
+- **Local Linux Workspace provider (`local-docker`)**: The repository includes a
+  `local-docker` Workspace provider for supported Linux hosts. It requires
+  Workspace storage on a dedicated `ext4`/`XFS` mount with project quota enabled
+  and fails readiness when the host cannot enforce it.
 
-Source capability, a public Product Release, and a concrete Instance are three
-different evidence layers. The current public Product Release is `v0.1.8`;
-it carries the portable Cloud product source and deployment bundle. A concrete
-Instance has its own configuration and deployment evidence. See [current capability](docs/status.md) for
-verified implementation and runtime facts, [installation](docs/installation.md)
-for the exact public-release boundary, and the [roadmap](docs/roadmap.md) for
-open end-to-end outcomes.
+</details>
+
+Source capability, a public Product Release, and a concrete deployment instance
+are three distinct evidence layers. Portable Cloud Product Releases and
+deployment bundles are published on
+[GitHub Releases](https://github.com/gaofeng21cn/one-person-lab-cloud/releases),
+while each concrete instance maintains its own configuration and deployment
+evidence. See [current capability](docs/status.md) for verified implementation
+and runtime facts, [installation](docs/installation.md) for the exact
+public-release boundary, [architecture](docs/architecture.md) for system
+ownership boundaries, and the [roadmap](docs/roadmap.md) for open end-to-end
+outcomes.
 
 ## One Continuous Work Chain
 
@@ -135,12 +133,13 @@ Releases, and reusable provider adapters. `opl-cloud` remains the short identifi
 for npm packages, images, binaries, services, namespaces, environment variables,
 and runner labels; it is not a second repository.
 
-`opl-instance-medopl` is the only owner of the `medopl` instance's domains,
-Tencent/TKE selection, enabled subset of Cloud-defined plans, production
-environment and Secrets, deployment workflows, image pins, rollback, and
-receipts. Cloud Resource Catalog owns the extracted plans and versioned pricing
-policies; Control Plane retains its legacy price catalog for existing callers.
-The Instance consumes an immutable Cloud product SHA and image digest without
+Concrete deployment instances (for example, hosted production deployments) own
+their domains, cloud/cluster selection, enabled subset of Cloud-defined plans,
+production environments and secrets, deployment workflows, image pins,
+rollback, and receipts. Cloud Resource Catalog owns the extracted plans and
+versioned pricing policies; Control Plane retains its legacy price catalog for
+existing callers, and instances cannot override pricing independently. Each
+instance consumes an immutable Cloud product SHA and image digest without
 copying product source.
 A design, contract, generated artifact, passing test, or published image does
 not prove that an instance is deployed or ready.

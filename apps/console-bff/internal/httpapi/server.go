@@ -150,6 +150,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerPersonalGatewayReadRoutes(mux)
 	s.registerPublisherRoutes(mux)
 	s.registerTenantReenableRoute(mux)
+	s.registerAdminTenantRoutes(mux)
 	s.registerMemberRoutes(mux)
 	s.registerCatalogRoutes(mux, s.catalog)
 	s.registerGatewayRoutes(mux, s.gateway)

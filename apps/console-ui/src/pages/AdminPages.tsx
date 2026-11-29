@@ -59,6 +59,7 @@ import { Alert, Badge, Button, Field, Modal, SegmentedControl } from "../compone
 
 import { formatCount, formatDate, formatUsdMicros } from "../console-model.ts";
 import { AdminRuntimeManager } from "./AdminRuntimeManager.tsx";
+import { AdminTenantPage } from "./AdminTenantPage.tsx";
 import { OperatorRuntimeObservations } from "./OperatorRuntimeObservations.tsx";
 import { observationLabel, observationReason, workspaceImageStatusMessage } from "./operator-observation-presentation.ts";
 
@@ -1935,6 +1936,8 @@ export function AdminPages({ controller, route }: { controller: ConsoleControlle
       return <SystemPage controller={controller} />;
     case "admin.announcements":
       return <AnnouncementsPage controller={controller} />;
+    case "admin.tenants":
+      return <AdminTenantPage controller={controller.tenantLifecycle} />;
     default:
       return assertNever(route);
   }

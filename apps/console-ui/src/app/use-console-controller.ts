@@ -34,6 +34,7 @@ import type {
   OperatorAnnouncementController,
   OperatorResourceReadController,
   RemoteState,
+  TenantLifecycleController,
   WalletAdjustmentController,
   WorkspaceBudgetController,
   WorkspaceDeleteController,
@@ -54,6 +55,7 @@ import { useGatewayUsageController } from "./use-gateway-usage-controller.ts";
 import { useOperatorAccountController } from "./use-operator-account-controller.ts";
 import { useOperatorAnnouncementController } from "./use-operator-announcement-controller.ts";
 import { useOperatorResourceReadController } from "./use-operator-resource-read-controller.ts";
+import { useTenantLifecycleController } from "./use-tenant-lifecycle-controller.ts";
 import { useWorkspaceBudgetController } from "./use-workspace-budget-controller.ts";
 import { useWorkspaceDeleteController } from "./use-workspace-delete-controller.ts";
 import { useWorkspaceLaunchController } from "./use-workspace-launch-controller.ts";
@@ -208,6 +210,7 @@ export function useConsoleController() {
     operatorAccountCapability.reset();
     operatorAnnouncementCapability.reset();
     operatorResourceReadCapability.reset();
+    tenantLifecycleCapability.reset();
     customerAnnouncementCapability.reset();
     gatewayAccountReadCapability.reset();
     customerWorkspaceReadCapability.reset();
@@ -419,6 +422,19 @@ export function useConsoleController() {
   });
   const operatorResourceRead: OperatorResourceReadController = operatorResourceReadCapability;
 
+  // The tenant lifecycle reads the Tenant owner's own status. The retained
+  // Console has no Tenant owner to read, so the controller stays inactive there
+  // and the page says so rather than showing an empty tenant list.
+  const tenantLifecycleCapability = useTenantLifecycleController({
+    active: cloudIdentity && route?.kind === "admin.tenants",
+    currentSession: () => sessionRef.current,
+    flash,
+    friendlyError,
+    mutationError,
+    unavailableSource
+  });
+  const tenantLifecycle: TenantLifecycleController = tenantLifecycleCapability;
+
   const walletAdjustmentCapability = useWalletAdjustmentController({
     session,
     currentMutationRequest,
@@ -610,6 +626,9 @@ export function useConsoleController() {
         return;
       case "admin.announcements":
         await operatorAnnouncementCapability.load();
+        return;
+      case "admin.tenants":
+        await tenantLifecycleCapability.load();
         return;
       default:
         assertNever(activeRoute);
@@ -811,6 +830,7 @@ export function useConsoleController() {
     operatorAccounts,
     operatorAnnouncements,
     operatorResourceRead,
+    tenantLifecycle,
     walletAdjustmentOperation: walletAdjustment.operation,
     setWalletAdjustmentOperation: walletAdjustment.setOperation,
     submitWalletAdjustment: walletAdjustment.submit,

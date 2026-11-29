@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
@@ -31,31 +30,6 @@ func TestCloudOperatorReadsServeTheConsoleSurfaces(t *testing.T) {
 	assertNoCookieMutation(t, retiredAccountsRead)
 }
 
-// TestCloudOperatorAnnouncementsShareTheRetainedWriter proves the operator
-// announcement list the console still sent to the retained /api/operator/*
-// route is reachable through the same BFF proof and answers with the same shared
-// writer, page shape and control-plane source name.
-func TestCloudOperatorAnnouncementsShareTheRetainedWriter(t *testing.T) {
-	store := newMemoryTableStore()
-	f := newCloudAnnouncementHTTPFixture(t, store)
-	now := time.Now().UTC()
-	seedCloudAnnouncement(t, store, "notice-active", "published", now.Add(-time.Hour), now.Add(time.Hour))
-	operator := f.gateway.bind("operator-session", "operator-actor", "910")
-
-	announcements := f.requestRaw(t, http.MethodGet, "/internal/cloud/operator/announcements?page=1&pageSize=20", operator, "")
-	if announcements.code != http.StatusOK || !strings.HasPrefix(announcements.header.Get("Content-Type"), "application/json") {
-		t.Fatalf("announcements route status=%d content-type=%q body=%s", announcements.code, announcements.header.Get("Content-Type"), announcements.body)
-	}
-	assertCloudOperatorEnvelope(t, announcements, "control-plane", "available")
-	if announcements.header.Get("Cache-Control") != "private, no-store" {
-		t.Fatalf("announcements cache policy=%v", announcements.header)
-	}
-	if !strings.Contains(string(announcements.body), `"id":"notice-active"`) || !strings.Contains(string(announcements.body), `"total":1`) {
-		t.Fatalf("retained announcement page=%s", announcements.body)
-	}
-	assertNoCookieMutation(t, announcements)
-}
-
 // Rejected service proofs and selectors leave every browser cookie untouched.
 func TestCloudOperatorReadsRequireTheServiceProofAndNeverTouchCookies(t *testing.T) {
 	f := newCloudAnnouncementHTTPFixture(t, newMemoryTableStore())
@@ -76,8 +50,6 @@ func TestCloudOperatorReadsRequireTheServiceProofAndNeverTouchCookies(t *testing
 		{name: "browser actor header", path: "/internal/cloud/operator/overview", ref: operator, code: http.StatusBadRequest, mutate: func(h http.Header) { h.Set("X-Opl-Actor-Id", "other") }},
 		{name: "body", path: "/internal/cloud/operator/overview", ref: operator, code: http.StatusBadRequest, body: `{}`},
 		{name: "overview query", path: "/internal/cloud/operator/overview?tenantId=tenant-a", ref: operator, code: http.StatusBadRequest},
-		{name: "announcements duplicate page", path: "/internal/cloud/operator/announcements?page=1&page=2", ref: operator, code: http.StatusBadRequest},
-		{name: "announcements selector", path: "/internal/cloud/operator/announcements?accountId=acct-a", ref: operator, code: http.StatusBadRequest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var mutate []func(http.Header)

@@ -2191,6 +2191,29 @@ message OperatorGatewayAccountPage {
  int32 page_size = 4;
 }
 
+// An announcement is one platform-wide publication every authenticated Cloud
+// User may read. It is not a Tenant fact: the table carries no Tenant column,
+// and the reader is the live session's own actor.
+message Announcement {
+ string id = 1;
+ string title = 2;
+ string body = 3;
+ string status = 4;
+ string starts_at = 5;
+ string ends_at = 6;
+ string published_at = 7;
+ string created_at = 8;
+ string updated_at = 9;
+ bool read = 10;
+}
+
+message AnnouncementPage {
+ repeated Announcement items = 1;
+ int64 total = 2;
+ int32 page = 3;
+ int32 page_size = 4;
+}
+
 message SetLinkRelayEntitlementRequest {
  string confirmation_account_id = 1;
  bool enabled = 2;
@@ -2285,9 +2308,76 @@ message ListCallerServiceEntitlementsRpcRequest {
  CallContext context = 1;
 }
 
+// The read receipt is one row per announcement and reader. A repeated mark
+// returns the original readAt and never writes a second row.
+message AnnouncementRead {
+ string announcement_id = 1;
+ string read_at = 2;
+}
+
+message ListAnnouncementsRpcRequest {
+ CallContext context = 1;
+ int32 page = 2;
+ int32 page_size = 3;
+}
+
+message MarkAnnouncementReadRpcRequest {
+ CallContext context = 1;
+ string announcement_id = 2;
+}
+
+message PublishAnnouncementRequest {
+ string title = 1;
+ string body = 2;
+ string starts_at = 3;
+ string ends_at = 4;
+}
+
+message PublishAnnouncementRpcRequest {
+ CallContext context = 1;
+ PublishAnnouncementRequest body = 2;
+}
+
+message WithdrawAnnouncementRpcRequest {
+ CallContext context = 1;
+ string announcement_id = 2;
+}
+
 message CreateTenantRpcRequest {
  CallContext context = 1;
  CreateTenantRequest body = 2;
+}
+
+// ProvisionAccountRequest is one administrator account-opening command. The
+// password is the customer's own Gateway credential and is never stored or
+// echoed by Cloud.
+message ProvisionAccountRequest {
+ string email = 1;
+ string password = 2;
+ optional string name = 3;
+ optional ProvisionAccountRequestAdmissionEnum admission = 4;
+}
+
+enum ProvisionAccountRequestAdmissionEnum {
+ PROVISION_ACCOUNT_REQUEST_ADMISSION_ENUM_UNSPECIFIED = 0;
+ PROVISION_ACCOUNT_REQUEST_ADMISSION_ENUM_FULL_CLOUD_CUSTOMER = 1;
+ PROVISION_ACCOUNT_REQUEST_ADMISSION_ENUM_GATEWAY_ONLY = 2;
+}
+
+message ProvisionOperatorAccountRpcRequest {
+ CallContext context = 1;
+ ProvisionAccountRequest body = 2;
+}
+
+// OperatorAccountCommand is the owner's answer to one account-opening command.
+// It carries the account fact the console reads back, the operation identity it
+// polls, and the owner's own poll cadence while the command is still open.
+message OperatorAccountCommand {
+ string operation_id = 1;
+ string account_id = 2;
+ string status = 3;
+ bool workspace_purchase_enabled = 4;
+ optional int32 poll_after_seconds = 5;
 }
 
 message GetAdminTenantRpcRequest {
@@ -2591,6 +2681,12 @@ service TenantProductService {
  rpc SetPackageEntitlement(SetPackageEntitlementRpcRequest) returns (PackageEntitlementCommand);
  rpc ListCallerPackageEntitlements(ListCallerPackageEntitlementsRpcRequest) returns (CallerPackageEntitlementsReadback);
  rpc ListCallerServiceEntitlements(ListCallerServiceEntitlementsRpcRequest) returns (ServiceEntitlementList);
+ rpc ListAnnouncements(ListAnnouncementsRpcRequest) returns (AnnouncementPage);
+ rpc MarkAnnouncementRead(MarkAnnouncementReadRpcRequest) returns (AnnouncementRead);
+ rpc ListOperatorAnnouncements(ListAnnouncementsRpcRequest) returns (AnnouncementPage);
+ rpc PublishAnnouncement(PublishAnnouncementRpcRequest) returns (Announcement);
+ rpc WithdrawAnnouncement(WithdrawAnnouncementRpcRequest) returns (Announcement);
+ rpc ProvisionOperatorAccount(ProvisionOperatorAccountRpcRequest) returns (OperatorAccountCommand);
 }
 
 service CapabilityProductService {
@@ -3570,6 +3666,7 @@ enum OperationKindEnum {
  OPERATION_KIND_ENUM_COMPENSATE_PLAN_CHANGE = 33;
  OPERATION_KIND_ENUM_REFUND_SUPPLEMENT_ON_DELETE = 34;
 OPERATION_KIND_ENUM_WALLET_ADJUSTMENT = 35;
+ OPERATION_KIND_ENUM_PROVISION_ACCOUNT = 36;
 }
 
 enum OperationStageEnum {
@@ -3851,14 +3948,20 @@ AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES = 153;
  AUTHORIZATION_ACTION_ENUM_DOWNLOADSOFTWAREPACKAGE = 185;
  AUTHORIZATION_ACTION_ENUM_ADJUSTTENANTWALLET = 186;
  AUTHORIZATION_ACTION_ENUM_READWALLETADJUSTMENT = 187;
- AUTHORIZATION_ACTION_ENUM_LISTTENANTTRANSACTIONS = 188;
- AUTHORIZATION_ACTION_ENUM_GETTENANTTRANSACTIONTREND = 189;
- AUTHORIZATION_ACTION_ENUM_LISTCALLERSERVICEENTITLEMENTS = 190;
- AUTHORIZATION_ACTION_ENUM_SUSPENDTENANTWORKSPACES = 191;
- AUTHORIZATION_ACTION_ENUM_DELETETENANTWORKSPACES = 192;
- AUTHORIZATION_ACTION_ENUM_SUSPENDACCEPTEDRESOURCES = 193;
- AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES = 194;
- AUTHORIZATION_ACTION_ENUM_REFUNDRENEWALFAILURE = 195;
+ AUTHORIZATION_ACTION_ENUM_LISTANNOUNCEMENTS = 188;
+ AUTHORIZATION_ACTION_ENUM_MARKANNOUNCEMENTREAD = 189;
+ AUTHORIZATION_ACTION_ENUM_LISTADMINANNOUNCEMENTS = 190;
+ AUTHORIZATION_ACTION_ENUM_PUBLISHANNOUNCEMENT = 191;
+ AUTHORIZATION_ACTION_ENUM_WITHDRAWANNOUNCEMENT = 192;
+ AUTHORIZATION_ACTION_ENUM_PROVISIONOPERATORACCOUNT = 193;
+ AUTHORIZATION_ACTION_ENUM_LISTTENANTTRANSACTIONS = 194;
+ AUTHORIZATION_ACTION_ENUM_GETTENANTTRANSACTIONTREND = 195;
+ AUTHORIZATION_ACTION_ENUM_LISTCALLERSERVICEENTITLEMENTS = 196;
+ AUTHORIZATION_ACTION_ENUM_SUSPENDTENANTWORKSPACES = 197;
+ AUTHORIZATION_ACTION_ENUM_DELETETENANTWORKSPACES = 198;
+ AUTHORIZATION_ACTION_ENUM_SUSPENDACCEPTEDRESOURCES = 199;
+ AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES = 200;
+ AUTHORIZATION_ACTION_ENUM_REFUNDRENEWALFAILURE = 201;
 }
 
 enum ServiceIdentityEnum {

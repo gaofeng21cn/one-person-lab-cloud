@@ -80,6 +80,7 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 	actors := map[string]int64{
 		"admin@example.test":     103,
 		"customer@example.test":  201,
+		"peer2@example.test":     202,
 		"directory@example.test": 900,
 	}
 	gatewaySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -106,13 +107,33 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 				},
 			})
 		case r.URL.Path == "/api/v1/auth/me":
-			if r.Header.Get("Authorization") != "Bearer gw-customer@example.test" {
+			auth := r.Header.Get("Authorization")
+			email := strings.TrimPrefix(auth, "Bearer gw-")
+			actor, ok := actors[email]
+			if !strings.HasPrefix(auth, "Bearer gw-") || !ok {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0,
-				"data": identity.GatewayIdentity{ID: 201, Email: "customer@example.test", Status: "active"},
+				"data": identity.GatewayIdentity{ID: actor, Email: email, Status: "active"},
+			})
+		case r.URL.Path == "/api/v1/admin/users":
+			items := make([]map[string]any, 0, 3)
+			for email, id := range actors {
+				if email == "directory@example.test" {
+					continue
+				}
+				items = append(items, map[string]any{
+					"id": id, "email": email, "balance": 10, "status": "active",
+					"created_at": time.Unix(1700000000, 0).UTC(), "updated_at": time.Unix(1700000000, 0).UTC(),
+				})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0,
+				"data": map[string]any{
+					"items": items, "total": int64(len(items)), "page": 1, "page_size": 50, "pages": 1,
+				},
 			})
 		case strings.HasPrefix(r.URL.Path, "/api/v1/admin/users/"):
 			id, err := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, "/api/v1/admin/users/"), 10, 64)
@@ -311,6 +332,138 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 		Context: &api.CallContext{ActorId: "103", SessionId: proto.String(custSession), RequestId: "req-spoof-caller"},
 	}); status.Code(err) != codes.Unauthenticated && status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("spoofed actorId on caller session succeeded unexpectedly: %v", err)
+	}
+
+	// 5. Unified link_relay admission: platform admin default, SetLinkRelayEntitlement, Seed, and SetServiceEntitlement stay in sync.
+	authzClient := api.NewCloudIdentityAuthorizationClient(conn)
+	adminRelayGrant, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+		BearerToken: "gw-admin@example.test",
+		Body:        &api.ServiceGrantRequest{Service: "link_relay", Scope: proto.String("device:enroll")},
+	})
+	if err != nil || !adminRelayGrant.GetEnabled() || adminRelayGrant.GetActorId() != "103" || !verifyGrantEd25519(t, adminRelayGrant.GetGrantToken(), pub, "opl-link-relay", "103", "device:enroll") {
+		t.Fatalf("expected platform admin default link_relay grant, got resp=%+v err=%v", adminRelayGrant, err)
+	}
+
+	if _, err := client.SetLinkRelayEntitlement(ctx, &api.SetLinkRelayEntitlementRpcRequest{
+		Context: &api.CallContext{
+			ActorId: "103", SessionId: proto.String(adminSession),
+			Scope:          &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}},
+			RequestId:      "req-lr-grant-201",
+			IdempotencyKey: "idem-lr-grant-201",
+		},
+		TargetActorId: "201",
+		Body:          &api.SetLinkRelayEntitlementRequest{ConfirmationAccountId: "201", Enabled: true, Reason: "allow_relay_grant"},
+	}); err != nil {
+		t.Fatalf("SetLinkRelayEntitlement grant failed: %v", err)
+	}
+	relayGrant, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+		BearerToken: "gw-customer@example.test",
+		Body:        &api.ServiceGrantRequest{Service: "link_relay", Scope: proto.String("console:login")},
+	})
+	if err != nil || !relayGrant.GetEnabled() || relayGrant.GetOrigin() != "https://link.example.test" || !verifyGrantEd25519(t, relayGrant.GetGrantToken(), pub, "opl-link-relay", "201", "console:login") {
+		t.Fatalf("expected link_relay grant after SetLinkRelayEntitlement, got resp=%+v err=%v", relayGrant, err)
+	}
+	listedAfterGrant, err := client.ListServiceEntitlements(ctx, &api.ListServiceEntitlementsRpcRequest{
+		Context: &api.CallContext{
+			ActorId: "103", SessionId: proto.String(adminSession),
+			Scope:     &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}},
+			RequestId: "req-list-lr-1",
+		},
+		ActorIds: []string{"201"},
+	})
+	if err != nil {
+		t.Fatalf("ListServiceEntitlements after SetLinkRelayEntitlement failed: %v", err)
+	}
+	var lrItem *api.ServiceEntitlementReadback
+	for _, it := range listedAfterGrant.GetItems() {
+		if it.GetServiceId() == "link_relay" {
+			lrItem = it
+		}
+	}
+	if lrItem == nil || !lrItem.GetEnabled() || !lrItem.GetEffectiveEnabled() || !lrItem.GetHasExplicitOverride() {
+		t.Fatalf("expected unified link_relay readback enabled=true, got %+v", lrItem)
+	}
+
+	if _, err := client.SetLinkRelayEntitlement(ctx, &api.SetLinkRelayEntitlementRpcRequest{
+		Context: &api.CallContext{
+			ActorId: "103", SessionId: proto.String(adminSession),
+			Scope:          &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}},
+			RequestId:      "req-lr-revoke-201",
+			IdempotencyKey: "idem-lr-revoke-201",
+		},
+		TargetActorId: "201",
+		Body:          &api.SetLinkRelayEntitlementRequest{ConfirmationAccountId: "201", Enabled: false, Reason: "revoke_relay_grant"},
+	}); err != nil {
+		t.Fatalf("SetLinkRelayEntitlement revoke failed: %v", err)
+	}
+	if denied, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+		BearerToken: "gw-customer@example.test",
+		Body:        &api.ServiceGrantRequest{Service: "link_relay"},
+	}); status.Code(err) != codes.PermissionDenied || denied != nil {
+		t.Fatalf("expected denial after link_relay revoke, got resp=%+v err=%v", denied, err)
+	}
+
+	if _, err := client.SeedActiveGatewayLinkRelayEntitlements(ctx, &api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest{
+		Context: &api.CallContext{
+			ActorId: "103", SessionId: proto.String(adminSession),
+			Scope:          &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}},
+			RequestId:      "req-lr-seed-all",
+			IdempotencyKey: "idem-lr-seed-all",
+		},
+		Body: &api.SeedActiveGatewayLinkRelayEntitlementsRequest{Reason: "backfill_active_relay"},
+	}); err != nil {
+		t.Fatalf("SeedActiveGatewayLinkRelayEntitlements failed: %v", err)
+	}
+	if denied, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+		BearerToken: "gw-customer@example.test",
+		Body:        &api.ServiceGrantRequest{Service: "link_relay"},
+	}); status.Code(err) != codes.PermissionDenied || denied != nil {
+		t.Fatalf("expected explicit revoke on 201 preserved after seed, got resp=%+v err=%v", denied, err)
+	}
+	peer2Grant, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+		BearerToken: "gw-peer2@example.test",
+		Body:        &api.ServiceGrantRequest{Service: "link_relay"},
+	})
+	if err != nil || !peer2Grant.GetEnabled() || peer2Grant.GetActorId() != "202" || !verifyGrantEd25519(t, peer2Grant.GetGrantToken(), pub, "opl-link-relay", "202", "device:enroll") {
+		t.Fatalf("expected seeded user 202 to mint link_relay grant, got resp=%+v err=%v", peer2Grant, err)
+	}
+
+	if _, err := client.SetServiceEntitlement(ctx, &api.SetServiceEntitlementRpcRequest{
+		Context: &api.CallContext{
+			ActorId: "103", SessionId: proto.String(adminSession),
+			Scope:          &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}},
+			RequestId:      "req-se-grant-lr-201",
+			IdempotencyKey: "idem-se-grant-lr-201",
+		},
+		TargetActorId: "201",
+		ServiceId:     "link_relay",
+		Body:          &api.SetServiceEntitlementRequest{ConfirmationAccountId: "201", Enabled: true, Reason: "re_enable_via_service_ent"},
+	}); err != nil {
+		t.Fatalf("SetServiceEntitlement(link_relay, 201, true) failed: %v", err)
+	}
+	syncedRead, err := authzClient.ReadLinkRelayEntitlement(ctx, &api.ReadLinkRelayEntitlementRequest{ActorId: "201"})
+	if err != nil || !syncedRead.GetLinkRelayEnabled() {
+		t.Fatalf("expected ReadLinkRelayEntitlement(201) synced enabled=true, got resp=%+v err=%v", syncedRead, err)
+	}
+	reGranted, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+		BearerToken: "gw-customer@example.test",
+		Body:        &api.ServiceGrantRequest{Service: "link_relay"},
+	})
+	if err != nil || !reGranted.GetEnabled() || !verifyGrantEd25519(t, reGranted.GetGrantToken(), pub, "opl-link-relay", "201", "device:enroll") {
+		t.Fatalf("expected 201 to mint link_relay grant after SetServiceEntitlement, got resp=%+v err=%v", reGranted, err)
+	}
+	if _, err := client.SetServiceEntitlement(ctx, &api.SetServiceEntitlementRpcRequest{
+		Context: &api.CallContext{
+			ActorId: "103", SessionId: proto.String(adminSession),
+			Scope:          &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}},
+			RequestId:      "req-se-revoke-root-103",
+			IdempotencyKey: "idem-se-revoke-root-103",
+		},
+		TargetActorId: "103",
+		ServiceId:     "link_relay",
+		Body:          &api.SetServiceEntitlementRequest{ConfirmationAccountId: "103", Enabled: false, Reason: "try_disable_root"},
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected bootstrap admin link_relay protection via SetServiceEntitlement, got err=%v", err)
 	}
 	_ = bffToken
 }
