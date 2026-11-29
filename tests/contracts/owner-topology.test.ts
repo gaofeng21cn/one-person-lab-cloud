@@ -656,7 +656,9 @@ func routes(mux *http.ServeMux) {
 });
 
 // consoleApiPrefixes reads every API path literal the Console source itself
-// names, at the same surface granularity.
+// names, at the same surface granularity. The Console runs one track, so it
+// names one surface; the assertion states which one, so a scan that finds
+// nothing cannot pass.
 async function consoleApiPrefixes(): Promise<Set<string>> {
   const prefixes = new Set<string>();
   for (const file of await sourceFiles("apps/console-ui/src", [".ts", ".tsx"])) {
@@ -666,7 +668,8 @@ async function consoleApiPrefixes(): Promise<Set<string>> {
       prefixes.add(surfacePrefix(match[1]));
     }
   }
-  assert.ok(prefixes.size >= 2, `the Console must name its API surfaces, saw ${[...prefixes].join(",")}`);
+  assert.deepEqual([...prefixes].sort(), ["/api/v2/"],
+    `the Console must name exactly the browser-facing surface, saw ${[...prefixes].join(",")}`);
   return prefixes;
 }
 

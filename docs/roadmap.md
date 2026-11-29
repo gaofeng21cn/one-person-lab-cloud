@@ -190,12 +190,16 @@ process-local custody onto canonical domain owners:
    - The retired service is still named in the source comments and in the
      envelope source labels. Measured on the residue gate's own code surface
      (every Go, TypeScript, JavaScript and MJS file outside `docs/`, `deploy/`
-     and the gate itself): 384 lines in 137 files still say "Control Plane" or
+     and the gate itself): 315 lines in 124 files still say "Control Plane" or
      "control plane", including the published contract package
      (`packages/contracts/go/workspace_delete.go` still describes the deletion
      policy as "owned by Control Plane"). The same holds for the envelope
      `source` labels that still answer `control-plane` for reads no owner
-     publishes. No path names the retired service and no assertion scans that
+     publishes. The browser bundle names none of it: the Console's own API
+     guard refuses every path outside `/api/v2/`, so the last `/api/` literal
+     left the bundle with the retirement, and 49 occurrences of the retired
+     console routes remain in 26 files of the qualification and browser test
+     layer. No path names the retired service and no assertion scans that
      prose, so these are stale statements rather than executable residue; they
      have to be rewritten to the current owners before the published contract
      stops describing a service that no longer exists.
