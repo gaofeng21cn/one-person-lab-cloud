@@ -13819,11 +13819,6 @@ components:
       - suspendAcceptedResources
       - resumeAcceptedResources
       - refundRenewalFailure
-      - listAnnouncements
-      - markAnnouncementRead
-      - listAdminAnnouncements
-      - publishAnnouncement
-      - withdrawAnnouncement
       - provisionOperatorAccount
     ServiceIdentity:
       type: string
