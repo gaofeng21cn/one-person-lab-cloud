@@ -121,7 +121,7 @@ export function WorkspaceModelsPage({ controller }: { controller: ConsoleControl
             color="warning"
             indicator={<AlertCircle size={18} />}
             title="模型配置暂不可用"
-            description="暂时无法从 Workspace 所有者确认模型配置，请稍后重试。"
+            description="暂时无法确认当前工作空间的模型配置，请稍后重试。"
             actions={retry}
           /> : null}
           {models.configuration.error && configurationSource?.available !== false ? <Alert color="danger" title="读取模型配置失败" description={models.configuration.error} actions={retry} /> : null}

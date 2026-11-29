@@ -326,11 +326,11 @@ func (s *Service) readLocalNoChargeEvidence(ctx context.Context, r *api.EnsureRe
 	return evidence, true
 }
 
-// ReadResourceResult reads only a confirmed original operation's provider
-// evidence.
+// ReadResourceResult reads the latest confirmed resource provisioning or resize
+// provider evidence for the resource set.
 func readResourceResult(ctx context.Context, tx *sql.Tx, setID string) (*ResourceResult, error) {
 	var data []byte
-	if err := tx.QueryRowContext(ctx, `SELECT result FROM fabric.operations WHERE resource_id=$1 AND kind='resource_provision' AND status='succeeded' AND observation_result='confirmed'`, setID).Scan(&data); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT result FROM fabric.operations WHERE resource_id=$1 AND kind IN ('resource_provision','resource_resize') AND status='succeeded' AND observation_result='confirmed' ORDER BY completed_at DESC, id DESC LIMIT 1`, setID).Scan(&data); err != nil {
 		return nil, err
 	}
 	var result ResourceResult

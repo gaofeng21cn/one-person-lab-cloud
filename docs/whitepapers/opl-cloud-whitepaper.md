@@ -10,15 +10,15 @@ Machine boundary: 面向用户的产品愿景源文，不持有服务实现、�
 > 让复杂知识工作跨越本机、私有数据、远端资源与对外服务，仍然保持连续、受控、可复查
 
 发布日期：2026-07-15
-最近修订：2026-11-24
+最近修订：2026-11-29
 
-适用对象：正在使用 AI 推进科研、基金、汇报、书籍或其他长期知识项目，希望沿用现有工作方式使用在线工作台、协作资源与远端计算，或者把成熟 Agent 能力提供给外部用户的个人、实验室和机构。
+适用对象：正在使用 AI 推进科研、基金、汇报、书籍或其他长期知识项目，希望以统一账号和受控权益使用本机 `OPL App`、AI 模型接入、伴生服务与私有软件包，或在需要时启用隔离的在线工作空间与托管智能体环境的个人、实验室和机构。
 
-核心判断：OPL Cloud 让工作从本机自然延伸到在线 Workspace、私有数据、远端资源、协作和 Agent 服务，同时让用户持续围绕成果工作，让权限、成本、证据与专业判断各归其位。
+核心判断：OPL Cloud 是 One Person Lab 生态的统一账号、权限与计费治理枢纽和按需托管运行层，先以同一 OPL 身份零配置打通 AI 接入、生态权益与按需在线工作空间，让权限、成本与证据各归其位，再随阶段推进逐步展开更丰富的服务交付与跨端工作链。
 
 ## 定位摘要
 
-OPL Cloud 是 One Person Lab 面向复杂知识工作的云端产品。用户继续围绕问题、材料、阶段、产物和审阅推进工作；系统在背后连接 AI、在线工作空间、账号策略、数据与计算资源、Agent 服务和可复查证据。
+OPL Cloud 是 One Person Lab 面向复杂知识工作的云端产品。用户以同一个 OPL 身份在生态中工作；OPL Cloud 负责统一账号鉴权、伴生服务与私有软件授权、额度与账单治理、按需托管工作空间以及可复查的财务与生命周期证据。
 
 OPL Cloud 从复杂知识工作的连续性出发组织云端能力。它让长期工作在环境变化后仍保持上下文连续，让资源使用受到清楚约束，让每份结果都能回到它的来源与责任方。
 
@@ -256,11 +256,13 @@ Fabric 连接获准资源，提交并监控任务。数据默认留在资源所�
 
 重要结果带有负责人、输入输出、审阅结果和继续入口。协作成员未来可以重新理解和修订，不依赖某个人记住全部过程。
 
-## 本文边界
+## 本文边界与演进层次
 
 这份白皮书面向用户解释 OPL Cloud 的设计理念与目标产品边界，回答“为什么这样设计会更好用、更可信”。功能清单、安装说明、服务状态、价格、发布时间与正式公告由对应产品页面提供。
 
-本文呈现 OPL Cloud 的产品选择与设计承诺。[架构](https://github.com/gaofeng21cn/one-person-lab-cloud/blob/main/docs/architecture.md)持有职责边界，[实现说明](https://github.com/gaofeng21cn/one-person-lab-cloud/blob/main/docs/implementation-architecture.md)和[当前状态](https://github.com/gaofeng21cn/one-person-lab-cloud/blob/main/docs/status.md)分别持有源码路径与验收证据，[安装说明](https://github.com/gaofeng21cn/one-person-lab-cloud/blob/main/docs/installation.md)区分公开版本和候选版本。文档、源码与构建不证明具体实例已部署，读者应按对应层次判断实际可用范围。
+需要清晰区分“当前核心能力”与“分期演进目标”：当前核心版本优先落实统一 OPL 账号与 Gateway 接入、面向 OPL 客户端/伴生服务/私有软件的统一权益门禁与发现、按需单槽位隔离 Workspace（交付默认 `OPL App` 或不可变构建智能体）以及可对账的财务与生命周期收据；而外部 `API / 嵌入组件 / 托管界面` 分发模板、逻辑外部数据连接器（OPL Connect）、异构集群/HPC 调度、本机与云端项目自动同步回流及科研过程血缘证据，则按路线图分期逐步展开。
+
+本文呈现 OPL Cloud 的产品选择与设计承诺。[架构](https://github.com/gaofeng21cn/one-person-lab-cloud/blob/main/docs/architecture.md)持有职责边界，[实现说明](https://github.com/gaofeng21cn/one-person-lab-cloud/blob/main/docs/implementation-architecture.md)和[当前状态](https://github.com/gaofeng21cn/one-person-lab-cloud/blob/main/docs/status.md)分别持有源码路径与验收证据，[路线图](https://github.com/gaofeng21cn/one-person-lab-cloud/blob/main/docs/roadmap.md)持有分期缺口与未决事项，[安装说明](https://github.com/gaofeng21cn/one-person-lab-cloud/blob/main/docs/installation.md)区分公开版本和候选版本。文档、源码与构建不证明具体实例已部署，读者应按对应层次判断实际可用范围。
 
 ## 结语
 

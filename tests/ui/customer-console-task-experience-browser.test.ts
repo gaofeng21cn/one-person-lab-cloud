@@ -395,7 +395,7 @@ test("customer task pages use customer language and expose task fields", { timeo
       await subscriptionSurface.getByText("Pilot Workspace", { exact: true }).waitFor({ state: "visible" });
       if (viewport.name === "mobile") {
         const firstSubscription = subscriptionSurface.locator(":scope > a").first();
-        await firstSubscription.getByText("Workspace ID: ws-1", { exact: true }).waitFor({ state: "visible" });
+        await firstSubscription.getByText("工作空间编号：ws-1", { exact: true }).waitFor({ state: "visible" });
         await firstSubscription.getByText("BASIC", { exact: true }).waitFor({ state: "visible" });
         await firstSubscription.getByText("$52.58", { exact: true }).waitFor({ state: "visible" });
         await firstSubscription.getByText("2026/07/01 至 2026/08/01", { exact: true }).waitFor({ state: "visible" });

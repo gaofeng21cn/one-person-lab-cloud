@@ -1,10 +1,19 @@
+import { useEffect, useRef, useState } from "react";
+
+import type { ApiError } from "../../api/console-api.ts";
 import type { AuthSession } from "../../api/dtos.ts";
+import { updateWorkspaceRenewalSettings } from "../../api/workspace-subscription-api.ts";
+import { requestConfirm } from "../../app/confirm-dialog-store.ts";
+import { renewalErrorCode } from "../../app/workspace-manual-renewal-model.ts";
 import { formatWorkspaceTransactionAmount } from "../../app/workspace-experience-model.ts";
 import { useWorkspaceManualRenewal } from "../../app/use-workspace-manual-renewal.ts";
+import { useWorkspacePlanChange } from "../../app/use-workspace-plan-change.ts";
 import { useWorkspaceSubscription } from "../../app/use-workspace-subscription.ts";
 import { useWorkspaceSubscriptionPlans, type WorkspaceSubscriptionPlans } from "../../app/use-workspace-subscription-plans.ts";
 import { formatDate } from "../../console-model.ts";
 import { Alert, Badge, Button } from "../ui/index.ts";
+import { WorkspacePlanChangeModal } from "./WorkspacePlanChangeModal.tsx";
+import { WorkspacePlanChangeSection } from "./WorkspacePlanChangeSection.tsx";
 import "./workspace-subscription.css";
 
 type Props = {
@@ -12,6 +21,7 @@ type Props = {
   workspace: { id: string; computePlanId?: string; storagePlanId?: string };
   layout?: "detail" | "billing";
   plans?: WorkspaceSubscriptionPlans;
+  onWorkspaceChanged?: () => void;
 };
 
 const statusLabels = { pending: "待确认", active: "生效中", expired: "已到期", terminated: "已终止" };
@@ -38,7 +48,7 @@ function storageDescription(source: WorkspaceSubscriptionPlans["storage"], id?: 
   return `${plan.name} · ${plan.capacityGiB} GiB`;
 }
 
-export function WorkspaceSubscriptionPanel({ session, workspace, layout = "detail", plans }: Props) {
+export function WorkspaceSubscriptionPanel({ session, workspace, layout = "detail", plans, onWorkspaceChanged }: Props) {
   const read = useWorkspaceSubscription(session, workspace.id);
   const ownPlans = useWorkspaceSubscriptionPlans(session, plans === undefined);
   const catalog = plans ?? ownPlans;
@@ -49,6 +59,89 @@ export function WorkspaceSubscriptionPanel({ session, workspace, layout = "detai
     storagePlanId: workspace.storagePlanId,
     onRenewed: read.refresh
   });
+  const planChange = useWorkspacePlanChange({
+    session,
+    workspaceId: workspace.id,
+    enabled: layout === "detail" && read.status === "available",
+    onChanged: () => {
+      read.refresh();
+      onWorkspaceChanged?.();
+    }
+  });
+  const [planChangeOpen, setPlanChangeOpen] = useState(false);
+  const [settingsBusy, setSettingsBusy] = useState(false);
+  const [settingsNotice, setSettingsNotice] = useState<{ tone: "info" | "danger"; text: string } | null>(null);
+  const settingsGen = useRef(0);
+  const scopeRef = useRef({ userId: session?.user.id || "", csrfToken: session?.csrfToken || "", workspaceId: workspace.id });
+  scopeRef.current = { userId: session?.user.id || "", csrfToken: session?.csrfToken || "", workspaceId: workspace.id };
+  useEffect(() => {
+    settingsGen.current += 1;
+    setSettingsBusy(false);
+    setSettingsNotice(null);
+    setPlanChangeOpen(false);
+  }, [session?.csrfToken, session?.user.id, workspace.id]);
+
+  const switchRenewalMode = async (targetMode: "manual" | "automatic", version: string) => {
+    if (!session || settingsBusy || renewal.busy) return;
+    const confirmed = await requestConfirm(
+      targetMode === "automatic"
+        ? {
+            title: "开启自动续费",
+            description: "开启后，系统将在当前付费期到期前按当前订阅方案自动扣费续期 1 个月，并记录自动续费授权。确认开启？",
+            confirmLabel: "确认开启",
+            cancelLabel: "取消"
+          }
+        : {
+            title: "切换为手动续费",
+            description: "切换为手动续费后，将取消自动续费授权，当前付费期到期后不再自动扣费。确认切换？",
+            confirmLabel: "确认切换",
+            cancelLabel: "取消"
+          }
+    );
+    if (!confirmed) return;
+    const attempt = ++settingsGen.current;
+    const userId = session.user.id;
+    const csrfToken = session.csrfToken;
+    const targetWorkspaceId = workspace.id;
+    const owns = () => settingsGen.current === attempt
+      && scopeRef.current.userId === userId
+      && scopeRef.current.csrfToken === csrfToken
+      && scopeRef.current.workspaceId === targetWorkspaceId;
+    if (!owns()) return;
+    setSettingsBusy(true);
+    setSettingsNotice(null);
+    try {
+      await updateWorkspaceRenewalSettings(
+        targetWorkspaceId,
+        targetMode === "automatic"
+          ? { renewalMode: "automatic", expectedRenewalSettingsVersion: version, automaticRenewalConsent: true }
+          : { renewalMode: "manual", expectedRenewalSettingsVersion: version },
+        csrfToken,
+        `workspace-renewal-settings:${targetWorkspaceId}:${crypto.randomUUID()}`
+      );
+      if (!owns()) return;
+      setSettingsBusy(false);
+      setSettingsNotice({
+        tone: "info",
+        text: targetMode === "automatic" ? "已开启自动续费，订阅状态已刷新。" : "已切换为手动续费，订阅状态已刷新。"
+      });
+      read.refresh();
+    } catch (error) {
+      if (!owns()) return;
+      setSettingsBusy(false);
+      const code = renewalErrorCode(error);
+      const httpStatus = (error as ApiError)?.status;
+      if (code === "VERSION_CONFLICT" || code === "SUBSCRIPTION_VERSION_CONFLICT" || httpStatus === 409) {
+        read.refresh();
+        setSettingsNotice({ tone: "danger", text: "订阅设置版本已更新，已刷新最新订阅状态，请重试。" });
+      } else if (httpStatus === 403) {
+        setSettingsNotice({ tone: "danger", text: "仅租户所有者或管理员可更改续费设置。" });
+      } else {
+        setSettingsNotice({ tone: "danger", text: "更新续费设置失败，请稍后重试。" });
+      }
+    }
+  };
+
   let content;
   if (read.status === "loading") content = <div className="source-loading" role="status"><span className="spinner" />正在读取订阅…</div>;
   else if (read.status === "unauthenticated") content = <p role="status">请先登录后查看订阅。</p>;
@@ -58,6 +151,10 @@ export function WorkspaceSubscriptionPanel({ session, workspace, layout = "detai
   else if (read.status === "available") {
     const subscription = read.subscription;
     const statusTone = subscription.status === "active" ? "success" : subscription.status === "pending" ? "warning" : subscription.status === "terminated" ? "danger" : "secondary";
+    const canManualRenew = subscription.status === "active" && subscription.renewalMode === "manual" && Boolean(workspace.computePlanId && workspace.storagePlanId);
+    const canResizePlan = layout === "detail" && subscription.status === "active" && Boolean(workspace.computePlanId && workspace.storagePlanId) && Boolean(session);
+    const canToggleMode = subscription.status === "active" && Boolean(session);
+    const actionBusy = renewal.busy || settingsBusy || planChange.submitBusy || planChange.cancelBusy;
     content = <>
       <dl className={layout === "detail" ? "data-list" : "workspace-primary-facts"}>
         <div><dt>计算方案</dt><dd>{computeDescription(catalog.compute, workspace.computePlanId)}</dd></div>
@@ -67,13 +164,71 @@ export function WorkspaceSubscriptionPanel({ session, workspace, layout = "detai
         <div><dt>订阅状态</dt><dd><Badge color={statusTone}>{statusLabels[subscription.status]}</Badge></dd></div>
         <div><dt>续费方式</dt><dd>{renewalLabels[subscription.renewalMode]}</dd></div>
       </dl>
-      {subscription.status === "active" && subscription.renewalMode === "manual" && workspace.computePlanId && workspace.storagePlanId ? (
+      {canManualRenew || canResizePlan || canToggleMode ? (
         <div className="workspace-actions">
-          <Button busy={renewal.busy} color="primary" disabled={renewal.busy} onClick={() => void renewal.start()} size="sm">立即续费</Button>
+          {canManualRenew ? (
+            <Button busy={renewal.busy} color="primary" disabled={actionBusy} onClick={() => void renewal.start()} size="sm">立即续费</Button>
+          ) : null}
+          {canResizePlan ? (
+            <Button
+              disabled={actionBusy || planChange.active !== null}
+              onClick={() => {
+                planChange.clearQuote();
+                setPlanChangeOpen(true);
+              }}
+              size="sm"
+              title={planChange.active ? "存在未完成的套餐变更或已预约的下期降配" : undefined}
+              type="button"
+              variant="outline"
+            >
+              变更套餐
+            </Button>
+          ) : null}
+          {canToggleMode ? (
+            subscription.renewalMode === "manual" ? (
+              <Button busy={settingsBusy} disabled={actionBusy} onClick={() => void switchRenewalMode("automatic", subscription.renewalSettingsVersion)} size="sm" variant="outline">开启自动续费</Button>
+            ) : (
+              <Button busy={settingsBusy} disabled={actionBusy} onClick={() => void switchRenewalMode("manual", subscription.renewalSettingsVersion)} size="sm" variant="outline">切换为手动续费</Button>
+            )
+          ) : null}
         </div>
       ) : null}
       {renewal.message ? <div role="status"><Alert color="info" title={renewal.message} /></div> : null}
+      {settingsNotice ? <div role="status"><Alert color={settingsNotice.tone} title={settingsNotice.text} /></div> : null}
       {catalog.compute.status === "unavailable" || catalog.storage.status === "unavailable" ? <div className="workspace-actions"><Button onClick={catalog.refresh} size="sm" variant="outline">重试套餐信息</Button></div> : null}
+      {layout === "detail" ? (
+        <WorkspacePlanChangeSection
+          active={planChange.active}
+          cancelBusy={planChange.cancelBusy}
+          catalog={catalog}
+          items={planChange.items}
+          listStatus={planChange.listStatus}
+          notice={planChange.notice}
+          onCancelScheduled={planChange.cancelScheduled}
+          onClearSelected={planChange.clearSelected}
+          onInspect={planChange.inspectPlanChange}
+          onRefresh={planChange.refresh}
+          selected={planChange.selected}
+          selectedBusy={planChange.selectedBusy}
+          selectedError={planChange.selectedError}
+        />
+      ) : null}
+      {layout === "detail" && workspace.computePlanId && workspace.storagePlanId ? (
+        <WorkspacePlanChangeModal
+          catalog={catalog}
+          currentComputePlanId={workspace.computePlanId}
+          currentStoragePlanId={workspace.storagePlanId}
+          onApplyQuote={planChange.applyQuote}
+          onClearQuote={planChange.clearQuote}
+          onClose={() => setPlanChangeOpen(false)}
+          onRequestQuote={planChange.requestQuote}
+          open={planChangeOpen}
+          quote={planChange.quote}
+          quoteBusy={planChange.quoteBusy}
+          quoteError={planChange.quoteError}
+          submitBusy={planChange.submitBusy}
+        />
+      ) : null}
       <details className="workspace-technical-details workspace-subscription-details">
         <summary>订阅技术详情</summary>
         <dl className="data-list">

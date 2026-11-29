@@ -51,13 +51,17 @@ OPL Cloud 是 OPL 产品体系中的第四层，仍在持续实现中。`OPL Bas
 
 ## 当前聚焦
 
-当前交付目标是用精简的 Console 管理工作空间、余额和用量，通过同一条工作空间链交付默认 OPL App 及其原生界面，或可选的已构建 Agent。Cloud 身份模式的认证、工作空间、Publisher 和交付功能通过
-`Console -> Console BFF -> 领域服务`
-访问各自负责人；共用的 Gateway/Billing 面板和旧身份模式的工作空间路径仍调用 Control Plane API。Sub2API 仍是唯一钱包负责人。公开 Beta 目标包括零余额注册、管理员充值和受控购买；客户自助支付与充值仍属后续范围。
+当前公开 Beta 聚焦于提供精简的 **OPL Console**，用于管理在线工作空间（Workspace）、账户额度/余额与用量，并通过同一条工作空间链交付默认的 **OPL App** 工作台（及其原生界面），或交付已构建并发布的 **Agent** 服务。公开 Beta 流程支持零余额注册、管理员充值和受控购买；客户自助支付与充值仍属后续范围。
 
-当前源码已经包含适用于 Linux 主机的 `local-docker` 工作空间适配器。它要求工作空间存储位于启用项目配额的独立 ext4/XFS 挂载点上；主机条件不满足时会明确失败，不会假装配额已经生效。
+<details>
+  <summary><strong>实现与运行时适配器细节</strong></summary>
 
-源码能力、公开版本和具体实例是三个不同层次。当前公开 Product Release 是 `v0.1.8`，它承载可移植的 Cloud 源码与部署包；具体实例仍有独立的配置和部署证据。请从[当前状态](docs/status.md)了解已经验证的能力，从[安装说明](docs/installation.md)了解公开版本边界，从[路线图](docs/roadmap.md)了解仍未闭合的端到端结果。
+- **Console、领域服务与钱包适配器**：Cloud 身份模式的认证、工作空间、Publisher 与 Serve 交付链路经由 `Console BFF` 访问各自领域服务，共用的 Gateway/Billing 面板及旧版工作空间路径仍保留 Control Plane 适配器；外部钱包权威（`Sub2API`）继续持有可用余额、API Key 与用量记录。详见[架构与职责边界](docs/architecture.md)和[当前状态](docs/status.md)。
+- **本地 Linux 工作空间适配器（`local-docker`）**：当前源码已包含适用于 Linux 主机的 `local-docker` 工作空间适配器，要求工作空间存储位于启用项目配额（project quota）的独立 `ext4`/`XFS` 挂载点上；主机条件不满足时会明确失败，不会假装配额已经生效。
+
+</details>
+
+源码能力、公开版本和具体部署实例是三个不同层次。可移植的 OPL Cloud 产品发布版本与部署包统一发布于 [GitHub Releases](https://github.com/gaofeng21cn/one-person-lab-cloud/releases)，各具体实例拥有独立的配置与部署证据。请从[当前状态](docs/status.md)了解已经验证的能力，从[安装说明](docs/installation.md)了解公开版本与部署边界，从[架构说明](docs/architecture.md)了解职责划分，从[路线图](docs/roadmap.md)了解仍未闭合的端到端结果。
 
 ## 一条连续的工作链
 
@@ -76,7 +80,7 @@ OPL Cloud 是 OPL 产品体系中的第四层，仍在持续实现中。`OPL Bas
 
 `one-person-lab-cloud` 是 OPL Cloud 唯一的产品与实现仓库，负责公开愿景、目标架构、白皮书、路线图、Console UI/BFF、Capability、Build、Runtime Control、Workspace、Resource Catalog、Serve、Gateway Integration/CloudIdentity、Fabric、Ledger、保留的 Control Plane 路径、机器合同、通用安装资产、GHCR 镜像、GitHub Release 和可复用的服务商适配器。`opl-cloud` 仍是 npm 包、镜像、二进制、服务、命名空间、环境变量和运行器标签中的短名称，不代表另一个仓库。
 
-`opl-instance-medopl` 是 `medopl` 实例的唯一负责人，管理域名、Tencent/TKE 选择、启用的 OPL Cloud 套餐、生产环境与密钥、部署流程、镜像固定、回滚和回执。已抽取的套餐与版本化价格策略由 OPL Cloud Resource Catalog 持有，Control Plane 为原有调用者保留旧价格目录；实例不能自行改价。实例只使用不可变的 OPL Cloud 源码提交标识和镜像摘要，不复制产品源码或运行时代码。
+具体的部署实例（例如托管生产部署）各自负责其域名、云平台与集群选型、启用的 OPL Cloud 套餐子集、生产环境与密钥、部署流程、镜像摘要固定、回滚和回执。已抽取的套餐与版本化价格策略由 OPL Cloud Resource Catalog 持有，Control Plane 为原有调用者保留旧价格目录；部署实例不能自行改价。各实例只使用不可变的 OPL Cloud 源码提交标识和镜像摘要，不复制产品源码或运行时代码。
 
 设计、合同、生成物、测试通过或镜像发布，都不能单独证明某个实例已经部署并可用。能力、健康、安全、账单、发布和验收结论，必须分别读取相应的实现、机器合同、运行结果和负责人回执。[路线图](docs/roadmap.md)只负责记录尚未完成的 OPL Cloud 结果和下一步，不是运行状态看板。
 

@@ -923,6 +923,45 @@ func (p *TencentProvider) RenewStorageVolume(ctx context.Context, volume Storage
 	return volume, nil
 }
 
+// ResizeStorageVolume expands a provisioned CBS volume in place via opl-tencent-provisioner resize_disk.
+func (p *TencentProvider) ResizeStorageVolume(ctx context.Context, volume StorageVolume, targetSizeGB int) (StorageVolume, error) {
+	if volume.ID == "" || !strings.HasPrefix(volume.ProviderResourceID, "disk-") || targetSizeGB <= 0 || volume.SizeGB <= 0 {
+		return StorageVolume{}, fmt.Errorf("storage_volume_resize_identity_required")
+	}
+	region := volume.ProviderData["region"]
+	if region == "" || region != strings.TrimSpace(region) {
+		return volume, fmt.Errorf("storage_cbs_region_identity_required")
+	}
+	response, err := p.provision(ctx, provisionerRequest{
+		Action:    "resize_disk",
+		AccountID: volume.AccountID,
+		Region:    region,
+		Tags:      volume.CostTags,
+		Storage: provisionerStorage{
+			ID:            volume.ProviderResourceID,
+			SizeGB:        uint64(targetSizeGB),
+			CurrentSizeGB: uint64(volume.SizeGB),
+			Zone:          volume.Zone,
+			DiskType:      volume.DiskType,
+		},
+	})
+	if err != nil {
+		return StorageVolume{}, err
+	}
+	if response.OK && (response.StorageVolumeID != volume.ProviderResourceID || !exactStorageRegionReadback(response, region)) {
+		return volume, fmt.Errorf("storage_cbs_region_readback_mismatch")
+	}
+	if response.StorageVolumeID != "" {
+		volume.ProviderResourceID = response.StorageVolumeID
+	}
+	applyStorageReadback(&volume, response)
+	if !response.OK {
+		return volume, provisionerError(response)
+	}
+	volume.SizeGB = targetSizeGB
+	return volume, nil
+}
+
 func applyStorageReadback(volume *StorageVolume, response provisionerResponse) {
 	volume.ProviderRequestID = firstNonEmpty(response.ProviderRequestID, volume.ProviderRequestID)
 	volume.CBSStatus = response.CBSStatus

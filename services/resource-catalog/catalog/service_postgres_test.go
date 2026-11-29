@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	api "opl-cloud/packages/contracts/go/api"
+	"opl-cloud/packages/contracts/go/owneridentity"
 	"opl-cloud/services/internal/ownerservice"
 	"opl-cloud/services/internal/ownerstore/ownerstoretest"
 	"opl-cloud/services/resource-catalog/migrations"
@@ -364,10 +365,11 @@ func TestDeployQuoteLifecycle(t *testing.T) {
 		t.Fatalf("cross-tenant read code = %v, want NotFound", status.Code(err))
 	}
 
-	// A resize request is refused with the gap named, not answered with a
-	// deploy-shaped offer.
-	if _, err := service.CreateQuote(ctx, &api.CreateQuoteRpcRequest{Context: member, Body: &api.QuoteRequest{Purpose: api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_RESIZE, WorkspaceId: proto.String("ws-1"), ComputePlanId: computePlanID, StoragePlanId: storagePlanID, PeriodMonths: 1}}); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("resize quote code = %v, want Unimplemented", status.Code(err))
+	// Without wired Workspace/Fabric plan-change readers, resize quotes report
+	// owner capability unavailable cleanly instead of answering with a deploy offer.
+	_, rzErr := service.CreateQuote(ctx, &api.CreateQuoteRpcRequest{Context: member, Body: &api.QuoteRequest{Purpose: api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_RESIZE, WorkspaceId: proto.String("ws-1"), ComputePlanId: computePlanID, StoragePlanId: storagePlanID, PeriodMonths: 1}})
+	if code, ok := owneridentity.ErrorCode(rzErr); status.Code(rzErr) != codes.Unavailable || !ok || code != api.ErrorCodeEnum_ERROR_CODE_ENUM_OWNER_CAPABILITY_UNAVAILABLE {
+		t.Fatalf("resize quote without plan-change clients = %v (code=%v ok=%t), want Unavailable + OWNER_CAPABILITY_UNAVAILABLE", rzErr, code, ok)
 	}
 	// A deploy quote is not bound to an existing workspace.
 	if _, err := service.CreateQuote(ctx, &api.CreateQuoteRpcRequest{Context: member, Body: &api.QuoteRequest{Purpose: api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_DEPLOY, WorkspaceId: proto.String("ws-1"), ComputePlanId: computePlanID, StoragePlanId: storagePlanID, PeriodMonths: 1}}); status.Code(err) != codes.InvalidArgument {
@@ -419,9 +421,9 @@ func TestQuoteAcceptanceBindsOneOperation(t *testing.T) {
 	if _, err := accept("obl-2"); status.Code(err) != codes.AlreadyExists {
 		t.Fatalf("second obligation code = %v, want AlreadyExists", status.Code(err))
 	}
-	// A plan-change acceptance is refused with the gap named.
-	if _, err := service.AcceptQuote(workspace, &api.AcceptQuoteRequest{Context: member, QuoteId: quote.GetId(), WorkspaceId: "ws-1", ObligationId: "obl-3", PlanChangeId: proto.String("pc-1")}); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("plan-change acceptance code = %v, want Unimplemented", status.Code(err))
+	// A plan-change acceptance cannot bind a deploy quote.
+	if _, err := service.AcceptQuote(workspace, &api.AcceptQuoteRequest{Context: member, QuoteId: quote.GetId(), WorkspaceId: "ws-1", ObligationId: "obl-3", PlanChangeId: proto.String("pc-1")}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("plan-change acceptance on deploy quote code = %v, want InvalidArgument", status.Code(err))
 	}
 
 	// An offer past its expiry is refused rather than accepted.

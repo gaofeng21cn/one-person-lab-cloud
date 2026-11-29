@@ -7,7 +7,7 @@ import { createServer } from "vite";
 import react from "@vitejs/plugin-react";
 import type { Browser, Page } from "playwright";
 
-import { getWorkspaceSubscription } from "../../apps/console-ui/src/api/workspace-subscription-api.ts";
+import { getWorkspaceSubscription, updateWorkspaceRenewalSettings } from "../../apps/console-ui/src/api/workspace-subscription-api.ts";
 import { launchBrowser } from "../../tools/launch-browser.ts";
 
 function subscription(workspaceId = "workspace-one", overrides: Record<string, unknown> = {}) {
@@ -108,6 +108,7 @@ async function startFixture(t: { after: (fn: () => Promise<unknown>) => void }, 
             import { CustomerPages } from "/apps/console-ui/src/pages/CustomerPages.tsx";
             import { WorkspaceDetailPage } from "/apps/console-ui/src/components/workspaces/WorkspaceDetailPage.tsx";
             import { WorkspaceSubscriptionPanel } from "/apps/console-ui/src/components/workspaces/WorkspaceSubscriptionPanel.tsx";
+            import { ConfirmDialogHost } from "/apps/console-ui/src/components/ui/ConfirmDialog.tsx";
             const root = createRoot(document.getElementById("root"));
             const base = await currentSession();
             const source = data => ({ source: "workspace", status: "available", available: true, fetchedAt: "2026-11-12T00:00:00Z", data });
@@ -121,7 +122,8 @@ async function startFixture(t: { after: (fn: () => Promise<unknown>) => void }, 
                 billing: { view, setView: value => window.mountSubscription({ surface: "billing", view: value, ids }),
                   receipts: { value: { ...source({ receipts: [{ receiptId: "old-receipt", type: "billing.workspace_purchased.v1", status: "completed", workspaceId: "workspace-one", createdAt: "2026-10-01T00:00:00Z", totalUsdMicros: 12340000 }] }), source: "ledger" } }, detail: { value: null } }
               };
-              flushSync(() => root.render(surface === "panel" ? React.createElement(WorkspaceSubscriptionPanel, { session, workspace: items[0] }) : surface === "billing" ? React.createElement(CustomerPages, { controller, route: { kind: "customer.billing" } }) : React.createElement(WorkspaceDetailPage, { controller })));
+              const body = surface === "panel" ? React.createElement(WorkspaceSubscriptionPanel, { session, workspace: items[0] }) : surface === "billing" ? React.createElement(CustomerPages, { controller, route: { kind: "customer.billing" } }) : React.createElement(WorkspaceDetailPage, { controller });
+              flushSync(() => root.render(React.createElement(React.Fragment, null, body, React.createElement(ConfirmDialogHost))));
             };
             window.leaveSubscription = () => flushSync(() => root.render(React.createElement("p", null, "left")));
             window.mountSubscription(${JSON.stringify({ surface: initialSurface })});
@@ -215,7 +217,7 @@ test("real detail and billing consumers read native subscriptions independently 
   assert.equal(await page.getByText("PRO", { exact: true }).count(), 0);
   await page.getByRole("link", { name: "workspace-zero", exact: true }).click();
   assert.equal(await page.locator("body").getAttribute("data-navigation"), "/console/workspaces/workspace-zero");
-  await page.getByRole("radio", { name: "个人历史账单", exact: true }).click();
+  await page.getByRole("radio", { name: "历史账单归档", exact: true }).click();
   await page.getByText("扣款 $12.34", { exact: true }).first().waitFor();
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -474,5 +476,147 @@ test("shared Catalog reads reject old tenant replies and never multiply with Bil
   await panel(page).getByText("仅租户所有者或管理员可查看订阅与费用。", { exact: true }).first().waitFor();
   assert.deepEqual(counts, { compute: 2, storage: 2 });
   assert.equal(await page.getByText("当前身份计算方案", { exact: false }).count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test("updateWorkspaceRenewalSettings enforces contract shapes and renewal UI toggles with explicit consent and VERSION_CONFLICT recovery", { timeout: 60_000 }, async (t) => {
+  const originalFetch = globalThis.fetch;
+  const apiCalls: Array<{ path: string; method?: string; headers?: unknown; body?: unknown }> = [];
+  globalThis.fetch = async (input, init) => {
+    apiCalls.push({
+      path: String(input),
+      method: init?.method,
+      headers: init?.headers,
+      body: init?.body ? JSON.parse(String(init.body)) : undefined
+    });
+    return Response.json({
+      operationId: "op-ren-settings-1",
+      owner: "workspace",
+      kind: "update_renewal_settings",
+      resourceId: "workspace-one",
+      status: "succeeded",
+      stage: "consent_commit"
+    }, { status: 202 });
+  };
+  try {
+    await assert.rejects(
+      updateWorkspaceRenewalSettings("workspace-one", { renewalMode: "automatic", expectedRenewalSettingsVersion: "0" }, "csrf", "k1"),
+      /invalid_renewal_settings_request/
+    );
+    await assert.rejects(
+      updateWorkspaceRenewalSettings("workspace-one", { renewalMode: "manual", expectedRenewalSettingsVersion: "0", automaticRenewalConsent: true }, "csrf", "k2"),
+      /invalid_renewal_settings_request/
+    );
+    const op = await updateWorkspaceRenewalSettings(
+      "workspace-one",
+      { renewalMode: "automatic", expectedRenewalSettingsVersion: "0", automaticRenewalConsent: true },
+      "csrf-token",
+      "idem-settings-1"
+    );
+    assert.equal(op.operationId, "op-ren-settings-1");
+    assert.equal(apiCalls.length, 1);
+    assert.equal(apiCalls[0].method, "PUT");
+    assert.equal(apiCalls[0].path, "/api/v2/workspaces/workspace-one/subscription/renewal");
+    assert.deepEqual(apiCalls[0].body, { renewalMode: "automatic", expectedRenewalSettingsVersion: "0", automaticRenewalConsent: true });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  const { page, origin, errors } = await startFixture(t);
+  let renewalMode: "manual" | "automatic" = "manual";
+  let renewalSettingsVersion = "1";
+  let renewalConsentId: string | undefined;
+  let subscriptionReads = 0;
+  let forceConflict = false;
+  const putRequests: Array<{ headers: Record<string, string>; body: unknown }> = [];
+  await page.route("**/api/v2/workspaces/*/subscription", async (route) => {
+    subscriptionReads += 1;
+    await route.fulfill({
+      json: subscription("workspace-one", {
+        renewalMode,
+        renewalSettingsVersion,
+        ...(renewalConsentId ? { renewalConsentId } : {})
+      })
+    });
+  });
+  await page.route("**/api/v2/workspaces/*/subscription/renewal", async (route) => {
+    assert.equal(route.request().method(), "PUT");
+    const headers = route.request().headers();
+    const body = route.request().postDataJSON();
+    putRequests.push({ headers, body });
+    if (forceConflict) {
+      forceConflict = false;
+      renewalSettingsVersion = "9";
+      return route.fulfill({ status: 409, json: { code: "VERSION_CONFLICT", message: "stale renewal settings version" } });
+    }
+    if (body.renewalMode === "automatic") {
+      renewalMode = "automatic";
+      renewalSettingsVersion = "2";
+      renewalConsentId = "consent-next";
+    } else {
+      renewalMode = "manual";
+      renewalSettingsVersion = "3";
+      renewalConsentId = undefined;
+    }
+    return route.fulfill({
+      status: 202,
+      json: {
+        operationId: `op-ren-${renewalSettingsVersion}`,
+        owner: "workspace",
+        kind: "update_renewal_settings",
+        resourceId: "workspace-one",
+        status: "succeeded",
+        stage: "consent_commit"
+      }
+    });
+  });
+
+  await page.goto(`${origin}__subscription`);
+  await openBillingTab(page);
+  await panel(page).getByRole("button", { name: "开启自动续费", exact: true }).waitFor();
+
+  // Cancel confirmation must issue zero PUTs.
+  await panel(page).getByRole("button", { name: "开启自动续费", exact: true }).click();
+  await page.getByRole("dialog").waitFor();
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+  assert.equal(putRequests.length, 0);
+
+  // Confirm enable automatic renewal.
+  const readsBeforeEnable = subscriptionReads;
+  await panel(page).getByRole("button", { name: "开启自动续费", exact: true }).click();
+  await page.getByRole("dialog").waitFor();
+  await page.getByRole("button", { name: "确认开启", exact: true }).click();
+  await panel(page).getByText("自动续费", { exact: true }).waitFor();
+  await panel(page).getByRole("button", { name: "切换为手动续费", exact: true }).waitFor();
+  assert.equal(putRequests.length, 1);
+  assert.equal(putRequests[0].headers["x-csrf-token"], "csrf-original");
+  assert.ok(putRequests[0].headers["idempotency-key"]);
+  assert.deepEqual(putRequests[0].body, {
+    renewalMode: "automatic",
+    expectedRenewalSettingsVersion: "1",
+    automaticRenewalConsent: true
+  });
+  assert.ok(subscriptionReads > readsBeforeEnable);
+
+  // Confirm switch back to manual renewal.
+  await panel(page).getByRole("button", { name: "切换为手动续费", exact: true }).click();
+  await page.getByRole("dialog").waitFor();
+  await page.getByRole("button", { name: "确认切换", exact: true }).click();
+  await panel(page).getByText("手动续费", { exact: true }).waitFor();
+  await panel(page).getByRole("button", { name: "开启自动续费", exact: true }).waitFor();
+  assert.equal(putRequests.length, 2);
+  assert.deepEqual(putRequests[1].body, {
+    renewalMode: "manual",
+    expectedRenewalSettingsVersion: "2"
+  });
+
+  // 409 VERSION_CONFLICT refreshes subscription and alerts user.
+  forceConflict = true;
+  const readsBeforeConflict = subscriptionReads;
+  await panel(page).getByRole("button", { name: "开启自动续费", exact: true }).click();
+  await page.getByRole("dialog").waitFor();
+  await page.getByRole("button", { name: "确认开启", exact: true }).click();
+  await panel(page).getByText("订阅设置版本已更新，已刷新最新订阅状态，请重试。", { exact: true }).waitFor();
+  assert.ok(subscriptionReads > readsBeforeConflict);
   assert.deepEqual(errors, []);
 });

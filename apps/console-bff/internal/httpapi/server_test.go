@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 // fakeReader is a typed owner reader double. Each owner read either returns the
 // configured fact or a configured error, so a missing owner is a real failure.
 type fakeReader struct {
+	mu               sync.Mutex
 	workspace        *api.Workspace
 	deployments      *api.DeploymentPage
 	access           *api.WorkspaceAccess
@@ -38,8 +40,10 @@ func (f *fakeReader) Workspace(context.Context, string) (*api.Workspace, error) 
 }
 
 func (f *fakeReader) Deployments(_ context.Context, _ string, cursor string, limit int32) (*api.DeploymentPage, error) {
+	f.mu.Lock()
 	f.deploymentCursor, f.deploymentLimit = cursor, limit
 	f.deploymentCalls++
+	f.mu.Unlock()
 	return f.deployments, f.err
 }
 
@@ -63,6 +67,7 @@ func (f *fakeReader) Operation(_ context.Context, _ owneridentity.Owner, _ strin
 // decision are configured separately so a test can show that a valid session alone
 // does not authorize an action.
 type fakeIdentity struct {
+	mu        sync.Mutex
 	session   *api.Session
 	decision  *api.AuthorizationDecision
 	decisions map[api.AuthorizationActionEnum]*api.AuthorizationDecision
@@ -75,7 +80,9 @@ func (f *fakeIdentity) Session(context.Context, string) (*api.Session, error) {
 }
 
 func (f *fakeIdentity) Authorize(_ context.Context, request *api.AuthorizationRequest) (*api.AuthorizationDecision, error) {
+	f.mu.Lock()
 	f.requests = append(f.requests, request)
+	f.mu.Unlock()
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -375,15 +382,18 @@ func TestAuthorizationRequestCarriesTheSessionScope(t *testing.T) {
 	if len(identity.requests) != 5 {
 		t.Fatalf("authorization requests = %d, want 5 (one decision per owner read)", len(identity.requests))
 	}
-	sent := identity.requests[0]
-	if sent.GetActorId() != "actor-1" {
-		t.Fatalf("authorization actor = %q, want the session actor", sent.GetActorId())
+	audiences := map[api.AuthorizationActionEnum]api.OwnerEnum{}
+	for _, sent := range identity.requests {
+		if sent.GetActorId() != "actor-1" {
+			t.Fatalf("authorization actor = %q, want the session actor", sent.GetActorId())
+		}
+		if sent.GetScope().GetTenant().GetTenantId() != "tenant-1" {
+			t.Fatalf("authorization scope = %+v, want the session tenant", sent.GetScope())
+		}
+		audiences[sent.GetAction()] = sent.GetAudienceOwner()
 	}
-	if sent.GetScope().GetTenant().GetTenantId() != "tenant-1" {
-		t.Fatalf("authorization scope = %+v, want the session tenant", sent.GetScope())
-	}
-	if sent.GetAudienceOwner() != api.OwnerEnum_OWNER_ENUM_WORKSPACE {
-		t.Fatalf("authorization audience = %v, want workspace", sent.GetAudienceOwner())
+	if audiences[api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACE] != api.OwnerEnum_OWNER_ENUM_WORKSPACE {
+		t.Fatalf("workspace read audience = %v, want workspace", audiences[api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACE])
 	}
 }
 

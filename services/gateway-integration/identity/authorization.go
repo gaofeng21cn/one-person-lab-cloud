@@ -175,6 +175,24 @@ func (s *Service) AuthorizeAction(ctx context.Context, r *api.AuthorizationReque
 			// reveal roles; the original decision is checked below before allowing it.
 			p = actions[api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVEALWORKSPACEAPPLICATIONCREDENTIALS]
 			p.owner = api.OwnerEnum_OWNER_ENUM_FABRIC
+		case r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READSUBSCRIPTIONPLANSTATE && caller == owneridentity.Workspace.Service() &&
+			r.GetAuthorizationContextId() != "" && tid != "" && r.Resource.GetKind() == api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE && strings.TrimSpace(r.Resource.GetId()) != "":
+			// Live-session CreateQuote(purpose=resize) continues across Workspace to read the
+			// active subscription plan state; the original CREATEQUOTE decision is verified below.
+			p = actions[api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEQUOTE]
+			p.owner = api.OwnerEnum_OWNER_ENUM_WORKSPACE
+		case (r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READAPPROVEDPLANTRANSITION || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READEXECUTIONPLAN) && caller == owneridentity.Fabric.Service() &&
+			r.GetAuthorizationContextId() != "" && tid != "" && r.Resource.GetKind() == api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE && strings.TrimSpace(r.Resource.GetId()) != "":
+			// Live-session CreateQuote(purpose=resize) continues across Fabric to read the
+			// approved plan transition and provider execution plan; the original CREATEQUOTE decision is verified below.
+			p = actions[api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEQUOTE]
+			p.owner = api.OwnerEnum_OWNER_ENUM_FABRIC
+		case r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_EXECUTESCHEDULEDPLANCHANGE && caller == owneridentity.Workspace.Service() &&
+			r.GetAuthorizationContextId() != "" && tid != "" && r.Resource.GetKind() == api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE && strings.TrimSpace(r.Resource.GetId()) != "":
+			// Live-session ResizeWorkspace schedules a downgrade_next_period by deriving an
+			// EXECUTESCHEDULEDPLANCHANGE context from its verified RESIZEWORKSPACE decision.
+			p = actions[api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESIZEWORKSPACE]
+			p.owner = api.OwnerEnum_OWNER_ENUM_WORKSPACE
 		default:
 			return nil, denied()
 		}
@@ -194,10 +212,19 @@ func (s *Service) AuthorizeAction(ctx context.Context, r *api.AuthorizationReque
 			return nil, denied()
 		}
 		if sameAction(original, r) {
-			return s.verifyOriginalContext(ctx, r, version)
+			return revalidateOriginalContext(original, r, version)
 		}
 	}
 	return s.saveDecision(ctx, r, version)
+}
+
+func revalidateOriginalContext(original *api.AuthorizationDecision, r *api.AuthorizationRequest, version int64) (*api.AuthorizationDecision, error) {
+	if original.PermissionVersion != version || original.GetActorId() != r.ActorId || original.GetSessionId() != r.GetSessionId() || !proto.Equal(original.Scope, r.Scope) || !original.ExpiresAt.AsTime().After(time.Now()) || !sameAction(original, r) {
+		return nil, denied()
+	}
+	original.Result = api.AuthorizationResult_AUTHORIZATION_RESULT_ALLOWED
+	original.Issuer = api.AuthorizationIssuer_AUTHORIZATION_ISSUER_CLOUD_IDENTITY
+	return original, nil
 }
 
 // verifyOriginalContext revalidates a presented authorization context against the
@@ -210,12 +237,7 @@ func (s *Service) verifyOriginalContext(ctx context.Context, r *api.Authorizatio
 	if e != nil {
 		return nil, e
 	}
-	if original.PermissionVersion != version || original.GetActorId() != r.ActorId || original.GetSessionId() != r.GetSessionId() || !proto.Equal(original.Scope, r.Scope) || !original.ExpiresAt.AsTime().After(time.Now()) || !sameAction(original, r) {
-		return nil, denied()
-	}
-	original.Result = api.AuthorizationResult_AUTHORIZATION_RESULT_ALLOWED
-	original.Issuer = api.AuthorizationIssuer_AUTHORIZATION_ISSUER_CLOUD_IDENTITY
-	return original, nil
+	return revalidateOriginalContext(original, r, version)
 }
 
 // scopeMatchesSession reports whether the request scope is exactly the scope the
@@ -232,6 +254,31 @@ func sameAction(d *api.AuthorizationDecision, r *api.AuthorizationRequest) bool 
 	return d.Action == r.Action && d.AudienceOwner == r.AudienceOwner && proto.Equal(d.Resource, r.Resource)
 }
 func publisherContinuation(d *api.AuthorizationDecision, r *api.AuthorizationRequest, caller owneridentity.Service) bool {
+	if d.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEQUOTE {
+		if d.AudienceOwner != api.OwnerEnum_OWNER_ENUM_RESOURCE_CATALOG ||
+			d.Resource.GetKind() != api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG ||
+			d.Resource.GetId() != "" ||
+			r.Resource.GetKind() != api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE ||
+			strings.TrimSpace(r.Resource.GetId()) == "" {
+			return false
+		}
+		if caller == owneridentity.Workspace.Service() {
+			return r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_WORKSPACE &&
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READSUBSCRIPTIONPLANSTATE
+		}
+		if caller == owneridentity.Fabric.Service() {
+			return r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_FABRIC &&
+				(r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READAPPROVEDPLANTRANSITION ||
+					r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READEXECUTIONPLAN)
+		}
+		return false
+	}
+	if d.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESIZEWORKSPACE {
+		return d.AudienceOwner == api.OwnerEnum_OWNER_ENUM_WORKSPACE && caller == owneridentity.Workspace.Service() &&
+			r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_WORKSPACE &&
+			r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_EXECUTESCHEDULEDPLANCHANGE &&
+			proto.Equal(d.Resource, r.Resource)
+	}
 	if d.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVEALWORKSPACEAPPLICATIONCREDENTIALS {
 		return d.AudienceOwner == api.OwnerEnum_OWNER_ENUM_WORKSPACE && caller == owneridentity.Fabric.Service() &&
 			r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_FABRIC && r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_OBSERVERESOURCES && proto.Equal(d.Resource, r.Resource)
@@ -345,6 +392,11 @@ var workspaceLaunchActions = []api.AuthorizationActionEnum{
 	// through the same accepted obligation. The read names no other owner's
 	// resource, so it is a bound continuation rather than a widened grant.
 	workspaceListRuntimeVersions,
+	// Suspending or resuming the accepted Fabric resources during Workspace
+	// lifecycle or Tenant suspension/re-enablement continues the same Workspace
+	// obligation without widening it into resource creation or release.
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SUSPENDACCEPTEDRESOURCES,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES,
 }
 
 // workspaceDeletionActions is the continuation surface of an accepted
@@ -371,8 +423,48 @@ var workspaceDeletionActions = []api.AuthorizationActionEnum{
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETRECEIPT,
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READWALLETACTION,
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDCONFIRMEDDELETION,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDSUPPLEMENTONDELETION,
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_BINDMANAGEDSECRET,
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RELEASEREFERENCE,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDPLANCHANGEEVIDENCE,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPLANCHANGE,
+}
+
+var workspaceResizeActions = []api.AuthorizationActionEnum{
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDPLANCHANGEEVIDENCE,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CHARGEPLANCHANGESUPPLEMENT,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_COMPLETEACCEPTEDOBLIGATION,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPLANCHANGE,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETQUOTE,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETRECEIPT,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_OBSERVERESOURCES,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READAPPROVEDPLANTRANSITION,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READEXECUTIONPLAN,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READPLANCHANGEFAILURE,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READSUBSCRIPTIONPLANSTATE,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READWALLETACTION,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDPLANCHANGECOMPENSATION,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESIZEACCEPTEDRESOURCES,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESTOREAFTERRESOURCECHANGE,
+}
+
+var workspaceScheduledPlanChangeActions = []api.AuthorizationActionEnum{
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDPLANCHANGEEVIDENCE,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CHARGEACCEPTEDOBLIGATION,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_COMPLETEACCEPTEDOBLIGATION,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DEBITSCHEDULEDPERIOD,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPLANCHANGE,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETQUOTE,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETRECEIPT,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_OBSERVERESOURCES,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READEXECUTIONPLAN,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READNEXTPERIODOBLIGATION,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READPLANCHANGEFAILURE,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READRENEWALCONSENT,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READWALLETACTION,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDPLANCHANGECOMPENSATION,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESIZEACCEPTEDRESOURCES,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESTOREAFTERRESOURCECHANGE,
 }
 
 // workspaceRenewalActions is the continuation surface of an accepted
@@ -400,6 +492,7 @@ var workspaceRenewalActions = []api.AuthorizationActionEnum{
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READWALLETACTION,
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDRECEIPT,
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETRECEIPT,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDRENEWALFAILURE,
 }
 
 // grantOwner resolves the owner readback, the accepted action and the
@@ -437,6 +530,10 @@ func (s *Service) grantOwner(owner api.OwnerEnum, accepted api.AuthorizationActi
 			return s.WorkspaceCommit, accepted, workspaceDeletionActions
 		case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWWORKSPACE:
 			return s.WorkspaceCommit, accepted, workspaceRenewalActions
+		case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESIZEWORKSPACE:
+			return s.WorkspaceCommit, accepted, workspaceResizeActions
+		case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_EXECUTESCHEDULEDPLANCHANGE:
+			return s.WorkspaceCommit, accepted, workspaceScheduledPlanChangeActions
 		}
 	}
 	return nil, 0, nil
@@ -452,7 +549,27 @@ func validOwnerCommit(actual *api.OwnerCommitEvidence, d *api.AuthorizationDecis
 		actual.AcceptedAction == action && actual.AcceptedAt.IsValid() && !actual.AcceptedAt.AsTime().Before(d.IssuedAt.AsTime()) &&
 		!actual.AcceptedAt.AsTime().After(d.ExpiresAt.AsTime()) && actual.AcceptedInputDigest != "" && actual.CommittedVersion >= 1 &&
 		(owner != api.OwnerEnum_OWNER_ENUM_SERVE || validServeUpdateCommit(actual)) &&
-		(owner != api.OwnerEnum_OWNER_ENUM_WORKSPACE || (d.Resource.GetKind() == api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE && (d.Resource.GetId() == "" || d.Resource.GetId() == actual.ResourceId)))
+		(owner != api.OwnerEnum_OWNER_ENUM_WORKSPACE || validWorkspaceCommitResource(actual, d, action))
+}
+
+func validWorkspaceCommitResource(actual *api.OwnerCommitEvidence, d *api.AuthorizationDecision, action api.AuthorizationActionEnum) bool {
+	if action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESIZEWORKSPACE ||
+		action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_EXECUTESCHEDULEDPLANCHANGE {
+		return validWorkspacePlanChangeCommit(actual, d)
+	}
+	return d.Resource.GetKind() == api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE && (d.Resource.GetId() == "" || d.Resource.GetId() == actual.ResourceId)
+}
+
+func validWorkspacePlanChangeCommit(actual *api.OwnerCommitEvidence, d *api.AuthorizationDecision) bool {
+	if d.GetResource().GetKind() != api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE || strings.TrimSpace(d.GetResource().GetId()) == "" {
+		return false
+	}
+	for _, resource := range actual.GetContinuationResources() {
+		if proto.Equal(resource, actual.GetAuthorizationResource()) {
+			return true
+		}
+	}
+	return false
 }
 
 // A Serve update owns a new deployment, while the interactive authorization
@@ -493,8 +610,19 @@ func (s *Service) IssueAcceptedOperationGrant(ctx context.Context, r *api.Accept
 	if e := peer(ctx, owneridentity.Service(ownerName(claimed.GetOwner()))); e != nil {
 		return nil, e
 	}
-	if client == nil || r.GetRenewalConsentId() != "" || r.GetSubscriptionPeriodId() != "" {
+	if client == nil {
 		return nil, denied()
+	}
+	hasConsent := r.GetRenewalConsentId() != "" || r.GetSubscriptionPeriodId() != ""
+	if hasConsent {
+		if claimed.GetOwner() != api.OwnerEnum_OWNER_ENUM_WORKSPACE ||
+			(action != api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWWORKSPACE &&
+				action != api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_EXECUTESCHEDULEDPLANCHANGE) ||
+			strings.TrimSpace(r.GetRenewalConsentId()) == "" ||
+			strings.TrimSpace(r.GetSubscriptionPeriodId()) == "" ||
+			s.WorkspaceAuthReadback == nil {
+			return nil, denied()
+		}
 	}
 	actual, e := client.ReadOwnerCommit(ctx, &api.ReadOwnerCommitRequest{Owner: claimed.Owner, OperationId: claimed.OperationId, ResourceId: claimed.ResourceId})
 	if e != nil {
@@ -509,6 +637,30 @@ func (s *Service) IssueAcceptedOperationGrant(ctx context.Context, r *api.Accept
 	}
 	if !validOwnerCommit(actual, d, claimed.Owner, action) {
 		return nil, denied()
+	}
+	if hasConsent {
+		subscriptionID := actual.GetResourceId()
+		for _, res := range actual.GetContinuationResources() {
+			if res.GetKind() == api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_SUBSCRIPTION && strings.TrimSpace(res.GetId()) != "" {
+				subscriptionID = res.GetId()
+				break
+			}
+		}
+		rb, rbErr := s.WorkspaceAuthReadback.ReadRenewalConsent(ctx, &api.ReadRenewalConsentRequest{
+			Context: &api.CallContext{
+				ActorId:                  d.GetActorId(),
+				SessionId:                d.SessionId,
+				AcceptedOperationGrantId: d.AcceptedOperationGrantId,
+				Scope:                    d.GetScope(),
+				RequestId:                "read-renewal-consent:" + actual.GetOperationId(),
+			},
+			SubscriptionId:       subscriptionID,
+			ConsentId:            r.GetRenewalConsentId(),
+			SubscriptionPeriodId: r.GetSubscriptionPeriodId(),
+		})
+		if rbErr != nil || rb.GetOutcome() != api.Observation_OBSERVATION_CONFIRMED || !rb.GetActive() || rb.GetConsentId() != r.GetRenewalConsentId() {
+			return nil, denied()
+		}
 	}
 	names := []string{}
 	seen := map[api.AuthorizationActionEnum]bool{}
@@ -647,8 +799,29 @@ func (s *Service) authorizeGrant(ctx context.Context, r *api.AuthorizationReques
 		case g.AcceptedOperationOwner == api.OwnerEnum_OWNER_ENUM_WORKSPACE:
 			// A charge is a new effect and stops with the authority; the readback of the
 			// charge already issued stays available so an unknown obligation can still
-			// be reconciled against its own original code.
-			closeout = r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_OBSERVERESOURCES || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETQUOTE || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETCAPABILITYVERSION || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RELEASEREFERENCE || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETRECEIPT || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READWALLETACTION
+			// be reconciled against its own original code. Suspending accepted Fabric
+			// resources is also allowed in closeout mode so a newly suspended Tenant can
+			// freeze its Workspace resources, whereas resuming remains denied while the
+			// Tenant is inactive. Refunding a failed renewal reverses a charge that
+			// failed at provider renewal.
+			closeout = r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_OBSERVERESOURCES ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SUSPENDACCEPTEDRESOURCES ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDRENEWALFAILURE ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDPLANCHANGECOMPENSATION ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDSUPPLEMENTONDELETION ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDPLANCHANGEEVIDENCE ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READAPPROVEDPLANTRANSITION ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READEXECUTIONPLAN ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READSUBSCRIPTIONPLANSTATE ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READNEXTPERIODOBLIGATION ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READPLANCHANGEFAILURE ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READRENEWALCONSENT ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETQUOTE ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETCAPABILITYVERSION ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RELEASEREFERENCE ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETRECEIPT ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPLANCHANGE ||
+				r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READWALLETACTION
 		}
 		if !closeout {
 			return nil, denied()
@@ -686,16 +859,22 @@ func (s *Service) authorizeGrant(ctx context.Context, r *api.AuthorizationReques
 				proto.Equal(r.Resource, evidence.AuthorizationResource)
 		}
 	} else if g.AcceptedOperationOwner == api.OwnerEnum_OWNER_ENUM_WORKSPACE {
+		workspaceResourceID := g.ResourceId
+		if g.AcceptedAction == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESIZEWORKSPACE ||
+			g.AcceptedAction == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_EXECUTESCHEDULEDPLANCHANGE {
+			workspaceResourceID = evidence.GetAuthorizationResource().GetId()
+		}
 		// The frozen Runtime Release read is a catalog read, not a Workspace-resource
 		// action: it names the Runtime Control catalog with no resource id, so it is
 		// matched as its own bounded clause rather than under the Workspace resource.
 		matched = (r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_RUNTIME_CONTROL && r.Action == workspaceListRuntimeVersions && r.Resource.Kind == api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG && r.Resource.GetId() == "") ||
-			(r.Resource.Kind == api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE && r.Resource.GetId() == g.ResourceId &&
-				((r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_FABRIC && (r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_PROVISIONACCEPTEDRESOURCES || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWACCEPTEDRESOURCES || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_OBSERVERESOURCES)) ||
+			(r.Resource.Kind == api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE && r.Resource.GetId() == workspaceResourceID &&
+				((r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_FABRIC && (r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_PROVISIONACCEPTEDRESOURCES || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWACCEPTEDRESOURCES || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SUSPENDACCEPTEDRESOURCES || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESIZEACCEPTEDRESOURCES || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READAPPROVEDPLANTRANSITION || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READEXECUTIONPLAN || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_OBSERVERESOURCES)) ||
 					(r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_RESOURCE_CATALOG && (r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETQUOTE || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_COMPLETEACCEPTEDOBLIGATION)) ||
-					(r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_LEDGER && (r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDRECEIPT || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETRECEIPT)) ||
-					(r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_SERVE && (r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESERVERUNTIME || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RETIRERUNTIME)) ||
-					(r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_GATEWAY && (r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CHARGEACCEPTEDOBLIGATION || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READWALLETACTION || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDCONFIRMEDDELETION || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_BINDMANAGEDSECRET)) ||
+					(r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_LEDGER && (r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDRECEIPT || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETRECEIPT || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDPLANCHANGEEVIDENCE)) ||
+					(r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_SERVE && (r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESERVERUNTIME || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RETIRERUNTIME || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESTOREAFTERRESOURCECHANGE)) ||
+					(r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_GATEWAY && (r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CHARGEACCEPTEDOBLIGATION || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CHARGEPLANCHANGESUPPLEMENT || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DEBITSCHEDULEDPERIOD || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READWALLETACTION || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDCONFIRMEDDELETION || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDRENEWALFAILURE || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDPLANCHANGECOMPENSATION || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDSUPPLEMENTONDELETION || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_BINDMANAGEDSECRET)) ||
+					(r.AudienceOwner == api.OwnerEnum_OWNER_ENUM_WORKSPACE && (r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READSUBSCRIPTIONPLANSTATE || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READNEXTPERIODOBLIGATION || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READPLANCHANGEFAILURE || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READRENEWALCONSENT || r.Action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPLANCHANGE)) ||
 					// Delivering the accepted model configuration splits the managed-key binding across
 					// its two owners: Gateway issues and allowlists the opaque key, while Fabric binds
 					// the approved Secret into the exact runtime and reads the version back. Both are

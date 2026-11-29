@@ -42,6 +42,7 @@ var renewalContinuationActions = []api.AuthorizationActionEnum{
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READWALLETACTION,
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDRECEIPT,
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETRECEIPT,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDRENEWALFAILURE,
 }
 
 // RenewWorkspace accepts one manual renewal of a paid Workspace.
@@ -116,7 +117,15 @@ func (s *Service) RenewWorkspace(ctx context.Context, r *api.RenewWorkspaceRpcRe
 	}
 	// The owner's own confirmed facts decide whether a renewal may be charged at
 	// all, before the offer is consumed and before any money moves.
-	if _, err = s.requireRenewableTerm(ctx, tid, workspaceID); err != nil {
+	st, err := s.requireRenewableTerm(ctx, tid, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	var lockedEnd time.Time
+	if err = tx.QueryRowContext(ctx, `SELECT current_period_end FROM workspace.subscriptions WHERE id=$1 FOR UPDATE`, st.SubscriptionID).Scan(&lockedEnd); err != nil {
+		return nil, dbError(err)
+	}
+	if err = s.validateRenewalPlanChangeState(ctx, tx, workspaceID, st.SubscriptionID, lockedEnd, q); err != nil {
 		return nil, err
 	}
 	// Revalidate after the command lock and the quote read. A request queued
@@ -321,6 +330,11 @@ func (s *Service) resumeRenewal(ctx context.Context, operationID string) error {
 	if err = validateAcceptance(op, offer, accepted); err != nil {
 		return err
 	}
+	// If provider renewal was already terminally rejected on an earlier attempt,
+	// finish only the bounded refund and never re-call Fabric or funding.
+	if result.RenewalRejectionReference != "" {
+		return s.refundRejectedRenewal(ctx, op, token, accepted, &result)
+	}
 	st, err := s.requireRenewableTerm(ctx, op.TenantID, op.ResourceID)
 	if err != nil {
 		return s.failedRenewal(ctx, op, token, "renewable_term", "resource_preflight", result, err)
@@ -335,6 +349,9 @@ func (s *Service) resumeRenewal(ctx context.Context, operationID string) error {
 	// for one month, so a period this subscription already confirmed is refused
 	// before any charge.
 	if err = s.refuseRepeatedPeriod(ctx, st.SubscriptionID, anchor); err != nil {
+		return s.failedRenewal(ctx, op, token, "renewable_term", "resource_preflight", result, err)
+	}
+	if err = s.validateRenewalPlanChangeState(ctx, s.Store.DB(), op.ResourceID, st.SubscriptionID, anchor, accepted.GetQuote()); err != nil {
 		return s.failedRenewal(ctx, op, token, "renewable_term", "resource_preflight", result, err)
 	}
 	request := &api.ResourceReadbackRequest{Context: continuation(op, result.GrantID, "read_resources"), ResourceSetId: st.ResourceSetID}
@@ -390,19 +407,146 @@ func (s *Service) resumeRenewal(ctx context.Context, operationID string) error {
 	}
 	renewal, err := s.Fabric.RenewResources(ctx, renewalRequest)
 	if err != nil {
-		return s.failedRenewal(ctx, op, token, "renew_resources", "provider_renewal", result, err)
+		switch code := status.Code(err); code {
+		case codes.FailedPrecondition, codes.InvalidArgument, codes.NotFound, codes.AlreadyExists:
+			result.RenewalRejectionReference = op.ID + ":fabric_rejected:" + code.String()
+			return s.refundRejectedRenewal(ctx, op, token, accepted, &result)
+		default:
+			// Transient or unknown Fabric error: never refund, wait and retry the same renewal.
+			return s.failedRenewal(ctx, op, token, "renew_resources", "provider_renewal", result, err)
+		}
 	}
 	if renewal.GetOperationId() == "" || renewal.GetOwner() != api.OperationOwnerEnum_OPERATION_OWNER_ENUM_FABRIC || renewal.GetKind() != api.OperationKindEnum_OPERATION_KIND_ENUM_RESOURCE_RENEW || renewal.GetResourceId() != st.ResourceSetID {
 		return s.failedRenewal(ctx, op, token, "renew_resources", "provider_renewal", result, status.Error(codes.DataLoss, "Fabric returned a different renewal operation"))
 	}
 	result.FabricOperationID = renewal.GetOperationId()
+	if renewal.GetStatus() == api.OperationStatusEnum_OPERATION_STATUS_ENUM_FAILED &&
+		renewal.GetObservationResult() == api.OperationObservationResultEnum_OPERATION_OBSERVATION_RESULT_ENUM_REJECTED {
+		result.RenewalRejectionReference = renewal.GetOperationId()
+		return s.refundRejectedRenewal(ctx, op, token, accepted, &result)
+	}
 	if renewal.GetStatus() != api.OperationStatusEnum_OPERATION_STATUS_ENUM_SUCCEEDED || renewal.GetObservationResult() != api.OperationObservationResultEnum_OPERATION_OBSERVATION_RESULT_ENUM_CONFIRMED {
 		// The provider has not confirmed the extension yet. The renewal waits and
 		// is retried against the same resources and the same keys, so a pending
-		// provider never buys a second month.
+		// provider never buys a second month and never triggers a premature refund.
 		return s.checkpoint(ctx, op, token, "renew_resources", "provider_renewal", "awaiting_confirmation", "unknown", renewal.GetOperationId(), "DEPENDENCY_UNAVAILABLE", result)
 	}
 	return s.activateRenewedPeriod(ctx, op, token, accepted, &result, anchor)
+}
+
+// refundRejectedRenewal issues at most one bounded wallet refund for a paid
+// renewal whose provider mutation was terminally rejected by Fabric. Unknown or
+// pending Fabric states never reach this path.
+func (s *Service) refundRejectedRenewal(ctx context.Context, op ownerstore.Operation, token string, accepted *api.QuoteAcceptance, result *orderResult) error {
+	if localNoCharge(accepted) {
+		return s.checkpointOutcome(ctx, op, token, "renew_resources", "provider_renewal", "failed", "rejected", "rejected", result.RenewalRejectionReference, "OWNER_CAPABILITY_UNAVAILABLE", "OWNER_CAPABILITY_UNAVAILABLE", *result, stepRetryDelay)
+	}
+	charge, hasCharge, err := readWalletCharge(op, accepted, result)
+	if err != nil {
+		return s.failedRenewal(ctx, op, token, "refund_renewal_failure", "refund_original_charge", *result, err)
+	}
+	if !hasCharge || charge.GetStatus() != api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_CONFIRMED {
+		return s.failedRenewal(ctx, op, token, "refund_renewal_failure", "refund_original_charge", *result, status.Error(codes.DataLoss, "rejected renewal has no confirmed original charge to refund"))
+	}
+	if strings.TrimSpace(accepted.GetQuote().GetRefundPolicyVersionId()) == "" {
+		return s.failedRenewal(ctx, op, token, "refund_renewal_failure", "refund_original_charge", *result, status.Error(codes.DataLoss, "renewal quote has no refund policy version"))
+	}
+	if s.Gateway == nil {
+		return s.checkpoint(ctx, op, token, "refund_renewal_failure", "refund_original_charge", "awaiting_confirmation", "unknown", result.RenewalRejectionReference, "DEPENDENCY_UNAVAILABLE", *result)
+	}
+	command := &api.WalletRefundCommand{
+		Context:                            continuation(op, result.GrantID, "refund_renewal_failure"),
+		WorkspaceId:                        op.ResourceID,
+		OriginalWalletOperationId:          charge.GetId(),
+		AmountUsdMicros:                    charge.GetAmountUsdMicros(),
+		RefundPolicyVersionId:              accepted.GetQuote().GetRefundPolicyVersionId(),
+		ConfirmedRenewalRejectionReference: result.RenewalRejectionReference,
+		SubscriptionPeriodId:               derivedID("period-", op.ID),
+	}
+	var refunded *api.WalletOperation
+	if len(result.WalletRefund) > 0 {
+		stored := &api.WalletOperation{}
+		if protojson.Unmarshal(result.WalletRefund, stored) != nil || validateWalletRefund(op, charge.GetId(), charge.GetAmountUsdMicros(), stored) != nil {
+			return s.failedRenewal(ctx, op, token, "refund_renewal_failure", "refund_original_charge", *result, status.Error(codes.DataLoss, "stored renewal failure refund is invalid"))
+		}
+		if len(result.RefundCommand) > 0 {
+			original := &api.WalletRefundCommand{}
+			if protojson.Unmarshal(result.RefundCommand, original) != nil || !proto.Equal(original, command) {
+				return s.failedRenewal(ctx, op, token, "refund_renewal_failure", "refund_original_charge", *result, status.Error(codes.DataLoss, "stored renewal refund command differs from its original execution"))
+			}
+		}
+		refunded = stored
+		if !walletRefundSettled(stored.GetStatus()) {
+			if err = s.beginStep(ctx, op, token, "refund_renewal_failure", 5, "gateway", "refund_original_charge", command); err != nil {
+				return err
+			}
+			observed, readErr := s.Gateway.ReadWalletAction(ctx, &api.WalletReadbackRequest{Context: continuation(op, result.GrantID, "read_refund_renewal_failure"), OriginalIdempotencyKey: command.GetContext().GetIdempotencyKey()})
+			if readErr != nil {
+				return s.checkpoint(ctx, op, token, "refund_renewal_failure", "refund_original_charge", "awaiting_confirmation", "unknown", "", "DEPENDENCY_UNAVAILABLE", *result)
+			}
+			if err = validateWalletRefund(op, charge.GetId(), charge.GetAmountUsdMicros(), observed); err != nil {
+				return s.failedRenewal(ctx, op, token, "refund_renewal_failure", "refund_original_charge", *result, err)
+			}
+			refunded = observed
+			result.WalletRefund = wire(observed)
+		}
+	} else {
+		previouslyDispatched := len(result.RefundCommand) > 0
+		if previouslyDispatched {
+			original := &api.WalletRefundCommand{}
+			if protojson.Unmarshal(result.RefundCommand, original) != nil || !proto.Equal(original, command) {
+				return s.failedRenewal(ctx, op, token, "refund_renewal_failure", "refund_original_charge", *result, status.Error(codes.DataLoss, "stored renewal refund command differs from its original execution"))
+			}
+		}
+		result.RefundCommand = wire(command)
+		if err = s.beginStep(ctx, op, token, "refund_renewal_failure", 5, "gateway", "refund_original_charge", command); err != nil {
+			return err
+		}
+		// Persist RenewalRejectionReference and RefundCommand before contacting Gateway
+		// so a lost response retries via ReadWalletAction and never re-calls Fabric.
+		if err = s.checkpoint(ctx, op, token, "refund_renewal_failure", "refund_original_charge", "running", "unknown", "", "", *result); err != nil {
+			return err
+		}
+		if previouslyDispatched {
+			observed, readErr := s.Gateway.ReadWalletAction(ctx, &api.WalletReadbackRequest{Context: continuation(op, result.GrantID, "read_refund_renewal_failure"), OriginalIdempotencyKey: command.GetContext().GetIdempotencyKey()})
+			if readErr == nil {
+				refunded = observed
+			} else if status.Code(readErr) != codes.NotFound {
+				return s.checkpoint(ctx, op, token, "refund_renewal_failure", "refund_original_charge", "awaiting_confirmation", "unknown", "", "DEPENDENCY_UNAVAILABLE", *result)
+			}
+		}
+		if refunded == nil {
+			ans, refundErr := s.Gateway.Refund(ctx, command)
+			if refundErr != nil {
+				if !walletReadCanRecover(refundErr) {
+					return s.checkpointOutcome(ctx, op, token, "refund_renewal_failure", "refund_original_charge", "needs_attention", "rejected", "rejected", "", "OWNER_CAPABILITY_UNAVAILABLE", "OWNER_CAPABILITY_UNAVAILABLE", *result, stepRetryDelay)
+				}
+				observed, readErr := s.Gateway.ReadWalletAction(ctx, &api.WalletReadbackRequest{Context: continuation(op, result.GrantID, "read_refund_renewal_failure"), OriginalIdempotencyKey: command.GetContext().GetIdempotencyKey()})
+				if readErr != nil {
+					return s.checkpoint(ctx, op, token, "refund_renewal_failure", "refund_original_charge", "awaiting_confirmation", "unknown", "", "DEPENDENCY_UNAVAILABLE", *result)
+				}
+				ans = observed
+			}
+			refunded = ans
+		}
+		if err = validateWalletRefund(op, charge.GetId(), charge.GetAmountUsdMicros(), refunded); err != nil {
+			return s.failedRenewal(ctx, op, token, "refund_renewal_failure", "refund_original_charge", *result, err)
+		}
+		result.WalletRefund = wire(refunded)
+	}
+	switch refunded.GetStatus() {
+	case api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_CONFIRMED:
+		result.RefundReceiptID = refunded.GetReceiptId()
+		return s.checkpointOutcome(ctx, op, token, "refund_renewal_failure", "refund_original_charge", "failed", "rejected", "confirmed", refunded.GetId(), "OWNER_CAPABILITY_UNAVAILABLE", "", *result, stepRetryDelay)
+	case api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_REJECTED:
+		code := "OWNER_CAPABILITY_UNAVAILABLE"
+		if validErrorCode(refunded.GetErrorCode()) {
+			code = errorCodeText(refunded.GetErrorCode())
+		}
+		return s.checkpointOutcome(ctx, op, token, "refund_renewal_failure", "refund_original_charge", "needs_attention", "rejected", "rejected", refunded.GetId(), code, code, *result, stepRetryDelay)
+	default:
+		return s.checkpoint(ctx, op, token, "refund_renewal_failure", "refund_original_charge", "awaiting_confirmation", "unknown", refunded.GetId(), "DEPENDENCY_UNAVAILABLE", *result)
+	}
 }
 
 // refuseRepeatedPeriod refuses a renewal of a paid period this subscription has
@@ -634,4 +778,42 @@ func renewalFailure(step string, cause error) (state, observation, code string) 
 		return "failed", "rejected", "QUOTE_MISMATCH"
 	}
 	return callFailure(step, cause)
+}
+
+type planChangeQueryer interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func (s *Service) validateRenewalPlanChangeState(ctx context.Context, db planChangeQueryer, workspaceID, subscriptionID string, periodEnd time.Time, quote *api.Quote) error {
+	var pcID, kind, pcStatus string
+	err := db.QueryRowContext(ctx, `
+		SELECT id, kind, status
+		FROM workspace.plan_changes
+		WHERE workspace_id = $1 AND status IN ('requested','scheduled','awaiting_payment','applying','needs_attention')
+		ORDER BY created_at DESC, id DESC LIMIT 1`, workspaceID).Scan(&pcID, &kind, &pcStatus)
+	if err == nil {
+		if kind != "downgrade_next_period" || pcStatus == "applying" || pcStatus == "needs_attention" || pcStatus == "requested" {
+			return owneridentity.WithErrorCode(status.Error(codes.FailedPrecondition, "an active PlanChange must finish before renewing"), api.ErrorCodeEnum_ERROR_CODE_ENUM_PLAN_CHANGE_EXISTS)
+		}
+		if quote.GetScheduledPlanChangeId() != pcID {
+			return owneridentity.WithErrorCode(status.Error(codes.FailedPrecondition, "a scheduled downgrade exists for this Workspace; cancel it before renewing at the old price"), api.ErrorCodeEnum_ERROR_CODE_ENUM_PLAN_CHANGE_EXISTS)
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return dbError(err)
+	} else if quote.GetScheduledPlanChangeId() != "" {
+		return owneridentity.WithErrorCode(status.Error(codes.FailedPrecondition, "scheduledPlanChangeId does not match any active scheduled PlanChange"), api.ErrorCodeEnum_ERROR_CODE_ENUM_PLAN_CHANGE_QUOTE_STALE)
+	}
+
+	var committedObl string
+	err = db.QueryRowContext(ctx, `
+		SELECT id FROM workspace.subscription_period_obligations
+		WHERE subscription_id = $1 AND period_start = $2 AND status IN ('accepted','confirmed')
+		LIMIT 1`, subscriptionID, periodEnd.UTC()).Scan(&committedObl)
+	if err == nil {
+		return owneridentity.WithErrorCode(status.Error(codes.FailedPrecondition, "a future period obligation is already committed"), api.ErrorCodeEnum_ERROR_CODE_ENUM_FUTURE_PERIOD_COMMITTED)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return dbError(err)
+	}
+	return nil
 }

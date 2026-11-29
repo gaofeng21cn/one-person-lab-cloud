@@ -13,6 +13,25 @@ import (
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
 
+func parseTransactionPageParams(r *http.Request) (*string, *int32, error) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return nil, nil, status.Error(codes.InvalidArgument, "invalid query parameters")
+	}
+	if len(query["cursor"]) > 1 || len(query["limit"]) > 1 {
+		return nil, nil, status.Error(codes.InvalidArgument, "pagination parameters must not repeat")
+	}
+	var limit *int32
+	if values, present := query["limit"]; present {
+		value, err := strconv.ParseInt(values[0], 10, 32)
+		if err != nil || value < 1 || value > 100 {
+			return nil, nil, status.Error(codes.InvalidArgument, "limit must be between 1 and 100")
+		}
+		limit = proto.Int32(int32(value))
+	}
+	return optionalQuery(r, "cursor"), limit, nil
+}
+
 // registerGatewayRoutes exposes the Gateway Integration product reads the Console
 // launch journey consumes. The BFF holds no wallet or model state of its own; the
 // Gateway owner performs authorization and returns its own live readback.
@@ -22,23 +41,30 @@ func (s *Server) registerGatewayRoutes(mux *http.ServeMux, gateway api.GatewayPr
 		return gateway.GetWorkspaceTransactionTrend(r.Context(), &api.GetWorkspaceTransactionTrendRpcRequest{Context: c, WorkspaceId: r.PathValue("workspaceId")})
 	})
 	s.publisherRoute(mux, "GET /api/v2/workspaces/{workspaceId}/transactions", owneridentity.Gateway, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTWORKSPACETRANSACTIONS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, "workspaceId", nil, func(r *http.Request, c *api.CallContext, _ proto.Message) (proto.Message, error) {
-		query, err := url.ParseQuery(r.URL.RawQuery)
+		cursor, limit, err := parseTransactionPageParams(r)
 		if err != nil {
-			return nil, status.Error(codes.InvalidArgument, "invalid query parameters")
-		}
-		if len(query["cursor"]) > 1 || len(query["limit"]) > 1 {
-			return nil, status.Error(codes.InvalidArgument, "pagination parameters must not repeat")
-		}
-		var limit *int32
-		if values, present := query["limit"]; present {
-			value, err := strconv.ParseInt(values[0], 10, 32)
-			if err != nil || value < 1 || value > 100 {
-				return nil, status.Error(codes.InvalidArgument, "limit must be between 1 and 100")
-			}
-			limit = proto.Int32(int32(value))
+			return nil, err
 		}
 		return gateway.ListWorkspaceTransactions(r.Context(), &api.ListWorkspaceTransactionsRpcRequest{
-			Context: c, WorkspaceId: r.PathValue("workspaceId"), QueryCursor: optionalQuery(r, "cursor"), QueryLimit: limit,
+			Context: c, WorkspaceId: r.PathValue("workspaceId"), QueryCursor: cursor, QueryLimit: limit,
+		})
+	})
+	s.publisherRoute(mux, "GET /api/v2/tenant/transactions/trend", owneridentity.Gateway, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETTENANTTRANSACTIONTREND, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "", nil, func(r *http.Request, c *api.CallContext, _ proto.Message) (proto.Message, error) {
+		if gateway == nil {
+			return nil, status.Error(codes.Unavailable, "gateway owner is not configured")
+		}
+		return gateway.GetTenantTransactionTrend(r.Context(), &api.GetTenantTransactionTrendRpcRequest{Context: c})
+	})
+	s.publisherRoute(mux, "GET /api/v2/tenant/transactions", owneridentity.Gateway, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTTENANTTRANSACTIONS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "", nil, func(r *http.Request, c *api.CallContext, _ proto.Message) (proto.Message, error) {
+		if gateway == nil {
+			return nil, status.Error(codes.Unavailable, "gateway owner is not configured")
+		}
+		cursor, limit, err := parseTransactionPageParams(r)
+		if err != nil {
+			return nil, err
+		}
+		return gateway.ListTenantTransactions(r.Context(), &api.ListTenantTransactionsRpcRequest{
+			Context: c, QueryCursor: cursor, QueryLimit: limit,
 		})
 	})
 	mux.HandleFunc("GET /api/v2/auth/external-bindings", func(w http.ResponseWriter, r *http.Request) {

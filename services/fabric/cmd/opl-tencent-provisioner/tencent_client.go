@@ -426,6 +426,7 @@ type cbsNativeAPI interface {
 	DescribeDisks(request *cbs2017.DescribeDisksRequest) (*cbs2017.DescribeDisksResponse, error)
 	InquiryPriceCreateDisks(request *cbs2017.InquiryPriceCreateDisksRequest) (*cbs2017.InquiryPriceCreateDisksResponse, error)
 	RenewDisk(request *cbs2017.RenewDiskRequest) (*cbs2017.RenewDiskResponse, error)
+	ResizeDisk(request *cbs2017.ResizeDiskRequest) (*cbs2017.ResizeDiskResponse, error)
 	TerminateDisks(request *cbs2017.TerminateDisksRequest) (*cbs2017.TerminateDisksResponse, error)
 }
 

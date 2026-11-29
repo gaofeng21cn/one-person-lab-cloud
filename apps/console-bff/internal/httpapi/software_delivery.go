@@ -234,18 +234,7 @@ func (s *Server) resolveCallerSoftwareRPC(w http.ResponseWriter, r *http.Request
 	return &api.ListCallerPackageEntitlementsRpcRequest{Context: clients.CallContext(ctx)}, true
 }
 
-func (s *Server) callerSoftwareEntitlementsHandler(w http.ResponseWriter, r *http.Request) {
-	publisherRequestID(r)
-	w.Header().Set("Cache-Control", "private, no-store")
-	rpcReq, ok := s.resolveCallerSoftwareRPC(w, r, false)
-	if !ok {
-		return
-	}
-	resp, err := s.tenant.ListCallerPackageEntitlements(r.Context(), rpcReq)
-	if err != nil {
-		writeOwnerCallFailure(w, r, err)
-		return
-	}
+func (s *Server) projectCallerSoftwareItems(resp *api.CallerPackageEntitlementsReadback) (bool, []any) {
 	catalogConfigured, catalogEntries, catalogErr := s.loadSoftwareCatalog()
 	if catalogErr != nil {
 		catalogConfigured = false
@@ -280,6 +269,22 @@ func (s *Server) callerSoftwareEntitlementsHandler(w http.ResponseWriter, r *htt
 		}
 		items = append(items, item)
 	}
+	return catalogConfigured, items
+}
+
+func (s *Server) callerSoftwareEntitlementsHandler(w http.ResponseWriter, r *http.Request) {
+	publisherRequestID(r)
+	w.Header().Set("Cache-Control", "private, no-store")
+	rpcReq, ok := s.resolveCallerSoftwareRPC(w, r, false)
+	if !ok {
+		return
+	}
+	resp, err := s.tenant.ListCallerPackageEntitlements(r.Context(), rpcReq)
+	if err != nil {
+		writeOwnerCallFailure(w, r, err)
+		return
+	}
+	catalogConfigured, items := s.projectCallerSoftwareItems(resp)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"actorId":           resp.GetActorId(),
 		"email":             resp.GetEmail(),

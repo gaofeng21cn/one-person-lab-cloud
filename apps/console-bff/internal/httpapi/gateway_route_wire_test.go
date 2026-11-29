@@ -39,20 +39,24 @@ type gatewayOwnerServer struct {
 	usageRequest           *api.GetUsageSummaryRpcRequest
 	modelRequest           *api.ListModelsRpcRequest
 	transactionsRequest    *api.ListWorkspaceTransactionsRpcRequest
-	transactionsResponse   *api.WalletOperationPage
-	transactionsErr        error
-	trendRequest           *api.GetWorkspaceTransactionTrendRpcRequest
-	personalKeysRequest    *api.ListPersonalGatewayKeysRpcRequest
-	personalErr            error
-	personalKeyRequest     *api.GetPersonalGatewayKeyRpcRequest
-	personalGroupRequest   *api.ListPersonalGatewayGroupsRpcRequest
-	personalUsageRequest   *api.ListPersonalGatewayKeyUsageRpcRequest
-	personalSummaryRequest *api.GetPersonalGatewayKeyUsageSummaryRpcRequest
-	personalCreateRequest  *api.CreatePersonalGatewayKeyRpcRequest
-	personalUpdateRequest  *api.UpdatePersonalGatewayKeyRpcRequest
-	personalRevealRequest  *api.RevealPersonalGatewayKeyRpcRequest
-	personalRevokeRequest  *api.RevokePersonalGatewayKeyRpcRequest
-	personalWriteErr       error
+	transactionsResponse        *api.WalletOperationPage
+	transactionsErr             error
+	trendRequest                *api.GetWorkspaceTransactionTrendRpcRequest
+	tenantTransactionsRequest   *api.ListTenantTransactionsRpcRequest
+	tenantTransactionsResponse  *api.WalletOperationPage
+	tenantTransactionsErr       error
+	tenantTrendRequest          *api.GetTenantTransactionTrendRpcRequest
+	personalKeysRequest         *api.ListPersonalGatewayKeysRpcRequest
+	personalErr                 error
+	personalKeyRequest          *api.GetPersonalGatewayKeyRpcRequest
+	personalGroupRequest        *api.ListPersonalGatewayGroupsRpcRequest
+	personalUsageRequest        *api.ListPersonalGatewayKeyUsageRpcRequest
+	personalSummaryRequest      *api.GetPersonalGatewayKeyUsageSummaryRpcRequest
+	personalCreateRequest       *api.CreatePersonalGatewayKeyRpcRequest
+	personalUpdateRequest       *api.UpdatePersonalGatewayKeyRpcRequest
+	personalRevealRequest       *api.RevealPersonalGatewayKeyRpcRequest
+	personalRevokeRequest       *api.RevokePersonalGatewayKeyRpcRequest
+	personalWriteErr            error
 }
 
 func (s *gatewayOwnerServer) GetWorkspaceTransactionTrend(_ context.Context, r *api.GetWorkspaceTransactionTrendRpcRequest) (*api.WorkspaceTransactionTrend, error) {
@@ -63,6 +67,16 @@ func (s *gatewayOwnerServer) GetWorkspaceTransactionTrend(_ context.Context, r *
 func (s *gatewayOwnerServer) ListWorkspaceTransactions(_ context.Context, r *api.ListWorkspaceTransactionsRpcRequest) (*api.WalletOperationPage, error) {
 	s.transactionsRequest = r
 	return s.transactionsResponse, s.transactionsErr
+}
+
+func (s *gatewayOwnerServer) GetTenantTransactionTrend(_ context.Context, r *api.GetTenantTransactionTrendRpcRequest) (*api.TenantTransactionTrend, error) {
+	s.tenantTrendRequest = r
+	return &api.TenantTransactionTrend{TenantId: r.GetContext().GetScope().GetTenant().GetTenantId(), PeriodStart: timestamppb.Now(), PeriodEnd: timestamppb.Now(), Days: []*api.WorkspaceTransactionTrendDay{{Date: "2026-10-16", ConfirmedChargeUsdMicros: 9007199254740993}}, UnknownRefundUsdMicros: 7}, nil
+}
+
+func (s *gatewayOwnerServer) ListTenantTransactions(_ context.Context, r *api.ListTenantTransactionsRpcRequest) (*api.WalletOperationPage, error) {
+	s.tenantTransactionsRequest = r
+	return s.tenantTransactionsResponse, s.tenantTransactionsErr
 }
 
 func (s *gatewayOwnerServer) GetSelfUserExternalBinding(_ context.Context, r *api.GetSelfUserExternalBindingRequest) (*api.UserExternalBindingReadback, error) {
@@ -320,6 +334,66 @@ func TestWorkspaceTransactionTrendTravelsThroughTheBFFClientWire(t *testing.T) {
 	NewServer(client, identity).Handler().ServeHTTP(response, sessionRequest(http.MethodGet, "/api/v2/workspaces/deleted-workspace/transactions/trend"))
 	if response.Code != http.StatusOK || owner.trendRequest.GetWorkspaceId() != "deleted-workspace" || owner.trendRequest.GetContext().GetAuthorizationContextId() != "trend-authority" || owner.trendRequest.GetContext().GetScope().GetTenant().GetTenantId() != "tenant-1" || !strings.Contains(response.Body.String(), `"confirmedChargeUSDMicros":"9007199254740993"`) || !strings.Contains(response.Body.String(), `"unknownRefundUSDMicros":"7"`) {
 		t.Fatalf("trend status=%d request=%v body=%s", response.Code, owner.trendRequest, response.Body.String())
+	}
+}
+
+func TestTenantTransactionsAndTrendTravelThroughTheBFFClientWire(t *testing.T) {
+	owner := &gatewayOwnerServer{tenantTransactionsResponse: &api.WalletOperationPage{
+		Items: []*api.WalletOperation{{
+			Id: "recharge-1", Kind: api.WalletOperationKindEnum_WALLET_OPERATION_KIND_ENUM_RECHARGE,
+			Status: api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_CONFIRMED, AmountUsdMicros: 9007199254740993,
+			ActorId: proto.String("admin-1"), Reason: proto.String("manual_topup"),
+			CreatedAt: timestamppb.New(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)), UpdatedAt: timestamppb.New(time.Date(2026, 10, 1, 12, 1, 0, 0, time.UTC)),
+		}},
+		NextCursor: proto.String("tenant-next-cursor"),
+	}}
+	client := dialGatewayOwner(t, owner)
+	identity := allowedIdentity()
+	identity.decisions[api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTTENANTTRANSACTIONS] = allowFor("actor-1", "tenant-1", api.OwnerEnum_OWNER_ENUM_GATEWAY, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTTENANTTRANSACTIONS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "tenant-1")
+	identity.decisions[api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTTENANTTRANSACTIONS].AuthorizationContextId = proto.String("tenant-tx-auth")
+	identity.decisions[api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETTENANTTRANSACTIONTREND] = allowFor("actor-1", "tenant-1", api.OwnerEnum_OWNER_ENUM_GATEWAY, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETTENANTTRANSACTIONTREND, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "tenant-1")
+	identity.decisions[api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETTENANTTRANSACTIONTREND].AuthorizationContextId = proto.String("tenant-trend-auth")
+
+	handler := NewServer(client, identity).Handler()
+	request := sessionRequest(http.MethodGet, "/api/v2/tenant/transactions?cursor=orig&limit=2&tenantId=forged-tenant&actorId=forged-actor")
+	request.Header.Set("X-Tenant-ID", "forged-tenant")
+	request.Header.Set("X-Actor-ID", "forged-actor")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || owner.tenantTransactionsRequest == nil {
+		t.Fatalf("status=%d req=%v body=%s", response.Code, owner.tenantTransactionsRequest, response.Body.String())
+	}
+	actual := owner.tenantTransactionsRequest
+	if actual.GetQueryCursor() != "orig" || actual.GetQueryLimit() != 2 || actual.GetContext().GetAuthorizationContextId() != "tenant-tx-auth" || actual.GetContext().GetScope().GetTenant().GetTenantId() != "tenant-1" || actual.GetContext().GetActorId() != "actor-1" {
+		t.Fatalf("unexpected tenant tx RPC request: %+v", actual)
+	}
+	for _, fact := range []string{`"amountUSDMicros":"9007199254740993"`, `"kind":"recharge"`, `"nextCursor":"tenant-next-cursor"`} {
+		if !strings.Contains(response.Body.String(), fact) {
+			t.Fatalf("missing %s in body=%s", fact, response.Body.String())
+		}
+	}
+	if response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("financial response may be cached: %v", response.Header())
+	}
+	for _, bad := range []string{"limit=0", "limit=101", "limit=bad", "cursor=a&cursor=b"} {
+		owner.tenantTransactionsRequest = nil
+		badRes := httptest.NewRecorder()
+		handler.ServeHTTP(badRes, sessionRequest(http.MethodGet, "/api/v2/tenant/transactions?"+bad))
+		if badRes.Code != http.StatusBadRequest || owner.tenantTransactionsRequest != nil {
+			t.Fatalf("bad query %q reached owner: status=%d", bad, badRes.Code)
+		}
+	}
+	owner.tenantTransactionsErr = status.Error(codes.PermissionDenied, "member denied")
+	denyRes := httptest.NewRecorder()
+	handler.ServeHTTP(denyRes, sessionRequest(http.MethodGet, "/api/v2/tenant/transactions"))
+	if denyRes.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 on PermissionDenied, got %d", denyRes.Code)
+	}
+
+	trendRes := httptest.NewRecorder()
+	handler.ServeHTTP(trendRes, sessionRequest(http.MethodGet, "/api/v2/tenant/transactions/trend"))
+	if trendRes.Code != http.StatusOK || owner.tenantTrendRequest == nil || owner.tenantTrendRequest.GetContext().GetAuthorizationContextId() != "tenant-trend-auth" || !strings.Contains(trendRes.Body.String(), `"confirmedChargeUSDMicros":"9007199254740993"`) {
+		t.Fatalf("tenant trend status=%d req=%v body=%s", trendRes.Code, owner.tenantTrendRequest, trendRes.Body.String())
 	}
 }
 

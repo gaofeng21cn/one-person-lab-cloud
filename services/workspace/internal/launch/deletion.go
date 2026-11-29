@@ -15,6 +15,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"strings"
 	"time"
 
@@ -102,9 +103,24 @@ type deletionResult struct {
 	// confirmed, rejected, unknown or not_applicable. It is a separate fact from
 	// resource deletion and settlement: a refused or unobservable key closeout
 	// never blocks them and is never rewritten as confirmed.
-	KeyCloseoutOutcome string `json:"keyCloseoutOutcome,omitempty"`
-	KeyCloseoutCode    string `json:"keyCloseoutCode,omitempty"`
-	DeletedAt          string `json:"deletedAt,omitempty"`
+	KeyCloseoutOutcome  string                                     `json:"keyCloseoutOutcome,omitempty"`
+	KeyCloseoutCode     string                                     `json:"keyCloseoutCode,omitempty"`
+	DeletedAt           string                                     `json:"deletedAt,omitempty"`
+	SupplementalRefunds map[string]*supplementalDeletionRefundState `json:"supplementalRefunds,omitempty"`
+}
+
+type supplementalDeletionRefundState struct {
+	PlanChangeID            string          `json:"planChangeId"`
+	OriginalChargeOpID      string          `json:"originalChargeOpId"`
+	OriginalChargeReceiptID string          `json:"originalChargeReceiptId"`
+	ConfirmedAmount         int64           `json:"confirmedAmountUsdMicros"`
+	RefundAmount            int64           `json:"refundAmountUsdMicros"`
+	CoverageStartMs         int64           `json:"coverageStartMs"`
+	CoverageEndMs           int64           `json:"coverageEndMs"`
+	Status                  string          `json:"status"`
+	RefundCommand           json.RawMessage `json:"refundCommand,omitempty"`
+	WalletRefund            json.RawMessage `json:"walletRefund,omitempty"`
+	RefundReceiptID         string          `json:"refundReceiptId,omitempty"`
 }
 
 func decodeDeletion(op ownerstore.Operation) (deletionOrder, deletionResult, error) {
@@ -220,6 +236,9 @@ func (s *Service) DeleteWorkspace(ctx context.Context, r *api.DeleteWorkspaceRpc
 		return nil, status.Error(codes.FailedPrecondition, "the Workspace is already deleted")
 	}
 	name, version = currentName, currentVersion
+	if err = s.handlePlanChangesOnDeletionTx(ctx, tx, workspaceID); err != nil {
+		return nil, err
+	}
 	// Revalidate after the command lock. A request queued behind another
 	// transaction must not commit using a pre-lock permission.
 	decisionRequest := &api.AuthorizationRequest{Scope: c.Scope, ActorId: c.ActorId, SessionId: c.SessionId, AudienceOwner: api.OwnerEnum_OWNER_ENUM_WORKSPACE, Action: api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DELETEWORKSPACE, Resource: workspaceResource(workspaceID), RequestId: c.RequestId}
@@ -609,6 +628,9 @@ func (s *Service) resumeDeletion(ctx context.Context, operationID string) error 
 		return err
 	}
 	if err = s.refundConfirmedDeletion(ctx, op, token, order, &result, receiptID); err != nil {
+		return err
+	}
+	if err = s.refundAppliedSupplementsOnDeletion(ctx, op, token, &result, receiptID); err != nil {
 		return err
 	}
 	return s.completeDeletion(ctx, op, token, &result)
@@ -1323,6 +1345,17 @@ func (s *Service) completeDeletion(ctx context.Context, op ownerstore.Operation,
 	if result.RefundStatus != "confirmed" && result.RefundStatus != "not_applicable" {
 		return nil
 	}
+	for _, sr := range result.SupplementalRefunds {
+		if sr == nil {
+			continue
+		}
+		if sr.Status == "rejected" {
+			return s.checkpointDeletion(ctx, op, token, "refund_supplement_deletion", "refund", "needs_attention", "rejected", sr.PlanChangeID, "OWNER_CAPABILITY_UNAVAILABLE", result)
+		}
+		if sr.Status != "confirmed" && sr.Status != "not_applicable" {
+			return nil
+		}
+	}
 	switch result.KeyCloseoutOutcome {
 	case "confirmed", "not_applicable":
 	case "unknown":
@@ -1348,4 +1381,245 @@ func (s *Service) completeDeletion(ctx context.Context, op ownerstore.Operation,
 		return dbError(err)
 	}
 	return nil
+}
+
+func (s *Service) handlePlanChangesOnDeletionTx(ctx context.Context, tx *sql.Tx, workspaceID string) error {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT id, kind, status, execution_operation_id, next_period_obligation_id
+		FROM workspace.plan_changes
+		WHERE workspace_id = $1 AND status IN ('requested','scheduled','awaiting_payment','applying','needs_attention')
+		FOR UPDATE`, workspaceID)
+	if err != nil {
+		return dbError(err)
+	}
+	type pcRow struct {
+		id, kind, status string
+		execOpID, oblID  sql.NullString
+	}
+	var items []pcRow
+	for rows.Next() {
+		var r pcRow
+		if scanErr := rows.Scan(&r.id, &r.kind, &r.status, &r.execOpID, &r.oblID); scanErr != nil {
+			rows.Close()
+			return dbError(scanErr)
+		}
+		items = append(items, r)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return dbError(err)
+	}
+	rows.Close()
+
+	for _, item := range items {
+		if item.kind != "downgrade_next_period" || item.status != "scheduled" || item.execOpID.Valid {
+			return owneridentity.WithErrorCode(status.Error(codes.FailedPrecondition, "an active PlanChange must finish before deleting this Workspace"), api.ErrorCodeEnum_ERROR_CODE_ENUM_PLAN_CHANGE_EXISTS)
+		}
+		if item.oblID.Valid && item.oblID.String != "" {
+			var oblStatus string
+			if err = tx.QueryRowContext(ctx, `SELECT status FROM workspace.subscription_period_obligations WHERE id=$1 FOR UPDATE`, item.oblID.String).Scan(&oblStatus); err != nil {
+				return dbError(err)
+			}
+			if oblStatus == "accepted" || oblStatus == "confirmed" {
+				return owneridentity.WithErrorCode(status.Error(codes.FailedPrecondition, "a scheduled PlanChange payment is already in progress"), api.ErrorCodeEnum_ERROR_CODE_ENUM_PLAN_CHANGE_EXISTS)
+			}
+			if _, err = tx.ExecContext(ctx, `UPDATE workspace.subscription_period_obligations SET status='failed',error_code='PLAN_CHANGE_NOT_CANCELLABLE',version=version+1,updated_at=now() WHERE id=$1 AND status='awaiting_payment'`, item.oblID.String); err != nil {
+				return dbError(err)
+			}
+		}
+		if _, err = tx.ExecContext(ctx, `
+			UPDATE workspace.plan_changes
+			SET status='cancelled', cancelled_at=now(), schedule_version=schedule_version+1,
+			    observation_result='confirmed', error_code='PLAN_CHANGE_NOT_CANCELLABLE', updated_at=now()
+			WHERE id=$1`, item.id); err != nil {
+			return dbError(err)
+		}
+	}
+	return nil
+}
+
+func (s *Service) refundAppliedSupplementsOnDeletion(ctx context.Context, op ownerstore.Operation, token string, result *deletionResult, receiptID string) error {
+	if result.RefundStatus != "confirmed" && result.RefundStatus != "not_applicable" {
+		return nil
+	}
+	if strings.TrimSpace(receiptID) == "" {
+		return status.Error(codes.DataLoss, "Workspace deletion reached supplemental settlement without deletion receipt")
+	}
+	rows, err := s.Store.DB().QueryContext(ctx, `
+		SELECT sc.plan_change_id, sc.original_wallet_operation_id, sc.charge_receipt_id,
+		       sc.confirmed_amount_usd_micros, sc.coverage_start_ms, sc.coverage_end_ms
+		FROM workspace.supplemental_charges sc
+		JOIN workspace.plan_changes pc ON pc.id = sc.plan_change_id
+		WHERE sc.workspace_id = $1
+		  AND pc.status = 'applied'
+		  AND sc.confirmed_amount_usd_micros > 0
+		  AND sc.original_wallet_operation_id IS NOT NULL
+		ORDER BY sc.created_at ASC, sc.id ASC`, op.ResourceID)
+	if err != nil {
+		return dbError(err)
+	}
+	type suppRow struct {
+		planChangeID, origOpID, origReceiptID  string
+		confirmedMicros, covStartMs, covEndMs int64
+	}
+	var supplements []suppRow
+	for rows.Next() {
+		var r suppRow
+		if scanErr := rows.Scan(&r.planChangeID, &r.origOpID, &r.origReceiptID, &r.confirmedMicros, &r.covStartMs, &r.covEndMs); scanErr != nil {
+			rows.Close()
+			return dbError(scanErr)
+		}
+		supplements = append(supplements, r)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return dbError(err)
+	}
+	rows.Close()
+	if len(supplements) == 0 {
+		return nil
+	}
+
+	deletedAt, parseErr := time.Parse(time.RFC3339Nano, result.DeletedAt)
+	if parseErr != nil {
+		return status.Error(codes.DataLoss, "stored deletion time is invalid")
+	}
+	deleteAtMs := deletedAt.UTC().UnixMilli()
+	if result.SupplementalRefunds == nil {
+		result.SupplementalRefunds = map[string]*supplementalDeletionRefundState{}
+	}
+
+	for _, sc := range supplements {
+		entry := result.SupplementalRefunds[sc.planChangeID]
+		if entry == nil {
+			refundAmt := computeD17SupplementDeletionFloor(sc.confirmedMicros, sc.covStartMs, sc.covEndMs, deleteAtMs)
+			entry = &supplementalDeletionRefundState{
+				PlanChangeID:            sc.planChangeID,
+				OriginalChargeOpID:      sc.origOpID,
+				OriginalChargeReceiptID: sc.origReceiptID,
+				ConfirmedAmount:         sc.confirmedMicros,
+				RefundAmount:            refundAmt,
+				CoverageStartMs:         sc.covStartMs,
+				CoverageEndMs:           sc.covEndMs,
+				Status:                  "not_applicable",
+			}
+			if refundAmt > 0 {
+				entry.Status = "pending"
+			}
+			result.SupplementalRefunds[sc.planChangeID] = entry
+		}
+		if entry.Status == "not_applicable" || entry.RefundAmount <= 0 {
+			entry.Status = "not_applicable"
+			continue
+		}
+		if entry.Status == "confirmed" && entry.RefundReceiptID != "" {
+			continue
+		}
+		if s.GatewayPlanChange == nil || s.Gateway == nil {
+			return s.checkpointDeletion(ctx, op, token, "refund_supplement_deletion", "refund", "awaiting_confirmation", "unknown", sc.planChangeID, "DEPENDENCY_UNAVAILABLE", result)
+		}
+
+		ev := &api.SupplementalRefundEvidence{
+			SchemaVersion:                1,
+			Purpose:                      api.SupplementalRefundEvidencePurposeEnum_SUPPLEMENTAL_REFUND_EVIDENCE_PURPOSE_ENUM_SUPPLEMENT_DELETE_UNUSED,
+			WorkspaceId:                  op.ResourceID,
+			PlanChangeId:                 sc.planChangeID,
+			OriginalChargeOperationId:    sc.origOpID,
+			OriginalChargeReceiptId:      sc.origReceiptID,
+			OriginalConfirmedUsdMicros:   sc.confirmedMicros,
+			RequestedRefundUsdMicros:     entry.RefundAmount,
+			PolicyVersion:                api.SupplementalRefundEvidencePolicyVersionEnum_SUPPLEMENTAL_REFUND_EVIDENCE_POLICY_VERSION_ENUM_WORKSPACE_PLAN_CHANGE_V1,
+			CoverageStart:                timestamppb.New(time.UnixMilli(sc.covStartMs).UTC()),
+			CoverageEnd:                  timestamppb.New(time.UnixMilli(sc.covEndMs).UTC()),
+			DeleteConfirmedAt:            timestamppb.New(deletedAt.UTC()),
+			DeletionReceiptId:            proto.String(receiptID),
+			CoverageStartMilliseconds:    sc.covStartMs,
+			DeleteConfirmedAtMilliseconds: proto.Int64(deleteAtMs),
+			CoverageEndMilliseconds:      sc.covEndMs,
+		}
+
+		var walletRefund *api.WalletOperation
+		if entry.Status != "confirmed" {
+			origCharge, readErr := s.Gateway.ReadWalletAction(ctx, &api.WalletReadbackRequest{
+				Context:           continuation(op, result.GrantID, "read_supplement_charge:"+sc.planChangeID),
+				WalletOperationId: sc.origOpID,
+			})
+			if readErr != nil {
+				return s.failedDeletionCall(ctx, op, token, "refund_supplement_deletion", "refund", *result, readErr)
+			}
+			cmd := &api.SupplementDeletionRefundCommand{
+				Context:                          continuation(op, result.GrantID, "refund_supplement_deletion:"+sc.planChangeID),
+				Evidence:                         ev,
+				OriginalExternalPaymentReference: origCharge.GetExternalReference(),
+				RefundIdentity:                   "pc-del-refund:" + op.ID + ":" + sc.planChangeID,
+			}
+			entry.RefundCommand = wire(cmd)
+			if err = s.beginStep(ctx, op, token, "refund_supplement_deletion:"+sc.planChangeID, 5, "gateway", "refund", cmd); err != nil {
+				return err
+			}
+			resp, refundErr := s.GatewayPlanChange.RefundSupplementOnDeletion(ctx, cmd)
+			if refundErr != nil {
+				return s.failedDeletionCall(ctx, op, token, "refund_supplement_deletion:"+sc.planChangeID, "refund", *result, refundErr)
+			}
+			walletRefund = resp
+			entry.WalletRefund = wire(resp)
+			switch resp.GetStatus() {
+			case api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_CONFIRMED:
+				entry.Status = "confirmed"
+			case api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_REJECTED:
+				entry.Status = "rejected"
+				return s.checkpointDeletion(ctx, op, token, "refund_supplement_deletion:"+sc.planChangeID, "refund", "needs_attention", "rejected", resp.GetId(), "OWNER_CAPABILITY_UNAVAILABLE", result)
+			default:
+				entry.Status = "unknown"
+				return s.checkpointDeletion(ctx, op, token, "refund_supplement_deletion:"+sc.planChangeID, "refund", "awaiting_confirmation", "unknown", resp.GetId(), "DEPENDENCY_UNAVAILABLE", result)
+			}
+		} else {
+			walletRefund = &api.WalletOperation{}
+			if protojson.Unmarshal(entry.WalletRefund, walletRefund) != nil {
+				return status.Error(codes.DataLoss, "stored supplemental deletion refund is invalid")
+			}
+		}
+
+		if entry.RefundReceiptID == "" && s.LedgerPlanChange != nil {
+			recReq := &api.AppendPlanChangeRefundReceiptRequest{
+				Context:                continuation(op, result.GrantID, "refund_supplement_receipt:"+sc.planChangeID),
+				Kind:                   api.ReceiptKindEnum_RECEIPT_KIND_ENUM_SUPPLEMENTAL_DELETION_REFUND,
+				Evidence:               ev,
+				WalletReadback:         walletRefund,
+				OwnerEvidenceReference: op.ID + ":supp_refund:" + sc.planChangeID,
+			}
+			if err = s.beginStep(ctx, op, token, "refund_supplement_receipt:"+sc.planChangeID, 6, "ledger", "refund", recReq); err != nil {
+				return err
+			}
+			rec, recErr := s.LedgerPlanChange.AppendPlanChangeRefundReceipt(ctx, recReq)
+			if recErr != nil {
+				return s.failedDeletionCall(ctx, op, token, "refund_supplement_receipt:"+sc.planChangeID, "refund", *result, recErr)
+			}
+			entry.RefundReceiptID = rec.GetId()
+		}
+		if err = s.checkpointDeletion(ctx, op, token, "refund_supplement_deletion", "refund", "running", "confirmed", walletRefund.GetId(), "", result); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func computeD17SupplementDeletionFloor(confirmedMicros, covStartMs, covEndMs, deleteAtMs int64) int64 {
+	windowMs := covEndMs - covStartMs
+	if confirmedMicros <= 0 || windowMs <= 0 {
+		return 0
+	}
+	remainingMs := covEndMs - deleteAtMs
+	if remainingMs <= 0 {
+		return 0
+	}
+	if remainingMs > windowMs {
+		remainingMs = windowMs
+	}
+	num := new(big.Int).Mul(big.NewInt(confirmedMicros), big.NewInt(remainingMs))
+	num.Quo(num, big.NewInt(windowMs))
+	if !num.IsInt64() {
+		return 0
+	}
+	return num.Int64()
 }

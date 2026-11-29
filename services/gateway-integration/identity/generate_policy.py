@@ -58,7 +58,7 @@ session_only={'getLoginContext','login','logout','getSession','getSelfUserExtern
 # every authenticated User, and the read receipt belongs to that User alone. Neither
 # the read nor the receipt is a Tenant grant, so both stay session-bound. The
 # publication and withdrawal commands remain platform administrator rows.
-subject_bound={'acceptInvitation','getWallet','getUsageSummary','listPersonalGatewayKeys','getPersonalGatewayKey','listPersonalGatewayGroups','listPersonalGatewayKeyUsage','getPersonalGatewayKeyUsageSummary','createPersonalGatewayKey','updatePersonalGatewayKey','revealPersonalGatewayKey','revokePersonalGatewayKey','getLinkRelayEntitlement','listSoftwareEntitlements','downloadSoftwarePackage','listAnnouncements','markAnnouncementRead'}
+subject_bound={'acceptInvitation','getWallet','getUsageSummary','listPersonalGatewayKeys','getPersonalGatewayKey','listPersonalGatewayGroups','listPersonalGatewayKeyUsage','getPersonalGatewayKeyUsageSummary','createPersonalGatewayKey','updatePersonalGatewayKey','revealPersonalGatewayKey','revokePersonalGatewayKey','getLinkRelayEntitlement','listSoftwareEntitlements','downloadSoftwarePackage','listCallerServiceEntitlements','listAnnouncements','markAnnouncementRead'}
 # An Operation is read through an explicit owner route, so the contract names no
 # single Operation writer and getOperation carries no x-owner of its own. The
 # audience is the route the caller chose, so CloudIdentity decides it as a
@@ -87,7 +87,7 @@ for action, policy in api.get('x-internal-action-policies', {}).items():
 # allowed to name; a tenant-scoped owner action binds its own Tenant instead
 # and is authorized against that Tenant.
 for action, policy in api.get('x-internal-action-policies', {}).items():
- if (policy['scope'], policy['resource']) not in (('platform', 'workspace'), ('tenant', 'tenant')):
+ if (policy['scope'], policy['resource']) not in (('platform', 'workspace'), ('platform', 'tenant'), ('tenant', 'tenant')):
   raise ValueError(f'Unsupported internal action scope/resource: {action}')
 lines+=['}', '', '// Internal read constraints come from the same canonical policy as their roles.',
         'type internalReadPolicy struct { scope string; resource api.AuthorizationResourceKind }',
@@ -95,6 +95,8 @@ lines+=['}', '', '// Internal read constraints come from the same canonical poli
 for action, policy in api.get('x-internal-action-policies', {}).items():
  if policy['scope'] == 'platform' and policy['resource'] == 'workspace':
   lines.append(f'api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_{action.upper()}:{{"platform",api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE}},')
+ elif policy['scope'] == 'platform' and policy['resource'] == 'tenant':
+  lines.append(f'api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_{action.upper()}:{{"platform",api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT}},')
 lines+=['}']
 # Project only the continuation methods consumed by the current Serve update
 # chain. The canonical workflow may describe later capabilities; they do not

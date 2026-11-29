@@ -135,7 +135,7 @@ func (s *Server) readOperatorAccounts(w http.ResponseWriter, r *http.Request, ct
 			entitlements = append(entitlements, rec)
 		}
 
-		items = append(items, map[string]any{
+		accountPayload := map[string]any{
 			"accountId":                actorID,
 			"actorId":                  actorID,
 			"consoleUserId":            "",
@@ -147,6 +147,7 @@ func (s *Server) readOperatorAccounts(w http.ResponseWriter, r *http.Request, ct
 			"platformAdminEnabled":     entry.GetPlatformAdminEnabled(),
 			"isBootstrapAdmin":         entry.GetIsBootstrapAdmin(),
 			"linkRelayEnabled":         entry.GetLinkRelayEnabled(),
+			"walletBindingActive":      entry.GetWalletBindingActive(),
 			"packageEntitlements":      entitlements,
 			"serviceEntitlements": func() []map[string]any {
 				if entries := serviceEntitlementsByActor[actorID]; entries != nil {
@@ -159,7 +160,11 @@ func (s *Server) readOperatorAccounts(w http.ResponseWriter, r *http.Request, ct
 			"keyCount":                 keyCount,
 			"usage":                    usage,
 			"workspaceCount":           operatorSource("workspace", nil, "workspace_count_not_read", ""),
-		})
+		}
+		if entry.GetTenantId() != "" {
+			accountPayload["tenantId"] = entry.GetTenantId()
+		}
+		items = append(items, accountPayload)
 	}
 	envelope := operatorSource("tenant+sub2api", map[string]any{
 		"items":    items,
