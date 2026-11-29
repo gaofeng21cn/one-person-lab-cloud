@@ -197,12 +197,16 @@ process-local custody onto canonical domain owners:
      `source` labels that still answer `control-plane` for reads no owner
      publishes. The browser bundle names none of it: the Console's own API
      guard refuses every path outside `/api/v2/`, so the last `/api/` literal
-     left the bundle with the retirement, and 49 occurrences of the retired
-     console routes remain in 26 files of the qualification and browser test
-     layer. No path names the retired service and no assertion scans that
-     prose, so these are stale statements rather than executable residue; they
-     have to be rewritten to the current owners before the published contract
-     stops describing a service that no longer exists.
+     left the bundle with the retirement. Measured on the same code surface,
+     counting each retired route once and never against a prefix of itself,
+     40 occurrences of the retired console routes remain in 20 files of the
+     qualification and browser test layer; two of those files name the retired
+     shape as the negative example of the route guards, and one Go
+     qualification test reaches the deployed application's own
+     `/api/auth/login`. No path names the retired service and no assertion
+     scans that prose, so these are stale statements rather than executable
+     residue; they have to be rewritten to the current owners before the
+     published contract stops describing a service that no longer exists.
    - `opl-instance-medopl` still calls three routes that no process in this
      repository serves: `GET /api/management/state`,
      `GET /api/operator/application-deployments/{operationId}` and
