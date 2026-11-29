@@ -21,6 +21,7 @@ import { authorizationFailureState } from "./authorization-error.ts";
 import { cloudIdentity } from "./console-identity.ts";
 import { parseConsoleRoute, useConsoleRouter, type ConsoleRoute } from "./console-router.ts";
 import type {
+  AdminWalletController,
   AuthStatus,
   BillingController,
   ConsoleSources,
@@ -46,6 +47,7 @@ import type {
 } from "./console-controller-types.ts";
 import type { CustomerWorkspaceRouteScope } from "./customer-workspace-read-controller-model.ts";
 import type { GatewayAccountReadRouteScope } from "./gateway-account-read-controller-model.ts";
+import { useAdminWalletController } from "./use-admin-wallet-controller.ts";
 import { useBillingController } from "./use-billing-controller.ts";
 import { useCustomerAnnouncementController } from "./use-customer-announcement-controller.ts";
 import { useCustomerWorkspaceReadController } from "./use-customer-workspace-read-controller.ts";
@@ -434,6 +436,19 @@ export function useConsoleController() {
     unavailableSource
   });
   const tenantLifecycle: TenantLifecycleController = tenantLifecycleCapability;
+
+  // The administrator's balance change is the Gateway owner's own money
+  // command, addressed to a Tenant. The retained Console has no Gateway owner
+  // to order a balance change through, so the controller stays inactive there.
+  const adminWalletCapability = useAdminWalletController({
+    active: cloudIdentity && route?.kind === "admin.tenants",
+    currentSession: () => sessionRef.current,
+    flash,
+    friendlyError,
+    mutationError,
+    unavailableSource
+  });
+  const adminWallet: AdminWalletController = adminWalletCapability;
 
   const walletAdjustmentCapability = useWalletAdjustmentController({
     session,
@@ -831,6 +846,7 @@ export function useConsoleController() {
     operatorAnnouncements,
     operatorResourceRead,
     tenantLifecycle,
+    adminWallet,
     walletAdjustmentOperation: walletAdjustment.operation,
     setWalletAdjustmentOperation: walletAdjustment.setOperation,
     submitWalletAdjustment: walletAdjustment.submit,

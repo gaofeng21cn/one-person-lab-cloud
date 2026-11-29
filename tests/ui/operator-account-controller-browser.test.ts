@@ -769,8 +769,21 @@ test("Cloud operator pages expose reads, activation and purchase eligibility wit
     });
     for (const path of ["accounts", "announcements", "billing", "resources"]) {
       await page.goto(`${demo.origin}/admin/${path}`, { waitUntil: "networkidle" });
-      for (const name of ["余额操作", "停用", "新建草稿", "发布", "撤下", "结束未完成开通并退款", "解析 digest", "提交准入", "设为新开通默认版本", "更新 / 回滚当前 Workspace"]) {
+      // The cloud build carries no Control Plane write control. The announcement
+      // owner's own publish and withdraw commands are not that: they are the
+      // owner's own commands, so the cloud build reaches them, and the retained
+      // product's draft command is what stays behind.
+      const retainedOnly = ["余额操作", "停用", "新建草稿", "发布", "结束未完成开通并退款", "解析 digest", "提交准入", "设为新开通默认版本", "更新 / 回滚当前 Workspace"];
+      for (const name of retainedOnly) {
         assert.equal(await page.getByRole("button", { name, exact: true }).count(), 0, `${path}: ${name}`);
+      }
+      if (path === "announcements") {
+        // The owner publishes one announcement per command, so the cloud build
+        // publishes straight from the form and withdraws a published one.
+        assert.ok(await page.getByRole("button", { name: "发布公告", exact: true }).count() > 0, "announcements: the owner's publish command");
+        assert.ok(await page.getByRole("button", { name: "撤下", exact: true }).count() > 0, "announcements: the owner's withdraw command");
+      } else {
+        assert.equal(await page.getByRole("button", { name: "撤下", exact: true }).count(), 0, `${path}: 撤下`);
       }
       if (path === "accounts") {
         await page.getByRole("button", { name: "开通用户", exact: true }).waitFor();

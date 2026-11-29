@@ -107,12 +107,23 @@ function scheduleMatches(announcement: AnnouncementDTO, schedule: AnnouncementSc
     && timeMatches(announcement.endsAt, schedule.endsAt);
 }
 
+// The announcement status the owner's create command answers with.
+//
+// The Cloud announcement owner publishes the announcement it creates and keeps
+// no draft state, so its answer is already published. The retained Control
+// Plane product still saves a draft first and publishes it with a second
+// command.
+export function announcementCreatedStatus(cloud: boolean): AnnouncementDTO["status"] {
+  return cloud ? "published" : "draft";
+}
+
 export function createAnnouncementCommandMatches(
   announcement: AnnouncementDTO,
-  input: AnnouncementDraftRequest
+  input: AnnouncementDraftRequest,
+  expectedStatus: AnnouncementDTO["status"]
 ) {
   return Boolean(announcement.id.trim())
-    && announcement.status === "draft"
+    && announcement.status === expectedStatus
     && sameAnnouncementDraft(announcement, input);
 }
 

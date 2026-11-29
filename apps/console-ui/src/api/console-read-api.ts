@@ -52,6 +52,11 @@ import type {
   WalletAdjustmentOperationDTO,
   WalletAdjustmentRecoveryRequest,
   WalletAdjustmentRequest,
+  AdminOperationDTO,
+  AdminWalletAdjustmentOperationDTO,
+  AdminWalletAdjustmentRequest,
+  AdminWalletOperationDTO,
+  AdminWalletOperationPageDTO,
   WorkspaceLaunchRecoveryDTO,
   WorkspaceLaunchRecoveryRequest,
   OpenAPIOperation,
@@ -61,6 +66,12 @@ import type {
   UpdateGatewayKeyRequest
 } from "./dtos.ts";
 import { deleteJson, getJson, patchJson, postJson, putJson, type ApiError } from "./console-api.ts";
+import {
+  adminOperationKinds,
+  adminOperationObservations,
+  adminOperationOwners,
+  adminOperationStatuses
+} from "./admin-operation-vocabulary.ts";
 
 const nonnegativeInt64 = /^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|92233720368547758[0-6]|922337203685477580[0-7]|922337203685477580[0-6]|922337203685477580[0-7])$/;
 
@@ -749,8 +760,36 @@ export function recoverWalletAdjustment(operationId: string, input: WalletAdjust
   return postJson<unknown>(operatorWriteRoute(cloud, `/wallet-adjustments/${encodeURIComponent(operationId)}/recover`), input, csrfToken, idempotencyKey).then(decodeDto<WalletAdjustmentOperationDTO>);
 }
 
+// The owner's own receipt for one account-opening command.
+//
+// The owner accepts the command and answers with the operation it writes, the
+// account the command is about, the eligibility it granted and its own poll
+// cadence while the command is still open. A receipt that names no operation
+// or no account is not an answer.
+function decodeOperatorAccountCommand(value: unknown): OperatorProvisionAccountCommandDTO {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_account_provision_receipt");
+  const receipt = value as Record<string, unknown>;
+  if (typeof receipt.operationId !== "string" || !receipt.operationId.trim()
+    || typeof receipt.accountId !== "string" || !receipt.accountId.trim()
+    || typeof receipt.status !== "string" || !receipt.status.trim()
+    || typeof receipt.workspacePurchaseEnabled !== "boolean") {
+    throw new Error("invalid_account_provision_receipt");
+  }
+  if (receipt.pollAfterSeconds !== undefined
+    && (!Number.isInteger(receipt.pollAfterSeconds) || (receipt.pollAfterSeconds as number) < 1 || (receipt.pollAfterSeconds as number) > 300)) {
+    throw new Error("invalid_account_provision_receipt");
+  }
+  return {
+    operationId: receipt.operationId,
+    accountId: receipt.accountId,
+    status: receipt.status,
+    workspacePurchaseEnabled: receipt.workspacePurchaseEnabled,
+    ...(receipt.pollAfterSeconds !== undefined ? { pollAfterSeconds: receipt.pollAfterSeconds as number } : {})
+  };
+}
+
 export function provisionOperatorAccount(input: ProvisionAccountRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<OperatorProvisionAccountCommandDTO> {
-  return postJson<unknown>(operatorActivationRoute(cloud), input, csrfToken, idempotencyKey).then(decodeDto<OperatorProvisionAccountCommandDTO>);
+  return postJson<unknown>(operatorActivationRoute(cloud), input, csrfToken, idempotencyKey).then(decodeOperatorAccountCommand);
 }
 
 export function disableOperatorAccount(accountId: string, reason: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<OperatorAccountCommandDTO> {
@@ -812,20 +851,51 @@ export function recoverWorkspaceLaunch(operationId: string, input: WorkspaceLaun
     .then((value) => decodeWorkspaceLaunchRecovery(value, operationId));
 }
 
+// The platform announcement commands follow the owner's own vocabulary.
+//
+// The Cloud announcement owner publishes one announcement per command: its row
+// is published as soon as the command lands and it carries no draft state, so
+// there is no separate publish step for an announcement it already published.
+// The retained Control Plane product keeps its draft/publish/withdraw commands
+// until that product is retired.
+export function announcementPublishRoute(cloud: boolean): "/api/v2/admin/announcements" | "/api/operator/announcements" {
+  return cloud ? "/api/v2/admin/announcements" : "/api/operator/announcements";
+}
+
+export function announcementWithdrawRoute(cloud: boolean, announcementId: string): string {
+  return `${cloud ? "/api/v2/admin" : "/api/operator"}/announcements/${encodeURIComponent(announcementId)}/withdraw`;
+}
+
+// Editing a published announcement has no owner command: the announcement
+// owner publishes and withdraws, and it never rewrites a published row. A
+// cloud build fails closed instead of naming a route the owner does not serve.
+export function announcementUpdateRoute(cloud: boolean, announcementId: string): string {
+  if (cloud) throw new Error("announcement_update_unavailable");
+  return `/api/operator/announcements/${encodeURIComponent(announcementId)}`;
+}
+
+// Publishing an announcement the owner already holds has no owner command
+// either: the owner's publish command is the one that creates the row, so a
+// cloud build fails closed rather than inventing a second publish path.
+export function announcementPublishExistingRoute(cloud: boolean, announcementId: string): string {
+  if (cloud) throw new Error("announcement_publish_unavailable");
+  return `/api/operator/announcements/${encodeURIComponent(announcementId)}/publish`;
+}
+
 export function createOperatorAnnouncement(input: AnnouncementDraftRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<AnnouncementDTO> {
-  return postJson<unknown>(operatorWriteRoute(cloud, "/announcements"), input, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
+  return postJson<unknown>(announcementPublishRoute(cloud), input, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
 }
 
 export function updateOperatorAnnouncement(announcementId: string, input: AnnouncementDraftRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<AnnouncementDTO> {
-  return putJson<unknown>(operatorWriteRoute(cloud, `/announcements/${encodeURIComponent(announcementId)}`), input, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
+  return putJson<unknown>(announcementUpdateRoute(cloud, announcementId), input, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
 }
 
 export function publishOperatorAnnouncement(announcementId: string, input: AnnouncementScheduleRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<AnnouncementDTO> {
-  return postJson<unknown>(operatorWriteRoute(cloud, `/announcements/${encodeURIComponent(announcementId)}/publish`), input, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
+  return postJson<unknown>(announcementPublishExistingRoute(cloud, announcementId), input, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
 }
 
 export function withdrawOperatorAnnouncement(announcementId: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<AnnouncementDTO> {
-  return postJson<unknown>(operatorWriteRoute(cloud, `/announcements/${encodeURIComponent(announcementId)}/withdraw`), {}, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
+  return postJson<unknown>(announcementWithdrawRoute(cloud, announcementId), {}, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
 }
 
 // The administrator's tenant reads and the tenant lifecycle commands.
@@ -902,4 +972,144 @@ export function suspendAdminTenant(tenantId: string, reason: string, csrfToken: 
 /** Re-enables one suspended Tenant. The owner owns the write and the reason it records. */
 export function reenableAdminTenant(tenantId: string, reason: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<TenantLifecycleOperationDTO> {
   return postJson<unknown>(`${adminTenantRoute(cloud, tenantId)}/reenable`, { reason }, csrfToken, idempotencyKey).then(decodeDto<TenantLifecycleOperationDTO>);
+}
+
+// The administrator's balance change.
+//
+// The Gateway owner owns the money, and the balance it changes belongs to a
+// Tenant. The operator account list carries no Tenant, so the Console reads
+// the Tenant from the Tenant owner and addresses the owner's command with that
+// Tenant's id. The command is the owner's own: the Console derives no amount,
+// no balance and no status of its own.
+//
+// The retained Control Plane product owns an account-scoped command instead,
+// and it is retired with that product, so a retained build fails closed rather
+// than naming a route the Gateway owner does not serve.
+export function adminWalletAdjustmentRoute(cloud: boolean, tenantId: string): string {
+  if (!cloud) throw new Error("wallet_adjustment_cloud_only");
+  const tenant = tenantId.trim();
+  if (!tenant) throw new Error("wallet_adjustment_tenant_required");
+  return `/api/v2/admin/tenants/${encodeURIComponent(tenant)}/wallet-adjustments`;
+}
+
+/** The owner's own record of the balance changes it made. */
+export function adminRechargeRecordsRoute(cloud: boolean): string {
+  if (!cloud) throw new Error("wallet_adjustment_cloud_only");
+  return "/api/v2/admin/recharge-records";
+}
+
+// The operation kinds and statuses the published contract names. A value the
+// contract cannot describe is refused instead of rendered as a plausible step.
+// The vocabulary itself lives in its own module, and a contract that gains a
+// value turns that module's drift guard red.
+function decodeAdminOperation(value: unknown): AdminOperationDTO {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_admin_operation");
+  const operation = value as Record<string, unknown>;
+  if (typeof operation.operationId !== "string" || !operation.operationId.trim()
+    || typeof operation.owner !== "string" || !adminOperationOwners.includes(operation.owner as typeof adminOperationOwners[number])
+    || typeof operation.kind !== "string" || !adminOperationKinds.includes(operation.kind as typeof adminOperationKinds[number])
+    || typeof operation.resourceId !== "string"
+    || typeof operation.status !== "string" || !adminOperationStatuses.includes(operation.status as typeof adminOperationStatuses[number])
+    || typeof operation.stage !== "string" || !operation.stage.trim()
+    || typeof operation.requestId !== "string"
+    || typeof operation.createdAt !== "string" || !operation.createdAt.trim()
+    || typeof operation.updatedAt !== "string" || !operation.updatedAt.trim()) {
+    throw new Error("invalid_admin_operation");
+  }
+  if (operation.observationResult !== undefined
+    && (typeof operation.observationResult !== "string"
+      || !adminOperationObservations.includes(operation.observationResult as typeof adminOperationObservations[number]))) {
+    throw new Error("invalid_admin_operation");
+  }
+  if (operation.errorCode !== undefined && typeof operation.errorCode !== "string") {
+    throw new Error("invalid_admin_operation");
+  }
+  if (operation.pollAfterSeconds !== undefined
+    && (!Number.isInteger(operation.pollAfterSeconds) || (operation.pollAfterSeconds as number) < 1 || (operation.pollAfterSeconds as number) > 300)) {
+    throw new Error("invalid_admin_operation");
+  }
+  // The contract's own published Operation, checked value by value above.
+  return value as unknown as AdminOperationDTO;
+}
+
+// The owner's own Operation for one administrator balance change. The owner
+// names the Tenant it changed, so an Operation about another Tenant is refused
+// instead of being shown as this command's answer.
+function decodeAdminWalletAdjustmentOperation(value: unknown, tenantId: string): AdminWalletAdjustmentOperationDTO {
+  const operation = decodeAdminOperation(value);
+  if (operation.owner !== "gateway" || operation.kind !== "wallet_adjustment"
+    || operation.resourceId !== tenantId) {
+    throw new Error("invalid_admin_wallet_adjustment_operation");
+  }
+  return operation;
+}
+
+function decodeAdminWalletOperationPage(value: unknown): AdminWalletOperationPageDTO {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_admin_wallet_operation_page");
+  const page = value as { items?: unknown; nextCursor?: unknown };
+  if (!Array.isArray(page.items)) throw new Error("invalid_admin_wallet_operation_page");
+  const items = page.items.map((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("invalid_admin_wallet_operation");
+    const record = item as Record<string, unknown>;
+    if (typeof record.id !== "string" || !record.id.trim()
+      || typeof record.kind !== "string" || !record.kind.trim()
+      || typeof record.amountUSDMicros !== "string" || !/^(?:0|[1-9][0-9]*)$/.test(record.amountUSDMicros)
+      || typeof record.status !== "string" || !record.status.trim()
+      || typeof record.createdAt !== "string" || !record.createdAt.trim()
+      || typeof record.updatedAt !== "string" || !record.updatedAt.trim()) {
+      throw new Error("invalid_admin_wallet_operation");
+    }
+    return record as unknown as AdminWalletOperationDTO;
+  });
+  const nextCursor = typeof page.nextCursor === "string" && page.nextCursor.trim() ? page.nextCursor : undefined;
+  return { items, ...(nextCursor ? { nextCursor } : {}) };
+}
+
+/**
+ * Orders one administrator balance change against one Tenant. The Gateway
+ * owner answers with its own Operation, which names the Tenant it changed.
+ */
+export function createAdminWalletAdjustment(
+  tenantId: string,
+  input: AdminWalletAdjustmentRequest,
+  csrfToken: string,
+  idempotencyKey: string,
+  cloud: boolean = cloudIdentity
+): Promise<AdminWalletAdjustmentOperationDTO> {
+  return postJson<unknown>(adminWalletAdjustmentRoute(cloud, tenantId), input, csrfToken, idempotencyKey)
+    .then((value) => decodeAdminWalletAdjustmentOperation(value, tenantId.trim()));
+}
+
+/**
+ * Reads the owner's own record of the balance changes it made. The owner's
+ * wallet operation rows carry no Tenant column, so the Console reads the rows
+ * for the Tenant it addressed and never shows a row it did not ask for.
+ */
+export function getAdminWalletAdjustments(
+  tenantId: string,
+  cursor = "",
+  signal?: AbortSignal,
+  cloud: boolean = cloudIdentity
+): Promise<SourceEnvelope<AdminWalletOperationPageDTO>> {
+  const tenant = tenantId.trim();
+  const params = new URLSearchParams();
+  if (tenant) params.set("tenantId", tenant);
+  if (cursor.trim()) params.set("cursor", cursor.trim());
+  const suffix = params.size > 0 ? `?${params}` : "";
+  return getJson<unknown>(`${adminRechargeRecordsRoute(cloud)}${suffix}`, { signal }).then((value) => ({
+    source: "gateway",
+    status: "available" as const,
+    available: true as const,
+    fetchedAt: new Date().toISOString(),
+    data: decodeAdminWalletOperationPage(value)
+  }));
+}
+
+/**
+ * Reads one owner Operation. The contract publishes this route for every owner
+ * that writes operations, and the owner answers with its own row.
+ */
+export function getAdminOperation(owner: string, operationId: string, signal?: AbortSignal): Promise<AdminOperationDTO> {
+  return getJson<unknown>(`/api/v2/operations/${encodeURIComponent(owner)}/${encodeURIComponent(operationId)}`, { signal })
+    .then(decodeAdminOperation);
 }

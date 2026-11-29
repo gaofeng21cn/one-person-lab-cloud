@@ -211,6 +211,14 @@ func Dial(config Config) (*Clients, error) {
 		clients.conns = append(clients.conns, conn)
 		clients.tenant = api.NewTenantProductServiceClient(conn)
 		clients.authorization = api.NewCloudIdentityAuthorizationClient(conn)
+		// The Tenant owner writes Operations too, and the contract's operation
+		// route names the writer in its path: `x-tables: ['{owner}.operations']`
+		// with `owner` drawn from the OperationOwner vocabulary, and the route's
+		// permission is `member`. The Console reads one Operation from the owner
+		// that wrote it, so the Tenant owner has to answer its own operation
+		// reads on this same connection. Without this client the route has no
+		// Tenant owner to reach and answers "owner unconfigured" instead.
+		clients.owner[owneridentity.Tenant] = api.NewOwnerOperationsClient(conn)
 	}
 	return clients, nil
 }
