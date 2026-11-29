@@ -848,38 +848,46 @@ test("Overview trend reads only the owner projection, not receipts or paging", {
 });
 
 // Cloud history is personal original-account data, never a Tenant-admin view.
-test("Cloud billing uses session-bound history routes and labels the original scope", { timeout: 60_000 }, async () => {
+// The personal historical fee records were retired with the Control Plane
+// bridge that read them: the cloud build says the history is not served
+// instead of asking a route that no longer exists or showing an empty list.
+test("Cloud billing refuses the retired personal history and says so", { timeout: 60_000 }, async () => {
   const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
   process.env.VITE_CONSOLE_IDENTITY = "cloud";
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
-  const original = receipt("original-history", "deleted-original-workspace");
   const retained: string[] = [];
   const reads: string[] = [];
+  const requested: string[] = [];
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.route("**/api/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       if (!path.startsWith("/api/")) return route.continue();
       if (path.startsWith("/api/billing/")) retained.push(path);
-      if (path === "/api/v2/auth/session") return fulfill(route, {
-        actorId: "cloud-owner-without-tenant", displayName: "Original owner", permissions: [],
-        csrfToken: "cloud-csrf", expiresAt: "2099-01-01T00:00:00Z"
-      });
-      if (path.startsWith("/api/v2/legacy-billing/") || path === "/api/v2/gateway/balance-history") reads.push(path);
+      if (path === "/api/v2/auth/session") {
+        requested.push(path);
+        return fulfill(route, {
+          actorId: "cloud-owner-without-tenant", displayName: "Original owner", permissions: [],
+          csrfToken: "cloud-csrf", expiresAt: "2099-01-01T00:00:00Z"
+        });
+      }
+      if (path.startsWith("/api/v2/")) requested.push(path);
+      if (path === "/api/v2/gateway/balance-history") reads.push(path);
       if (path === "/api/v2/gateway/balance-history") return fulfill(route, { source: "gateway", status: "available", available: true, fetchedAt: "2026-10-16T00:00:00Z", data: { items: [{type: "balance", valueUsdMicros: "1230000", status: "used", usedAt: null, createdAt: "2026-10-16T00:00:00Z"}], total: 1, page: 1, pageSize: 20, pages: 1 } });
-      if (path === "/api/v2/legacy-billing/receipts") return fulfill(route, receiptSource([original]));
-      if (path === "/api/v2/legacy-billing/receipts/original-history") return fulfill(route, detailSource(original));
       return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "isolated_owner_unavailable" }) });
     });
     await page.goto(`${demo.origin}/console/billing`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "网关余额历史", exact: true }).waitFor({ state: "visible" });
     await page.getByText("$1.23", { exact: true }).waitFor({ state: "visible" });
-    await page.getByRole("radio", { name: "历史账单归档", exact: true }).click();
-    await page.getByRole("heading", { name: "历史账单归档", exact: true }).waitFor({ state: "visible" });
-    await page.locator(".billing-table-desktop").getByRole("button", { name: "查看", exact: true }).click();
-    await page.getByRole("heading", { name: "收据详情", exact: true }).waitFor({ state: "visible" });
-    assert.ok(reads.includes("/api/v2/legacy-billing/receipts/original-history"));
+    // The personal historical fee records were retired with the Control Plane
+    // bridge that read them: the cloud build says the history is not served
+    // instead of asking a route that no longer exists. The archive view is
+    // therefore absent and no personal history route is asked for.
+    await page.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
+    await page.getByText("个人历史账单已停止提供，这条历史不再由任何 Owner 提供。API 消费明细可在 OPL Gateway 中查看。", { exact: true }).waitFor({ state: "visible" });
+    assert.equal(await page.getByRole("radio", { name: "历史账单归档", exact: true }).count(), 0);
+    assert.deepEqual(requested.filter(path => path.includes("legacy-billing")), []);
     await page.goto(`${demo.origin}/console/api`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "余额历史", exact: true }).waitFor({ state: "visible" });
     await page.getByText("$1.23", { exact: true }).waitFor({ state: "visible" });
@@ -957,9 +965,6 @@ test("Cloud tenant billing displays tenant-wide transactions, deleted workspaces
           requestedChargeUSDMicros: "0",
           requestedRefundUSDMicros: "0"
         });
-      }
-      if (url.pathname.startsWith("/api/v2/legacy-billing/")) {
-        return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ code: "NOT_FOUND" }) });
       }
       return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
     });

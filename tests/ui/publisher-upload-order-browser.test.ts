@@ -75,7 +75,7 @@ test("Publisher requires successful complete and exact uploaded readback before 
         });
         // Login opens Overview before Publisher. Its unrelated customer reads
         // remain served by the local demo server, outside this publisher trace.
-        if (method === "GET" && ["/api/v2/workspaces", "/api/v2/wallet", "/api/v2/usage/summary", "/api/v2/legacy-billing/receipts", "/api/v2/legacy-billing/workspace-settlements", "/api/v2/announcements"].includes(path)) return route.continue();
+        if (method === "GET" && ["/api/v2/workspaces", "/api/v2/wallet", "/api/v2/usage/summary", "/api/v2/announcements"].includes(path)) return route.continue();
         if (path === "/api/v2/namespaces") return json({ items: [{ id: "ns-upload", name: "publisher" }] });
         if (path === "/api/v2/packages") return json({ items: [{ id: "pkg-upload", name: "browser-package" }] });
         if (path === "/api/v2/catalog/build-policy") return json({ runtimeVersionId: "runtime-default", defaultWebuiVersionId: "webui-default" });

@@ -137,12 +137,14 @@ export function walletReadRoute(cloud: boolean): "/api/v2/wallet" | "/api/gatewa
   return cloud ? "/api/v2/wallet" : "/api/gateway/wallet";
 }
 
-// Personal financial history and announcements follow the same baked identity as
-// the wallet. A cloud build reads the BFF route that carries a live CloudIdentity
-// proof; a retained build keeps the Control Plane projection it authenticated
-// against. Neither decision has a runtime fallback to the other route.
-export function billingReadRoute(cloud: boolean): "/api/v2/legacy-billing" | "/api/billing" {
-  return cloud ? "/api/v2/legacy-billing" : "/api/billing";
+// Personal financial history follows the same baked identity as the wallet. A
+// retained build keeps the Control Plane projection it authenticated against.
+// The personal history of a retired account has no owner that serves it any
+// more, so the cloud build refuses the read instead of asking a route that no
+// longer exists. The refusal is a decision, not a fallback to another path.
+export function billingReadRoute(cloud: boolean): "/api/billing" {
+  if (cloud) throw new Error("historical_billing_not_served");
+  return "/api/billing";
 }
 
 export function announcementReadRoute(cloud: boolean): "/api/v2/announcements" | "/api/announcements" {
@@ -617,7 +619,12 @@ export function getOperatorWorkspace(workspaceId: string, signal?: AbortSignal, 
   return sourceGet<OperatorWorkspaceDTO>(`${operatorReadRoute(cloud)}/workspaces/${encodeURIComponent(workspaceId)}`, signal);
 }
 
+// The billing reconciliation rows the retired Control Plane kept have no owner
+// any more, so the cloud build refuses the read instead of asking a route that
+// no longer exists. A retained build keeps the Control Plane list it
+// authenticated against.
 export function getOperatorReconciliation(page = 1, pageSize = 20, signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<SourceEnvelope<OperatorReconciliationPageDTO>> {
+  if (cloud) throw new Error("operator_reconciliation_not_served");
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   return sourceGet<OperatorReconciliationPageDTO>(`${operatorReadRoute(cloud)}/reconciliation?${params}`, signal);
 }
@@ -713,6 +720,10 @@ export function createWalletAdjustment(accountId: string, input: WalletAdjustmen
     }));
 }
 
+// The wallet adjustment receipt read reaches the owner that now holds the
+// operation. The cloud build reads the Gateway owner's own operation route, so
+// the retired Control Plane account-scoped projection is never asked. A retained
+// build keeps the Control Plane read it authenticated against.
 export function getWalletAdjustment(operationId: string, signal?: AbortSignal, cloud: boolean = cloudIdentity, previous?: WalletAdjustmentOperationDTO): Promise<WalletAdjustmentOperationDTO> {
   if (!cloud) {
     return getJson<unknown>(`${operatorReadRoute(false)}/wallet-adjustments/${encodeURIComponent(operationId)}`, { signal }).then(decodeDto<WalletAdjustmentOperationDTO>);
@@ -841,7 +852,12 @@ function decodeWorkspaceLaunchRecovery(value: unknown, operationId: string): Wor
   return result;
 }
 
+// The workspace launch operation the recovery read served was the retired
+// Control Plane's own row, so the cloud build refuses the read instead of
+// asking a route that no longer exists. A retained build keeps the Control
+// Plane recovery it authenticated against.
 export function getWorkspaceLaunchRecovery(operationId: string, signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<WorkspaceLaunchRecoveryDTO> {
+  if (cloud) throw new Error("workspace_launch_recovery_not_served");
   return getJson<unknown>(`${operatorReadRoute(cloud)}/workspace-launches/${encodeURIComponent(operationId)}/recovery`, { signal })
     .then((value) => decodeWorkspaceLaunchRecovery(value, operationId));
 }

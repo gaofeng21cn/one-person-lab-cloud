@@ -277,10 +277,10 @@ func operatorPagination(w http.ResponseWriter, r *http.Request) (int, int, bool)
 }
 
 // The operator read writers below are the single read path for a surface, so
-// the console cannot grow a second projection. The BFF-facing
-// /internal/cloud/operator/* bridge for accounts is retired with the account
-// owner; the retained /api/operator/* route stays only for the retained legacy
-// Console build and is retired with the retained Control Plane.
+// the console cannot grow a second projection. The BFF-facing bridge for
+// accounts is retired with the account owner; the retained /api/operator/*
+// route stays only for the retained legacy Console build and is retired with
+// the retained Control Plane.
 func (app *controlPlaneServer) writeOperatorAccounts(w http.ResponseWriter, r *http.Request, service *controlplane.Service) {
 	page, pageSize, ok := operatorPagination(w, r)
 	if !ok {

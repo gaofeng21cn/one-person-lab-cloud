@@ -957,33 +957,27 @@ test("installation CLI always declares the Product minimum token length for the 
 });
 
 
-test("installation CLI retains the current Control Plane CloudIdentity caller from the default image command", async t => {
-  for (const activationName of ["OPL_CONTROL_PLANE_BFF_TOKEN"]) await t.test(activationName, async () => {
-    const list = workedInstallation();
-    const image = container(list, "serve").image;
-    list.items.push({ apiVersion: "apps/v1", kind: "Deployment", metadata: { name: "retained-http", namespace: "installation" }, spec: {
-      template: { metadata: { labels: { unit: "retained-http" } }, spec: { containers: [{ name: "control-plane", image,
-        env: [
-          { name: activationName, valueFrom: { secretKeyRef: { name: "http-auth", key: "inbound" } } },
-          { name: "OPL_CLOUD_IDENTITY_URL", value: "gateway-integration-rpc:9187" },
-          { name: "OPL_CLOUD_IDENTITY_TOKEN", valueFrom: { secretKeyRef: { name: "http-auth", key: "outbound" } } },
-        ] }] } }
-    } });
-    policy(list, "gateway-integration").spec.ingress[0].from.push({ podSelector: { matchLabels: { unit: "retained-http" } } });
-    const result = await invoke(list);
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(result.report.communication.edges.find(e => e.caller === "control_plane"), {
-      caller: "control_plane", target: "tenant", addressEnv: "OPL_CLOUD_IDENTITY_URL", tokenEnv: "OPL_CLOUD_IDENTITY_TOKEN",
-      callerDeployment: "retained-http", targetDeployment: "unit-gateway-integration", port: 8187,
-      tokenRef: { name: "http-auth", key: "outbound" }, peerRef: { name: "gateway-integration-admission", key: "peers" },
-      serviceRef: { name: "gateway-integration-rpc", namespace: "installation" }, ingressPolicies: ["gateway-integration-rpc"], egressPolicies: [],
-    });
-    const retained = list.items.find(item => item.metadata.name === "retained-http").spec.template.spec.containers[0];
-    retained.env = retained.env.filter(e => !["OPL_CLOUD_IDENTITY_URL", "OPL_CLOUD_IDENTITY_TOKEN"].includes(e.name));
-    const invalid = await invoke(list);
-    assert.equal(invalid.status, 1);
-    assert.ok(invalid.report.errors.some(e => e.code === "rpc_address_required" && e.caller === "control_plane"));
-  });
+test("installation CLI admits the retained Control Plane without an owner caller", async () => {
+  const list = workedInstallation();
+  const image = container(list, "serve").image;
+  list.items.push({ apiVersion: "apps/v1", kind: "Deployment", metadata: { name: "retained-http", namespace: "installation" }, spec: {
+    template: { metadata: { labels: { unit: "retained-http" } }, spec: { containers: [{ name: "control-plane", image,
+      env: [
+        { name: "OPL_CLOUD_IDENTITY_URL", value: "gateway-integration-rpc:9187" },
+        { name: "OPL_CLOUD_IDENTITY_TOKEN", valueFrom: { secretKeyRef: { name: "http-auth", key: "outbound" } } },
+      ] }] } }
+  } });
+  policy(list, "gateway-integration").spec.ingress[0].from.push({ podSelector: { matchLabels: { unit: "retained-http" } } });
+  const result = await invoke(list);
+  assert.equal(result.status, 0, result.stderr);
+  // The retained Control Plane reaches no owner, so the installation wires
+  // no CloudIdentity caller for it and the manifest demands no such edge.
+  assert.equal(result.report.communication.edges.find(e => e.caller === "control_plane"), undefined);
+  const retained = list.items.find(item => item.metadata.name === "retained-http").spec.template.spec.containers[0];
+  retained.env = retained.env.filter(e => !["OPL_CLOUD_IDENTITY_URL", "OPL_CLOUD_IDENTITY_TOKEN"].includes(e.name));
+  const withoutIdentity = await invoke(list);
+  assert.equal(withoutIdentity.status, 0, withoutIdentity.stderr);
+  assert.equal(withoutIdentity.report.communication.edges.find(e => e.caller === "control_plane"), undefined);
 });
 
 
@@ -1253,27 +1247,14 @@ test("configured RPC edges follow each native caller's address semantics and ret
     ["gateway-integration", "go-trim", ["FABRIC", "BUILD", "WORKSPACE", "CLOUD_IDENTITY"]],
     ["ledger", "go-trim", ["RESOURCE_CATALOG", "WORKSPACE", "GATEWAY", "CLOUD_IDENTITY"]],
     ["console-bff", "go-trim", ["CAPABILITY", "RUNTIME_CONTROL", "BUILD", "WORKSPACE", "SERVE", "RESOURCE_CATALOG", "GATEWAY"]],
-    ["control-plane", "go-trim", ["CLOUD_IDENTITY"]],
   ];
-  const setup = (owner: string) => {
-    const list = workedInstallation();
-    if (owner === "control-plane") {
-      const control = structuredClone(deployment(list, "console-bff"));
-      control.metadata.name = "unit-control-plane";
-      control.spec.template.metadata.labels = { unit: "control-plane" };
-      control.spec.template.spec.containers[0].command = ["/usr/local/bin/opl-control-plane"];
-      control.spec.template.spec.containers[0].env = [];
-      list.items.push(control);
-    }
-    return list;
-  };
   for (const [owner, semantics, peers] of groups) for (const peer of peers) {
     const addressEnv = `OPL_${peer}_${peer === "CLOUD_IDENTITY" || owner === "console-bff" ? "URL" : "ADDR"}`;
     const tokenEnv = `OPL_${peer}_TOKEN`;
     const principal = owner === "gateway-integration" ? "tenant" : owner.replaceAll("-", "_");
     for (const [value, rawEnabled, trimEnabled] of [[" ", true, false], ["\u0085", true, false], ["\uFEFF", true, true], ["", false, false]] as const) {
       await t.test(`${owner} ${addressEnv} ${JSON.stringify(value)}`, async () => {
-        const list = setup(owner), process = container(list, owner);
+        const list = workedInstallation(), process = container(list, owner);
         process.env = process.env.filter(entry => ![addressEnv, tokenEnv].includes(entry.name));
         process.env.push({ name: addressEnv, value });
         const enabled = semantics === "raw" ? rawEnabled : trimEnabled;
@@ -1287,7 +1268,7 @@ test("configured RPC edges follow each native caller's address semantics and ret
     }
     for (const [value, enabled] of [[" ", false], ["\u0085", false], ["\uFEFF", true]] as const) {
       await t.test(`${owner} token-only ${tokenEnv} ${JSON.stringify(value)}`, async () => {
-        const list = setup(owner), process = container(list, owner);
+        const list = workedInstallation(), process = container(list, owner);
         process.env = process.env.filter(entry => ![addressEnv, tokenEnv].includes(entry.name));
         process.env.push({ name: tokenEnv, value });
         const result = await invoke(list);
@@ -1296,29 +1277,6 @@ test("configured RPC edges follow each native caller's address semantics and ret
       });
     }
   }
-  for (const activationName of ["OPL_CONTROL_PLANE_BFF_TOKEN"]) {
-    for (const [value, enabled] of [["", false], [" ", false], ["\u0085", false], ["\uFEFF", true], ["independent-inbound-token-32-characters", true]] as const) {
-      await t.test(`Control Plane ${activationName} ${JSON.stringify(value)}`, async () => {
-        const list = setup("control-plane");
-        container(list, "control-plane").env.push({ name: activationName, value });
-        const result = await invoke(list);
-        assert.equal(result.status, enabled ? 1 : 0, result.stdout + result.stderr);
-        if (enabled) {
-          assert.ok(result.report.errors.some(error => error.code === "rpc_address_required" && error.caller === "control_plane" && error.addressEnv === "OPL_CLOUD_IDENTITY_URL"));
-          assert.deepEqual(result.report.communication.edges, []);
-        } else assert.ok(!result.report.communication.edges.some(edge => edge.caller === "control_plane"));
-      });
-    }
-  }
-  await t.test("Control Plane inbound token is Go whitespace", async () => {
-    const list = setup("control-plane");
-    container(list, "control-plane").env.push(
-      { name: "OPL_CONTROL_PLANE_BFF_TOKEN", value: " \u0085\t" },
-    );
-    const result = await invoke(list);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.ok(!result.report.communication.edges.some(edge => edge.caller === "control_plane"));
-  });
   for (const [addressEnv, enabled] of [["OPL_LEDGER_ADDR", true], ["OPL_FABRIC_COORDINATION_ADDR", false]] as const) await t.test(`Serve uses native address value for ${addressEnv}`, async () => {
     const list = workedInstallation();
     const entry = container(list, "serve").env.find(entry => entry.name === addressEnv);

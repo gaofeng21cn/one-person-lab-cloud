@@ -230,29 +230,7 @@ type localE2EProcess struct {
 	server  *httptest.Server
 	handler *controlPlaneHTTPHandler
 	store   StateStore
-	gateway *announcementGatewayFixture
 	close   sync.Once
-}
-
-// Reuse the existing Gateway session-proof fixture; activation itself runs
-// through the real internal HTTP route and its sole provisioning writer.
-func newLocalE2EActivationGateway(t *testing.T) *announcementGatewayFixture {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	gateway := &announcementGatewayFixture{bindings: map[string]*api.UserIdentityReadback{}}
-	server := grpc.NewServer()
-	api.RegisterGatewayCoordinationServer(server, gateway)
-	go func() { _ = server.Serve(listener) }()
-	t.Cleanup(server.Stop)
-	t.Setenv("OPL_CONTROL_PLANE_BFF_TOKEN", cloudAnnouncementFixtureToken)
-	t.Setenv("OPL_CLOUD_IDENTITY_URL", listener.Addr().String())
-	t.Setenv("OPL_CLOUD_IDENTITY_TOKEN", cloudAnnouncementFixtureIdentityToken)
-	t.Setenv("OPL_GRPC_INSECURE_LOCAL", "1")
-	t.Setenv("NODE_ENV", "test")
-	return gateway
 }
 
 func startLocalE2EProcess(t *testing.T, databaseURL string, service *controlplane.Service) *localE2EProcess {
@@ -261,7 +239,6 @@ func startLocalE2EProcess(t *testing.T, databaseURL string, service *controlplan
 	if err != nil {
 		t.Fatalf("start local E2E PostgreSQL store: %v", err)
 	}
-	gateway := newLocalE2EActivationGateway(t)
 	handler, err := NewPersistentServer(service, store)
 	if err != nil {
 		_ = store.(*postgresEntStateStore).Close()
@@ -271,7 +248,7 @@ func startLocalE2EProcess(t *testing.T, databaseURL string, service *controlplan
 	if !ok {
 		t.Fatal("local E2E Control Plane handler type mismatch")
 	}
-	process := &localE2EProcess{server: httptest.NewTLSServer(handler), handler: typed, store: store, gateway: gateway}
+	process := &localE2EProcess{server: httptest.NewTLSServer(handler), handler: typed, store: store}
 	t.Cleanup(process.Close)
 	return process
 }
@@ -289,7 +266,6 @@ type localE2EAPI struct {
 	client  *http.Client
 	csrf    string
 	headers http.Header
-	gateway *announcementGatewayFixture
 }
 
 type localE2EResponse struct {
@@ -307,7 +283,7 @@ func (p *localE2EProcess) newAPI(t *testing.T) *localE2EAPI {
 	client := *p.server.Client()
 	client.Jar = jar
 	client.Timeout = 15 * time.Second
-	return &localE2EAPI{baseURL: p.server.URL, client: &client, gateway: p.gateway}
+	return &localE2EAPI{baseURL: p.server.URL, client: &client}
 }
 
 func (a *localE2EAPI) request(ctx context.Context, method, path string, input any, idempotencyKey string) (localE2EResponse, error) {

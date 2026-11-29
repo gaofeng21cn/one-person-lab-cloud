@@ -24,9 +24,7 @@ import (
 
 // Server serves the Console BFF REST surface over typed owner reads.
 type Server struct {
-	legacyBilling LegacyBillingReader
 	announcements AnnouncementReader
-	operator      OperatorReader
 	// operatorProvisioner is the retained owner activation command. It is separate
 	// from the operator reads so activation is composed only when it is configured.
 	operatorProvisioner OperatorProvisioner
@@ -72,14 +70,8 @@ func NewServerWithEnv(reader OwnerReader, identity IdentityReader, getenv func(s
 		getenv = os.Getenv
 	}
 	s := &Server{reader: reader, identity: identity, getenv: getenv}
-	if b, ok := reader.(LegacyBillingReader); ok {
-		s.legacyBilling = b
-	}
 	if a, ok := reader.(AnnouncementReader); ok {
 		s.announcements = a
-	}
-	if o, ok := reader.(OperatorReader); ok {
-		s.operator = o
 	}
 	if p, ok := reader.(OperatorProvisioner); ok {
 		s.operatorProvisioner = p
@@ -146,7 +138,6 @@ func (s *Server) Handler() http.Handler {
 	s.registerOperatorLinkRelayRoutes(mux)
 	s.registerSoftwareDeliveryRoutes(mux)
 	s.registerAccountEntitlementRoutes(mux)
-	s.registerLegacyBillingRoutes(mux)
 	s.registerPersonalGatewayReadRoutes(mux)
 	s.registerPublisherRoutes(mux)
 	s.registerTenantReenableRoute(mux)

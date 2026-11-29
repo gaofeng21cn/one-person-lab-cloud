@@ -24,17 +24,22 @@ test("the cloud identity selects only the Cloud BFF owner routes", () => {
   const cloudRoutes = [
     walletReadRoute(true),
     gatewayUsageSummaryRoute(true),
-    billingReadRoute(true),
     announcementReadRoute(true)
   ];
 
   assert.deepEqual(cloudRoutes, [
     "/api/v2/wallet",
     "/api/v2/usage/summary",
-    "/api/v2/legacy-billing",
     "/api/v2/announcements"
   ]);
   for (const route of cloudRoutes) assert.match(route, /^\/api\/v2\//);
+});
+
+// The personal historical fee records of a retired account have no owner that
+// serves them any more. The cloud build refuses the read before it reaches the
+// network instead of asking a route that no longer exists.
+test("the cloud identity refuses the retired personal billing history", () => {
+  assert.throws(() => billingReadRoute(true), /historical_billing_not_served/);
 });
 
 test("the retained identity keeps the Control Plane read routes it authenticated against", () => {
@@ -58,9 +63,13 @@ test("the retained identity keeps the Control Plane read routes it authenticated
 });
 
 test("no customer read chooses the same path for both identities", () => {
-  for (const choose of [walletReadRoute, gatewayUsageSummaryRoute, billingReadRoute, announcementReadRoute]) {
+  for (const choose of [walletReadRoute, gatewayUsageSummaryRoute, announcementReadRoute]) {
     assert.notEqual(choose(true), choose(false), `${choose.name} must follow the baked identity`);
   }
+  // The personal billing history does not follow the identity any more: the
+  // cloud build refuses it and the retained build keeps its own route.
+  assert.throws(() => billingReadRoute(true), /historical_billing_not_served/);
+  assert.equal(billingReadRoute(false), "/api/billing");
 });
 
 test("the billing and announcement readers use the identity route decision", async () => {

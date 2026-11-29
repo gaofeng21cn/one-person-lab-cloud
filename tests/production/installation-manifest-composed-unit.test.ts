@@ -275,7 +275,7 @@ test("the composed unit is admitted with the live workload behind every Service 
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.report.ok, true);
   assert.deepEqual(result.report.errors, []);
-  assert.equal(result.report.communication.edges.length, 53);
+  assert.equal(result.report.communication.edges.length, 52);
 });
 
 // The API server writes an EndpointSlice that publishes no address with a null
@@ -411,7 +411,7 @@ test("the composed unit admits an endpoint object that lists no address", async 
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(result.report.ok, true);
     assert.deepEqual(result.report.errors, []);
-    assert.equal(result.report.communication.edges.length, 53);
+    assert.equal(result.report.communication.edges.length, 52);
   });
 });
 
@@ -573,29 +573,40 @@ test("configured edges preserve canonical token and activationEnvs activation", 
     assertRejected(result, "rpc_address_required");
     assert.ok(result.report.errors.some(error => error.caller === "console_bff" && error.target === "workspace"), result.stdout);
   });
+  // The activation inputs of a contract edge are the contract's own mechanism.
+  // No product edge carries them now that the retained Control Plane reaches
+  // no owner, so the branch is proved on a copy of the contract: the caller's
+  // own configured edge is isolated without changing any other edge's
+  // material.
+  const activationEdge = (topology: InstallationTopology) => {
+    const edge = topology.communication.edges.find(edge => edge.caller === "console_bff" && edge.target === "workspace")!;
+    edge.activationEnvs = ["TEST_EDGE_ACTIVATION"];
+    edge.addressEnv = "TEST_ACTIVATED_ADDRESS";
+    edge.tokenEnv = "TEST_ACTIVATED_TOKEN";
+    return edge;
+  };
   for (const value of ["enabled", { secretKeyRef: { name: "activation", key: "enabled" } }]) await t.test(`activationEnvs ${JSON.stringify(value)}`, async () => {
     const list = workedComposedInstallation();
     const topology = composedTopology();
-    const edge = topology.communication.edges.find(edge => edge.caller === "control_plane" && edge.target === "tenant")!;
-    // Isolate the activationEnvs branch from other callers' required identity
-    // edge without changing those callers' material.
-    edge.addressEnv = "TEST_CONTROL_PLANE_IDENTITY_ADDR";
-    edge.tokenEnv = "TEST_CONTROL_PLANE_IDENTITY_TOKEN";
+    const edge = activationEdge(topology);
     composedContainer(list).env.push({ name: edge.activationEnvs![0], ...(typeof value === "string" ? { value } : { valueFrom: value }) });
     const result = await invoke(list, topology);
     assertRejected(result, "rpc_address_required");
-    assert.ok(result.report.errors.some(error => error.caller === "control_plane" && error.addressEnv === edge.addressEnv));
+    assert.ok(result.report.errors.some(error => error.caller === "console_bff" && error.addressEnv === edge.addressEnv));
   });
-  await t.test("an edge is inactive only when all its activation inputs are empty", async () => {
+  for (const [value, enabled] of [["", false], [" ", false], ["\u0085 ", false], ["\uFEFF", true]] as const) await t.test(`activationEnvs value ${JSON.stringify(value)}`, async () => {
     const list = workedComposedInstallation();
     const topology = composedTopology();
-    const edge = topology.communication.edges.find(edge => edge.caller === "control_plane" && edge.target === "tenant")!;
-    edge.addressEnv = "TEST_INACTIVE_ADDRESS";
-    edge.tokenEnv = "TEST_INACTIVE_TOKEN";
-    composedContainer(list).env.push({ name: edge.activationEnvs![0], value: "\u0085 " });
+    const edge = activationEdge(topology);
+    composedContainer(list).env.push({ name: edge.activationEnvs![0], value });
     const result = await invoke(list, topology);
-    assert.equal(result.status, 0, result.stdout);
-    assert.ok(!result.report.communication.edges.some(edge => edge.caller === "control_plane" && edge.target === "tenant"));
+    if (enabled) {
+      assertRejected(result, "rpc_address_required");
+      assert.ok(result.report.errors.some(error => error.caller === "console_bff" && error.addressEnv === edge.addressEnv));
+    } else {
+      assert.equal(result.status, 0, result.stdout);
+      assert.ok(!result.report.communication.edges.some(edge => edge.caller === "console_bff" && edge.addressEnv === "TEST_ACTIVATED_ADDRESS"));
+    }
   });
 });
 
@@ -680,7 +691,7 @@ test("Service aliases resolve per edge without global listener cardinality restr
     if (useAlias) composedSharedConfigMap(list).data.OPL_WORKSPACE_URL = "workspace-extra-alias:8184";
     const result = await invoke(list);
     assert.equal(result.status, 0, result.stdout);
-    assert.equal(result.report.communication.edges.length, 53);
+    assert.equal(result.report.communication.edges.length, 52);
     const edge = result.report.communication.edges.find(edge => edge.caller === "console_bff" && edge.target === "workspace")!;
     assert.equal(edge.serviceRef?.name, useAlias ? "workspace-extra-alias" : "opl-cloud-workspace");
     const localEdge = result.report.communication.edges.find(edge => edge.caller === "serve" && edge.target === "workspace")!;

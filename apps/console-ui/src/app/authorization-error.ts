@@ -34,6 +34,15 @@ export function isLegacyBillingAccountAbsent(error: unknown): boolean {
     || body.code === "NOT_FOUND";
 }
 
+// The personal financial history of a retired account has no owner that serves
+// it any more. The read refuses before it reaches the network, so the customer
+// page says the history is not served instead of showing an empty bill list
+// that reads as "no bills".
+export function isHistoricalBillingRetired(error: unknown): boolean {
+  if (!error || typeof error !== "object" || !("message" in error)) return false;
+  return (error as { message?: unknown }).message === "historical_billing_not_served";
+}
+
 export function authorizationFailureMessage(error: unknown): string {
   const status = error && typeof error === "object" && "status" in error
     ? (error as { status?: unknown }).status

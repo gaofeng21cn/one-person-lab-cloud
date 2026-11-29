@@ -47,10 +47,9 @@ func (h *controlPlaneHTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Reque
 	h.next.ServeHTTP(w, r)
 }
 
-// Close releases the optional CloudIdentity transport and stops PostgreSQL-native
-// River background workers after HTTP shutdown.
+// Close stops the PostgreSQL-native River background workers after HTTP shutdown.
 func (h *controlPlaneHTTPHandler) Close() error {
-	return errors.Join(h.app.stopRiverWorkers(context.Background()), h.app.cloudAnnouncements.Close())
+	return h.app.stopRiverWorkers(context.Background())
 }
 
 func NewPersistentServer(service *controlplane.Service, store StateStore) (http.Handler, error) {
@@ -63,16 +62,6 @@ func NewPersistentServerWithEnv(service *controlplane.Service, store StateStore,
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	source, err := cloudAnnouncementSourceFromEnvWithInProc(getenv, inproc)
-	if err != nil {
-		return nil, err
-	}
-	initialized := false
-	defer func() {
-		if !initialized {
-			_ = source.Close()
-		}
-	}()
 	app, err := newControlPlaneAppWithStoreAndEnv(store, getenv)
 	if err != nil {
 		return nil, err
@@ -82,7 +71,6 @@ func NewPersistentServerWithEnv(service *controlplane.Service, store StateStore,
 		return nil, err
 	}
 	app.deployment = profile
-	app.cloudAnnouncements = source
 	if err := app.ensureDeploymentIdentity(context.Background(), service); err != nil {
 		return nil, err
 	}
@@ -117,9 +105,7 @@ func NewPersistentServerWithEnv(service *controlplane.Service, store StateStore,
 	registerWorkspaceLaunchRoutes(mux, app, service)
 	registerBillingRoutes(mux, app, service)
 	registerAnnouncementRoutes(mux, app)
-	app.registerCloudOperatorRoutes(mux, service)
 	registerAdminRoutes(mux, app, service)
-	initialized = true
 	return &controlPlaneHTTPHandler{app: app, next: mux, service: service}, nil
 }
 

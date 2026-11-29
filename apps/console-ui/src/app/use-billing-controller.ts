@@ -7,7 +7,12 @@ import {
   type TenantTransactionPage,
   type TenantTransactionTrend
 } from "../api/workspace-transactions-api.ts";
-import { hasCloudTenantAccess, isLegacyBillingAccountAbsent, isPermissionDeniedError } from "./authorization-error.ts";
+import {
+  hasCloudTenantAccess,
+  isHistoricalBillingRetired,
+  isLegacyBillingAccountAbsent,
+  isPermissionDeniedError
+} from "./authorization-error.ts";
 import { cloudIdentity } from "./console-identity.ts";
 import type {
   AuthSession,
@@ -50,6 +55,9 @@ export function useBillingController({
   const [receiptsNoLegacyAccount, setReceiptsNoLegacyAccount] = useState(false);
   const [trend, setTrend] = useState<RemoteState<SourceEnvelope<WorkspaceSettlementTrend>>>(emptyRemote);
   const [trendNoLegacyAccount, setTrendNoLegacyAccount] = useState(false);
+  // The personal history of a retired account is not served any more. The page
+  // says so; it never renders an empty bill collection that reads as "no bills".
+  const [historicalBillingRetired, setHistoricalBillingRetired] = useState(false);
   const [tenantTransactions, setTenantTransactions] = useState<RemoteState<TenantTransactionPage>>(emptyRemote);
   const [tenantTransactionsPermissionDenied, setTenantTransactionsPermissionDenied] = useState(false);
   const [tenantTrend, setTenantTrend] = useState<RemoteState<TenantTransactionTrend>>(emptyRemote);
@@ -101,6 +109,7 @@ export function useBillingController({
     setView("terms");
     setReceiptsNoLegacyAccount(false);
     setTrendNoLegacyAccount(false);
+    setHistoricalBillingRetired(false);
     setReceipts(emptyRemote());
     setTrend(emptyRemote());
     setTenantTransactions(emptyRemote());
@@ -133,6 +142,7 @@ export function useBillingController({
     const csrfToken = session.csrfToken;
     closeReceipt();
     setReceiptsNoLegacyAccount(false);
+    setHistoricalBillingRetired(false);
     setReceipts((current) => ({ ...current, loading: true, error: "" }));
     try {
       const result = await getBillingReceipts(cursor, limit);
@@ -140,11 +150,20 @@ export function useBillingController({
         || cursor !== cursorRef.current
         || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
       setReceiptsNoLegacyAccount(false);
+      setHistoricalBillingRetired(false);
       setReceipts({ value: result, loading: false, error: "" });
     } catch (error) {
       if (generation !== listGeneration.current
         || cursor !== cursorRef.current
         || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
+      // The retired personal history is announced, not surfaced as an error:
+      // the cloud build never asks the retired Control Plane route at all.
+      if (cloudIdentity && isHistoricalBillingRetired(error)) {
+        setHistoricalBillingRetired(true);
+        setReceiptsNoLegacyAccount(false);
+        setReceipts(emptyRemote());
+        return;
+      }
       // In Cloud mode, legacy-billing is strictly an optional historical archive:
       // 404/unavailable/empty suppresses error banners instead of surfacing legacy boilerplate.
       if (cloudIdentity || isLegacyBillingAccountAbsent(error)) {
@@ -239,16 +258,32 @@ export function useBillingController({
     const userId = session.user.id;
     const csrfToken = session.csrfToken;
     setTrendNoLegacyAccount(false);
+    setHistoricalBillingRetired(false);
     setTrend((current) => ({ ...current, loading: true, error: "" }));
     try {
       const result = await getWorkspaceSettlementTrend();
       if (generation !== trendGeneration.current
         || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
       setTrendNoLegacyAccount(false);
+      setHistoricalBillingRetired(false);
       setTrend({ value: result, loading: false, error: "" });
     } catch (error) {
       if (generation !== trendGeneration.current
         || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
+      // The cloud build skips the retired trend read entirely, so the retired
+      // history is announced by the list read. These guards keep the refusal
+      // explicit for the retained build, which still reads the Control Plane.
+      if (cloudIdentity && isHistoricalBillingRetired(error)) {
+        setHistoricalBillingRetired(true);
+        setTrendNoLegacyAccount(false);
+        setTrend(emptyRemote());
+        return;
+      }
+      if (cloudIdentity && isLegacyBillingAccountAbsent(error)) {
+        setTrendNoLegacyAccount(true);
+        setTrend(emptyRemote());
+        return;
+      }
       setTrend({
         value: unavailableSource<WorkspaceSettlementTrend>("control_plane"),
         loading: false,
@@ -332,6 +367,11 @@ export function useBillingController({
       if (generation !== detailGeneration.current
         || selectedReceiptIdRef.current !== receiptId
         || !requestOwnsScope(userId, csrfToken, "billing")) return;
+      if (cloudIdentity && isHistoricalBillingRetired(error)) {
+        setHistoricalBillingRetired(true);
+        setDetail(emptyRemote());
+        return;
+      }
       setDetail({
         value: unavailableSource("ledger"),
         loading: false,
@@ -367,6 +407,7 @@ export function useBillingController({
     setView,
     receipts,
     receiptsNoLegacyAccount,
+    historicalBillingRetired,
     trend,
     trendNoLegacyAccount,
     hasLegacyArchive,

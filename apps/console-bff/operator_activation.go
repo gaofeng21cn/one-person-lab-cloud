@@ -43,10 +43,8 @@ func NewOperatorActivationHandler(reader OperatorActivationClient) http.Handler 
 
 // DialOperatorActivationReader dials the Tenant and Gateway owners plus the
 // CloudIdentity boundary for the activation composition.
-func DialOperatorActivationReader(controlPlaneURL, controlPlaneToken, address, ownerToken, cloudIdentityToken string, tls owneridentity.TLSConfig) (OperatorActivationClient, error) {
+func DialOperatorActivationReader(address, ownerToken, cloudIdentityToken string, tls owneridentity.TLSConfig) (OperatorActivationClient, error) {
 	return clients.Dial(clients.Config{
-		ControlPlaneURL:    controlPlaneURL,
-		ControlPlaneToken:  controlPlaneToken,
 		Addresses:          map[owneridentity.Owner]string{owneridentity.Gateway: address},
 		Tokens:             map[owneridentity.Owner]string{owneridentity.Gateway: ownerToken},
 		CloudIdentityAddr:  address,

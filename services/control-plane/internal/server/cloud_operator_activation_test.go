@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"opl-cloud/services/control-plane/internal/controlplane"
 )
 
 const activationFixtureBody = `{"email":"customer@example.com","password":"CorrectHorseBatteryStaple!","name":"Customer One","admission":"full_cloud_customer"}`
@@ -20,13 +22,13 @@ func activationHeaders(key string) func(http.Header) {
 // receives 404 without reaching the internal activation writer.
 func TestRetiredOperatorActivationAliasRejectsPostWithoutCreatingAccount(t *testing.T) {
 	store := newMemoryTableStore()
-	f := newCloudAnnouncementHTTPFixture(t, store)
-	session := reservedOperatorSessionForTest(t, f.handler)
+	handler := newControlPlaneHTTPFixture(t, store)
+	session := reservedOperatorSessionForTest(t, handler)
 	request := httptest.NewRequest(http.MethodPost, "/api/operator/accounts", strings.NewReader(activationFixtureBody))
 	addAuth(request, session)
 	activationHeaders("activate-retired-alias")(request.Header)
 	response := httptest.NewRecorder()
-	f.handler.ServeHTTP(response, request)
+	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("retired activation status=%d want 404; body=%s", response.Code, response.Body.String())
 	}
@@ -50,4 +52,17 @@ func customerAccounts(accounts []map[string]any) int {
 		}
 	}
 	return count
+}
+
+// newControlPlaneHTTPFixture starts the retained Control Plane over the memory
+// store. The Control Plane serves no bridge for the Console BFF any more, so
+// the fixture needs no owner transport.
+func newControlPlaneHTTPFixture(t *testing.T, store StateStore) http.Handler {
+	t.Helper()
+	service := controlplane.NewService(fakeLedgerClient{}, &fakeFabricClient{}, &testSub2APIClient{balance: 1_000_000, charges: map[string]int64{}})
+	server, err := NewPersistentServer(service, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return server
 }

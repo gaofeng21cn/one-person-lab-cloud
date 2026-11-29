@@ -577,7 +577,6 @@ services:
       OPL_CLOUD_IMAGE: ${OPL_CLOUD_IMAGE}
       OPL_WORKSPACE_IMAGE: ${OPL_WORKSPACE_IMAGE}
       OPL_RELEASE_SHA: ${OPL_RELEASE_SHA:?Set OPL_RELEASE_SHA to the product revision this image was built from}
-      OPL_CONTROL_PLANE_BFF_TOKEN: ${OPL_CONTROL_PLANE_TOKEN:?Set OPL_CONTROL_PLANE_TOKEN}
       OPL_GRPC_CERT_FILE: /pki/control_plane.crt
       OPL_GRPC_KEY_FILE: /pki/control_plane.key
     volumes: *opl-v2-pki
@@ -619,8 +618,6 @@ services:
       OPL_FABRIC_TOKEN: ${OPL_FABRIC_TOKEN}
       OPL_LEDGER_URL: ledger:8189
       OPL_LEDGER_TOKEN: ${OPL_LEDGER_TOKEN}
-      OPL_CONTROL_PLANE_URL: http://control-plane:8787
-      OPL_CONTROL_PLANE_TOKEN: ${OPL_CONTROL_PLANE_TOKEN}
       OPL_GRPC_CERT_FILE: /pki/console_bff.crt
       OPL_GRPC_KEY_FILE: /pki/console_bff.key
     volumes: *opl-v2-pki

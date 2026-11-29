@@ -13,7 +13,6 @@ interface CloudStubOptions {
   tenantId?: string;
   loginReject?: boolean;
   workspaceMode?: "forbidden" | "unavailable";
-  legacyBillingMode?: "not_found" | "unavailable" | "lineage_conflict";
   tenantBillingMode?: "ok" | "unavailable" | "forbidden";
   onRestrictedCall?: (path: string) => void;
 }
@@ -23,7 +22,6 @@ async function installCloudRoutes(page: Page, origin: string, options: CloudStub
     tenantId,
     loginReject = false,
     workspaceMode = "forbidden",
-    legacyBillingMode = "not_found",
     tenantBillingMode = "ok",
     onRestrictedCall
   } = options;
@@ -107,16 +105,6 @@ async function installCloudRoutes(page: Page, origin: string, options: CloudStub
         fetchedAt,
         data: { items: [], total: 0, page: pageNum, pageSize }
       });
-    }
-
-    if (url.pathname.startsWith("/api/v2/legacy-billing/")) {
-      if (legacyBillingMode === "not_found") {
-        return json({ code: "NOT_FOUND", message: "legacy_billing_account_not_found", requestId: "req-legacy" }, 404);
-      }
-      if (legacyBillingMode === "lineage_conflict") {
-        return json({ code: "VALIDATION_FAILED", message: "legacy_billing_identity_lineage_invalid", requestId: "req-lineage" }, 422);
-      }
-      return json({ code: "DEPENDENCY_UNAVAILABLE", message: "publisher request could not be completed", requestId: "req-503" }, 503);
     }
 
     if (url.pathname === "/api/v2/account/entitlements") {
@@ -316,7 +304,6 @@ test("Non-whitelisted CloudIdentity users see calm notices instead of unavailabl
       const pageErrors: string[] = [];
       page.on("pageerror", (error) => pageErrors.push(error.message));
       await installCloudRoutes(page, server.origin, {
-        legacyBillingMode: "not_found",
         onRestrictedCall: (path) => restrictedCalls.push(path)
       });
 
@@ -326,6 +313,10 @@ test("Non-whitelisted CloudIdentity users see calm notices instead of unavailabl
       await page.getByText("221,566", { exact: true }).waitFor({ state: "visible" });
       await page.getByText("暂无消息", { exact: true }).waitFor({ state: "visible" });
       await page.getByText("工作空间尚未开通", { exact: true }).waitFor({ state: "visible" });
+      // The personal history of a retired account is not served any more: the
+      // overview announces it instead of showing an empty bill collection.
+      await page.getByText("工作空间扣款记录不再提供", { exact: true }).waitFor({ state: "visible" });
+      await page.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
       await page.getByRole("heading", { name: /桌面与本地能力/ }).waitFor({ state: "visible" });
       await page.getByText("OPL Link Relay", { exact: true }).waitFor({ state: "visible" });
       assert.equal(await page.getByText("无历史工作空间扣款记录", { exact: true }).count(), 0);
@@ -373,6 +364,9 @@ test("Non-whitelisted CloudIdentity users see calm notices instead of unavailabl
       await page.getByRole("heading", { name: "网关余额历史", exact: true }).waitFor({ state: "visible" });
       assert.equal(await page.getByRole("radio", { name: "个人历史账单", exact: true }).count(), 0);
       assert.equal(await page.getByRole("radio", { name: "历史账单归档", exact: true }).count(), 0);
+      // The personal history of a retired account is announced, not read: the
+      // retired Control Plane route is never asked for.
+      await page.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
       assert.equal(await page.locator('[role="alert"]').count(), 0);
       assert.equal(await page.getByText("暂不可用", { exact: false }).count(), 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
@@ -400,13 +394,16 @@ test("Real upstream failures and role denials remain explicit and fail-closed fo
     await installCloudRoutes(outagePage, server.origin, {
       tenantId: "tenant-1",
       workspaceMode: "unavailable",
-      tenantBillingMode: "unavailable",
-      legacyBillingMode: "unavailable"
+      tenantBillingMode: "unavailable"
     });
     await loginOnPage(outagePage, server.origin);
     await outagePage.locator(".overview-workspaces").getByText("暂时无法读取工作空间，请稍后重试。", { exact: true }).waitFor({ state: "visible" });
+    // The tenant-wide trend and transaction reads are the live owner reads, so
+    // their outage stays explicit with a retry. The personal history of a
+    // retired account is announced instead of retried.
     await outagePage.getByText("工作空间扣款趋势暂不可用", { exact: true }).waitFor({ state: "visible" });
     await outagePage.getByText("费用记录暂不可用", { exact: true }).waitFor({ state: "visible" });
+    await outagePage.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
     await outagePage.getByRole("button", { name: "重试读取工作空间" }).waitFor({ state: "visible" });
     assert.equal(await outagePage.getByRole("button", { name: "重试", exact: true }).count(), 3);
     await outagePage.close();
@@ -416,13 +413,13 @@ test("Real upstream failures and role denials remain explicit and fail-closed fo
     await installCloudRoutes(mixedPage, server.origin, {
       tenantId: "tenant-1",
       workspaceMode: "forbidden",
-      tenantBillingMode: "forbidden",
-      legacyBillingMode: "not_found"
+      tenantBillingMode: "forbidden"
     });
     await loginOnPage(mixedPage, server.origin);
     await mixedPage.getByText("无权查看工作空间", { exact: true }).waitFor({ state: "visible" });
     await mixedPage.getByText("仅账户所有者或管理员可查看消费趋势；API 用量与个人余额可正常使用。", { exact: true }).waitFor({ state: "visible" });
     await mixedPage.getByText("仅账户所有者或管理员可查看账户资金流水。", { exact: true }).waitFor({ state: "visible" });
+    await mixedPage.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
     assert.equal(await mixedPage.getByRole("button", { name: "重试读取工作空间" }).count(), 0);
     await mixedPage.close();
   } finally {

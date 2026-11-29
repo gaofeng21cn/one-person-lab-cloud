@@ -143,15 +143,26 @@ test("remaining operator GET callers use the same CloudIdentity BFF", async () =
   const body = path.endsWith("/recovery") ? { operationId: "op-1", launchVersion: 1, status: "pending", stage: "accepted", allowedActions: [] } : { status: "available", available: true, source: "control-plane", fetchedAt: "2026-10-21T00:00:00Z", data: {} };
   return new Response(JSON.stringify(body), {status: 200});
  }) as typeof fetch;
-  await getOperatorHealth(undefined, true);
-  await getOperatorRuntimeObservations(undefined, true);
-  await getOperatorReconciliation(1, 20, undefined, true);
-  await getWorkspaceLaunchRecovery("op-1", undefined, true);
-  await getWalletAdjustment("op/1", undefined, false);
-  assert.deepEqual(requests, [
-    "/api/v2/operator/health", "/api/v2/operator/runtime-observations", "/api/v2/operator/reconciliation?page=1&pageSize=20",
-    "/api/v2/operator/workspace-launches/op-1/recovery", "/api/operator/wallet-adjustments/op%2F1",
-  ]);
+ await getOperatorHealth(undefined, true);
+ await getOperatorRuntimeObservations(undefined, true);
+ // The reconciliation list and the workspace launch recovery were the retired
+ // Control Plane's own rows. The cloud build refuses them before any request
+ // instead of asking a route that no longer exists. The wallet adjustment
+ // receipt is not among them: that operation belongs to the Gateway owner now,
+ // and the cloud build reads the owner's own operation route.
+ await assert.rejects(async () => getOperatorReconciliation(1, 20, undefined, true), /operator_reconciliation_not_served/);
+ await assert.rejects(async () => getWorkspaceLaunchRecovery("op-1", undefined, true), /workspace_launch_recovery_not_served/);
+ assert.deepEqual(requests, [
+  "/api/v2/operator/health", "/api/v2/operator/runtime-observations",
+ ]);
+ // A retained build keeps the Control Plane reads it authenticated against.
+ await getOperatorReconciliation(1, 20, undefined, false);
+ await getWorkspaceLaunchRecovery("op-1", undefined, false);
+ await getWalletAdjustment("op/1", undefined, false);
+ assert.deepEqual(requests.slice(2), [
+  "/api/operator/reconciliation?page=1&pageSize=20", "/api/operator/workspace-launches/op-1/recovery",
+  "/api/operator/wallet-adjustments/op%2F1",
+ ]);
 });
 
 const operatorCommands: Array<[string, string, (cloud: boolean) => Promise<unknown>]> = [

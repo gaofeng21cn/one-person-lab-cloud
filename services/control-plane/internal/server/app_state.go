@@ -34,7 +34,6 @@ type controlPlaneServer struct {
 	tables                 controlPlaneTableStore
 	getenv                 func(string) string
 	sessionCredentials     *SessionCredentialVault
-	cloudAnnouncements     *cloudAnnouncementSource
 	riverClient            *river.Client[pgx.Tx]
 	// ponytail: per-process limiter; move to Redis when login traffic spans multiple replicas.
 	loginRateLimits map[string]loginFailure

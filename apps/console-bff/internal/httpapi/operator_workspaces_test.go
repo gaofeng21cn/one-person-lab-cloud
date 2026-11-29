@@ -193,7 +193,7 @@ func TestOperatorWorkspacesComposeNativeOwnersOverAuthenticatedWire(t *testing.T
 			}
 			go server.Serve(listener)
 			defer server.Stop()
-			cfg := clients.Config{ControlPlaneURL: retained.URL, ControlPlaneToken: "0123456789abcdef0123456789abcdef", Addresses: map[owneridentity.Owner]string{owneridentity.Workspace: listener.Addr().String(), owneridentity.Fabric: listener.Addr().String(), owneridentity.Serve: listener.Addr().String()}, Tokens: map[owneridentity.Owner]string{owneridentity.Workspace: "0123456789abcdef0123456789abcdef", owneridentity.Fabric: "0123456789abcdef0123456789abcdef", owneridentity.Serve: "0123456789abcdef0123456789abcdef"}, TLS: owneridentity.TLSConfig{AllowInsecureLocal: true}}
+			cfg := clients.Config{Addresses: map[owneridentity.Owner]string{owneridentity.Workspace: listener.Addr().String(), owneridentity.Fabric: listener.Addr().String(), owneridentity.Serve: listener.Addr().String()}, Tokens: map[owneridentity.Owner]string{owneridentity.Workspace: "0123456789abcdef0123456789abcdef", owneridentity.Fabric: "0123456789abcdef0123456789abcdef", owneridentity.Serve: "0123456789abcdef0123456789abcdef"}, TLS: owneridentity.TLSConfig{AllowInsecureLocal: true}}
 			reader, err := clients.Dial(cfg)
 			if err != nil {
 				t.Fatal(err)
