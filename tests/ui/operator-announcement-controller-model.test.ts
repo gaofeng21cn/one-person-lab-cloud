@@ -127,10 +127,9 @@ test("commands fail closed on announcement identity, state, or schedule mismatch
   assert.equal(createAnnouncementCommandMatches(draft, draftInput, "draft"), true);
   assert.equal(createAnnouncementCommandMatches({ ...draft, id: "" }, draftInput, "draft"), false);
   assert.equal(createAnnouncementCommandMatches({ ...draft, status: "published" }, draftInput, "draft"), false);
-  // The Cloud announcement owner publishes the announcement it creates, so its
-  // own answer carries the published status and no draft state exists.
-  assert.equal(announcementCreatedStatus(true), "published");
-  assert.equal(announcementCreatedStatus(false), "draft");
+  // The announcement owner publishes the announcement it creates, so its own
+  // answer carries the published status and no draft state exists.
+  assert.equal(announcementCreatedStatus(), "published");
   assert.equal(createAnnouncementCommandMatches({ ...draft, status: "published" }, draftInput, "published"), true);
   assert.equal(createAnnouncementCommandMatches(draft, draftInput, "published"), false);
   assert.equal(publishAnnouncementCommandMatches(scheduled, draft.id, schedule), true);

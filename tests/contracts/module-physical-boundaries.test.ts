@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
-import { controlPlaneApiPath } from "../../apps/console-ui/src/api/console-api.ts";
+import { consoleApiPath } from "../../apps/console-ui/src/api/console-api.ts";
 
 const root = new URL("../../", import.meta.url);
 
@@ -134,18 +134,19 @@ test("Go services and Console BFF remain physically isolated behind typed owner 
   }
 });
 
-test("Console UI reaches services only through the same-origin Control Plane API adapter", async () => {
+test("Console UI reaches the owners only through the same-origin Console BFF API adapter", async () => {
   const networkOwner = "apps/console-ui/src/api";
 
-  assert.equal(controlPlaneApiPath("/api/workspaces?page=1"), "/api/workspaces?page=1");
+  assert.equal(consoleApiPath("/api/v2/workspaces?page=1"), "/api/v2/workspaces?page=1");
   for (const invalid of [
     "https://gflabtoken.cn/api/users",
     "/fabric/catalog",
     "/ledger/receipts",
+    "/api/workspaces?page=1",
     "/api/../fabric/catalog",
     "/api/%2e%2e/ledger/receipts"
   ]) {
-    assert.throws(() => controlPlaneApiPath(invalid), /control_plane_api_path_required/, invalid);
+    assert.throws(() => consoleApiPath(invalid), /console_api_path_required/, invalid);
   }
 
   const files = await filesUnder("apps/console-ui/src", (path) => path.endsWith(".ts") || path.endsWith(".tsx"));
@@ -162,10 +163,10 @@ test("Console UI reaches services only through the same-origin Control Plane API
       assert.equal(file.startsWith(`${networkOwner}/`), true, `${file} performs network access outside the API adapter`);
     }
     for (const match of source.matchAll(/\bfetch\(\s*(["'`])([^"'`]+)\1/g)) {
-      assert.equal(match[2].startsWith("/api/"), true, `${file} calls a non-Control-Plane URL: ${match[2]}`);
+      assert.equal(match[2].startsWith("/api/v2/"), true, `${file} calls a URL outside the Console BFF surface: ${match[2]}`);
     }
   }
 
   const transport = await text("apps/console-ui/src/api/console-api.ts");
-  assert.equal((transport.match(/fetch\(controlPlaneApiPath\(path\)/g) || []).length, 2);
+  assert.equal((transport.match(/fetch\(consoleApiPath\(path\)/g) || []).length, 2);
 });

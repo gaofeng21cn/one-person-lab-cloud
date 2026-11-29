@@ -1,8 +1,5 @@
 import { decodeDto, decodeSource } from "./dtos.ts";
-import { cloudIdentity } from "../app/console-identity.ts";
 import type {
-  AdminRechargeRecordDTO,
-  AdminRechargeRecordPageDTO,
   AdminTenantDTO,
   AdminTenantPageDTO,
   AnnouncementPageDTO,
@@ -49,9 +46,6 @@ import type {
   OperatorWorkspaceDTO,
   OperatorWorkspacePageDTO,
   TenantLifecycleOperationDTO,
-  WalletAdjustmentOperationDTO,
-  WalletAdjustmentRecoveryRequest,
-  WalletAdjustmentRequest,
   AdminOperationDTO,
   AdminWalletAdjustmentOperationDTO,
   AdminWalletAdjustmentRequest,
@@ -59,7 +53,6 @@ import type {
   AdminWalletOperationPageDTO,
   WorkspaceLaunchRecoveryDTO,
   WorkspaceLaunchRecoveryRequest,
-  OpenAPIOperation,
   OperatorAccountsData,
   OperationStatusDTO,
   SourceEnvelope,
@@ -103,76 +96,6 @@ async function sourceGet<T>(path: string, signal?: AbortSignal): Promise<SourceE
   }
 }
 
-async function sourceWrite<T>(request: () => Promise<unknown>): Promise<SourceEnvelope<T>> {
-  try {
-    return decodeConsoleSource<T>(await request());
-  } catch (error) {
-    const payload = (error as ApiError).payload;
-    if (payload !== undefined) {
-      try {
-        return decodeConsoleSource<T>(payload);
-      } catch {
-        // Preserve the transport error when the server did not return a source envelope.
-      }
-    }
-    throw error;
-  }
-}
-
-function sourcePost<T>(path: string, body: unknown, csrfToken: string, idempotencyKey = ""): Promise<SourceEnvelope<T>> {
-  return sourceWrite<T>(() => postJson<unknown>(path, body, csrfToken, idempotencyKey));
-}
-
-function sourcePatch<T>(path: string, body: unknown, csrfToken: string, idempotencyKey: string): Promise<SourceEnvelope<T>> {
-  return sourceWrite<T>(() => patchJson<unknown>(path, body, csrfToken, idempotencyKey));
-}
-
-function sourceDelete<T>(path: string, csrfToken: string, idempotencyKey: string): Promise<SourceEnvelope<T>> {
-  return sourceWrite<T>(() => deleteJson<unknown>(path, csrfToken, idempotencyKey));
-}
-
-// The baked console identity decides which owner answers the wallet. Exported so
-// both decisions are pinned by tests instead of only by the build environment.
-export function walletReadRoute(cloud: boolean): "/api/v2/wallet" | "/api/gateway/wallet" {
-  return cloud ? "/api/v2/wallet" : "/api/gateway/wallet";
-}
-
-// Personal financial history follows the same baked identity as the wallet. A
-// retained build keeps the Control Plane projection it authenticated against.
-// The personal history of a retired account has no owner that serves it any
-// more, so the cloud build refuses the read instead of asking a route that no
-// longer exists. The refusal is a decision, not a fallback to another path.
-export function billingReadRoute(cloud: boolean): "/api/billing" {
-  if (cloud) throw new Error("historical_billing_not_served");
-  return "/api/billing";
-}
-
-export function announcementReadRoute(cloud: boolean): "/api/v2/announcements" | "/api/announcements" {
-  return cloud ? "/api/v2/announcements" : "/api/announcements";
-}
-
-// The personal Gateway Key writes follow the baked identity, exactly like the
-// personal reads above: a cloud build asks the Gateway owner through the BFF, and
-// a retained build keeps the Control Plane route it authenticated against. This
-// is a baked decision, not a fallback path.
-export function personalGatewayKeyCreateRoute(cloud: boolean): "/api/v2/gateway/keys" | "/api/gateway/keys" {
-  return cloud ? "/api/v2/gateway/keys" : "/api/gateway/keys";
-}
-
-// The update and the revoke address the same Key, so they share one path and
-// differ by their method.
-export function personalGatewayKeyUpdateRoute(cloud: boolean, keyId: string): string {
-  return `${cloud ? "/api/v2" : "/api"}/gateway/keys/${encodeURIComponent(keyId)}`;
-}
-
-export function personalGatewayKeyRevokeRoute(cloud: boolean, keyId: string): string {
-  return `${cloud ? "/api/v2" : "/api"}/gateway/keys/${encodeURIComponent(keyId)}`;
-}
-
-export function personalGatewayKeyRevealRoute(cloud: boolean, keyId: string): string {
-  return `${cloud ? "/api/v2" : "/api"}/gateway/keys/${encodeURIComponent(keyId)}/reveal`;
-}
-
 // A valid readback is a nonnegative balance, including the zero a charge leaves
 // behind. Rejecting zero would report an unavailable balance instead of an empty
 // one, so the sufficiency decision belongs at the purchase-before boundary.
@@ -188,12 +111,9 @@ export function decodeGatewayWalletReadback(value: unknown): GatewayWallet {
 }
 
 export function getGatewayWallet(signal?: AbortSignal): Promise<SourceEnvelope<GatewayWallet>> {
-  // Identity decides the owner. A cloud build authenticates through CloudIdentity
-  // on the BFF, which serves the Gateway owner readback; a retained build
-  // authenticates through /api/auth/login and must keep reading the Control Plane
-  // answer it already had. This is a baked decision, not a fallback path.
-  if (!cloudIdentity) return sourceGet<GatewayWallet>(walletReadRoute(false), signal);
-  return getJson<unknown>(walletReadRoute(true), { signal }).then((value) => ({
+  // The Console authenticates through CloudIdentity on the BFF, which serves the
+  // Gateway owner readback. This is a baked decision, not a fallback path.
+  return getJson<unknown>("/api/v2/wallet", { signal }).then((value) => ({
     source: "gateway",
     status: "available" as const,
     available: true as const,
@@ -354,8 +274,8 @@ export function decodePersonalGatewayKeyOperation(value: PersonalGatewayOperatio
 export function gatewayKeyReadFailure(error: unknown): UnavailableSource {
   const payload = (error as ApiError)?.payload as { code?: string; error?: string } | undefined;
   const reauthentication = (payload?.code ?? payload?.error)?.toUpperCase() === "REAUTHENTICATION_REQUIRED";
-  return { ...personalGatewayUnavailable(reauthentication ? "REAUTHENTICATION_REQUIRED" : cloudIdentity ? "gateway_key_read_unavailable" : "sub2api_unavailable"),
-    source: cloudIdentity ? "gateway" : "sub2api" };
+  return { ...personalGatewayUnavailable(reauthentication ? "REAUTHENTICATION_REQUIRED" : "gateway_key_read_unavailable"),
+    source: "gateway" };
 }
 
 export function getGatewayKeys(query: GatewayKeyListQuery = {}, signal?: AbortSignal): Promise<SourceEnvelope<GatewayKeyPageDTO>> {
@@ -364,7 +284,6 @@ export function getGatewayKeys(query: GatewayKeyListQuery = {}, signal?: AbortSi
     if (value !== undefined && value !== "") params.set(key, String(value));
   }
   const suffix = params.size > 0 ? `?${params}` : "";
-  if (!cloudIdentity) return sourceGet<GatewayKeyPageDTO>(`/api/gateway/keys${suffix}`, signal);
   return personalGatewayGet(`/api/v2/gateway/keys${suffix}`, (value: PersonalGatewayKeyPageReadback) => ({
     items: value.items.map(decodePersonalGatewayKey), total: personalGatewayNumber(value.total),
     page: value.page, pageSize: value.pageSize, pages: value.pages
@@ -372,7 +291,6 @@ export function getGatewayKeys(query: GatewayKeyListQuery = {}, signal?: AbortSi
 }
 
 export function getGatewayGroups(signal?: AbortSignal): Promise<SourceEnvelope<GatewayGroupPageDTO>> {
-  if (!cloudIdentity) return sourceGet<GatewayGroupPageDTO>("/api/gateway/groups", signal);
   return personalGatewayGet("/api/v2/gateway/groups", (value: GatewayGroupPageDTO) => ({
     items: value.items.map(({ id, name, description, platform, rateMultiplier, subscriptionType, status }) => ({
       id, name, description, platform, rateMultiplier, subscriptionType, status
@@ -381,64 +299,56 @@ export function getGatewayGroups(signal?: AbortSignal): Promise<SourceEnvelope<G
 }
 
 export function getGatewayEndpoint(signal?: AbortSignal): Promise<SourceEnvelope<GatewayEndpointDTO>> {
-  return sourceGet<GatewayEndpointDTO>(cloudIdentity ? "/api/v2/gateway/endpoint" : "/api/gateway/endpoint", signal);
+  return sourceGet<GatewayEndpointDTO>("/api/v2/gateway/endpoint", signal);
 }
 
 export function getGatewayKey(keyId: string, signal?: AbortSignal): Promise<SourceEnvelope<GatewayKeySummaryDTO>> {
-  if (!cloudIdentity) return sourceGet<GatewayKeySummaryDTO>(`/api/gateway/keys/${encodeURIComponent(keyId)}`, signal);
   return personalGatewayGet(`/api/v2/gateway/keys/${encodeURIComponent(keyId)}`, decodePersonalGatewayKey, () => false, signal);
 }
 
 export function createGatewayKey(input: CreateGatewayKeyRequest, csrfToken: string, idempotencyKey: string): Promise<SourceEnvelope<GatewayKeySummaryDTO>> {
-  // The baked identity decides the owner. A cloud build asks the Gateway owner
-  // through the BFF, so the Key is created by the owner that owns Gateway Key
-  // mappings; a retained build keeps the Control Plane route it authenticated
-  // against. This is a baked decision, not a fallback path.
-  if (!cloudIdentity) return sourcePost<GatewayKeySummaryDTO>(personalGatewayKeyCreateRoute(false), input, csrfToken, idempotencyKey);
+  // The Console asks the Gateway owner through the BFF, so the Key is created by
+  // the owner that owns Gateway Key mappings. This is a baked decision, not a
+  // fallback path.
   return personalGatewayWrite(
     // The owner's create answer is the Key summary. The plaintext never crosses
     // this boundary: the customer takes the secret from the explicit reveal,
     // which is the surface that hands a secret back once.
-    () => postJson<PersonalGatewayKeyReadback>(personalGatewayKeyCreateRoute(true), personalGatewayCreateBody(input), csrfToken, idempotencyKey),
+    () => postJson<PersonalGatewayKeyReadback>("/api/v2/gateway/keys", personalGatewayCreateBody(input), csrfToken, idempotencyKey),
     decodePersonalGatewayKey
   );
 }
 
 export function updateGatewayKey(keyId: string, input: UpdateGatewayKeyRequest, csrfToken: string, idempotencyKey: string): Promise<SourceEnvelope<GatewayKeySummaryDTO>> {
-  if (!cloudIdentity) return sourcePatch<GatewayKeySummaryDTO>(personalGatewayKeyUpdateRoute(false, keyId), input, csrfToken, idempotencyKey);
   return personalGatewayWrite(
-    () => patchJson<PersonalGatewayKeyReadback>(personalGatewayKeyUpdateRoute(true, keyId), personalGatewayUpdateBody(input), csrfToken, idempotencyKey),
+    () => patchJson<PersonalGatewayKeyReadback>(`/api/v2/gateway/keys/${encodeURIComponent(keyId)}`, personalGatewayUpdateBody(input), csrfToken, idempotencyKey),
     decodePersonalGatewayKey
   );
 }
 
 export function deleteGatewayKey(keyId: string, csrfToken: string, idempotencyKey: string): Promise<SourceEnvelope<OperationStatusDTO>> {
-  if (!cloudIdentity) return sourceDelete<OperationStatusDTO>(personalGatewayKeyRevokeRoute(false, keyId), csrfToken, idempotencyKey);
   return personalGatewayWrite(
-    () => deleteJson<PersonalGatewayOperationReadback>(personalGatewayKeyRevokeRoute(true, keyId), csrfToken, idempotencyKey),
+    () => deleteJson<PersonalGatewayOperationReadback>(`/api/v2/gateway/keys/${encodeURIComponent(keyId)}`, csrfToken, idempotencyKey),
     decodePersonalGatewayKeyOperation
   );
 }
 
 export function getGatewayBalanceHistory(page = 1, pageSize = 20, signal?: AbortSignal): Promise<SourceEnvelope<GatewayBalanceHistoryPageDTO>> {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
-  return sourceGet<GatewayBalanceHistoryPageDTO>(`${cloudIdentity ? "/api/v2/gateway" : "/api/gateway"}/balance-history?${params}`, signal);
+  return sourceGet<GatewayBalanceHistoryPageDTO>(`/api/v2/gateway/balance-history?${params}`, signal);
 }
 
 export function revealGatewayKey(keyId: string, csrfToken: string): Promise<SourceEnvelope<GatewayKeySecretDTO>> {
-  if (!cloudIdentity) return sourcePost<GatewayKeySecretDTO>(personalGatewayKeyRevealRoute(false, keyId), {}, csrfToken);
-  // The BFF guards every write with the caller's own idempotency key, and the
-  // retained route never carried one. A reveal asks the owner again for the
-  // secret, so a fresh key names this one reveal.
+  // The BFF guards every write with the caller's own idempotency key. A reveal
+  // asks the owner again for the secret, so a fresh key names this one reveal.
   return personalGatewayWrite(
-    () => postJson<PersonalGatewayKeySecretReadback>(personalGatewayKeyRevealRoute(true, keyId), {}, csrfToken, crypto.randomUUID()),
+    () => postJson<PersonalGatewayKeySecretReadback>(`/api/v2/gateway/keys/${encodeURIComponent(keyId)}/reveal`, {}, csrfToken, crypto.randomUUID()),
     decodePersonalGatewayKeySecret
   );
 }
 
 export function getGatewayKeyUsage(keyId: string, page = 1, pageSize = 20, period: GatewayUsagePeriod = "month", signal?: AbortSignal): Promise<SourceEnvelope<GatewayKeyUsagePageDTO>> {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), period });
-  if (!cloudIdentity) return sourceGet<GatewayKeyUsagePageDTO>(`/api/gateway/keys/${encodeURIComponent(keyId)}/usage?${params}`, signal);
   return personalGatewayGet(`/api/v2/gateway/keys/${encodeURIComponent(keyId)}/usage?${params}`, (value: PersonalGatewayKeyUsagePageReadback) => ({
     items: value.items.map((item) => ({
       apiKeyId: item.apiKeyId, requestId: item.requestId, createdAt: item.createdAt, model: item.model,
@@ -453,13 +363,8 @@ export function getGatewayKeyUsage(keyId: string, page = 1, pageSize = 20, perio
 }
 
 export function getGatewayKeyUsageSummary(keyId: string, period: GatewayUsagePeriod = "month", signal?: AbortSignal): Promise<SourceEnvelope<GatewayUsageSummaryDTO>> {
-  if (!cloudIdentity) return sourceGet<GatewayUsageSummaryDTO>(`/api/gateway/keys/${encodeURIComponent(keyId)}/usage-summary?${new URLSearchParams({ period })}`, signal);
   return personalGatewayGet(`/api/v2/gateway/keys/${encodeURIComponent(keyId)}/usage-summary?${new URLSearchParams({ period })}`,
     decodeGatewayUsageSummaryReadback, () => false, signal);
-}
-
-export function gatewayUsageSummaryRoute(cloud: boolean): "/api/v2/usage/summary" | "/api/gateway/usage-summary" {
-  return cloud ? "/api/v2/usage/summary" : "/api/gateway/usage-summary";
 }
 
 function decodeGatewayUsageCount(value: unknown, field: string): number {
@@ -482,8 +387,7 @@ export function decodeGatewayUsageSummaryReadback(value: unknown): GatewayAccoun
 }
 
 export function getGatewayAccountUsageSummary(period: GatewayUsagePeriod = "month", signal?: AbortSignal): Promise<SourceEnvelope<GatewayAccountUsageSummaryDTO>> {
-  const path = `${gatewayUsageSummaryRoute(cloudIdentity)}?${new URLSearchParams({ period })}`;
-  if (!cloudIdentity) return sourceGet<GatewayAccountUsageSummaryDTO>(path, signal);
+  const path = `/api/v2/usage/summary?${new URLSearchParams({ period })}`;
   return getJson<unknown>(path, { signal }).then((value) => ({
     source: "gateway",
     status: "available" as const,
@@ -493,282 +397,113 @@ export function getGatewayAccountUsageSummary(period: GatewayUsagePeriod = "mont
   }));
 }
 
-export function getBillingReceipts(cursor = "", limit = 20, signal?: AbortSignal): Promise<SourceEnvelope<BillingReceiptPage>> {
-  const params = new URLSearchParams({ limit: String(limit) });
-  if (cursor) params.set("cursor", cursor);
-  return sourceGet<BillingReceiptPage>(`${billingReadRoute(cloudIdentity)}/receipts?${params}`, signal);
+// The personal financial history of a retired account has no owner that serves
+// it any more. The read refuses before it reaches the network, so the customer
+// page says the history is not served instead of showing an empty bill list
+// that reads as "no bills".
+function refuseHistoricalBilling(): never {
+  throw new Error("historical_billing_not_served");
+}
+
+export function getBillingReceipts(_cursor = "", _limit = 20, _signal?: AbortSignal): Promise<SourceEnvelope<BillingReceiptPage>> {
+  refuseHistoricalBilling();
 }
 
 /** Reads the owner's confirmed Workspace wallet movements for its fixed window. */
-export function getWorkspaceSettlementTrend(signal?: AbortSignal): Promise<SourceEnvelope<WorkspaceSettlementTrend>> {
-  return sourceGet<WorkspaceSettlementTrend>(`${billingReadRoute(cloudIdentity)}/workspace-settlements`, signal);
+export function getWorkspaceSettlementTrend(_signal?: AbortSignal): Promise<SourceEnvelope<WorkspaceSettlementTrend>> {
+  refuseHistoricalBilling();
 }
 
-export function getBillingReceipt(receiptId: string, signal?: AbortSignal): Promise<SourceEnvelope<BillingReceipt>> {
-  return sourceGet<BillingReceipt>(`${billingReadRoute(cloudIdentity)}/receipts/${encodeURIComponent(receiptId)}`, signal);
+export function getBillingReceipt(_receiptId: string, _signal?: AbortSignal): Promise<SourceEnvelope<BillingReceipt>> {
+  refuseHistoricalBilling();
 }
 
 export function getAnnouncements(page = 1, pageSize = 20, signal?: AbortSignal): Promise<SourceEnvelope<AnnouncementPageDTO>> {
-  return sourceGet<AnnouncementPageDTO>(`${announcementReadRoute(cloudIdentity)}?${new URLSearchParams({ page: String(page), pageSize: String(pageSize) })}`, signal);
+  return sourceGet<AnnouncementPageDTO>(`/api/v2/announcements?${new URLSearchParams({ page: String(page), pageSize: String(pageSize) })}`, signal);
 }
 
 export function markAnnouncementRead(announcementId: string, csrfToken: string, idempotencyKey: string): Promise<AnnouncementReadDTO> {
-  return postJson<unknown>(`${announcementReadRoute(cloudIdentity)}/${encodeURIComponent(announcementId)}/read`, {}, csrfToken, idempotencyKey).then(decodeDto<AnnouncementReadDTO>);
+  return postJson<unknown>(`/api/v2/announcements/${encodeURIComponent(announcementId)}/read`, {}, csrfToken, idempotencyKey).then(decodeDto<AnnouncementReadDTO>);
 }
 
 // The Control Plane published a package-pricing catalog and a price preview
 // until the R6 withdrawal. The Resource Catalog is the pricing owner now: it
 // publishes the plan reads and quotes a purchase (`POST /api/v2/quotes`), and
-// the cloud launch surface prices through it. The retained Console reads an
-// accepted operation's own terms instead, so no price is lost or invented.
+// the cloud launch surface prices through it.
 
-// The operator console reads resolve exactly like the wallet and billing reads:
-// a cloud build asks the BFF, which authorizes the CloudIdentity session as a
-// platform operator; a retained build keeps the Control Plane route it
-// authenticated against. The decision is baked at build time, never a runtime
-// fallback.
-export function operatorReadRoute(cloud: boolean): "/api/v2/operator" | "/api/operator" {
-  return cloud ? "/api/v2/operator" : "/api/operator";
+// The operator console reads reach the BFF, which authorizes the CloudIdentity
+// session as a platform operator.
+const OPERATOR_READ_ROUTE = "/api/v2/operator";
+
+// Only activation has a Cloud BFF command owner. The other operator commands
+// have no Cloud BFF route, so a Cloud session must never be sent to those
+// state-changing Control Plane routes: they refuse by name instead.
+function refuseOperatorWrite(): never {
+  throw new Error("operator_write_unavailable");
 }
 
-// Only activation has a Cloud BFF command owner. Other retained operator
-// commands remain available to the legacy identity; a Cloud session must never
-// be sent to those state-changing Control Plane routes.
-export function operatorWriteRoute(cloud: boolean, path: string): string {
-  if (!path.startsWith("/") || path.startsWith("//")) throw new Error("operator_write_path_invalid");
-  if (cloud) throw new Error("operator_write_unavailable");
-  return `/api/operator${path}`;
+export function operatorPurchaseEligibilityRoute(targetId: string): string {
+  return `/api/v2/operator/accounts/${encodeURIComponent(targetId)}/workspace-purchase-eligibility`;
 }
 
-export function operatorActivationRoute(cloud: boolean): "/api/v2/operator/accounts" {
-  if (!cloud) throw new Error("activation_moved");
-  return "/api/v2/operator/accounts";
-}
-
-export function operatorPurchaseEligibilityRoute(cloud: boolean, targetId: string): string {
-  const encoded = encodeURIComponent(targetId);
-  return cloud
-    ? `/api/v2/operator/accounts/${encoded}/workspace-purchase-eligibility`
-    : `/api/operator/accounts/${encoded}/workspace-purchase-eligibility`;
-}
-
-export function operatorServiceEntitlementRoute(cloud: boolean, targetId: string, serviceId: string): string {
-  if (!cloud) throw new Error("service_entitlements_cloud_only");
+export function operatorServiceEntitlementRoute(targetId: string, serviceId: string): string {
   return `/api/v2/operator/accounts/${encodeURIComponent(targetId)}/service-entitlements/${encodeURIComponent(serviceId)}`;
 }
 
-export function operatorPlatformAdminRoute(cloud: boolean, targetId: string): string {
-  if (!cloud) throw new Error("operator_write_unavailable");
+export function operatorPlatformAdminRoute(targetId: string): string {
   return `/api/v2/operator/accounts/${encodeURIComponent(targetId)}/platform-admin`;
 }
 
-export function operatorLinkRelayEntitlementRoute(cloud: boolean, targetId: string): string {
-  if (!cloud) throw new Error("operator_write_unavailable");
+export function operatorLinkRelayEntitlementRoute(targetId: string): string {
   return `/api/v2/operator/accounts/${encodeURIComponent(targetId)}/link-relay-entitlement`;
 }
 
-export function operatorLinkRelaySeedRoute(cloud: boolean): string {
-  if (!cloud) throw new Error("operator_write_unavailable");
-  return "/api/v2/operator/link-relay/seed-active-users";
-}
-
-export function operatorSoftwarePackagesRoute(cloud: boolean): "/api/v2/operator/software-packages" {
-  if (!cloud) throw new Error("operator_read_unavailable");
-  return "/api/v2/operator/software-packages";
-}
-
-export function operatorPackageEntitlementRoute(cloud: boolean, targetId: string): string {
-  if (!cloud) throw new Error("operator_write_unavailable");
+export function operatorPackageEntitlementRoute(targetId: string): string {
   return `/api/v2/operator/accounts/${encodeURIComponent(targetId)}/package-entitlements`;
 }
 
-export function operatorTenantWalletAdjustmentRoute(tenantId: string): string {
-  const trimmed = tenantId.trim();
-  if (!trimmed) throw new Error("wallet_binding_required");
-  return `/api/v2/admin/tenants/${encodeURIComponent(trimmed)}/wallet-adjustments`;
+export function getOperatorAccounts(): Promise<SourceEnvelope<OperatorAccountsData>> {
+  return sourceGet<OperatorAccountsData>(`${OPERATOR_READ_ROUTE}/accounts`);
 }
 
-export function operatorRechargeRecordsRoute(tenantId?: string, cursor?: string, limit = 20): string {
-  const params = new URLSearchParams({ limit: String(limit) });
-  if (tenantId?.trim()) params.set("tenantId", tenantId.trim());
-  if (cursor?.trim()) params.set("cursor", cursor.trim());
-  return `/api/v2/admin/recharge-records?${params}`;
+export function getOperatorOverview(signal?: AbortSignal): Promise<SourceEnvelope<OperatorOverviewDTO>> {
+  return sourceGet<OperatorOverviewDTO>(`${OPERATOR_READ_ROUTE}/overview`, signal);
 }
 
-export function getOperatorAccounts(cloud: boolean = cloudIdentity): Promise<SourceEnvelope<OperatorAccountsData>> {
-  return sourceGet<OperatorAccountsData>(`${operatorReadRoute(cloud)}/accounts`);
-}
-
-export function getOperatorOverview(signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<SourceEnvelope<OperatorOverviewDTO>> {
-  return sourceGet<OperatorOverviewDTO>(`${operatorReadRoute(cloud)}/overview`, signal);
-}
-
-export function getOperatorAccountsPage(page = 1, pageSize = 20, signal?: AbortSignal, cloud: boolean = cloudIdentity, search?: string): Promise<SourceEnvelope<OperatorAccountPageDTO>> {
+export function getOperatorAccountsPage(page = 1, pageSize = 20, signal?: AbortSignal, search?: string): Promise<SourceEnvelope<OperatorAccountPageDTO>> {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   const trimmedSearch = search?.trim();
   if (trimmedSearch) params.set("search", trimmedSearch);
-  return sourceGet<OperatorAccountPageDTO>(`${operatorReadRoute(cloud)}/accounts?${params}`, signal);
+  return sourceGet<OperatorAccountPageDTO>(`${OPERATOR_READ_ROUTE}/accounts?${params}`, signal);
 }
 
-export function getOperatorWorkspaces(page = 1, pageSize = 20, signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<SourceEnvelope<OperatorWorkspacePageDTO>> {
+export function getOperatorWorkspaces(page = 1, pageSize = 20, signal?: AbortSignal): Promise<SourceEnvelope<OperatorWorkspacePageDTO>> {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
-  return sourceGet<OperatorWorkspacePageDTO>(`${operatorReadRoute(cloud)}/workspaces?${params}`, signal);
+  return sourceGet<OperatorWorkspacePageDTO>(`${OPERATOR_READ_ROUTE}/workspaces?${params}`, signal);
 }
 
-export function getOperatorWorkspace(workspaceId: string, signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<SourceEnvelope<OperatorWorkspaceDTO>> {
-  return sourceGet<OperatorWorkspaceDTO>(`${operatorReadRoute(cloud)}/workspaces/${encodeURIComponent(workspaceId)}`, signal);
+export function getOperatorWorkspace(workspaceId: string, signal?: AbortSignal): Promise<SourceEnvelope<OperatorWorkspaceDTO>> {
+  return sourceGet<OperatorWorkspaceDTO>(`${OPERATOR_READ_ROUTE}/workspaces/${encodeURIComponent(workspaceId)}`, signal);
 }
 
 // The billing reconciliation rows the retired Control Plane kept have no owner
-// any more, so the cloud build refuses the read instead of asking a route that
-// no longer exists. A retained build keeps the Control Plane list it
-// authenticated against.
-export function getOperatorReconciliation(page = 1, pageSize = 20, signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<SourceEnvelope<OperatorReconciliationPageDTO>> {
-  if (cloud) throw new Error("operator_reconciliation_not_served");
+// any more, so the read refuses instead of asking a route that no longer
+// exists. The refusal is a decision, not a fallback to another path.
+export function getOperatorReconciliation(): Promise<SourceEnvelope<OperatorReconciliationPageDTO>> {
+  throw new Error("operator_reconciliation_not_served");
+}
+
+export function getOperatorHealth(signal?: AbortSignal): Promise<SourceEnvelope<OperatorHealthDTO>> {
+  return sourceGet<OperatorHealthDTO>(`${OPERATOR_READ_ROUTE}/health`, signal);
+}
+
+export function getOperatorRuntimeObservations(signal?: AbortSignal): Promise<SourceEnvelope<OperatorRuntimeObservationsDTO>> {
+  return sourceGet<OperatorRuntimeObservationsDTO>(`${OPERATOR_READ_ROUTE}/runtime-observations`, signal);
+}
+
+export function getOperatorAnnouncements(page = 1, pageSize = 20, signal?: AbortSignal): Promise<SourceEnvelope<OperatorAnnouncementPageDTO>> {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
-  return sourceGet<OperatorReconciliationPageDTO>(`${operatorReadRoute(cloud)}/reconciliation?${params}`, signal);
-}
-
-export function getOperatorHealth(signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<SourceEnvelope<OperatorHealthDTO>> {
-  return sourceGet<OperatorHealthDTO>(`${operatorReadRoute(cloud)}/health`, signal);
-}
-
-export function getOperatorRuntimeObservations(signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<SourceEnvelope<OperatorRuntimeObservationsDTO>> {
-  return sourceGet<OperatorRuntimeObservationsDTO>(`${operatorReadRoute(cloud)}/runtime-observations`, signal);
-}
-
-export function getOperatorAnnouncements(page = 1, pageSize = 20, signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<SourceEnvelope<OperatorAnnouncementPageDTO>> {
-  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
-  return sourceGet<OperatorAnnouncementPageDTO>(`${operatorReadRoute(cloud)}/announcements?${params}`, signal);
-}
-
-export function usdDecimalToMicros(value: string): string {
-  const trimmed = value.trim();
-  const match = /^(\d+)(?:\.(\d+))?$/.exec(trimmed);
-  if (!match || (match[2] && match[2].length > 6)) throw new Error("invalid_usd_amount");
-  const micros = BigInt(match[1]) * 1_000_000n + BigInt((match[2] || "").padEnd(6, "0"));
-  if (micros <= 0n || micros > 9223372036854775807n) throw new Error("invalid_usd_amount");
-  return micros.toString();
-}
-
-function mapGatewayOperationStatus(status: OpenAPIOperation["status"] | string): string {
-  if (status === "succeeded") return "succeeded";
-  if (status === "failed" || status === "cancelled") return "failed";
-  if (status === "needs_attention" || status === "awaiting_confirmation") return "manual_review";
-  if (status === "accepted" || status === "running") return "pending";
-  throw new Error("invalid_wallet_operation");
-}
-
-function projectGatewayWalletAdjustmentOperation(
-  raw: unknown,
-  context: { accountId: string; tenantId?: string; kind: WalletAdjustmentRequest["kind"]; amountUsd: string; reason: string; relatedOperationId?: string }
-): WalletAdjustmentOperationDTO {
-  const op = decodeDto<OpenAPIOperation>(raw);
-  if (!op || typeof op.operationId !== "string" || !op.operationId || typeof op.status !== "string" || typeof op.stage !== "string") {
-    throw new Error("invalid_wallet_operation");
-  }
-  const fetchedAt = op.updatedAt || op.createdAt || new Date().toISOString();
-  const unavailableBalance = {
-    source: "gateway",
-    status: "unavailable" as const,
-    available: false as const,
-    fetchedAt,
-    reasonCode: "gateway_wallet_operation"
-  };
-  return {
-    operationId: op.operationId,
-    status: mapGatewayOperationStatus(op.status),
-    phase: op.stage,
-    ...(op.errorCode ? { errorCode: op.errorCode } : {}),
-    ...(op.createdAt ? { createdAt: op.createdAt } : {}),
-    ...(op.updatedAt ? { updatedAt: op.updatedAt } : {}),
-    accountId: context.accountId,
-    tenantId: op.resourceId || context.tenantId,
-    kind: context.kind,
-    amountUsd: context.amountUsd,
-    reason: context.reason,
-    beforeBalance: unavailableBalance,
-    afterBalance: unavailableBalance,
-    actor: "",
-    ...(context.relatedOperationId ? { relatedOperationId: context.relatedOperationId } : {})
-  };
-}
-
-export function createWalletAdjustment(accountId: string, input: WalletAdjustmentRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<WalletAdjustmentOperationDTO> {
-  if (!cloud) {
-    return postJson<unknown>(operatorWriteRoute(false, `/accounts/${encodeURIComponent(accountId)}/wallet-adjustments`), input, csrfToken, idempotencyKey).then(decodeDto<WalletAdjustmentOperationDTO>);
-  }
-  const tenantId = input.tenantId?.trim() || "";
-  if (!tenantId) return Promise.reject(new Error("wallet_binding_required"));
-  const amountUSDMicros = usdDecimalToMicros(input.amountUsd);
-  const body = {
-    kind: input.kind,
-    amountUSDMicros,
-    reason: input.reason.trim(),
-    ...(input.kind === "business_refund" && input.relatedOperationId?.trim()
-      ? { originalChargeOperationId: input.relatedOperationId.trim() }
-      : {})
-  };
-  return postJson<unknown>(operatorTenantWalletAdjustmentRoute(tenantId), body, csrfToken, idempotencyKey)
-    .then((raw) => projectGatewayWalletAdjustmentOperation(raw, {
-      accountId,
-      tenantId,
-      kind: input.kind,
-      amountUsd: input.amountUsd.trim(),
-      reason: body.reason,
-      ...(body.originalChargeOperationId ? { relatedOperationId: body.originalChargeOperationId } : {})
-    }));
-}
-
-// The wallet adjustment receipt read reaches the owner that now holds the
-// operation. The cloud build reads the Gateway owner's own operation route, so
-// the retired Control Plane account-scoped projection is never asked. A retained
-// build keeps the Control Plane read it authenticated against.
-export function getWalletAdjustment(operationId: string, signal?: AbortSignal, cloud: boolean = cloudIdentity, previous?: WalletAdjustmentOperationDTO): Promise<WalletAdjustmentOperationDTO> {
-  if (!cloud) {
-    return getJson<unknown>(`${operatorReadRoute(false)}/wallet-adjustments/${encodeURIComponent(operationId)}`, { signal }).then(decodeDto<WalletAdjustmentOperationDTO>);
-  }
-  return getJson<unknown>(`/api/v2/operations/gateway/${encodeURIComponent(operationId)}`, { signal })
-    .then((raw) => projectGatewayWalletAdjustmentOperation(raw, {
-      accountId: previous?.accountId || "",
-      tenantId: previous?.tenantId,
-      kind: previous?.kind || "recharge",
-      amountUsd: previous?.amountUsd || "",
-      reason: previous?.reason || "",
-      relatedOperationId: previous?.relatedOperationId
-    }));
-}
-
-function decodeAdminRechargeRecordPage(value: unknown): AdminRechargeRecordPageDTO {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_recharge_records");
-  const page = value as Record<string, unknown>;
-  if (!Array.isArray(page.items) || (page.nextCursor !== undefined && (typeof page.nextCursor !== "string" || !page.nextCursor.trim()))) {
-    throw new Error("invalid_recharge_records");
-  }
-  const items = page.items.map((raw) => {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("invalid_recharge_records");
-    const item = raw as Record<string, unknown>;
-    if (typeof item.id !== "string" || !item.id
-      || !["charge", "refund", "recharge", "debit", "business_refund"].includes(String(item.kind))
-      || !["requested", "confirmed", "rejected", "unknown"].includes(String(item.status))
-      || typeof item.amountUSDMicros !== "string" || !/^[1-9]\d{0,18}$/.test(item.amountUSDMicros)
-      || BigInt(item.amountUSDMicros) > 9223372036854775807n
-      || typeof item.createdAt !== "string" || !Number.isFinite(Date.parse(item.createdAt))
-      || typeof item.updatedAt !== "string" || !Number.isFinite(Date.parse(item.updatedAt))) {
-      throw new Error("invalid_recharge_records");
-    }
-    return item as unknown as AdminRechargeRecordDTO;
-  });
-  return { items, ...(typeof page.nextCursor === "string" ? { nextCursor: page.nextCursor } : {}) };
-}
-
-export function listAdminRechargeRecords(tenantId?: string, limit = 20, cursor?: string, signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<AdminRechargeRecordPageDTO> {
-  if (!cloud) return Promise.reject(new Error("operator_read_unavailable"));
-  return getJson<unknown>(operatorRechargeRecordsRoute(tenantId, cursor, limit), { signal }).then(decodeAdminRechargeRecordPage);
-}
-
-export function recoverWalletAdjustment(operationId: string, input: WalletAdjustmentRecoveryRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<WalletAdjustmentOperationDTO> {
-  return postJson<unknown>(operatorWriteRoute(cloud, `/wallet-adjustments/${encodeURIComponent(operationId)}/recover`), input, csrfToken, idempotencyKey).then(decodeDto<WalletAdjustmentOperationDTO>);
+  return sourceGet<OperatorAnnouncementPageDTO>(`${OPERATOR_READ_ROUTE}/announcements?${params}`, signal);
 }
 
 // The owner's own receipt for one account-opening command.
@@ -799,136 +534,107 @@ function decodeOperatorAccountCommand(value: unknown): OperatorProvisionAccountC
   };
 }
 
-export function provisionOperatorAccount(input: ProvisionAccountRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<OperatorProvisionAccountCommandDTO> {
-  return postJson<unknown>(operatorActivationRoute(cloud), input, csrfToken, idempotencyKey).then(decodeOperatorAccountCommand);
+export function provisionOperatorAccount(input: ProvisionAccountRequest, csrfToken: string, idempotencyKey: string): Promise<OperatorProvisionAccountCommandDTO> {
+  return postJson<unknown>("/api/v2/operator/accounts", input, csrfToken, idempotencyKey).then(decodeOperatorAccountCommand);
 }
 
-export function disableOperatorAccount(accountId: string, reason: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<OperatorAccountCommandDTO> {
-  return postJson<unknown>(operatorWriteRoute(cloud, `/accounts/${encodeURIComponent(accountId)}/disable`), { confirmationAccountId: accountId, reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorAccountCommandDTO>);
+export function disableOperatorAccount(_accountId: string, _reason: string, _csrfToken: string, _idempotencyKey: string): Promise<OperatorAccountCommandDTO> {
+  refuseOperatorWrite();
 }
 
-export function setOperatorWorkspacePurchaseEligibility(accountId: string, enabled: boolean, reason: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<OperatorWorkspacePurchaseEligibilityCommandDTO> {
-  return postJson<unknown>(operatorPurchaseEligibilityRoute(cloud, accountId), { confirmationAccountId: accountId, enabled, reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorWorkspacePurchaseEligibilityCommandDTO>);
+export function setOperatorWorkspacePurchaseEligibility(accountId: string, enabled: boolean, reason: string, csrfToken: string, idempotencyKey: string): Promise<OperatorWorkspacePurchaseEligibilityCommandDTO> {
+  return postJson<unknown>(operatorPurchaseEligibilityRoute(accountId), { confirmationAccountId: accountId, enabled, reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorWorkspacePurchaseEligibilityCommandDTO>);
 }
 
-export function setOperatorServiceEntitlement(accountId: string, serviceId: string, enabled: boolean, reason: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<OperatorServiceEntitlementCommandDTO> {
-  return postJson<unknown>(operatorServiceEntitlementRoute(cloud, accountId, serviceId), { confirmationAccountId: accountId, enabled, reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorServiceEntitlementCommandDTO>);
+export function setOperatorServiceEntitlement(accountId: string, serviceId: string, enabled: boolean, reason: string, csrfToken: string, idempotencyKey: string): Promise<OperatorServiceEntitlementCommandDTO> {
+  return postJson<unknown>(operatorServiceEntitlementRoute(accountId, serviceId), { confirmationAccountId: accountId, serviceId, enabled, reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorServiceEntitlementCommandDTO>);
 }
 
-export function setOperatorPlatformAdmin(accountId: string, enabled: boolean, reason: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<OperatorPlatformAdminCommandDTO> {
-  return postJson<unknown>(operatorPlatformAdminRoute(cloud, accountId), { confirmationAccountId: accountId, enabled, reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorPlatformAdminCommandDTO>);
+export function setOperatorPlatformAdmin(accountId: string, enabled: boolean, reason: string, csrfToken: string, idempotencyKey: string): Promise<OperatorPlatformAdminCommandDTO> {
+  return postJson<unknown>(operatorPlatformAdminRoute(accountId), { confirmationAccountId: accountId, enabled, reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorPlatformAdminCommandDTO>);
 }
 
-export function setOperatorLinkRelayEntitlement(accountId: string, enabled: boolean, reason: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<OperatorLinkRelayEntitlementCommandDTO> {
-  return postJson<unknown>(operatorLinkRelayEntitlementRoute(cloud, accountId), { confirmationAccountId: accountId, enabled, reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorLinkRelayEntitlementCommandDTO>);
+export function setOperatorLinkRelayEntitlement(accountId: string, enabled: boolean, reason: string, csrfToken: string, idempotencyKey: string): Promise<OperatorLinkRelayEntitlementCommandDTO> {
+  return postJson<unknown>(operatorLinkRelayEntitlementRoute(accountId), { confirmationAccountId: accountId, enabled, reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorLinkRelayEntitlementCommandDTO>);
 }
 
-export function seedActiveGatewayLinkRelayEntitlements(reason: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<OperatorSeedLinkRelayEntitlementsCommandDTO> {
-  return postJson<unknown>(operatorLinkRelaySeedRoute(cloud), { reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorSeedLinkRelayEntitlementsCommandDTO>);
+export function seedActiveGatewayLinkRelayEntitlements(reason: string, csrfToken: string, idempotencyKey: string): Promise<OperatorSeedLinkRelayEntitlementsCommandDTO> {
+  return postJson<unknown>("/api/v2/operator/link-relay/seed-active-users", { reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorSeedLinkRelayEntitlementsCommandDTO>);
 }
 
-export function getOperatorSoftwarePackages(signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<SourceEnvelope<OperatorSoftwarePackageCatalogDTO>> {
-  return sourceGet<OperatorSoftwarePackageCatalogDTO>(operatorSoftwarePackagesRoute(cloud), signal);
+export function getOperatorSoftwarePackages(signal?: AbortSignal): Promise<SourceEnvelope<OperatorSoftwarePackageCatalogDTO>> {
+  return sourceGet<OperatorSoftwarePackageCatalogDTO>("/api/v2/operator/software-packages", signal);
 }
 
-export function setOperatorPackageEntitlement(accountId: string, packageId: string, enabled: boolean, reason: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<OperatorPackageEntitlementCommandDTO> {
-  return postJson<unknown>(operatorPackageEntitlementRoute(cloud, accountId), { confirmationAccountId: accountId, packageId, enabled, reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorPackageEntitlementCommandDTO>);
+export function setOperatorPackageEntitlement(accountId: string, packageId: string, enabled: boolean, reason: string, csrfToken: string, idempotencyKey: string): Promise<OperatorPackageEntitlementCommandDTO> {
+  return postJson<unknown>(operatorPackageEntitlementRoute(accountId), { confirmationAccountId: accountId, packageId, enabled, reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorPackageEntitlementCommandDTO>);
 }
 
-export function resolveBillingReview(resourceType: string, resourceId: string, input: BillingReviewResolutionRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<OperationStatusDTO> {
-  return postJson<unknown>(operatorWriteRoute(cloud, `/billing-reviews/${encodeURIComponent(resourceType)}/${encodeURIComponent(resourceId)}/resolve`), input, csrfToken, idempotencyKey).then(decodeDto<OperationStatusDTO>);
+export function resolveBillingReview(_resourceType: string, _resourceId: string, _input: BillingReviewResolutionRequest, _csrfToken: string, _idempotencyKey: string): Promise<OperationStatusDTO> {
+  refuseOperatorWrite();
 }
 
-function decodeWorkspaceLaunchRecovery(value: unknown, operationId: string): WorkspaceLaunchRecoveryDTO {
-  const result = decodeDto<WorkspaceLaunchRecoveryDTO>(value);
-  if (!result || result.operationId !== operationId || !Number.isSafeInteger(result.launchVersion) || result.launchVersion < 1
-    || typeof result.status !== "string" || !result.status || typeof result.stage !== "string" || !result.stage
-    || !Array.isArray(result.allowedActions) || result.allowedActions.length > 2
-    || result.allowedActions.some((action) => action !== "check_result" && action !== "close_unfulfilled")
-    || new Set(result.allowedActions).size !== result.allowedActions.length
-    || result.status !== "manual_review" && result.allowedActions.length > 0) {
-    throw new Error("invalid_workspace_launch_recovery");
-  }
-  return result;
-}
 
 // The workspace launch operation the recovery read served was the retired
-// Control Plane's own row, so the cloud build refuses the read instead of
-// asking a route that no longer exists. A retained build keeps the Control
-// Plane recovery it authenticated against.
-export function getWorkspaceLaunchRecovery(operationId: string, signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<WorkspaceLaunchRecoveryDTO> {
-  if (cloud) throw new Error("workspace_launch_recovery_not_served");
-  return getJson<unknown>(`${operatorReadRoute(cloud)}/workspace-launches/${encodeURIComponent(operationId)}/recovery`, { signal })
-    .then((value) => decodeWorkspaceLaunchRecovery(value, operationId));
+// Control Plane's own row, so the read refuses instead of asking a route that
+// no longer exists.
+export function getWorkspaceLaunchRecovery(_operationId: string): Promise<WorkspaceLaunchRecoveryDTO> {
+  throw new Error("workspace_launch_recovery_not_served");
 }
 
-export function recoverWorkspaceLaunch(operationId: string, input: WorkspaceLaunchRecoveryRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<WorkspaceLaunchRecoveryDTO> {
-  return postJson<unknown>(operatorWriteRoute(cloud, `/workspace-launches/${encodeURIComponent(operationId)}/recover`), input, csrfToken, idempotencyKey)
-    .then((value) => decodeWorkspaceLaunchRecovery(value, operationId));
+export function recoverWorkspaceLaunch(_operationId: string, _input: WorkspaceLaunchRecoveryRequest, _csrfToken: string, _idempotencyKey: string): Promise<WorkspaceLaunchRecoveryDTO> {
+  refuseOperatorWrite();
 }
 
 // The platform announcement commands follow the owner's own vocabulary.
 //
-// The Cloud announcement owner publishes one announcement per command: its row
-// is published as soon as the command lands and it carries no draft state, so
+// The announcement owner publishes one announcement per command: its row is
+// published as soon as the command lands and it carries no draft state, so
 // there is no separate publish step for an announcement it already published.
-// The retained Control Plane product keeps its draft/publish/withdraw commands
-// until that product is retired.
-export function announcementPublishRoute(cloud: boolean): "/api/v2/admin/announcements" | "/api/operator/announcements" {
-  return cloud ? "/api/v2/admin/announcements" : "/api/operator/announcements";
-}
-
-export function announcementWithdrawRoute(cloud: boolean, announcementId: string): string {
-  return `${cloud ? "/api/v2/admin" : "/api/operator"}/announcements/${encodeURIComponent(announcementId)}/withdraw`;
+export function announcementWithdrawRoute(announcementId: string): string {
+  return `/api/v2/admin/announcements/${encodeURIComponent(announcementId)}/withdraw`;
 }
 
 // Editing a published announcement has no owner command: the announcement
-// owner publishes and withdraws, and it never rewrites a published row. A
-// cloud build fails closed instead of naming a route the owner does not serve.
-export function announcementUpdateRoute(cloud: boolean, announcementId: string): string {
-  if (cloud) throw new Error("announcement_update_unavailable");
-  return `/api/operator/announcements/${encodeURIComponent(announcementId)}`;
+// owner publishes and withdraws, and it never rewrites a published row, so the
+// write fails closed instead of naming a route the owner does not serve.
+export function announcementUpdateRoute(): string {
+  throw new Error("announcement_update_unavailable");
 }
 
 // Publishing an announcement the owner already holds has no owner command
-// either: the owner's publish command is the one that creates the row, so a
-// cloud build fails closed rather than inventing a second publish path.
-export function announcementPublishExistingRoute(cloud: boolean, announcementId: string): string {
-  if (cloud) throw new Error("announcement_publish_unavailable");
-  return `/api/operator/announcements/${encodeURIComponent(announcementId)}/publish`;
+// either: the owner's publish command is the one that creates the row, so the
+// write fails closed rather than inventing a second publish path.
+export function announcementPublishExistingRoute(): string {
+  throw new Error("announcement_publish_unavailable");
 }
 
-export function createOperatorAnnouncement(input: AnnouncementDraftRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<AnnouncementDTO> {
-  return postJson<unknown>(announcementPublishRoute(cloud), input, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
+export function createOperatorAnnouncement(input: AnnouncementDraftRequest, csrfToken: string, idempotencyKey: string): Promise<AnnouncementDTO> {
+  return postJson<unknown>("/api/v2/admin/announcements", input, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
 }
 
-export function updateOperatorAnnouncement(announcementId: string, input: AnnouncementDraftRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<AnnouncementDTO> {
-  return putJson<unknown>(announcementUpdateRoute(cloud, announcementId), input, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
+export function updateOperatorAnnouncement(_announcementId: string, input: AnnouncementDraftRequest, csrfToken: string, idempotencyKey: string): Promise<AnnouncementDTO> {
+  return putJson<unknown>(announcementUpdateRoute(), input, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
 }
 
-export function publishOperatorAnnouncement(announcementId: string, input: AnnouncementScheduleRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<AnnouncementDTO> {
-  return postJson<unknown>(announcementPublishExistingRoute(cloud, announcementId), input, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
+export function publishOperatorAnnouncement(_announcementId: string, input: AnnouncementScheduleRequest, csrfToken: string, idempotencyKey: string): Promise<AnnouncementDTO> {
+  return postJson<unknown>(announcementPublishExistingRoute(), input, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
 }
 
-export function withdrawOperatorAnnouncement(announcementId: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<AnnouncementDTO> {
-  return postJson<unknown>(announcementWithdrawRoute(cloud, announcementId), {}, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
+export function withdrawOperatorAnnouncement(announcementId: string, csrfToken: string, idempotencyKey: string): Promise<AnnouncementDTO> {
+  return postJson<unknown>(announcementWithdrawRoute(announcementId), {}, csrfToken, idempotencyKey).then(decodeDto<AnnouncementDTO>);
 }
 
 // The administrator's tenant reads and the tenant lifecycle commands.
 //
 // A personal customer owns exactly one Tenant, so suspending that Tenant is
 // what suspends the customer account. The Tenant owner owns those facts, and
-// only the cloud identity Console can reach it: the retained Console talks to
-// the Control Plane directly and has no tenant owner to suspend or re-enable.
-// The decision is baked at build time, never a runtime fallback, so the
-// retained build fails closed instead of silently doing nothing.
-export function adminTenantListRoute(cloud: boolean): "/api/v2/admin/tenants" {
-  if (!cloud) throw new Error("tenant_lifecycle_cloud_only");
+// it is the only owner that serves them.
+export function adminTenantListRoute(): "/api/v2/admin/tenants" {
   return "/api/v2/admin/tenants";
 }
 
-export function adminTenantRoute(cloud: boolean, tenantId: string): string {
-  if (!cloud) throw new Error("tenant_lifecycle_cloud_only");
+export function adminTenantRoute(tenantId: string): string {
   return `/api/v2/admin/tenants/${encodeURIComponent(tenantId)}`;
 }
 
@@ -967,10 +673,10 @@ function decodeAdminTenant(value: unknown): AdminTenantDTO {
 }
 
 /** Reads the platform administrator's tenant page from the Tenant owner. */
-export function getAdminTenants(cursor = "", signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<SourceEnvelope<AdminTenantPageDTO>> {
+export function getAdminTenants(cursor = "", signal?: AbortSignal): Promise<SourceEnvelope<AdminTenantPageDTO>> {
   const tenantListPath = cursor.trim()
-    ? `${adminTenantListRoute(cloud)}?cursor=${encodeURIComponent(cursor.trim())}`
-    : adminTenantListRoute(cloud);
+    ? `${adminTenantListRoute()}?cursor=${encodeURIComponent(cursor.trim())}`
+    : adminTenantListRoute();
   return getJson<unknown>(tenantListPath, { signal }).then((value) => ({
     source: "tenant",
     status: "available" as const,
@@ -981,13 +687,13 @@ export function getAdminTenants(cursor = "", signal?: AbortSignal, cloud: boolea
 }
 
 /** Suspends one Tenant. The owner owns the write and the reason it records. */
-export function suspendAdminTenant(tenantId: string, reason: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<TenantLifecycleOperationDTO> {
-  return postJson<unknown>(`${adminTenantRoute(cloud, tenantId)}/suspend`, { reason }, csrfToken, idempotencyKey).then(decodeDto<TenantLifecycleOperationDTO>);
+export function suspendAdminTenant(tenantId: string, reason: string, csrfToken: string, idempotencyKey: string): Promise<TenantLifecycleOperationDTO> {
+  return postJson<unknown>(`${adminTenantRoute(tenantId)}/suspend`, { reason }, csrfToken, idempotencyKey).then(decodeDto<TenantLifecycleOperationDTO>);
 }
 
 /** Re-enables one suspended Tenant. The owner owns the write and the reason it records. */
-export function reenableAdminTenant(tenantId: string, reason: string, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<TenantLifecycleOperationDTO> {
-  return postJson<unknown>(`${adminTenantRoute(cloud, tenantId)}/reenable`, { reason }, csrfToken, idempotencyKey).then(decodeDto<TenantLifecycleOperationDTO>);
+export function reenableAdminTenant(tenantId: string, reason: string, csrfToken: string, idempotencyKey: string): Promise<TenantLifecycleOperationDTO> {
+  return postJson<unknown>(`${adminTenantRoute(tenantId)}/reenable`, { reason }, csrfToken, idempotencyKey).then(decodeDto<TenantLifecycleOperationDTO>);
 }
 
 // The administrator's balance change.
@@ -1001,19 +707,13 @@ export function reenableAdminTenant(tenantId: string, reason: string, csrfToken:
 // The retained Control Plane product owns an account-scoped command instead,
 // and it is retired with that product, so a retained build fails closed rather
 // than naming a route the Gateway owner does not serve.
-export function adminWalletAdjustmentRoute(cloud: boolean, tenantId: string): string {
-  if (!cloud) throw new Error("wallet_adjustment_cloud_only");
+export function adminWalletAdjustmentRoute(tenantId: string): string {
   const tenant = tenantId.trim();
   if (!tenant) throw new Error("wallet_adjustment_tenant_required");
   return `/api/v2/admin/tenants/${encodeURIComponent(tenant)}/wallet-adjustments`;
 }
 
 /** The owner's own record of the balance changes it made. */
-export function adminRechargeRecordsRoute(cloud: boolean): string {
-  if (!cloud) throw new Error("wallet_adjustment_cloud_only");
-  return "/api/v2/admin/recharge-records";
-}
-
 // The operation kinds and statuses the published contract names. A value the
 // contract cannot describe is refused instead of rendered as a plausible step.
 // The vocabulary itself lives in its own module, and a contract that gains a
@@ -1089,10 +789,9 @@ export function createAdminWalletAdjustment(
   tenantId: string,
   input: AdminWalletAdjustmentRequest,
   csrfToken: string,
-  idempotencyKey: string,
-  cloud: boolean = cloudIdentity
+  idempotencyKey: string
 ): Promise<AdminWalletAdjustmentOperationDTO> {
-  return postJson<unknown>(adminWalletAdjustmentRoute(cloud, tenantId), input, csrfToken, idempotencyKey)
+  return postJson<unknown>(adminWalletAdjustmentRoute(tenantId), input, csrfToken, idempotencyKey)
     .then((value) => decodeAdminWalletAdjustmentOperation(value, tenantId.trim()));
 }
 
@@ -1104,15 +803,14 @@ export function createAdminWalletAdjustment(
 export function getAdminWalletAdjustments(
   tenantId: string,
   cursor = "",
-  signal?: AbortSignal,
-  cloud: boolean = cloudIdentity
+  signal?: AbortSignal
 ): Promise<SourceEnvelope<AdminWalletOperationPageDTO>> {
   const tenant = tenantId.trim();
   const params = new URLSearchParams();
   if (tenant) params.set("tenantId", tenant);
   if (cursor.trim()) params.set("cursor", cursor.trim());
   const suffix = params.size > 0 ? `?${params}` : "";
-  return getJson<unknown>(`${adminRechargeRecordsRoute(cloud)}${suffix}`, { signal }).then((value) => ({
+  return getJson<unknown>(`/api/v2/admin/recharge-records${suffix}`, { signal }).then((value) => ({
     source: "gateway",
     status: "available" as const,
     available: true as const,

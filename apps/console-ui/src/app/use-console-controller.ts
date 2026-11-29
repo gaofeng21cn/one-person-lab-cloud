@@ -14,11 +14,7 @@ import type {
   AuthSession,
   SourceEnvelope
 } from "../api/dtos.ts";
-import {
-  getWorkspaceGatewayBudget
-} from "../api/workspaces-api.ts";
 import { authorizationFailureState } from "./authorization-error.ts";
-import { cloudIdentity } from "./console-identity.ts";
 import { parseConsoleRoute, useConsoleRouter, type ConsoleRoute } from "./console-router.ts";
 import type {
   AdminWalletController,
@@ -27,7 +23,6 @@ import type {
   ConsoleSources,
   CustomerAnnouncementController,
   CustomerWorkspaceReadController,
-  FabricRuntimeReadController,
   GatewayAccountReadController,
   GatewayUsageController,
   GlobalSlide,
@@ -36,14 +31,9 @@ import type {
   OperatorResourceReadController,
   RemoteState,
   TenantLifecycleController,
-  WalletAdjustmentController,
-  WorkspaceBudgetController,
   WorkspaceDeleteController,
   WorkspaceLaunchController,
   WorkspaceModelsController,
-  WorkspaceRenewalController,
-  WorkspaceSecretController,
-  WorkspaceSourceProjectionLease
 } from "./console-controller-types.ts";
 import type { CustomerWorkspaceRouteScope } from "./customer-workspace-read-controller-model.ts";
 import type { GatewayAccountReadRouteScope } from "./gateway-account-read-controller-model.ts";
@@ -51,26 +41,20 @@ import { useAdminWalletController } from "./use-admin-wallet-controller.ts";
 import { useBillingController } from "./use-billing-controller.ts";
 import { useCustomerAnnouncementController } from "./use-customer-announcement-controller.ts";
 import { useCustomerWorkspaceReadController } from "./use-customer-workspace-read-controller.ts";
-import { useFabricRuntimeReadController } from "./use-fabric-runtime-read-controller.ts";
 import { useGatewayAccountReadController } from "./use-gateway-account-read-controller.ts";
 import { useGatewayUsageController } from "./use-gateway-usage-controller.ts";
 import { useOperatorAccountController } from "./use-operator-account-controller.ts";
 import { useOperatorAnnouncementController } from "./use-operator-announcement-controller.ts";
 import { useOperatorResourceReadController } from "./use-operator-resource-read-controller.ts";
 import { useTenantLifecycleController } from "./use-tenant-lifecycle-controller.ts";
-import { useWorkspaceBudgetController } from "./use-workspace-budget-controller.ts";
 import { useWorkspaceDeleteController } from "./use-workspace-delete-controller.ts";
 import { useWorkspaceLaunchController } from "./use-workspace-launch-controller.ts";
 import { useWorkspaceModelsController } from "./use-workspace-models-controller.ts";
-import { useWorkspaceRenewalController } from "./use-workspace-renewal-controller.ts";
-import { useWorkspaceSecretController } from "./use-workspace-secret-controller.ts";
-import { useWalletAdjustmentController } from "./use-wallet-adjustment-controller.ts";
 
 const emptyRemote = <T,>(): RemoteState<T> => ({ value: null, loading: false, error: "" });
 
 function initialSources(): ConsoleSources {
   return {
-    workspaceBudget: emptyRemote(),
     operatorOverview: emptyRemote(),
     operatorReconciliation: emptyRemote(),
     operatorHealth: emptyRemote()
@@ -179,7 +163,6 @@ export function useConsoleController() {
   const logoutInFlight = useRef(false);
   const logoutState = useRef<"idle" | "pending" | "unconfirmed">("idle");
   const sessionRef = useRef<AuthSession | null>(null);
-  const workspaceBudgetRequestGeneration = useRef(0);
   const toastTimer = useRef<number | undefined>(undefined);
 
   const updateSource = <K extends keyof ConsoleSources>(key: K, patch: Partial<RemoteState<ConsoleSources[K]["value"]>>) => {
@@ -199,14 +182,10 @@ export function useConsoleController() {
   };
 
   const resetConsoleState = () => {
-    workspaceSecretCapability.reset();
     setSources(initialSources());
     setGlobalSlide("");
     workspaceLaunchCapability.reset();
-    walletAdjustmentCapability.reset();
     workspaceDeleteCapability.reset();
-    workspaceRenewalCapability.reset();
-    workspaceBudgetCapability.reset();
     gatewayUsageCapability.reset();
     billingCapability.reset();
     operatorAccountCapability.reset();
@@ -217,10 +196,8 @@ export function useConsoleController() {
     gatewayAccountReadCapability.reset();
     customerWorkspaceReadCapability.reset();
     workspaceModelsCapability.reset();
-    fabricRuntimeReadCapability.reset();
     entitlementsGeneration.current += 1;
     setAccountEntitlements(emptyRemote());
-    workspaceBudgetRequestGeneration.current += 1;
   };
 
   const invalidateLoginAttempt = () => {
@@ -250,24 +227,12 @@ export function useConsoleController() {
     return () => generation === sessionGeneration.current && userId === sessionRef.current?.user.id;
   };
 
-  const workspaceBudgetProjectionLease = (): WorkspaceSourceProjectionLease => {
-    const generation = workspaceBudgetRequestGeneration.current;
-    return {
-      isCurrent: () => generation === workspaceBudgetRequestGeneration.current,
-      commit: () => {
-        if (generation !== workspaceBudgetRequestGeneration.current) return false;
-        workspaceBudgetRequestGeneration.current += 1;
-        return true;
-      }
-    };
-  };
-
   const activeWorkspaceId = route?.kind === "customer.workspace-detail" || route?.kind === "customer.workspace-models" ? route.workspaceId : "";
   const gatewayAccountReadScope: GatewayAccountReadRouteScope = route?.kind === "customer.overview"
     ? "overview"
-    : route?.kind === "customer.workspace-new" && cloudIdentity
+    : route?.kind === "customer.workspace-new"
       ? "workspace_launch"
-      : route?.kind === "customer.billing" && cloudIdentity
+      : route?.kind === "customer.billing"
         ? "billing"
         : route?.kind === "customer.api.overview"
           ? "api_overview"
@@ -308,32 +273,7 @@ export function useConsoleController() {
   });
   const workspaceModels: WorkspaceModelsController = workspaceModelsCapability;
 
-  const fabricRuntimeReadCapability = useFabricRuntimeReadController({
-    active: customerWorkspaceReadScope.kind === "detail",
-    workspaceId: activeWorkspaceId,
-    currentSession: () => sessionRef.current,
-    friendlyError,
-    unavailableSource
-  });
-  const fabricRuntimeRead: FabricRuntimeReadController = fabricRuntimeReadCapability;
   const activeWorkspace = customerWorkspaceRead.activeWorkspace;
-  // The Control Plane's credential, renewal and budget controllers all act on
-  // a Workspace the Control Plane owns. A cloud-identity Workspace belongs
-  // to the Workspace owner, so those
-  // controllers receive no Workspace under that identity instead of addressing
-  // Control Plane routes that do not describe it.
-  const controlPlaneWorkspace = cloudIdentity ? null : activeWorkspace;
-  const controlPlaneWorkspaceId = cloudIdentity ? "" : activeWorkspaceId;
-
-  const workspaceSecretCapability = useWorkspaceSecretController({
-    session,
-    workspace: controlPlaneWorkspace,
-    activeWorkspaceId: controlPlaneWorkspaceId,
-    currentMutationRequest,
-    flash,
-    friendlyError
-  });
-  const workspaceSecrets: WorkspaceSecretController = workspaceSecretCapability;
 
   const workspaceLaunchCapability = useWorkspaceLaunchController({
     session,
@@ -341,7 +281,6 @@ export function useConsoleController() {
     isRequestCurrent,
     currentMutationRequest,
     currentRequestGeneration: () => requestGeneration.current,
-    navigate,
     flash,
     friendlyError
   });
@@ -351,39 +290,12 @@ export function useConsoleController() {
   const workspaceDeleteCapability = useWorkspaceDeleteController({
     session,
     workspace: activeWorkspace,
-    activeWorkspaceId: cloudIdentity && route?.kind !== "customer.workspace-detail" ? "" : activeWorkspaceId,
+    activeWorkspaceId: route?.kind !== "customer.workspace-detail" ? "" : activeWorkspaceId,
     currentMutationRequest,
-    navigate,
     flash,
     friendlyError
   });
   const workspaceDelete: WorkspaceDeleteController = workspaceDeleteCapability;
-
-  const workspaceRenewalCapability = useWorkspaceRenewalController({
-    session,
-    workspace: controlPlaneWorkspace,
-    activeWorkspaceId: controlPlaneWorkspaceId,
-    currentMutationRequest,
-    workspaceDetailProjectionLease: customerWorkspaceReadCapability.workspaceDetailProjectionLease,
-    onWorkspaceReadback: customerWorkspaceReadCapability.applyWorkspaceReadback,
-    onRecovered: () => refreshCurrentPage(),
-    flash,
-    mutationError
-  });
-  const workspaceRenewal: WorkspaceRenewalController = workspaceRenewalCapability;
-
-  const workspaceBudgetCapability = useWorkspaceBudgetController({
-    session,
-    workspace: controlPlaneWorkspace,
-    budget: sources.workspaceBudget.value,
-    activeWorkspaceId: controlPlaneWorkspaceId,
-    currentMutationRequest,
-    workspaceBudgetProjectionLease,
-    updateBudgetSource: (value) => updateSource("workspaceBudget", { value, loading: false, error: "" }),
-    flash,
-    mutationError
-  });
-  const workspaceBudget: WorkspaceBudgetController = workspaceBudgetCapability;
 
   const operatorAccountCapability = useOperatorAccountController({
     active: route?.kind === "admin.accounts",
@@ -424,11 +336,9 @@ export function useConsoleController() {
   });
   const operatorResourceRead: OperatorResourceReadController = operatorResourceReadCapability;
 
-  // The tenant lifecycle reads the Tenant owner's own status. The retained
-  // Console has no Tenant owner to read, so the controller stays inactive there
-  // and the page says so rather than showing an empty tenant list.
+  // The tenant lifecycle reads the Tenant owner's own status.
   const tenantLifecycleCapability = useTenantLifecycleController({
-    active: cloudIdentity && route?.kind === "admin.tenants",
+    active: route?.kind === "admin.tenants",
     currentSession: () => sessionRef.current,
     flash,
     friendlyError,
@@ -438,10 +348,9 @@ export function useConsoleController() {
   const tenantLifecycle: TenantLifecycleController = tenantLifecycleCapability;
 
   // The administrator's balance change is the Gateway owner's own money
-  // command, addressed to a Tenant. The retained Console has no Gateway owner
-  // to order a balance change through, so the controller stays inactive there.
+  // command, addressed to a Tenant.
   const adminWalletCapability = useAdminWalletController({
-    active: cloudIdentity && route?.kind === "admin.tenants",
+    active: route?.kind === "admin.tenants" || route?.kind === "admin.accounts",
     currentSession: () => sessionRef.current,
     flash,
     friendlyError,
@@ -449,16 +358,6 @@ export function useConsoleController() {
     unavailableSource
   });
   const adminWallet: AdminWalletController = adminWalletCapability;
-
-  const walletAdjustmentCapability = useWalletAdjustmentController({
-    session,
-    currentMutationRequest,
-    refreshAccounts: operatorAccountCapability.refresh,
-    flash,
-    friendlyError,
-    mutationError
-  });
-  const walletAdjustment: WalletAdjustmentController = walletAdjustmentCapability;
 
   const billingCapability = useBillingController({
     route: route?.kind === "customer.overview"
@@ -477,44 +376,13 @@ export function useConsoleController() {
   });
   const gatewayUsage: GatewayUsageController = gatewayUsageCapability;
 
-  const loadWorkspaceAccess = async (generation: number, activeSession: AuthSession, workspaceId: string) => {
-    // A cloud-identity Console reads the whole customer Workspace projection from
-    // the Workspace owner, including its access URL and delivery state. The
-    // Control Plane runtime-status and gateway-budget routes describe a Workspace
-    // that owner does not have, so they are not read for an owner Workspace.
-    if (cloudIdentity) {
-      await customerWorkspaceReadCapability.load();
-      return;
-    }
-    const workspaceBudgetGeneration = ++workspaceBudgetRequestGeneration.current;
-    const budgetReadStillCurrent = () => {
-      const currentRoute = currentRouteRef.current;
-      return isRequestCurrent(generation, activeSession.user.id)
-        && workspaceBudgetGeneration === workspaceBudgetRequestGeneration.current
-        && currentRoute?.kind === "customer.workspace-detail"
-        && currentRoute.workspaceId === workspaceId;
-    };
-    updateSource("workspaceBudget", { value: null, loading: false, error: "" });
-    const detailRead = customerWorkspaceReadCapability.load();
-    const runtimeRead = fabricRuntimeReadCapability.load();
-    try {
-      const detail = await detailRead;
-      if (!budgetReadStillCurrent()) return;
-      if (!detail?.available || detail.data === null || detail.data.id !== workspaceId) {
-        updateSource("workspaceBudget", { value: unavailableSource("sub2api"), loading: false, error: "" });
-        return;
-      }
-      if (detail.data.currentApplication?.capabilities.gateway === false || detail.data.applicationBinding === "empty" || !detail.data.workspaceApiKeyId) return;
-      beginSource("workspaceBudget");
-      try {
-        const result = await getWorkspaceGatewayBudget(workspaceId, detail.data.workspaceApiKeyId || "");
-        if (budgetReadStillCurrent()) updateSource("workspaceBudget", { value: result, loading: false, error: "" });
-      } catch (error) {
-        if (budgetReadStillCurrent()) failSource("workspaceBudget", error, unavailableSource("sub2api"));
-      }
-    } finally {
-      await runtimeRead;
-    }
+  const loadWorkspaceAccess = async () => {
+    // The Console reads the whole customer Workspace projection from the
+    // Workspace owner, including its access URL and delivery state. The
+    // Control Plane runtime-status and gateway-budget routes describe a
+    // Workspace that owner does not have, so they are not read for an owner
+    // Workspace.
+    await customerWorkspaceReadCapability.load();
   };
 
   const loadOperatorOverview = async (generation: number, activeSession: AuthSession) => {
@@ -557,7 +425,6 @@ export function useConsoleController() {
   };
 
   const loadAccountEntitlements = async (generation: number, activeSession: AuthSession) => {
-    if (!cloudIdentity) return;
     const entGen = ++entitlementsGeneration.current;
     setAccountEntitlements((current) => ({ ...current, loading: true, error: "" }));
     try {
@@ -585,7 +452,7 @@ export function useConsoleController() {
           gatewayAccountReadCapability.load(),
           billingCapability.loadOverview(),
           customerAnnouncementCapability.load(),
-          ...(cloudIdentity ? [loadAccountEntitlements(generation, activeSession)] : [])
+          loadAccountEntitlements(generation, activeSession)
         ]);
         return;
       case "customer.connections":
@@ -595,12 +462,10 @@ export function useConsoleController() {
         await Promise.all([customerWorkspaceReadCapability.load(), workspaceLaunchCapability.recover(generation, activeSession)]);
         return;
       case "customer.workspace-new":
-        if (cloudIdentity) {
-          await Promise.all([gatewayAccountReadCapability.load(), workspaceLaunchCapability.loadCatalog(generation, activeSession), workspaceLaunchCapability.recover(generation, activeSession)]);
-        }
+        await Promise.all([gatewayAccountReadCapability.load(), workspaceLaunchCapability.loadCatalog(generation, activeSession), workspaceLaunchCapability.recover(generation, activeSession)]);
         return;
       case "customer.workspace-detail":
-        await loadWorkspaceAccess(generation, activeSession, activeRoute.workspaceId);
+        await loadWorkspaceAccess();
         return;
       case "customer.workspace-models":
         await Promise.all([customerWorkspaceReadCapability.load(), workspaceModelsCapability.load()]);
@@ -617,7 +482,7 @@ export function useConsoleController() {
       case "customer.billing":
         await Promise.all([
           customerWorkspaceReadCapability.load(),
-          ...(cloudIdentity ? [gatewayAccountReadCapability.load()] : []),
+          gatewayAccountReadCapability.load(),
           billingCapability.loadBilling()
         ]);
         return;
@@ -653,7 +518,6 @@ export function useConsoleController() {
   useEffect(() => {
     if (route?.kind !== "public.login") invalidateLoginAttempt();
     const generation = ++requestGeneration.current;
-    workspaceSecretCapability.clear();
     setSidebarOpen(false);
     setGlobalSlide("");
     if (logoutState.current !== "idle") return;
@@ -762,26 +626,8 @@ export function useConsoleController() {
   const refreshCurrentPage = async () => {
     if (!session || !route) return;
     const generation = ++requestGeneration.current;
-    workspaceSecretCapability.clear();
     await loadRoute(generation, session, route);
   };
-
-  useEffect(() => {
-    const installation = controlPlaneWorkspace?.applicationInstallation;
-    if (!session || !controlPlaneWorkspace?.currentApplication || !controlPlaneWorkspaceId
-      || !installation || !["pending", "running"].includes(installation.status)) return;
-    const workspaceId = controlPlaneWorkspaceId;
-    const { id: userId } = session.user;
-    const csrfToken = session.csrfToken;
-    const timer = window.setTimeout(() => {
-      const activeSession = sessionRef.current;
-      const activeRoute = currentRouteRef.current;
-      if (!activeSession || activeSession.user.id !== userId || activeSession.csrfToken !== csrfToken
-        || activeRoute?.kind !== "customer.workspace-detail" || activeRoute.workspaceId !== workspaceId) return;
-      void loadWorkspaceAccess(requestGeneration.current, activeSession, workspaceId);
-    }, 2000);
-    return () => window.clearTimeout(timer);
-  }, [controlPlaneWorkspace, controlPlaneWorkspaceId, session, loadWorkspaceAccess]);
 
   const copyText = async (value: string | undefined, message: string) => {
     if (!value) return;
@@ -819,7 +665,6 @@ export function useConsoleController() {
     gatewayAccountRead,
     customerWorkspaceRead,
     workspaceModels,
-    fabricRuntimeRead,
     workspaceLaunch,
     workspaceDeleteBusy: workspaceDelete.busy,
     workspaceDeleteIssue: workspaceDelete.issue,
@@ -827,15 +672,6 @@ export function useConsoleController() {
     workspaceDeletionLoading: workspaceDelete.loading,
     refreshWorkspaceDeletion: workspaceDelete.refresh,
     deleteCurrentWorkspace: workspaceDelete.deleteCurrentWorkspace,
-    workspaceRenewalBusy: workspaceRenewal.busy,
-    workspaceRenewalIssue: workspaceRenewal.issue,
-    workspaceRenewalRead: workspaceRenewal.renewal,
-    workspaceRenewalLoading: workspaceRenewal.loading,
-    refreshWorkspaceRenewal: workspaceRenewal.refresh,
-    updateCurrentWorkspaceRenewal: workspaceRenewal.updateCurrentWorkspaceRenewal,
-    workspaceSecrets,
-    workspaceBudgetBusy: workspaceBudget.busy,
-    updateWorkspaceBudget: workspaceBudget.update,
     copyText,
     flash,
     accountEntitlements,
@@ -847,12 +683,6 @@ export function useConsoleController() {
     operatorResourceRead,
     tenantLifecycle,
     adminWallet,
-    walletAdjustmentOperation: walletAdjustment.operation,
-    setWalletAdjustmentOperation: walletAdjustment.setOperation,
-    submitWalletAdjustment: walletAdjustment.submit,
-    refreshWalletOperation: walletAdjustment.refresh,
-    recoverWalletOperation: walletAdjustment.recover,
-    walletAdjustmentBusy: walletAdjustment.busy
   };
 }
 

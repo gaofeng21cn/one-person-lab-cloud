@@ -31,7 +31,6 @@ import (
 	buildmodule "opl-cloud/services/build/module"
 	capabilitymodule "opl-cloud/services/capability/module"
 	"opl-cloud/services/cloud-composition/composition"
-	controlplanemodule "opl-cloud/services/control-plane/module"
 	fabricmodule "opl-cloud/services/fabric/module"
 	gatewayintegrationmodule "opl-cloud/services/gateway-integration/module"
 	ledgermodule "opl-cloud/services/ledger/module"
@@ -54,7 +53,6 @@ var allModules = map[string]composition.ModuleRunner{
 	"fabric":              fabricmodule.Run,
 	"ledger":              ledgermodule.Run,
 	"console-bff":         consolebffmodule.Run,
-	"control-plane":       controlplanemodule.Run,
 }
 
 var binaryDispatch = map[string]composition.ModuleRunner{
@@ -68,7 +66,6 @@ var binaryDispatch = map[string]composition.ModuleRunner{
 	"opl-fabric":              fabricmodule.Run,
 	"opl-ledger":              ledgermodule.Run,
 	"opl-console-bff":         consolebffmodule.Run,
-	"opl-control-plane":       controlplanemodule.Run,
 }
 
 func main() {

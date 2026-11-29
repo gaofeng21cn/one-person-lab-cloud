@@ -17,6 +17,9 @@ import {
   databaseFreeGoTestSpecs,
   databaseFreeRequiredTests,
   declaredMoneyChainTests,
+  gatewayRevealChainTests,
+  moneyChainLaneDeclarationFailures,
+  workspaceMoneyChainTests,
   goModules,
   goStepConcurrency,
   isLoopbackOwnerDatabaseDsn,
@@ -263,34 +266,48 @@ test("no database-free lane decides coverage by a test name prefix", () => {
   for (const spec of databaseFreeGoTestSpecs) {
     assert.ok(!("run" in spec), `${spec.cwd} still selects tests by name prefix`);
   }
-  const lane = localVerificationSteps.find((step) => step.cwd === "services/control-plane" && step.args.includes("./internal/server"));
-  assert.ok(lane, "control-plane internal/server must run in the database-free lane");
-  assert.deepEqual(lane!.args, ["test", "-count=1", "-json", "./internal/server"]);
-  assert.equal(lane!.evidence, "go-coverage");
-  assert.deepEqual(lane!.declaredTests, declaredMoneyChainTests);
+  const workspaceLane = localVerificationSteps.find((step) => step.cwd === "services/workspace" && step.args.includes("./internal/launch"));
+  assert.ok(workspaceLane, "the Workspace launch package must run in the database-free lane");
+  assert.deepEqual(workspaceLane!.args, ["test", "-count=1", "-json", "./internal/launch"]);
+  assert.equal(workspaceLane!.evidence, "go-coverage");
+  assert.deepEqual(workspaceLane!.declaredTests, workspaceMoneyChainTests);
+  const revealLane = localVerificationSteps.find((step) => step.cwd === "apps/console-bff" && step.args.includes("./internal/httpapi"));
+  assert.ok(revealLane, "the Console BFF httpapi package must run in the database-free lane");
+  assert.deepEqual(revealLane!.args, ["test", "-count=1", "-json", "./internal/httpapi"]);
+  assert.equal(revealLane!.evidence, "go-coverage");
+  assert.deepEqual(revealLane!.declaredTests, gatewayRevealChainTests);
   for (const name of [
-    "TestGatewayRevealFailsClosed",
-    "TestGatewayRevealDoesNotLeakAcrossAccounts",
-    "TestGatewayRevealAuditFailureDoesNotReturnKey"
+    "TestPersonalGatewayKeyRevealReturnsTheSecretOnceAndNeverAcrossAccounts",
+    "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess",
+    "TestPersonalGatewayKeySecretIsNeverStoredByTheRoute"
   ]) {
     assert.ok(declaredMoneyChainTests.includes(name), `${name} must be declared coverage`);
   }
   assert.deepEqual(
     databaseFreeGoTestSpecs.filter((spec) => spec.declaredTests),
     [{
-      cwd: "services/control-plane",
-      packages: ["./internal/server"],
-      declaredTests: declaredMoneyChainTests,
+      cwd: "services/workspace",
+      packages: ["./internal/launch"],
+      declaredTests: workspaceMoneyChainTests,
       // The executed-test floor and the must-execute list are part of the lane
       // now: they replaced the duplicated end-to-end run that used to assert
       // the same breadth and the same Gateway reveal family.
-      minimumExecutedTests: 1001,
+      minimumExecutedTests: 140
+    }, {
+      cwd: "apps/console-bff",
+      packages: ["./internal/httpapi"],
+      declaredTests: gatewayRevealChainTests,
+      minimumExecutedTests: 400,
       requiredExecutedTests: databaseFreeRequiredTests
     }]
   );
+  // Every declared money-chain name is declared by exactly one lane, so a
+  // dropped proof is visible in the declaration itself.
+  assert.deepEqual(moneyChainLaneDeclarationFailures(), []);
+  assert.equal(declaredMoneyChainTests.length, 9);
 });
 
-const coveragePackage = "opl-cloud/services/control-plane/internal/server";
+const coveragePackage = "opl-cloud/services/workspace/internal/launch";
 function coverageEvents(...events: Record<string, unknown>[]) {
   return [
     { Action: "start", Package: coveragePackage },
@@ -298,63 +315,63 @@ function coverageEvents(...events: Record<string, unknown>[]) {
     { Action: events.some(event => event.Action === "fail") ? "fail" : "pass", Package: coveragePackage }
   ];
 }
-const fixtureAbsent = "  d1_finance_chain_test.go:28: CONTROL_PLANE_TEST_DATABASE_URL or OPL_POSTGRES_TESTS=1 is required for PostgreSQL tests\n";
-const skipDeclared = "  d2_finance_chain_test.go:20: PostgreSQL test gate is not configured\n";
+const fixtureAbsent = "  funding_test.go:163: CONTROL_PLANE_TEST_DATABASE_URL or OPL_POSTGRES_TESTS=1 is required for PostgreSQL tests\n";
+const skipDeclared = "  funding_test.go:20: PostgreSQL test gate is not configured\n";
 
 test("database-free coverage separates executed, capability-excluded and failed tests", () => {
   const coverage = databaseFreeCoverage(coverageEvents(
-    { Action: "run", Test: "TestGatewayRevealFailsClosed" },
-    { Action: "output", Test: "TestGatewayRevealFailsClosed", Output: "=== RUN   TestGatewayRevealFailsClosed\n" },
-    { Action: "pass", Test: "TestGatewayRevealFailsClosed" },
-    { Action: "run", Test: "TestD1FinanceBusinessChain" },
-    { Action: "output", Test: "TestD1FinanceBusinessChain", Output: skipDeclared },
-    { Action: "skip", Test: "TestD1FinanceBusinessChain" },
-    { Action: "run", Test: "TestD1RefundReservationPostgres" },
-    { Action: "output", Test: "TestD1RefundReservationPostgres", Output: "=== RUN   TestD1RefundReservationPostgres\n" },
-    { Action: "fail", Test: "TestD1RefundReservationPostgres" },
-    { Action: "run", Test: "TestD1RefundReservationPostgres/postgres" },
-    { Action: "output", Test: "TestD1RefundReservationPostgres/postgres", Output: fixtureAbsent },
-    { Action: "fail", Test: "TestD1RefundReservationPostgres/postgres" },
+    { Action: "run", Test: "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess" },
+    { Action: "output", Test: "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess", Output: "=== RUN   TestPersonalGatewayKeyProviderFailureNeverReportsSuccess\n" },
+    { Action: "pass", Test: "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess" },
+    { Action: "run", Test: "TestUnfinishedPaidDeletionUsesOriginalFundingAndFulfillment" },
+    { Action: "output", Test: "TestUnfinishedPaidDeletionUsesOriginalFundingAndFulfillment", Output: skipDeclared },
+    { Action: "skip", Test: "TestUnfinishedPaidDeletionUsesOriginalFundingAndFulfillment" },
+    { Action: "run", Test: "TestUnknownChargeIsReadBackAndNeverRefunded" },
+    { Action: "output", Test: "TestUnknownChargeIsReadBackAndNeverRefunded", Output: "=== RUN   TestUnknownChargeIsReadBackAndNeverRefunded\n" },
+    { Action: "fail", Test: "TestUnknownChargeIsReadBackAndNeverRefunded" },
+    { Action: "run", Test: "TestUnknownChargeIsReadBackAndNeverRefunded/postgres" },
+    { Action: "output", Test: "TestUnknownChargeIsReadBackAndNeverRefunded/postgres", Output: fixtureAbsent },
+    { Action: "fail", Test: "TestUnknownChargeIsReadBackAndNeverRefunded/postgres" },
     { Action: "run", Test: "TestSettlementRoundTrips" },
     { Action: "output", Test: "TestSettlementRoundTrips", Output: "    chain_test.go:90: settlement mismatch\n" },
     { Action: "fail", Test: "TestSettlementRoundTrips" }
   ), { declared: declaredMoneyChainTests });
-  assert.deepEqual(coverage.executed, ["TestGatewayRevealFailsClosed"]);
+  assert.deepEqual(coverage.executed, ["TestPersonalGatewayKeyProviderFailureNeverReportsSuccess"]);
   assert.deepEqual(coverage.excluded.map((entry) => entry.name), [
-    "TestD1FinanceBusinessChain", "TestD1RefundReservationPostgres", "TestD1RefundReservationPostgres/postgres"
+    "TestUnfinishedPaidDeletionUsesOriginalFundingAndFulfillment", "TestUnknownChargeIsReadBackAndNeverRefunded", "TestUnknownChargeIsReadBackAndNeverRefunded/postgres"
   ]);
   assert.equal(coverage.excluded[0].capability, "isolated-owner-postgres");
   // A parent fails only because its capability-gated child never ran.
   assert.equal(coverage.excluded[1].reason, "children require isolated-owner-postgres");
   assert.deepEqual(coverage.failed.map((entry) => entry.name), ["TestSettlementRoundTrips"]);
   assert.deepEqual(coverage.declared.missing, [
-    "TestD1RenewalRejectsConflictingTransactionBeforeFulfillment",
-    "TestD1RenewalRefundRequiresTheOriginalConfirmedDebit",
-    "TestD1RenewalUnknownDebitWaitsForAuthoritativeHistoryAcrossRestart",
-    "TestD4ExpiredWorkspaceRequiresExplicitOriginalRenewalAfterTopUp",
-    "TestGatewayRevealAuditFailureDoesNotReturnKey",
-    "TestGatewayRevealDoesNotLeakAcrossAccounts"
+    "TestConcurrentDeletionIntentsShareOneWorkspaceOperation",
+    "TestPaidRuntimeRejectsWrongOrderAmountAndMissingEvidence",
+    "TestDeleteWorkspaceWithoutConfirmedAbsenceDoesNotRefund",
+    "TestRenewWorkspaceRefusesAnEndedPaidTermBeforeAnyCharge",
+    "TestPersonalGatewayKeyRevealReturnsTheSecretOnceAndNeverAcrossAccounts",
+    "TestPersonalGatewayKeySecretIsNeverStoredByTheRoute"
   ]);
   // A real failure outranks every other finding.
   assert.equal(coverage.reason, "Go tests failed: TestSettlementRoundTrips");
   const report = databaseFreeCoverageReport(coverage);
   assert.match(report, /database-free coverage: executed=1 excluded=3 declared=3\/9/);
   assert.match(report, /excluded by unprovisioned capability isolated-owner-postgres: 3/);
-  assert.match(report, /\n {4}TestD1FinanceBusinessChain \(PostgreSQL test gate is not configured\)/);
+  assert.match(report, /\n {4}TestUnfinishedPaidDeletionUsesOriginalFundingAndFulfillment \(PostgreSQL test gate is not configured\)/);
   assert.match(report, /failed TestSettlementRoundTrips/);
-  assert.match(report, /declared but not accounted for TestGatewayRevealAuditFailureDoesNotReturnKey$/m);
+  assert.match(report, /declared but not accounted for TestPersonalGatewayKeyRevealReturnsTheSecretOnceAndNeverAcrossAccounts$/m);
 });
 
 test("database-free coverage refuses an undeclared skip and an unaccounted declared test", () => {
   const quiet = databaseFreeCoverage(coverageEvents(
-    { Action: "run", Test: "TestGatewayRevealFailsClosed" },
-    { Action: "pass", Test: "TestGatewayRevealFailsClosed" }
-  ), { declared: ["TestGatewayRevealFailsClosed"] });
+    { Action: "run", Test: "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess" },
+    { Action: "pass", Test: "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess" }
+  ), { declared: ["TestPersonalGatewayKeyProviderFailureNeverReportsSuccess"] });
   assert.equal(quiet.reason, undefined);
 
   const hidden = databaseFreeCoverage(coverageEvents(
-    { Action: "run", Test: "TestGatewayRevealFailsClosed" },
-    { Action: "pass", Test: "TestGatewayRevealFailsClosed" },
+    { Action: "run", Test: "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess" },
+    { Action: "pass", Test: "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess" },
     { Action: "run", Test: "TestSettlementFlaky" },
     { Action: "output", Test: "TestSettlementFlaky", Output: "    chain_test.go:12: too flaky for today\n" },
     { Action: "skip", Test: "TestSettlementFlaky" }
@@ -366,9 +383,9 @@ test("database-free coverage refuses an undeclared skip and an unaccounted decla
   const renamed = databaseFreeCoverage(coverageEvents(
     { Action: "run", Test: "TestSomethingElse" },
     { Action: "pass", Test: "TestSomethingElse" }
-  ), { declared: ["TestGatewayRevealAuditFailureDoesNotReturnKey"] });
+  ), { declared: ["TestPersonalGatewayKeySecretIsNeverStoredByTheRoute"] });
   assert.deepEqual(renamed.declared.accounted, []);
-  assert.equal(renamed.reason, "declared coverage is not accounted for: TestGatewayRevealAuditFailureDoesNotReturnKey");
+  assert.equal(renamed.reason, "declared coverage is not accounted for: TestPersonalGatewayKeySecretIsNeverStoredByTheRoute");
 
   // Every marker is a capability this gate deliberately leaves unprovisioned.
   assert.deepEqual([...new Set(databaseFreeCapabilityMarkers.map((entry) => entry.capability))].sort(),
@@ -392,10 +409,11 @@ test("capability declarations do not mask assertions or unrelated package failur
 });
 
 test("the real database-free lane executes the Gateway reveal family and names its excluded PostgreSQL suites", async (t) => {
-  // This runs the whole control-plane package a second time. The exhaustive gate
-  // already executes the same lane as its own step and now enforces the same
-  // executed-test floor there (minimumExecutedTests), so the duplicate run is an
-  // opt-in end-to-end proof instead of a fixed cost on every run:
+  // This runs the whole Console BFF httpapi package a second time. The
+  // exhaustive gate already executes the same lane as its own step and now
+  // enforces the same executed-test floor there (minimumExecutedTests), so the
+  // duplicate run is an opt-in end-to-end proof instead of a fixed cost on
+  // every run:
   //   OPL_LANE_E2E=1 node --test tests/tools/verify-local.test.ts
   // A diagnostic plus return keeps the suite's zero-skip result intact.
   if (process.env.OPL_LANE_E2E !== "1") {
@@ -403,42 +421,44 @@ test("the real database-free lane executes the Gateway reveal family and names i
     return;
   }
   if (spawnSync("go", ["version"], { encoding: "utf8" }).status !== 0) {
-    t.diagnostic("no Go toolchain available; control-plane lane fixture skipped");
+    t.diagnostic("no Go toolchain available; the reveal lane fixture skipped");
     return;
   }
-  const lane = localVerificationSteps.find((step) => step.cwd === "services/control-plane" && step.args.includes("./internal/server"));
+  const lane = localVerificationSteps.find((step) => step.cwd === "apps/console-bff" && step.args.includes("./internal/httpapi"));
   assert.ok(lane);
   const env = { ...process.env };
   for (const name of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]) delete env[name];
   const coverage = await runDatabaseFreeGoLane(lane!, env);
   assert.equal(coverage.reason, undefined, databaseFreeCoverageReport(coverage));
   for (const name of [
-    "TestGatewayRevealFailsClosed",
-    "TestGatewayRevealDoesNotLeakAcrossAccounts",
-    "TestGatewayRevealAuditFailureDoesNotReturnKey"
+    "TestPersonalGatewayKeyRevealReturnsTheSecretOnceAndNeverAcrossAccounts",
+    "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess",
+    "TestPersonalGatewayKeySecretIsNeverStoredByTheRoute"
   ]) {
     assert.ok(coverage.executed.includes(name), `${name} must execute in the database-free lane`);
     assert.ok(!coverage.excluded.some((entry) => entry.name === name), `${name} must not be excluded`);
     assert.ok(!coverage.failed.some((entry) => entry.name === name), `${name} must not fail`);
   }
   assert.deepEqual(coverage.declared.missing, []);
-  const excluded = coverage.excluded.find((entry) => entry.name === "TestD1FinanceBusinessChain");
-  assert.equal(excluded?.capability, "isolated-owner-postgres");
-  assert.ok(coverage.executed.length > 1000, `only ${coverage.executed.length} tests executed`);
-  assert.match(databaseFreeCoverageReport(coverage), /declared=9\/9/);
+  assert.ok(coverage.executed.length > 400, `only ${coverage.executed.length} tests executed`);
+  assert.match(databaseFreeCoverageReport(coverage), /declared=3\/3/);
 });
 
-test("the control-plane lane keeps its executed-test floor without the duplicate run", () => {
+test("the money-chain lanes keep their executed-test floor without the duplicate run", () => {
   // The floor replaces the broad-coverage assertion the duplicated end-to-end
   // run used to make, so it has to hold for the lane that actually runs in CI.
-  const lane = localVerificationSteps.find((step) => step.cwd === "services/control-plane" && step.args.includes("./internal/server"));
-  assert.ok(lane, "the control-plane database-free lane must stay in the default gate");
-  assert.ok((lane!.minimumExecutedTests ?? 0) > 1000, "the lane must keep the more-than-1000 executed-test floor");
-  assert.ok(lane!.declaredTests?.includes("TestGatewayRevealFailsClosed"));
+  const workspaceLane = localVerificationSteps.find((step) => step.cwd === "services/workspace" && step.args.includes("./internal/launch"));
+  assert.ok(workspaceLane, "the Workspace database-free lane must stay in the default gate");
+  assert.ok((workspaceLane!.minimumExecutedTests ?? 0) > 0, "the Workspace lane must keep an executed-test floor");
+  assert.ok(workspaceLane!.declaredTests?.includes("TestPaidRuntimeRejectsWrongOrderAmountAndMissingEvidence"));
+  const revealLane = localVerificationSteps.find((step) => step.cwd === "apps/console-bff" && step.args.includes("./internal/httpapi"));
+  assert.ok(revealLane, "the Console BFF database-free lane must stay in the default gate");
+  assert.ok((revealLane!.minimumExecutedTests ?? 0) > 0, "the reveal lane must keep an executed-test floor");
+  assert.ok(revealLane!.declaredTests?.includes("TestPersonalGatewayKeyProviderFailureNeverReportsSuccess"));
 
   const narrow = coverageEvents(
-    { Action: "run", Test: "TestGatewayRevealFailsClosed" },
-    { Action: "pass", Test: "TestGatewayRevealFailsClosed" }
+    { Action: "run", Test: "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess" },
+    { Action: "pass", Test: "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess" }
   );
   assert.equal(databaseFreeCoverage(narrow, { minimumExecuted: 1 }).reason, undefined);
   // Shrinking coverage is a failure, not a quiet pass.
@@ -450,15 +470,15 @@ test("the control-plane lane keeps its executed-test floor without the duplicate
   // A capability marker may never excuse a required-executed test: the Gateway
   // reveal family runs without a database, so "excluded" there means the lane
   // stopped proving it.
-  assert.ok(lane!.requiredExecutedTests?.includes("TestGatewayRevealFailsClosed"));
+  assert.ok(revealLane!.requiredExecutedTests?.includes("TestPersonalGatewayKeyProviderFailureNeverReportsSuccess"));
   const excused = databaseFreeCoverage(coverageEvents(
     { Action: "run", Test: "TestSettlementRoundTrips" },
     { Action: "pass", Test: "TestSettlementRoundTrips" },
-    { Action: "run", Test: "TestGatewayRevealFailsClosed" },
-    { Action: "output", Test: "TestGatewayRevealFailsClosed", Output: skipDeclared },
-    { Action: "skip", Test: "TestGatewayRevealFailsClosed" }
-  ), { requiredExecuted: ["TestGatewayRevealFailsClosed"] });
-  assert.equal(excused.reason, "declared tests did not execute: TestGatewayRevealFailsClosed");
+    { Action: "run", Test: "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess" },
+    { Action: "output", Test: "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess", Output: skipDeclared },
+    { Action: "skip", Test: "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess" }
+  ), { requiredExecuted: ["TestPersonalGatewayKeyProviderFailureNeverReportsSuccess"] });
+  assert.equal(excused.reason, "declared tests did not execute: TestPersonalGatewayKeyProviderFailureNeverReportsSuccess");
 });
 
 test("focused verification selects only gates affected by an explicit change set", () => {
@@ -689,17 +709,17 @@ test("verify-local reports leaf Go test failures separately from package failure
     { Action: "fail", Package: "opl-cloud/services/fabric/internal/fabric", Test: "TestRuntime/invalid" },
     { Action: "fail", Package: "opl-cloud/services/fabric/internal/fabric", Test: "TestRuntime" },
     { Action: "fail", Package: "opl-cloud/services/fabric/internal/fabric" },
-    { Action: "fail", Package: "opl-cloud/services/control-plane/internal/server", Test: "TestLaunch" },
-    { Action: "fail", Package: "opl-cloud/services/control-plane/internal/server" }
+    { Action: "fail", Package: "opl-cloud/services/workspace/internal/launch", Test: "TestLaunch" },
+    { Action: "fail", Package: "opl-cloud/services/workspace/internal/launch" }
   ]);
   assert.deepEqual(summary, {
     tests: [
-      { package: "opl-cloud/services/control-plane/internal/server", name: "TestLaunch" },
-      { package: "opl-cloud/services/fabric/internal/fabric", name: "TestRuntime/invalid" }
+      { package: "opl-cloud/services/fabric/internal/fabric", name: "TestRuntime/invalid" },
+      { package: "opl-cloud/services/workspace/internal/launch", name: "TestLaunch" }
     ],
     packages: [
-      "opl-cloud/services/control-plane/internal/server",
-      "opl-cloud/services/fabric/internal/fabric"
+      "opl-cloud/services/fabric/internal/fabric",
+      "opl-cloud/services/workspace/internal/launch"
     ]
   });
 });
@@ -725,11 +745,10 @@ test("full local gate covers every PostgreSQL owner with the CI-only extensions"
     "services/resource-catalog",
     "services/serve",
     "services/ledger",
-    "services/control-plane",
     "services/fabric"
   ]);
   assert.equal(postgresVerificationSpecs[0].race, true);
-  assert.equal(postgresVerificationSpecs.find((spec) => spec.cwd === "services/control-plane")!.timeout, "15m");
+  assert.equal(postgresVerificationSpecs.find((spec) => spec.cwd === "services/fabric")!.timeout, "20m");
 });
 
 test("full verification adds the temporary PostgreSQL modules after the default checks", async () => {

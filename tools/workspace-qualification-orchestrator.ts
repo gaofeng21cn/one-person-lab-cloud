@@ -92,7 +92,7 @@ export type QualificationPurchaseCaller = Readonly<{
   wait?: (milliseconds: number) => Promise<void>;
 }>;
 
-export const QUALIFICATION_IDENTITY_SPACES = Object.freeze(["workspace_owner", "control_plane"]);
+export const QUALIFICATION_IDENTITY_SPACES = Object.freeze(["workspace_owner"]);
 
 export type QualificationPurchaseResult = Readonly<{
   idempotencyKey: string;
@@ -187,15 +187,14 @@ export function assertQualificationAdapter(adapter, declaredProvider) {
   return Object.freeze({ provider });
 }
 
-// The Control Plane reads its own values out of a `data` envelope and names the
-// authority they came from. An answer without that provenance is not an owner
-// readback, so it is refused rather than read as one.
-function ownerData(payload, expectedSource = "sub2api") {
-  if (!payload || payload.source !== expectedSource || payload.available !== true ||
-      !["available", "empty"].includes(payload.status)) {
-    throw adapterError("owner_readback_unavailable");
-  }
-  return payload.data;
+// A Cloud owner answer. The owners behind the Console BFF publish their own
+// values directly, without the `data` envelope the retired Control Plane used,
+// so an answer that does not carry the fact this read needs is not an owner
+// readback and is refused rather than read as one.
+function ownerFact(value) {
+  const fact = String(value ?? "").trim();
+  if (!fact) throw adapterError("owner_readback_unavailable");
+  return fact;
 }
 
 /*
@@ -433,30 +432,30 @@ export async function buyWorkspaceOnOwnerRoute({
  * a settled receipt for a purchase the request never named — the Customer's
  * identity would be whatever the adapter happened to be holding.
  *
- * This runs before the quote, so a mismatched session costs one read and no
+ * Three owners answer for one customer, and the fence needs all three. The
+ * identity owner publishes the session: the actor it bound, the Gateway email it
+ * captured for that actor, the Tenant the session acts for and the role it acts
+ * with. The Tenant owner publishes the account itself: whether it is active and
+ * which Gateway subject pays for it. The Gateway owner publishes the binding it
+ * holds for the signed-in user, so the Gateway user the session names is checked
+ * against the one the Gateway owner holds.
+ *
+ * This runs before the quote, so a mismatched session costs a few reads and no
  * money.
  */
 async function bindAuthenticatedAccount(http, auth, request) {
-  const me = ownerData((await http.json("/api/auth/me", {}, auth)).payload);
-  if (me?.accountId !== request.tenant.accountId || me?.role !== "owner" || me?.status !== "active") {
-    throw adapterError("account_binding_mismatch");
-  }
   // The owner route authorizes every command against a CloudIdentity session,
   // and the identity owner publishes which customer that session belongs to. Its
   // actor is the Gateway user id and its display name is the Gateway email, so
-  // they are the same two facts the Control Plane session answered with. A run
-  // that could not show them to be one customer would be buying for an account
-  // it never checked.
+  // they are the same two facts the retired Control Plane session answered with.
+  // A run that could not show them to be one customer would be buying for an
+  // account it never checked.
   const session = (await http.json("/api/v2/auth/session", {}, auth)).payload;
-  const ownerEmail = normalizedAccountEmail(session?.displayName);
-  const accountEmail = normalizedAccountEmail(me?.email);
-  if (!ownerEmail || !accountEmail || ownerEmail !== accountEmail ||
-      String(session?.actorId || "") !== String(me?.sub2apiUserId || "")) {
-    throw adapterError("account_binding_mismatch");
-  }
   // The signed-in User is not necessarily the payer. The Tenant's active wallet
   // binding names the Gateway subject the owner debits; that binding, not the
-  // User's personal wallet, is the payer this run declares.
+  // User's personal wallet, is the payer this run declares. The account itself
+  // is the Tenant: the session names the Tenant it acts for, the Tenant owner
+  // publishes that Tenant, and this run declared which one it is.
   let tenant;
   try {
     tenant = (await http.json("/api/v2/tenant", {}, auth)).payload;
@@ -468,6 +467,27 @@ async function bindAuthenticatedAccount(http, auth, request) {
   if (!tenantId || !billingSubjectId || tenant?.status !== "active" ||
       String(session?.tenantId || "") !== tenantId ||
       request.tenant.tenantId !== tenantId || request.tenant.billingSubjectId !== billingSubjectId) {
+    throw adapterError("account_binding_mismatch");
+  }
+  // The session acts for that account as its owner, and the Gateway email the
+  // identity owner captured for that user has to be a usable one: it is the
+  // address the identity owner publishes for the customer this run buys for.
+  const ownerEmail = normalizedAccountEmail(session?.displayName);
+  const actorId = String(session?.actorId || "");
+  if (session?.role !== "owner" || !ownerEmail || !actorId) {
+    throw adapterError("account_binding_mismatch");
+  }
+  // The Gateway owner resolves the destination behind the live session, so its
+  // binding is the one place that names the Gateway user the session acts as.
+  let binding;
+  try {
+    binding = (await http.json("/api/v2/auth/external-bindings", {}, auth)).payload;
+  } catch {
+    throw adapterError("owner_readback_unavailable");
+  }
+  const boundActorId = ownerFact(binding?.actorId);
+  const boundSub2apiUserId = ownerFact(binding?.sub2apiUserId);
+  if (boundActorId !== actorId || boundSub2apiUserId !== actorId) {
     throw adapterError("account_binding_mismatch");
   }
   return true;
@@ -595,78 +615,13 @@ async function readPurchaseChargeReceipt(http, auth, binding) {
 }
 
 /*
- * The retained Control Plane order, for an operation that already exists.
- *
- * A new purchase is admitted by the Workspace owner and is read back from the
- * owner. An order that the retained Control Plane admitted before the cutover
- * keeps its own identity and its own owner, so it is still readable and still
- * recoverable through the route that created it. The readback dispatches on the
- * identity space the order was recorded in rather than on a global URL, and the
- * original order identity is never rewritten.
- *
- * When the platform names a Workspace and it is not this run's, the answer is
- * refused here rather than followed.
- */
-async function readAdmittedLaunch(http, operationId, workspaceId, auth) {
-  const result = await http.request(`/api/workspace-launches/${encodeURIComponent(operationId)}`, {}, auth);
-  const status = Number(result?.response?.status || 0);
-  if (status === 404) return null;
-  if (status !== 200 || !result?.payload) throw adapterError("owner_readback_unavailable");
-  // The answer has to be the order that was asked for. A launch that comes back
-  // under another operation identity, or naming another Workspace, is not this
-  // run's order whatever else it says, and following it would attribute another
-  // launch's purchase to this request.
-  if (result.payload.operationId !== operationId) throw adapterError("launch_identity_mismatch");
-  if (result.payload.workspaceId !== undefined && result.payload.workspaceId !== workspaceId) {
-    throw adapterError("launch_identity_mismatch");
-  }
-  return result.payload;
-}
-
-/*
- * Following a retained Control Plane order to its own end.
- *
- * The retained route is read, never written: an operation that already exists
- * is followed under its own identity rather than read as finished or
- * reissued. The window is bounded, so an order that never reaches a terminal
- * state is a refusal rather than an infinite poll.
- */
-const RETAINED_ORDER_POLL_ATTEMPTS = 180;
-const RETAINED_ORDER_POLL_INTERVAL_MS = 1_000;
-const RETAINED_ORDER_STOPPED = ["manual_review", "failed", "refunded"];
-
-async function followRetainedOrder(http, operationId, workspaceId, auth, wait) {
-  const pause = wait || defaultWait;
-  for (let attempt = 0; attempt < RETAINED_ORDER_POLL_ATTEMPTS; attempt += 1) {
-    const launch = await readAdmittedLaunch(http, operationId, workspaceId, auth);
-    if (!launch) throw adapterError("purchase_receipt_missing");
-    if (launch.status === "succeeded" && launch.phase === "succeeded") return launch;
-    if (RETAINED_ORDER_STOPPED.includes(String(launch.status || ""))) {
-      throw adapterError("launch_stopped");
-    }
-    await pause(RETAINED_ORDER_POLL_INTERVAL_MS);
-  }
-  throw adapterError("mutation_unaccounted");
-}
-
-/*
  * The order this run bought, read from the owner that owns it.
  *
- * An owner-route order is read from the Workspace owner, which reports the
- * owner's own vocabulary: a terminal success is `succeeded`, a stop is
- * `needs_attention`, `failed` or `cancelled`, and the rest are still in flight.
- * A retained Control Plane order is read from its own owner and reports the
- * Control Plane's own phase and status.
+ * The order is read from the Workspace owner, which reports the owner's own
+ * vocabulary: a terminal success is `succeeded`, a stop is `needs_attention`,
+ * `failed` or `cancelled`, and the rest are still in flight.
  */
-async function readPurchaseOperation(http, { operationId, workspaceId, identitySpace }, auth, wait) {
-  if (identitySpace === "control_plane") {
-    const launch = await followRetainedOrder(http, operationId, workspaceId, auth, wait);
-    return {
-      status: String(launch.status || ""),
-      stage: String(launch.phase || ""),
-      receiptId: String(launch.receiptId || ""),
-    };
-  }
+async function readPurchaseOperation(http, { operationId, workspaceId }, auth) {
   const operation = await readOwnerWorkspaceOperation(http, operationId, workspaceId, auth);
   if (!operation) return null;
   if (operation.status !== "succeeded") {

@@ -2,7 +2,6 @@ import { useEffect, useState, type FormEvent } from "react";
 import { CircleDollarSign, RefreshCw } from "lucide-react";
 
 import type { AdminTenantDTO } from "../api/dtos.ts";
-import { cloudIdentity } from "../app/console-identity.ts";
 import {
   adminWalletAdjustmentBody,
   adminWalletAdjustmentOutcome,
@@ -13,7 +12,7 @@ import {
 import type { AdminWalletController, TenantLifecycleController } from "../app/console-controller-types.ts";
 import { tenantLifecycleAction } from "../app/tenant-lifecycle-controller-model.ts";
 import { SourceState } from "../components/source/SourceState.tsx";
-import { Alert, Badge, Button, Field, Modal, SegmentedControl } from "../components/ui/index.ts";
+import { Badge, Button, Field, Modal, SegmentedControl } from "../components/ui/index.ts";
 import { formatDate, formatUsdMicros } from "../console-model.ts";
 
 // The administrator's tenant page.
@@ -321,35 +320,27 @@ export function AdminTenantPage({
             <Button onClick={() => void controller.refresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button>
           </div>
         </div>
-        {cloudIdentity ? (
-          <SourceState
-            empty={tenants.length === 0}
-            emptyDescription="当前没有租户。"
-            emptyTitle="暂无租户"
-            error={controller.tenants.error}
-            loading={controller.tenants.loading}
-            onRetry={() => void controller.refresh()}
-            source={controller.tenants.value}
-            unavailableTitle="租户列表暂不可用"
-          >
-            {() => (
-              <>
-                <TenantTable controller={controller} onOpenWallet={(tenant) => setWalletTenantId(tenant.id)} tenants={tenants} wallet={wallet} />
-                {nextCursor ? (
-                  <div className="table-actions">
-                    <Button onClick={() => void controller.loadMore()} size="sm" variant="outline">加载更多租户</Button>
-                  </div>
-                ) : null}
-              </>
-            )}
-          </SourceState>
-        ) : (
-          <Alert
-            color="info"
-            description="当前构建直连 Control Plane，没有可以读取或停用租户的租户所有者。此处不提供任何替代路由。"
-            title="租户管理仅在 Cloud 身份 Console 中可用"
-          />
-        )}
+        <SourceState
+          empty={tenants.length === 0}
+          emptyDescription="当前没有租户。"
+          emptyTitle="暂无租户"
+          error={controller.tenants.error}
+          loading={controller.tenants.loading}
+          onRetry={() => void controller.refresh()}
+          source={controller.tenants.value}
+          unavailableTitle="租户列表暂不可用"
+        >
+          {() => (
+            <>
+              <TenantTable controller={controller} onOpenWallet={(tenant) => setWalletTenantId(tenant.id)} tenants={tenants} wallet={wallet} />
+              {nextCursor ? (
+                <div className="table-actions">
+                  <Button onClick={() => void controller.loadMore()} size="sm" variant="outline">加载更多租户</Button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </SourceState>
       </section>
       <AdminWalletModal onClose={() => setWalletTenantId("")} tenant={walletTenant} wallet={wallet} />
     </section>

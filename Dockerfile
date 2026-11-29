@@ -26,7 +26,7 @@ RUN --mount=type=cache,id=opl-gomod,target=/go/pkg/mod --mount=type=cache,id=opl
     && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOPROXY="$GOPROXY" go -C services/fabric build -ldflags "-X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" -o /out/opl-node-image-retire ./cmd/opl-node-image-retire \
     && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOPROXY="$GOPROXY" go -C packages/contracts/go build -ldflags "-X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" -o /out/opl-owner-probe ./cmd/opl-owner-probe \
     && ln -s opl-cloud /out/opl-cloud-composition \
-    && for bin in opl-capability opl-build opl-runtime-control opl-workspace opl-resource-catalog opl-serve opl-gateway-integration opl-fabric opl-ledger opl-console-bff opl-control-plane; do \
+    && for bin in opl-capability opl-build opl-runtime-control opl-workspace opl-resource-catalog opl-serve opl-gateway-integration opl-fabric opl-ledger opl-console-bff; do \
       ln -s opl-cloud "/out/$bin" || exit 1; \
     done
 
@@ -47,15 +47,13 @@ FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad
 WORKDIR /app
 ARG TARGETARCH
 # The Console bundle is baked here, so its identity is an image-level fact, not a
-# deployment choice: the same digest either carries the cloud identity (the
-# Console reaches the Console BFF's /api/v2 surface) or the legacy identity (the
-# Console reaches the Control Plane's /api surface). The runtime stage therefore
+# deployment choice: the same digest carries the cloud identity, and the Console
+# reaches the Console BFF's /api/v2 surface. The runtime stage therefore
 # declares the same build argument the build stage uses and labels the image with
 # it, so an installation, a Local qualification, a Candidate or a Release can read
 # which surface this exact digest serves instead of inferring it.
 ARG VITE_CONSOLE_IDENTITY=cloud
 ENV NODE_ENV=production
-ENV CONTROL_PLANE_ADDR=:8787
 LABEL opl.cloud.console-identity=$VITE_CONSOLE_IDENTITY
 
 RUN apt-get update \
@@ -83,11 +81,18 @@ COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 # product image must carry the plugin binary or every Agent build fails with
 # 'unknown command: buildx'.
 COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
-RUN mkdir -p /app/.runtime && chown -R opl:opl /app/.runtime
+# The installation mounts named volumes at these paths. The image owns them, so
+# a fresh volume inherits that ownership and the container's non-root
+# application user can write them.
+RUN mkdir -p /app/.runtime /var/lib/opl/objects /var/lib/opl/build /var/lib/opl/fabric \
+  && chown -R opl:opl /app/.runtime /var/lib/opl
 
 USER opl
-EXPOSE 8787
-# The published default command stays the Control Plane process for compatibility
-# with existing deployment profiles; the image also ships the composition
-# entrypoint and baked owner topology contract (/app/contracts/opl-cloud-owner-topology.json).
-CMD ["/usr/local/bin/opl-control-plane"]
+# Every declared owner listener runs in this one process space, so the image
+# exposes the owner's listener range, not one retired process's port.
+EXPOSE 8181-8192
+# The published default command is the single product binary: the composition
+# entrypoint that reads the baked owner topology contract
+# (/app/contracts/opl-cloud-owner-topology.json) and starts every declared owner
+# process in one process space.
+CMD ["/usr/local/bin/opl-cloud", "--topology", "/app/contracts/opl-cloud-owner-topology.json"]

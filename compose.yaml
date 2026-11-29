@@ -16,7 +16,6 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${OPL_POSTGRES_ADMIN_PASSWORD:?Set OPL_POSTGRES_ADMIN_PASSWORD}
       POSTGRES_DB: postgres
-      OPL_CONTROL_PLANE_DATABASE_PASSWORD: ${OPL_CONTROL_PLANE_DATABASE_PASSWORD:?Set OPL_CONTROL_PLANE_DATABASE_PASSWORD}
       OPL_FABRIC_DATABASE_PASSWORD: ${OPL_FABRIC_DATABASE_PASSWORD:?Set OPL_FABRIC_DATABASE_PASSWORD}
       OPL_LEDGER_DATABASE_PASSWORD: ${OPL_LEDGER_DATABASE_PASSWORD:?Set OPL_LEDGER_DATABASE_PASSWORD}
     configs:
@@ -29,7 +28,6 @@ services:
       test:
         - CMD-SHELL
         - >-
-          PGPASSWORD="$$OPL_CONTROL_PLANE_DATABASE_PASSWORD" psql -h 127.0.0.1 -U opl_control_plane -d opl_control_plane -Atqc 'select 1' >/dev/null &&
           PGPASSWORD="$$OPL_FABRIC_DATABASE_PASSWORD" psql -h 127.0.0.1 -U opl_fabric -d opl_fabric -Atqc 'select 1' >/dev/null &&
           PGPASSWORD="$$OPL_LEDGER_DATABASE_PASSWORD" psql -h 127.0.0.1 -U opl_ledger -d opl_ledger -Atqc 'select 1' >/dev/null
       interval: 5s
@@ -79,49 +77,6 @@ services:
       retries: 20
     networks: [opl-cloud]
 
-  control-plane:
-    <<: *opl-cloud-common
-    command: ["/usr/local/bin/opl-control-plane"]
-    environment:
-      <<: *opl-cloud-environment
-      CONTROL_PLANE_ADDR: :8787
-      DATABASE_URL: postgresql://opl_control_plane:${OPL_CONTROL_PLANE_DATABASE_PASSWORD:?Set OPL_CONTROL_PLANE_DATABASE_PASSWORD}@${OPL_POSTGRES_HOST:-172.30.0.10}:5432/opl_control_plane?sslmode=disable
-      LEDGER_URL: http://ledger:8081
-      FABRIC_URL: http://fabric:8082
-      OPL_INTERNAL_SERVICE_TOKEN: ${OPL_CONTROL_PLANE_SERVICE_TOKEN:?Set OPL_CONTROL_PLANE_SERVICE_TOKEN}
-      OPL_FABRIC_SERVICE_TOKEN: ${OPL_FABRIC_SERVICE_TOKEN:?Set OPL_FABRIC_SERVICE_TOKEN}
-      OPL_FABRIC_CAPABILITY_KEY: ${OPL_FABRIC_CAPABILITY_KEY:?Set OPL_FABRIC_CAPABILITY_KEY}
-      OPL_LEDGER_SERVICE_TOKEN: ${OPL_LEDGER_SERVICE_TOKEN:?Set OPL_LEDGER_SERVICE_TOKEN}
-      OPL_LEDGER_CAPABILITY_KEY: ${OPL_LEDGER_CAPABILITY_KEY:?Set OPL_LEDGER_CAPABILITY_KEY}
-      OPL_PUBLIC_URL: ${OPL_PUBLIC_URL:-http://localhost:8787}
-      OPL_WORKSPACE_DOMAIN: ${OPL_WORKSPACE_DOMAIN:?Set OPL_WORKSPACE_DOMAIN}
-      OPL_WORKSPACE_APPLICATION_DOMAIN: ${OPL_WORKSPACE_APPLICATION_DOMAIN:-}
-      OPL_SUB2API_BASE_URL: ${OPL_SUB2API_BASE_URL:?Set OPL_SUB2API_BASE_URL}
-      OPL_SUB2API_ADMIN_EMAIL: ${OPL_SUB2API_ADMIN_EMAIL:-}
-      OPL_SUB2API_ADMIN_PASSWORD: ${OPL_SUB2API_ADMIN_PASSWORD:-}
-      OPL_SUB2API_USER_EMAIL: ${OPL_SUB2API_USER_EMAIL:-}
-      OPL_SUB2API_USER_PASSWORD: ${OPL_SUB2API_USER_PASSWORD:-}
-      OPL_SUB2API_REQUEST_TIMEOUT_MS: ${OPL_SUB2API_REQUEST_TIMEOUT_MS:-5000}
-      OPL_AIONUI_ADMIN_PASSWORD_SEED: ${OPL_AIONUI_ADMIN_PASSWORD_SEED:?Set OPL_AIONUI_ADMIN_PASSWORD_SEED}
-      OPL_MONTHLY_BILLING_WORKER_ENABLED: ${OPL_MONTHLY_BILLING_WORKER_ENABLED:-0}
-      OPL_WORKSPACE_LAUNCH_WORKER_ENABLED: ${OPL_WORKSPACE_LAUNCH_WORKER_ENABLED:-0}
-      OPL_WORKSPACE_APPLICATION_DEPLOYMENT_WORKER_ENABLED: ${OPL_WORKSPACE_APPLICATION_DEPLOYMENT_WORKER_ENABLED:-0}
-    ports:
-      - "${OPL_BIND_ADDRESS:-127.0.0.1}:${OPL_HTTP_PORT:-8787}:8787"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      ledger:
-        condition: service_healthy
-      fabric:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8787/api/healthz"]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-    networks: [opl-cloud]
-
 volumes:
   opl-cloud-postgres:
 
@@ -139,7 +94,6 @@ configs:
 
       for password in \
         "$$POSTGRES_PASSWORD" \
-        "$$OPL_CONTROL_PLANE_DATABASE_PASSWORD" \
         "$$OPL_FABRIC_DATABASE_PASSWORD" \
         "$$OPL_LEDGER_DATABASE_PASSWORD"
       do
@@ -148,11 +102,8 @@ configs:
           exit 1
         fi
       done
-      if [ "$$POSTGRES_PASSWORD" = "$$OPL_CONTROL_PLANE_DATABASE_PASSWORD" ] || \
-        [ "$$POSTGRES_PASSWORD" = "$$OPL_FABRIC_DATABASE_PASSWORD" ] || \
+      if [ "$$POSTGRES_PASSWORD" = "$$OPL_FABRIC_DATABASE_PASSWORD" ] || \
         [ "$$POSTGRES_PASSWORD" = "$$OPL_LEDGER_DATABASE_PASSWORD" ] || \
-        [ "$$OPL_CONTROL_PLANE_DATABASE_PASSWORD" = "$$OPL_FABRIC_DATABASE_PASSWORD" ] || \
-        [ "$$OPL_CONTROL_PLANE_DATABASE_PASSWORD" = "$$OPL_LEDGER_DATABASE_PASSWORD" ] || \
         [ "$$OPL_FABRIC_DATABASE_PASSWORD" = "$$OPL_LEDGER_DATABASE_PASSWORD" ]; then
         echo "PostgreSQL administrator and service passwords must be distinct" >&2
         exit 1
@@ -161,28 +112,21 @@ configs:
       psql --set=ON_ERROR_STOP=1 \
         --username "$$POSTGRES_USER" \
         --dbname "$$POSTGRES_DB" \
-        --set=control_plane_password="$$OPL_CONTROL_PLANE_DATABASE_PASSWORD" \
         --set=fabric_password="$$OPL_FABRIC_DATABASE_PASSWORD" \
         --set=ledger_password="$$OPL_LEDGER_DATABASE_PASSWORD" <<'SQL'
-      SELECT format('CREATE ROLE opl_control_plane LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION PASSWORD %L', :'control_plane_password')
-      WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'opl_control_plane') \gexec
       SELECT format('CREATE ROLE opl_fabric LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION PASSWORD %L', :'fabric_password')
       WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'opl_fabric') \gexec
       SELECT format('CREATE ROLE opl_ledger LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION PASSWORD %L', :'ledger_password')
       WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'opl_ledger') \gexec
 
-      SELECT 'CREATE DATABASE opl_control_plane OWNER opl_control_plane'
-      WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'opl_control_plane') \gexec
       SELECT 'CREATE DATABASE opl_fabric OWNER opl_fabric'
       WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'opl_fabric') \gexec
       SELECT 'CREATE DATABASE opl_ledger OWNER opl_ledger'
       WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'opl_ledger') \gexec
 
       REVOKE CONNECT, TEMPORARY ON DATABASE postgres FROM PUBLIC;
-      REVOKE CONNECT, TEMPORARY ON DATABASE opl_control_plane FROM PUBLIC;
       REVOKE CONNECT, TEMPORARY ON DATABASE opl_fabric FROM PUBLIC;
       REVOKE CONNECT, TEMPORARY ON DATABASE opl_ledger FROM PUBLIC;
-      GRANT CONNECT, TEMPORARY ON DATABASE opl_control_plane TO opl_control_plane;
       GRANT CONNECT, TEMPORARY ON DATABASE opl_fabric TO opl_fabric;
       GRANT CONNECT, TEMPORARY ON DATABASE opl_ledger TO opl_ledger;
       SQL

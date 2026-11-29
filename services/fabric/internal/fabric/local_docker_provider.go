@@ -656,7 +656,7 @@ func (p *LocalDockerProvider) DestroyComputeAllocation(ctx context.Context, allo
 		}
 		if p.runtimeGatewayContainer != "" {
 			gateway, gatewayExists, inspectErr := p.inspectContainer(ctx, p.runtimeGatewayContainer)
-			if inspectErr != nil || !gatewayExists || gateway.Config.Labels["opl.fabric.local-docker.gateway"] != "opl-cloud" {
+			if inspectErr != nil || !gatewayExists || gateway.Config.Labels["opl.fabric.local-docker.gateway"] != "gateway" {
 				return allocation, firstNonNil(inspectErr, fmt.Errorf("local_docker_runtime_gateway_identity_mismatch"))
 			}
 			bound, bindingErr := exactContainerNetworkMembership(gateway, name, network.ID)

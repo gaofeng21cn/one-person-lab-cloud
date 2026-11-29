@@ -16,7 +16,6 @@ require_password() {
   fi
 }
 require_password postgres "$POSTGRES_PASSWORD"
-require_password opl_control_plane "$OPL_CONTROL_PLANE_DATABASE_PASSWORD"
 require_password opl_fabric "$OPL_FABRIC_DATABASE_PASSWORD"
 require_password opl_ledger "$OPL_LEDGER_DATABASE_PASSWORD"
 require_password opl_capability "$OPL_CAPABILITY_DATABASE_PASSWORD"
@@ -30,7 +29,6 @@ require_password opl_gateway "$OPL_GATEWAY_DATABASE_PASSWORD"
 
 duplicates="$(printf '%s\n' \
   "$POSTGRES_PASSWORD" \
-  "$OPL_CONTROL_PLANE_DATABASE_PASSWORD" \
   "$OPL_FABRIC_DATABASE_PASSWORD" \
   "$OPL_LEDGER_DATABASE_PASSWORD" \
   "$OPL_CAPABILITY_DATABASE_PASSWORD" \
@@ -64,9 +62,9 @@ for owner in $owners; do
   printf "GRANT CONNECT ON DATABASE opl_%s TO opl_%s_writer;\n" "$owner" "$owner" >>"$sql"
 done
 
-# The Ledger and the retained Control Plane keep the flat login role their
-# own DDL expects. They own no owner schema and no writer boundary.
-for owner in ledger control_plane; do
+# The Ledger keeps the flat login role its own DDL expects. It owns no owner
+# schema and no writer boundary.
+for owner in ledger; do
   upper="$(printf '%s' "$owner" | tr 'a-z' 'A-Z')"
   eval "password=\${OPL_${upper}_DATABASE_PASSWORD}"
   escaped="$(printf '%s' "$password" | sed "s/'/''/g")"

@@ -7,33 +7,32 @@ import type { GatewayAccountUsageSummaryDTO, GatewayWallet, SourceEnvelope } fro
 import {
   decodeGatewayUsageSummaryReadback,
   decodeGatewayWalletReadback,
-  gatewayUsageSummaryRoute,
   getGatewayWallet
 } from "../../apps/console-ui/src/api/console-read-api.ts";
-import { cloudIdentity } from "../../apps/console-ui/src/app/console-identity.ts";
 import {
-  accountUsageSourceTag,
   applyGatewayAccountReadCompletion,
   beginGatewayAccountReadProjection,
   createGatewayAccountReadRequestScope,
   createGatewayAccountReadState,
   gatewayAccountReadSourceMatchesScope,
-  walletSourceTag,
+  gatewayAccountReadSourceTag,
   type GatewayAccountReadCompletion,
   type GatewayAccountReadState
 } from "../../apps/console-ui/src/app/gateway-account-read-controller-model.ts";
 
 const fetchedAt = "2026-10-14T00:00:00Z";
 
-const retainedWallet: GatewayWallet = { userId: "41", currency: "USD", usdMicros: "25000000", status: "active" };
+const wallet: GatewayWallet = { userId: "41", currency: "USD", usdMicros: "25000000", status: "active" };
 
-function retainedWalletEnvelope(): SourceEnvelope<GatewayWallet> {
-  return { source: walletSourceTag(false), status: "available", available: true, fetchedAt, data: retainedWallet };
+// What the Console gets back from the BFF: the Gateway owner answered.
+function gatewayWalletEnvelope(): SourceEnvelope<GatewayWallet> {
+  return { source: gatewayAccountReadSourceTag.wallet, status: "available", available: true, fetchedAt, data: wallet };
 }
 
-// What a cloud build gets back from the BFF, shaped by the reader's cloud branch.
-function cloudWalletEnvelope(): SourceEnvelope<GatewayWallet> {
-  return { source: walletSourceTag(true), status: "available", available: true, fetchedAt, data: retainedWallet };
+// The owner that no longer serves the Console's reads. A completion that names
+// it must still be refused by the apply guard.
+function retiredWalletEnvelope(): SourceEnvelope<GatewayWallet> {
+  return { source: "sub2api", status: "available", available: true, fetchedAt, data: wallet };
 }
 
 function walletScope() {
@@ -55,15 +54,20 @@ function walletCompletion(source: SourceEnvelope<GatewayWallet>): GatewayAccount
 }
 
 // Records the routes the reader actually requests instead of pinning the
-// expression that decides them. The Node lane has no baked cloud identity, so it
-// proves the retained branch; the cloud branch is the same call with the other
-// identity and is covered by the guard tests below.
+// expression that decides them. The Console has one track: it asks the Gateway
+// owner through the BFF.
 async function recordRequestedRoutes<T>(run: () => Promise<T>): Promise<{ requested: string[]; result: T }> {
   const originalFetch = globalThis.fetch;
   const requested: string[] = [];
   globalThis.fetch = (async (input: string | URL | Request) => {
     requested.push(String(input));
-    return new Response(JSON.stringify(retainedWalletEnvelope()), {
+    return new Response(JSON.stringify({
+      source: gatewayAccountReadSourceTag.wallet,
+      status: "available",
+      currency: "USD",
+      balanceUSDMicros: "25000000",
+      fetchedAt
+    }), {
       status: 200,
       headers: { "content-type": "application/json" }
     });
@@ -75,79 +79,66 @@ async function recordRequestedRoutes<T>(run: () => Promise<T>): Promise<{ reques
   }
 }
 
-// The reader is the caller behind the identity decision. A cloud build that
-// requests the BFF route from a retained session gets a 401 (#840); a retained
-// build that requests the BFF route has no Gateway session at all.
-test("the retained wallet read requests the Control Plane route and answers with the retained owner", async () => {
-  assert.equal(cloudIdentity, false, "the Node lane runs without a baked cloud identity");
-
+// The reader is the caller behind the owner decision. The Console has one
+// track, so the wallet read asks the Gateway owner through the BFF and the
+// settle layer accepts that owner's own answer.
+test("the wallet read requests the Gateway owner route and answers with the Gateway owner", async () => {
   const { requested, result } = await recordRequestedRoutes(() => getGatewayWallet());
 
-  assert.deepEqual(requested, ["/api/gateway/wallet"]);
-  assert.equal(result.source, walletSourceTag(cloudIdentity));
+  assert.deepEqual(requested, ["/api/v2/wallet"]);
+  assert.equal(result.source, gatewayAccountReadSourceTag.wallet);
   assert.equal(result.available, true);
   assert.equal(result.data?.usdMicros, "25000000");
-  // The settle layer accepts the reader's own answer under the same identity.
-  assert.equal(gatewayAccountReadSourceMatchesScope(walletScope(), result, cloudIdentity), true);
+  // The settle layer accepts the reader's own answer.
+  assert.equal(gatewayAccountReadSourceMatchesScope(walletScope(), result), true);
 });
 
-// The wallet's owner follows the identity, so a cloud read names the Gateway
-// owner while a retained read keeps naming Sub2API.
-test("the account usage route and source tag follow the baked identity", () => {
-  assert.equal(gatewayUsageSummaryRoute(true), "/api/v2/usage/summary");
-  assert.equal(gatewayUsageSummaryRoute(false), "/api/gateway/usage-summary");
-  assert.equal(accountUsageSourceTag(true), "gateway");
-  assert.equal(accountUsageSourceTag(false), "sub2api");
+// Every customer Gateway projection names the Gateway owner.
+test("every customer Gateway projection names the Gateway owner", () => {
+  assert.equal(gatewayAccountReadSourceTag.wallet, "gateway");
+  assert.equal(gatewayAccountReadSourceTag.accountUsage, "gateway");
+  assert.equal(gatewayAccountReadSourceTag.balanceHistory, "gateway");
+  assert.equal(gatewayAccountReadSourceTag.endpoint, "gateway");
 });
 
-// The apply guard is the only write path into the projection state. It has to be
-// evaluated with the same identity the settle layer accepted the read with:
-// dropping it made a cloud completion return null, and commit()'s `?? current`
-// left the projection loading forever with no error and no message.
-test("the apply guard settles a cloud wallet completion under the cloud identity", () => {
-  const settled = applyGatewayAccountReadCompletion(loadingWallet(), walletCompletion(cloudWalletEnvelope()), true);
+// The apply guard is the only write path into the projection state. It must
+// accept the Gateway owner's answer: dropping it made the completion return
+// null, and commit()'s `?? current` left the projection loading forever with no
+// error and no message.
+test("the apply guard settles a Gateway wallet completion", () => {
+  const settled = applyGatewayAccountReadCompletion(loadingWallet(), walletCompletion(gatewayWalletEnvelope()));
 
-  assert.ok(settled, "a cloud wallet completion must not be dropped by the apply guard");
+  assert.ok(settled, "a Gateway wallet completion must not be dropped by the apply guard");
   assert.equal(settled.wallet.loading, false);
   assert.equal(settled.wallet.error, "");
   assert.equal(settled.wallet.value?.source, "gateway");
   assert.equal(settled.wallet.value?.data?.usdMicros, "25000000");
 });
 
-test("the apply guard still refuses the other identity's wallet owner", () => {
+test("the apply guard still refuses a wallet completion from a retired owner", () => {
   assert.equal(
-    applyGatewayAccountReadCompletion(loadingWallet(), walletCompletion(cloudWalletEnvelope()), false),
+    applyGatewayAccountReadCompletion(loadingWallet(), walletCompletion(retiredWalletEnvelope())),
     null,
-    "a retained build must not commit a Gateway-source wallet completion"
+    "the Console must not commit a wallet completion from an owner that no longer serves it"
   );
-  assert.equal(
-    applyGatewayAccountReadCompletion(loadingWallet(), walletCompletion(retainedWalletEnvelope()), true),
-    null,
-    "a cloud build must not commit a Sub2API-source wallet completion"
-  );
-
-  const retained = applyGatewayAccountReadCompletion(loadingWallet(), walletCompletion(retainedWalletEnvelope()), false);
-  assert.ok(retained, "a retained build must still commit its own wallet completion");
-  assert.equal(retained.wallet.loading, false);
-  assert.equal(retained.wallet.value?.source, "sub2api");
 });
 
-// The behaviour above proves the guard, but not that the controller hands it the
-// baked identity: a React hook cannot run in this Node lane, and the demo
-// browser server only drives the retained login path. This pins the seam itself,
-// so dropping the third argument fails here instead of at runtime on a cloud build.
-test("the controller commits with the same baked identity the settle layer validates with", async () => {
+// The behaviour above proves the guard, but not that the controller hands it
+// the same owner the settle layer validates with: a React hook cannot run in
+// this Node lane. This pins the seam itself, so dropping the owner check fails
+// here instead of at runtime.
+test("the controller commits with the same owner the settle layer validates with", async () => {
   const controller = await readFile(
     resolve(import.meta.dirname, "../../apps/console-ui/src/app/use-gateway-account-read-controller.ts"),
     "utf8"
   );
 
-  assert.match(controller, /import \{ cloudIdentity \} from "\.\/console-identity\.ts";/);
+  assert.doesNotMatch(controller, /cloudIdentity/);
   const applyCalls = [...controller.matchAll(/applyGatewayAccountReadCompletion\(([^()]*)\)/g)]
     .map((match) => match[1].trim());
-  assert.deepEqual(applyCalls, ["current, completion, cloudIdentity"]);
-  assert.match(controller, /gatewayAccountReadSourceMatchesScope\(requestScope, result, cloudIdentity\)/);
-  assert.match(controller, /walletSourceTag\(cloudIdentity\)/);
+  assert.deepEqual(applyCalls, ["current, completion"]);
+  assert.match(controller, /gatewayAccountReadSourceMatchesScope\(requestScope, result\)/);
+  assert.match(controller, /gatewayAccountReadSourceTag\.wallet/);
 });
 
 // The decoder previously used /^[1-9][0-9]*$/, which rejected the zero a charge

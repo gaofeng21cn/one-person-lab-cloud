@@ -8,21 +8,21 @@ code belong to source, `packages/contracts/**` and [spec/README.md](spec/README.
 
 - **Single Writer per Fact**:
   - `CloudIdentity` owns sessions, Tenants, membership and accepted-operation grants.
-  - `Workspace` owns Workspace business identity, entitlements, plans, Launch/Delete/PlanChange Sagas and target authorization.
+  - `Workspace` owns Workspace business identity, entitlements, plans, Launch/Stop/Start/Archive/Delete/PlanChange Sagas and target authorization.
   - `Resource Catalog` owns compute/storage/product plans and pricing/plan-change policies.
   - `Capability` owns uploaded Package bytes, Package/WebUI catalog metadata and immutable reference claims.
   - `Build` owns three-input BuildJobs, input snapshots and immutable Agent OCI outputs.
   - `Runtime Control` owns approved Runtime Releases; `Serve` owns per-Workspace application delivery, current deployment selection, readiness evidence and API/Embed/Hosted UI access bindings.
-  - `Fabric` owns provider-neutral compute, storage, attachment, Secret bindings, provider execution and authoritative resource readback.
+  - `Fabric` owns provider-neutral compute, storage, cold archive, attachment, Secret bindings, provider execution and authoritative resource readback.
   - `Gateway Integration` owns Cloud↔Sub2API and Cloud↔OCI-Destination mappings plus `gateway.key_bindings` scope coordination; external `Sub2API` owns effective balance, API Keys, routing and Token usage.
   - `Ledger` owns append-only financial/deletion receipts, reconciliation evidence and caller-owned opaque provenance.
-  - `Console BFF` composes owner readbacks without business persistence; `Control Plane` retains only unmigrated legacy surfaces/history until consumers finish moving.
+  - `Console BFF` composes owner readbacks without business persistence; it is the only published browser surface, and no owner writes a business fact behind it.
   - `opl-instance-medopl` owns domains, provider profile, production Secrets, deployment, rollback and installation receipts; Cloud keeps customer-business evidence custody and receipt validators.
 
 ## Physical Ownership
 
 - Services under the single root `go.mod` (`module opl-cloud`) maintain strict runtime, store and PostgreSQL database-role isolation per owner schema (CloudIdentity and Gateway Integration share one deployment unit while retaining separate Tenant and Gateway databases).
-- Cross-owner communication uses typed gRPC/protobuf or authenticated owner HTTP (`Console` → same-origin BFF `/api/v2/*` or retained `/api/*`); an unavailable owner fails explicitly (`unavailable`) and never falls back to another writer or guessed zero values.
+- Cross-owner communication uses typed gRPC/protobuf or authenticated owner HTTP (`Console` → same-origin BFF `/api/v2/*`); an unavailable owner fails explicitly (`unavailable`) and never falls back to another writer or guessed zero values.
 - Shared infrastructure in `services/internal/` remains policy-free and serves at least two real consumers.
 
 ## Identity And Secrets
@@ -50,6 +50,17 @@ code belong to source, `packages/contracts/**` and [spec/README.md](spec/README.
 - **Downgrade (`downgrade_next_period`)**: Preserves current plan, paid fee and running resources until `E`; queues one `scheduled` change effective at `E` billed at the accepted target plan price. Prepaid storage shrinking is forbidden where the provider (`tencent-tke` CBS) does not support disk shrink, and mixed up/down transitions must be split into explicit directional requests.
 - **Mutual Exclusion & Failure**: At most one active/scheduled PlanChange exists per Workspace. Payment or resource `unknown` freezes state until owner readback; unrecoverable partial infrastructure changes (e.g., expanded disk) preserve actual Fabric state and fail closed without charging unfulfilled target plans.
 
+## Serverless Prepayment And Data Custody
+
+- **Zero-Loss Ceiling Prepayment & Whole-Day Stop Refund**: Let `P_ceiling` (`USDMicros`) be the accepted upfront charge for a period of `N` whole days (`N = 30` standard; optional `N = 7` for GPU tiers), where `P_ceiling` covers 100% 7×24 compute (including mandatory GPU-paired CPU/memory), hot storage, and hot-retention margin. Upon confirmed `StopWorkspace` Pod termination at `T_stop` after period start `S` (`S <= T_stop < E`):
+  - `usedDays = clamp(ceil((T_stop - S) / 86400s), 1, N)`
+  - `unusedDays = N - usedDays`
+  - `stopRefund = floor(P_ceiling * unusedDays / N)` (single final floor division in arbitrary-precision integer micro-USD).
+  - `stopRefund` is dispatched **only after** Fabric readback confirms `pod_absent`, shares the original charge's cumulative refund cap (`completed + pending <= originalCharge`), and persists a Ledger receipt.
+- **Long-Running Agent Protection**: Running Workspaces never auto-stop on HTTP idle. Any future opt-in idle-stop automation requires fresh authoritative Runtime readback confirming `active_agent_runs == 0`.
+- **Archive-Before-Release Data Custody Fence**: Transitioning from `stopped_hot` (or expired `running`) to `archived_cold` must never delete/release the underlying `CLOUD_BSSD` volume before the archive job writes the `tar.zst` object to private tenant-scoped COS, records exact byte length and SHA-256 checksum, and confirms authoritative COS readback (`HEAD`/metadata + checksum match). Unknown or failed archive outcomes retain `CLOUD_BSSD` and enter retry/manual review.
+- **Bounded Pay-As-You-Go Fences**: Pay-as-you-go `tencent-tke-serverless` Pods and `CLOUD_BSSD` disks are admitted only under Workspace-owned operations backed by accepted upfront ceiling prepayment (or explicitly authorized protected Instance qualification), enforced with per-Workspace resource limits, per-tenant concurrency quotas, multi-zone capacity preflight (especially for GPU tiers), and reconciliation sweeps that detect/halt orphaned Pods. Ordinary CI, Candidate builds, and read-only E2E remain strictly non-spending.
+
 ## Error & Recovery Handling
 
 - Synchronous and asynchronous errors return structured machine codes (`Validation`, `Unauthenticated`, `Forbidden`, `VersionConflict`, `IdempotencyConflict`, `ExternalOutcomeUnknown`, etc.); clients branch on canonical error codes rather than parsing upstream strings.
@@ -59,7 +70,7 @@ code belong to source, `packages/contracts/**` and [spec/README.md](spec/README.
 
 - **Two Approved Combinations**: New deliveries select either **Default OPL App** (`opl_app(runtimeVersionId)`) or **Custom Built Agent** (`agent(capabilityVersionId)` requiring `packageVersionId` + `runtimeVersionId` + independent approved `webuiVersionId`). Half-selected Agent combinations are rejected. Legacy `resource_only` orders retain only existing obligations.
 - **Immutable Artifacts & Bindings**: Executable images use exact `host/namespace/repository@digest`; tags (`latest`) are refused at deployment. Data bindings and deterministic isolated browser origins key on stable application/binding identity (never on mutable tags or individual attempts), and tenant data lives on explicit persistent storage rather than ephemeral layers.
-- **Provider & Prepaid Destroy Fences**: Every external mutation persists an atomic epoch / one-send fence before dispatch. TKE Machine detachment uses retain mode, and prepaid CVM/CBS final release requires fresh absence plus explicit identity/ownership verification. Unknown RPC outcomes require owner readback (`destroy-status` / journal / audit) before any retry or reconciliation.
+- **Provider & Prepaid Destroy Fences**: Every external mutation persists an atomic epoch / one-send fence before dispatch. On the transitional `tencent-tke` adapter, TKE Machine detachment uses retain mode and prepaid CVM/CBS final release requires fresh absence plus explicit identity/ownership verification; on the converged `tencent-tke-serverless` adapter, `StopWorkspace` / deletion requires `pod_absent` readback before refund or disk mutation, and cold-archive handoff requires confirmed COS object readback and SHA-256 verification before `CLOUD_BSSD` release. Unknown RPC outcomes require owner readback (`destroy-status` / journal / audit) before any retry or reconciliation.
 - **Expiry Enforcement**: Serving data planes enforce owner entitlement verdicts fail-closed; a running/ready container never overrides an expired or suspended Workspace verdict.
 
 ## Release & Environment Isolation

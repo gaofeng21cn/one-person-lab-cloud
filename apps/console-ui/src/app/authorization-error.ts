@@ -1,5 +1,4 @@
 import type { AuthSession } from "../api/dtos.ts";
-import { cloudIdentity } from "./console-identity.ts";
 
 // A Console read that the server refused for lack of a live session (401) or a
 // missing privilege (403) is an authorization decision, not a dead source. The
@@ -19,8 +18,8 @@ export function isPermissionDeniedError(error: unknown): boolean {
   return status === 403;
 }
 
-export function hasCloudTenantAccess(session: AuthSession | null, isCloud: boolean = cloudIdentity): boolean {
-  return !isCloud || Boolean(session?.user.accountId?.trim());
+export function hasCloudTenantAccess(session: AuthSession | null): boolean {
+  return Boolean(session?.user.accountId?.trim());
 }
 
 export function isLegacyBillingAccountAbsent(error: unknown): boolean {

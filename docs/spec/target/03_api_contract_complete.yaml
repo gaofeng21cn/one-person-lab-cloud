@@ -4424,7 +4424,7 @@ paths:
       x-feature-id: [F17]
       x-permission: [platform_admin]
       x-tables: [workspace.workspaces, workspace.operations]
-      description: Workspace owns the complete set and resource-set references; BFF composes independently authorized Fabric observations and Serve application availability/access facts without querying retained Control Plane Workspace tables.
+      description: Workspace owns the complete set and resource-set references; BFF composes independently authorized Fabric observations and Serve application availability/access facts from the owners that hold them.
       parameters:
       - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 2147483647, default: 1}}
       - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
@@ -14584,7 +14584,8 @@ components:
       - password
       description: 投影当前workspaceCurrentApplicationCredentials→Fabric ReadWorkspaceApplicationRuntimeCredentials：仅声明workspace_admin_password且actual
         ready/身份匹配时，向已授权Workspace owner单次返回username/password。绝不返回workspace_session_secret或GatewayKey；不缓存完整幂等响应、不写DB/日志/事件，重复显式reveal仍实时Owner授权。
-      x-source-interface: services/control-plane/internal/server/routes_workspace.go#runtime-credentials/reveal; workspace_application_access.go#workspaceCurrentApplicationCredentials;
+      x-source-interface: apps/console-bff/internal/httpapi/workspace_credentials.go#application-credentials/reveal;
+        services/fabric/internal/http/server.go#ReadWorkspaceApplicationRuntimeCredentials;
         packages/contracts/go/workspace_application_runtime.go#WorkspaceApplicationRuntimeCredentials
     UpgradePlanRules:
       type: object

@@ -26,7 +26,7 @@ try {
 
 loadedEnv.OPL_TENCENT_PROVISIONER_BIN ||= defaultProvisionerBin;
 loadedEnv.PORT ||= "8080";
-loadedEnv.CONTROL_PLANE_ADDR ||= `:${loadedEnv.PORT}`;
+loadedEnv.OPL_BFF_ADDR ||= `:${loadedEnv.PORT}`;
 loadedEnv.OPL_PUBLIC_URL ||= `http://127.0.0.1:${loadedEnv.PORT}`;
 applyEnv(loadedEnv);
 
@@ -43,7 +43,7 @@ if (!envReport.ready) {
   process.exit(1);
 }
 
-console.log(`OPL Control Plane local-to-staging API listening on http://127.0.0.1:${process.env.PORT}`);
+console.log(`OPL Console BFF local-to-staging API listening on http://127.0.0.1:${process.env.PORT}`);
 console.log(`Env file: ${envFile}`);
 console.log(`Runtime provider: ${process.env.OPL_RUNTIME_PROVIDER}`);
 console.log(`Database: ${process.env.DATABASE_URL ? "staging PostgreSQL configured" : "missing"}`);
@@ -51,8 +51,8 @@ console.log(`Provisioner: ${process.env.OPL_TENCENT_PROVISIONER_BIN}`);
 console.log(`Workspace domain: ${process.env.OPL_WORKSPACE_DOMAIN}`);
 console.log(`Repo: ${root}`);
 
-const child = spawn("go", ["run", "./cmd/control-plane"], {
-  cwd: join(root, "services", "control-plane"),
+const child = spawn("go", ["run", "./cmd/opl-cloud", "run", "console-bff"], {
+  cwd: root,
   env: process.env,
   stdio: "inherit"
 });

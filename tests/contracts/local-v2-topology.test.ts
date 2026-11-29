@@ -128,16 +128,16 @@ test("the local v2 topology names the Local-Docker gateway container once", asyn
   const compose = YAML.parse(await readFile(composePath, "utf8"));
   const services = compose.services as Record<string, Record<string, unknown>>;
 
-  const controlPlane = services["control-plane"];
-  assert.ok(controlPlane, `${composePath} must declare the retained Control Plane`);
+  const gateway = services.serve;
+  assert.ok(gateway, `${composePath} must declare the Local-Docker gateway container`);
 
   // The provider reaches a workload through the container it bridges into that
   // workload's network, and it names that container with one installation
   // fact. The name has to be the same fact on both ends: a name Compose
   // generates and a name the operator sets can drift apart, and the provider
   // would then look for a container that does not exist.
-  const containerName = controlPlane.container_name as string;
-  assert.ok(containerName, `the Control Plane must carry the gateway container name`);
+  const containerName = gateway.container_name as string;
+  assert.ok(containerName, `the gateway container must carry the gateway container name`);
   assert.match(
     containerName,
     /^\$\{OPL_FABRIC_LOCAL_DOCKER_GATEWAY_CONTAINER:-[^}]+\}$/,
@@ -146,16 +146,16 @@ test("the local v2 topology names the Local-Docker gateway container once", asyn
 
   const fabric = services.fabric;
   const fabricEnvironment = fabric.environment as Record<string, string>;
-  const gateway = fabricEnvironment.OPL_FABRIC_LOCAL_DOCKER_GATEWAY_CONTAINER;
+  const gatewayFact = fabricEnvironment.OPL_FABRIC_LOCAL_DOCKER_GATEWAY_CONTAINER;
   assert.equal(
-    gateway,
+    gatewayFact,
     containerName,
     `the provider and the container must read the same gateway container fact`,
   );
 
   // No other service may claim the same name.
   for (const [name, service] of Object.entries(services)) {
-    if (name === "control-plane") {
+    if (name === "serve") {
       continue;
     }
     assert.notEqual(
@@ -167,22 +167,19 @@ test("the local v2 topology names the Local-Docker gateway container once", asyn
 });
 
 
-test("the local v2 Workspace reads purchase eligibility from CloudIdentity without Control Plane credentials", async () => {
+test("the local v2 Workspace reads purchase eligibility from CloudIdentity without another owner's credential", async () => {
   const compose = YAML.parse(await readFile(composePath, "utf8"));
   const workspace = compose.services.workspace.environment;
-  const controlPlane = compose.services["control-plane"].environment;
-  const bff = compose.services["console-bff"].environment;
 
-  assert.equal(workspace.OPL_CONTROL_PLANE_URL, undefined);
-  assert.equal(workspace.OPL_CONTROL_PLANE_WORKSPACE_TOKEN, undefined);
-  assert.equal(controlPlane.OPL_CONTROL_PLANE_WORKSPACE_TOKEN, undefined);
-  assert.equal(bff.OPL_CONTROL_PLANE_WORKSPACE_TOKEN, undefined);
-
-  const topology = JSON.parse(await readFile("deploy/portable/opl-cloud-owner-topology.json", "utf8"));
-  const workspaceProcess = topology.processes.find(process => process.service === "workspace");
-  const controlPlaneProcess = topology.processes.find(process => process.service === "control-plane");
-  for (const name of ["OPL_CONTROL_PLANE_URL", "OPL_CONTROL_PLANE_WORKSPACE_TOKEN"]) {
-    assert.ok(!workspaceProcess.env.includes(name), `Workspace must not declare ${name}`);
+  // The purchase eligibility is resolved through the CloudIdentity authority:
+  // the Workspace owner reaches the tenant deployment unit with that
+  // authority's token, and it carries no other owner's credential.
+  assert.equal(workspace.OPL_GATEWAY_ADDR, "tenant:8187",
+    "the Workspace owner must reach CloudIdentity through the tenant deployment unit");
+  assert.equal(workspace.OPL_GATEWAY_TOKEN, "${OPL_CLOUD_IDENTITY_TOKEN}",
+    "the Workspace owner must carry the CloudIdentity token");
+  for (const name of Object.keys(workspace)) {
+    assert.ok(!name.endsWith("_PEER_TOKENS") || name === "OPL_WORKSPACE_PEER_TOKENS",
+      `the Workspace owner must not carry another owner's peer tokens: ${name}`);
   }
-  assert.ok(!controlPlaneProcess.env.includes("OPL_CONTROL_PLANE_WORKSPACE_TOKEN"));
 });

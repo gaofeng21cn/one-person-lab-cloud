@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { getBillingReceipt, getBillingReceipts, getWorkspaceSettlementTrend } from "../api/console-read-api.ts";
+import { getBillingReceipt, getBillingReceipts } from "../api/console-read-api.ts";
 import {
   getTenantTransactions,
   getTenantTransactionTrend,
@@ -13,7 +13,6 @@ import {
   isLegacyBillingAccountAbsent,
   isPermissionDeniedError
 } from "./authorization-error.ts";
-import { cloudIdentity } from "./console-identity.ts";
 import type {
   AuthSession,
   BillingReceipt,
@@ -71,7 +70,6 @@ export function useBillingController({
   const cursorStackRef = useRef<string[]>([]);
   const selectedReceiptIdRef = useRef("");
   const listGeneration = useRef(0);
-  const trendGeneration = useRef(0);
   const tenantListGeneration = useRef(0);
   const tenantTrendGeneration = useRef(0);
   const detailGeneration = useRef(0);
@@ -103,7 +101,6 @@ export function useBillingController({
 
   const reset = useCallback(() => {
     listGeneration.current += 1;
-    trendGeneration.current += 1;
     tenantListGeneration.current += 1;
     tenantTrendGeneration.current += 1;
     setView("terms");
@@ -122,7 +119,6 @@ export function useBillingController({
 
   useEffect(() => {
     listGeneration.current += 1;
-    trendGeneration.current += 1;
     tenantListGeneration.current += 1;
     tenantTrendGeneration.current += 1;
     detailGeneration.current += 1;
@@ -156,17 +152,13 @@ export function useBillingController({
       if (generation !== listGeneration.current
         || cursor !== cursorRef.current
         || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
-      // The retired personal history is announced, not surfaced as an error:
-      // the cloud build never asks the retired Control Plane route at all.
-      if (cloudIdentity && isHistoricalBillingRetired(error)) {
+      if (isHistoricalBillingRetired(error)) {
         setHistoricalBillingRetired(true);
         setReceiptsNoLegacyAccount(false);
         setReceipts(emptyRemote());
         return;
       }
-      // In Cloud mode, legacy-billing is strictly an optional historical archive:
-      // 404/unavailable/empty suppresses error banners instead of surfacing legacy boilerplate.
-      if (cloudIdentity || isLegacyBillingAccountAbsent(error)) {
+      if (isLegacyBillingAccountAbsent(error)) {
         setReceiptsNoLegacyAccount(true);
         setReceipts(emptyRemote());
         return;
@@ -246,84 +238,27 @@ export function useBillingController({
     }
   }, [friendlyError, requestOwnsScope]);
 
-  // The trend is one owner read: Control Plane projects confirmed Workspace
-  // wallet movements from its retained orders and the wallet record that
-  // applied the money. Console never re-buckets days or re-derives money.
-  const loadTrend = useCallback(async (
-    session: AuthSession,
-    expectedRoute: Exclude<BillingRoute, "">
-  ) => {
-    if (routeRef.current !== expectedRoute || cloudIdentity) return;
-    const generation = ++trendGeneration.current;
-    const userId = session.user.id;
-    const csrfToken = session.csrfToken;
-    setTrendNoLegacyAccount(false);
-    setHistoricalBillingRetired(false);
-    setTrend((current) => ({ ...current, loading: true, error: "" }));
-    try {
-      const result = await getWorkspaceSettlementTrend();
-      if (generation !== trendGeneration.current
-        || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
-      setTrendNoLegacyAccount(false);
-      setHistoricalBillingRetired(false);
-      setTrend({ value: result, loading: false, error: "" });
-    } catch (error) {
-      if (generation !== trendGeneration.current
-        || !requestOwnsScope(userId, csrfToken, expectedRoute)) return;
-      // The cloud build skips the retired trend read entirely, so the retired
-      // history is announced by the list read. These guards keep the refusal
-      // explicit for the retained build, which still reads the Control Plane.
-      if (cloudIdentity && isHistoricalBillingRetired(error)) {
-        setHistoricalBillingRetired(true);
-        setTrendNoLegacyAccount(false);
-        setTrend(emptyRemote());
-        return;
-      }
-      if (cloudIdentity && isLegacyBillingAccountAbsent(error)) {
-        setTrendNoLegacyAccount(true);
-        setTrend(emptyRemote());
-        return;
-      }
-      setTrend({
-        value: unavailableSource<WorkspaceSettlementTrend>("control_plane"),
-        loading: false,
-        error: friendlyError(error)
-      });
-    }
-  }, [friendlyError, requestOwnsScope, unavailableSource]);
-
   const loadOverview = useCallback(async () => {
     const session = currentSession();
     if (!session || routeRef.current !== "overview") return;
     resetPagination();
-    if (cloudIdentity) {
-      await Promise.all([
-        ...(hasCloudTenantAccess(session)
-          ? [loadTenantList(session, "overview", "", false, 5), loadTenantTrendData(session, "overview")]
-          : []),
-        loadList(session, "overview", "", 3)
-      ]);
-      return;
-    }
     await Promise.all([
-      loadList(session, "overview", "", 3),
-      loadTrend(session, "overview")
+      ...(hasCloudTenantAccess(session)
+        ? [loadTenantList(session, "overview", "", false, 5), loadTenantTrendData(session, "overview")]
+        : []),
+      loadList(session, "overview", "", 3)
     ]);
-  }, [currentSession, loadList, loadTenantList, loadTenantTrendData, loadTrend, resetPagination]);
+  }, [currentSession, loadList, loadTenantList, loadTenantTrendData, resetPagination]);
 
   const loadBilling = useCallback(async () => {
     const session = currentSession();
     if (!session || routeRef.current !== "billing") return;
-    if (cloudIdentity) {
-      await Promise.all([
-        ...(hasCloudTenantAccess(session)
-          ? [loadTenantList(session, "billing", "", false, 25), loadTenantTrendData(session, "billing")]
-          : []),
-        loadList(session, "billing", cursorRef.current, 20)
-      ]);
-      return;
-    }
-    await loadList(session, "billing", cursorRef.current, 20);
+    await Promise.all([
+      ...(hasCloudTenantAccess(session)
+        ? [loadTenantList(session, "billing", "", false, 25), loadTenantTrendData(session, "billing")]
+        : []),
+      loadList(session, "billing", cursorRef.current, 20)
+    ]);
   }, [currentSession, loadList, loadTenantList, loadTenantTrendData]);
 
   const refresh = useCallback(async () => {
@@ -367,7 +302,7 @@ export function useBillingController({
       if (generation !== detailGeneration.current
         || selectedReceiptIdRef.current !== receiptId
         || !requestOwnsScope(userId, csrfToken, "billing")) return;
-      if (cloudIdentity && isHistoricalBillingRetired(error)) {
+      if (isHistoricalBillingRetired(error)) {
         setHistoricalBillingRetired(true);
         setDetail(emptyRemote());
         return;

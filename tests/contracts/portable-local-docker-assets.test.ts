@@ -32,8 +32,7 @@ test("portable Local-Docker assets configure from a standalone download director
   assert.match(environmentSource, /^OPL_FABRIC_LOCAL_DOCKER_HOST=127\.0\.0\.1$/m);
   assert.match(environmentSource, /^OPL_FABRIC_LOCAL_DOCKER_PUBLISH_HOST=127\.0\.0\.1$/m);
   assert.match(environmentSource, /^OPL_FABRIC_LOCAL_DOCKER_ALLOW_UNBOUNDED_SWAP=0$/m);
-  assert.equal(deployment.services["control-plane"].labels["opl.cloud.deployment-mode"], "customer_owned");
-  assert.equal(overlay.services["control-plane"].environment.OPL_WORKSPACE_LAUNCH_WORKER_ENABLED, "1");
+  assert.deepEqual(deployment.services, {}, "the customer-owned deployment overlay no longer configures any service");
 
   const downloadRoot = await mkdtemp(join(tmpdir(), "opl-cloud-portable-assets-"));
   try {
@@ -70,17 +69,11 @@ test("portable Local-Docker assets configure from a standalone download director
       resolvedFabric.environment.OPL_AIONUI_ADMIN_PASSWORD_SEED,
       environmentSource.match(/^OPL_AIONUI_ADMIN_PASSWORD_SEED=(.*)$/m)?.[1]
     );
-    assert.equal(resolvedServices["control-plane"].environment.OPL_WORKSPACE_APPLICATION_DEPLOYMENT_WORKER_ENABLED, "1");
-    assert.equal(
-      resolvedServices["control-plane"].environment.OPL_WORKSPACE_DOMAIN,
-      environmentSource.match(/^OPL_WORKSPACE_DOMAIN=(.*)$/m)?.[1]
-    );
 
     for (const requiredName of [
       "OPL_FABRIC_LOCAL_DOCKER_GATEWAY_CONTAINER",
       "OPL_FABRIC_LOCAL_DOCKER_STORAGE_ROOT",
       "OPL_POSTGRES_DATA_ROOT",
-      "OPL_WORKSPACE_DOMAIN",
       "OPL_AIONUI_ADMIN_PASSWORD_SEED"
     ]) {
       const missingEnvironment = environmentSource.replace(new RegExp(`^${requiredName}=.*\\n`, "m"), "");

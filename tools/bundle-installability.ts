@@ -177,11 +177,20 @@ export function bundleInstallabilityFacts({ template, publishedCompose, localV2C
   set("OPL_WORKSPACE_IMAGE", imageRef, "manifest.imageRef");
   set("OPL_FABRIC_LOCAL_DOCKER_TRUSTED_WORKSPACE_IMAGES", imageRef, "manifest.imageRef");
 
-  // The values the bundle's own local topology declares.
-  for (const name of ["OPL_WORKSPACE_REGISTRY_HOST", "OPL_WORKSPACE_REGISTRY_NAMESPACE", "OPL_GATEWAY_WORKSPACE_KEY_GROUP", "OPL_SUB2API_BASE_URL"]) {
-    const declared = defaults.get(name);
+  // The values the bundle's own local topology declares. The local topology
+  // spells the Sub2API authority under the name its remaining consumer reads,
+  // so the declaration that carries that default is named here rather than
+  // assumed to share the installation fact's own name.
+  const localTopologyDefaults = {
+    OPL_WORKSPACE_REGISTRY_HOST: "OPL_WORKSPACE_REGISTRY_HOST",
+    OPL_WORKSPACE_REGISTRY_NAMESPACE: "OPL_WORKSPACE_REGISTRY_NAMESPACE",
+    OPL_GATEWAY_WORKSPACE_KEY_GROUP: "OPL_GATEWAY_WORKSPACE_KEY_GROUP",
+    OPL_SUB2API_BASE_URL: "OPL_SUB2API_URL",
+  };
+  for (const [name, declaredName] of Object.entries(localTopologyDefaults)) {
+    const declared = defaults.get(declaredName);
     if (!declared || isPlaceholder(declared)) {
-      throw installabilityError("bundle_installability_default_missing", name);
+      throw installabilityError("bundle_installability_default_missing", declaredName);
     }
     set(name, declared, "bundle.default");
   }

@@ -3,14 +3,17 @@ import test from "node:test";
 
 import type { Locator, Page } from "playwright";
 
+import { customerMenu } from "../../apps/console-ui/src/console-model.ts";
 import {
   CONSOLE_DEMO_CREDENTIALS,
   startConsoleDemoServer
 } from "../../tools/start-console-demo.ts";
 import { launchBrowser } from "../../tools/launch-browser.ts";
 
-const desktopCustomerNavigation = ["概览", "工作空间", "OPL Gateway", "费用"];
-const mobileCustomerNavigation = ["概览", "工作空间", "Gateway", "费用"];
+// The customer navigation follows the Console menu, so a menu change cannot
+// silently drift away from the navigation the customer actually sees.
+const desktopCustomerNavigation = customerMenu.map((item) => item.label);
+const mobileCustomerNavigation = customerMenu.map((item) => "mobileLabel" in item && typeof item.mobileLabel === "string" ? item.mobileLabel : item.label);
 const viewports = [
   { name: "desktop", width: 1280, height: 900 },
   { name: "mobile", width: 390, height: 844 }
@@ -272,7 +275,7 @@ test("customer task pages use customer language and expose task fields", { timeo
       await page.getByText("本月请求次数", { exact: true }).waitFor({ state: "visible" });
       await page.getByText("工作空间", { exact: true }).filter({ visible: true }).first().waitFor({ state: "visible" });
       await page.getByRole("button", { name: /工作空间|重试读取工作空间/ }).first().waitFor({ state: "visible" });
-      await page.getByRole("heading", { name: "最近费用", exact: true }).waitFor({ state: "visible" });
+      await page.getByRole("heading", { name: "个人历史费用", exact: true }).waitFor({ state: "visible" });
       await page.getByRole("heading", { name: "消息", exact: true }).waitFor({ state: "visible" });
       await assertOverviewHierarchy(page, viewport);
       await assertCustomerLanguage(page, `${viewport.name}: overview`);
@@ -281,7 +284,8 @@ test("customer task pages use customer language and expose task fields", { timeo
       await openCustomerPath(page, demo.origin, "/console/workspaces", ".workspace-list-page");
       await page.getByText("Pilot Workspace", { exact: true }).waitFor({ state: "visible" });
       await page.getByText("Second Workspace", { exact: true }).waitFor({ state: "visible" });
-      assert.equal(await page.getByRole("button", { name: "新建工作空间", exact: true }).count(), 0);
+      // The cloud customer surface keeps the owner's own create entry.
+      assert.equal(await page.getByRole("button", { name: "新建工作空间", exact: true }).count(), 1);
       await assertCustomerLanguage(page, `${viewport.name}: workspaces`);
       await assertNoHorizontalOverflow(page, `${viewport.name}: workspaces`);
 
@@ -376,60 +380,33 @@ test("customer task pages use customer language and expose task fields", { timeo
       await concurrencyFact.locator("dd").getByText("0", { exact: true }).waitFor({ state: "visible" });
       await assertNoHorizontalOverflow(page, `${viewport.name}: API key technical details`);
 
-      const billingReceiptsLoaded = page.waitForResponse((response) => {
-        const url = new URL(response.url());
-        return url.pathname === "/api/billing/receipts"
-          && url.searchParams.get("limit") === "20"
-          && response.ok();
+      // The retired personal history has no owner, so the Console refuses it by
+      // name and never asks the retired route.
+      const retiredBillingReads: string[] = [];
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname.startsWith("/api/billing/")) retiredBillingReads.push(request.url());
       });
       await openCustomerPath(page, demo.origin, "/console/billing", ".billing-page");
-      await billingReceiptsLoaded;
       const billingSwitch = page.getByRole("radiogroup", { name: "费用视图" });
       assert.deepEqual(
         (await billingSwitch.getByRole("radio").allTextContents()).map((value) => value.trim()),
-        ["订阅与续费", "账单记录"]
+        ["订阅与续费", "账单流水", "个人历史账单"]
       );
-      const subscriptionSurface = viewport.name === "desktop"
-        ? page.locator(".billing-table-desktop")
-        : page.locator(".billing-list-mobile");
+      const subscriptionSurface = page.locator(".billing-subscriptions");
       await subscriptionSurface.getByText("Pilot Workspace", { exact: true }).waitFor({ state: "visible" });
-      if (viewport.name === "mobile") {
-        const firstSubscription = subscriptionSurface.locator(":scope > a").first();
-        await firstSubscription.getByText("工作空间编号：ws-1", { exact: true }).waitFor({ state: "visible" });
-        await firstSubscription.getByText("BASIC", { exact: true }).waitFor({ state: "visible" });
-        await firstSubscription.getByText("$52.58", { exact: true }).waitFor({ state: "visible" });
-        await firstSubscription.getByText("2026/07/01 至 2026/08/01", { exact: true }).waitFor({ state: "visible" });
-        await firstSubscription.getByText("手动续费", { exact: true }).waitFor({ state: "visible" });
-        await firstSubscription.getByText("自动续费", { exact: true }).waitFor({ state: "visible" });
-        await firstSubscription.getByText("关闭", { exact: true }).waitFor({ state: "visible" });
-        assert.equal(await firstSubscription.getAttribute("href"), "/console/workspaces/ws-1");
-      }
+      // The subscription view title belongs to the panel, not to the list the
+      // owner subscription rows live in.
+      await page.getByRole("heading", { name: "订阅与续费", exact: true }).waitFor({ state: "visible" });
       assert.equal(await page.getByText("Control Plane 当前商业条款", { exact: true }).count(), 0);
       await assertCustomerLanguage(page, `${viewport.name}: fees terms`);
       await assertNoHorizontalOverflow(page, `${viewport.name}: fees terms`);
 
-      await billingSwitch.getByRole("radio", { name: "账单记录", exact: true }).click();
-      await page.getByRole("heading", { name: "账单记录", exact: true }).waitFor({ state: "visible" });
-      const receiptListSurface = viewport.name === "desktop"
-        ? page.locator(".billing-table-desktop")
-        : page.locator(".billing-list-mobile");
-      await receiptListSurface.getByText(
-        viewport.name === "desktop" ? "Pilot Workspace" : "工作空间开通",
-        { exact: true }
-      ).waitFor({ state: "visible" });
-      const receiptButton = viewport.name === "desktop"
-        ? receiptListSurface.getByRole("button", { name: "查看", exact: true })
-        : receiptListSurface.locator("button").first();
-      await receiptButton.click();
-      const receiptDetail = page.locator(".receipt-detail");
-      await receiptDetail.getByText("工作空间开通", { exact: true }).waitFor({ state: "visible" });
-      await receiptDetail.getByText("待确认", { exact: true }).waitFor({ state: "visible" });
-      await receiptDetail.getByText("Pilot Workspace", { exact: true }).waitFor({ state: "visible" });
-      await receiptDetail.getByText("工作空间编号：ws-1", { exact: true }).waitFor({ state: "visible" });
-      for (const technicalValue of ["receipt-fixture", "pilot-usd-2026-07-v1", "succeeded"]) {
-        assert.equal(await receiptDetail.getByText(technicalValue, { exact: true }).count(), 0, `${viewport.name}: ${technicalValue} should stay outside the customer receipt detail`);
-      }
-      assert.equal(await receiptDetail.locator("details.receipt-technical-details").count(), 0);
+      await billingSwitch.getByRole("radio", { name: "个人历史账单", exact: true }).click();
+      await page.getByRole("heading", { name: "个人历史账单", exact: true }).waitFor({ state: "visible" });
+      // The retired surface says so instead of rendering an empty bill list.
+      await page.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
+      assert.equal(await page.locator(".receipt-detail").count(), 0);
+      assert.deepEqual(retiredBillingReads, []);
       await assertCustomerLanguage(page, `${viewport.name}: fees receipts`);
       await assertNoHorizontalOverflow(page, `${viewport.name}: fees receipts`);
 

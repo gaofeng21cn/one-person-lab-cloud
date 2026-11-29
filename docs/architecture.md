@@ -30,11 +30,11 @@ Framework's in-process `Console` contribution and Cloud's account/governance `OP
 
 | Domain | Cloud Surface & Owner | Outside Cloud |
 | --- | --- | --- |
-| `Console` | Console UI/BFF (`/api/v2/*`); Control Plane retains unmigrated panels | App local UI; Framework operator projections |
-| `Workspace` | Workspace service (identity, membership, plans, Launch/Delete/PlanChange Sagas) | Package bytes (`Capability`), Agent deployment (`Serve`) |
+| `Console` | Console UI/BFF (`/api/v2/*`) | App local UI; Framework operator projections |
+| `Workspace` | Workspace service (identity, membership, plans, Launch/Stop/Start/Archive/Delete/PlanChange Sagas) | Package bytes (`Capability`), Agent deployment (`Serve`) |
 | `Capability` / `Build` / `Runtime Control` | Package & WebUI catalog, three-input OCI BuildKit jobs, approved Runtime catalog | Upstream OPL App/Framework runtime implementation |
 | `Serve` | Unique per-Workspace current-application selection, deployment, readiness & access routing (`API / Embed / Hosted UI`) | Provider VM/disk CRUD (`Fabric`) |
-| `Fabric` | Provider-neutral compute, storage, attachment, Secret binding & adapters (`tencent-tke`, `local-docker`) + logical `Connect` | Application logic, spendable wallet |
+| `Fabric` | Provider-neutral compute, storage, cold archive, attachment, Secret binding & adapters (`tencent-tke-serverless`, `local-docker`, transitional `tencent-tke`) + logical `Connect` | Application logic, spendable wallet |
 | `Gateway / Wallet` | `Gateway Integration` (`tenant` + `gateway` mappings, `gateway.key_bindings`, read proxies) | `Sub2API` ledger & Key authority |
 | `Ledger` | Append-only financial/deletion receipts, reconciliation & opaque provenance | Domain workflow orchestration |
 
@@ -64,13 +64,12 @@ opl-instance-medopl (Instance profile + protected workflows)
 | `services/serve/` | Go service (`serve` DB) | Per-Workspace deployment lifecycle, readiness & access bindings |
 | `services/fabric/` | Go service (`fabric` DB) | Compute/storage/network/Secret operations & provider adapters |
 | `services/ledger/` | Go service (`ledger` DB) | Financial/deletion receipts & reconciliation evidence |
-| `services/control-plane/` | Go service (`control_plane` DB) | Unmigrated legacy Launch/account/announcement/billing compatibility |
 | `services/internal/` | Shared policy-free internal Go libs | Narrow cross-owner utilities (two-caller minimum, e.g. `postgresmigrate`) |
 | `packages/contracts/` | Single repo root `go.mod` + proto + JSON schemas | Cross-owner gRPC/protobuf (`proto/`, `go/`) and immutable byte contracts |
 
 ### Deployment Model & Unit Composition
 
-- `OPL_DEPLOYMENT_MODE` (`platform_owned`, `managed_tke`, `customer_owned`) and `OPL_FABRIC_PROVIDER` (`local-docker`, `tencent-tke`) vary independently; `opl-instance-medopl` binds `managed_tke` + `tencent-tke`. macOS does not support `local-docker` project quotas for production Workspace verification.
+- `OPL_DEPLOYMENT_MODE` (`platform_owned`, `managed_tke`, `customer_owned`) and `OPL_FABRIC_PROVIDER` (`local-docker`, `tencent-tke-serverless`, transitional `tencent-tke`) vary independently; hosted TKE instances converge on `managed_tke` + `tencent-tke-serverless` (TKE Super Node AMD/GPU Pods + pay-as-you-go `CLOUD_BSSD` + COS cold archive) while portable/self-hosted Linux hosts use `local-docker` + local project-quota storage (see [decisions.md](decisions.md#serverless-pure-container-workspace-model-and-zero-loss-settlement)). macOS does not support `local-docker` project quotas for production Workspace verification.
 - Domain boundaries do not force separate deployment containers: Cloud ships a unified 3-container portable topology (`compose.cloud.yaml`: PostgreSQL + single-PID `cloud-backend` running all 11 domain modules in-process via `opl-cloud-composition` -> `opl-cloud` over `owneridentity.InProcTransport` and external mTLS/HTTP listeners against the image-baked `/app/contracts/opl-cloud-owner-topology.json` + same-origin proxy `cloud-local-v2`) while keeping BuildKit workers and running customer Workspace containers outside backend privileges. The runtime image (`debian:bookworm-slim`) contains no Node.js runtime or `node_modules`.
 - **Composed Unit Stability vs Hot-Path Optimization**: Because single-PID composition already eliminates multi-container overhead, physical topology consolidation (such as merging lightweight modules like `runtime-control`) waits until `services/control-plane` completes full retirement (`S10`) to avoid churning 20+ topology and distribution contracts prematurely; latency optimization focuses on concurrent BFF read fan-out with cloned `CallContext`s and removing duplicate authorization lookups inside `CloudIdentity`.
 
@@ -91,7 +90,7 @@ Customer purchases decouple resource fulfillment from application delivery:
 ### DDD Consistency & Ownership Rules
 
 - **One Current Application**: A Workspace has 0 or 1 active application selection owned solely by `Serve` (`serve.agent_runtime_instances`). Replacing an Agent or Runtime updates the active Serve slot without repurchasing compute/storage unless resource expansion requires a `PlanChange`.
-- **Isolated Origins & Persistence**: Each Workspace-application binding derives its own deterministic HTTPS origin (`*.<root>`) isolated from Cloud platform cookies/routes. Persistent application data attaches to Workspace CBS/volumes keyed by stable application identity rather than tags or attempts.
+- **Isolated Origins & Persistence**: Each Workspace-application binding derives its own deterministic HTTPS origin (`*.<root>`) isolated from Cloud platform cookies/routes. Persistent application data attaches to Workspace volumes (`CLOUD_BSSD` on TKE Serverless or project-quota volume on `local-docker`) keyed by stable application identity rather than tags or attempts, preserving identity across `Running -> Stopped (Hot Retention) -> Archived (COS Cold Retention)` lifecycle transitions.
 - **Model Config & Secret Lifecycle**: Public model updates reconcile allowed models through `Gateway Integration` (never rotating keys automatically), bind or replace runtime Secrets via `Fabric.BindSecret`/`RebindSecret` (at most one active binding per purpose), and advance Workspace revision only after `Serve` readback succeeds.
 
 ## Host, Client, And Cloud Authority Boundary

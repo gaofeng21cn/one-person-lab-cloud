@@ -146,7 +146,6 @@
       "ledger",
       "gateway-integration",
       "fabric",
-      "control-plane",
       "console-bff"
     ],
     "persistence": "postgresql",
@@ -249,7 +248,7 @@
           "installer": "install.sh",
           "entrypoint": "install.mjs",
           "contract": "opl-cloud-distribution-contract.json",
-          "installedFacts": 68,
+          "installedFacts": 67,
           "manualFacts": 13,
           "dryRun": true,
           "publicationRequiresVerifiedInstallability": true,

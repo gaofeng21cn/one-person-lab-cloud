@@ -2,11 +2,14 @@ export type JsonObject = Record<string, unknown>;
 
 export type ApiError = Error & { payload?: unknown; status?: number };
 
-export function controlPlaneApiPath(path: string): string {
+// The Console addresses one surface: the Console BFF's /api/v2/ paths. The
+// guard refuses anything else, including the retired /api/ surface, and
+// refuses a path that escapes it.
+export function consoleApiPath(path: string): string {
   const base = "https://opl-cloud.invalid";
   const resolved = new URL(path, base);
-  if (!path.startsWith("/api/") || resolved.origin !== base || !resolved.pathname.startsWith("/api/")) {
-    throw new Error("control_plane_api_path_required");
+  if (!path.startsWith("/api/v2/") || resolved.origin !== base || !resolved.pathname.startsWith("/api/v2/")) {
+    throw new Error("console_api_path_required");
   }
   return path;
 }
@@ -37,11 +40,11 @@ function throwApiError(payload: unknown, status: number): never {
 
 async function writeJson<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body: unknown, csrfToken: string, idempotencyKey: string, timeoutMs: number, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { "content-type": "application/json" };
-  if (csrfToken) headers[path.startsWith("/api/v2/") ? "X-CSRF-Token" : "x-opl-csrf"] = csrfToken;
+  if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
   const timeout = AbortSignal.timeout(timeoutMs);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  const response = await fetch(controlPlaneApiPath(path), {
+  const response = await fetch(consoleApiPath(path), {
     method,
     headers,
     body: JSON.stringify(body),
@@ -71,7 +74,7 @@ export function deleteJson<T>(path: string, csrfToken = "", idempotencyKey = "",
 export async function getJson<T>(path: string, { signal }: { signal?: AbortSignal } = {}): Promise<T> {
   const timeout = AbortSignal.timeout(10_000);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  const response = await fetch(controlPlaneApiPath(path), { signal: requestSignal });
+  const response = await fetch(consoleApiPath(path), { signal: requestSignal });
   const payload = await responsePayload(response);
   if (!response.ok || asObject(payload).ok === false) throwApiError(payload, response.status);
   return payload as T;

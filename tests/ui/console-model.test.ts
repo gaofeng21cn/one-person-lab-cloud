@@ -108,21 +108,22 @@ test("Console navigation targets carry route-owner identities", () => {
   }
 });
 
-test("customer navigation has exactly four task destinations in order", () => {
+test("customer navigation has exactly five task destinations in order", () => {
   assert.deepEqual(customerMenu.map(({ id, label, path, icon }) => ({ id, label, path, icon })), [
     { id: "customer.overview", label: "概览", path: "/console/overview", icon: "LayoutDashboard" },
+    { id: "customer.agents", label: "智能体", path: "/console/agents", icon: "Bot" },
     { id: "customer.workspaces", label: "工作空间", path: "/console/workspaces", icon: "Database" },
     { id: "customer.api", label: "OPL Gateway", path: "/console/api", icon: "Server" },
     { id: "customer.billing", label: "费用", path: "/console/billing", icon: "ReceiptText" }
   ]);
 });
 
-test("customer mobile navigation has the same four tasks with a compact Gateway label", () => {
+test("customer mobile navigation has the same five tasks with a compact Gateway label", () => {
   const mobileLabels = customerMenu.map((item) => {
     const presentation = item as typeof item & { mobileLabel?: string };
     return presentation.mobileLabel ?? presentation.label;
   });
-  assert.deepEqual(mobileLabels, ["概览", "工作空间", "Gateway", "费用"]);
+  assert.deepEqual(mobileLabels, ["概览", "智能体", "工作空间", "Gateway", "费用"]);
 });
 
 test("API navigation has exactly three customer task pages in order", () => {

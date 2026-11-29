@@ -194,18 +194,22 @@ function controlPlane({ walletBeforeMicros = "999999999", quoteMicros = QUOTE_MI
   };
   const ownerAnswer = async (path, init, auth) => {
     if (path === "/api/gateway/wallet") return { status: 200, payload: envelope({ usdMicros: state.wallet }) };
-    if (path === "/api/auth/me") {
-      return { status: 200, payload: envelope({
-        accountId: ACCOUNT_ID, email: ACCOUNT_EMAIL, role: "owner", status: "active", sub2apiUserId: "9001",
-      }) };
+    // The Gateway owner's own binding for the signed-in user. It names the
+    // Gateway user the session acts as, so the run can check the two against
+    // each other.
+    if (path === "/api/v2/auth/external-bindings") {
+      return { status: 200, payload: {
+        actorId: "9001", sub2apiUserId: "9001", status: "active", verification: "confirmed",
+        registryHost: "registry.qualification.invalid", registryNamespace: "opl",
+        repository: "opl/qualification",
+      } };
     }
     // The live owner session. The identity owner binds the actor it
     // authenticated to the Gateway user and publishes the Gateway email as the
-    // display name, so this session and the Control Plane session name the same
-    // customer.
+    // display name.
     if (path === "/api/v2/auth/session") {
       return { status: 200, payload: {
-        actorId: "9001", displayName: ACCOUNT_EMAIL, tenantId: "tenant-qualification",
+        actorId: "9001", displayName: ACCOUNT_EMAIL, tenantId: "tenant-qualification", role: "owner",
         permissions: [], csrfToken: "owner-csrf", expiresAt: "2026-10-18T12:00:00Z",
       } };
     }

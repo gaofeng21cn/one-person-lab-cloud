@@ -10,23 +10,18 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-function activeSessionResponse(csrfToken = "csrf-readback") {
+function activeSessionResponse() {
   return new Response(JSON.stringify({
-    source: "sub2api",
-    status: "available",
-    available: true,
-    fetchedAt: "2026-07-31T00:00:00Z",
-    data: {
-      consoleUserId: "usr-alpha",
-      accountId: "acct-alpha",
-      role: "owner",
-      sub2apiUserId: "41",
-      email: "owner@example.com",
-      status: "active"
-    }
+    actorId: "usr-alpha",
+    tenantId: "acct-alpha",
+    displayName: "owner@example.com",
+    role: "owner",
+    permissions: [],
+    csrfToken: "csrf-readback",
+    expiresAt: "2026-07-31T00:00:00Z"
   }), {
     status: 200,
-    headers: { "content-type": "application/json", "x-opl-csrf-token": csrfToken }
+    headers: { "content-type": "application/json" }
   });
 }
 
@@ -41,8 +36,8 @@ test("logout confirms immediately only after the server accepts revocation", asy
   };
 
   assert.deepEqual(await authApi.logoutAndConfirm("csrf-alpha"), { state: "confirmed", via: "logout" });
-  assert.deepEqual(requests.map(({ url }) => url), ["/api/auth/logout"]);
-  assert.equal(new Headers(requests[0]?.init?.headers).get("x-opl-csrf"), "csrf-alpha");
+  assert.deepEqual(requests.map(({ url }) => url), ["/api/v2/auth/logout"]);
+  assert.equal(new Headers(requests[0]?.init?.headers).get("X-CSRF-Token"), "csrf-alpha");
 });
 
 test("logout closes an invalid Session only after authoritative readback", async () => {
@@ -59,7 +54,7 @@ test("logout closes an invalid Session only after authoritative readback", async
     state: "confirmed",
     via: "session_readback"
   });
-  assert.deepEqual(requests, ["/api/auth/logout", "/api/auth/me"]);
+  assert.deepEqual(requests, ["/api/v2/auth/logout", "/api/v2/auth/session"]);
 });
 
 test("ambiguous revocation stays unconfirmed", async (t) => {
@@ -125,7 +120,7 @@ test("balance history requests one explicit page", async () => {
   globalThis.fetch = async (input) => {
     requestedUrl = String(input);
     return new Response(JSON.stringify({
-      source: "sub2api",
+      source: "gateway",
       status: "available",
       available: true,
       fetchedAt: "2026-07-24T00:00:00Z",
@@ -134,7 +129,7 @@ test("balance history requests one explicit page", async () => {
   };
 
   const result = await readApi.getGatewayBalanceHistory(3, 20);
-  assert.equal(requestedUrl, "/api/gateway/balance-history?page=3&pageSize=20");
+  assert.equal(requestedUrl, "/api/v2/gateway/balance-history?page=3&pageSize=20");
   assert.equal(result.data.page, 3);
   assert.equal(result.data.pageSize, 20);
   assert.equal(result.data.pages, 3);
@@ -144,24 +139,26 @@ test("general API Key writes carry CSRF and caller idempotency keys", async () =
   const requests: Array<{ url: string; init?: RequestInit }> = [];
   globalThis.fetch = async (input, init) => {
     requests.push({ url: String(input), init });
-    const status = init?.method === "DELETE" ? "deleted" : "active";
+    if (init?.method === "DELETE") {
+      return new Response(JSON.stringify({
+        operationId: "op-delete",
+        kind: "revoke_key",
+        status: "succeeded",
+        stage: "succeeded",
+        requestId: "request-1",
+        createdAt: "2026-07-20T00:00:00Z",
+        updatedAt: "2026-07-20T00:00:00Z"
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
     return new Response(JSON.stringify({
-      source: "sub2api",
-      status: "available",
-      available: true,
-      fetchedAt: "2026-07-20T00:00:00Z",
-      data: init?.method === "DELETE"
-        ? { operationId: "op-delete", status }
-        : {
-            id: "41", name: "personal", kind: "general", status, groupId: "101",
-            ipWhitelist: [], ipBlacklist: [], quotaUsdMicros: 1_000_000,
-            quotaUsedUsdMicros: 0, rateLimit5hUsdMicros: 0,
-            rateLimit1dUsdMicros: 0, rateLimit7dUsdMicros: 0,
-            usage5hUsdMicros: 0, usage1dUsdMicros: 0, usage7dUsdMicros: 0,
-            currentConcurrency: 0, lastUsedAt: null, lastUsedIp: null,
-            expiresAt: "2026-08-19T00:00:00Z", createdAt: "2026-07-20T00:00:00Z",
-            updatedAt: "2026-07-20T00:00:00Z", manageable: true, deletable: true
-          }
+      id: "41", name: "personal", kind: "general", status: "active", groupId: "101",
+      ipWhitelist: [], ipBlacklist: [],
+      quotaUSDMicros: "1000000", quotaUsedUSDMicros: "0",
+      rateLimit5hUSDMicros: "0", rateLimit1dUSDMicros: "0", rateLimit7dUSDMicros: "0",
+      usage5hUSDMicros: "0", usage1dUSDMicros: "0", usage7dUSDMicros: "0",
+      currentConcurrency: 0, lastUsedAt: null, lastUsedIp: null,
+      expiresAt: "2026-08-19T00:00:00Z", createdAt: "2026-07-20T00:00:00Z",
+      updatedAt: "2026-07-20T00:00:00Z", manageable: true, deletable: true
     }), { status: 200, headers: { "content-type": "application/json" } });
   };
 
@@ -174,12 +171,12 @@ test("general API Key writes carry CSRF and caller idempotency keys", async () =
   await readApi.deleteGatewayKey("41", "csrf-key", "key-delete:opaque");
 
   assert.deepEqual(requests.map(({ url }) => url), [
-    "/api/gateway/keys",
-    "/api/gateway/keys/41",
-    "/api/gateway/keys/41"
+    "/api/v2/gateway/keys",
+    "/api/v2/gateway/keys/41",
+    "/api/v2/gateway/keys/41"
   ]);
   assert.deepEqual(requests.map(({ init }) => init?.method), ["POST", "PATCH", "DELETE"]);
-  assert.deepEqual(requests.map(({ init }) => new Headers(init?.headers).get("x-opl-csrf")), [
+  assert.deepEqual(requests.map(({ init }) => new Headers(init?.headers).get("X-CSRF-Token")), [
     "csrf-key", "csrf-key", "csrf-key"
   ]);
   assert.deepEqual(requests.map(({ init }) => new Headers(init?.headers).get("Idempotency-Key")), [

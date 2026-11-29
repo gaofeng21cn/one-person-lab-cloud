@@ -10,7 +10,7 @@ export function composedTopology(): InstallationTopology {
     "runtime-control": "OPL_RUNTIME_CONTROL_DATABASE_URL", workspace: "OPL_WORKSPACE_DATABASE_URL",
     serve: "OPL_SERVE_DATABASE_URL", "resource-catalog": "OPL_RESOURCE_CATALOG_DATABASE_URL",
     "gateway-integration": "OPL_TENANT_DATABASE_URL", ledger: "DATABASE_URL",
-    fabric: "DATABASE_URL", "control-plane": "DATABASE_URL", "console-bff": null
+    fabric: "DATABASE_URL", "console-bff": null
   };
   for (const process of topology.processes) process.compositionDatabaseEnv = projections[process.service];
   return topology;
@@ -107,7 +107,6 @@ const composedPodIPs = [{ ip: composedPodIP }, { ip: "2001:db8::1" }];
 // Every listener the Product's owners declare inside the unit, and the
 // Services that publish them.
 const composedListeners = [
-  { owner: "control-plane", port: 8787, containerPort: "control-plane-http", service: "opl-cloud-control-plane", servicePort: 8787 },
   { owner: "ledger", port: 8189, containerPort: "ledger-typed", service: "opl-cloud-ledger", servicePort: 8186 },
   { owner: "ledger", port: 8081, containerPort: "ledger-http", service: "opl-cloud-ledger", servicePort: 8081 },
   { owner: "fabric", port: 8188, containerPort: "fabric-rpc", service: "opl-cloud-fabric", servicePort: 8187 },
@@ -141,8 +140,6 @@ const composedSharedEnv: Record<string, string> = {
   LEDGER_ADDR: ":8081",
   OPL_FABRIC_ADDR: ":8188",
   FABRIC_ADDR: ":8082",
-  CONTROL_PLANE_ADDR: ":8787",
-  PORT: "8787",
   OPL_BFF_ADDR: ":8190",
   OPL_CLOUD_IDENTITY_URL: "opl-cloud-tenant:8187",
   OPL_GATEWAY_ADDR: "opl-cloud-tenant:8187",

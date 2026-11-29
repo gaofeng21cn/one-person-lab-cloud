@@ -5,8 +5,6 @@ import { launchBrowser } from "../../tools/launch-browser.ts";
 import { CONSOLE_DEMO_CREDENTIALS, startConsoleDemoServer } from "../../tools/start-console-demo.ts";
 
 test("Cloud 我的智能体 reads Package, versions, Capability and Build owners", { timeout: 30_000 }, async () => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   const server = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   try {
@@ -29,7 +27,7 @@ test("Cloud 我的智能体 reads Package, versions, Capability and Build owners
       if (url.pathname === "/api/v2/wallet/payer") return json({ balanceUSDMicros: "100000000", currency: "USD" });
       return json({ error: "unexpected_agent_readback_request", path: url.pathname }, 500);
     });
-    const session = await page.request.post(`${server.origin}/api/auth/login`, { data: CONSOLE_DEMO_CREDENTIALS.customer });
+    const session = await page.request.post(`${server.origin}/api/v2/auth/login`, { data: { username: CONSOLE_DEMO_CREDENTIALS.customer.email, password: CONSOLE_DEMO_CREDENTIALS.customer.password } });
     assert.equal(session.ok(), true);
     await page.goto(`${server.origin}/console/agents`, { waitUntil: "networkidle" });
     await page.locator(".agents-page > .panel-title").getByRole("heading", { name: "我的智能体", exact: true }).waitFor();
@@ -51,7 +49,5 @@ test("Cloud 我的智能体 reads Package, versions, Capability and Build owners
   } finally {
     await browser.close();
     await server.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });

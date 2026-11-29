@@ -177,7 +177,7 @@ func TestComposerFailsFastNamingTheOwnerThatNeverBecomesReady(t *testing.T) {
 	}
 	started := starter.startedOwners()
 	for _, owner := range started {
-		if owner == "fabric" || owner == "control-plane" || owner == "console-bff" {
+		if owner == "fabric" || owner == "console-bff" {
 			t.Fatalf("owner %s was started although the Ledger owner never became ready", owner)
 		}
 	}

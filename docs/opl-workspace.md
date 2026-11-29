@@ -23,7 +23,8 @@ runtime implementation, access and data design.
 | OPL Workspace | One independently addressable, account-owned application environment |
 | Current Agent | The single Agent OCI currently delivered to this Workspace; Serve owns the delivery/current-Agent record |
 | Application deployment | An application-specific deployment operation; for the Agent path, Serve owns its canonical delivery state |
-| Workspace Storage | Independently bound persistent application data; temporary process state is declared separately |
+| Workspace Storage | Bundled persistent data hidden behind at most three all-in-one tiers (Lite `2C4G`, Pro `8C16G`, profile-enabled AI GPU); temporary process state is declared separately |
+| Workspace Lifecycle States | `Running` (7×24 online by default) -> `Stopped (Hot Retained)` (compute off, fast restart) -> `Archived (Cold Protected)` (SHA-256 verified COS archive, downloadable/restorable) |
 
 One user account may own zero or more independent OPL Workspaces. The product
 does not impose a fixed count limit; each creation is admitted independently by
@@ -39,15 +40,17 @@ through the owner-backed chain:
 Console -> Console BFF -> Workspace / Resource Catalog -> Fabric + Serve + Ledger
 ```
 
-The retained Control Plane Local-Docker path remains implemented for its
+The Local-Docker path through the Workspace owner remains implemented for its
 existing callers. Current Workspace capabilities cover quote-based launch,
-manual pre-expiry renewal, model updates, and multi-stage deletion; local-to-cloud
-project sync/round-trip workflows, auto-renewal, post-expiry revival, and D17
-plan resizing (`PlanChange`) remain phased roadmap items. Completion requires
-create, authoritative readback, use and lifecycle evidence for the same exact
-Candidate on a supported host. Compose startup of the control services does not
-satisfy this boundary; see [current capability](status.md) and the current
-[gaps](roadmap.md).
+manual pre-expiry renewal, D17 plan resizing (`PlanChange`), model updates,
+and multi-stage deletion; local-to-cloud project sync/round-trip workflows,
+scheduled auto-renewal, post-expiry revival (`ReviveWorkspace`), and the
+converged Wave 3 Serverless Super Node + `StopWorkspace`/`StartWorkspace`
+whole-day refund + COS cold archive lifecycle remain phased roadmap items.
+Completion requires create, authoritative readback, use
+and lifecycle evidence for the same exact Candidate on a supported host. Compose
+startup of the control services does not satisfy this boundary; see
+[current capability](status.md) and the current [gaps](roadmap.md).
 
 ## Workspace Product Flow
 
@@ -62,6 +65,16 @@ open the account Workspace list
 -> for an Agent, API / Embed / Hosted UI route to that same current Agent
 -> inspect application and Workspace status through their respective owner readbacks
 ```
+
+Under the converged Serverless model
+([decisions](decisions.md#serverless-pure-container-workspace-model-and-zero-loss-settlement)
+and [invariants](invariants.md#serverless-prepayment-and-data-custody)),
+running Workspaces remain 7×24 always-on by default (no HTTP-idle auto-sleep,
+protecting long-running Agent tasks). Owners can invoke `StopWorkspace` anytime
+to halt compute billing immediately, settle consumed whole days, refund unused
+whole days to Sub2API, and keep data hot for rapid `StartWorkspace` before
+automated SHA-256 verified COS archival (`Archive`/`Restore` and backup download)
+protects data at low cold-storage cost.
 
 A provisioned Workspace may have no Agent. Default App uses its approved Runtime
 Release without a synthetic Package, BuildJob or CapabilityVersion, as captured in
@@ -109,8 +122,8 @@ the Workspace interface displays that state by reading the Serve owner surface.
 - Fabric provisions/binds compute, storage and network resources and provides
   authoritative resource readback; it does not own Agent OCI deployment.
 - CloudIdentity and the owning policy service govern account availability,
-  quota and authorization across the Workspace collection. Control Plane retains
-  its unmigrated policy paths; Console presents the matching owner facts.
+  quota and authorization across the Workspace collection. Console presents the
+  matching owner facts.
 - Gateway supplies AI access when the application requests that binding.
 - Ledger records receipt and opaque provenance refs; the selected application
   retains its business state, including OPL App projects, artifacts, reviews and

@@ -49,13 +49,11 @@ async function fulfill(route: Route, body: unknown, status = 200) {
 }
 
 async function loginOperator(page: Page, origin: string) {
-  const session = await page.request.post(`${origin}/api/auth/login`, { data: CONSOLE_DEMO_CREDENTIALS.admin });
+  const session = await page.request.post(`${origin}/api/v2/auth/login`, { data: { username: CONSOLE_DEMO_CREDENTIALS.admin.email, password: CONSOLE_DEMO_CREDENTIALS.admin.password } });
   assert.equal(session.ok(), true);
 }
 
 test("Cloud 公告管理 publishes and withdraws through the announcement owner's own commands", { timeout: 60_000 }, async () => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   const server = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   const commands: Array<{ path: string; body: unknown }> = [];
@@ -119,14 +117,10 @@ test("Cloud 公告管理 publishes and withdraws through the announcement owner'
   } finally {
     await browser.close();
     await server.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });
 
-test("The retained Console keeps its own draft announcement command", { timeout: 60_000 }, async () => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  delete process.env.VITE_CONSOLE_IDENTITY;
+test("The Console publishes announcements through the owner's own command, never a draft-only path", { timeout: 60_000 }, async () => {
   const server = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   try {
@@ -134,12 +128,13 @@ test("The retained Console keeps its own draft announcement command", { timeout:
     await loginOperator(page, server.origin);
     await page.goto(`${server.origin}/admin/announcements`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { level: 2, name: "公告管理", exact: true }).waitFor({ state: "visible" });
-    await page.getByRole("button", { name: "新建草稿", exact: true }).waitFor({ state: "visible" });
-    assert.equal(await page.getByRole("button", { name: "发布公告", exact: true }).count(), 0);
+    // The single track has one announcement command and it publishes through
+    // the announcement owner, so the draft-only command is gone.
+    await page.getByRole("button", { name: "发布公告", exact: true }).first().waitFor({ state: "visible" });
+    assert.equal(await page.getByRole("button", { name: "新建草稿", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "保存草稿", exact: true }).count(), 0);
   } finally {
     await browser.close();
     await server.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });

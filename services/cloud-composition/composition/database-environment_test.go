@@ -22,14 +22,13 @@ func TestChildDatabaseUsesTheDeclaredCompositionSource(t *testing.T) {
 		"OPL_GATEWAY_DATABASE_URL":          "postgres://gateway",
 		"OPL_FABRIC_DATABASE_URL":           "postgres://coordination",
 		"OPL_LEDGER_DATABASE_URL":           "postgres://must-not-replace-legacy",
-		"OPL_CONTROL_PLANE_DATABASE_URL":    "postgres://must-not-replace-legacy",
 	}
 	for _, tc := range []struct{ service, want string }{
 		{"capability", "postgres://capability"}, {"build", "postgres://build"},
 		{"runtime-control", "postgres://runtime-control"}, {"workspace", "postgres://workspace"},
 		{"serve", "postgres://serve"}, {"resource-catalog", "postgres://resource-catalog"},
 		{"gateway-integration", "postgres://tenant"}, {"fabric", "postgres://legacy"},
-		{"ledger", "postgres://legacy"}, {"control-plane", "postgres://legacy"}, {"console-bff", ""},
+		{"ledger", "postgres://legacy"}, {"console-bff", ""},
 	} {
 		t.Run(tc.service, func(t *testing.T) {
 			child := projectedInstallation(t, installation, tc.service)

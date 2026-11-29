@@ -1,8 +1,9 @@
-services:
-  control-plane:
-    labels:
-      opl.cloud.deployment-mode: platform_owned
-    environment:
-      OPL_DEPLOYMENT_MODE: platform_owned
-      OPL_SUB2API_ADMIN_EMAIL: ${OPL_SUB2API_ADMIN_EMAIL:?Set OPL_SUB2API_ADMIN_EMAIL}
-      OPL_SUB2API_ADMIN_PASSWORD: ${OPL_SUB2API_ADMIN_PASSWORD:?Set OPL_SUB2API_ADMIN_PASSWORD}
+# The platform-owned deployment mode overlay.
+#
+# It used to configure the Control Plane service, which was the only reader of
+# the deployment mode fact and of the Sub2API administrator identity. That
+# process is retired, so the overlay no longer overrides any service. It stays
+# in the published bundle so the installation commands that name this overlay
+# keep resolving, and so the deployment mode stays a named installation choice
+# an operator can still make.
+services: {}

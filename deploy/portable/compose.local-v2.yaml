@@ -11,14 +11,12 @@
 #     own DDL expects: a schema owner role (opl_<owner>_owner) that connects
 #     and a writer role (opl_<owner>_writer) that the owner grants its writes
 #     to. No owner can read another owner's tables.
-#   - The eleven declared processes: capability, build, runtime-control,
+#   - The ten declared processes: capability, build, runtime-control,
 #     workspace, serve, resource-catalog, gateway-integration (the CloudIdentity
-#     and Gateway deployment unit), ledger, fabric, control-plane and the
-#     Console BFF.
+#     and Gateway deployment unit), ledger, fabric and the Console BFF.
 #   - One nginx same-origin entry. The Console is served from one origin and
-#     calls two browser-facing surfaces, so /api/v2/ is resolved to the Console
-#     BFF and /api/ is resolved to the retained Control Plane history path.
-#     The v2 path never falls back to the retained Control Plane. The same
+#     calls the browser-facing surface, so /api/v2/ is resolved to the Console
+#     BFF. The same
 #     origin also carries Capability's object data plane and the local Sub2API
 #     authority, because the tenant's Gateway adapter admits an unencrypted
 #     endpoint only on loopback.
@@ -66,11 +64,12 @@ x-opl-v2-common: &opl-v2-common
   image: *opl-v2-image
   restart: unless-stopped
   init: true
-  # The owner processes read their mTLS private key and write the Capability
-  # object store. The local PKI directory is 0700 with 0600 keys, so the
-  # processes run as root inside the container to read it. A production
-  # installation distributes its certificates from its own Secret store instead.
-  user: root
+  # The owner processes run as the product image's own application user. The
+  # local PKI directory is readable by that user, the Capability object store
+  # and the build and fabric volumes belong to it, and the container never
+  # needs the root identity. A production installation distributes its
+  # certificates from its own Secret store instead.
+  user: opl
   networks: [opl-cloud-local-v2]
   environment: &opl-v2-environment
     NODE_ENV: production
@@ -97,7 +96,6 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${OPL_POSTGRES_ADMIN_PASSWORD:?Set OPL_POSTGRES_ADMIN_PASSWORD}
       POSTGRES_DB: postgres
-      OPL_CONTROL_PLANE_DATABASE_PASSWORD: ${OPL_CONTROL_PLANE_DATABASE_PASSWORD:?Set OPL_CONTROL_PLANE_DATABASE_PASSWORD}
       OPL_FABRIC_DATABASE_PASSWORD: ${OPL_FABRIC_DATABASE_PASSWORD:?Set OPL_FABRIC_DATABASE_PASSWORD}
       OPL_LEDGER_DATABASE_PASSWORD: ${OPL_LEDGER_DATABASE_PASSWORD:?Set OPL_LEDGER_DATABASE_PASSWORD}
       OPL_CAPABILITY_DATABASE_PASSWORD: ${OPL_CAPABILITY_DATABASE_PASSWORD:?Set OPL_CAPABILITY_DATABASE_PASSWORD}
@@ -118,7 +116,6 @@ services:
       test:
         - CMD-SHELL
         - >-
-          PGPASSWORD="$$OPL_CONTROL_PLANE_DATABASE_PASSWORD" psql -h 127.0.0.1 -U opl_control_plane -d opl_control_plane -Atqc 'select 1' >/dev/null &&
           PGPASSWORD="$$OPL_FABRIC_DATABASE_PASSWORD" psql -h 127.0.0.1 -U opl_fabric_owner -d opl_fabric -Atqc 'select 1' >/dev/null &&
           PGPASSWORD="$$OPL_LEDGER_DATABASE_PASSWORD" psql -h 127.0.0.1 -U opl_ledger -d opl_ledger -Atqc 'select 1' >/dev/null &&
           PGPASSWORD="$$OPL_CAPABILITY_DATABASE_PASSWORD" psql -h 127.0.0.1 -U opl_capability_owner -d opl_capability -Atqc 'select 1' >/dev/null &&
@@ -142,7 +139,7 @@ services:
   sub2api-authority:
     image: node:26-bookworm-slim@sha256:367679cf9792759492a486e4aa4b421764d71a9546a6dae8aab81a99eb797b3e
     command: ["node", "--experimental-strip-types", "/qualification/local-sub2api-authority-fixture.ts"]
-    user: root
+    user: node
     restart: unless-stopped
     environment:
       OPL_QUALIFICATION_PORT: "8080"
@@ -151,13 +148,16 @@ services:
       OPL_QUALIFICATION_USER_PASSWORD: ${OPL_QUALIFICATION_USER_PASSWORD:-}
       OPL_QUALIFICATION_USER_TOKEN: ${OPL_QUALIFICATION_USER_TOKEN:-}
       OPL_QUALIFICATION_INITIAL_USD_MICROS: ${OPL_QUALIFICATION_INITIAL_USD_MICROS:-1000000000}
-      OPL_QUALIFICATION_STATE_PATH: /qualification-state/state.json
+      OPL_QUALIFICATION_STATE_PATH: /home/node/qualification-state/state.json
     volumes:
       - type: bind
         source: ../../tools/local-sub2api-authority-fixture.ts
         target: /qualification/local-sub2api-authority-fixture.ts
         read_only: true
-      - opl-cloud-local-v2-qualification-sub2api:/qualification-state
+      # The state volume is mounted at the image's own home directory so it
+      # inherits that directory's ownership: a fresh named volume is otherwise
+      # owned by root, and the non-root application user could not write it.
+      - opl-cloud-local-v2-qualification-sub2api:/home/node
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 2s
@@ -452,6 +452,23 @@ services:
       OPL_WORKSPACE_APPLICATION_INGRESS_PEERS: ${OPL_WORKSPACE_APPLICATION_INGRESS_PEERS:-}
       OPL_GRPC_CERT_FILE: /pki/serve.crt
       OPL_GRPC_KEY_FILE: /pki/serve.key
+    # The Local-Docker provider reaches a workload through the container it
+    # bridges into that workload's private network, and it names that
+    # container with OPL_FABRIC_LOCAL_DOCKER_GATEWAY_CONTAINER. The Serve
+    # owner is this installation's gateway: it is the owner that reaches the
+    # Workspace runtime application. Binding the name here makes that one
+    # installation fact authoritative: without it the name is whatever
+    # Compose generates, and an operator who sets the variable silently
+    # points the provider at a container that does not exist.
+    container_name: ${OPL_FABRIC_LOCAL_DOCKER_GATEWAY_CONTAINER:-opl-cloud-local-v2-gateway}
+    # The Local-Docker provider re-reads this container's identity before it
+    # destroys a compute allocation: it must still be this installation's
+    # gateway, not a container that merely reuses the name. The two labels
+    # are the ones the provider reads back, so the name above and the
+    # identity checked below cannot drift apart.
+    labels:
+      opl.fabric.local-docker.gateway: gateway
+      opl.cloud.fabric-provider: local-docker
     volumes: *opl-v2-pki
     depends_on:
       postgres:
@@ -495,7 +512,7 @@ services:
       OPL_FABRIC_LOCAL_DOCKER_HOST: ${OPL_FABRIC_LOCAL_DOCKER_HOST:-127.0.0.1}
       OPL_FABRIC_LOCAL_DOCKER_PUBLISH_HOST: ${OPL_FABRIC_LOCAL_DOCKER_PUBLISH_HOST:-127.0.0.1}
       OPL_FABRIC_LOCAL_DOCKER_PROBE_IMAGE: ${OPL_CLOUD_IMAGE}
-      OPL_FABRIC_LOCAL_DOCKER_GATEWAY_CONTAINER: ${OPL_FABRIC_LOCAL_DOCKER_GATEWAY_CONTAINER:-opl-cloud-local-v2-control-plane}
+      OPL_FABRIC_LOCAL_DOCKER_GATEWAY_CONTAINER: ${OPL_FABRIC_LOCAL_DOCKER_GATEWAY_CONTAINER:-opl-cloud-local-v2-gateway}
       # The provider creates Workspace containers on the host daemon and
       # bind-mounts these two roots into them, so the installation declares the
       # host paths and the same paths are mounted here. A container-private
@@ -530,68 +547,6 @@ services:
       postgres:
         condition: service_healthy
 
-  # The retained Control Plane. It is the migration source and the process
-  # that serves the Console bundle, so the same origin keeps a stable address
-  # for it while the v2 surface takes over the new work.
-  control-plane:
-    <<: *opl-v2-common
-    command: ["/usr/local/bin/opl-control-plane"]
-    # The Local-Docker provider reaches a workload through the container it
-    # bridges into that workload's private network, and it names that container
-    # with OPL_FABRIC_LOCAL_DOCKER_GATEWAY_CONTAINER. Binding the name here
-    # makes that one installation fact authoritative: without it the name is
-    # whatever Compose generates, and an operator who sets the variable
-    # silently points the provider at a container that does not exist.
-    container_name: ${OPL_FABRIC_LOCAL_DOCKER_GATEWAY_CONTAINER:-opl-cloud-local-v2-control-plane}
-    # The Local-Docker provider re-reads this container's identity before it
-    # destroys a compute allocation: it must still be the Control Plane gateway
-    # of this installation, not a container that merely reuses the name. The
-    # labels are the same two the fabric-local-docker overlay declares, so the
-    # name above and the identity checked below cannot drift apart.
-    labels:
-      opl.fabric.local-docker.gateway: opl-cloud
-      opl.cloud.fabric-provider: local-docker
-    environment:
-      <<: *opl-v2-environment
-      DATABASE_URL: postgresql://opl_control_plane:${OPL_CONTROL_PLANE_DATABASE_PASSWORD}@${OPL_POSTGRES_HOST:-172.29.0.10}:5432/opl_control_plane?sslmode=disable
-      CONTROL_PLANE_ADDR: ":8787"
-      PORT: "8787"
-      LEDGER_URL: http://ledger:8081
-      FABRIC_URL: http://fabric:8082
-      OPL_INTERNAL_SERVICE_TOKEN: ${OPL_INTERNAL_SERVICE_TOKEN}
-      OPL_FABRIC_PROVIDER: local-docker
-      OPL_FABRIC_SERVICE_TOKEN: ${OPL_FABRIC_SERVICE_TOKEN:?Set OPL_FABRIC_SERVICE_TOKEN}
-      OPL_FABRIC_CAPABILITY_KEY: ${OPL_FABRIC_CAPABILITY_KEY}
-      OPL_LEDGER_SERVICE_TOKEN: ${OPL_LEDGER_SERVICE_TOKEN:?Set OPL_LEDGER_SERVICE_TOKEN}
-      OPL_LEDGER_CAPABILITY_KEY: ${OPL_LEDGER_CAPABILITY_KEY}
-      OPL_PUBLIC_URL: ${OPL_PUBLIC_URL}
-      OPL_WORKSPACE_DOMAIN: ${OPL_WORKSPACE_DOMAIN}
-      OPL_WORKSPACE_APPLICATION_DOMAIN: ${OPL_WORKSPACE_APPLICATION_DOMAIN:-}
-      OPL_CONSOLE_DIST_DIR: /app/dist
-      OPL_DEPLOYMENT_MODE: customer_owned
-      OPL_SUB2API_BASE_URL: ${OPL_SUB2API_URL:-http://sub2api-authority:8080}
-      OPL_SUB2API_USER_EMAIL: ${OPL_QUALIFICATION_USER_EMAIL:-}
-      OPL_SUB2API_USER_PASSWORD: ${OPL_QUALIFICATION_USER_PASSWORD:-}
-      OPL_SUB2API_REQUEST_TIMEOUT_MS: ${OPL_SUB2API_REQUEST_TIMEOUT_MS:-5000}
-      OPL_AIONUI_ADMIN_PASSWORD_SEED: ${OPL_AIONUI_ADMIN_PASSWORD_SEED}
-      OPL_CLOUD_IMAGE: ${OPL_CLOUD_IMAGE}
-      OPL_WORKSPACE_IMAGE: ${OPL_WORKSPACE_IMAGE}
-      OPL_RELEASE_SHA: ${OPL_RELEASE_SHA:?Set OPL_RELEASE_SHA to the product revision this image was built from}
-      OPL_GRPC_CERT_FILE: /pki/control_plane.crt
-      OPL_GRPC_KEY_FILE: /pki/control_plane.key
-    volumes: *opl-v2-pki
-    depends_on:
-      postgres:
-        condition: service_healthy
-      # The Control Plane authenticates its Sub2API user at startup, and it
-      # reaches the authority through this route provider. The route provider
-      # does not wait for the Control Plane, so the two start in this order and
-      # not in a cycle.
-      cloud-local-v2:
-        condition: service_healthy
-
-  # The Console BFF. It owns no business data and holds no database. Every
-  # value it serves comes from the owner that wrote it.
   console-bff:
     <<: *opl-v2-common
     command: ["/usr/local/bin/opl-console-bff"]
@@ -625,9 +580,8 @@ services:
       tenant:
         condition: service_started
 
-  # The same-origin entry. The Console is served from one origin and calls two
-  # browser-facing surfaces, so /api/v2/ is resolved to the Console BFF here
-  # and never to the retained Control Plane.
+  # The same-origin entry. The Console is served from one origin and calls the
+  # browser-facing surface, so /api/v2/ is resolved to the Console BFF here.
   cloud-local-v2:
     image: nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
     restart: unless-stopped
@@ -697,7 +651,6 @@ configs:
         fi
       }
       require_password postgres "$$POSTGRES_PASSWORD"
-      require_password opl_control_plane "$$OPL_CONTROL_PLANE_DATABASE_PASSWORD"
       require_password opl_fabric "$$OPL_FABRIC_DATABASE_PASSWORD"
       require_password opl_ledger "$$OPL_LEDGER_DATABASE_PASSWORD"
       require_password opl_capability "$$OPL_CAPABILITY_DATABASE_PASSWORD"
@@ -711,7 +664,6 @@ configs:
 
       duplicates="$$(printf '%s\n' \
         "$$POSTGRES_PASSWORD" \
-        "$$OPL_CONTROL_PLANE_DATABASE_PASSWORD" \
         "$$OPL_FABRIC_DATABASE_PASSWORD" \
         "$$OPL_LEDGER_DATABASE_PASSWORD" \
         "$$OPL_CAPABILITY_DATABASE_PASSWORD" \
@@ -745,9 +697,9 @@ configs:
         printf "GRANT CONNECT ON DATABASE opl_%s TO opl_%s_writer;\n" "$$owner" "$$owner" >>"$$sql"
       done
 
-      # The Ledger and the retained Control Plane keep the flat login role their
-      # own DDL expects. They own no owner schema and no writer boundary.
-      for owner in ledger control_plane; do
+      # The Ledger keeps the flat login role its own DDL expects. It owns no
+      # owner schema and no writer boundary.
+      for owner in ledger; do
         upper="$$(printf '%s' "$$owner" | tr 'a-z' 'A-Z')"
         eval "password=\$${OPL_$${upper}_DATABASE_PASSWORD}"
         escaped="$$(printf '%s' "$$password" | sed "s/'/''/g")"

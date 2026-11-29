@@ -812,7 +812,7 @@ test("the producer invokes the deployed buyer and preserves its Candidate-bound 
     assert.equal(summary.businessQualification, false);
     assert.equal(platform.state.purchases, 1);
     assert.equal(platform.state.charges, 1);
-    assert.ok(platform.state.calls.includes("request:/api/auth/me"), "the buyer read the session account");
+    assert.ok(platform.state.calls.includes("/api/v2/auth/external-bindings"), "the buyer read the Gateway binding for the signed-in user");
     // The payer is the Tenant binding the buyer declared, not the personal
     // wallet of the signed-in User.
     assert.ok(platform.state.calls.includes("/api/v2/tenant"), "the buyer read the Tenant billing subject");
@@ -860,7 +860,7 @@ test("the deployed buyer refuses an account digest the supplied session does not
     assert.equal(receipt.reason, "account_binding_mismatch");
     assert.equal(platform.state.purchases, 0);
     assert.equal(platform.state.charges, 0);
-    assert.ok(platform.state.calls.includes("request:/api/auth/me"), "the buyer performed the account check");
+    assert.ok(platform.state.calls.includes("/api/v2/auth/external-bindings"), "the buyer performed the account check");
     await assert.rejects(stat(join(root, "evidence", "receipt.purchase.json")), /ENOENT/);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -1010,10 +1010,9 @@ test("the shared qualification flow runs for the provider the deployment binding
     const calls = platform.state.calls;
     assert.equal(calls[0], "boundary:open");
     for (const read of [
-      "/api/auth/me",
+      "/api/v2/auth/external-bindings",
       "/api/v2/auth/session",
       "/api/v2/tenant",
-      "request:/api/auth/me",
       "/api/v2/quotes",
       "/api/v2/workspaces",
     ]) {
@@ -1027,12 +1026,11 @@ test("the shared qualification flow runs for the provider the deployment binding
     assert.ok(mintedOperationId, "the owner minted the operation identity");
     assert.ok(calls.some((call) => call.endsWith(`/api/v2/operations/workspace/${mintedOperationId}`)));
     assert.ok(calls.some((call) => call === `request:/api/v2/operations/workspace/${mintedOperationId}`));
-    // The retained Control Plane route is consulted for the order it may have
-    // admitted before the cutover, and for nothing else. It never admits a
-    // purchase here.
-    assert.ok(calls.some((call) => /^request:\/api\/workspace-launches\/workspace-launch-[0-9a-f]{18}$/.test(call)));
-    assert.equal(calls.includes("/api/workspace-launches"), false, "the retained route never admits a purchase");
-    assert.equal(calls.includes("/api/pricing/preview"), false, "the retained route never prices a purchase");
+    // The Control Plane is retired with the service, so none of its routes is
+    // consulted at all: the owners alone admit the purchase and price it.
+    assert.equal(calls.some((call) => call.includes("/api/workspace-launches")), false,
+      "the retired route is never consulted");
+    assert.equal(calls.includes("/api/pricing/preview"), false, "the retired route never prices a purchase");
     // The Ledger receipt is found in the Workspace transaction list and read
     // back from the typed financial-receipt route.
     assert.ok(calls.some((call) => /^\/api\/v2\/workspaces\/[^/]+\/transactions\?limit=100$/.test(call)));
