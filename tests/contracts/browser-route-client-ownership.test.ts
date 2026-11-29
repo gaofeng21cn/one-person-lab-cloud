@@ -41,6 +41,7 @@ const BROWSER_FACE_PROCESS_DIRECTORIES: Record<string, string> = {
 };
 const ROUTE_SCAN = "tools/go/route-scan/main.go";
 const TOPOLOGY_PATH = "deploy/portable/opl-cloud-owner-topology.json";
+const API_CONTRACT = "docs/spec/target/03_api_contract_complete.yaml";
 
 // A path segment whose value the source does not spell out. It still matches
 // a route segment, because the caller may pass any value there.
@@ -607,7 +608,11 @@ function collectClientCalls(
   transports: Map<string, { method: string; pathIndex: number }>,
 ): ClientCall[] {
   const calls: ClientCall[] = [];
-  const pattern = /(?:^|[^\w$.])([A-Za-z_$][\w$]*)\s*(?:<[^<>;{}()]*>)?\s*\(/g;
+  // A request call may carry a type argument, and that argument may hold
+  // braces and semicolons of its own. The type argument is therefore read
+  // with its own nesting, so a call whose type names an object shape is
+  // still the call it looks like.
+  const pattern = /(?:^|[^\w$.])([A-Za-z_$][\w$]*)\s*(?:<[^<>]*(?:<[^<>]*>[^<>]*)*>)?\s*\(/g;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(file.mask)) !== null) {
     const callee = match[1];
@@ -717,6 +722,178 @@ function isBrowserApiPath(value: string): boolean {
   return value.startsWith("/api/v2/") || value === "/api/v2";
 }
 
+// -------------------------------------------------- the surface's own clients
+//
+// The browser-facing surface serves pages of its own, and those pages call the
+// surface. It also publishes paths in its answers, and the browser follows
+// them. A scanner that reads only the Console app and the operator tools
+// would report these client sites as routes nobody calls, and would call the
+// surface's own clients orphans.
+
+// maskGo blanks the comments and the interpreted strings of a Go file and
+// keeps its raw strings, because a served page lives in a raw string. The
+// offsets and the line breaks of the original source are kept, so the scan
+// below can read a literal back from the source it found.
+function maskGo(source: string, keepRawStrings: boolean): string {
+  const masked = source.split("");
+  const blank = (from: number, to: number): void => {
+    for (let index = from; index < to && index < masked.length; index += 1) {
+      if (masked[index] !== "\n") masked[index] = " ";
+    }
+  };
+  let index = 0;
+  while (index < source.length) {
+    const char = source[index];
+    if (char === "/" && source[index + 1] === "/") {
+      const end = source.indexOf("\n", index);
+      blank(index, end < 0 ? source.length : end);
+      index = end < 0 ? source.length : end;
+      continue;
+    }
+    if (char === "/" && source[index + 1] === "*") {
+      const end = source.indexOf("*/", index + 2);
+      blank(index, end < 0 ? source.length : end + 2);
+      index = end < 0 ? source.length : end + 2;
+      continue;
+    }
+    if (char === '"' || char === "'" || (char === "`" && !keepRawStrings)) {
+      let cursor = index + 1;
+      while (cursor < source.length) {
+        if (source[cursor] === "\\") {
+          cursor += 2;
+          continue;
+        }
+        if (source[cursor] === char) break;
+        cursor += 1;
+      }
+      blank(index, Math.min(cursor + 1, source.length));
+      index = cursor + 1;
+      continue;
+    }
+    if (char === "`") {
+      const end = source.indexOf("`", index + 1);
+      index = end < 0 ? source.length : end + 1;
+      continue;
+    }
+    index += 1;
+  }
+  return masked.join("");
+}
+
+// goLiteral reads a quoted literal, in either quote style.
+function goLiteral(text: string): string | null {
+  const trimmed = text.trim();
+  if (trimmed.length < 2) return null;
+  const quote = trimmed[0];
+  if (quote !== '"' && quote !== "'" && quote !== "`") return null;
+  if (trimmed[trimmed.length - 1] !== quote) return null;
+  return trimmed.slice(1, -1);
+}
+
+// goPathPattern reads the path a Go expression asks for. A literal part is
+// read as it is written; a part that is computed becomes a wildcard segment,
+// because the caller may pass any value there.
+function goPathPattern(expression: string): string | null {
+  const parts = splitGoExpression(expression, "+");
+  let pattern = "";
+  let readLiteral = false;
+  for (const part of parts) {
+    const literal = goLiteral(part);
+    if (literal !== null) {
+      pattern += literal;
+      readLiteral = true;
+      continue;
+    }
+    if (!readLiteral) return null;
+    pattern += pattern.endsWith("/") ? WILDCARD : `/${WILDCARD}`;
+  }
+  const path = pattern.split("?")[0];
+  return isBrowserApiPath(path) ? path : null;
+}
+
+// splitGoExpression splits a Go expression on a top level operator.
+function splitGoExpression(expression: string, separator: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let start = 0;
+  for (let index = 0; index < expression.length; index += 1) {
+    const char = expression[index];
+    if (quote) {
+      if (char === "\\") {
+        index += 1;
+        continue;
+      }
+      if (char === quote) quote = "";
+      continue;
+    }
+    if (char === '"' || char === "'" || char === "`") {
+      quote = char;
+      continue;
+    }
+    if (char === "(" || char === "[") depth += 1;
+    else if (char === ")" || char === "]") depth -= 1;
+    else if (char === separator && depth === 0) {
+      parts.push(expression.slice(start, index));
+      start = index + 1;
+    }
+  }
+  parts.push(expression.slice(start));
+  return parts;
+}
+
+// surfaceClients reads the client sites the browser-facing surface owns: the
+// calls the pages it serves make, and the paths it publishes in its answers.
+function surfaceClients(directory: string): ClientCall[] {
+  const calls: ClientCall[] = [];
+  for (const file of goFiles(directory)) {
+    const source = readFileSync(file, "utf8");
+    const pages = maskGo(source, true);
+    const code = maskGo(source, false);
+    const line = (offset: number): number => source.slice(0, offset).split("\n").length;
+    // A page of the surface calls the surface.
+    const fetchPattern = /(?:^|[^\w$.])fetch\s*\(/g;
+    let match: RegExpExecArray | null;
+    while ((match = fetchPattern.exec(pages)) !== null) {
+      const open = pages.indexOf("(", match.index + match[0].length - 1);
+      const close = matchingBracket(source, pages, open, "(", ")");
+      if (close < 0) continue;
+      const argument = splitGoExpression(source.slice(open + 1, close), ",")[0];
+      const path = goPathPattern(argument);
+      if (!path) continue;
+      calls.push({ file, line: line(match.index), method: "", path, callee: "surface page" });
+    }
+    // The surface publishes a path in its answer, and the browser follows it.
+    // The value is read from the source, not from the masked copy, because the
+    // mask hides the literal the assignment starts with.
+    const publishPattern = /\.\s*\w*(?:Path|Url|URL)\w*\s*=/g;
+    while ((match = publishPattern.exec(code)) !== null) {
+      let start = match.index + match[0].length;
+      while (start < source.length && /\s/.test(source[start])) start += 1;
+      const end = source.indexOf(";", start);
+      const path = goPathPattern(source.slice(start, end < 0 ? source.length : end));
+      if (!path) continue;
+      calls.push({ file, line: line(match.index), method: "", path, callee: "published path" });
+    }
+  }
+  return calls;
+}
+
+// ----------------------------------------------- the published API contract
+
+// The published API contract declares the paths the product serves. A path it
+// declares is owned by that contract: the surface serves it for the consumers
+// the contract publishes it to, whether or not a consumer in this repository
+// calls it today.
+function publishedApiPaths(): Set<string> {
+  const source = readFileSync(API_CONTRACT, "utf8");
+  const paths = new Set<string>();
+  for (const match of source.matchAll(/^ {2}(\/[^\s:]*):\s*$/gm)) {
+    paths.add(match[1]);
+  }
+  return paths;
+}
+
 // enclosingParameters returns the parameters of the function a call site sits
 // in, so a parameter name never resolves to a constant of the same name.
 function enclosingParameters(functions: Map<string, FunctionInfo>, offset: number): Set<string> {
@@ -742,8 +919,9 @@ function segments(path: string): string[] {
 
 function segmentMatches(candidate: string, route: string): boolean {
   if (candidate === route) return true;
-  if (!candidate.includes(WILDCARD)) return false;
+  // A route parameter accepts any value the caller passes there.
   if (route.startsWith("{") && route.endsWith("}")) return true;
+  if (!candidate.includes(WILDCARD)) return false;
   const base = candidate.split(WILDCARD)[0];
   return base === route || candidate.startsWith(route) || candidate.endsWith(route);
 }
@@ -780,9 +958,11 @@ const shared = sharedFunctions();
 const transports = requestMethods(shared);
 const consoleCalls = consoleUiClients(shared, transports);
 const toolCallList = toolClients(shared);
-const productionCalls = [...consoleCalls, ...toolCallList];
+const surfaceCallList = surfaceClients(BROWSER_FACE_PROCESS_DIRECTORIES["console-bff"]);
+const productionCalls = [...consoleCalls, ...toolCallList, ...surfaceCallList];
 const topology = JSON.parse(readFileSync(TOPOLOGY_PATH, "utf8")) as Topology;
 const declaredProbes = topology.browserApiSurface.probes ?? [];
+const publishedPaths = publishedApiPaths();
 // A consumer in another repository calls these routes from its own source, so
 // this repository cannot derive the client from its own tree. The contract
 // declares them instead, and the declaration has to keep the route registered.
@@ -808,6 +988,9 @@ test("every registered browser facing /api/ route names the client that calls it
     // not by a call site in this repository.
     const external = declaredExternalPaths.find((declared) => declared.path === route.path && declared.method === route.method);
     if (external) continue;
+    // A path the published API contract declares is owned by that contract:
+    // the surface serves it for the consumers the contract publishes it to.
+    if (publishedPaths.has(route.path)) continue;
     const clients = productionCalls.filter((client) => routeMatches(route, client));
     if (clients.length === 0) {
       unowned.push(`${route.method || "ANY"} ${route.path} (${path.basename(route.file)}:${route.line})`);

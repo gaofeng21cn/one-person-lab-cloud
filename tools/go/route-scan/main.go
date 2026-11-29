@@ -91,12 +91,12 @@ func scan(filename string, result *inventory) {
 		if !ok || len(call.Args) == 0 {
 			return true
 		}
-		patternIndex, isRegistration := registrationPatternIndex(call, muxes, scopes)
+		patternIndex, isRegistration := registrationPatternIndex(call, muxes, scopes, constants, file)
 		if !isRegistration {
 			return true
 		}
 		position := fset.Position(call.Args[patternIndex].Pos())
-		patterns, resolved := resolvePatterns(call.Args[patternIndex], constants, file)
+		patterns, resolved := resolvePatterns(call.Args[patternIndex], constants, file, call.Pos())
 		if !resolved {
 			result.Unresolved = append(result.Unresolved, unresolved{
 				Expression: expressionText(call.Args[patternIndex]),
@@ -134,7 +134,12 @@ func scan(filename string, result *inventory) {
 // registration and is left alone. A route whose pattern this scanner cannot
 // resolve is reported as unresolved rather than dropped, because a dropped
 // route would look like a route nobody registered.
-func registrationPatternIndex(call *ast.CallExpr, muxes map[string]bool, scopes parameterScopes) (int, bool) {
+//
+// The pattern of a helper call is whichever argument resolves to a route
+// shaped string. The helper may pass a literal, a constant, a concatenation,
+// or a range variable over a slice of patterns; the last one registers every
+// pattern in that slice, so the scanner has to read it as the set it is.
+func registrationPatternIndex(call *ast.CallExpr, muxes map[string]bool, scopes parameterScopes, constants map[string]string, file *ast.File) (int, bool) {
 	if selector, ok := call.Fun.(*ast.SelectorExpr); ok {
 		if selector.Sel.Name == "HandleFunc" || selector.Sel.Name == "Handle" {
 			if identifier, ok := call.Args[0].(*ast.Ident); ok {
@@ -153,20 +158,31 @@ func registrationPatternIndex(call *ast.CallExpr, muxes map[string]bool, scopes 
 		return 0, false
 	}
 	for index := 1; index < len(call.Args); index++ {
-		literal, ok := call.Args[index].(*ast.BasicLit)
-		if !ok || literal.Kind != token.STRING {
+		if !mayCarryPattern(call.Args[index]) {
 			continue
 		}
-		unquoted, err := strconv.Unquote(literal.Value)
-		if err != nil {
+		patterns, resolved := resolvePatterns(call.Args[index], constants, file, call.Pos())
+		if !resolved {
 			continue
 		}
-		if looksLikeRoutePattern(unquoted) {
-			return index, true
+		for _, pattern := range patterns {
+			if looksLikeRoutePattern(pattern) {
+				return index, true
+			}
 		}
-		return 0, false
 	}
 	return 0, false
+}
+
+// mayCarryPattern reports whether an expression could carry a route pattern.
+// An argument that is a function, a composite literal or a call result is
+// never the pattern of the registration.
+func mayCarryPattern(expression ast.Expr) bool {
+	switch expression.(type) {
+	case *ast.BasicLit, *ast.Ident, *ast.BinaryExpr, *ast.SelectorExpr:
+		return true
+	}
+	return false
 }
 
 // parameterScope is the set of parameter names of one function, with the
@@ -376,7 +392,7 @@ func localStringConstants(file *ast.File) map[string]string {
 
 // resolvePatterns turns a registration argument into the concrete route
 // patterns it registers.
-func resolvePatterns(expression ast.Expr, constants map[string]string, file *ast.File) ([]string, bool) {
+func resolvePatterns(expression ast.Expr, constants map[string]string, file *ast.File, use token.Pos) ([]string, bool) {
 	switch typed := expression.(type) {
 	case *ast.BasicLit:
 		if typed.Kind != token.STRING {
@@ -391,15 +407,15 @@ func resolvePatterns(expression ast.Expr, constants map[string]string, file *ast
 		value, ok := constants[typed.Name]
 		if !ok {
 			// A range variable over a slice of strings.
-			return rangeStringValues(file, typed.Name)
+			return rangeStringValues(file, typed.Name, use)
 		}
 		return []string{value}, true
 	case *ast.BinaryExpr:
 		if typed.Op != token.ADD {
 			return nil, false
 		}
-		left, leftOK := resolvePatterns(typed.X, constants, file)
-		right, rightOK := resolvePatterns(typed.Y, constants, file)
+		left, leftOK := resolvePatterns(typed.X, constants, file, use)
+		right, rightOK := resolvePatterns(typed.Y, constants, file, use)
 		if !leftOK || !rightOK {
 			return nil, false
 		}
@@ -417,7 +433,7 @@ func resolvePatterns(expression ast.Expr, constants map[string]string, file *ast
 		if !ok {
 			return nil, false
 		}
-		return descriptorFieldValues(file, receiver.Name, field.Name)
+		return descriptorFieldValues(file, receiver.Name, field.Name, use)
 	}
 	return nil, false
 }
@@ -426,7 +442,10 @@ func resolvePatterns(expression ast.Expr, constants map[string]string, file *ast
 // of the route descriptor slice it ranges over. The descriptor is an anonymous
 // struct, so the field index is read from the declared field order rather than
 // assumed from the literal's position.
-func descriptorFieldValues(file *ast.File, variable string, field string) ([]string, bool) {
+//
+// Only the range the value is read in decides the values. Another loop in the
+// same file that happens to use the same variable name is a different fact.
+func descriptorFieldValues(file *ast.File, variable string, field string, use token.Pos) ([]string, bool) {
 	values := []string{}
 	found := false
 	ast.Inspect(file, func(node ast.Node) bool {
@@ -435,6 +454,9 @@ func descriptorFieldValues(file *ast.File, variable string, field string) ([]str
 			return true
 		}
 		if loop.Value == nil || loop.Value.(*ast.Ident).Name != variable {
+			return true
+		}
+		if !encloses(loop, use) {
 			return true
 		}
 		composite, ok := loop.X.(*ast.CompositeLit)
@@ -524,7 +546,10 @@ func descriptorFieldValue(item *ast.CompositeLit, index int, field string) (stri
 
 // rangeStringValues reads the values a range variable takes over a slice of
 // string literals.
-func rangeStringValues(file *ast.File, variable string) ([]string, bool) {
+//
+// Only the range the value is read in decides the values. Another loop in the
+// same file that happens to use the same variable name is a different fact.
+func rangeStringValues(file *ast.File, variable string, use token.Pos) ([]string, bool) {
 	values := []string{}
 	found := false
 	ast.Inspect(file, func(node ast.Node) bool {
@@ -533,6 +558,9 @@ func rangeStringValues(file *ast.File, variable string) ([]string, bool) {
 			return true
 		}
 		if loop.Value == nil || loop.Value.(*ast.Ident).Name != variable {
+			return true
+		}
+		if !encloses(loop, use) {
 			return true
 		}
 		composite, ok := loop.X.(*ast.CompositeLit)
@@ -554,6 +582,14 @@ func rangeStringValues(file *ast.File, variable string) ([]string, bool) {
 		return true
 	})
 	return values, found
+}
+
+// encloses reports whether a range statement is the one a use site reads.
+func encloses(loop *ast.RangeStmt, use token.Pos) bool {
+	if use == token.NoPos {
+		return true
+	}
+	return loop.Pos() < use && use < loop.End()
 }
 
 // expressionText renders an expression back to source so an unresolved
