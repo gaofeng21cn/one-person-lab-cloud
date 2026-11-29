@@ -212,6 +212,13 @@ process-local custody onto canonical domain owners:
      `GET /api/operator/application-deployments/{operationId}` and
      `GET /api/operator/workspace-runtime-image-policy`. The Instance owner has to
      change those callers.
+   - The installation's own probes point at three routes the retired service was
+     the only process to register: `GET /api/healthz`,
+     `GET /api/runtime/readiness` and `GET /api/production/readiness`. The base
+     topology declared all three with `control-plane` as their owner; no route in
+     this repository carries them now. The surviving owners register `/healthz`
+     and `/readyz` at the root, so the Instance owner has to point the probes at
+     the health surface that survives the retirement.
    - `opl-instance-medopl` also still renders a Kubernetes readiness probe for
      the retired principal: `tools/render-tke-manifest.ts` emits
      `opl-owner-probe --owner control_plane --health-only`. The probe no longer
