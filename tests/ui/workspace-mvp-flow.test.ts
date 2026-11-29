@@ -7,8 +7,7 @@ import type { Page } from "playwright";
 import type { AgentDeliveryDTO } from "../../apps/console-ui/src/api/delivery-api.ts";
 import type { ApiError } from "../../apps/console-ui/src/api/console-api.ts";
 import * as workspaceApi from "../../apps/console-ui/src/api/workspaces-api.ts";
-import { CUSTOMER_WORKSPACE_LIST_PAGE_SIZE } from "../../apps/console-ui/src/app/customer-workspace-read-controller-model.ts";
-import type { AuthSession, SourceEnvelope, WorkspaceDeleteResponse, WorkspaceDeletionDTO, WorkspaceListData, WorkspaceOwnerDTO, WorkspaceOwnerDeletionDTO, WorkspaceOwnerOperationDTO } from "../../apps/console-ui/src/api/dtos.ts";
+import type { AuthSession, WorkspaceDeletionDTO, WorkspaceOwnerDTO, WorkspaceOwnerDeletionDTO, WorkspaceOwnerOperationDTO } from "../../apps/console-ui/src/api/dtos.ts";
 import {
   CONSOLE_DEMO_CREDENTIALS,
   startConsoleDemoServer
@@ -16,18 +15,13 @@ import {
 import { viteClientWithoutHmrTransport } from "../../tools/console-browser-qa.ts";
 import { launchBrowser } from "../../tools/launch-browser.ts";
 
-async function openAdvancedSettings(page: import("playwright").Page) {
-  const details = page.locator("details.workspace-advanced-details");
-  if (await details.getAttribute("open") === null) await details.locator("summary").click();
-}
-
 const originalFetch = globalThis.fetch;
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-test("Retained Control Plane launch entry refuses new purchases and points to the Workspace owner", { timeout: 90_000 }, async () => {
+test("the Cloud launch entry never asks the retired Control Plane launch route", { timeout: 90_000 }, async () => {
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   try {
@@ -58,14 +52,15 @@ test("Retained Control Plane launch entry refuses new purchases and points to th
       await page.waitForURL(/\/console\/overview$/);
       await page.goto(`${demo.origin}/console/workspaces`, { waitUntil: "networkidle" });
       await page.locator(".workspace-list-row").first().waitFor({ state: "visible" });
-      assert.equal(await page.getByRole("button", { name: "新建工作空间", exact: true }).count(), 0);
+      // The cloud customer keeps the owner's own create entry.
+      assert.equal(await page.getByRole("button", { name: "新建工作空间", exact: true }).count(), 1);
       await page.goto(`${demo.origin}/console/workspaces/new`, { waitUntil: "networkidle" });
-      const retired = page.getByTestId("workspace-launch-retired");
-      await retired.waitFor({ state: "visible" });
-      await retired.getByText("该购买入口已停用", { exact: true }).waitFor();
-      await retired.getByText(/请使用新版 Cloud 控制台购买工作空间/).waitFor();
-      assert.equal(await page.getByLabel("工作空间名称", { exact: true }).count(), 0);
+      await page.getByRole("heading", { name: "新建工作空间", exact: true }).waitFor({ state: "visible" });
+      assert.equal(await page.getByLabel("工作空间名称", { exact: true }).count(), 1);
       assert.equal(await page.getByRole("button", { name: "核对开通信息", exact: true }).count(), 0);
+      // The retired Control Plane purchase entry is gone: it is neither shown
+      // nor asked for.
+      assert.equal(await page.getByTestId("workspace-launch-retired").count(), 0);
       assert.equal(writes.length, 0);
       assert.deepEqual(errors, []);
       assert.deepEqual(external, []);
@@ -77,40 +72,43 @@ test("Retained Control Plane launch entry refuses new purchases and points to th
   }
 });
 
-test("Workspace delete adapter sends one typed Control Plane command", async () => {
+test("Workspace delete adapter sends one typed owner command", async () => {
   const requests: Array<{ path: string; init?: RequestInit }> = [];
   globalThis.fetch = async (input, init) => {
     requests.push({ path: String(input), init });
     return new Response(JSON.stringify({
-      workspaceId: "workspace / alpha",
-      status: "deleted",
-      operationId: "delete-alpha"
-    }), { status: 200, headers: { "content-type": "application/json" } });
+      operationId: "delete-alpha", owner: "workspace", kind: "delete_workspace",
+      resourceId: "workspace / alpha", status: "accepted", stage: "admission",
+      requestId: "request-1", createdAt: "2026-10-19T00:00:00Z", updatedAt: "2026-10-19T00:00:00Z"
+    }), { status: 202, headers: { "content-type": "application/json" } });
   };
 
   const result = await workspaceApi.deleteWorkspace("workspace / alpha", "Alpha Workspace", "csrf-alpha", "delete-once");
 
   assert.deepEqual(result, {
     available: true,
-    data: { workspaceId: "workspace / alpha", status: "deleted", operationId: "delete-alpha" }
+    data: { workspaceId: "workspace / alpha", status: "accepted", operationId: "delete-alpha" }
   });
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].path, "/api/workspaces/workspace%20%2F%20alpha");
+  assert.equal(requests[0].path, "/api/v2/workspaces/workspace%20%2F%20alpha");
   assert.equal(requests[0].init?.method, "DELETE");
-  assert.equal(new Headers(requests[0].init?.headers).get("x-opl-csrf"), "csrf-alpha");
+  // The owner owns the deletion, so the Console forwards the caller's exact
+  // Workspace name and its explicit data-destruction acknowledgement.
+  assert.deepEqual(JSON.parse(String(requests[0].init?.body)), { confirmationName: "Alpha Workspace", acknowledgeDataDestruction: true });
+  assert.equal(new Headers(requests[0].init?.headers).get("X-CSRF-Token"), "csrf-alpha");
   assert.equal(new Headers(requests[0].init?.headers).get("Idempotency-Key"), "delete-once");
 });
 
-test("Workspace delete adapter reports an unlanded backend route as unavailable", async () => {
+test("Workspace delete adapter reports the owner's refused command instead of a completed deletion", async () => {
   globalThis.fetch = async () => new Response(JSON.stringify({ error: "method_not_allowed" }), {
     status: 405,
     headers: { "content-type": "application/json" }
   });
 
-  assert.deepEqual(await workspaceApi.deleteWorkspace("workspace-alpha", "Alpha Workspace", "csrf-alpha", "delete-once"), {
-    available: false,
-    reasonCode: "workspace_delete_unavailable"
-  });
+  await assert.rejects(
+    () => workspaceApi.deleteWorkspace("workspace-alpha", "Alpha Workspace", "csrf-alpha", "delete-once"),
+    /method_not_allowed/
+  );
 });
 
 test("Workspace delete does not relabel an owner not-found response as route unavailability", async () => {
@@ -166,263 +164,6 @@ test("Workspace owner deletion separates resource facts from refund and operatio
   assert.equal(workspaceApi.projectWorkspaceOwnerDeletion({ ...deletion, dataDeletionStatus: "unknown" }, operation).status, "manual_review");
 });
 
-test("Workspace delete scopes busy and reuses its intent after a late response", async () => {
-  const demo = await startConsoleDemoServer({ port: 0, log: false });
-  const browser = await launchBrowser({ headless: true });
-  let releaseDelete: (() => void) | undefined;
-  let releaseListRefresh: (() => void) | undefined;
-  try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    let workspaceListReads = 0;
-    page.on("request", (request) => {
-      const url = new URL(request.url());
-      if (request.method() === "GET" && url.pathname === "/api/workspaces") workspaceListReads += 1;
-    });
-
-    await page.goto(`${demo.origin}/login`, { waitUntil: "networkidle" });
-    await page.getByLabel("邮箱").fill(CONSOLE_DEMO_CREDENTIALS.customer.email);
-    await page.getByLabel("密码").fill(CONSOLE_DEMO_CREDENTIALS.customer.password);
-    await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.waitForURL(/\/console\/overview$/);
-    await page.goto(`${demo.origin}/console/workspaces/ws-1`, { waitUntil: "networkidle" });
-    await openAdvancedSettings(page);
-
-    const deleteResponse: WorkspaceDeleteResponse = {
-      workspaceId: "ws-1",
-      status: "deleted",
-      operationId: "delete-ws-1"
-    };
-    const idempotencyKeys: string[] = [];
-    let deletion: WorkspaceDeletionDTO | null = null;
-    await page.route("**/api/workspaces/ws-1/deletion", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(deletion) }));
-    let holdDelete: (() => void) | undefined;
-    let observeRetry: (() => void) | undefined;
-    const deleteHeld = new Promise<void>((resolve) => { holdDelete = resolve; });
-    const retryObserved = new Promise<void>((resolve) => { observeRetry = resolve; });
-    const deleteReleased = new Promise<void>((resolve) => { releaseDelete = resolve; });
-    await page.route("**/api/workspaces/ws-1", async (route) => {
-      if (route.request().method() !== "DELETE") {
-        await route.continue();
-        return;
-      }
-      idempotencyKeys.push(route.request().headers()["idempotency-key"] || "");
-      const firstAttempt = idempotencyKeys.length === 1;
-      if (firstAttempt) {
-        holdDelete?.();
-        await deleteReleased;
-      } else {
-        demo.state.workspaces = demo.state.workspaces.filter((workspace) => workspace.id !== "ws-1");
-        deletion = { workspaceId: "ws-1", operationId: "delete-ws-1", status: "deleted", phase: "complete", receiptId: "receipt-delete-ws-1" };
-      }
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(deleteResponse)
-      });
-      if (!firstAttempt) observeRetry?.();
-    });
-
-    const firstDelete = page.getByRole("button", { name: "删除工作空间", exact: true });
-    await firstDelete.click();
-    await page.getByRole("dialog").getByRole("button", { name: "确认删除", exact: true }).click();
-    await deleteHeld;
-    await page.getByRole("heading", { name: "正在提交删除请求", exact: true }).waitFor({ state: "visible" });
-
-    await page.getByRole("button", { name: "工作空间列表", exact: true }).click();
-    await page.waitForURL(/\/console\/workspaces$/);
-    await page.locator(".workspace-list-row").filter({ hasText: "Second Workspace" }).click();
-    await page.waitForURL(/\/console\/workspaces\/ws-2$/);
-    await page.getByRole("heading", { name: "Second Workspace", exact: true }).waitFor({ state: "visible" });
-    await openAdvancedSettings(page);
-
-    const secondDelete = page.getByRole("button", { name: "删除工作空间", exact: true });
-    assert.equal(await secondDelete.getAttribute("aria-busy"), null);
-    assert.equal(await secondDelete.isDisabled(), false);
-    const readsBeforeRelease = workspaceListReads;
-
-    const lateDeleteResponse = page.waitForResponse((response) => {
-      const request = response.request();
-      return request.method() === "DELETE" && new URL(response.url()).pathname === "/api/workspaces/ws-1";
-    });
-    releaseDelete?.();
-    await lateDeleteResponse;
-    await page.evaluate(() => new Promise<void>((resolve) => {
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-    }));
-
-    assert.equal(await secondDelete.isDisabled(), false);
-    assert.equal(workspaceListReads, readsBeforeRelease);
-    assert.match(page.url(), /\/console\/workspaces\/ws-2$/);
-    assert.equal(await page.locator(".toast").count(), 0);
-    assert.equal(await page.getByText("Workspace 已删除", { exact: true }).count(), 0);
-    assert.equal(await page.getByText("删除结果尚未获得权威回读确认", { exact: true }).count(), 0);
-
-    await page.getByRole("button", { name: "工作空间列表", exact: true }).click();
-    await page.waitForURL(/\/console\/workspaces$/);
-    await page.locator(".workspace-list-row").filter({ hasText: "Pilot Workspace" }).click();
-    await page.waitForURL(/\/console\/workspaces\/ws-1$/);
-    await page.getByRole("heading", { name: "Pilot Workspace", exact: true }).waitFor({ state: "visible" });
-    await openAdvancedSettings(page);
-
-    // Deletion confirmation precedes the list route's own authoritative read.
-    // Hold that response so the assertions cannot race its rendering commit.
-    let observeListRefresh: (() => void) | undefined;
-    const listRefreshHeld = new Promise<void>((resolve) => { observeListRefresh = resolve; });
-    const listRefreshReleased = new Promise<void>((resolve) => { releaseListRefresh = resolve; });
-    await page.route("**/api/workspaces?*", async (route) => {
-      if (new URL(route.request().url()).searchParams.get("pageSize") !== String(CUSTOMER_WORKSPACE_LIST_PAGE_SIZE)) return route.continue();
-      const response = await route.fetch();
-      observeListRefresh?.();
-      await listRefreshReleased;
-      await route.fulfill({ response });
-    });
-
-    const retryDelete = page.getByRole("button", { name: "删除工作空间", exact: true });
-    assert.equal(await retryDelete.getAttribute("aria-busy"), null);
-    assert.equal(await retryDelete.isDisabled(), false);
-    await retryDelete.click();
-    await page.getByRole("dialog").getByRole("button", { name: "确认删除", exact: true }).click();
-    await retryObserved;
-    await page.waitForURL(/\/console\/workspaces$/);
-    await page.getByText("Workspace 已删除", { exact: true }).waitFor({ state: "visible" });
-    await listRefreshHeld;
-    await page.locator(".workspace-list-page").waitFor({ state: "visible" });
-    assert.equal(await page.getByRole("button", { name: "新建工作空间", exact: true }).count(), 0);
-    releaseListRefresh?.();
-    await page.locator(".workspace-list-row").filter({ hasText: "Second Workspace" }).waitFor({ state: "visible" });
-    assert.equal(await page.getByRole("button", { name: "新建工作空间", exact: true }).count(), 0);
-
-    assert.equal(idempotencyKeys.length, 2);
-    assert.match(idempotencyKeys[0], /^workspace-delete:/);
-    assert.equal(idempotencyKeys[1], idempotencyKeys[0]);
-    assert.equal(await page.locator(".workspace-list-row").filter({ hasText: "Pilot Workspace" }).count(), 0);
-  } finally {
-    releaseDelete?.();
-    releaseListRefresh?.();
-    await browser.close();
-    await demo.close();
-  }
-});
-
-test("Workspace deletion survives closing the page and remains pending until its original receipt and absence are confirmed", { timeout: 90_000 }, async () => {
-  const demo = await startConsoleDemoServer({ port: 0, log: false });
-  const browser = await launchBrowser({ headless: true });
-  try {
-    for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
-      const context = await browser.newContext({ viewport });
-      const pageErrors: string[] = [];
-      const externalRequests: string[] = [];
-      context.on("page", (page) => page.on("pageerror", (error) => pageErrors.push(error.message)));
-      let deletion: WorkspaceDeletionDTO | null = null;
-      let absent = false;
-      let writes = 0;
-      await context.route("**/*", async (route) => {
-        const url = new URL(route.request().url());
-        if (url.origin !== demo.origin) {
-          externalRequests.push(route.request().url());
-          return route.abort("blockedbyclient");
-        }
-        if (url.pathname === "/@vite/client") return route.fulfill({ contentType: "application/javascript", body: viteClientWithoutHmrTransport });
-        return route.continue();
-      });
-      await context.route("**/api/workspaces?*", async (route) => {
-        const upstream = await route.fetch();
-        const source = await upstream.json() as SourceEnvelope<WorkspaceListData>;
-        assert.equal(source.available, true);
-        if (source.available && absent) {
-          source.data.items = source.data.items.filter((workspace) => workspace.id !== "ws-1");
-          source.data.total = source.data.items.length;
-        }
-        await route.fulfill({ response: upstream, body: JSON.stringify(source) });
-      });
-      await context.route("**/api/workspaces/ws-1/deletion", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(deletion) }));
-      await context.route("**/api/workspaces/ws-1", async (route) => {
-        assert.equal(route.request().method(), "DELETE");
-        writes += 1;
-        assert.ok(route.request().headers()["idempotency-key"]);
-        assert.ok(route.request().headers()["x-opl-csrf"]);
-        deletion = {
-          workspaceId: "ws-1", operationId: "delete-original-ws-1", status: "pending", phase: "runtime_secret_absent",
-          stage: "runtime_absent", pageState: "waiting", refundStatus: "blocked"
-        };
-        await route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify(deletion) });
-      });
-      let page = await context.newPage();
-      await page.goto(`${demo.origin}/login`, { waitUntil: "domcontentloaded" });
-      await page.getByLabel("邮箱").fill(CONSOLE_DEMO_CREDENTIALS.customer.email);
-      await page.getByLabel("密码").fill(CONSOLE_DEMO_CREDENTIALS.customer.password);
-      await page.getByRole("button", { name: "登录", exact: true }).click();
-      await page.waitForURL(/\/console\/overview$/);
-      await page.goto(`${demo.origin}/console/workspaces/ws-1`, { waitUntil: "domcontentloaded" });
-      await page.getByRole("button", { name: "删除工作空间", exact: true }).waitFor({ state: "visible" });
-      assert.match(await page.locator(".workspace-delete-panel").innerText(), /删除和退款是独立操作/);
-      assert.doesNotMatch(await page.locator(".workspace-delete-panel").innerText(), /符合原单退款政策时自动处理|不会自动退款/);
-      await page.getByRole("button", { name: "删除工作空间", exact: true }).click();
-      const legacyDeleteDialog = page.getByRole("dialog");
-      await legacyDeleteDialog.waitFor({ state: "visible" });
-      const legacyDeleteText = await legacyDeleteDialog.innerText();
-      assert.match(legacyDeleteText, /请先自行下载/);
-      assert.match(legacyDeleteText, /关闭页面后仍会继续处理/);
-      assert.match(legacyDeleteText, /删除和退款是独立操作/);
-      assert.match(legacyDeleteText, /退款结果以原单回读为准/);
-      assert.doesNotMatch(legacyDeleteText, /符合原单退款政策时自动处理|不会自动退款/);
-      await legacyDeleteDialog.getByRole("button", { name: "确认删除", exact: true }).click();
-      await page.getByRole("heading", { name: "正在删除工作空间", exact: true }).waitFor({ state: "visible" });
-      assert.equal(writes, 1);
-      assert.equal(await page.getByRole("button", { name: "打开工作空间", exact: true }).count(), 0);
-      assert.equal(await page.getByRole("button", { name: "删除工作空间", exact: true }).count(), 0);
-      await page.close();
-
-      // A converging readback is retrying: the page names the stage, the scheduled
-      // retry and the separate refund status instead of a generic "pending".
-      deletion = {
-        workspaceId: "ws-1", operationId: "delete-original-ws-1", status: "pending", phase: "storage_absent",
-        stage: "storage_absent", pageState: "retrying", nextRetryAt: new Date(Date.now() + 60_000).toISOString(), refundStatus: "blocked"
-      };
-      page = await context.newPage();
-      await page.goto(`${demo.origin}/console/workspaces/ws-1`, { waitUntil: "domcontentloaded" });
-      await page.getByRole("heading", { name: "正在重试删除", exact: true }).waitFor({ state: "visible" });
-      await page.getByText("正在等待数据盘解绑并销毁", { exact: true }).waitFor({ state: "visible" });
-      await page.getByText("退款等待资源删除确认", { exact: true }).waitFor({ state: "visible" });
-      assert.equal(writes, 1, "reopening reads the original operation without resubmitting DELETE");
-      assert.equal(await page.getByRole("button", { name: "删除工作空间", exact: true }).count(), 0);
-      absent = true;
-      deletion = { ...deletion, phase: "workspace_absent", stage: "workspace_absent" };
-      await page.getByRole("button", { name: "刷新删除状态", exact: true }).click();
-      await page.getByRole("heading", { name: "正在重试删除", exact: true }).waitFor({ state: "visible" });
-      assert.equal(await page.getByText("Workspace 已删除", { exact: true }).count(), 0);
-      // An identity conflict blocks the deletion, keeps the refund out of reach and
-      // offers no manual completion control.
-      deletion = {
-        ...deletion, status: "manual_review", phase: "storage_absent", stage: "storage_absent", pageState: "blocked",
-        reasonCode: "fabric_storage_identity_conflict", nextRetryAt: undefined
-      };
-      await page.getByRole("button", { name: "刷新删除状态", exact: true }).click();
-      await page.getByRole("heading", { name: "删除已暂停，需要核对", exact: true }).waitFor({ state: "visible" });
-      await page.getByText("数据盘身份与原始开通记录不一致", { exact: false }).first().waitFor({ state: "visible" });
-      await page.getByText("fabric_storage_identity_conflict", { exact: true }).first().waitFor({ state: "visible" });
-      assert.equal(await page.getByRole("button", { name: "删除工作空间", exact: true }).count(), 0);
-      assert.equal(await page.getByRole("button", { name: /确认删除完成|强制完成/ }).count(), 0);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
-      deletion = {
-        ...deletion, status: "deleted", phase: "complete", stage: "receipt_recorded", pageState: "completed",
-        reasonCode: undefined, receiptId: "receipt-delete-original-ws-1", refundStatus: "succeeded"
-      };
-      await page.getByRole("button", { name: "刷新删除状态", exact: true }).click();
-      await page.waitForURL(/\/console\/workspaces$/);
-      await page.getByText("Workspace 已删除", { exact: true }).waitFor({ state: "visible" });
-      assert.equal(await page.locator(".workspace-list-row").filter({ hasText: "Pilot Workspace" }).count(), 0);
-      assert.equal(writes, 1);
-      assert.deepEqual(pageErrors, []);
-      assert.deepEqual(externalRequests, []);
-      await context.close();
-    }
-  } finally {
-    await browser.close();
-    await demo.close();
-  }
-});
-
 async function startCloudWorkspaceDeleteBrowser() {
   const session: AuthSession = {
     user: { id: "user-customer", accountId: "acct-1", role: "", email: "customer@example.invalid", status: "active" },
@@ -433,13 +174,9 @@ async function startCloudWorkspaceDeleteBrowser() {
     deliveryModel: "agent_saas", status: "active", resourceReadiness: "ready", applicationAvailability: "available",
     createdAt: "2026-10-19T00:00:00Z", updatedAt: "2026-10-19T00:00:00Z", version: "1"
   };
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   try {
     return { ...await startConsoleDemoServer({ port: 0, log: false }), session, workspace };
   } finally {
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 }
 

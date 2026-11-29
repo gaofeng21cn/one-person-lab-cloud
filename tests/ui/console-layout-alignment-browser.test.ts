@@ -5,6 +5,7 @@ import type { Page } from "playwright";
 
 import { CONSOLE_DEMO_CREDENTIALS, startConsoleDemoServer } from "../../tools/start-console-demo.ts";
 import { launchBrowser } from "../../tools/launch-browser.ts";
+import { cloudOperatorSession, cloudBrowserSession, routeCloudConsole } from "./cloud-browser-session.ts";
 
 /*
  * 页面网格对齐回归：每个页面都不允许出现「内容跑出容器盒」的情况，
@@ -179,6 +180,9 @@ const MEASURE = `(() => {
 })()`;
 
 async function login(page: Page, origin: string, admin: boolean) {
+  // The Console has one track: the session and every read live on the BFF, so
+  // the layout lane answers that surface instead of a retired one.
+  await routeCloudConsole(page, { session: admin ? cloudOperatorSession : cloudBrowserSession });
   const credentials = admin ? CONSOLE_DEMO_CREDENTIALS.admin : CONSOLE_DEMO_CREDENTIALS.customer;
   await page.goto(`${origin}/login`, { waitUntil: "domcontentloaded" });
   await page.getByLabel("邮箱").fill(credentials.email);

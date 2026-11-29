@@ -147,11 +147,70 @@ function requestedPeriod(route: Route): GatewayUsagePeriod {
   return period;
 }
 
+// The Gateway owner answers in its own wire spelling: money and counters are
+// decimal strings, the page total is a string, and the usage item omits the
+// timings the owner does not publish. The Console projects that answer, so the
+// fixture has to answer in the owner's spelling.
+function wireKey(value: GatewayKeySummaryDTO) {
+  return {
+    id: value.id, name: value.name, groupId: value.groupId ?? undefined, status: value.status, kind: value.kind,
+    manageable: value.manageable, deletable: value.deletable,
+    ipWhitelist: value.ipWhitelist, ipBlacklist: value.ipBlacklist,
+    quotaUSDMicros: String(value.quotaUsdMicros), quotaUsedUSDMicros: String(value.quotaUsedUsdMicros),
+    rateLimit5hUSDMicros: String(value.rateLimit5hUsdMicros), rateLimit1dUSDMicros: String(value.rateLimit1dUsdMicros),
+    rateLimit7dUSDMicros: String(value.rateLimit7dUsdMicros),
+    usage5hUSDMicros: String(value.usage5hUsdMicros), usage1dUSDMicros: String(value.usage1dUsdMicros),
+    usage7dUSDMicros: String(value.usage7dUsdMicros), currentConcurrency: value.currentConcurrency,
+    lastUsedAt: value.lastUsedAt ?? undefined, lastUsedIp: value.lastUsedIp ?? undefined,
+    expiresAt: value.expiresAt ?? undefined, createdAt: value.createdAt ?? undefined, updatedAt: value.updatedAt ?? undefined
+  };
+}
+
+function wireKeyPage(value: GatewayKeyPageDTO) {
+  return {
+    items: value.items.map(wireKey), total: String(value.total),
+    page: value.page, pageSize: value.pageSize, pages: value.pages
+  };
+}
+
+function wireUsagePage(value: GatewayKeyUsagePageDTO) {
+  return {
+    items: value.items.map((item) => ({
+      apiKeyId: item.apiKeyId, requestId: item.requestId, createdAt: item.createdAt, model: item.model,
+      inboundEndpoint: item.inboundEndpoint, requestType: item.requestType,
+      inputTokens: String(item.inputTokens), outputTokens: String(item.outputTokens),
+      cacheCreationTokens: String(item.cacheCreationTokens), cacheReadTokens: String(item.cacheReadTokens),
+      actualCostUSDMicros: String(item.actualCostUsdMicros)
+    })),
+    total: String(value.total), page: value.page, pageSize: value.pageSize, pages: value.pages
+  };
+}
+
+function wireUsageSummary(value: GatewayUsageSummaryDTO) {
+  return {
+    totalRequests: String(value.totalRequests), totalInputTokens: String(value.totalInputTokens),
+    totalOutputTokens: String(value.totalOutputTokens), totalTokens: String(value.totalTokens),
+    totalActualCostUSDMicros: String(value.totalActualCostUsdMicros)
+  };
+}
+
+// ownerWire picks the owner's wire answer for the requested owner route. The
+// Console reads one owner per route, so the route decides the spelling.
+function ownerWire(pathname: string, envelope: SourceEnvelope<never>): unknown {
+  const data = envelope.data as unknown as Record<string, unknown>;
+  if (pathname.endsWith("/usage-summary")) return wireUsageSummary(data as unknown as GatewayUsageSummaryDTO);
+  if (pathname.endsWith("/usage")) return wireUsagePage(data as unknown as GatewayKeyUsagePageDTO);
+  if (/^\/api\/v2\/gateway\/keys$/.test(pathname)) return wireKeyPage(data as unknown as GatewayKeyPageDTO);
+  if (/^\/api\/v2\/gateway\/keys\/[^/]+$/.test(pathname)) return wireKey(data as unknown as GatewayKeySummaryDTO);
+  return data;
+}
+
 async function fulfill<T>(route: Route, envelope: SourceEnvelope<T>) {
+  const pathname = new URL(route.request().url()).pathname;
   await route.fulfill({
     status: 200,
     contentType: "application/json",
-    body: JSON.stringify(envelope)
+    body: JSON.stringify(ownerWire(pathname, envelope as unknown as SourceEnvelope<never>))
   });
 }
 
@@ -166,7 +225,7 @@ async function loginAndOpenUsage(page: Page, origin: string) {
 }
 
 async function routePopulatedKeys(page: Page) {
-  await page.route("**/api/gateway/keys?page=1&pageSize=20", (route) => fulfill(route, source(populatedKeys)));
+  await page.route("**/api/v2/gateway/keys?page=1&pageSize=20", (route) => fulfill(route, source(populatedKeys)));
 }
 
 function waitForUsageResponse(page: Page, keyId: string, period: GatewayUsagePeriod, summary: boolean) {
@@ -238,7 +297,7 @@ test("Gateway usage rejects a late week result after today commits", { timeout: 
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
-    await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       const url = new URL(route.request().url());
       const period = requestedPeriod(route);
       const isSummary = url.pathname.endsWith("/usage-summary");
@@ -288,11 +347,11 @@ test("Gateway usage rejects late results for a previously selected key", { timeo
   let heldRequests = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/gateway/keys?page=1&pageSize=20", (route) => fulfill(route, source(multipleKeys)));
-    await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+    await page.route("**/api/v2/gateway/keys?page=1&pageSize=20", (route) => fulfill(route, source(multipleKeys)));
+    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       const url = new URL(route.request().url());
       const period = requestedPeriod(route);
-      const keyId = url.pathname.split("/")[4];
+      const keyId = url.pathname.split("/")[5];
       const isSummary = url.pathname.endsWith("/usage-summary");
       if (keyId === key.id && period === "week") {
         heldRequests += 1;
@@ -338,8 +397,8 @@ test("Gateway usage rejects a response from an earlier route activation", { time
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
-    await page.route(`**/api/gateway/keys/${key.id}`, (route) => fulfill(route, source(key)));
-    await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+    await page.route(`**/api/v2/gateway/keys/${key.id}`, (route) => fulfill(route, source(key)));
+    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       const url = new URL(route.request().url());
       const period = requestedPeriod(route);
       const isSummary = url.pathname.endsWith("/usage-summary");
@@ -394,8 +453,8 @@ test("Gateway usage rejects late results after a Session reset", { timeout: 60_0
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
-    await page.route(`**/api/gateway/keys/${key.id}`, (route) => fulfill(route, source(key)));
-    await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+    await page.route(`**/api/v2/gateway/keys/${key.id}`, (route) => fulfill(route, source(key)));
+    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       const isSummary = new URL(route.request().url()).pathname.endsWith("/usage-summary");
       if (holdRefresh) {
         heldReads += 1;
@@ -410,7 +469,7 @@ test("Gateway usage rejects late results after a Session reset", { timeout: 60_0
       }
       await fulfill(route, isSummary ? source(usageSummary(30)) : source(usagePage("month")));
     });
-    await page.route("**/api/auth/logout", async (route) => {
+    await page.route("**/api/v2/auth/logout", async (route) => {
       logoutHeld.resolve();
       await releaseLogout.promise;
       await route.fulfill({
@@ -459,11 +518,11 @@ test("Gateway usage clears its current range only after a single-key not-found r
   let keyReadbacks = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/gateway/keys?page=1&pageSize=20", async (route) => {
+    await page.route("**/api/v2/gateway/keys?page=1&pageSize=20", async (route) => {
       listReads += 1;
       await fulfill(route, source(populatedKeys));
     });
-    await page.route(`**/api/gateway/keys/${key.id}`, async (route) => {
+    await page.route(`**/api/v2/gateway/keys/${key.id}`, async (route) => {
       keyReadbacks += 1;
       await route.fulfill({
         status: 404,
@@ -471,7 +530,7 @@ test("Gateway usage clears its current range only after a single-key not-found r
         body: JSON.stringify({ error: "gateway_key_not_found" })
       });
     });
-    await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       const url = new URL(route.request().url());
       await fulfill(route, url.pathname.endsWith("/usage-summary")
         ? source(usageSummary(30))
@@ -503,11 +562,11 @@ test("Gateway usage preserves key identity when authoritative readback is transi
   let keyReadbacks = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/gateway/keys?page=1&pageSize=20", async (route) => {
+    await page.route("**/api/v2/gateway/keys?page=1&pageSize=20", async (route) => {
       listReads += 1;
       await fulfill(route, source(populatedKeys));
     });
-    await page.route(`**/api/gateway/keys/${key.id}`, async (route) => {
+    await page.route(`**/api/v2/gateway/keys/${key.id}`, async (route) => {
       keyReadbacks += 1;
       await route.fulfill({
         status: 503,
@@ -515,7 +574,7 @@ test("Gateway usage preserves key identity when authoritative readback is transi
         body: JSON.stringify({ error: "gateway_key_unavailable" })
       });
     });
-    await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       const url = new URL(route.request().url());
       await fulfill(route, url.pathname.endsWith("/usage-summary")
         ? source(usageSummary(30))
@@ -546,7 +605,7 @@ test("Gateway usage renders successful records independently from a failed summa
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
-    await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname.endsWith("/usage-summary")) {
         summaryReads += 1;
@@ -592,7 +651,7 @@ test("Gateway usage renders a successful summary independently from failed recor
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
-    await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       const url = new URL(route.request().url());
       if (!url.pathname.endsWith("/usage-summary")) {
         usageReads += 1;
@@ -636,13 +695,13 @@ test("Gateway usage selects the twenty-first key and refreshes it through author
   const keyQueries: Array<{ page: number; search: string }> = [];
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route(`**/api/gateway/keys/${twentyFirstKey.id}`, async (route) => {
+    await page.route(`**/api/v2/gateway/keys/${twentyFirstKey.id}`, async (route) => {
       selectedKeyReadbacks += 1;
       await fulfill(route, source(twentyFirstKey));
     });
-    await page.route("**/api/gateway/keys*", async (route) => {
+    await page.route("**/api/v2/gateway/keys*", async (route) => {
       const url = new URL(route.request().url());
-      if (url.pathname !== "/api/gateway/keys") {
+      if (url.pathname !== "/api/v2/gateway/keys") {
         await route.fallback();
         return;
       }
@@ -658,9 +717,9 @@ test("Gateway usage selects the twenty-first key and refreshes it through author
         pages: 2
       } satisfies GatewayKeyPageDTO));
     });
-    await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       const url = new URL(route.request().url());
-      const keyId = url.pathname.split("/")[4];
+      const keyId = url.pathname.split("/")[5];
       const selectedKey = keyId === twentyFirstKey.id
         ? twentyFirstKey
         : firstTwentyKeys.find((item) => item.id === keyId) || key;
@@ -715,9 +774,9 @@ test("Gateway usage key search rejects stale responses and restores focus after 
   let oldSearchReads = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/gateway/keys*", async (route) => {
+    await page.route("**/api/v2/gateway/keys*", async (route) => {
       const url = new URL(route.request().url());
-      if (url.pathname !== "/api/gateway/keys") {
+      if (url.pathname !== "/api/v2/gateway/keys") {
         await route.fallback();
         return;
       }
@@ -740,7 +799,7 @@ test("Gateway usage key search rejects stale responses and restores focus after 
       }
       await fulfill(route, source(populatedKeys));
     });
-    await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       const url = new URL(route.request().url());
       await fulfill(route, url.pathname.endsWith("/usage-summary")
         ? source(usageSummary(30))
@@ -802,7 +861,7 @@ test("Gateway usage pagination retries the requested page without reloading summ
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
-    await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname.endsWith("/usage-summary")) {
         summaryReads += 1;
@@ -852,7 +911,7 @@ test("Gateway usage rejects available records with the wrong page identity", { t
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
-    await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname.endsWith("/usage-summary")) {
         await fulfill(route, source(usageSummary(30)));
@@ -927,7 +986,7 @@ test("Gateway usage keeps an available zero summary when request records are emp
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
-    await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       const url = new URL(route.request().url());
       await fulfill(route, url.pathname.endsWith("/usage-summary")
         ? source(usageSummary(0))
@@ -949,8 +1008,8 @@ test("Gateway usage does not request usage when the account has no keys", { time
   let usageReads = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/gateway/keys?page=1&pageSize=20", (route) => fulfill(route, source(emptyKeys, "empty")));
-    await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+    await page.route("**/api/v2/gateway/keys?page=1&pageSize=20", (route) => fulfill(route, source(emptyKeys, "empty")));
+    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       usageReads += 1;
       await route.abort();
     });
@@ -982,7 +1041,7 @@ test("Gateway usage preserves the result-first hierarchy in desktop and mobile v
         if (url.origin !== demo.origin && url.protocol !== "data:") externalRequests.push(request.url());
       });
       await routePopulatedKeys(page);
-      await page.route("**/api/gateway/keys/*/usage*", async (route) => {
+      await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
         const url = new URL(route.request().url());
         await fulfill(route, url.pathname.endsWith("/usage-summary")
           ? source(usageSummary(7))
@@ -1065,8 +1124,6 @@ const canonicalKey = {
   };
 
 test("Cloud personal Key adapter preserves public money casing and the owner's management facts", { timeout: 60_000 }, async () => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
 
@@ -1209,14 +1266,10 @@ test("Cloud personal Key adapter preserves public money casing and the owner's m
   } finally {
     await browser.close();
     await demo.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });
 
 test("Cloud Key credential reauthentication preserves session and wallet and exposes the personal Key management capability", { timeout: 60_000 }, async () => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   try {
@@ -1286,14 +1339,10 @@ test("Cloud Key credential reauthentication preserves session and wallet and exp
   } finally {
     await browser.close();
     await demo.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });
 
 test("Cloud usage ignores an old session reauthentication response and prompts only for current credentials", { timeout: 90_000 }, async () => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   const held = deferred<void>();
@@ -1400,7 +1449,5 @@ test("Cloud usage ignores an old session reauthentication response and prompts o
     release.resolve();
     await browser.close();
     await demo.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });

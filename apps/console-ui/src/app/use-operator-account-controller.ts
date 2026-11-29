@@ -25,7 +25,6 @@ import type {
 } from "../api/dtos.ts";
 import { authorizationFailureState } from "./authorization-error.ts";
 import { requestConfirm } from "./confirm-dialog-store.ts";
-import { cloudIdentity } from "./console-identity.ts";
 import type { OperatorAccountController, RemoteState } from "./console-controller-types.ts";
 import {
   accountCommandSucceeded,
@@ -41,7 +40,6 @@ import {
   provisionCommandAccepted,
   provisionCommandSucceeded,
   provisionOwnerReadbackMatches,
-  provisionReadbackMatches,
   resolveProvisionAccountIntent,
   sameAccountIdentity,
   seedLinkRelayCommandSucceeded,
@@ -178,18 +176,18 @@ export function useOperatorAccountController({
   }, []);
 
   const queryForApi = useCallback(() => (
-    cloudIdentity ? searchRef.current.trim() || undefined : undefined
+    searchRef.current.trim() || undefined
   ), []);
 
   const loadSoftwarePackages = useCallback(async (session: AuthSession) => {
-    if (!activeRef.current || !cloudIdentity) return;
+    if (!activeRef.current) return;
     const generation = ++catalogGeneration.current;
     const scope = scopeGeneration.current;
     const userId = session.user.id;
     const csrfToken = session.csrfToken;
     setSoftwarePackages((current) => ({ ...current, loading: true, error: "" }));
     try {
-      const result = await getOperatorSoftwarePackages(undefined, cloudIdentity);
+      const result = await getOperatorSoftwarePackages();
       if (generation !== catalogGeneration.current || !requestOwnsScope(scope, userId, csrfToken)) return;
       setSoftwarePackages({ value: result, loading: false, error: "" });
     } catch (error) {
@@ -211,7 +209,7 @@ export function useOperatorAccountController({
     const csrfToken = session.csrfToken;
     setAccounts((current) => ({ ...current, loading: true, error: "" }));
     try {
-      const result = await getOperatorAccountsPage(requestedPage, pageSize, undefined, cloudIdentity, queryForApi());
+      const result = await getOperatorAccountsPage(requestedPage, pageSize, undefined, queryForApi());
       if (generation !== listGeneration.current || !requestOwnsScope(scope, userId, csrfToken)) return;
       if (result.available && (result.data.page !== requestedPage || result.data.pageSize !== pageSize)) {
         throw new Error("operator_account_page_mismatch");
@@ -221,7 +219,7 @@ export function useOperatorAccountController({
       if (generation !== listGeneration.current || !requestOwnsScope(scope, userId, csrfToken)) return;
       const authorization = authorizationFailureState(error);
       setAccounts(authorization ?? {
-        value: unavailableSource(cloudIdentity ? "tenant+sub2api" : "control-plane+sub2api"),
+        value: unavailableSource("tenant+sub2api"),
         loading: false,
         error: friendlyError(error)
       });
@@ -245,7 +243,6 @@ export function useOperatorAccountController({
     const normalized = query.trim();
     searchRef.current = normalized;
     setSearchQuery(query);
-    if (!cloudIdentity) return;
     const session = currentSession();
     if (!session || !activeRef.current) return;
     pageRef.current = 1;
@@ -261,7 +258,7 @@ export function useOperatorAccountController({
     const firstPage = preferredPage ?? 1;
     const activeSearch = queryForApi();
     const readPage = async (requestedPage: number) => {
-      const result = await getOperatorAccountsPage(requestedPage, pageSize, undefined, cloudIdentity, activeSearch);
+      const result = await getOperatorAccountsPage(requestedPage, pageSize, undefined, activeSearch);
       if (!requestOwnsScope(scope, session.user.id, session.csrfToken)) return null;
       if (!result.available) return null;
       if (result.data.page !== requestedPage || result.data.pageSize !== pageSize) {
@@ -363,9 +360,7 @@ export function useOperatorAccountController({
       const readback = await findAccountProjection(
         session,
         scope,
-        (candidate) => cloudIdentity
-          ? provisionOwnerReadbackMatches(candidate, result, nextIntent.input)
-          : provisionReadbackMatches(candidate, result, nextIntent.input)
+        (candidate) => provisionOwnerReadbackMatches(candidate, result, nextIntent.input)
       );
       if (generation !== provisionGeneration.current || provisionClaim.current !== claim
         || !requestOwnsScope(scope, userId, csrfToken)) return null;
@@ -518,7 +513,7 @@ export function useOperatorAccountController({
     const scope = scopeGeneration.current;
     const userId = session.user.id;
     const csrfToken = session.csrfToken;
-    const targetId = cloudIdentity ? String(account.sub2apiUserId).trim() : accountId;
+    const targetId = String(account.sub2apiUserId).trim();
     if (!targetId) {
       releaseAccount(accountId, claim);
       return false;
@@ -553,7 +548,7 @@ export function useOperatorAccountController({
   const setServiceEntitlement = useCallback(async (accountId: string, serviceId: string, enabled: boolean) => {
     const session = currentSession();
     const account = currentAccount(accountId);
-    if (!session || !activeRef.current || !account || !cloudIdentity) return;
+    if (!session || !activeRef.current || !account) return;
     const confirmed = await requestConfirm({
       title: enabled ? `开通 ${serviceId} 服务` : `停用 ${serviceId} 服务`,
       description: enabled
@@ -707,7 +702,7 @@ export function useOperatorAccountController({
 
   const seedActiveLinkRelayEntitlements = useCallback(async () => {
     const session = currentSession();
-    if (!session || !activeRef.current || !cloudIdentity || relaySeedClaim.current) return null;
+    if (!session || !activeRef.current || relaySeedClaim.current) return null;
     const confirmed = await requestConfirm({
       title: "补录存量 Gateway 用户 Link Relay 白名单",
       description: "将当前 OPL Gateway 中所有正常状态的活跃用户批量纳入 Link Relay 白名单；已被显式撤销的用户记录不会被覆盖。确认执行？",

@@ -23,7 +23,6 @@ import {
   presentBillingReceiptAmount,
   presentBillingStatus
 } from "../app/customer-experience-model.ts";
-import { presentWorkspaceRenewal } from "../app/workspace-experience-model.ts";
 import type { AnnouncementDTO, SourceEnvelope, WorkspaceSettlementTrend } from "../api/dtos.ts";
 import { GatewayUsagePage } from "../components/gateway-usage/GatewayUsagePage.tsx";
 import { KeysPanel } from "../components/keys/KeysPanel.tsx";
@@ -31,7 +30,6 @@ import { useWorkspaceSubscriptionPlans } from "../app/use-workspace-subscription
 import { WorkspaceSubscriptionPanel } from "../components/workspaces/WorkspaceSubscriptionPanel.tsx";
 import { WorkspaceDetailPage } from "../components/workspaces/WorkspaceDetailPage.tsx";
 import { WorkspaceLaunchPage } from "../components/workspaces/WorkspaceLaunchPage.tsx";
-import { cloudIdentity } from "../app/console-identity.ts";
 import { WorkspaceListPage, WorkspaceSummaryRow } from "../components/workspaces/WorkspaceListPage.tsx";
 import { WorkspaceModelsPage } from "../components/workspaces/WorkspaceModelsPage.tsx";
 import { SourceState } from "../components/source/SourceState.tsx";
@@ -236,7 +234,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
           >
             {(data) => (
               <div className="overview-workspace-table table-wrap">
-                <table><thead><tr><th>工作空间</th><th>{cloudIdentity ? "交付模式" : "套餐"}</th><th>当前状态</th><th>已付至</th><th /></tr></thead><tbody>
+                <table><thead><tr><th>工作空间</th><th>交付模式</th><th>当前状态</th><th>已付至</th><th /></tr></thead><tbody>
                   {data.items.map((workspace) => <WorkspaceSummaryRow controller={controller} key={workspace.id} workspace={workspace} />)}
                 </tbody></table>
               </div>
@@ -246,7 +244,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
 
         <section className="panel overview-trend" aria-label="工作空间净扣款趋势">
           <div className="panel-title">
-            <div><h2>{cloudIdentity ? "个人历史工作空间净扣款" : "工作空间净扣款趋势"}</h2><span>近 14 天 · 开通与续费扣款、关联退款（按资金发生日）</span></div>
+            <div><h2>个人历史工作空间净扣款</h2><span>近 14 天 · 开通与续费扣款、关联退款（按资金发生日）</span></div>
             <Button onClick={() => { controller.billing.setView("receipts"); controller.navigate("/console/billing"); }} size="sm" variant="ghost">查看账单记录<ArrowRight aria-hidden size={15} /></Button>
           </div>
           <SourceState
@@ -269,7 +267,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
         </section>
 
         <section className="panel overview-receipts">
-          <div className="panel-title"><h2>{cloudIdentity ? "个人历史费用" : "最近费用"}</h2><Button onClick={() => controller.navigate("/console/billing")} size="sm" variant="ghost">全部</Button></div>
+          <div className="panel-title"><h2>个人历史费用</h2><Button onClick={() => controller.navigate("/console/billing")} size="sm" variant="ghost">全部</Button></div>
           <SourceState
             empty={controller.billing.receipts.value?.status === "empty"}
             emptyTitle="暂无费用记录"
@@ -361,27 +359,15 @@ function BillingPage({ controller }: { controller: ConsoleController }) {
   const receipts = sourceData(billing.receipts.value)?.receipts || [];
   const receipt = sourceData(billing.detail.value);
   const workspaces = sourceData(workspaceRead.workspaces.value)?.items || [];
-  const subscriptionPlans = useWorkspaceSubscriptionPlans(controller.session, cloudIdentity && billing.view === "terms" && workspaces.length > 0);
+  const subscriptionPlans = useWorkspaceSubscriptionPlans(controller.session, billing.view === "terms" && workspaces.length > 0);
   const workspaceName = (workspaceId?: string) => workspaces.find((item) => item.id === workspaceId)?.name || "工作空间名称暂不可用";
   const workspacesForbidden = workspaceRead.access === "forbidden";
   const workspacesRestricted = workspaceRead.access === "not_enabled" || workspacesForbidden;
   return <section className="billing-page">
     <p>工作空间月费与 API 用量从同一账户余额扣除；退款退回原账户余额。<PageLink controller={controller} path="/console/api/usage">查看 API 用量</PageLink></p>
-    <SegmentedControl ariaLabel="费用视图" onChange={(value) => billing.setView(value)} options={[{ value: "terms", label: "订阅与续费" }, { value: "receipts", label: cloudIdentity ? "个人历史账单" : "账单记录" }]} value={billing.view} />
-    {billing.view === "terms" ? <section className="panel billing-surface" data-slide="C-BIL-01"><div className="panel-title"><h2>订阅与续费</h2></div><SourceState source={workspaceRead.workspaces.value} empty={workspaceRead.workspaces.value?.status === "empty"} emptyTitle="暂无订阅" error={workspaceRead.workspaces.error} errorDescription="暂时无法读取订阅与续费信息，请稍后重试。" loading={workspaceRead.workspaces.loading} notice={workspacesRestricted} noticeDescription={workspacesForbidden ? "当前账号暂无工作空间访问权限，请联系管理员。" : "当前账号尚未开通工作空间白名单，暂无订阅与续费信息；API 用量与余额仍可正常使用。"} noticeKind="permission" noticeTitle={workspacesForbidden ? "无权查看工作空间订阅" : "工作空间订阅尚未开通"} onRetry={() => void workspaceRead.refresh()} unavailableDescription="暂时无法读取订阅与续费信息，请稍后重试。" unavailableTitle="订阅与续费暂不可用">{(data) => <>{cloudIdentity ? <div className="billing-subscriptions" role="list">{data.items.map((item) => <article className="billing-subscription-row" key={item.id} role="listitem"><header className="billing-subscription-row__heading"><h3><PageLink controller={controller} path={`/console/workspaces/${encodeURIComponent(item.id)}`}>{item.name || "未命名工作空间"}</PageLink></h3></header><WorkspaceSubscriptionPanel layout="billing" plans={subscriptionPlans} session={controller.session} workspace={item} /></article>)}</div> : <><div className="table-wrap billing-table-desktop"><table><thead><tr><th>工作空间</th><th>套餐</th><th>月度总价</th><th>计费周期</th><th>续费状态</th><th>自动续费</th></tr></thead><tbody>{data.items.map((item) => <tr key={item.id}><td><PageLink controller={controller} path={`/console/workspaces/${encodeURIComponent(item.id)}`}>{item.name || "未命名工作空间"}</PageLink></td><td>{item.packageId?.toUpperCase() || "-"}</td><td>{formatUsdMicros(item.totalUsdMicros)}</td><td>{item.periodStart && item.paidThrough ? `${formatDate(item.periodStart)} 至 ${formatDate(item.paidThrough)}` : "-"}</td><td>{presentWorkspaceRenewal(item.renewalStatus).label}</td><td>{item.autoRenew === true ? "开启" : item.autoRenew === false ? "关闭" : "-"}</td></tr>)}</tbody></table></div><div className="billing-list-mobile" role="list">{data.items.map((item) => {
-      const path = item.id ? `/console/workspaces/${encodeURIComponent(item.id)}` : null;
-      const card = <>
-        <div className="billing-subscription-mobile__identity"><strong>{item.name || "未命名工作空间"}</strong><small>Workspace ID: {item.id || "暂不可用"}</small></div>
-        <div className="billing-subscription-mobile__plan"><div><small>套餐</small><strong>{item.packageId?.toUpperCase() || "暂不可用"}</strong></div><div className="billing-subscription-mobile__amount"><small>月度总价</small><strong>{formatUsdMicros(item.totalUsdMicros)}</strong></div></div>
-        <div className="billing-subscription-mobile__period"><small>计费周期</small><strong>{item.periodStart && item.paidThrough ? `${formatDate(item.periodStart)} 至 ${formatDate(item.paidThrough)}` : "暂不可用"}</strong></div>
-        <div className="billing-subscription-mobile__renewal"><div><small>续费状态</small><strong>{presentWorkspaceRenewal(item.renewalStatus).label}</strong></div><div><small>自动续费</small><strong>{item.autoRenew === true ? "开启" : item.autoRenew === false ? "关闭" : "暂不可用"}</strong></div></div>
-        {path ? <ChevronRight aria-hidden className="billing-subscription-mobile__chevron" size={18} /> : null}
-      </>;
-      return path
-        ? <PageLink className="billing-subscription-mobile" controller={controller} key={item.id} path={path}>{card}</PageLink>
-        : <div className="billing-subscription-mobile billing-subscription-mobile--static" key={item.id || item.name} role="listitem">{card}</div>;
-    })}</div></>}<Pagination current={workspaceRead.page} label="订阅分页" onChange={(page) => void workspaceRead.changePage(page)} pages={workspaceRead.pages} /></>}</SourceState></section> : <>
-      <section className="panel billing-surface" data-slide="C-BIL-02"><div className="panel-title"><h2>{cloudIdentity ? "个人历史账单" : "账单记录"}</h2><span>{cloudIdentity ? "本人旧账户的原始记录；团队账单尚未开放" : "按时间顺序分页"}</span></div><SourceState source={billing.receipts.value} empty={billing.receipts.value?.status === "empty"} emptyTitle="暂无账单记录" error={billing.receipts.error} errorDescription="暂时无法读取账单记录，请稍后重试。" loading={billing.receipts.loading} notice={billing.receiptsNoLegacyAccount || billing.historicalBillingRetired} noticeDescription={billing.historicalBillingRetired ? "个人历史账单已停止提供，这条历史不再由任何 Owner 提供。API 消费明细可在 OPL Gateway 中查看。" : "当前账号没有旧版个人账单记录，API 消费明细可在 OPL Gateway 中查看。"} noticeKind="info" noticeTitle={billing.historicalBillingRetired ? "历史账单不再提供" : "无历史账单记录"} onRetry={() => void billing.refresh()} unavailableDescription="暂时无法读取账单记录，请稍后重试。" unavailableTitle="账单记录暂不可用">{() => <><div className="table-wrap billing-table-desktop"><table><thead><tr><th>时间</th><th>类型</th><th>工作空间</th><th>金额</th><th>状态</th><th>操作</th></tr></thead><tbody>{receipts.map((item) => <tr key={item.receiptId}><td>{formatDate(item.createdAt, true)}</td><td>{presentBillingReceiptType(item.type, item.kind).label}</td><td><ReceiptWorkspaceIdentity workspaceId={item.workspaceId} workspaceName={workspaceName(item.workspaceId)} /></td><td>{presentBillingReceiptAmount(item)}</td><td>{presentBillingStatus(item.status).label}</td><td><Button onClick={() => void billing.openReceipt(item.receiptId)} size="sm" variant="ghost">查看</Button></td></tr>)}</tbody></table></div><div className="billing-list-mobile" role="list">{receipts.map((item) => <button key={item.receiptId} onClick={() => void billing.openReceipt(item.receiptId)} role="listitem"><span className="billing-receipt-mobile__identity"><strong>{presentBillingReceiptType(item.type, item.kind).label}</strong><ReceiptWorkspaceIdentity workspaceId={item.workspaceId} workspaceName={workspaceName(item.workspaceId)} /><small>{formatDate(item.createdAt, true)}</small></span><span className="billing-receipt-mobile__result"><strong>{presentBillingReceiptAmount(item)}</strong><small>{presentBillingStatus(item.status).label}</small></span><ChevronRight aria-hidden size={18} /></button>)}</div><ReceiptCursorNotice controller={billing} /></>}</SourceState></section>
+    <SegmentedControl ariaLabel="费用视图" onChange={(value) => billing.setView(value)} options={[{ value: "terms", label: "订阅与续费" }, { value: "receipts", label: "个人历史账单" }]} value={billing.view} />
+    {billing.view === "terms" ? <section className="panel billing-surface" data-slide="C-BIL-01"><div className="panel-title"><h2>订阅与续费</h2></div><SourceState source={workspaceRead.workspaces.value} empty={workspaceRead.workspaces.value?.status === "empty"} emptyTitle="暂无订阅" error={workspaceRead.workspaces.error} errorDescription="暂时无法读取订阅与续费信息，请稍后重试。" loading={workspaceRead.workspaces.loading} notice={workspacesRestricted} noticeDescription={workspacesForbidden ? "当前账号暂无工作空间访问权限，请联系管理员。" : "当前账号尚未开通工作空间白名单，暂无订阅与续费信息；API 用量与余额仍可正常使用。"} noticeKind="permission" noticeTitle={workspacesForbidden ? "无权查看工作空间订阅" : "工作空间订阅尚未开通"} onRetry={() => void workspaceRead.refresh()} unavailableDescription="暂时无法读取订阅与续费信息，请稍后重试。" unavailableTitle="订阅与续费暂不可用">{(data) => <><div className="billing-subscriptions" role="list">{data.items.map((item) => <article className="billing-subscription-row" key={item.id} role="listitem"><header className="billing-subscription-row__heading"><h3><PageLink controller={controller} path={`/console/workspaces/${encodeURIComponent(item.id)}`}>{item.name || "未命名工作空间"}</PageLink></h3></header><WorkspaceSubscriptionPanel layout="billing" plans={subscriptionPlans} session={controller.session} workspace={item} /></article>)}</div><Pagination current={workspaceRead.page} label="订阅分页" onChange={(page) => void workspaceRead.changePage(page)} pages={workspaceRead.pages} /></>}</SourceState></section> : <>
+      <section className="panel billing-surface" data-slide="C-BIL-02"><div className="panel-title"><h2>个人历史账单</h2><span>本人旧账户的原始记录；团队账单尚未开放</span></div><SourceState source={billing.receipts.value} empty={billing.receipts.value?.status === "empty"} emptyTitle="暂无账单记录" error={billing.receipts.error} errorDescription="暂时无法读取账单记录，请稍后重试。" loading={billing.receipts.loading} notice={billing.receiptsNoLegacyAccount || billing.historicalBillingRetired} noticeDescription={billing.historicalBillingRetired ? "个人历史账单已停止提供，这条历史不再由任何 Owner 提供。API 消费明细可在 OPL Gateway 中查看。" : "当前账号没有旧版个人账单记录，API 消费明细可在 OPL Gateway 中查看。"} noticeKind="info" noticeTitle={billing.historicalBillingRetired ? "历史账单不再提供" : "无历史账单记录"} onRetry={() => void billing.refresh()} unavailableDescription="暂时无法读取账单记录，请稍后重试。" unavailableTitle="账单记录暂不可用">{() => <><div className="table-wrap billing-table-desktop"><table><thead><tr><th>时间</th><th>类型</th><th>工作空间</th><th>金额</th><th>状态</th><th>操作</th></tr></thead><tbody>{receipts.map((item) => <tr key={item.receiptId}><td>{formatDate(item.createdAt, true)}</td><td>{presentBillingReceiptType(item.type, item.kind).label}</td><td><ReceiptWorkspaceIdentity workspaceId={item.workspaceId} workspaceName={workspaceName(item.workspaceId)} /></td><td>{presentBillingReceiptAmount(item)}</td><td>{presentBillingStatus(item.status).label}</td><td><Button onClick={() => void billing.openReceipt(item.receiptId)} size="sm" variant="ghost">查看</Button></td></tr>)}</tbody></table></div><div className="billing-list-mobile" role="list">{receipts.map((item) => <button key={item.receiptId} onClick={() => void billing.openReceipt(item.receiptId)} role="listitem"><span className="billing-receipt-mobile__identity"><strong>{presentBillingReceiptType(item.type, item.kind).label}</strong><ReceiptWorkspaceIdentity workspaceId={item.workspaceId} workspaceName={workspaceName(item.workspaceId)} /><small>{formatDate(item.createdAt, true)}</small></span><span className="billing-receipt-mobile__result"><strong>{presentBillingReceiptAmount(item)}</strong><small>{presentBillingStatus(item.status).label}</small></span><ChevronRight aria-hidden size={18} /></button>)}</div><ReceiptCursorNotice controller={billing} /></>}</SourceState></section>
       {billing.selectedReceiptId ? <ReceiptDetail controller={billing} workspaceName={workspaceName(receipt?.workspaceId)} /> : null}
     </>}
   </section>;

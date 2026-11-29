@@ -113,8 +113,10 @@ function scheduleMatches(announcement: AnnouncementDTO, schedule: AnnouncementSc
 // no draft state, so its answer is already published. The retained Control
 // Plane product still saves a draft first and publishes it with a second
 // command.
-export function announcementCreatedStatus(cloud: boolean): AnnouncementDTO["status"] {
-  return cloud ? "published" : "draft";
+// The cloud announcement command publishes the announcement; the Console never
+// creates a draft it cannot publish.
+export function announcementCreatedStatus(): AnnouncementDTO["status"] {
+  return "published";
 }
 
 export function createAnnouncementCommandMatches(

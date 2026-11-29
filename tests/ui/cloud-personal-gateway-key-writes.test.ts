@@ -7,42 +7,34 @@ import {
   decodePersonalGatewayKeyOperation,
   decodePersonalGatewayKeySecret,
   deleteGatewayKey,
-  personalGatewayKeyCreateRoute,
-  personalGatewayKeyRevealRoute,
-  personalGatewayKeyRevokeRoute,
-  personalGatewayKeyUpdateRoute,
   personalGatewayCreateBody,
   personalGatewayUpdateBody,
   revealGatewayKey,
   updateGatewayKey
 } from "../../apps/console-ui/src/api/console-read-api.ts";
-import { cloudIdentity } from "../../apps/console-ui/src/app/console-identity.ts";
 import { isoToLocalDateTimeInput, localDateTimeInputToIso } from "../../apps/console-ui/src/console-model.ts";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
 
 // The four personal Key writes are the same decision as the personal reads: the
-// baked identity selects the owner. A cloud build asks the Gateway owner through
-// the BFF; a retained build keeps the Control Plane route it authenticated
-// against. Neither identity falls back to the other's route.
-test("the personal Gateway Key writes follow the baked identity", () => {
-  assert.equal(personalGatewayKeyCreateRoute(true), "/api/v2/gateway/keys");
-  assert.equal(personalGatewayKeyUpdateRoute(true, "71"), "/api/v2/gateway/keys/71");
-  assert.equal(personalGatewayKeyRevokeRoute(true, "71"), "/api/v2/gateway/keys/71");
-  assert.equal(personalGatewayKeyRevealRoute(true, "71"), "/api/v2/gateway/keys/71/reveal");
+// Console asks the Gateway owner through the BFF. There is no second route to
+// fall back to.
+test("the personal Gateway Key writes name only the Gateway owner routes", () => {
+  const readApi = readFileSync(
+    new URL("../../apps/console-ui/src/api/console-read-api.ts", import.meta.url),
+    "utf8"
+  );
 
-  assert.equal(personalGatewayKeyCreateRoute(false), "/api/gateway/keys");
-  assert.equal(personalGatewayKeyUpdateRoute(false, "71"), "/api/gateway/keys/71");
-  assert.equal(personalGatewayKeyRevokeRoute(false, "71"), "/api/gateway/keys/71");
-  assert.equal(personalGatewayKeyRevealRoute(false, "71"), "/api/gateway/keys/71/reveal");
-
-  for (const choose of [personalGatewayKeyCreateRoute, personalGatewayKeyUpdateRoute, personalGatewayKeyRevokeRoute, personalGatewayKeyRevealRoute]) {
-    assert.notEqual(choose(true, "71"), choose(false, "71"), `${choose.name} must follow the baked identity`);
+  for (const route of [
+    "/api/v2/gateway/keys",
+    "/api/v2/gateway/keys/${encodeURIComponent(keyId)}",
+    "/api/v2/gateway/keys/${encodeURIComponent(keyId)}/reveal"
+  ]) {
+    assert.ok(readApi.includes(route), `the personal Key write never reaches ${route}`);
   }
-  for (const route of [personalGatewayKeyCreateRoute(true), personalGatewayKeyUpdateRoute(true, "71"), personalGatewayKeyRevokeRoute(true, "71"), personalGatewayKeyRevealRoute(true, "71")]) {
-    assert.match(route, /^\/api\/v2\//);
-  }
+  assert.equal(readApi.includes("/api/gateway/keys"), false,
+    "the personal Key writes still name a retired Control Plane route");
 });
 
 test("the personal Gateway Key create command uses the owner contract's own spelling", () => {
@@ -154,22 +146,49 @@ test("the personal Gateway Key revoke projection reports the owner's terminal op
   assert.throws(() => decodePersonalGatewayKeyOperation({ operationId: "71", kind: "revoke_key", status: "accepted" }), /invalid_personal_gateway_operation/);
 });
 
-test("the retained identity keeps the Control Plane write routes it authenticated against", async () => {
+test("the personal Gateway Key writes reach the Gateway owner through the BFF", async () => {
   const requested: Array<{ path: string; method: string; idempotency: string | null }> = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
+    const path = String(input);
     requested.push({
-      path: String(input),
+      path,
       method: String(init?.method ?? "GET"),
       idempotency: headers.get("Idempotency-Key")
     });
-    return new Response(JSON.stringify({
-      source: "sub2api",
-      status: "available",
-      available: true,
-      fetchedAt: "2026-12-01T00:00:00Z",
-      data: { id: "71", name: "personal key", status: "active", value: "raw-secret" }
-    }), { status: 200, headers: { "content-type": "application/json" } });
+    const key = {
+      id: "71",
+      name: "personal key",
+      groupId: "4",
+      status: "active",
+      kind: "general",
+      manageable: true,
+      deletable: true,
+      ipWhitelist: [],
+      ipBlacklist: [],
+      quotaUSDMicros: "1500000",
+      quotaUsedUSDMicros: "0",
+      rateLimit5hUSDMicros: "2000000",
+      rateLimit1dUSDMicros: "3000000",
+      rateLimit7dUSDMicros: "4000000",
+      usage5hUSDMicros: "0",
+      usage1dUSDMicros: "0",
+      usage7dUSDMicros: "0",
+      currentConcurrency: 0
+    };
+    if (path.endsWith("/reveal")) return new Response(JSON.stringify({ key, secret: "raw-secret" }), { status: 200, headers: { "content-type": "application/json" } });
+    if (String(init?.method ?? "GET") === "DELETE") {
+      return new Response(JSON.stringify({
+        operationId: "71",
+        kind: "revoke_key",
+        status: "succeeded",
+        stage: "succeeded",
+        requestId: "request-1",
+        createdAt: "2026-12-01T00:00:00Z",
+        updatedAt: "2026-12-01T00:00:00Z"
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify(key), { status: 200, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
 
   await createGatewayKey({ name: "personal key", groupId: "4", quotaUsdMicros: 0 }, "csrf-1", "create-1");
@@ -178,58 +197,48 @@ test("the retained identity keeps the Control Plane write routes it authenticate
   await revealGatewayKey("71", "csrf-1");
 
   assert.deepEqual(requested.map((row) => `${row.method} ${row.path}`), [
-    "POST /api/gateway/keys",
-    "PATCH /api/gateway/keys/71",
-    "DELETE /api/gateway/keys/71",
-    "POST /api/gateway/keys/71/reveal"
+    "POST /api/v2/gateway/keys",
+    "PATCH /api/v2/gateway/keys/71",
+    "DELETE /api/v2/gateway/keys/71",
+    "POST /api/v2/gateway/keys/71/reveal"
   ]);
-  // The retained reveal never carried an idempotency key and still does not.
-  assert.equal(requested[3].idempotency, null);
+  // The BFF guards every write with the caller's own idempotency key. The
+  // reveal asks the owner again for the secret, so it carries a fresh key of
+  // its own rather than reusing the caller's.
+  assert.ok(requested[3].idempotency, "the reveal must carry its own idempotency key");
+  assert.notEqual(requested[3].idempotency, requested[0].idempotency);
   assert.equal(requested[0].idempotency, "create-1");
 });
 
-// The refusal the cloud build used to answer is gone: the cloud path asks the
-// Gateway owner through the BFF instead.
-test("the cloud identity no longer refuses the personal Gateway Key writes", () => {
+// The refusal the Console used to answer is gone: it asks the Gateway owner
+// through the BFF instead.
+test("the personal Gateway Key writes are not refused", () => {
   const readApi = readFileSync(
     new URL("../../apps/console-ui/src/api/console-read-api.ts", import.meta.url),
     "utf8"
   );
 
   assert.equal(readApi.includes("gateway_key_capability_unavailable"), false,
-    "the personal Gateway Key writes still refuse the cloud identity");
-  // Each of the four writes asks the owner through the BFF under the cloud
-  // identity, and keeps the retained Control Plane route otherwise.
-  for (const route of [
-    "personalGatewayKeyCreateRoute(true)",
-    "personalGatewayKeyUpdateRoute(true, keyId)",
-    "personalGatewayKeyRevokeRoute(true, keyId)",
-    "personalGatewayKeyRevealRoute(true, keyId)"
-  ]) {
-    assert.ok(readApi.includes(route), `the cloud write path never reaches ${route}`);
-  }
+    "the personal Gateway Key writes still refuse");
+  assert.equal(readApi.includes("cloudIdentity"), false,
+    "the personal Gateway Key writes still read a baked identity");
 });
 
-test("the Node lane is the retained identity, so the cloud route test does not depend on the environment", () => {
-  assert.equal(cloudIdentity, false);
-});
-
-// The published Console reaches the Gateway owner through the BFF, so the
-// personal Key management actions are the customer's in every baked identity.
-// The owner decides which Key may be managed; the Console never withholds the
-// action because of the identity it was built with.
-test("the personal Key management actions are not withheld from the cloud identity", () => {
+// The Console reaches the Gateway owner through the BFF, so the personal Key
+// management actions are the customer's. The owner decides which Key may be
+// managed; the Console never withholds the action.
+test("the personal Key management actions are not withheld", () => {
   const keysPanel = readFileSync(
     new URL("../../apps/console-ui/src/components/keys/KeysPanel.tsx", import.meta.url),
     "utf8"
   );
 
   assert.equal(keysPanel.includes("仅供查看"), false,
-    "the cloud identity still answers with a read-only personal Key surface");
+    "the Console still answers with a read-only personal Key surface");
   assert.equal(keysPanel.includes("API 密钥仅供查看"), false,
-    "the cloud identity still shows the read-only personal Key notice");
-  assert.equal(keysPanel.includes("!cloudIdentity &&"), false,
-    "the personal Key management actions are still gated on the baked identity");
+    "the Console still shows the read-only personal Key notice");
+  assert.equal(keysPanel.includes("cloudIdentity"), false,
+    "the personal Key management actions are still gated on a baked identity");
   // The owner owns the fact that decides whether a Key may be managed, and the
   // Console asks it.
   assert.ok(keysPanel.includes("key.manageable"), "the Console ignores the owner's manageable fact");

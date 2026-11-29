@@ -7,13 +7,10 @@ import type {
   WorkspaceListData
 } from "../api/dtos.ts";
 import {
-  findWorkspaceInPages,
-  getWorkspaces,
   readCustomerWorkspaceOwnerDetail,
   readCustomerWorkspaceOwnerList
 } from "../api/workspaces-api.ts";
 import { hasCloudTenantAccess, isPermissionDeniedError } from "./authorization-error.ts";
-import { cloudIdentity } from "./console-identity.ts";
 import type { CustomerWorkspaceReadController, WorkspaceSourceProjectionLease } from "./console-controller-types.ts";
 import {
   CUSTOMER_WORKSPACE_LIST_PAGE_SIZE,
@@ -53,10 +50,9 @@ export interface CustomerWorkspaceReadCapability extends CustomerWorkspaceReadCo
   reset: () => void;
 }
 
-// The identity selects the customer Workspace owner. A cloud-identity Console
-// creates and reads Workspaces through the Workspace owner's /api/v2 surface;
-// a legacy Console keeps reading the Control Plane projection.
-const customerWorkspaceSourceOwner: CustomerWorkspaceSourceOwner = cloudIdentity ? "workspace" : "control-plane";
+// The Console creates and reads customer Workspaces through the Workspace
+// owner's own /api/v2 surface.
+const customerWorkspaceSourceOwner: CustomerWorkspaceSourceOwner = "workspace";
 
 function sessionKey(session: AuthSession | null): string {
   return session ? `${session.user.id}\u0000${session.csrfToken}` : "";
@@ -263,9 +259,7 @@ export function useCustomerWorkspaceReadController({
     beginProjection("list");
 
     try {
-      const result = cloudIdentity
-        ? await readCustomerWorkspaceOwnerList(requestedPage, requestedPageSize)
-        : await getWorkspaces(requestedPage, requestedPageSize);
+      const result = await readCustomerWorkspaceOwnerList(requestedPage, requestedPageSize);
       if (!requestOwnsScope(requestScope, userId, csrfToken, requestRouteKey)) return;
       if (!customerWorkspaceSourceMatchesScope({
         kind: "list",
@@ -322,9 +316,7 @@ export function useCustomerWorkspaceReadController({
     beginProjection("detail");
 
     try {
-      const result = cloudIdentity
-        ? await readCustomerWorkspaceOwnerDetail(workspaceId)
-        : await findWorkspaceInPages(workspaceId);
+      const result = await readCustomerWorkspaceOwnerDetail(workspaceId);
       if (!requestOwnsScope(requestScope, userId, csrfToken, requestRouteKey)) return null;
       if (!customerWorkspaceSourceMatchesScope({
         kind: "detail",

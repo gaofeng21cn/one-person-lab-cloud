@@ -66,13 +66,11 @@ async function fulfill(route: Route, body: unknown, status = 200) {
 }
 
 async function loginOperator(page: Page, origin: string) {
-  const session = await page.request.post(`${origin}/api/auth/login`, { data: CONSOLE_DEMO_CREDENTIALS.admin });
+  const session = await page.request.post(`${origin}/api/v2/auth/login`, { data: { username: CONSOLE_DEMO_CREDENTIALS.admin.email, password: CONSOLE_DEMO_CREDENTIALS.admin.password } });
   assert.equal(session.ok(), true);
 }
 
 test("Cloud 租户管理 orders a Gateway balance change against the Tenant it read", { timeout: 60_000 }, async () => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   const server = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   const commands: Array<{ path: string; body: unknown }> = [];
@@ -140,14 +138,10 @@ test("Cloud 租户管理 orders a Gateway balance change against the Tenant it r
   } finally {
     await browser.close();
     await server.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });
 
 test("Cloud 租户管理 keeps an unconfirmed balance change open instead of calling it done", { timeout: 60_000 }, async () => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   const server = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   const commands: Array<{ path: string; body: unknown }> = [];
@@ -197,7 +191,5 @@ test("Cloud 租户管理 keeps an unconfirmed balance change open instead of cal
   } finally {
     await browser.close();
     await server.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });

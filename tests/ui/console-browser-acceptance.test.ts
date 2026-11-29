@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import type { WorkspaceLaunchRequest, WorkspaceLaunchResponse } from "../../apps/console-ui/src/api/dtos.ts";
 import { apiFixture, createConsoleFixtureState } from "../../tools/console-browser-qa.ts";
 
 async function runConsoleBrowserQa(options) {
@@ -14,7 +13,7 @@ async function runConsoleBrowserQa(options) {
   return harness.runConsoleBrowserQa(options);
 }
 
-test("Console browser covers customer and operator journeys at desktop and mobile", { timeout: 120_000 }, async (t) => {
+test("Console browser covers customer and operator journeys at desktop and mobile", { timeout: 180_000 }, async (t) => {
   const configuredScreenshotDir = process.env.OPL_CONSOLE_QA_SCREENSHOT_DIR;
   const screenshotDir = configuredScreenshotDir || await mkdtemp(join(tmpdir(), "opl-console-fixture-"));
   if (!configuredScreenshotDir) t.after(() => rm(screenshotDir, { recursive: true, force: true }));
@@ -25,19 +24,25 @@ test("Console browser covers customer and operator journeys at desktop and mobil
   assert.deepEqual(result.viewports, ["desktop", "mobile"]);
   assert.deepEqual(result.roles, ["customer", "operator"]);
   assert.deepEqual(result.sourceStates, ["available", "empty", "unavailable", "error"]);
+  // A lost answer is retried with the same intent, and the owner records one
+  // write for it.
   assert.deepEqual(result.repeatedWrites, { gatewayKey: 1, walletAdjustment: 1 });
   assert.deepEqual(result.highRiskWrites, {
     operatorProvision: 0,
     announcementCreate: 1,
-    announcementPublish: 1,
+    // The announcement owner publishes with the create command. There is no
+    // separate publish command to count.
+    announcementPublish: 0,
     announcementWithdraw: 1
   });
-  assert.equal(result.historicalLaunchReadback, true);
   assert.equal(result.announcementLifecycle, true);
   assert.equal(result.workspaceNavigation, true);
-  assert.equal(result.workspacePagination, true);
+  assert.equal(result.workspaceListRead, true);
   assert.equal(result.directDetailRefresh, true);
-  assert.equal(result.billingViews, true);
+  // The personal financial history and the operator reconciliation have no
+  // owner. The Console refuses both by name instead of rendering an empty
+  // surface.
+  assert.equal(result.retiredSurfacesRefused, true);
   assert.equal(result.secretCleanup, true);
   assert.equal(result.externalRequests, 0);
   assert.deepEqual(result.consoleErrors, []);
@@ -61,48 +66,40 @@ test("Console browser covers customer and operator journeys at desktop and mobil
   ))));
 });
 
-test("Console fake refuses new Launch intent without writes and retains original-owner historical read, replay and resume", async () => {
+test("Console fake serves the Workspace owner's own surface and refuses a retired route without writes", async () => {
   const state = createConsoleFixtureState();
   const session = { authenticated: true, role: "customer", accountId: "acct-1", consoleUserId: "user-customer" };
-  const input: WorkspaceLaunchRequest = { name: "Historical Workspace", packageId: "basic", autoRenew: false, provisioningMode: "full" };
-  const historical: WorkspaceLaunchResponse & WorkspaceLaunchRequest & { idempotencyKey: string; ownerUserId: string } = {
-    ...input, idempotencyKey: "original-key", ownerUserId: "user-customer",
-    operationId: "launch-historical", accountId: "acct-1", workspaceId: "ws-1", status: "pending", phase: "runtime",
-    sizeGb: 10, priceVersion: "pilot-usd-2026-07-v1", currency: "USD", totalChargeUsdMicros: 52_580_000
-  };
-  async function request(path: string, method = "GET", key = "", body: Partial<WorkspaceLaunchRequest> = input) {
+  async function request(path: string, method = "GET") {
     let result: { status: number; body: unknown } | undefined;
     await apiFixture({
-      request: () => ({ url: () => `http://127.0.0.1${path}`, method: () => method, headers: () => ({ "idempotency-key": key }), postDataJSON: () => body }),
+      request: () => ({ url: () => `http://127.0.0.1${path}`, method: () => method, headers: () => ({}), postDataJSON: () => ({}) }),
       fulfill: async (response) => { result = { status: response.status, body: JSON.parse(response.body) }; },
-      abort: async () => { assert.fail("Launch admission must not inject a lost new-purchase response"); }
+      abort: async () => { assert.fail("the fake must not lose this answer"); }
     }, state, session);
     assert.ok(result);
     return result;
   }
-  const fence = {
-    status: 409,
-    body: { error: "workspace_launch_new_purchase_retired", owner: "workspace", next: ["POST /api/v2/quotes", "POST /api/v2/workspaces"] }
-  };
-  const beforeNewIntent = structuredClone(state);
-  assert.deepEqual(await request("/api/workspace-launches", "POST", "fresh-key"), fence);
-  assert.deepEqual(state, beforeNewIntent, "refusal must not allocate a Workspace, Key, operation or any write state");
 
-  state.launches = [historical];
-  const beforeHistory = structuredClone(state);
-  assert.deepEqual(await request("/api/workspace-launches"), { status: 200, body: [historical] });
-  assert.deepEqual(await request("/api/workspace-launches/launch-historical"), { status: 200, body: historical });
-  assert.deepEqual(await request("/api/workspace-launches", "POST", "original-key"), { status: 202, body: historical });
-  assert.deepEqual(await request("/api/workspace-launches/launch-historical/resume", "POST", "resume-key"), { status: 202, body: historical });
-  assert.deepEqual(await request("/api/workspace-launches", "POST", "original-key", { ...input, name: "Different Workspace" }), { status: 409, body: { error: "idempotency_conflict" } });
-  assert.deepEqual(await request("/api/workspace-launches", "POST", "another-key"), fence);
-  session.accountId = "acct-2";
-  session.consoleUserId = "user-other";
-  assert.deepEqual(await request("/api/workspace-launches"), { status: 200, body: [] });
-  assert.deepEqual(await request("/api/workspace-launches/launch-historical"), { status: 404, body: { error: "workspace_launch_not_found" } });
-  assert.deepEqual(await request("/api/workspace-launches/launch-historical/resume", "POST", "resume-key"), { status: 404, body: { error: "workspace_launch_not_found" } });
-  assert.deepEqual(await request("/api/workspace-launches", "POST", "original-key"), fence);
-  assert.deepEqual(state, beforeHistory, "historical fixture requests must retain the pre-seeded identities and resources");
+  // The Workspace owner publishes the customer Workspaces, and the Console
+  // reads that owner and nothing else.
+  const list = await request("/api/v2/workspaces");
+  assert.equal(list.status, 200);
+  assert.deepEqual((list.body as { items: Array<{ id: string }> }).items.map((item) => item.id), ["ws-1", "ws-2"]);
+  const detail = await request("/api/v2/workspaces/ws-1");
+  assert.equal(detail.status, 200);
+  assert.equal((detail.body as { id: string }).id, "ws-1");
+
+  // A route the retired Control Plane used to own is not stubbed. The fake
+  // refuses it as an unknown route and allocates no Workspace, Key or
+  // announcement for it.
+  const keysBefore = state.keys.length;
+  const announcementsBefore = state.announcements.length;
+  const retired = await request("/api/workspaces");
+  assert.equal(retired.status, 500);
+  assert.deepEqual(retired.body, { error: "unexpected_browser_fixture_request" });
+  assert.deepEqual(state.unexpectedApi, ["GET /api/workspaces"]);
+  assert.equal(state.keys.length, keysBefore);
+  assert.equal(state.announcements.length, announcementsBefore);
 });
 
 test("Console browser refuses non-fixture network access before startup", async () => {

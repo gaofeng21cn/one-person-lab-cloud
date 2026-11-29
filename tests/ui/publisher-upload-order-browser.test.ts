@@ -30,8 +30,6 @@ function gate() {
 }
 
 test("Publisher requires successful complete and exact uploaded readback before Build", { timeout: 180_000 }, async (t) => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   const server = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   try {
@@ -267,7 +265,5 @@ test("Publisher requires successful complete and exact uploaded readback before 
   } finally {
     await browser.close();
     await server.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });

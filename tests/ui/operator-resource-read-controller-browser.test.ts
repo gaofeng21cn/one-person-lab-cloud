@@ -198,7 +198,7 @@ test("Operator Resource Read loads list and rejects a late page 1 response", { t
   let pageOneReads = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/workspaces?*", async (route) => {
+    await page.route("**/api/v2/operator/workspaces?*", async (route) => {
       const requestedPage = Number(new URL(route.request().url()).searchParams.get("page"));
       if (requestedPage === 1) {
         pageOneReads += 1;
@@ -251,10 +251,10 @@ test("Operator Resource Read rejects late detail after selecting another Workspa
   const beta = operatorWorkspace("workspace-beta", "Beta", "current");
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/workspaces?*", (route) => fulfill(route, workspacePage([alphaList, beta], 1)));
-    await page.route("**/api/operator/workspaces/**", async (route) => {
+    await page.route("**/api/v2/operator/workspaces?*", (route) => fulfill(route, workspacePage([alphaList, beta], 1)));
+    await page.route("**/api/v2/operator/workspaces/**", async (route) => {
       const pathname = new URL(route.request().url()).pathname;
-      const workspaceId = decodeURIComponent(pathname.split("/")[4] || "");
+      const workspaceId = decodeURIComponent(pathname.split("/")[5] || "");
       if (workspaceId === "workspace-alpha") {
         alphaDetailHeld.resolve();
         await releaseAlpha.promise;
@@ -294,10 +294,10 @@ test("Operator Resource Read keeps a detail failure independent of the list", { 
   const beta = operatorWorkspace("workspace-beta", "Beta");
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/workspaces?*", (route) => fulfill(route, workspacePage([alpha, beta], 1)));
-    await page.route("**/api/operator/workspaces/**", async (route) => {
+    await page.route("**/api/v2/operator/workspaces?*", (route) => fulfill(route, workspacePage([alpha, beta], 1)));
+    await page.route("**/api/v2/operator/workspaces/**", async (route) => {
       const pathname = new URL(route.request().url()).pathname;
-      const workspaceId = decodeURIComponent(pathname.split("/")[4] || "");
+      const workspaceId = decodeURIComponent(pathname.split("/")[5] || "");
       await fulfill(route, workspaceId === "workspace-alpha"
         ? unavailable<OperatorWorkspaceDTO>("control-plane+fabric+ledger", "detail_unavailable")
         : source(beta, "control-plane+fabric+ledger"));
@@ -351,7 +351,7 @@ test("Operator Resource Read rejects late list and detail after route and Sessio
   };
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/workspaces?*", async (route) => {
+    await page.route("**/api/v2/operator/workspaces?*", async (route) => {
       listReads += 1;
       if (sessionResetPending) {
         sessionListHeld.resolve();
@@ -369,9 +369,9 @@ test("Operator Resource Read rejects late list and detail after route and Sessio
       }
       await fulfill(route, workspacePage([listReads === 1 ? routeOld : current], 1));
     });
-    await page.route("**/api/operator/workspaces/**", async (route) => {
+    await page.route("**/api/v2/operator/workspaces/**", async (route) => {
       const pathname = new URL(route.request().url()).pathname;
-      const workspaceId = decodeURIComponent(pathname.split("/")[4] || "");
+      const workspaceId = decodeURIComponent(pathname.split("/")[5] || "");
       if (sessionResetPending && workspaceId === "workspace-current") {
         sessionDetailHeld.resolve();
         await releaseSessionReads.promise;
@@ -388,7 +388,7 @@ test("Operator Resource Read rejects late list and detail after route and Sessio
       }
       await fulfill(route, source(current, "control-plane+fabric+ledger"));
     });
-    await page.route("**/api/auth/logout", async (route) => {
+    await page.route("**/api/v2/auth/logout", async (route) => {
       logoutHeld.resolve();
       await releaseLogout.promise;
       await fulfill(route, {});
@@ -464,10 +464,10 @@ test("Resource refresh updates an expanded Workspace and rejects its late respon
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     page.on("request", (request) => { if (request.url().includes("/api/operator/") && request.method() !== "GET") writes.push(request.url()); });
-    await page.route("**/api/operator/workspaces?*", (route) => fulfill(route, workspacePage([alpha(), beta], 1)));
-    await page.route("**/api/operator/workspaces/**", async (route) => {
+    await page.route("**/api/v2/operator/workspaces?*", (route) => fulfill(route, workspacePage([alpha(), beta], 1)));
+    await page.route("**/api/v2/operator/workspaces/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
-      const id = path.split("/")[4];
+      const id = path.split("/")[5];
       if (id === "workspace-refresh") {
         alphaReads += 1;
         if (alphaReads === 5) {
@@ -556,8 +556,8 @@ test("System health separates Fabric service from release and opens a read-only 
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     page.on("request", (request) => { if (request.url().includes("/api/operator/") && request.method() !== "GET") writes.push(request.url()); });
-    await page.route("**/api/operator/health", (route) => fulfill(route, source(observedHealth(imageStatus, strictReleaseReady, unverifiedWorkspaceIds))));
-    await page.route("**/api/operator/runtime-observations", (route) => {
+    await page.route("**/api/v2/operator/health", (route) => fulfill(route, source(observedHealth(imageStatus, strictReleaseReady, unverifiedWorkspaceIds))));
+    await page.route("**/api/v2/operator/runtime-observations", (route) => {
       observationReads += 1;
       const data = observedRuntime();
       if (includeUnmatched) {
@@ -656,7 +656,7 @@ test("Gateway overview displays real zero OPL account totals separately from una
   let failBalance = false;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/overview", (route) => {
+    await page.route("**/api/v2/operator/overview", (route) => {
       const overview: OperatorOverviewDTO = {
         accounts: source({ total: 1, active: 0, disabled: 1 }),
         wallet: failBalance ? unavailable("sub2api", "sub2api_wallet_unavailable") : source({ currency: "USD", usdMicros: "0" }, "sub2api"),
@@ -701,11 +701,7 @@ function cloudOperatorWorkspace(id: string): OperatorWorkspaceDTO {
 }
 
 test("Cloud resource UI preserves owner facts, unavailable reasons and confirmed absence across desktop and mobile", { timeout: 60_000 }, async (t) => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   t.after(() => {
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   });
   // This React-only fixture must not replace the parallel demo servers' optimized dependencies.
   const cacheDir = await mkdtemp(join(tmpdir(), "opl-operator-resource-vite-"));

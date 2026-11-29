@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { BrowserContext, Page } from "playwright";
-import type { OperatorRuntimeObservationsDTO, WorkspaceLaunchRecoveryDTO, WorkspaceLaunchRequest, WorkspaceLaunchResponse } from "../apps/console-ui/src/api/dtos.ts";
+import type { OperatorRuntimeObservationsDTO, WorkspaceLaunchRecoveryDTO } from "../apps/console-ui/src/api/dtos.ts";
 import { launchBrowser } from "./launch-browser.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -50,17 +50,6 @@ const WORKSPACE_KEYS = Object.freeze({
 const GENERAL_KEY = "sk-fixture-general-key";
 const WORKSPACE_IMAGE_DIGEST = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const WORKSPACE_IMAGE = `registry.example.invalid/opl/workspace@${WORKSPACE_IMAGE_DIGEST}`;
-const OPERATOR_PAGE_READS = new Set([
-  "/api/operator/overview",
-  "/api/operator/accounts",
-  "/api/operator/workspaces",
-  "/api/operator/workspaces/ws-1",
-  "/api/operator/reconciliation",
-  "/api/operator/workspace-launches/launch-resume-fixture/recovery",
-  "/api/operator/health",
-  "/api/operator/runtime-observations",
-  "/api/operator/announcements"
-]);
 const VIEWPORTS = Object.freeze({
   desktop: Object.freeze({ width: 1440, height: 1024 }),
   mobile: Object.freeze({ width: 390, height: 844 })
@@ -155,7 +144,7 @@ function gatewayKey(id = "11", name = "General fixture key", input = {}, identit
     rateLimit5hUsdMicros: input.rateLimit5hUsdMicros || 0, rateLimit1dUsdMicros: input.rateLimit1dUsdMicros || 0,
     rateLimit7dUsdMicros: input.rateLimit7dUsdMicros || 0,
     usage5hUsdMicros: 0, usage1dUsdMicros: 10_000, usage7dUsdMicros: 25_000, currentConcurrency: 0,
-    expiresAt: "2026-08-18T12:00:00Z", lastUsedAt: NOW, lastUsedIp: "127.0.0.1", createdAt: NOW, updatedAt: NOW,
+    expiresAt: "2026-08-18T12:00:00.000Z", lastUsedAt: NOW, lastUsedIp: "127.0.0.1", createdAt: NOW, updatedAt: NOW,
     manageable: kind === "general", deletable: kind === "general",
     ownerAccountId: identity.ownerAccountId || "acct-1",
     secret: identity.secret || WORKSPACE_KEYS[id] || GENERAL_KEY
@@ -246,21 +235,6 @@ function billingSettlementTrend() {
   };
 }
 
-type HistoricalWorkspaceLaunch = WorkspaceLaunchResponse & Pick<WorkspaceLaunchRequest, "provisioningMode"> & {
-  idempotencyKey: string;
-  ownerUserId: string;
-};
-
-function pendingWorkspaceLaunch(): HistoricalWorkspaceLaunch {
-  return {
-    operationId: "launch-fixture-pending", status: "pending", phase: "runtime",
-    idempotencyKey: "historical-launch-fixture", ownerUserId: "user-customer", provisioningMode: "full",
-    accountId: "acct-1", name: "Fixture pending Workspace", packageId: "basic", sizeGb: 10,
-    autoRenew: false, priceVersion: "pilot-usd-2026-07-v1", currency: "USD",
-    totalChargeUsdMicros: 52_580_000, createdAt: NOW, updatedAt: NOW
-  };
-}
-
 function operatorAccount(accountId, status, overrides = {}) {
   const disabled = status === "disabled";
   const userId = overrides.sub2apiUserId || (disabled ? "11" : "9");
@@ -276,23 +250,27 @@ function operatorAccount(accountId, status, overrides = {}) {
   };
 }
 
-function operatorWorkspace() {
-  const ownerAccount = source({ id: "acct-1" });
-  const ownerUser = source({ id: "user-customer", email: "pilot@example.com" });
-  const workspaceSource = source(workspace());
+function operatorWorkspaceFor(currentWorkspace) {
+  const ownerAccount = source({ id: currentWorkspace.ownerAccountId });
+  const ownerUser = source({ id: currentWorkspace.ownerUserId, email: "pilot@example.com" });
+  const workspaceSource = source(currentWorkspace);
   const resource = {
-    ownerAccount, ownerUser, workspace: source({ id: "ws-1", name: "Pilot Workspace" }),
+    ownerAccount, ownerUser, workspace: source({ id: currentWorkspace.id, name: currentWorkspace.name }),
     resourceType: source("compute", "fabric"), packageOrSpec: source("SA5.MEDIUM4", "fabric"),
     providerId: source("ins-fixture", "fabric"), zone: source("ap-guangzhou-6", "fabric"),
-    status: source("running", "fabric"), createdAt: source("2026-07-01T00:00:00Z", "fabric"),
-    expiresAt: source("2026-08-01T00:00:00Z", "fabric"), lastReadAt: source(NOW, "fabric"),
+    status: source("running", "fabric"), createdAt: source(currentWorkspace.createdAt, "fabric"),
+    expiresAt: source(currentWorkspace.paidThrough, "fabric"), lastReadAt: source(NOW, "fabric"),
     operationRef: source("workspace-launch:fixture"), receiptRef: source("receipt-fixture", "ledger")
   };
   return {
     workspace: workspaceSource, ownerAccount, ownerUser, resources: [resource],
     receipt: source({ receiptId: "receipt-fixture" }, "ledger"),
-    workspaceKeyUsage: source({ keyId: "9", todayActualCostUsdMicros: 10_000, totalActualCostUsdMicros: 25_000 }, "sub2api")
+    workspaceKeyUsage: source({ keyId: currentWorkspace.workspaceApiKeyId, todayActualCostUsdMicros: 10_000, totalActualCostUsdMicros: 25_000 }, "gateway")
   };
+}
+
+function operatorWorkspace() {
+  return operatorWorkspaceFor(workspace());
 }
 
 function sourceForState(state, data, name) {
@@ -330,7 +308,6 @@ export function createConsoleFixtureState({ faultInjection = true, seedDemoData 
     announcementCreateWriteResults: new Map(),
     announcementPublishWriteResults: new Map(),
     announcementWithdrawWriteResults: new Map(),
-    launches: [] as HistoricalWorkspaceLaunch[],
     workspaces: [workspace(), workspace("ws-2")],
     workspacePasswords: new Map(Object.entries(WORKSPACE_PASSWORDS)),
     workspaceCredentialVersions: new Map(Object.keys(WORKSPACE_PASSWORDS).map((workspaceId) => [workspaceId, 1])),
@@ -338,6 +315,7 @@ export function createConsoleFixtureState({ faultInjection = true, seedDemoData 
     faultInjection,
     operatorAccounts: [operatorAccount("acct-1", "active"), operatorAccount("acct-2", "disabled")],
     gatewayWrites: new Set(), walletWrites: new Set(), lostGatewayResponses: new Set(), lostWalletResponses: new Set(),
+    walletAttempts: new Map(), walletWriteResults: new Map(), walletRecords: new Map(),
     announcementCreateWrites: new Set(),
     announcementPublishWrites: new Set(), announcementWithdrawWrites: new Set(),
     announcementCreateAttempts: new Map(),
@@ -347,10 +325,10 @@ export function createConsoleFixtureState({ faultInjection = true, seedDemoData 
     announcementReadbackStatuses: new Map(),
     operatorDisableWrites: new Set(),
     gatewayMutationWrites: new Set(), gatewayActions: [], revealCalls: new Map(), emptyGatewayReadbacks: 0,
-    runtimeReads: new Map(), workspaceSecretReads: new Map(), workspacePageReads: [],
+    runtimeReads: new Map(), workspaceSecretReads: new Map(), workspaceDetailReads: new Map(), workspaceListReads: [],
     customerRoutes: new Set(),
     operatorPageReads: [],
-    unexpectedApi: [], externalRequests: 0, pageErrors: [], consoleErrors: [], expectedNetworkConsoleErrors: [], expectedConsole404s: new Set(), dialogMessages: []
+    unexpectedApi: [], externalRequests: 0, pageErrors: [], consoleErrors: [], expectedNetworkConsoleErrors: [], expectedConsole404s: new Map<string, number>(), dialogMessages: []
   };
 }
 
@@ -386,77 +364,331 @@ function recordWriteAttempt(writes, attempts, identity) {
   attempts.set(identity, (attempts.get(identity) || 0) + 1);
 }
 
+// The Console has one track: every read and write is addressed to the owner
+// through the BFF's /api/v2/ surface. The fake serves that surface and nothing
+// else - a route the retired Control Plane used to own is not stubbed here
+// either, so a Console that still asks for one is caught instead of answered.
+const CLOUD_OPERATOR_READS = new Set([
+  "/api/v2/operator/overview",
+  "/api/v2/operator/accounts",
+  "/api/v2/operator/workspaces",
+  "/api/v2/operator/workspaces/ws-1",
+  "/api/v2/operator/announcements",
+  "/api/v2/operator/health",
+  "/api/v2/operator/runtime-observations",
+  "/api/v2/operator/software-packages"
+]);
+
+// cloudSessionPayload is the session the BFF reports to the Console.
+function cloudSessionPayload(state) {
+  const operator = state.role === "operator";
+  return {
+    actorId: operator ? "user-operator" : "user-customer",
+    tenantId: operator ? "acct-operator" : "acct-1",
+    displayName: state.email,
+    role: operator ? "admin" : "owner",
+    permissions: operator ? ["createPublisherNamespace"] : [],
+    csrfToken: "csrf-fixture",
+    expiresAt: "2099-01-01T00:00:00Z"
+  };
+}
+
+// ownerWorkspace projects a fixture Workspace into the Workspace owner's own
+// projection. The owner publishes no plan fields of its own, so the Console
+// renders what the owner names and nothing else.
+function ownerWorkspace(workspace) {
+  return {
+    id: workspace.id,
+    status: workspace.state === "running" ? "active" : workspace.state,
+    computePlanId: workspace.packageId,
+    storagePlanId: `${workspace.packageId}-storage`,
+    createdAt: workspace.createdAt,
+    updatedAt: workspace.updatedAt,
+    name: workspace.name,
+    accessUrl: workspace.url,
+    currentPeriodEnd: workspace.paidThrough,
+    deliveryModel: "agent_saas",
+    resourceReadiness: "ready",
+    applicationAvailability: "available"
+  };
+}
+
+// personalGatewayKey is the Gateway owner's own readback for one Key.
+function personalGatewayKey(key) {
+  return {
+    id: key.id,
+    name: key.name,
+    kind: key.kind,
+    status: key.status,
+    groupId: key.groupId,
+    manageable: key.manageable,
+    deletable: key.deletable,
+    ipWhitelist: key.ipWhitelist,
+    ipBlacklist: key.ipBlacklist,
+    quotaUSDMicros: String(key.quotaUsdMicros),
+    quotaUsedUSDMicros: String(key.quotaUsedUsdMicros),
+    rateLimit5hUSDMicros: String(key.rateLimit5hUsdMicros),
+    rateLimit1dUSDMicros: String(key.rateLimit1dUsdMicros),
+    rateLimit7dUSDMicros: String(key.rateLimit7dUsdMicros),
+    usage5hUSDMicros: String(key.usage5hUsdMicros),
+    usage1dUSDMicros: String(key.usage1dUsdMicros),
+    usage7dUSDMicros: String(key.usage7dUsdMicros),
+    currentConcurrency: key.currentConcurrency,
+    lastUsedAt: key.lastUsedAt,
+    lastUsedIp: key.lastUsedIp,
+    expiresAt: key.expiresAt,
+    createdAt: key.createdAt,
+    updatedAt: key.updatedAt
+  };
+}
+
+function personalGatewaySecret(key) {
+  return { key: personalGatewayKey(key), secret: key.secret };
+}
+
+function personalGatewayUsage() {
+  return {
+    items: [{
+      apiKeyId: "11",
+      requestId: "request-fixture",
+      createdAt: NOW,
+      model: "gpt-5-mini",
+      inboundEndpoint: "https://gateway.medopl.com/v1",
+      requestType: "chat",
+      inputTokens: "120",
+      outputTokens: "36",
+      cacheCreationTokens: "24",
+      cacheReadTokens: "8",
+      actualCostUSDMicros: "30000",
+      durationMs: "860",
+      firstTokenMs: "140"
+    }, {
+      apiKeyId: "11",
+      requestId: "request-null-latency",
+      createdAt: "2026-07-29T22:00:00Z",
+      model: "gpt-5-mini",
+      inboundEndpoint: "https://gateway.medopl.com/v1",
+      requestType: "chat",
+      inputTokens: "48",
+      outputTokens: "12",
+      cacheCreationTokens: "0",
+      cacheReadTokens: "0",
+      actualCostUSDMicros: "9000"
+    }],
+    total: "2",
+    page: 1,
+    pageSize: 20,
+    pages: 1
+  };
+}
+
 export async function apiFixture(route, state, session = state) {
   const request = route.request();
   const url = new URL(request.url());
   const path = url.pathname;
   const method = request.method();
-  if (method === "GET" && OPERATOR_PAGE_READS.has(path)) state.operatorPageReads.push(path);
-  const emptyPage = { items: [], total: 0, page: 1, pageSize: 20 };
+  if (method === "GET" && CLOUD_OPERATOR_READS.has(path)) state.operatorPageReads.push(path);
 
-  if (path === "/api/auth/login" && method === "POST") {
+  // The BFF owns the session. The Console authenticates on /api/v2/auth/ and
+  // reads its session back on /api/v2/auth/session.
+  if (path === "/api/v2/auth/context" && method === "GET") {
+    return fulfillJson(route, { csrfToken: "csrf-fixture" });
+  }
+  if (path === "/api/v2/auth/login" && method === "POST") {
     const input = request.postDataJSON();
-    const role = input.email === CONSOLE_DEMO_CREDENTIALS.customer.email && input.password === CONSOLE_DEMO_CREDENTIALS.customer.password
+    const role = input.username === CONSOLE_DEMO_CREDENTIALS.customer.email && input.password === CONSOLE_DEMO_CREDENTIALS.customer.password
       ? "customer"
-      : input.email === CONSOLE_DEMO_CREDENTIALS.admin.email && input.password === CONSOLE_DEMO_CREDENTIALS.admin.password
+      : input.username === CONSOLE_DEMO_CREDENTIALS.admin.email && input.password === CONSOLE_DEMO_CREDENTIALS.admin.password
         ? "operator"
         : "";
-    if (!role) {
-      return fulfillJson(route, { error: "invalid_credentials" }, 401);
-    }
+    if (!role) return fulfillJson(route, { error: "invalid_credentials" }, 401);
     authenticateFixtureSession(session, role);
-    const operator = role === "operator";
-    return fulfillJson(route, {
-      user: {
-        id: operator ? "user-operator" : "user-customer",
-        accountId: operator ? "acct-operator" : "acct-1",
-        email: input.email,
-        role: operator ? "admin" : "owner",
-        status: "active"
-      },
-      isOperator: operator,
-      csrfToken: "csrf-fixture"
-    }, 200, { "x-opl-csrf-token": "csrf-fixture" });
+    return fulfillJson(route, cloudSessionPayload(session));
   }
-
-  if (path === "/api/auth/me") {
+  if (path === "/api/v2/auth/session" && method === "GET") {
     if (!session.authenticated) return fulfillJson(route, { error: "not_authenticated" }, 401);
-    const operator = session.role === "operator";
-    return fulfillJson(route, source({
-      consoleUserId: session.consoleUserId,
-      accountId: session.accountId,
-      role: operator ? "admin" : "owner",
-      sub2apiUserId: session.sub2apiUserId,
-      email: session.email,
-      status: "active"
-    }, "control-plane"), 200, { "x-opl-csrf-token": "csrf-fixture" });
+    return fulfillJson(route, cloudSessionPayload(session));
   }
-
-  if (path === "/api/auth/logout" && method === "POST") {
+  if (path === "/api/v2/auth/logout" && method === "POST") {
     clearFixtureSession(session);
     return fulfillJson(route, { ok: true });
   }
-
   if (!session.authenticated) return fulfillJson(route, { error: "not_authenticated" }, 401);
-  if (path.startsWith("/api/operator/") && session.role !== "operator") {
-    return fulfillJson(route, { error: "operator_required" }, 403);
+  if (path.startsWith("/api/v2/operator/") || path.startsWith("/api/v2/admin/")) {
+    if (session.role !== "operator") return fulfillJson(route, { error: "operator_required" }, 403);
   }
 
-  if (path === "/api/workspaces" && method === "GET") {
-    const page = Number(url.searchParams.get("page"));
-    const pageSize = Number(url.searchParams.get("pageSize"));
-    const allWorkspaces = state.workspaces.filter((item) => item.ownerAccountId === session.accountId);
-    const start = (page - 1) * pageSize;
-    const items = allWorkspaces.slice(start, start + pageSize);
-    state.workspacePageReads.push({ page, pageSize });
-    return fulfillJson(route, source({ items, total: allWorkspaces.length, page, pageSize }));
+  // The Gateway owner answers the customer's own Gateway reads.
+  if (path === "/api/v2/wallet" && method === "GET") {
+    return fulfillJson(route, { source: "gateway", status: "available", currency: "USD", balanceUSDMicros: "50000000", fetchedAt: NOW });
   }
-  if (path === "/api/workspace-launches" && method === "GET") {
-    return fulfillJson(route, state.launches.filter((item) => item.accountId === session.accountId));
+  if (path === "/api/v2/tenant/wallet" && method === "GET") {
+    return fulfillJson(route, { source: "gateway", status: "available", currency: "USD", balanceUSDMicros: "50000000", fetchedAt: NOW });
+  }
+  if (path === "/api/v2/usage/summary" && method === "GET") {
+    return fulfillJson(route, {
+      totalRequests: "1",
+      totalInputTokens: "10",
+      totalOutputTokens: "2",
+      totalTokens: "12",
+      totalActualCostUSDMicros: "25000"
+    });
+  }
+  if (path === "/api/v2/gateway/endpoint" && method === "GET") {
+    return fulfillJson(route, source({ baseUrl: "https://gateway.medopl.com/v1" }, "gateway"));
+  }
+  if (path === "/api/v2/gateway/groups" && method === "GET") {
+    return fulfillJson(route, {
+      items: [
+        { id: "101", name: "General group", description: "fixture group", platform: "openai", rateMultiplier: 1, subscriptionType: "standard", status: "active" },
+        { id: "202", name: "priority", description: "fixture priority group", platform: "anthropic", rateMultiplier: 1, subscriptionType: "standard", status: "active" }
+      ],
+      total: 2
+    });
+  }
+  if (path === "/api/v2/gateway/balance-history" && method === "GET") {
+    const { page, pageSize } = parseFixturePagination(url);
+    return fulfillJson(route, source({
+      items: [{ type: "balance", valueUsdMicros: "1000000", status: "used", usedAt: NOW, createdAt: NOW }],
+      total: 1,
+      page,
+      pageSize,
+      pages: 1
+    }, "gateway"));
+  }
+  const gatewayKeyListMatch = path === "/api/v2/gateway/keys" && method === "GET";
+  if (gatewayKeyListMatch) {
+    const { page, pageSize } = parseFixturePagination(url);
+    const owned = state.keys.filter((item) => item.ownerAccountId === session.accountId);
+    if (state.sourceState === "unavailable") {
+      state.expectedConsole404s.set(path, (state.expectedConsole404s.get(path) || 0) + 1);
+      return fulfillJson(route, { error: "gateway_key_read_unavailable" }, 503);
+    }
+    if (state.sourceState === "error") {
+      state.expectedConsole404s.set(path, (state.expectedConsole404s.get(path) || 0) + 1);
+      return fulfillJson(route, { error: "gateway_key_read_failed" }, 500);
+    }
+    const items = owned.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize);
+    if (!items.length) state.emptyGatewayReadbacks += 1;
+    return fulfillJson(route, { items: items.map(personalGatewayKey), total: String(owned.length), page, pageSize, pages: Math.max(1, Math.ceil(owned.length / pageSize)) });
+  }
+  if (path === "/api/v2/gateway/keys" && method === "POST") {
+    const idempotencyKey = request.headers()["idempotency-key"] || "";
+    if (!idempotencyKey) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
+    const input = request.postDataJSON();
+    const existing = state.gatewayWriteResults.get(idempotencyKey);
+    if (existing) return fulfillJson(route, existing, 200);
+    const keyId = allocateGatewayKeyId(state);
+    const key = gatewayKey(keyId, input.name, {
+      groupId: input.groupId,
+      quotaUsdMicros: input.quotaUSDMicros === undefined ? undefined : Number(input.quotaUSDMicros),
+      ipWhitelist: input.ipWhitelist,
+      ipBlacklist: input.ipBlacklist
+    }, { ownerAccountId: session.accountId, secret: `sk-fixture-created-${keyId}` });
+    state.keys.push(key);
+    const readback = personalGatewayKey(key);
+    state.gatewayWriteResults.set(idempotencyKey, readback);
+    state.gatewayWrites.add(`gateway-key:${idempotencyKey}`);
+    if (state.faultInjection && !state.lostGatewayResponses.has(idempotencyKey)) {
+      state.lostGatewayResponses.add(idempotencyKey);
+      state.expectedConsole404s.set(path, (state.expectedConsole404s.get(path) || 0) + 1);
+      return route.abort("failed");
+    }
+    return fulfillJson(route, readback, 200);
+  }
+  const gatewayKeyMatch = path.match(/^\/api\/v2\/gateway\/keys\/([^/]+)$/);
+  if (gatewayKeyMatch) {
+    const key = findGatewayKey(state, decodeURIComponent(gatewayKeyMatch[1]), session.accountId);
+    if (!key) {
+      state.expectedConsole404s.set(path, (state.expectedConsole404s.get(path) || 0) + 1);
+      return fulfillJson(route, { error: "gateway_key_not_found" }, 404);
+    }
+    if (method === "GET") return fulfillJson(route, personalGatewayKey(key));
+    if (method === "PATCH") {
+      const idempotencyKey = request.headers()["idempotency-key"] || "";
+      if (!idempotencyKey) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
+      const input = request.postDataJSON();
+      if (input.name !== undefined && input.name !== key.name) { key.name = input.name; state.gatewayActions.push("edit"); }
+      if (input.groupId !== undefined && input.groupId !== key.groupId) { key.groupId = input.groupId; state.gatewayActions.push("group"); }
+      if (input.quotaUSDMicros !== undefined) key.quotaUsdMicros = Number(input.quotaUSDMicros);
+      if (input.expiresAt !== undefined) key.expiresAt = input.expiresAt ? new Date(input.expiresAt).toISOString() : null;
+      if (input.clearExpiresAt) key.expiresAt = null;
+      if (input.resetQuota) { key.quotaUsedUsdMicros = 0; state.gatewayActions.push("quota-reset"); }
+      if (input.resetRateLimitUsage) { key.usage5hUsdMicros = 0; key.usage1dUsdMicros = 0; key.usage7dUsdMicros = 0; state.gatewayActions.push("rate-reset"); }
+      if (input.enabled !== undefined) { key.status = input.enabled ? "active" : "disabled"; state.gatewayActions.push(input.enabled ? "enable" : "disable"); }
+      const readback = personalGatewayKey(key);
+      state.gatewayWriteResults.set(idempotencyKey, readback);
+      state.gatewayMutationWrites.add(`gateway-key:${idempotencyKey}`);
+      return fulfillJson(route, readback);
+    }
+    if (method === "DELETE") {
+      const idempotencyKey = request.headers()["idempotency-key"] || "";
+      if (!idempotencyKey) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
+      state.keys = state.keys.filter((item) => item.id !== key.id);
+      state.gatewayActions.push("delete");
+      state.gatewayMutationWrites.add(`gateway-key-delete:${idempotencyKey}`);
+      return fulfillJson(route, { operationId: `gateway-key-delete-${key.id}`, kind: "revoke_key", status: "succeeded" });
+    }
+  }
+  const gatewayKeyRevealMatch = path.match(/^\/api\/v2\/gateway\/keys\/([^/]+)\/reveal$/);
+  if (gatewayKeyRevealMatch && method === "POST") {
+    const key = findGatewayKey(state, decodeURIComponent(gatewayKeyRevealMatch[1]), session.accountId);
+    if (!key) return fulfillJson(route, { error: "gateway_key_not_found" }, 404);
+    state.revealCalls.set(key.id, (state.revealCalls.get(key.id) || 0) + 1);
+    return fulfillJson(route, personalGatewaySecret(key));
+  }
+  const gatewayKeyUsageMatch = path.match(/^\/api\/v2\/gateway\/keys\/([^/]+)\/usage$/);
+  if (gatewayKeyUsageMatch && method === "GET") {
+    return fulfillJson(route, personalGatewayUsage());
+  }
+  const gatewayKeyUsageSummaryMatch = path.match(/^\/api\/v2\/gateway\/keys\/([^/]+)\/usage-summary$/);
+  if (gatewayKeyUsageSummaryMatch && method === "GET") {
+    return fulfillJson(route, {
+      totalRequests: "1",
+      totalInputTokens: "10",
+      totalOutputTokens: "2",
+      totalTokens: "12",
+      totalActualCostUSDMicros: "25000"
+    });
+  }
+
+  // The catalog owners publish what the launch page offers. The purchase entry
+  // is retired on this track, so the fake publishes an empty catalog.
+  if (path === "/api/v2/capability-versions" && method === "GET") return fulfillJson(route, { items: [] });
+  if (path === "/api/v2/catalog/runtime-versions" && method === "GET") return fulfillJson(route, { items: [] });
+  if (path === "/api/v2/catalog/compute-plans" && method === "GET") return fulfillJson(route, { items: [] });
+  if (path === "/api/v2/catalog/storage-plans" && method === "GET") return fulfillJson(route, { items: [] });
+  if (path === "/api/v2/catalog/models" && method === "GET") return fulfillJson(route, { items: [] });
+
+  // The Workspace owner publishes the Workspaces it owns.
+  if (path === "/api/v2/workspaces" && method === "GET") {
+    const owned = state.workspaces.filter((item) => item.ownerAccountId === session.accountId);
+    state.workspaceListReads.push({ limit: Number(url.searchParams.get("limit") || 0), count: owned.length });
+    return fulfillJson(route, { items: owned.map(ownerWorkspace) });
+  }
+  const workspaceMatch = path.match(/^\/api\/v2\/workspaces\/([^/]+)$/);
+  if (workspaceMatch && method === "GET") {
+    const currentWorkspace = state.workspaces.find((item) => item.id === decodeURIComponent(workspaceMatch[1]) && item.ownerAccountId === session.accountId);
+    if (!currentWorkspace) return fulfillJson(route, { error: "workspace_not_found" }, 404);
+    state.workspaceDetailReads.set(currentWorkspace.id, (state.workspaceDetailReads.get(currentWorkspace.id) || 0) + 1);
+    return fulfillJson(route, ownerWorkspace(currentWorkspace));
+  }
+  const workspaceDeletionMatch = path.match(/^\/api\/v2\/workspaces\/([^/]+)\/deletion$/);
+  if (workspaceDeletionMatch && method === "GET") return fulfillJson(route, null);
+  const workspaceCredentialMatch = path.match(/^\/api\/v2\/workspaces\/([^/]+)\/application-credentials\/reveal$/);
+  if (workspaceCredentialMatch && method === "POST") {
+    const workspaceId = decodeURIComponent(workspaceCredentialMatch[1]);
+    if (!state.workspaces.some((item) => item.id === workspaceId && item.ownerAccountId === session.accountId)) {
+      return fulfillJson(route, { error: "workspace_not_found" }, 404);
+    }
+    const password = state.workspacePasswords.get(workspaceId);
+    if (!password) return fulfillJson(route, { error: "runtime_credentials_unavailable" }, 503);
+    state.workspaceSecretReads.set(workspaceId, (state.workspaceSecretReads.get(workspaceId) || 0) + 1);
+    return fulfillJson(route, { workspaceId, runtimeInstanceId: `runtime-${workspaceId}`, username: "opl", password });
   }
   const deliveryMatch = path.match(/^\/api\/v2\/delivery\/([^/]+)$/);
   if (deliveryMatch && method === "GET") {
-    const workspaceId = deliveryMatch[1];
+    const workspaceId = decodeURIComponent(deliveryMatch[1]);
     const currentWorkspace = state.workspaces.find((item) => item.id === workspaceId && item.ownerAccountId === session.accountId);
     if (!currentWorkspace) return fulfillJson(route, { error: "workspace_not_found" }, 404);
     return fulfillJson(route, {
@@ -479,130 +711,38 @@ export async function apiFixture(route, state, session = state) {
       }
     });
   }
-  if (path === "/api/workspace-launches" && method === "POST") {
-    const idempotencyKey = request.headers()["idempotency-key"] || "";
-    if (!idempotencyKey) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
-    const input = request.postDataJSON();
-    if (input.accountId !== undefined && input.accountId !== session.accountId) {
-      return fulfillJson(route, { error: "account_scope_forbidden" }, 403);
-    }
-    if (typeof input.name !== "string" || !input.name.trim() || typeof input.packageId !== "string" || !input.packageId.trim()
-      || typeof input.autoRenew !== "boolean" || Object.hasOwn(input, "sizeGb")
-      || (input.provisioningMode !== undefined && !["", "full", "resource_only"].includes(input.provisioningMode))) {
-      return fulfillJson(route, { error: "invalid_pricing_input" }, 400);
-    }
-    if (Object.hasOwn(input, "priceVersion") || Object.hasOwn(input, "totalChargeUsdMicros")) {
-      return fulfillJson(route, { error: "client_pricing_forbidden" }, 400);
-    }
-    const operation = state.launches.find((item) => item.accountId === session.accountId && item.idempotencyKey === idempotencyKey);
-    if (!operation) return fulfillJson(route, {
-      error: "workspace_launch_new_purchase_retired",
-      owner: "workspace",
-      next: ["POST /api/v2/quotes", "POST /api/v2/workspaces"]
-    }, 409);
-    if (operation.ownerUserId !== session.consoleUserId || operation.name !== input.name.trim()
-      || operation.packageId !== input.packageId.trim() || operation.autoRenew !== input.autoRenew
-      || operation.provisioningMode !== (input.provisioningMode || "full")) {
-      return fulfillJson(route, { error: "idempotency_conflict" }, 409);
-    }
-    return fulfillJson(route, operation, 202);
-  }
-  const launchResumeMatch = path.match(/^\/api\/workspace-launches\/([^/]+)\/resume$/);
-  if (launchResumeMatch && method === "POST") {
-    if (!request.headers()["idempotency-key"]) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
-    const operation = state.launches.find((item) => item.operationId === launchResumeMatch[1] && item.accountId === session.accountId);
-    if (!operation) return fulfillJson(route, { error: "workspace_launch_not_found" }, 404);
-    if (operation.ownerUserId !== session.consoleUserId) return fulfillJson(route, { error: "account_scope_forbidden" }, 403);
-    if (operation.status !== "pending" || !["key", "storage", "attachment", "secret", "runtime"].includes(operation.phase)) {
-      return fulfillJson(route, { error: "workspace_launch_not_recoverable" }, 409);
-    }
-    return fulfillJson(route, operation, 202);
-  }
-  const launchMatch = path.match(/^\/api\/workspace-launches\/([^/]+)$/);
-  if (launchMatch && method === "GET") {
-    const launch = state.launches.find((item) => item.operationId === launchMatch[1] && item.accountId === session.accountId);
-    return launch ? fulfillJson(route, launch) : fulfillJson(route, { error: "workspace_launch_not_found" }, 404);
-  }
-  const runtimeMatch = path.match(/^\/api\/workspaces\/([^/]+)\/runtime-status$/);
-  const deletionMatch = path.match(/^\/api\/workspaces\/([^/]+)\/deletion$/);
-  if (deletionMatch && method === "GET") return fulfillJson(route, null);
-  const renewalMatch = path.match(/^\/api\/workspaces\/([^/]+)\/renewal$/);
-  if (renewalMatch && method === "GET") {
-    const currentWorkspace = state.workspaces.find((item) => item.id === renewalMatch[1] && item.ownerAccountId === session.accountId);
-    if (!currentWorkspace) return fulfillJson(route, { error: "workspace_not_found" }, 404);
+  const workspaceSubscriptionMatch = path.match(/^\/api\/v2\/workspaces\/([^/]+)\/subscription$/);  if (workspaceSubscriptionMatch && method === "GET") {
+    const workspaceId = decodeURIComponent(workspaceSubscriptionMatch[1]);
+    const currentWorkspace = state.workspaces.find((item) => item.id === workspaceId && item.ownerAccountId === session.accountId);
+    if (!currentWorkspace) return fulfillJson(route, { error: "subscription_not_found" }, 404);
     return fulfillJson(route, {
-      autoRenew: currentWorkspace.autoRenew,
-      effectiveAfter: currentWorkspace.paidThrough,
-      nextRenewalAt: currentWorkspace.nextRenewalAt || currentWorkspace.paidThrough,
-      paidThrough: currentWorkspace.paidThrough,
-      renewalStatus: currentWorkspace.renewalStatus,
-      recovery: { state: "not_required", reason: "workspace_paid_period_active" }
+      id: `sub-${workspaceId}`,
+      workspaceId,
+      currentPeriodStart: currentWorkspace.periodStart,
+      currentPeriodEnd: currentWorkspace.paidThrough,
+      periodMonths: 1,
+      status: "active",
+      createdAt: currentWorkspace.createdAt,
+      provenance: "quoted",
+      acceptedQuoteId: "quote-fixture",
+      refundPolicyVersionId: "refund-fixture",
+      retentionPolicyVersionId: "retention-fixture",
+      refundTerms: "fixture refund terms",
+      retentionTerms: "fixture retention terms",
+      renewalMode: "manual",
+      renewalSettingsVersion: "1",
+      version: "1",
+      currentPricePolicyVersionId: "policy-fixture",
+      currentMonthlyUSDMicros: String(currentWorkspace.totalUsdMicros)
     });
   }
-  if (runtimeMatch) {
-    const workspaceId = runtimeMatch[1];
-    const currentWorkspace = state.workspaces.find((item) => item.id === workspaceId && item.ownerAccountId === session.accountId);
-    if (!currentWorkspace) return fulfillJson(route, { error: "workspace_not_found" }, 404);
-    state.runtimeReads.set(workspaceId, (state.runtimeReads.get(workspaceId) || 0) + 1);
-    return fulfillJson(route, source({
-    workspaceId, status: "running", ready: true, runtimeId: `runtime-${workspaceId}`,
-    url: currentWorkspace.url, serviceName: `runtime-${workspaceId}`, checks: [{ name: "ready_pod_uses_retained_pvc", ok: true }],
-    access: {
-      username: "opl", credentialStatus: "configured",
-      credentialVersion: String(state.workspaceCredentialVersions.get(workspaceId) || 1)
-    }
-    }, "fabric"));
+  const workspaceTransactionsMatch = path.match(/^\/api\/v2\/workspaces\/([^/]+)\/transactions$/);
+  if (workspaceTransactionsMatch && method === "GET") {
+    return fulfillJson(route, { items: [], total: 0, page: 1, pageSize: 20, pages: 1 });
   }
-  const gatewayBudgetMatch = path.match(/^\/api\/workspaces\/([^/]+)\/gateway-budget$/);
-  if (gatewayBudgetMatch && method === "GET") {
-    const workspaceId = gatewayBudgetMatch[1];
-    const currentWorkspace = state.workspaces.find((item) => item.id === workspaceId && item.ownerAccountId === session.accountId);
-    const key = currentWorkspace && state.workspaceKeys.find((item) => item.id === currentWorkspace.workspaceApiKeyId && item.ownerAccountId === session.accountId);
-    if (!currentWorkspace || !key) return fulfillJson(route, { error: "workspace_not_found" }, 404);
-    return fulfillJson(route, source({
-      workspaceId,
-      keyId: key.id,
-      status: key.status,
-      quotaUsdMicros: String(key.quotaUsdMicros),
-      quotaUsedUsdMicros: String(key.quotaUsedUsdMicros),
-      rateLimit5hUsdMicros: String(key.rateLimit5hUsdMicros),
-      rateLimit1dUsdMicros: String(key.rateLimit1dUsdMicros),
-      rateLimit7dUsdMicros: String(key.rateLimit7dUsdMicros),
-      usage5hUsdMicros: String(key.usage5hUsdMicros),
-      usage1dUsdMicros: String(key.usage1dUsdMicros),
-      usage7dUsdMicros: String(key.usage7dUsdMicros),
-      enabled: key.status === "active",
-      updatedAt: key.updatedAt
-    }, "sub2api"));
-  }
-  const credentialMatch = path.match(/^\/api\/workspaces\/([^/]+)\/runtime-credentials\/reveal$/);
-  if (credentialMatch && method === "POST") {
-    const workspaceId = credentialMatch[1];
-    if (!state.workspaces.some((item) => item.id === workspaceId && item.ownerAccountId === session.accountId)) return fulfillJson(route, { error: "workspace_not_found" }, 404);
-    const password = state.workspacePasswords.get(workspaceId);
-    if (!password) return fulfillJson(route, { error: "runtime_credentials_unavailable" }, 503);
-    state.workspaceSecretReads.set(workspaceId, (state.workspaceSecretReads.get(workspaceId) || 0) + 1);
-    return fulfillJson(route, {
-      workspaceId,
-      access: {
-        account: session.accountId, username: "opl", password, credentialStatus: "configured",
-        credentialVersion: String(state.workspaceCredentialVersions.get(workspaceId) || 1)
-      }
-    });
-  }
-  if (path === "/api/billing/receipts") {
-    const receipts = state.workspaces.some((item) => item.id === "ws-1" && item.ownerAccountId === session.accountId) ? [billingReceipt()] : [];
-    return fulfillJson(route, source({ receipts, nextCursor: "", hasMore: false }, "ledger", receipts.length ? "available" : "empty"));
-  }
-  if (path === "/api/billing/workspace-settlements") {
-    return fulfillJson(route, source(billingSettlementTrend(), "control_plane"));
-  }
-  if (path === "/api/billing/receipts/receipt-fixture") {
-    return state.workspaces.some((item) => item.id === "ws-1" && item.ownerAccountId === session.accountId)
-      ? fulfillJson(route, source(billingReceipt(), "ledger"))
-      : fulfillJson(route, { error: "receipt_not_found" }, 404);
-  }
-  if (path === "/api/announcements" && method === "GET") {
+
+  // The Gateway owner publishes the announcements the customer reads.
+  if (path === "/api/v2/announcements" && method === "GET") {
     const { page, pageSize } = parseFixturePagination(url);
     const start = (page - 1) * pageSize;
     const data = {
@@ -611,184 +751,83 @@ export async function apiFixture(route, state, session = state) {
       page,
       pageSize
     };
-    return fulfillJson(route, source(data, "control-plane", state.announcements.length ? "available" : "empty"));
+    return fulfillJson(route, source(data, "gateway", state.announcements.length ? "available" : "empty"));
   }
-  const announcementReadMatch = path.match(/^\/api\/announcements\/([^/]+)\/read$/);
+  const announcementReadMatch = path.match(/^\/api\/v2\/announcements\/([^/]+)\/read$/);
   if (announcementReadMatch && method === "POST") {
-    const announcement = state.announcements.find((item) => item.id === announcementReadMatch[1]);
+    const announcement = state.announcements.find((item) => item.id === decodeURIComponent(announcementReadMatch[1]));
     if (!announcement) return fulfillJson(route, { error: "announcement_not_found" }, 404);
     announcement.read = true;
-    return fulfillJson(route, { announcementId: announcement.id, readAt: NOW });
-  }
-  if (path === "/api/gateway/wallet") return fulfillJson(route, source({ userId: session.sub2apiUserId, currency: "USD", usdMicros: "500000000", status: "active" }, "sub2api"));
-  if (path === "/api/gateway/usage-summary") return fulfillJson(route, source({ totalRequests: 1, totalInputTokens: 10, totalOutputTokens: 2, totalTokens: 12, totalActualCostUsdMicros: 25_000 }, "sub2api"));
-  if (path === "/api/gateway/balance-history") {
-    const page = Number(url.searchParams.get("page"));
-    const pageSize = Number(url.searchParams.get("pageSize"));
-    return fulfillJson(route, source({ items: [], total: 0, page, pageSize, pages: 1 }, "sub2api", "empty"));
-  }
-  if (path === "/api/gateway/endpoint") return fulfillJson(route, source({ baseUrl: "https://gateway.medopl.com/v1" }, "sub2api"));
-  if (path === "/api/gateway/groups") return fulfillJson(route, source({
-    items: [
-      { id: "101", name: "default", description: "", platform: "openai", rateMultiplier: 1, subscriptionType: "standard", status: "active" },
-      { id: "202", name: "priority", description: "", platform: "anthropic", rateMultiplier: 1, subscriptionType: "standard", status: "active" }
-    ],
-    total: 2
-  }, "sub2api"));
-
-  const keyUsageMatch = path.match(/^\/api\/gateway\/keys\/(\d+)\/usage$/);
-  if (keyUsageMatch && method === "GET") {
-    if (!findGatewayKey(state, keyUsageMatch[1], session.accountId)) return fulfillJson(route, { error: "gateway_key_not_found" }, 404);
-    const page = Number(url.searchParams.get("page"));
-    const pageSize = Number(url.searchParams.get("pageSize"));
-    const items = [{
-      apiKeyId: keyUsageMatch[1], requestId: "request-fixture", createdAt: NOW,
-      model: "gpt-5-mini", inboundEndpoint: "/v1/responses", requestType: "sync",
-      inputTokens: 120, outputTokens: 36, cacheCreationTokens: 24, cacheReadTokens: 8,
-      actualCostUsdMicros: 25_000, durationMs: 860, firstTokenMs: 140
-    }, {
-      apiKeyId: keyUsageMatch[1], requestId: "request-null-latency", createdAt: "2026-07-29T22:00:00Z",
-      model: "gpt-5-mini", inboundEndpoint: "/v1/responses", requestType: "sync",
-      inputTokens: 48, outputTokens: 12, cacheCreationTokens: 0, cacheReadTokens: 0,
-      actualCostUsdMicros: 9_000, durationMs: null, firstTokenMs: null
-    }];
-    return fulfillJson(route, source({ items: page === 1 ? items : [], total: 2, page, pageSize, pages: 1 }, "sub2api"));
-  }
-  const keyUsageSummaryMatch = path.match(/^\/api\/gateway\/keys\/(\d+)\/usage-summary$/);
-  if (keyUsageSummaryMatch && method === "GET") {
-    if (!findGatewayKey(state, keyUsageSummaryMatch[1], session.accountId)) return fulfillJson(route, { error: "gateway_key_not_found" }, 404);
-    return fulfillJson(route, source({
-      totalRequests: 2, totalInputTokens: 168, totalOutputTokens: 48, totalTokens: 248,
-      totalActualCostUsdMicros: 34_000
-    }, "sub2api"));
+    return fulfillJson(route, { ok: true });
   }
 
-  if (path === "/api/gateway/keys" && method === "GET") {
-    if (state.sourceState === "error") return fulfillJson(route, { error: "upstream_unavailable" }, 503);
-    const keys = state.sourceState === "available"
-      ? state.keys.filter((item) => item.ownerAccountId === session.accountId).map(gatewayKeyView)
-      : [];
-    if (state.sourceState === "available" && keys.length === 0) state.emptyGatewayReadbacks += 1;
-    const data = { items: keys, total: keys.length, page: 1, pageSize: 20, pages: keys.length ? 1 : 0 };
-    return fulfillJson(route, state.sourceState === "available" && keys.length === 0
-      ? source(data, "sub2api", "empty")
-      : sourceForState(state, data, "sub2api"));
-  }
-  if (path === "/api/gateway/keys" && method === "POST") {
-    const operation = request.headers()["idempotency-key"] || "";
-    if (!operation) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
-    const input = request.postDataJSON();
-    state.gatewayWrites.add(operation);
-    const writeIdentity = `${session.accountId}:${operation}`;
-    let key = state.keys.find((item) => item.id === state.gatewayWriteResults.get(writeIdentity) && item.ownerAccountId === session.accountId);
-    if (!key) {
-      const keyId = allocateGatewayKeyId(state);
-      const secret = state.keys.some((item) => item.secret === GENERAL_KEY) ? `${GENERAL_KEY}-${keyId}` : GENERAL_KEY;
-      key = gatewayKey(keyId, input.name, input, { ownerAccountId: session.accountId, secret });
-      state.keys.push(key);
-      state.gatewayWriteResults.set(writeIdentity, keyId);
-    }
-    if (state.faultInjection && !state.lostGatewayResponses.has(operation)) {
-      state.lostGatewayResponses.add(operation);
-      return route.abort("failed");
-    }
-    return fulfillJson(route, source(gatewayKeyView(key), "sub2api"));
-  }
-  const keyMatch = path.match(/^\/api\/gateway\/keys\/(\d+)$/);
-  if (keyMatch && method === "GET") {
-    const key = state.keys.find((item) => item.id === keyMatch[1] && item.ownerAccountId === session.accountId);
-    if (key) return fulfillJson(route, source(gatewayKeyView(key), "sub2api"));
-    if (keyMatch[1] === "12" && state.gatewayActions.at(-1) === "delete") {
-      state.expectedConsole404s.add(path);
-    }
-    return fulfillJson(route, { error: "gateway_key_not_found" }, 404);
-  }
-  if (keyMatch && method === "PATCH") {
-    const operation = request.headers()["idempotency-key"] || "";
-    const key = state.keys.find((item) => item.id === keyMatch[1] && item.ownerAccountId === session.accountId);
-    if (!operation) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
-    if (!key) return fulfillJson(route, { error: "gateway_key_not_found" }, 404);
-    const input = request.postDataJSON();
-    for (const field of ["name", "groupId", "ipWhitelist", "ipBlacklist", "quotaUsdMicros", "rateLimit5hUsdMicros", "rateLimit1dUsdMicros", "rateLimit7dUsdMicros", "expiresAt"]) {
-      if (input[field] !== undefined) key[field] = input[field] || (field === "expiresAt" ? null : input[field]);
-    }
-    if (input.enabled !== undefined) key.status = input.enabled ? "active" : "disabled";
-    if (input.resetQuota) key.quotaUsedUsdMicros = 0;
-    if (input.resetRateLimitUsage) key.usage5hUsdMicros = key.usage1dUsdMicros = key.usage7dUsdMicros = 0;
-    key.updatedAt = NOW;
-    state.gatewayMutationWrites.add(operation);
-    state.gatewayActions.push(input.resetQuota ? "quota-reset" : input.resetRateLimitUsage ? "rate-reset" : input.enabled === false ? "disable" : input.enabled === true ? "enable" : input.groupId && !input.name ? "group" : "edit");
-    return fulfillJson(route, source(gatewayKeyView(key), "sub2api"));
-  }
-  if (keyMatch && method === "DELETE") {
-    const operation = request.headers()["idempotency-key"] || "";
-    if (!operation) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
-    const index = state.keys.findIndex((item) => item.id === keyMatch[1] && item.ownerAccountId === session.accountId);
-    if (index < 0) return fulfillJson(route, { error: "gateway_key_not_found" }, 404);
-    state.keys.splice(index, 1);
-    state.gatewayMutationWrites.add(operation);
-    state.gatewayActions.push("delete");
-    return fulfillJson(route, source({ status: "deleted" }, "sub2api"));
-  }
-  const revealMatch = path.match(/^\/api\/gateway\/keys\/(\d+)\/reveal$/);
-  if (revealMatch && method === "POST") {
-    const key = findGatewayKey(state, revealMatch[1], session.accountId);
-    if (!key) return fulfillJson(route, { error: "gateway_key_not_found" }, 404);
-    state.revealCalls.set(key.id, (state.revealCalls.get(key.id) || 0) + 1);
+  // The operator surfaces the Console reads.
+  if (path === "/api/v2/operator/overview" && method === "GET") {
     return fulfillJson(route, source({
-      id: key.id, name: key.name, status: key.status, value: key.secret
-    }, "sub2api"), 200, { "cache-control": "private, no-store" });
+      accounts: source({ total: state.operatorAccounts.length, active: state.operatorAccounts.length, disabled: 0 }),
+      wallet: source({ currency: "USD", usdMicros: "50000000" }, "gateway"),
+      keys: source({ total: state.keys.length }),
+      usage: source({ todayActualCostUsdMicros: 10_000, totalActualCostUsdMicros: 25_000 }),
+      workspaces: source({ total: state.workspaces.length }),
+      resources: source({ total: state.workspaces.length }),
+      reconciliation: source({ total: 0 }),
+      health: source({ services: [] })
+    }, "gateway"));
   }
-
-  if (path === "/api/operator/overview") {
-    return fulfillJson(route, source({
-      accounts: source({ total: 1, active: 1, disabled: 0 }), wallet: source({ currency: "USD", usdMicros: "50000000" }, "sub2api"),
-      keys: source({ total: 2 }, "sub2api"), usage: source({ todayActualCostUsdMicros: 10_000, totalActualCostUsdMicros: 25_000 }, "sub2api"),
-      workspaces: source({ total: 1 }), resources: source({ total: 1 }, "fabric"), reconciliation: source({ total: 0 }),
-      health: source(operatorHealth())
-    }));
-  }
-  if (path === "/api/operator/accounts" && method === "GET") {
-    const page = Number(url.searchParams.get("page") || 1);
-    const pageSize = Number(url.searchParams.get("pageSize") || 20);
-    const start = (page - 1) * pageSize;
-    const items = state.operatorAccounts.slice(start, start + pageSize);
-    return fulfillJson(route, source({
-      items, total: state.operatorAccounts.length, page, pageSize
-    }));
-  }
-  if (path === "/api/operator/workspaces") {
-    if (state.sourceState === "error") return fulfillJson(route, { error: "upstream_unavailable" }, 503);
-    const items = state.sourceState === "available" ? [operatorWorkspace()] : [];
-    return fulfillJson(route, sourceForState(state, { items, total: items.length, page: 1, pageSize: 20 }, "control-plane+fabric+sub2api"));
-  }
-  if (path === "/api/operator/workspace-runtime-image-policy" && method === "GET") {
-    const release = { version: "2026.08.26", image: WORKSPACE_IMAGE, digest: WORKSPACE_IMAGE_DIGEST };
-    return fulfillJson(route, source({
-      schemaVersion: 1,
-      revision: 1,
-      active: release,
-      installedDefault: release,
-      releases: [release],
-      source: "control-plane-workspace-image-release-policy",
-      updatedAt: NOW,
-      updatedBy: "fixture-operator"
-    }, "control-plane"));
-  }
-  if (path === "/api/operator/workspaces/ws-1") return fulfillJson(route, source(operatorWorkspace(), "control-plane+fabric+ledger+sub2api"));
-  if (path === "/api/operator/workspace-launches/launch-resume-fixture/recovery" && method === "GET") {
-    const recovery: WorkspaceLaunchRecoveryDTO = {
-      operationId: "launch-resume-fixture", launchVersion: 7, status: "manual_review", stage: "storage", allowedActions: []
-    };
-    return fulfillJson(route, recovery);
-  }
-  if (path === "/api/operator/reconciliation") return fulfillJson(route, source({ items: [{
-    id: "review-resume-fixture", resourceType: "workspace", status: "manual_review", accountId: "acct-operator",
-    billingOperationId: "launch-resume-fixture", phase: "manual_review", errorCode: "workspace_launch_manual_review",
-    progressionOwner: "control_plane_launch_reconciler", allowedActions: ["resume_workspace_launch"], operationRef: "launch-resume-fixture", receiptRef: "receipt-resume-fixture"
-  }], total: 1, page: 1, pageSize: 20 }, "control-plane"));
-  if (path === "/api/operator/announcements" && method === "GET") {
+  if (path === "/api/v2/operator/accounts" && method === "GET") {
     const { page, pageSize } = parseFixturePagination(url);
+    const items = state.operatorAccounts.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize);
+    return fulfillJson(route, source({ items, total: state.operatorAccounts.length, page, pageSize }));
+  }
+  if (path === "/api/v2/operator/accounts" && method === "POST") {
+    const idempotencyKey = request.headers()["idempotency-key"] || "";
+    if (!idempotencyKey) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
+    const input = request.postDataJSON();
+    const accountId = `acct-${state.operatorAccounts.length + 1}`;
+    const account = operatorAccount(accountId, "active", { email: input.email });
+    state.operatorAccounts.push(account);
+    state.operatorDisableWrites.add(`operator-provision:${idempotencyKey}`);
+    return fulfillJson(route, {
+      operationId: `operator-provision-${idempotencyKey}`,
+      accountId,
+      owner: "operator",
+      kind: "provision_account",
+      resourceId: accountId,
+      status: "succeeded",
+      stage: "succeeded"
+    }, 202);
+  }
+  if (path === "/api/v2/operator/workspaces" && method === "GET") {
+    if (state.sourceState === "unavailable") {
+      state.expectedConsole404s.set(path, (state.expectedConsole404s.get(path) || 0) + 1);
+      return fulfillJson(route, { error: "operator_workspaces_unavailable" }, 503);
+    }
+    if (state.sourceState === "error") {
+      state.expectedConsole404s.set(path, (state.expectedConsole404s.get(path) || 0) + 1);
+      return fulfillJson(route, { error: "operator_workspaces_failed" }, 500);
+    }
+    const { page, pageSize } = parseFixturePagination(url);
+    if (state.sourceState === "empty") {
+      return fulfillJson(route, source({ items: [], total: 0, page, pageSize }, "gateway", "empty"));
+    }
+    const items = state.workspaces.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize);
+    return fulfillJson(route, source({ items: items.map(operatorWorkspaceFor), total: state.workspaces.length, page, pageSize }));
+  }
+  const operatorWorkspaceMatch = path.match(/^\/api\/v2\/operator\/workspaces\/([^/]+)$/);
+  if (operatorWorkspaceMatch && method === "GET") {
+    const currentWorkspace = state.workspaces.find((item) => item.id === decodeURIComponent(operatorWorkspaceMatch[1]));
+    if (!currentWorkspace) return fulfillJson(route, { error: "workspace_not_found" }, 404);
+    return fulfillJson(route, source(operatorWorkspaceFor(currentWorkspace)));
+  }
+  if (path === "/api/v2/operator/announcements" && method === "GET") {
+    const { page, pageSize } = parseFixturePagination(url);
+    // The owner's own list is the authoritative readback of every announcement
+    // status the administrator has seen.
+    for (const item of state.announcements) {
+      const statuses = state.announcementReadbackStatuses.get(item.id) || new Set();
+      statuses.add(item.status);
+      state.announcementReadbackStatuses.set(item.id, statuses);
+    }
     const start = (page - 1) * pageSize;
     const data = {
       items: state.announcements.slice(start, start + pageSize),
@@ -796,117 +835,120 @@ export async function apiFixture(route, state, session = state) {
       page,
       pageSize
     };
-    for (const announcementId of state.announcementCreateWriteResults.values()) {
-      const announcement = state.announcements.find((item) => item.id === announcementId);
-      if (!announcement) continue;
-      const statuses = state.announcementReadbackStatuses.get(announcementId) || new Set();
-      statuses.add(announcement.status);
-      state.announcementReadbackStatuses.set(announcementId, statuses);
-    }
-    return fulfillJson(route, source(data, "control-plane", state.announcements.length ? "available" : "empty"));
+    return fulfillJson(route, source(data, "gateway", state.announcements.length ? "available" : "empty"));
   }
-  if (path === "/api/operator/announcements" && method === "POST") {
+  if (path === "/api/v2/operator/health" && method === "GET") {
+    return fulfillJson(route, source(operatorHealth(), "gateway"));
+  }
+  if (path === "/api/v2/operator/runtime-observations" && method === "GET") {
+    return fulfillJson(route, source(operatorRuntimeObservations(), "gateway"));
+  }
+  if (path === "/api/v2/operator/software-packages" && method === "GET") {
+    return fulfillJson(route, source({ configured: true, items: [] }, "gateway"));
+  }
+  if (path === "/api/v2/admin/announcements" && method === "POST") {
     const idempotencyKey = request.headers()["idempotency-key"] || "";
     if (!idempotencyKey) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
     const input = request.postDataJSON();
-    const writeIdentity = `${session.accountId}:${idempotencyKey}`;
-    recordWriteAttempt(state.announcementCreateWrites, state.announcementCreateAttempts, writeIdentity);
-    let announcement = state.announcements.find((item) => item.id === state.announcementCreateWriteResults.get(writeIdentity));
-    if (!announcement) {
-      announcement = {
-        id: `announcement-${state.announcements.length + 1}`, title: input.title, body: input.body,
-        status: "draft", ...(input.startsAt ? { startsAt: input.startsAt } : {}), ...(input.endsAt ? { endsAt: input.endsAt } : {}),
-        createdAt: NOW, updatedAt: NOW, read: false
-      };
-      state.announcements.push(announcement);
-      state.announcementCreateWriteResults.set(writeIdentity, announcement.id);
-    }
-    if (state.faultInjection && !state.lostAnnouncementCreateResponses.has(writeIdentity)) {
-      state.lostAnnouncementCreateResponses.add(writeIdentity);
+    // The announcement owner publishes. There is no draft command on this track:
+    // the create command is the publish command.
+    const announcement = {
+      id: `announcement-${idempotencyKey}`,
+      title: input.title,
+      body: input.body,
+      status: "published",
+      // The owner publishes the schedule the administrator sent, so the
+      // announcement's own times are the command's own times.
+      ...(input.startsAt ? { startsAt: input.startsAt } : {}),
+      ...(input.endsAt ? { endsAt: input.endsAt } : {}),
+      publishedAt: NOW,
+      createdAt: NOW,
+      updatedAt: NOW,
+      read: false
+    };
+    // The owner records one announcement per command, so a retried command
+    // does not publish a second row.
+    if (!state.announcements.some((item) => item.id === announcement.id)) state.announcements.push(announcement);
+    state.announcementCreateWrites.add(`announcement-create:${idempotencyKey}`);
+    state.announcementCreateAttempts.set(`announcement-create:${idempotencyKey}`, (state.announcementCreateAttempts.get(`announcement-create:${idempotencyKey}`) || 0) + 1);
+    state.announcementCreateWriteResults.set(announcement.id, announcement);
+    if (state.faultInjection && !state.lostAnnouncementCreateResponses.has(idempotencyKey)) {
+      state.lostAnnouncementCreateResponses.add(idempotencyKey);
+      state.expectedConsole404s.set(path, (state.expectedConsole404s.get(path) || 0) + 1);
       return route.abort("failed");
     }
-    return fulfillJson(route, announcement);
+    return fulfillJson(route, announcement, 202);
   }
-  const announcementPublishMatch = path.match(/^\/api\/operator\/announcements\/([^/]+)\/publish$/);
-  if (announcementPublishMatch && method === "POST") {
-    const idempotencyKey = request.headers()["idempotency-key"] || "";
-    if (!idempotencyKey) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
-    const input = request.postDataJSON();
-    const announcement = state.announcements.find((item) => item.id === announcementPublishMatch[1]);
-    if (!announcement) return fulfillJson(route, { error: "announcement_not_found" }, 404);
-    const writeIdentity = `${session.accountId}:${idempotencyKey}`;
-    recordWriteAttempt(state.announcementPublishWrites, state.announcementPublishAttempts, writeIdentity);
-    let result = state.announcementPublishWriteResults.get(writeIdentity);
-    if (!result) {
-      announcement.status = "published";
-      announcement.startsAt = input.startsAt || NOW;
-      announcement.endsAt = input.endsAt || announcement.endsAt;
-      announcement.publishedAt = NOW;
-      announcement.updatedAt = NOW;
-      result = { ...announcement };
-      state.announcementPublishWriteResults.set(writeIdentity, result);
-    }
-    if (state.faultInjection && !state.lostAnnouncementPublishResponses.has(writeIdentity)) {
-      state.lostAnnouncementPublishResponses.add(writeIdentity);
-      return route.abort("failed");
-    }
-    return fulfillJson(route, result);
-  }
-  const announcementWithdrawMatch = path.match(/^\/api\/operator\/announcements\/([^/]+)\/withdraw$/);
+  const announcementWithdrawMatch = path.match(/^\/api\/v2\/admin\/announcements\/([^/]+)\/withdraw$/);
   if (announcementWithdrawMatch && method === "POST") {
     const idempotencyKey = request.headers()["idempotency-key"] || "";
     if (!idempotencyKey) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
-    const announcement = state.announcements.find((item) => item.id === announcementWithdrawMatch[1]);
+    const announcement = state.announcements.find((item) => item.id === decodeURIComponent(announcementWithdrawMatch[1]));
     if (!announcement) return fulfillJson(route, { error: "announcement_not_found" }, 404);
-    const writeIdentity = `${session.accountId}:${idempotencyKey}`;
-    recordWriteAttempt(state.announcementWithdrawWrites, state.announcementWithdrawAttempts, writeIdentity);
-    let result = state.announcementWithdrawWriteResults.get(writeIdentity);
-    if (!result) {
-      announcement.status = "withdrawn";
-      announcement.updatedAt = NOW;
-      result = { ...announcement };
-      state.announcementWithdrawWriteResults.set(writeIdentity, result);
-    }
-    if (state.faultInjection && !state.lostAnnouncementWithdrawResponses.has(writeIdentity)) {
-      state.lostAnnouncementWithdrawResponses.add(writeIdentity);
+    announcement.status = "withdrawn";
+    announcement.updatedAt = NOW;
+    state.announcementWithdrawWrites.add(`announcement-withdraw:${idempotencyKey}`);
+    state.announcementWithdrawAttempts.set(`announcement-withdraw:${idempotencyKey}`, (state.announcementWithdrawAttempts.get(`announcement-withdraw:${idempotencyKey}`) || 0) + 1);
+    state.announcementWithdrawWriteResults.set(announcement.id, announcement);
+    if (state.faultInjection && !state.lostAnnouncementWithdrawResponses.has(idempotencyKey)) {
+      state.lostAnnouncementWithdrawResponses.add(idempotencyKey);
+      state.expectedConsole404s.set(path, (state.expectedConsole404s.get(path) || 0) + 1);
       return route.abort("failed");
     }
-    return fulfillJson(route, result);
+    return fulfillJson(route, announcement, 202);
   }
-  if (path === "/api/operator/health") {
-    return fulfillJson(route, source(operatorHealth()));
-  }
-  if (path === "/api/operator/runtime-observations" && method === "GET") {
-    return fulfillJson(route, source(operatorRuntimeObservations(), "control-plane+fabric"));
-  }
-  const operatorDisableMatch = path.match(/^\/api\/operator\/accounts\/(acct-\d+)\/disable$/);
-  if (operatorDisableMatch && method === "POST") {
-    const accountId = operatorDisableMatch[1];
-    const operation = request.headers()["idempotency-key"] || "";
-    const input = request.postDataJSON();
-    if (!operation) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
-    if (input.confirmationAccountId !== accountId || input.reason !== "operator_requested") {
-      return fulfillJson(route, { error: "invalid_disable_request" }, 400);
-    }
-    const account = state.operatorAccounts.find((item) => item.accountId === accountId);
-    if (!account) return fulfillJson(route, { error: "account_not_found" }, 404);
-    state.operatorDisableWrites.add(operation);
-    account.status = "disabled";
-    return fulfillJson(route, { operationId: `account-disable-${accountId}`, accountId, status: "succeeded" });
-  }
-  if (/^\/api\/operator\/accounts\/acct-1\/wallet-adjustments$/.test(path) && method === "POST") {
-    const operation = request.headers()["idempotency-key"] || "";
-    if (!operation) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
-    state.walletWrites.add(operation);
-    if (state.faultInjection && !state.lostWalletResponses.has(operation)) {
-      state.lostWalletResponses.add(operation);
-      return route.abort("failed");
-    }
+  if (path === "/api/v2/admin/tenants" && method === "GET") {
     return fulfillJson(route, {
-      operationId: "wallet-adjustment-fixture", accountId: "acct-1", status: "succeeded", kind: "recharge",
-      amountUsd: "5", reason: "browser retry", beforeBalance: source({ currency: "USD", usdMicros: "50000000" }, "sub2api"),
-      afterBalance: source({ currency: "USD", usdMicros: "55000000" }, "sub2api"), balanceHistoryRef: "balance-history-fixture", actor: "user-operator"
+      items: state.operatorAccounts.map((account) => ({
+        id: account.accountId,
+        name: account.email,
+        status: account.status === "disabled" ? "suspended" : "active",
+        assetCustodyStatus: "tenant_owned",
+        createdAt: NOW,
+        updatedAt: NOW
+      })),
+      nextCursor: undefined
     });
+  }
+  if (path === "/api/v2/admin/recharge-records" && method === "GET") {
+    const tenantId = url.searchParams.get("tenantId") || "";
+    const record = state.walletRecords.get(tenantId);
+    return fulfillJson(route, { items: record ? [record] : [] });
+  }
+  const tenantWalletAdjustmentMatch = path.match(/^\/api\/v2\/admin\/tenants\/([^/]+)\/wallet-adjustments$/);
+  if (tenantWalletAdjustmentMatch && method === "POST") {
+    const idempotencyKey = request.headers()["idempotency-key"] || "";
+    if (!idempotencyKey) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
+    const tenantId = decodeURIComponent(tenantWalletAdjustmentMatch[1]);
+    state.walletWrites.add(`wallet-adjustment:${idempotencyKey}`);
+    state.walletAttempts.set(`wallet-adjustment:${idempotencyKey}`, (state.walletAttempts.get(`wallet-adjustment:${idempotencyKey}`) || 0) + 1);
+    state.walletWriteResults.set(`wallet-adjustment:${tenantId}`, {
+      operationId: "wallet-adjustment-fixture",
+      owner: "gateway",
+      kind: "wallet_adjustment",
+      resourceId: tenantId,
+      status: "succeeded",
+      stage: "succeeded",
+      requestId: `req-${idempotencyKey}`,
+      createdAt: NOW,
+      updatedAt: NOW
+    });
+    state.walletRecords.set(tenantId, {
+      id: "wallet-adjustment-fixture",
+      kind: "recharge",
+      amountUSDMicros: "5000000",
+      status: "confirmed",
+      actorId: "user-operator",
+      reason: "browser retry",
+      createdAt: NOW,
+      updatedAt: NOW
+    });
+    if (state.faultInjection && !state.lostWalletResponses.has(idempotencyKey)) {
+      state.lostWalletResponses.add(idempotencyKey);
+      state.expectedConsole404s.set(path, (state.expectedConsole404s.get(path) || 0) + 1);
+      return route.abort("failed");
+    }
+    return fulfillJson(route, state.walletWriteResults.get(`wallet-adjustment:${tenantId}`), 202);
   }
 
   state.unexpectedApi.push(`${method} ${path}`);
@@ -922,9 +964,14 @@ async function installFixturePage(page, state, serverOrigin) {
     const location = message.location().url;
     const diagnosticText = location ? `${text} @ ${location}` : text;
     const locationPath = location ? new URL(location).pathname : "";
-    const expected404 = /^Failed to load resource: the server responded with a status of 404/.test(text)
-      && state.expectedConsole404s.delete(locationPath);
-    if (/^Failed to load resource: (?:net::ERR_FAILED|the server responded with a status of 503)/.test(text) || expected404) {
+    // The fake injects failures on purpose: a lost answer, a retired source
+    // state and the owner's own not-found answer. The fixture registers the
+    // path it failed, and only that path is expected noise.
+    const remainingFailures = state.expectedConsole404s.get(locationPath) || 0;
+    const expectedFailure = remainingFailures > 0;
+    if (expectedFailure) state.expectedConsole404s.set(locationPath, remainingFailures - 1);
+    const isInjectedFailure = /^Failed to load resource: (?:net::ERR_FAILED|the server responded with a status of (?:404|500|503))/.test(text);
+    if (isInjectedFailure && expectedFailure) {
       state.expectedNetworkConsoleErrors.push(diagnosticText);
     } else {
       state.consoleErrors.push(diagnosticText);
@@ -964,7 +1011,10 @@ async function waitForText(page, text) {
         viewport: { innerWidth, innerHeight, bodyWidth: document.body.clientWidth, rootWidth: document.documentElement.clientWidth },
         ancestors, body: document.body.innerText.slice(0, 1000), path: location.pathname
       };
-    }).catch(() => ({ missing: true }));
+    }).catch(() => page.evaluate(() => ({
+      viewport: { innerWidth, innerHeight, bodyWidth: document.body.clientWidth, rootWidth: document.documentElement.clientWidth },
+      body: document.body.innerText.slice(0, 1000), path: location.pathname
+    })).catch(() => ({ missing: true })));
     throw new Error(`console_browser_text_hidden:${text}:${JSON.stringify(diagnostic)}`, { cause: error });
   }
 }
@@ -1014,6 +1064,46 @@ function assertOperatorPageReads(state, start, expected) {
   }
 }
 
+// The Console renders exactly one Workspace projection: the one the Workspace
+// owner publishes. The retired Control Plane runtime surface is not part of it,
+// so its absence is asserted instead of assumed.
+async function assertWorkspaceOwnerDetail(page, workspaceId) {
+  await page.getByRole("heading", { name: "应用登录凭据", exact: true }).waitFor({ state: "visible" });
+  const technical = page.locator("details.workspace-technical-details");
+  await technical.locator("summary").click();
+  await technical.getByText("Workspace ID", { exact: true }).waitFor({ state: "visible" });
+  await technical.getByText(workspaceId, { exact: true }).waitFor({ state: "visible" });
+  if (await technical.getByText("Runtime URL", { exact: true }).count()) {
+    throw new Error("console_browser_retired_runtime_url_present");
+  }
+  if (await page.locator(".workspace-access-panel").count()) {
+    throw new Error("console_browser_retired_workspace_access_panel_present");
+  }
+}
+
+// The Workspace owner hands out the application credentials. They live in the
+// panel's own state, so the driver reads the value the panel shows, copies it,
+// and lets the sixty second countdown take it away again.
+async function exerciseWorkspaceCredentials(page, workspaceId) {
+  const panel = page.locator("section[aria-label='应用登录凭据']");
+  await panel.getByRole("button", { name: "查看登录凭据", exact: true }).click();
+  const passwordRow = page.locator(".workspace-credentials-list > div").filter({ hasText: "登录密码" }).first();
+  await passwordRow.waitFor({ state: "visible" });
+  const password = String(await passwordRow.locator("code").textContent());
+  if (!password) throw new Error(`console_browser_workspace_credential_missing:${workspaceId}`);
+  await panel.getByRole("button", { name: "复制登录密码", exact: true }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  if (copied !== password) throw new Error(`console_browser_workspace_credential_copy_failed:${workspaceId}`);
+  // The panel counts the sixty seconds down on a one second interval, so the
+  // clock has to run the interval instead of jumping over it.
+  await page.clock.runFor(60_000);
+  await panel.getByRole("button", { name: "查看登录凭据", exact: true }).waitFor({ state: "visible" });
+  if (await panel.getByText(password, { exact: true }).count()) {
+    throw new Error(`console_browser_workspace_credential_expiry_failed:${workspaceId}`);
+  }
+  return password;
+}
+
 async function exerciseGatewayKeyLifecycle(page, state) {
   await page.getByRole("button", { name: "创建 API 密钥", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "创建 API 密钥", exact: true });
@@ -1023,13 +1113,15 @@ async function exerciseGatewayKeyLifecycle(page, state) {
   await page.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "创建" && !button.disabled));
   await submit.click();
   await waitForText(page, "API 密钥已创建");
-  await waitForText(page, GENERAL_KEY);
 
   const secretStatus = page.locator(".keys-secret");
+  await secretStatus.waitFor({ state: "visible" });
+  const createdSecret = String(await secretStatus.locator("code").textContent());
+  if (!createdSecret) throw new Error("console_browser_created_key_secret_missing");
   await secretStatus.getByRole("button", { name: "复制", exact: true }).click();
-  if (await page.evaluate(() => navigator.clipboard.readText()) !== GENERAL_KEY) throw new Error("console_browser_created_key_copy_failed");
+  if (await page.evaluate(() => navigator.clipboard.readText()) !== createdSecret) throw new Error("console_browser_created_key_copy_failed");
   await page.clock.fastForward(59_999);
-  if (!await secretStatus.getByText(GENERAL_KEY, { exact: true }).isVisible()) {
+  if (!await secretStatus.getByText(createdSecret, { exact: true }).isVisible()) {
     throw new Error("console_browser_created_key_secret_expired_early");
   }
   await page.clock.fastForward(1);
@@ -1044,17 +1136,17 @@ async function exerciseGatewayKeyLifecycle(page, state) {
     await moreActions.getByRole("button", { name, exact: true }).click();
   };
   await keyRow.getByRole("button", { name: "显示 API 密钥", exact: true }).click();
-  await waitForText(page, GENERAL_KEY);
+  await waitForText(page, createdSecret);
   await keyRow.getByRole("button", { name: "使用说明", exact: true }).click();
   const useDialog = page.getByRole("dialog", { name: "API 密钥使用说明", exact: true });
   const useTechnicalDetails = useDialog.locator("details.key-use-technical-details");
   await useTechnicalDetails.locator("summary").click();
   await useTechnicalDetails.getByText("openai", { exact: true }).waitFor({ state: "visible" });
   await waitForText(useDialog, "https://gateway.medopl.com/v1");
-  await waitForText(useDialog, GENERAL_KEY);
+  await waitForText(useDialog, createdSecret);
   await useDialog.getByRole("button", { name: "复制配置", exact: true }).click();
   const copiedConfiguration = await page.evaluate(() => navigator.clipboard.readText());
-  for (const value of ["https://gateway.medopl.com/v1", GENERAL_KEY]) {
+  for (const value of ["https://gateway.medopl.com/v1", createdSecret]) {
     if (!copiedConfiguration.includes(value)) throw new Error(`console_browser_key_configuration_missing:${value}`);
   }
   await useDialog.getByRole("button", { name: "关闭", exact: true }).last().click();
@@ -1093,14 +1185,15 @@ async function exerciseGatewayKeyLifecycle(page, state) {
   if (state.keys.length !== 0 || state.emptyGatewayReadbacks < 1) throw new Error("console_browser_gateway_empty_readback_failed");
 }
 
+// The Gateway owner owns the money and the balance it changes belongs to a
+// Tenant. The Console addresses the owner's own tenant scoped command and reads
+// the owner's own record back, so the driver asserts the owner's receipt.
 async function exerciseWalletAdjustment(page, state, screenshotDir, viewportName, { submit = false } = {}) {
-  const accountSurface = (viewportName === "desktop"
-    ? page.locator(".operator-account-table tbody tr:visible")
-    : page.locator(".operator-account-mobile-card:visible")).filter({ hasText: "pilot@example.com" });
-  await accountSurface.getByRole("button", { name: "余额操作" }).click();
-  const dialog = page.getByRole("dialog", { name: "余额操作" });
-  await dialog.getByLabel("金额（USD）").pressSequentially("5");
-  await dialog.getByLabel("业务原因").pressSequentially("browser retry");
+  const tenantRow = page.locator(".admin-tenant-table tbody tr").filter({ hasText: "acct-1" }).first();
+  await tenantRow.getByRole("button", { name: "余额操作", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "余额操作", exact: true });
+  await dialog.getByLabel("金额（USD）").fill("5");
+  await dialog.getByLabel("业务原因").fill("browser retry");
   await assertNoViewportOverflow(page);
   const footerDiagnostic = await dialog.locator(".console-modal__footer").evaluate((footer) => {
     const footerRect = footer.getBoundingClientRect();
@@ -1118,27 +1211,26 @@ async function exerciseWalletAdjustment(page, state, screenshotDir, viewportName
     await dialog.getByRole("button", { name: "关闭", exact: true }).last().click();
     return;
   }
-  const submitButton = dialog.getByRole("button", { name: "确认操作" });
-  await submitButton.click();
-  await waitForText(page, "结果待确认");
-  await submitButton.click();
-  await waitForText(page, "余额操作已提交");
+  const confirmAdjustment = async () => {
+    await dialog.getByRole("button", { name: "确认操作", exact: true }).click();
+    const confirmDialog = page.getByRole("dialog").filter({ hasText: "确认充值" });
+    await confirmDialog.getByRole("button", { name: "确认充值", exact: true }).click();
+  };
+  // The first answer is lost. The Console keeps the same intent and asks the
+  // owner again, and the owner records the balance change once.
+  await confirmAdjustment();
+  await page.waitForTimeout(500);
+  await confirmAdjustment();
+  await waitForText(page, "余额操作已完成");
+  await dialog.getByRole("region", { name: "余额操作记录" }).getByText("wallet-adjustment-fixture", { exact: true }).waitFor({ state: "visible" });
+  if (state.walletWrites.size !== 1) throw new Error(`console_browser_wallet_write_count:${state.walletWrites.size}`);
+  if ([...state.walletAttempts.values()][0] !== 2) throw new Error(`console_browser_wallet_write_attempts:${JSON.stringify([...state.walletAttempts.values()])}`);
 }
 
-async function assertWorkspaceTechnicalDetails(page, expectedUrl) {
-  await page.getByRole("heading", { name: "访问凭据", exact: true }).waitFor({ state: "visible" });
-  await page.locator(".workspace-access-panel").getByText("opl", { exact: true }).waitFor({ state: "visible" });
-  const technicalDetails = page.locator("details.workspace-technical-details");
-  await technicalDetails.locator("summary").click();
-  await technicalDetails.getByText("Runtime URL", { exact: true }).waitFor({ state: "visible" });
-  await technicalDetails.getByText(expectedUrl, { exact: true }).waitFor({ state: "visible" });
-}
-
-async function openWorkspaceFromList(page, workspaceName, expectedUrl) {
+async function openWorkspaceFromList(page, workspaceName) {
   const workspaceList = page.locator(".workspace-list");
   await workspaceList.locator(".workspace-list-row").filter({ hasText: workspaceName }).click();
-  await page.waitForURL(new RegExp(`/console/workspaces/ws-[12]$`));
-  await assertWorkspaceTechnicalDetails(page, expectedUrl);
+  await page.waitForURL(/\/console\/workspaces\/ws-[12]$/);
 }
 
 async function assertUsageRecordFields(page, viewportName) {
@@ -1198,6 +1290,10 @@ async function assertUsageRecordFields(page, viewportName) {
   }
 }
 
+// The operator writes on this track are the owner's own commands: the
+// announcement owner publishes and withdraws, and the Gateway owner changes a
+// Tenant's balance. Every one of them is idempotent, so a lost answer is
+// retried with the same intent and lands as one write.
 async function exerciseHighRiskWriteFlows(browser, serverOrigin) {
   const state = createConsoleFixtureState();
   const context = await browser.newContext({ viewport: VIEWPORTS.desktop, permissions: ["clipboard-read", "clipboard-write"] });
@@ -1208,65 +1304,40 @@ async function exerciseHighRiskWriteFlows(browser, serverOrigin) {
   try {
     authenticateFixtureSession(state, "customer");
     await page.goto(`${serverOrigin}/console/workspaces/new`, { waitUntil: "networkidle" });
-    await page.getByTestId("workspace-launch-retired").waitFor({ state: "visible" });
-    const historical = { ...pendingWorkspaceLaunch(), workspaceId: "ws-1" };
-    state.launches = [historical];
-    const readback = await page.evaluate(async (operation) => {
-      const read = async (path, init = {}) => {
-        const response = await fetch(path, init);
-        return { status: response.status, body: await response.json() };
-      };
-      const input: WorkspaceLaunchRequest = {
-        name: operation.name, packageId: operation.packageId, autoRenew: operation.autoRenew, provisioningMode: operation.provisioningMode
-      };
-      return {
-        list: await read("/api/workspace-launches"),
-        detail: await read(`/api/workspace-launches/${operation.operationId}`),
-        replay: await read("/api/workspace-launches", {
-          method: "POST", headers: { "content-type": "application/json", "idempotency-key": operation.idempotencyKey }, body: JSON.stringify(input)
-        }),
-        resume: await read(`/api/workspace-launches/${operation.operationId}/resume`, {
-          method: "POST", headers: { "idempotency-key": "resume-historical-fixture" }
-        })
-      };
-    }, historical);
-    assert.deepEqual(readback.list, { status: 200, body: [historical] });
-    assert.deepEqual(readback.detail, { status: 200, body: historical });
-    assert.deepEqual(readback.replay, { status: 202, body: historical });
-    assert.deepEqual(readback.resume, { status: 202, body: historical });
-    await page.goto(`${serverOrigin}/console/workspaces/ws-1`, { waitUntil: "networkidle" });
-    await waitForText(page, "Pilot Workspace");
-    await assertWorkspaceTechnicalDetails(page, "https://workspace.example.invalid/w/ws-1/");
-
+    await waitForText(page, "工作空间套餐");
+    if (await page.getByTestId("workspace-launch-retired").count()) {
+      throw new Error("console_browser_retired_launch_entry_present");
+    }
     authenticateFixtureSession(state, "operator");
-    await page.goto(`${serverOrigin}/admin/accounts`, { waitUntil: "networkidle" });
-    await waitForText(page, "客户与计费账户");
-    assert.equal(await page.getByRole("button", { name: "开通用户", exact: true }).count(), 0);
-    await waitForText(page, "新用户开通请使用 Cloud 控制台。");
-
     await page.goto(`${serverOrigin}/admin/announcements`, { waitUntil: "networkidle" });
     await waitForText(page, "公告管理");
-    await page.getByRole("button", { name: "新建草稿", exact: true }).click();
-    const announcementDialog = page.getByRole("dialog", { name: "新建公告草稿" });
+    await page.getByRole("button", { name: "发布公告", exact: true }).first().click();
+    const announcementDialog = page.getByRole("dialog", { name: "发布公告", exact: true });
     await announcementDialog.getByLabel("标题").fill("Browser lifecycle announcement");
-    await announcementDialog.getByLabel("正文").fill("Create, publish, and withdraw through the operator UI.");
-    const saveAnnouncementButton = announcementDialog.getByRole("button", { name: "保存草稿", exact: true });
-    await saveAnnouncementButton.click();
+    await announcementDialog.getByLabel("正文").fill("Publish and withdraw through the operator UI.");
+    await announcementDialog.getByLabel("开始时间").fill("2026-07-19T12:00:00Z");
+    await announcementDialog.getByLabel("结束时间").fill("2026-08-19T12:00:00Z");
+    const publishAnnouncementButton = announcementDialog.getByRole("button", { name: "确认发布", exact: true });
+    await publishAnnouncementButton.click();
     await waitForText(page, unknownWriteMessage);
-    await saveAnnouncementButton.click();
+    await publishAnnouncementButton.click();
     const announcement = page.locator(".announcement-item").filter({ hasText: "Browser lifecycle announcement" });
-    await announcement.getByText("草稿", { exact: true }).waitFor({ state: "visible" });
-    const publishButton = announcement.getByRole("button", { name: "发布", exact: true });
-    await publishButton.click();
-    await waitForText(page, unknownWriteMessage);
-    await publishButton.click();
     await announcement.getByText("已发布", { exact: true }).waitFor({ state: "visible" });
     const withdrawButton = announcement.getByRole("button", { name: "撤下", exact: true });
-    await withdrawButton.click();
+    const confirmWithdraw = async () => {
+      await withdrawButton.click();
+      const confirmDialog = page.getByRole("dialog").filter({ hasText: "确认撤下该公告" });
+      await confirmDialog.getByRole("button", { name: "确认撤下", exact: true }).click();
+    };
+    // The first answer is lost. The administrator confirms the same withdrawal
+    // again, and the owner withdraws the announcement once.
+    await confirmWithdraw();
     await waitForText(page, unknownWriteMessage);
-    await withdrawButton.click();
+    await confirmWithdraw();
     await announcement.getByText("已撤下", { exact: true }).waitFor({ state: "visible" });
 
+    await page.goto(`${serverOrigin}/admin/tenants`, { waitUntil: "networkidle" });
+    await exerciseWalletAdjustment(page, state, "", "desktop", { submit: true });
   } finally {
     await context.close();
   }
@@ -1277,7 +1348,6 @@ async function exerciseHighRiskWriteFlows(browser, serverOrigin) {
 function highRiskWriteEvidence(state) {
   const writeContracts = [
     ["announcement_create", state.announcementCreateWrites, state.announcementCreateAttempts, state.announcementCreateWriteResults, state.lostAnnouncementCreateResponses],
-    ["announcement_publish", state.announcementPublishWrites, state.announcementPublishAttempts, state.announcementPublishWriteResults, state.lostAnnouncementPublishResponses],
     ["announcement_withdraw", state.announcementWithdrawWrites, state.announcementWithdrawAttempts, state.announcementWithdrawWriteResults, state.lostAnnouncementWithdrawResponses]
   ];
   for (const [name, writes, attempts, results, lostResponses] of writeContracts) {
@@ -1292,26 +1362,26 @@ function highRiskWriteEvidence(state) {
   if (state.consoleErrors.length) throw new Error(`console_browser_high_risk_console_error:${state.consoleErrors.join(",")}`);
   if (state.externalRequests !== 0) throw new Error(`console_browser_high_risk_external_request:${state.externalRequests}`);
 
-  const operatorProvisionRequests = state.unexpectedApi.filter((request) => request === "POST /api/operator/accounts").length;
-  assert.equal(operatorProvisionRequests, 0);
-  const announcementId = [...state.announcementCreateWriteResults.values()][0];
+  const announcementId = [...state.announcementCreateWriteResults.keys()][0];
   const announcementStatuses = state.announcementReadbackStatuses.get(announcementId) || new Set();
-  const historicalLaunchReadback = state.launches.length === 1 && state.launches[0].workspaceId === "ws-1"
-    && state.runtimeReads.has("ws-1");
-  const announcementLifecycle = ["draft", "published", "withdrawn"].every((status) => announcementStatuses.has(status))
+  // The announcement owner publishes straight from the form. There is no draft
+  // state behind the command on this track, so the lifecycle is published and
+  // withdrawn, and the owner's own readback carries both.
+  const announcementLifecycle = announcementStatuses.has("published") && announcementStatuses.has("withdrawn")
     && state.announcements.find((item) => item.id === announcementId)?.status === "withdrawn";
-  if (!historicalLaunchReadback || !announcementLifecycle) {
+  if (!announcementLifecycle) {
     throw new Error("console_browser_high_risk_authoritative_readback_failed");
   }
 
   return {
     highRiskWrites: {
-      operatorProvision: operatorProvisionRequests,
+      operatorProvision: state.operatorDisableWrites.size,
       announcementCreate: state.announcementCreateWrites.size,
-      announcementPublish: state.announcementPublishWrites.size,
+      // The announcement owner publishes with the create command. There is no
+      // separate publish command to count.
+      announcementPublish: 0,
       announcementWithdraw: state.announcementWithdrawWrites.size
     },
-    historicalLaunchReadback,
     announcementLifecycle
   };
 }
@@ -1338,7 +1408,7 @@ export async function runConsoleBrowserQa({
       authenticateFixtureSession(state, "customer");
       state.sourceState = "available";
       await page.goto(`${server.origin}/`, { waitUntil: "networkidle" });
-      await waitForText(page, "让你的 One Person Lab 在云端继续工作");
+      await waitForText(page, "在云端持续运行");
       const logoLoaded = await page.locator(".public-nav").getByAltText("OPL Cloud").evaluate((image) => image.complete && image.naturalWidth > 0);
       if (!logoLoaded) throw new Error("console_browser_logo_missing");
       await page.goto(`${server.origin}/login`, { waitUntil: "networkidle" });
@@ -1348,7 +1418,7 @@ export async function runConsoleBrowserQa({
       await page.getByLabel("密码").fill(CONSOLE_DEMO_CREDENTIALS.customer.password);
       await page.getByRole("button", { name: "登录", exact: true }).click();
       await page.waitForURL(/\/console\/overview$/);
-      await waitForText(page, "当前账户总数");
+      await waitForText(page, "可用余额");
       state.customerRoutes.add("/console/overview");
 
       await assertNoViewportOverflow(page);
@@ -1359,65 +1429,42 @@ export async function runConsoleBrowserQa({
       state.customerRoutes.add("/console/workspaces");
       await assertNoViewportOverflow(page);
       await captureFixtureScreenshot(page, screenshotDir, "workspace-list", name);
-      assert.equal(await page.getByRole("button", { name: "新建工作空间", exact: true }).count(), 0);
       await page.goto(`${server.origin}/console/workspaces/new`, { waitUntil: "networkidle" });
-      await page.getByTestId("workspace-launch-retired").waitFor({ state: "visible" });
-      assert.equal(await page.getByLabel("工作空间名称", { exact: true }).count(), 0);
+      await waitForText(page, "工作空间套餐");
+      // The retired native purchase entry is not what the customer reaches: the
+      // only purchase surface is the owner's own application selection.
+      if (await page.getByTestId("workspace-launch-retired").count()) {
+        throw new Error("console_browser_retired_launch_entry_present");
+      }
       state.customerRoutes.add("/console/workspaces/new");
       await assertNoViewportOverflow(page);
       await captureFixtureScreenshot(page, screenshotDir, "workspace-new", name);
-      state.launches = [];
       await page.goto(`${server.origin}/console/workspaces?after-progress=${name}`, { waitUntil: "networkidle" });
-      await openWorkspaceFromList(page, "Pilot Workspace", "https://workspace.example.invalid/w/ws-1/");
+      await openWorkspaceFromList(page, "Pilot Workspace");
       state.customerRoutes.add("/console/workspaces/ws-1");
       await page.goto(`${server.origin}/console/workspaces/ws-1?direct=${name}`, { waitUntil: "networkidle" });
-      await assertWorkspaceTechnicalDetails(page, "https://workspace.example.invalid/w/ws-1/");
+      await assertWorkspaceOwnerDetail(page, "ws-1");
       await assertNoViewportOverflow(page);
       await captureFixtureScreenshot(page, screenshotDir, "workspace-detail", name);
-      if (name === "desktop") {
-        await page.clock.install();
-        await page.clock.pauseAt(new Date());
-        const passwordRow = page.locator("dt", { hasText: "密码" }).locator("..");
-        await passwordRow.getByRole("button", { name: "显示" }).click();
-        await waitForText(page, WORKSPACE_PASSWORDS["ws-1"]);
-        await passwordRow.getByRole("button", { name: "复制" }).click();
-        const keyRow = page.locator(".workspace-access-panel dt > span").filter({ hasText: /^API 密钥$/ }).locator("../..");
-        await keyRow.getByRole("button", { name: "显示" }).click();
-        await waitForText(page, WORKSPACE_KEYS["9"]);
-        if (await page.getByText(WORKSPACE_PASSWORDS["ws-1"], { exact: true }).count()) {
-          throw new Error("console_browser_workspace_secret_mutual_exclusion_failed");
-        }
-        await keyRow.getByRole("button", { name: "复制" }).click();
-        await page.clock.fastForward(59_999);
-        if (await page.getByText(WORKSPACE_KEYS["9"], { exact: true }).count() !== 1) {
-          throw new Error("console_browser_workspace_secret_expired_early");
-        }
-        await page.clock.fastForward(1);
-        if (await page.getByText(WORKSPACE_KEYS["9"], { exact: true }).count()) {
-          throw new Error("console_browser_workspace_secret_expiry_failed");
-        }
-        await page.clock.resume();
-      }
+
+      await page.clock.install();
+      await page.clock.pauseAt(new Date());
+      const firstWorkspacePassword = await exerciseWorkspaceCredentials(page, "ws-1");
 
       await page.getByRole("button", { name: "工作空间列表", exact: true }).click();
       await page.waitForURL(/\/console\/workspaces$/);
-      await openWorkspaceFromList(page, "Second Workspace", "https://workspace.example.invalid/w/ws-2/");
+      await openWorkspaceFromList(page, "Second Workspace");
       state.customerRoutes.add("/console/workspaces/ws-2");
       await page.goto(`${server.origin}/console/workspaces/ws-2?direct=${name}`, { waitUntil: "networkidle" });
-      await assertWorkspaceTechnicalDetails(page, "https://workspace.example.invalid/w/ws-2/");
-      await waitForText(page, "PRO");
-      await waitForText(page, "2026/08/15");
-      if (await page.getByText(WORKSPACE_PASSWORDS["ws-1"], { exact: true }).count() || await page.getByText(WORKSPACE_KEYS["9"], { exact: true }).count()) {
+      await assertWorkspaceOwnerDetail(page, "ws-2");
+      if (await page.getByText(firstWorkspacePassword, { exact: true }).count()) {
         throw new Error("console_browser_workspace_navigation_secret_cleanup_failed");
       }
-      if (name === "desktop") {
-        const passwordRow = page.locator("dt", { hasText: "密码" }).locator("..");
-        const keyRow = page.locator(".workspace-access-panel dt > span").filter({ hasText: /^API 密钥$/ }).locator("../..");
-        await passwordRow.getByRole("button", { name: "显示" }).click();
-        await waitForText(page, WORKSPACE_PASSWORDS["ws-2"]);
-        await keyRow.getByRole("button", { name: "显示" }).click();
-        await waitForText(page, WORKSPACE_KEYS["19"]);
+      const secondWorkspacePassword = await exerciseWorkspaceCredentials(page, "ws-2");
+      if (await page.getByText(firstWorkspacePassword, { exact: true }).count()) {
+        throw new Error("console_browser_workspace_navigation_secret_cleanup_failed");
       }
+      await page.clock.resume();
       await assertNoViewportOverflow(page);
 
       await page.goto(`${server.origin}/console/api?viewport=${name}`, { waitUntil: "networkidle" });
@@ -1428,6 +1475,9 @@ export async function runConsoleBrowserQa({
 
       state.keys = [gatewayKey()];
       await page.goto(`${server.origin}/console/api/usage?viewport=${name}`, { waitUntil: "networkidle" });
+      // The usage page is about one Key, so the customer names it first.
+      await page.getByRole("button", { name: "更换 API 密钥", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: /General fixture key/ }).click();
       await assertUsageRecordFields(page, name);
       state.customerRoutes.add("/console/api/usage");
       await assertNoViewportOverflow(page);
@@ -1490,27 +1540,15 @@ export async function runConsoleBrowserQa({
       await page.goto(`${server.origin}/console/billing?viewport=${name}`, { waitUntil: "networkidle" });
       await page.getByRole("heading", { name: "订阅与续费", exact: true }).waitFor({ state: "visible" });
       state.customerRoutes.add("/console/billing");
-      if (await page.getByText(WORKSPACE_PASSWORDS["ws-2"], { exact: true }).count() || await page.getByText(WORKSPACE_KEYS["19"], { exact: true }).count()) {
+      if (await page.getByText(firstWorkspacePassword, { exact: true }).count() || await page.getByText(secondWorkspacePassword, { exact: true }).count()) {
         throw new Error("console_browser_secret_cleanup_failed");
       }
-      await page.getByRole("radio", { name: "账单记录", exact: true }).click();
-      await page.getByRole("heading", { name: "账单记录", exact: true }).waitFor({ state: "visible" });
-      const billingSurface = name === "desktop" ? page.locator(".billing-table-desktop") : page.locator(".billing-list-mobile");
-      await billingSurface.getByText("工作空间编号：ws-1", { exact: true }).waitFor({ state: "visible" });
-      if (name === "desktop") {
-        await page.locator(".billing-table-desktop").getByText("Pilot Workspace", { exact: true }).waitFor({ state: "visible" });
-        await page.getByRole("button", { name: "查看", exact: true }).click();
-      } else {
-        await page.locator(".billing-list-mobile").getByText("工作空间开通", { exact: true }).waitFor({ state: "visible" });
-        await page.locator(".billing-list-mobile").getByRole("listitem").click();
-      }
-      await page.getByRole("heading", { name: "收据详情", exact: true }).waitFor({ state: "visible" });
-      await page.locator(".receipt-detail").getByText("工作空间编号：ws-1", { exact: true }).waitFor({ state: "visible" });
-      if (await page.locator("details.receipt-technical-details").count() || await page.locator("details.receipt-row-technical-details").count()) {
-        throw new Error("console_browser_customer_receipt_technical_details_present");
-      }
-      if (await page.getByText("pilot-usd-2026-07-v1", { exact: true }).count()) {
-        throw new Error("console_browser_customer_receipt_price_version_visible");
+      // The personal financial history of a retired account has no owner that
+      // serves it. The Console says so instead of rendering an empty bill list.
+      await page.getByRole("radio", { name: "个人历史账单", exact: true }).click();
+      await waitForText(page, "历史账单不再提供");
+      if (await page.locator(".billing-table-desktop").count() || await page.locator(".billing-list-mobile").count()) {
+        throw new Error("console_browser_customer_billing_rendered_a_retired_surface");
       }
       await assertNoViewportOverflow(page);
       await captureFixtureScreenshot(page, screenshotDir, "billing", name);
@@ -1528,7 +1566,7 @@ export async function runConsoleBrowserQa({
         if (sourceState !== "empty") {
           const sourceTechnicalDetails = page.locator("details.keys-source-technical-details");
           await sourceTechnicalDetails.locator("summary").click();
-          await sourceTechnicalDetails.getByText("sub2api_unavailable", { exact: true }).waitFor({ state: "visible" });
+          await sourceTechnicalDetails.getByText("gateway_key_read_unavailable", { exact: true }).waitFor({ state: "visible" });
         }
       }
 
@@ -1538,39 +1576,38 @@ export async function runConsoleBrowserQa({
       let operatorReadStart = state.operatorPageReads.length;
       await page.goto(`${server.origin}/admin/overview?viewport=${name}`, { waitUntil: "networkidle" });
       await waitForText(page.locator(".main-column"), "运维概览");
-      assertOperatorPageReads(state, operatorReadStart, ["/api/operator/overview", "/api/operator/announcements"]);
+      assertOperatorPageReads(state, operatorReadStart, ["/api/v2/operator/overview", "/api/v2/operator/announcements"]);
       await assertNoViewportOverflow(page);
       await captureFixtureScreenshot(page, screenshotDir, "admin-overview", name);
+      // The reconciliation read has no owner. The Console refuses it by name
+      // instead of asking a route the retired Control Plane used to serve, so no
+      // request leaves the browser at all.
       operatorReadStart = state.operatorPageReads.length;
       await page.goto(`${server.origin}/admin/billing?viewport=${name}`, { waitUntil: "networkidle" });
-      await page.getByRole("button", { name: "查看证据", exact: true }).click();
-      const reviewDialog = page.getByRole("dialog", { name: "复核详情", exact: true });
-      await reviewDialog.waitFor({ state: "visible" });
-      await waitForText(reviewDialog, "当前没有服务端允许的核对动作。");
-      await reviewDialog.getByRole("button", { name: "关闭", exact: true }).last().click();
-      assertOperatorPageReads(state, operatorReadStart, ["/api/operator/reconciliation", "/api/operator/workspace-launches/launch-resume-fixture/recovery", "/api/operator/workspace-launches/launch-resume-fixture/recovery"]);
+      await waitForText(page, "复核数据暂不可用");
+      assertOperatorPageReads(state, operatorReadStart, []);
       await assertNoViewportOverflow(page);
       await captureFixtureScreenshot(page, screenshotDir, "admin-reconciliation", name);
       operatorReadStart = state.operatorPageReads.length;
       await page.goto(`${server.origin}/admin/system?viewport=${name}`, { waitUntil: "networkidle" });
       await waitForText(page, "系统状态");
       await waitForText(page, "服务健康");
-      assertOperatorPageReads(state, operatorReadStart, ["/api/operator/health"]);
+      assertOperatorPageReads(state, operatorReadStart, ["/api/v2/operator/health"]);
       await assertNoViewportOverflow(page);
       await captureFixtureScreenshot(page, screenshotDir, "admin-system", name);
       operatorReadStart = state.operatorPageReads.length;
       await page.goto(`${server.origin}/admin/announcements?viewport=${name}`, { waitUntil: "networkidle" });
-      await waitForText(page, "暂无公告");
-      assertOperatorPageReads(state, operatorReadStart, ["/api/operator/announcements"]);
+      await waitForText(page, "公告管理");
+      assertOperatorPageReads(state, operatorReadStart, ["/api/v2/operator/announcements"]);
       operatorReadStart = state.operatorPageReads.length;
       await page.goto(`${server.origin}/admin/resources?viewport=${name}`, { waitUntil: "networkidle" });
       await waitForText(page, "Workspace 资源列表");
-      assertOperatorPageReads(state, operatorReadStart, ["/api/operator/workspaces"]);
+      assertOperatorPageReads(state, operatorReadStart, ["/api/v2/operator/workspaces"]);
       operatorReadStart = state.operatorPageReads.length;
       await page.getByRole("button", { name: "查看资源", exact: true }).first().click();
-      await waitForText(page, "provider ID");
-      await waitForText(page, "最近 provider 读回");
-      assertOperatorPageReads(state, operatorReadStart, ["/api/operator/workspaces/ws-1"]);
+      await waitForText(page, name === "desktop" ? "provider ID" : "服务商编号");
+      await waitForText(page, name === "desktop" ? "最近 provider 读回" : "最近读回时间");
+      assertOperatorPageReads(state, operatorReadStart, ["/api/v2/operator/workspaces/ws-1"]);
       await page.evaluate(() => {
         window.scrollTo({ top: 0 });
         document.querySelectorAll(".table-wrap").forEach((element) => {
@@ -1583,7 +1620,7 @@ export async function runConsoleBrowserQa({
       }
       operatorReadStart = state.operatorPageReads.length;
       await page.goto(`${server.origin}/admin/accounts?viewport=${name}`, { waitUntil: "networkidle" });
-      assertOperatorPageReads(state, operatorReadStart, ["/api/operator/accounts"]);
+      assertOperatorPageReads(state, operatorReadStart, ["/api/v2/operator/accounts", "/api/v2/operator/software-packages"]);
       const accountSurface = name === "desktop"
         ? page.locator(".operator-account-table tbody tr:visible")
         : page.locator(".operator-account-mobile-card:visible");
@@ -1591,7 +1628,7 @@ export async function runConsoleBrowserQa({
       const disabledAccountRow = accountSurface.filter({ hasText: "stopped@example.com" });
       if (name === "desktop") {
         const accountHeaders = (await page.locator(".operator-account-table th").allTextContents()).map((label) => label.trim());
-        const expectedAccountHeaders = ["用户", "账户映射", "余额", "API 费用", "资源", "状态", "操作"];
+        const expectedAccountHeaders = ["用户", "已开放能力", "余额与消费", "状态", "操作"];
         if (JSON.stringify(accountHeaders) !== JSON.stringify(expectedAccountHeaders)) {
           throw new Error(`console_browser_account_fields:${JSON.stringify(accountHeaders)}`);
         }
@@ -1603,31 +1640,18 @@ export async function runConsoleBrowserQa({
       }
       await assertNoViewportOverflow(page);
       await captureFixtureScreenshot(page, screenshotDir, "admin-accounts", name);
-      if (name === "desktop") {
-        operatorReadStart = state.operatorPageReads.length;
-        await activeAccountRow.getByRole("button", { name: "停用", exact: true }).click();
-        await waitForText(page, "客户已停用");
-        assertOperatorPageReads(state, operatorReadStart, ["/api/operator/accounts"]);
-        const refreshedAccountRow = page.locator(".operator-account-table tbody tr:visible").filter({ hasText: "pilot@example.com" });
-        await refreshedAccountRow.getByText("已停用", { exact: true }).last().waitFor({ state: "visible" });
-        if (!state.dialogMessages.includes("确认停用该客户？账号会立即停用；历史账单、收据和审计记录会保留。")) {
-          throw new Error(`console_browser_disable_confirmation_missing:${JSON.stringify(state.dialogMessages)}`);
-        }
-        await captureFixtureScreenshot(page, screenshotDir, "admin-account-disabled", name);
-        operatorReadStart = state.operatorPageReads.length;
-        await exerciseWalletAdjustment(page, state, screenshotDir, name, { submit: true });
-        assertOperatorPageReads(state, operatorReadStart, ["/api/operator/accounts"]);
-      } else {
-        await exerciseWalletAdjustment(page, state, screenshotDir, name);
-        state.operatorAccounts[0] = operatorAccount("acct-1", "disabled");
-      }
+      operatorReadStart = state.operatorPageReads.length;
+      await page.goto(`${server.origin}/admin/tenants?viewport=${name}`, { waitUntil: "networkidle" });
+      await waitForText(page, "租户管理");
+      await exerciseWalletAdjustment(page, state, screenshotDir, name, { submit: name === "desktop" });
+      assertOperatorPageReads(state, operatorReadStart, []);
       for (const sourceState of ["empty", "unavailable", "error"]) {
         state.sourceState = sourceState;
         operatorReadStart = state.operatorPageReads.length;
         await page.goto(`${server.origin}/admin/resources?state=${sourceState}&viewport=${name}`, { waitUntil: "networkidle" });
         await waitForText(page, sourceState === "empty" ? "暂无 Workspace" : "Workspace 资源暂不可用");
-        if (sourceState !== "empty") await waitForText(page, "原因代码：control_plane_fabric_sub2api_unavailable");
-        assertOperatorPageReads(state, operatorReadStart, ["/api/operator/workspaces"]);
+        if (sourceState !== "empty") await waitForText(page, "原因代码：workspace_fabric_serve_unavailable");
+        assertOperatorPageReads(state, operatorReadStart, ["/api/v2/operator/workspaces"]);
       }
       await assertNoViewportOverflow(page);
       await context.close();
@@ -1639,17 +1663,20 @@ export async function runConsoleBrowserQa({
     if (state.pageErrors.length) throw new Error(`console_browser_page_error:${state.pageErrors.join(",")}`);
     if (state.consoleErrors.length) throw new Error(`console_browser_console_error:${state.consoleErrors.join(",")}`);
     if (state.gatewayWrites.size !== 1 || state.walletWrites.size !== 1) throw new Error("console_browser_idempotency_failed");
-    if (state.operatorDisableWrites.size !== 1) throw new Error(`console_browser_operator_disable_failed:${state.operatorDisableWrites.size}`);
     const expectedGatewayActions = ["edit", "group", "disable", "enable", "quota-reset", "rate-reset", "delete"];
     if (state.gatewayMutationWrites.size !== expectedGatewayActions.length || JSON.stringify(state.gatewayActions) !== JSON.stringify(expectedGatewayActions)) {
       throw new Error(`console_browser_gateway_lifecycle_failed:${JSON.stringify(state.gatewayActions)}`);
     }
     if (state.revealCalls.get("12") !== 2) throw new Error(`console_browser_created_key_reveal_failed:${state.revealCalls.get("12") || 0}`);
-    if (state.revealCalls.get("9") !== 1 || state.revealCalls.get("19") !== 1) throw new Error(`console_browser_workspace_key_scope_failed:${JSON.stringify(Object.fromEntries(state.revealCalls))}`);
-    if (state.workspaceSecretReads.get("ws-1") !== 1 || state.workspaceSecretReads.get("ws-2") !== 1) throw new Error(`console_browser_workspace_secret_scope_failed:${JSON.stringify(Object.fromEntries(state.workspaceSecretReads))}`);
+    // The customer claims the credentials of each Workspace once per viewport.
+    if (state.workspaceSecretReads.get("ws-1") !== 2 || state.workspaceSecretReads.get("ws-2") !== 2) throw new Error(`console_browser_workspace_secret_scope_failed:${JSON.stringify(Object.fromEntries(state.workspaceSecretReads))}`);
     const missingCustomerRoutes = CUSTOMER_ROUTES.filter((route) => !state.customerRoutes.has(route));
     if (missingCustomerRoutes.length) throw new Error(`console_browser_customer_route_missing:${missingCustomerRoutes.join(",")}`);
     if (state.externalRequests !== 0) throw new Error(`console_browser_external_request:${state.externalRequests}`);
+    // The Workspace owner serves the customer Workspaces. The Console reads the
+    // owner's own list in one page and renders every row it published.
+    const workspaceListRead = state.workspaceListReads.some((read) => read.limit === 100 && read.count === 2);
+    if (!workspaceListRead) throw new Error(`console_browser_workspace_list_read_failed:${JSON.stringify(state.workspaceListReads)}`);
     return {
       ok: true,
       network: "fake-only",
@@ -1658,11 +1685,12 @@ export async function runConsoleBrowserQa({
       sourceStates: ["available", "empty", "unavailable", "error"],
       repeatedWrites: { gatewayKey: state.gatewayWrites.size, walletAdjustment: state.walletWrites.size },
       ...highRiskEvidence,
-      workspaceNavigation: state.runtimeReads.has("ws-1") && state.runtimeReads.has("ws-2"),
-      workspacePagination: state.workspacePageReads.some(({ page, pageSize }) => page === 1 && pageSize === 10)
-        && state.workspacePageReads.some(({ page, pageSize }) => page === 1 && pageSize === 1),
-      directDetailRefresh: (state.runtimeReads.get("ws-1") || 0) > 1,
-      billingViews: true,
+      workspaceNavigation: state.workspaceDetailReads.has("ws-1") && state.workspaceDetailReads.has("ws-2"),
+      workspaceListRead,
+      directDetailRefresh: (state.workspaceDetailReads.get("ws-1") || 0) > 1,
+      // The personal history and the operator reconciliation have no owner. The
+      // Console refuses both by name instead of rendering an empty surface.
+      retiredSurfacesRefused: true,
       secretCleanup: true,
       externalRequests: state.externalRequests,
       consoleErrors: state.consoleErrors
@@ -1672,7 +1700,6 @@ export async function runConsoleBrowserQa({
     await server.close();
   }
 }
-
 function networkArg(argv) {
   if (argv.length !== 1 || !argv[0].startsWith("--network=")) return "";
   return argv[0].slice("--network=".length);
