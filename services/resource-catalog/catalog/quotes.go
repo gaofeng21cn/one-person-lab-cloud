@@ -111,10 +111,12 @@ func (s *Service) CreateQuote(ctx context.Context, r *api.CreateQuoteRpcRequest)
 		return s.createDeployQuote(ctx, r, request)
 	case api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_RENEW:
 		return s.createRenewQuote(ctx, r, request)
+	case api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_REVIVE:
+		return s.createReviveQuote(ctx, r, request)
 	case api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_RESIZE:
 		return s.createResizeQuote(ctx, r, request)
 	default:
-		return nil, status.Error(codes.InvalidArgument, "purpose must be deploy, resize or renew")
+		return nil, status.Error(codes.InvalidArgument, "purpose must be deploy, resize, renew or revive")
 	}
 }
 
@@ -218,13 +220,23 @@ func (s *Service) createDeployQuote(ctx context.Context, r *api.CreateQuoteRpcRe
 // time, and whether a stopped Workspace resumes, belongs to the Workspace owner
 // that owns the subscription.
 func (s *Service) createRenewQuote(ctx context.Context, r *api.CreateQuoteRpcRequest, request *api.QuoteRequest) (*api.Quote, error) {
-	if err := validateRenewQuoteRequest(request); err != nil {
+	return s.createWorkspacePeriodQuote(ctx, r, request, "renew", api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_RENEW, "none_before_period_update")
+}
+
+// createReviveQuote prices restoring an expired, suspended Workspace onto a
+// fresh paid period without changing its plan pair, application, or models.
+func (s *Service) createReviveQuote(ctx context.Context, r *api.CreateQuoteRpcRequest, request *api.QuoteRequest) (*api.Quote, error) {
+	return s.createWorkspacePeriodQuote(ctx, r, request, "revive", api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_REVIVE, "resume_from_suspended")
+}
+
+func (s *Service) createWorkspacePeriodQuote(ctx context.Context, r *api.CreateQuoteRpcRequest, request *api.QuoteRequest, storedPurpose string, protoPurpose api.QuotePurposeEnum, expectedInterruption string) (*api.Quote, error) {
+	if err := validateRenewOrReviveQuoteRequest(request, storedPurpose); err != nil {
 		return nil, err
 	}
 	out := &api.Quote{}
 	err := s.command(ctx, r.GetContext(), "CreateQuote", request, out, func(tx *sql.Tx) error {
 		// The original response wins before current catalog admission or pricing:
-		// a retry must not lose its renewal offer when a plan or policy later changes.
+		// a retry must not lose its offer when a plan or policy later changes.
 		now := time.Now().UTC()
 		resolution, err := s.resolvePrice(ctx, tx, request.ComputePlanId, request.StoragePlanId, now)
 		if err != nil {
@@ -254,14 +266,14 @@ func (s *Service) createRenewQuote(ctx context.Context, r *api.CreateQuoteRpcReq
 			ResourcePlan:             plan,
 		})
 		if err != nil {
-			return status.Error(codes.Internal, "encode the renewal admission snapshot")
+			return status.Error(codes.Internal, "encode the "+storedPurpose+" admission snapshot")
 		}
 		models, err := json.Marshal(modelSelections(nil))
 		if err != nil {
 			return status.Error(codes.Internal, "encode the quote model selections")
 		}
 		out.Id = id("quote")
-		out.Purpose = api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_RENEW
+		out.Purpose = protoPurpose
 		out.WorkspaceId = request.WorkspaceId
 		out.ComputePlanId = request.ComputePlanId
 		out.StoragePlanId = request.StoragePlanId
@@ -273,19 +285,15 @@ func (s *Service) createRenewQuote(ctx context.Context, r *api.CreateQuoteRpcReq
 		out.RetentionPolicyVersionId = resolution.Retention.Id
 		out.RefundTerms = resolution.Refund.CustomerTerms
 		out.RetentionTerms = resolution.Retention.CustomerTerms
-		// The offer itself interrupts nothing: the Workspace keeps whatever state
-		// it has until the Workspace owner applies the renewed period.
-		out.ExpectedInterruption = "none_before_period_update"
+		out.ExpectedInterruption = expectedInterruption
 		out.RuntimeReadbackRequirement = api.QuoteRuntimeReadbackRequirementEnum_QUOTE_RUNTIME_READBACK_REQUIREMENT_ENUM_REQUIRED
 		out.LineItems = lines
 		out.TotalUsdMicros = total
 		out.Status = api.QuoteStatusEnum_QUOTE_STATUS_ENUM_OFFERED
 		out.ExpiresAt = timestamppb.New(now.Add(quoteValidity))
 		out.CreatedAt = timestamppb.Now()
-		// A renewal names its Workspace and no application of its own: the renewed
-		// Workspace keeps the application it already runs.
-		if _, err := tx.ExecContext(ctx, `INSERT INTO resource_catalog.quotes(id,tenant_id,actor_id,purpose,workspace_id,compute_plan_id,storage_plan_id,price_policy_version_id,refund_policy_version_id,retention_policy_version_id,total_usd_micros,period_start,period_end,status,input_digest,admission_snapshot,expires_at,created_at,model_selections,period_months,refund_terms,retention_terms,expected_interruption) VALUES($1,$2,$3,'renew',$4,$5,$6,$7,$8,$9,$10,$11,$12,'offered',$13,$14,$15,now(),$16,$17,$18,$19,$20)`,
-			out.Id, tenantID, r.GetContext().GetActorId(), out.GetWorkspaceId(), out.ComputePlanId, out.StoragePlanId,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO resource_catalog.quotes(id,tenant_id,actor_id,purpose,workspace_id,compute_plan_id,storage_plan_id,price_policy_version_id,refund_policy_version_id,retention_policy_version_id,total_usd_micros,period_start,period_end,status,input_digest,admission_snapshot,expires_at,created_at,model_selections,period_months,refund_terms,retention_terms,expected_interruption) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'offered',$14,$15,$16,now(),$17,$18,$19,$20,$21)`,
+			out.Id, tenantID, r.GetContext().GetActorId(), storedPurpose, out.GetWorkspaceId(), out.ComputePlanId, out.StoragePlanId,
 			out.PricePolicyVersionId, out.RefundPolicyVersionId, out.RetentionPolicyVersionId, out.TotalUsdMicros,
 			periodStart, periodEnd, quoteInputDigest(request, nil, snapshot), snapshot, now.Add(quoteValidity),
 			models, out.PeriodMonths, out.RefundTerms, out.RetentionTerms, out.ExpectedInterruption); err != nil {
@@ -296,24 +304,23 @@ func (s *Service) createRenewQuote(ctx context.Context, r *api.CreateQuoteRpcReq
 	return out, err
 }
 
-// validateRenewQuoteRequest admits the renew variant. A renewal is bound to one
-// existing Workspace and keeps everything that Workspace already has: its plan
-// pair, its application and its model configuration are not re-selected here.
-func validateRenewQuoteRequest(request *api.QuoteRequest) error {
+// validateRenewOrReviveQuoteRequest admits renew and revive variants. Both are
+// bound to one existing Workspace and keep its plan pair, application and models.
+func validateRenewOrReviveQuoteRequest(request *api.QuoteRequest, storedPurpose string) error {
 	if request == nil {
 		return status.Error(codes.InvalidArgument, "a quote request is required")
 	}
 	if request.GetWorkspaceId() == "" {
-		return status.Error(codes.InvalidArgument, "a renewal quote is bound to an existing workspace")
+		return status.Error(codes.InvalidArgument, "a "+storedPurpose+" quote is bound to an existing workspace")
 	}
 	if request.GetCapabilityVersionId() != "" || request.GetApplicationSelection() != nil {
-		return status.Error(codes.InvalidArgument, "a renewal keeps the workspace's application selection")
+		return status.Error(codes.InvalidArgument, "a "+storedPurpose+" quote keeps the workspace's application selection")
 	}
 	if len(request.GetModelSelections()) > 0 {
-		return status.Error(codes.InvalidArgument, "a renewal keeps the workspace's model configuration")
+		return status.Error(codes.InvalidArgument, "a "+storedPurpose+" quote keeps the workspace's model configuration")
 	}
 	if request.GetScheduledPlanChangeId() != "" {
-		return status.Error(codes.InvalidArgument, "scheduledPlanChangeId is not valid for the renew variant")
+		return status.Error(codes.InvalidArgument, "scheduledPlanChangeId is not valid for the "+storedPurpose+" variant")
 	}
 	if request.GetComputePlanId() == "" || request.GetStoragePlanId() == "" {
 		return status.Error(codes.InvalidArgument, "computePlanId and storagePlanId are required")

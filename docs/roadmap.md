@@ -156,19 +156,19 @@ Ordered execution stages:
 ## P2: Lifecycle Completeness & Contract Hygiene
 
 ### 1. Renewal Scheduler Closure, Revival & Cloud Workspace Detail Parity
-- **Scheduled Auto-Renewal Loop & Post-Expiry Revival**: Cloud owners, BFF, and
-  Console UI cover Tenant-to-Workspace suspend/resume coordination
+- **Scheduled Auto-Renewal Loop & Post-Expiry Revival (Implemented in Cloud; Pending Live TKE Qualification)**: Cloud owners, BFF, and
+  Console UI now implement Tenant-to-Workspace suspend/resume coordination
   (`TenantWorkspaceCoordination`, `GetTenantLifecycleOperation`,
   `FabricCoordination.{SuspendResources,ResumeResources}`, `tenant_suspended`
   fence), manual renewal & failure bounded refund (`REFUNDRENEWALFAILURE`),
-  D17 scheduled next-period downgrade execution, and the Console UI
-  `WorkspaceSubscriptionPanel` auto-renewal mode toggle
-  (`PUT /api/v2/workspaces/{workspaceId}/subscription/renewal`). Remaining gaps:
-  background scheduled auto-renewal execution loop for non-downgrade
-  subscriptions, plus explicit post-expiry Workspace revival (a stopped
-  Workspace currently has no renewal path back without separate authorization;
-  converges with Wave 3 `StartWorkspace`/`RestoreWorkspace` once
-  `tencent-tke-serverless` lands).
+  D17 scheduled next-period downgrade execution, the background non-downgrade
+  scheduled auto-renewal execution loop (`sweepAutoRenewals` with consent-derived
+  `RENEWWORKSPACE` authorization context & `ReadRenewalConsent` verification), and
+  full-stack post-expiry Workspace revival (`WorkspaceProductService.ReviveWorkspace`,
+  `POST /api/v2/workspaces/{workspaceId}/revive`, Catalog `purpose=revive` quotes,
+  and Console UI `续费并恢复运行` action). Live TKE qualification remains open
+  above under Stage 6.5 and converges with `{Start,Restore}Workspace` when
+  `tencent-tke-serverless` lands.
 - **Cloud Workspace Detail Parity & Seamless Runtime Entry**: Surface Workspace
   budget/managed-key visibility on Cloud `WorkspaceOwnerDetailPage` and
   introduce short-lived one-time Console->Runtime login tickets to replace
@@ -186,10 +186,10 @@ Ordered execution stages:
   children on Instance TKE or Local Workspace overlays.
 
 ### 3. Proto Contract Tier Inventory (`internal.proto` Unimplemented RPCs)
-- **Active P2 Targets**: Remaining Workspace auto-renewal scheduler and
-  post-expiry revival paths (`ReviveWorkspace`, converging with Wave 3
-  `{Stop,Start,Archive,Restore}Workspace`). Note: Wave 2A implemented 10
-  Stage 4 RPCs (`LedgerProductService.{ListReceipts,GetReceipt}`,
+- **Active P2 Targets**: Future convergence with Stage 6 `{Stop,Start,Archive,Restore}Workspace`
+  once `tencent-tke-serverless` lands. Note: Wave 2A implemented 10 Stage 4 RPCs,
+  Wave 2B implemented all 18 D17 PlanChange RPCs, and Wave 5 implemented
+  `WorkspaceProductService.ReviveWorkspace`. (`LedgerProductService.{ListReceipts,GetReceipt}`,
   `TenantWorkspaceCoordination.{SuspendTenantWorkspaces,ResumeTenantWorkspaces,DeleteTenantWorkspaces}`,
   `TenantProductService.GetTenantLifecycleOperation`,
   `FabricCoordination.{SuspendResources,ResumeResources}`,

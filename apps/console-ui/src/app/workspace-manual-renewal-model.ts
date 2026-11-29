@@ -36,8 +36,13 @@ export function renewalQuoteIsCurrent(quote: WorkspaceRenewalQuote, now: number)
   return Number.isFinite(expiresAt) && expiresAt > now;
 }
 
-export function renewalConfirmationText(quote: WorkspaceRenewalQuote): string {
+export type WorkspaceRenewalMode = "renew" | "revive";
+
+export function renewalConfirmationText(quote: WorkspaceRenewalQuote, mode: WorkspaceRenewalMode = "renew"): string {
   const price = formatWorkspaceTransactionAmount(quote.totalUSDMicros);
+  if (mode === "revive") {
+    return `本次续费并恢复运行 1 个月，费用 ${price}。扣费确认后将恢复资源并激活访问密钥，重新开启 1 个月订阅周期。`;
+  }
   return `本次续费 1 个月，费用 ${price}。续费在当前付费期结束后顺延，不额外购买新的资源；若该付费月已购买，续费会被拒绝且不会扣款。`;
 }
 
@@ -45,25 +50,30 @@ export function renewalConfirmationText(quote: WorkspaceRenewalQuote): string {
 // refuses a renewal before it charges, so a rejected renewal never took the
 // customer's money; a renewal whose result stayed unconfirmed may have, and
 // says so instead of claiming a refund that does not exist.
-export function renewalFailureText(operation: WorkspaceRenewalOperationView): string {
+export function renewalFailureText(operation: WorkspaceRenewalOperationView, mode: WorkspaceRenewalMode = "renew"): string {
+  const actionLabel = mode === "revive" ? "恢复续费" : "续费";
   switch (operation.errorCode) {
     case "RENEWAL_PERIOD_ELAPSED":
       return "当前付费期已结束，续费已被拒绝，未扣款。";
     case "QUOTE_MISMATCH":
-      return "续费报价与当前订阅不匹配，续费已被拒绝，未扣款。请重新发起续费。";
+      return `${actionLabel}报价与当前订阅不匹配，${actionLabel}已被拒绝，未扣款。请重新发起。`;
     case "WORKSPACE_NOT_READY":
-      return "工作空间当前状态不允许续费，续费已被拒绝，未扣款。";
+      return `工作空间当前状态不允许${actionLabel}，${actionLabel}已被拒绝，未扣款。`;
     case "OWNER_CAPABILITY_UNAVAILABLE":
-      return "资源方暂不支持续期，续费未完成。";
+      return `资源方暂不支持该操作，${actionLabel}未完成。`;
     case "VERSION_CONFLICT":
-      return "订阅状态已变化，续费已被拒绝，未扣款。请刷新后重试。";
+      return `订阅状态已变化，${actionLabel}已被拒绝，未扣款。请刷新后重试。`;
     default:
-      return "续费结果待确认，请刷新订阅查看当前付费期。";
+      return mode === "revive"
+        ? "恢复运行结果待确认，请刷新工作空间状态查看最新订阅周期。"
+        : "续费结果待确认，请刷新订阅查看当前付费期。";
   }
 }
 
-export function renewalSuccessText(): string {
-  return "续费成功，订阅已更新为新的付费期。";
+export function renewalSuccessText(mode: WorkspaceRenewalMode = "renew"): string {
+  return mode === "revive"
+    ? "工作空间已恢复运行并续费，订阅周期已更新。"
+    : "续费成功，订阅已更新为新的付费期。";
 }
 
 // renewalErrorCode reads the owner's own refusal code out of a failed request.
@@ -82,25 +92,26 @@ export function renewalErrorCode(error: unknown): string {
 // renewalRequestFailureText reports a renewal the owner refused before it
 // accepted anything. The Workspace owner refuses such a renewal before it
 // charges, so no money was taken.
-export function renewalRequestFailureText(error: unknown): string {
+export function renewalRequestFailureText(error: unknown, mode: WorkspaceRenewalMode = "renew"): string {
+  const actionLabel = mode === "revive" ? "恢复续费" : "续费";
   const code = renewalErrorCode(error);
   switch (code) {
     case "RENEWAL_PERIOD_ELAPSED":
       return "当前付费期已结束，续费已被拒绝，未扣款。";
     case "QUOTE_MISMATCH":
     case "QUOTE_EXPIRED":
-      return "续费报价已失效，续费已被拒绝，未扣款。请重新发起续费。";
+      return `${actionLabel}报价已失效，${actionLabel}已被拒绝，未扣款。请重新发起。`;
     case "WORKSPACE_NOT_READY":
-      return "工作空间当前状态不允许续费，续费已被拒绝，未扣款。";
+      return `工作空间当前状态不允许${actionLabel}，${actionLabel}已被拒绝，未扣款。`;
     case "OWNER_CAPABILITY_UNAVAILABLE":
     case "DEPENDENCY_UNAVAILABLE":
-      return "资源方暂不可用，续费未完成，请稍后重试。";
+      return `资源方暂不可用，${actionLabel}未完成，请稍后重试。`;
     case "VERSION_CONFLICT":
     case "SUBSCRIPTION_VERSION_CONFLICT":
-      return "订阅状态已变化，续费已被拒绝，未扣款。请刷新后重试。";
+      return `订阅状态已变化，${actionLabel}已被拒绝，未扣款。请刷新后重试。`;
     case "INSUFFICIENT_BALANCE":
-      return "可用余额不足，续费未发起。";
+      return `可用余额不足，${actionLabel}未发起。`;
     default:
-      return "续费未能发起，请稍后重试。";
+      return `${actionLabel}未能发起，请稍后重试。`;
   }
 }

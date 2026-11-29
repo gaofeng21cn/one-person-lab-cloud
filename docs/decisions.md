@@ -469,9 +469,21 @@ financial paths and Instance configuration retain explicit owner authorization.
 - **Phased Proto Contract Governance**: Unimplemented RPCs in
   `packages/contracts/proto/internal.proto` are tracked in three explicit tiers
   inside [roadmap.md](roadmap.md): (a) active P2 convergence targets (D17
-  PlanChange, `TenantWorkspaceCoordination`, renewal-failure refunds, and
-  native `LedgerProductService` reads for Control Plane `S4`), (b) deferred
-  operator/capability enhancements, and (c) 6 superseded RPCs replaced by
-  personal Gateway or Gateway-owner wallet bindings
+  PlanChange, `TenantWorkspaceCoordination`, renewal-failure refunds,
+  `ReviveWorkspace` + scheduled non-downgrade auto-renewal continuation, and
+  native `LedgerProductService` reads — now landed in Cloud ahead of serverless
+  compute lifecycle RPCs), (b) deferred operator/capability enhancements, and (c)
+  6 superseded RPCs replaced by personal Gateway or Gateway-owner wallet bindings
   (`GatewayProductService.{ListUsage,ListGatewayKeys,CreateGatewayKey,RevealGatewayKey,RevokeGatewayKey}`
   and `TenantProductService.BindTenantWallet`).
+- **Consent-Backed Automatic Renewal & Explicit Revival Separation**: Enabling
+  `renewalMode=automatic` persists a durable `RENEWWORKSPACE` authorization
+  context (`renewal_authorization_context_id`, `clock_timestamp()` commit instant,
+  and actor) derived from the live `UPDATERENEWALSETTINGS` decision; scheduled
+  auto-renewal runs strictly within the 24-hour lead window on active non-downgrade
+  subscriptions via `ReadRenewalConsent`-gated `IssueAcceptedOperationGrant` and
+  Catalog `CreateQuote(renew)` without touching live sessions, while already-expired
+  suspended Workspaces (never `tenant_suspended` or `provider_resource_absent`)
+  require fresh customer authorization via explicit `ReviveWorkspace`
+  (`purpose=revive` quote -> single charge -> `RenewResources` -> `ResumeResources`
+  -> managed key reactivation -> fresh `[now, now+periodMonths]` period).

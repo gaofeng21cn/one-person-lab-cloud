@@ -55,6 +55,7 @@ var actions = map[api.AuthorizationActionEnum]actionPolicy{
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ROLLBACKWORKSPACE:                      {api.OwnerEnum_OWNER_ENUM_SERVE, []string{"admin", "owner"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESIZEWORKSPACE:                        {api.OwnerEnum_OWNER_ENUM_WORKSPACE, []string{"admin", "owner"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWWORKSPACE:                         {api.OwnerEnum_OWNER_ENUM_WORKSPACE, []string{"admin", "owner"}},
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVIVEWORKSPACE:                        {api.OwnerEnum_OWNER_ENUM_WORKSPACE, []string{"admin", "owner"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETSUBSCRIPTION:                        {api.OwnerEnum_OWNER_ENUM_WORKSPACE, []string{"admin"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACEDELETION:                   {api.OwnerEnum_OWNER_ENUM_WORKSPACE, []string{"member"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTWORKSPACETRANSACTIONS:              {api.OwnerEnum_OWNER_ENUM_GATEWAY, []string{"admin", "owner"}},

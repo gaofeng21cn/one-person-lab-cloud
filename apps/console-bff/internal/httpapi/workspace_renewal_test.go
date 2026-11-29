@@ -26,6 +26,7 @@ import (
 type renewalWorkspaceProbe struct {
 	api.WorkspaceProductServiceClient
 	renewed         *api.RenewWorkspaceRpcRequest
+	revived         *api.ReviveWorkspaceRpcRequest
 	updatedSettings *api.UpdateRenewalSettingsRpcRequest
 	operation       *api.Operation
 	err             error
@@ -65,6 +66,28 @@ func (p *renewalWorkspaceProbe) RenewWorkspace(_ context.Context, r *api.RenewWo
 		ResourceId:       r.GetWorkspaceId(),
 		Owner:            api.OperationOwnerEnum_OPERATION_OWNER_ENUM_WORKSPACE,
 		Kind:             api.OperationKindEnum_OPERATION_KIND_ENUM_RENEW_WORKSPACE,
+		Stage:            api.OperationStageEnum_OPERATION_STAGE_ENUM_QUOTE_BINDING,
+		Status:           api.OperationStatusEnum_OPERATION_STATUS_ENUM_ACCEPTED,
+		RequestId:        r.GetContext().GetRequestId(),
+		CreatedAt:        timestamppb.Now(),
+		UpdatedAt:        timestamppb.Now(),
+		PollAfterSeconds: proto.Int32(3),
+	}, nil
+}
+
+func (p *renewalWorkspaceProbe) ReviveWorkspace(_ context.Context, r *api.ReviveWorkspaceRpcRequest, _ ...grpc.CallOption) (*api.Operation, error) {
+	p.revived = r
+	if p.err != nil {
+		return nil, p.err
+	}
+	if p.operation != nil {
+		return p.operation, nil
+	}
+	return &api.Operation{
+		OperationId:      "op-revive-1",
+		ResourceId:       r.GetWorkspaceId(),
+		Owner:            api.OperationOwnerEnum_OPERATION_OWNER_ENUM_WORKSPACE,
+		Kind:             api.OperationKindEnum_OPERATION_KIND_ENUM_REVIVE_WORKSPACE,
 		Stage:            api.OperationStageEnum_OPERATION_STAGE_ENUM_QUOTE_BINDING,
 		Status:           api.OperationStatusEnum_OPERATION_STATUS_ENUM_ACCEPTED,
 		RequestId:        r.GetContext().GetRequestId(),
@@ -251,5 +274,27 @@ func TestWorkspaceUpdateRenewalSettingsRouteForwardsToOwner(t *testing.T) {
 	NewWorkspaceHandler(pConflict, id).ServeHTTP(w2, r2)
 	if w2.Code != http.StatusConflict || !strings.Contains(w2.Body.String(), "VERSION_CONFLICT") {
 		t.Fatalf("expected 409 VERSION_CONFLICT, got %d %s", w2.Code, w2.Body.String())
+	}
+}
+
+func TestWorkspaceReviveRouteForwardsToOwner(t *testing.T) {
+	p := &renewalWorkspaceProbe{}
+	id := workspaceIdentity(api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVIVEWORKSPACE, "ws-1")
+	r := sessionRequest(http.MethodPost, "/api/v2/workspaces/ws-1/revive")
+	r.Body = io.NopCloser(strings.NewReader(`{"quoteId":"quote-revive-1"}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("X-CSRF-Token", "csrf-1")
+	r.Header.Set("Idempotency-Key", "revive-workspace-1")
+
+	w := httptest.NewRecorder()
+	NewWorkspaceHandler(p, id).ServeHTTP(w, r)
+	if w.Code != http.StatusAccepted || w.Header().Get("Retry-After") != "3" || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("response: %d %v %s", w.Code, w.Header(), w.Body.String())
+	}
+	if p.revived == nil || p.revived.GetWorkspaceId() != "ws-1" || p.revived.GetBody().GetQuoteId() != "quote-revive-1" {
+		t.Fatalf("revive command not forwarded cleanly: %+v", p.revived)
+	}
+	if !strings.Contains(w.Body.String(), `"operationId":"op-revive-1"`) || !strings.Contains(w.Body.String(), `"kind":"revive_workspace"`) {
+		t.Fatalf("unexpected revive body: %s", w.Body.String())
 	}
 }

@@ -257,6 +257,7 @@ const (
 	AuthorizationActionRevealGatewayKey                       AuthorizationAction = "revealGatewayKey"
 	AuthorizationActionRevealPersonalGatewayKey               AuthorizationAction = "revealPersonalGatewayKey"
 	AuthorizationActionRevealWorkspaceApplicationCredentials  AuthorizationAction = "revealWorkspaceApplicationCredentials"
+	AuthorizationActionReviveWorkspace                        AuthorizationAction = "reviveWorkspace"
 	AuthorizationActionRevokeGatewayKey                       AuthorizationAction = "revokeGatewayKey"
 	AuthorizationActionRevokeInvitation                       AuthorizationAction = "revokeInvitation"
 	AuthorizationActionRevokePersonalGatewayKey               AuthorizationAction = "revokePersonalGatewayKey"
@@ -635,6 +636,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionRevealPersonalGatewayKey:
 		return true
 	case AuthorizationActionRevealWorkspaceApplicationCredentials:
+		return true
+	case AuthorizationActionReviveWorkspace:
 		return true
 	case AuthorizationActionRevokeGatewayKey:
 		return true
@@ -1859,6 +1862,7 @@ const (
 	OperationKindResourceResume           OperationKind = "resource_resume"
 	OperationKindResourceSuspend          OperationKind = "resource_suspend"
 	OperationKindRestoreTenant            OperationKind = "restore_tenant"
+	OperationKindReviveWorkspace          OperationKind = "revive_workspace"
 	OperationKindRevokeKey                OperationKind = "revoke_key"
 	OperationKindRollbackWorkspace        OperationKind = "rollback_workspace"
 	OperationKindRuntimeDeploy            OperationKind = "runtime_deploy"
@@ -1925,6 +1929,8 @@ func (e OperationKind) Valid() bool {
 	case OperationKindResourceSuspend:
 		return true
 	case OperationKindRestoreTenant:
+		return true
+	case OperationKindReviveWorkspace:
 		return true
 	case OperationKindRevokeKey:
 		return true
@@ -3153,6 +3159,7 @@ const (
 	QuotePurposeDeploy QuotePurpose = "deploy"
 	QuotePurposeRenew  QuotePurpose = "renew"
 	QuotePurposeResize QuotePurpose = "resize"
+	QuotePurposeRevive QuotePurpose = "revive"
 )
 
 // Valid indicates whether the value is a known member of the QuotePurpose enum.
@@ -3163,6 +3170,8 @@ func (e QuotePurpose) Valid() bool {
 	case QuotePurposeRenew:
 		return true
 	case QuotePurposeResize:
+		return true
+	case QuotePurposeRevive:
 		return true
 	default:
 		return false
@@ -3252,6 +3261,7 @@ const (
 	QuoteRequestPurposeDeploy QuoteRequestPurpose = "deploy"
 	QuoteRequestPurposeRenew  QuoteRequestPurpose = "renew"
 	QuoteRequestPurposeResize QuoteRequestPurpose = "resize"
+	QuoteRequestPurposeRevive QuoteRequestPurpose = "revive"
 )
 
 // Valid indicates whether the value is a known member of the QuoteRequestPurpose enum.
@@ -3262,6 +3272,8 @@ func (e QuoteRequestPurpose) Valid() bool {
 	case QuoteRequestPurposeRenew:
 		return true
 	case QuoteRequestPurposeResize:
+		return true
+	case QuoteRequestPurposeRevive:
 		return true
 	default:
 		return false
@@ -7557,10 +7569,6 @@ type Quote3 struct {
 
 // Quote4 defines model for Quote.4.
 type Quote4 struct {
-	LineItems             any `json:"lineItems,omitempty"`
-	PlanChangeCalculation *struct {
-		Kind any `json:"kind,omitempty"`
-	} `json:"planChangeCalculation,omitempty"`
 	Purpose any `json:"purpose,omitempty"`
 }
 
@@ -7570,14 +7578,17 @@ type Quote5 struct {
 	PlanChangeCalculation *struct {
 		Kind any `json:"kind,omitempty"`
 	} `json:"planChangeCalculation,omitempty"`
-	Purpose        any `json:"purpose,omitempty"`
-	TotalUSDMicros any `json:"totalUSDMicros,omitempty"`
+	Purpose any `json:"purpose,omitempty"`
 }
 
 // Quote6 defines model for Quote.6.
 type Quote6 struct {
-	Purpose                    any `json:"purpose,omitempty"`
-	RuntimeReadbackRequirement any `json:"runtimeReadbackRequirement,omitempty"`
+	LineItems             any `json:"lineItems,omitempty"`
+	PlanChangeCalculation *struct {
+		Kind any `json:"kind,omitempty"`
+	} `json:"planChangeCalculation,omitempty"`
+	Purpose        any `json:"purpose,omitempty"`
+	TotalUSDMicros any `json:"totalUSDMicros,omitempty"`
 }
 
 // Quote7 defines model for Quote.7.
@@ -7588,6 +7599,12 @@ type Quote7 struct {
 
 // Quote8 defines model for Quote.8.
 type Quote8 struct {
+	Purpose                    any `json:"purpose,omitempty"`
+	RuntimeReadbackRequirement any `json:"runtimeReadbackRequirement,omitempty"`
+}
+
+// Quote9 defines model for Quote.9.
+type Quote9 struct {
 	Purpose                    any `json:"purpose,omitempty"`
 	RuntimeReadbackRequirement any `json:"runtimeReadbackRequirement,omitempty"`
 }
@@ -10164,6 +10181,15 @@ type ResizeWorkspaceParams struct {
 	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
 }
 
+// ReviveWorkspaceParams defines parameters for ReviveWorkspace.
+type ReviveWorkspaceParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
 // RollbackWorkspaceParams defines parameters for RollbackWorkspace.
 type RollbackWorkspaceParams struct {
 	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
@@ -10358,6 +10384,9 @@ type RenewWorkspaceJSONRequestBody = ApplyQuoteRequest
 
 // ResizeWorkspaceJSONRequestBody defines body for ResizeWorkspace for application/json ContentType.
 type ResizeWorkspaceJSONRequestBody = ApplyQuoteRequest
+
+// ReviveWorkspaceJSONRequestBody defines body for ReviveWorkspace for application/json ContentType.
+type ReviveWorkspaceJSONRequestBody = ApplyQuoteRequest
 
 // RollbackWorkspaceJSONRequestBody defines body for RollbackWorkspace for application/json ContentType.
 type RollbackWorkspaceJSONRequestBody = RollbackWorkspaceRequest
@@ -16852,6 +16881,40 @@ func (t *Quote) FromQuote8(v Quote8) error {
 
 // MergeQuote8 performs a merge with any union data inside the Quote, using the provided Quote8
 func (t *Quote) MergeQuote8(v Quote8) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	previous := t.union
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	if err == nil {
+		t.adoptUnion(previous, b)
+	}
+	return err
+}
+
+// AsQuote9 returns the union data inside the Quote as a Quote9
+func (t Quote) AsQuote9() (Quote9, error) {
+	var body Quote9
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromQuote9 overwrites any union data inside the Quote as the provided Quote9
+func (t *Quote) FromQuote9(v Quote9) error {
+	b, err := runtime.JSONMarshal(v)
+	previous := t.union
+	t.union = b
+	if err == nil {
+		t.adoptUnion(previous, b)
+	}
+	return err
+}
+
+// MergeQuote9 performs a merge with any union data inside the Quote, using the provided Quote9
+func (t *Quote) MergeQuote9(v Quote9) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err

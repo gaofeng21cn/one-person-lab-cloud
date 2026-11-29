@@ -13,8 +13,10 @@ export type WorkspaceRenewalQuoteRequest = {
   storagePlanId: string;
 };
 
+export type WorkspaceRenewalQuotePurpose = "renew" | "revive";
+
 export type WorkspaceRenewalQuote = OpenAPIQuote & {
-  purpose: "renew";
+  purpose: WorkspaceRenewalQuotePurpose;
   workspaceId: string;
 };
 
@@ -32,12 +34,12 @@ function instant(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-// renewalQuoteRequest is the Catalog's own renew variant: the renewal is bound
-// to one existing Workspace and keeps that Workspace's own application and
-// model configuration, so the request carries no selection of its own.
-export function renewalQuoteRequest(input: WorkspaceRenewalQuoteRequest) {
+// renewalQuoteRequest builds the Catalog offer request for renewing an active
+// Workspace or reviving an expired suspended Workspace. Both keep the existing
+// Workspace plans, application and model configuration.
+export function renewalQuoteRequest(input: WorkspaceRenewalQuoteRequest, purpose: WorkspaceRenewalQuotePurpose = "renew") {
   return {
-    purpose: "renew",
+    purpose,
     workspaceId: input.workspaceId,
     computePlanId: input.computePlanId,
     storagePlanId: input.storagePlanId,
@@ -46,19 +48,17 @@ export function renewalQuoteRequest(input: WorkspaceRenewalQuoteRequest) {
   };
 }
 
-// createWorkspaceRenewalQuote asks the Resource Catalog to price one renewal of
-// an existing Workspace. The returned offer is the owner's own fact: the
-// Console only checks that the offer is the renewal it asked for.
-export async function createWorkspaceRenewalQuote(
+async function createWorkspacePeriodQuote(
   input: WorkspaceRenewalQuoteRequest,
+  purpose: WorkspaceRenewalQuotePurpose,
   csrfToken: string,
   idempotencyKey: string
 ): Promise<WorkspaceRenewalQuote> {
-  const value = await postJson<unknown>("/api/v2/quotes", renewalQuoteRequest(input), csrfToken, idempotencyKey);
-  const invalid = () => new Error("invalid_workspace_renewal_quote");
+  const value = await postJson<unknown>("/api/v2/quotes", renewalQuoteRequest(input, purpose), csrfToken, idempotencyKey);
+  const invalid = () => new Error(purpose === "revive" ? "invalid_workspace_revive_quote" : "invalid_workspace_renewal_quote");
   if (!value || typeof value !== "object" || Array.isArray(value)) throw invalid();
   const quote = value as Record<string, unknown>;
-  if (!text(quote.id) || quote.purpose !== "renew" || quote.workspaceId !== input.workspaceId
+  if (!text(quote.id) || quote.purpose !== purpose || quote.workspaceId !== input.workspaceId
     || quote.computePlanId !== input.computePlanId || quote.storagePlanId !== input.storagePlanId
     || quote.periodMonths !== 1 || quote.status !== "offered"
     || !Array.isArray(quote.modelSelections) || quote.modelSelections.length !== 0
@@ -73,28 +73,85 @@ export async function createWorkspaceRenewalQuote(
   return quote as unknown as WorkspaceRenewalQuote;
 }
 
-// renewWorkspace hands the owner the renewal quote the customer confirmed. The
-// owner answers with its own accepted operation, which is not a finished
-// renewal: the caller polls that operation until it reaches a terminal state.
-export async function renewWorkspace(
+// createWorkspaceRenewalQuote asks the Resource Catalog to price one renewal of
+// an existing Workspace. The returned offer is the owner's own fact: the
+// Console only checks that the offer is the renewal it asked for.
+export function createWorkspaceRenewalQuote(
+  input: WorkspaceRenewalQuoteRequest,
+  csrfToken: string,
+  idempotencyKey: string
+): Promise<WorkspaceRenewalQuote> {
+  return createWorkspacePeriodQuote(input, "renew", csrfToken, idempotencyKey);
+}
+
+// createWorkspaceReviveQuote prices reviving an expired, suspended Workspace onto a
+// fresh paid period.
+export function createWorkspaceReviveQuote(
+  input: WorkspaceRenewalQuoteRequest,
+  csrfToken: string,
+  idempotencyKey: string
+): Promise<WorkspaceRenewalQuote> {
+  return createWorkspacePeriodQuote(input, "revive", csrfToken, idempotencyKey);
+}
+
+async function postWorkspacePeriodAction(
+  path: string,
   workspaceId: string,
   quoteId: string,
+  expectedKind: "renew_workspace" | "revive_workspace",
   csrfToken: string,
   idempotencyKey: string
 ): Promise<OpenAPIOperation> {
   const value = await postJson<unknown>(
-    `/api/v2/workspaces/${encodeURIComponent(workspaceId)}/renew`,
+    path,
     { quoteId },
     csrfToken,
     idempotencyKey,
     60_000
   );
-  const invalid = () => new Error("invalid_workspace_renewal_operation");
+  const invalid = () => new Error(expectedKind === "revive_workspace" ? "invalid_workspace_revive_operation" : "invalid_workspace_renewal_operation");
   if (!value || typeof value !== "object" || Array.isArray(value)) throw invalid();
   const operation = value as Record<string, unknown>;
-  if (!text(operation.operationId) || operation.owner !== "workspace" || operation.kind !== "renew_workspace"
+  if (!text(operation.operationId) || operation.owner !== "workspace" || operation.kind !== expectedKind
     || operation.resourceId !== workspaceId || !text(operation.status) || !text(operation.stage)) {
     throw invalid();
   }
   return operation as unknown as OpenAPIOperation;
+}
+
+// renewWorkspace hands the owner the renewal quote the customer confirmed. The
+// owner answers with its own accepted operation, which is not a finished
+// renewal: the caller polls that operation until it reaches a terminal state.
+export function renewWorkspace(
+  workspaceId: string,
+  quoteId: string,
+  csrfToken: string,
+  idempotencyKey: string
+): Promise<OpenAPIOperation> {
+  return postWorkspacePeriodAction(
+    `/api/v2/workspaces/${encodeURIComponent(workspaceId)}/renew`,
+    workspaceId,
+    quoteId,
+    "renew_workspace",
+    csrfToken,
+    idempotencyKey
+  );
+}
+
+// reviveWorkspace hands the Workspace owner the confirmed revive quote to extend
+// resources, resume Fabric & managed keys, and restore the Workspace to active.
+export function reviveWorkspace(
+  workspaceId: string,
+  quoteId: string,
+  csrfToken: string,
+  idempotencyKey: string
+): Promise<OpenAPIOperation> {
+  return postWorkspacePeriodAction(
+    `/api/v2/workspaces/${encodeURIComponent(workspaceId)}/revive`,
+    workspaceId,
+    quoteId,
+    "revive_workspace",
+    csrfToken,
+    idempotencyKey
+  );
 }

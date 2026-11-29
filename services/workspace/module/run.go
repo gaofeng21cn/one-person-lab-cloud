@@ -61,6 +61,7 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 		if err != nil {
 			return err
 		}
+		service.CatalogProduct = api.NewResourceCatalogProductServiceClient(catalogConn)
 		service.FabricPlanTransition = api.NewFabricPlanTransitionReadbackClient(fabricConn)
 		service.PurchaseEligibility, err = launch.NewCloudIdentityPurchaseEligibilityReader(identityClient)
 		if err != nil {

@@ -66,6 +66,13 @@ func (s *Server) registerWorkspaceRoutes(mux *http.ServeMux, workspace api.Works
 			}
 			return workspace.RenewWorkspace(r.Context(), &api.RenewWorkspaceRpcRequest{Context: call, WorkspaceId: r.PathValue("workspaceId"), Body: body.(*api.ApplyQuoteRequest)})
 		})
+	s.publisherRoute(mux, "POST /api/v2/workspaces/{workspaceId}/revive", owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVIVEWORKSPACE, kind, "workspaceId", func() proto.Message { return &api.ApplyQuoteRequest{} },
+		func(r *http.Request, call *api.CallContext, body proto.Message) (proto.Message, error) {
+			if err := require(); err != nil {
+				return nil, err
+			}
+			return workspace.ReviveWorkspace(r.Context(), &api.ReviveWorkspaceRpcRequest{Context: call, WorkspaceId: r.PathValue("workspaceId"), Body: body.(*api.ApplyQuoteRequest)})
+		})
 	s.publisherRoute(mux, "PUT /api/v2/workspaces/{workspaceId}/subscription/renewal", owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATERENEWALSETTINGS, kind, "workspaceId", func() proto.Message { return &api.UpdateRenewalSettingsRequest{} },
 		func(r *http.Request, call *api.CallContext, body proto.Message) (proto.Message, error) {
 			if err := require(); err != nil {

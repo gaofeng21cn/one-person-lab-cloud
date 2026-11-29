@@ -108,10 +108,10 @@ func (s *Service) AcceptQuote(ctx context.Context, r *api.AcceptQuoteRequest) (*
 		if !time.Now().UTC().Before(expiresAt) {
 			return nil, status.Error(codes.FailedPrecondition, "this quote has expired; a new quote is required")
 		}
-		// A renewal offer is priced for one Workspace. Accepting it for another
+		// Both renewal and revival offers are priced for one Workspace. Accepting one for another
 		// Workspace would renew a subscription the price was never quoted for.
-		if storedPurpose == "renew" && (!storedWorkspace.Valid || storedWorkspace.String != r.WorkspaceId) {
-			return nil, status.Error(codes.FailedPrecondition, "this renewal offer is bound to another workspace")
+		if (storedPurpose == "renew" || storedPurpose == "revive") && (!storedWorkspace.Valid || storedWorkspace.String != r.WorkspaceId) {
+			return nil, status.Error(codes.FailedPrecondition, "this "+storedPurpose+" offer is bound to another workspace")
 		}
 		snapshot.AcceptedWorkspaceID = r.WorkspaceId
 		snapshotRaw, err = json.Marshal(snapshot)

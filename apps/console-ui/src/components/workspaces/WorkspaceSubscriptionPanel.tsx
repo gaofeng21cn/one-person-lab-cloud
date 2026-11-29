@@ -18,7 +18,7 @@ import "./workspace-subscription.css";
 
 type Props = {
   session: AuthSession | null;
-  workspace: { id: string; computePlanId?: string; storagePlanId?: string };
+  workspace: { id: string; computePlanId?: string; storagePlanId?: string; state?: string; status?: string };
   layout?: "detail" | "billing";
   plans?: WorkspaceSubscriptionPlans;
   onWorkspaceChanged?: () => void;
@@ -57,7 +57,19 @@ export function WorkspaceSubscriptionPanel({ session, workspace, layout = "detai
     workspaceId: workspace.id,
     computePlanId: workspace.computePlanId,
     storagePlanId: workspace.storagePlanId,
+    mode: "renew",
     onRenewed: read.refresh
+  });
+  const revive = useWorkspaceManualRenewal({
+    session,
+    workspaceId: workspace.id,
+    computePlanId: workspace.computePlanId,
+    storagePlanId: workspace.storagePlanId,
+    mode: "revive",
+    onRenewed: () => {
+      read.refresh();
+      onWorkspaceChanged?.();
+    }
   });
   const planChange = useWorkspacePlanChange({
     session,
@@ -151,10 +163,12 @@ export function WorkspaceSubscriptionPanel({ session, workspace, layout = "detai
   else if (read.status === "available") {
     const subscription = read.subscription;
     const statusTone = subscription.status === "active" ? "success" : subscription.status === "pending" ? "warning" : subscription.status === "terminated" ? "danger" : "secondary";
+    const workspaceLifecycle = workspace.state ?? workspace.status;
     const canManualRenew = subscription.status === "active" && subscription.renewalMode === "manual" && Boolean(workspace.computePlanId && workspace.storagePlanId);
+    const canReviveWorkspace = subscription.status === "expired" && workspaceLifecycle !== "deleted" && workspaceLifecycle !== "deleting" && Boolean(workspace.computePlanId && workspace.storagePlanId) && Boolean(session);
     const canResizePlan = layout === "detail" && subscription.status === "active" && Boolean(workspace.computePlanId && workspace.storagePlanId) && Boolean(session);
     const canToggleMode = subscription.status === "active" && Boolean(session);
-    const actionBusy = renewal.busy || settingsBusy || planChange.submitBusy || planChange.cancelBusy;
+    const actionBusy = renewal.busy || revive.busy || settingsBusy || planChange.submitBusy || planChange.cancelBusy;
     content = <>
       <dl className={layout === "detail" ? "data-list" : "workspace-primary-facts"}>
         <div><dt>计算方案</dt><dd>{computeDescription(catalog.compute, workspace.computePlanId)}</dd></div>
@@ -164,10 +178,13 @@ export function WorkspaceSubscriptionPanel({ session, workspace, layout = "detai
         <div><dt>订阅状态</dt><dd><Badge color={statusTone}>{statusLabels[subscription.status]}</Badge></dd></div>
         <div><dt>续费方式</dt><dd>{renewalLabels[subscription.renewalMode]}</dd></div>
       </dl>
-      {canManualRenew || canResizePlan || canToggleMode ? (
+      {canManualRenew || canReviveWorkspace || canResizePlan || canToggleMode ? (
         <div className="workspace-actions">
           {canManualRenew ? (
             <Button busy={renewal.busy} color="primary" disabled={actionBusy} onClick={() => void renewal.start()} size="sm">立即续费</Button>
+          ) : null}
+          {canReviveWorkspace ? (
+            <Button busy={revive.busy} color="primary" disabled={actionBusy} onClick={() => void revive.start()} size="sm">续费并恢复运行</Button>
           ) : null}
           {canResizePlan ? (
             <Button
@@ -194,6 +211,7 @@ export function WorkspaceSubscriptionPanel({ session, workspace, layout = "detai
         </div>
       ) : null}
       {renewal.message ? <div role="status"><Alert color="info" title={renewal.message} /></div> : null}
+      {revive.message ? <div role="status"><Alert color={revive.stage === "failed" ? "danger" : "info"} title={revive.message} /></div> : null}
       {settingsNotice ? <div role="status"><Alert color={settingsNotice.tone} title={settingsNotice.text} /></div> : null}
       {catalog.compute.status === "unavailable" || catalog.storage.status === "unavailable" ? <div className="workspace-actions"><Button onClick={catalog.refresh} size="sm" variant="outline">重试套餐信息</Button></div> : null}
       {layout === "detail" ? (

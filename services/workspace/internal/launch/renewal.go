@@ -45,6 +45,10 @@ var renewalContinuationActions = []api.AuthorizationActionEnum{
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDRENEWALFAILURE,
 }
 
+var autoRenewalContinuationActions = append(append([]api.AuthorizationActionEnum(nil), renewalContinuationActions...), api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEQUOTE)
+
+const autoRenewalLeadWindow = 24 * time.Hour
+
 // RenewWorkspace accepts one manual renewal of a paid Workspace.
 //
 // A renewal continues the subscription the Workspace already owns: it accepts
@@ -276,8 +280,10 @@ func (s *Service) resumeRenewal(ctx context.Context, operationID string) error {
 		return err
 	}
 	offer := &api.QuoteAcceptance{}
-	if protojson.Unmarshal(a.Quote, offer) != nil || offer.GetQuote().GetId() == "" || offer.GetResourcePlan() == nil {
-		return status.Error(codes.DataLoss, "stored Workspace renewal quote is invalid")
+	if !a.AutoRenewal {
+		if protojson.Unmarshal(a.Quote, offer) != nil || offer.GetQuote().GetId() == "" || offer.GetResourcePlan() == nil {
+			return status.Error(codes.DataLoss, "stored Workspace renewal quote is invalid")
+		}
 	}
 	// The renewal is its own accepted obligation, so it asks the identity owner
 	// for its own grant instead of reusing the launch's grant.
@@ -286,12 +292,22 @@ func (s *Service) resumeRenewal(ctx context.Context, operationID string) error {
 		if err != nil {
 			return err
 		}
-		request := &api.AcceptedOperationGrantRequest{AuthorizationContextId: a.AuthorizationContextID, OwnerCommitEvidence: e, AllowedActions: renewalContinuationActions}
+		allowedActions := renewalContinuationActions
+		request := &api.AcceptedOperationGrantRequest{AuthorizationContextId: a.AuthorizationContextID, OwnerCommitEvidence: e, AllowedActions: allowedActions}
+		if a.AutoRenewal {
+			allowedActions = autoRenewalContinuationActions
+			request.AllowedActions = allowedActions
+			request.RenewalConsentId = proto.String(a.RenewalConsentID)
+			request.SubscriptionPeriodId = proto.String(a.SubscriptionPeriodID)
+		}
 		if err = s.beginStep(ctx, op, token, "grant", 0, "identity", "identity_verification", request); err != nil {
 			return err
 		}
 		grant, err := s.Identity.IssueAcceptedOperationGrant(ctx, request)
 		if err != nil {
+			if a.AutoRenewal && status.Code(err) == codes.PermissionDenied {
+				return s.checkpoint(ctx, op, token, "grant", "identity_verification", "failed", "rejected", "", "OWNER_CAPABILITY_UNAVAILABLE", result)
+			}
 			return s.failedRenewal(ctx, op, token, "grant", "identity_verification", result, err)
 		}
 		if grant.GetId() == "" || grant.GetAcceptedOperationId() != op.ID || grant.GetResourceId() != op.ResourceID || grant.GetAcceptedOperationOwner() != api.OwnerEnum_OWNER_ENUM_WORKSPACE || grant.GetAcceptedAction() != api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWWORKSPACE || grant.GetActorId() != op.ActorID || !proto.Equal(grant.GetScope(), e.Scope) {
@@ -300,6 +316,60 @@ func (s *Service) resumeRenewal(ctx context.Context, operationID string) error {
 		result.GrantID = grant.Id
 		if err = s.checkpoint(ctx, op, token, "grant", "quote_binding", "running", "confirmed", grant.Id, "", result); err != nil {
 			return err
+		}
+	}
+	if a.AutoRenewal {
+		if len(result.AutoQuote) == 0 && len(result.Acceptance) == 0 {
+			if _, err = s.requireRenewableTerm(ctx, op.TenantID, op.ResourceID); err != nil {
+				return s.failedRenewal(ctx, op, token, "renewable_term", "quote_binding", result, err)
+			}
+			var liveMode, liveConsent sql.NullString
+			var lockedEnd time.Time
+			if err = s.Store.DB().QueryRowContext(ctx, `SELECT renewal_mode, renewal_consent_id, current_period_end FROM workspace.subscriptions WHERE id=$1 AND workspace_id=$2`, a.SubscriptionID, op.ResourceID).Scan(&liveMode, &liveConsent, &lockedEnd); err != nil {
+				return dbError(err)
+			}
+			if liveMode.String != "automatic" || liveConsent.String != a.RenewalConsentID {
+				return s.checkpoint(ctx, op, token, "create_quote", "quote_binding", "failed", "rejected", "", "OWNER_CAPABILITY_UNAVAILABLE", result)
+			}
+			if s.CatalogProduct == nil {
+				return s.checkpoint(ctx, op, token, "create_quote", "quote_binding", "awaiting_confirmation", "unknown", "", "DEPENDENCY_UNAVAILABLE", result)
+			}
+			quoteReq := &api.CreateQuoteRpcRequest{
+				Context: continuation(op, result.GrantID, "create_quote"),
+				Body: &api.QuoteRequest{
+					Purpose:       api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_RENEW,
+					WorkspaceId:   proto.String(op.ResourceID),
+					ComputePlanId: a.ComputePlanID,
+					StoragePlanId: a.StoragePlanID,
+					PeriodMonths:  a.PeriodMonths,
+				},
+			}
+			if err = s.validateRenewalPlanChangeState(ctx, s.Store.DB(), op.ResourceID, a.SubscriptionID, lockedEnd, &api.Quote{}); err != nil {
+				return s.failedRenewal(ctx, op, token, "renewable_term", "quote_binding", result, err)
+			}
+			if err = s.beginStep(ctx, op, token, "create_quote", 1, "resource_catalog", "quote_binding", quoteReq); err != nil {
+				return err
+			}
+			created, quoteErr := s.CatalogProduct.CreateQuote(ctx, quoteReq)
+			if quoteErr != nil {
+				return s.failedRenewal(ctx, op, token, "create_quote", "quote_binding", result, quoteErr)
+			}
+			readPlanCall := continuation(op, result.GrantID, "read_quote_plan")
+			planResp, planErr := s.Catalog.ReadQuoteResourcePlan(ctx, &api.QuoteResourcePlanRequest{Context: readPlanCall, QuoteId: created.GetId()})
+			if planErr != nil {
+				return s.failedRenewal(ctx, op, token, "create_quote", "quote_binding", result, planErr)
+			}
+			if planResp.GetQuote().GetId() != created.GetId() || planResp.GetQuote().GetPurpose() != api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_RENEW ||
+				planResp.GetQuote().GetWorkspaceId() != op.ResourceID || planResp.GetResourcePlan().GetBillingMode() != "PREPAID_MONTHLY" {
+				return s.failedRenewal(ctx, op, token, "create_quote", "quote_binding", result, status.Error(codes.DataLoss, "Catalog automatic renewal quote mismatch"))
+			}
+			result.AutoQuote = wire(planResp)
+			if err = s.checkpoint(ctx, op, token, "create_quote", "quote_binding", "running", "confirmed", created.GetId(), "", result); err != nil {
+				return err
+			}
+		}
+		if protojson.Unmarshal(result.AutoQuote, offer) != nil || offer.GetQuote().GetId() == "" || offer.GetResourcePlan() == nil {
+			return status.Error(codes.DataLoss, "stored automatic renewal quote is invalid")
 		}
 	}
 	accepted := &api.QuoteAcceptance{}
@@ -700,13 +770,235 @@ func validateStoredRenewedPeriod(ctx context.Context, tx *sql.Tx, periodID, subs
 // renewalEvidence is the commit evidence of one accepted renewal. A renewal is
 // its own accepted obligation: it continues one Workspace's subscription and it
 // names the renewal action, so the grant it asks for carries exactly the
-// renewal surface.
+// renewal surface. Scheduled automatic renewals freeze ConsentAcceptedAt (from
+// clock_timestamp() at consent commit) so ReadOwnerCommit matches weeks later.
 func renewalEvidence(op ownerstore.Operation) (*api.OwnerCommitEvidence, error) {
 	a, _, err := decodeOrder(op)
 	if err != nil {
 		return nil, err
 	}
-	return &api.OwnerCommitEvidence{Owner: api.OwnerEnum_OWNER_ENUM_WORKSPACE, OperationId: op.ID, ResourceId: op.ResourceID, AcceptedInputDigest: a.InputDigest, CommittedVersion: 1, AcceptedAt: timestamppb.New(op.CreatedAt), AuthorizationContextId: a.AuthorizationContextID, ActorId: op.ActorID, Scope: &api.AuthorizationScope{Scope: &api.AuthorizationScope_Tenant{Tenant: &api.TenantScope{TenantId: op.TenantID}}}, AcceptedAction: api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWWORKSPACE, AuthorizationResource: workspaceResource(op.ResourceID), ContinuationResources: []*api.AuthorizationResource{workspaceResource(op.ResourceID)}}, nil
+	acceptedAt := op.CreatedAt.UTC()
+	if a.ConsentAcceptedAt != "" {
+		parsed, parseErr := time.Parse(time.RFC3339Nano, a.ConsentAcceptedAt)
+		if parseErr != nil {
+			return nil, status.Error(codes.DataLoss, "stored automatic renewal consent timestamp is invalid")
+		}
+		acceptedAt = parsed.UTC()
+	}
+	cont := []*api.AuthorizationResource{workspaceResource(op.ResourceID)}
+	if a.SubscriptionID != "" {
+		cont = append(cont, &api.AuthorizationResource{
+			Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_SUBSCRIPTION,
+			Id:   proto.String(a.SubscriptionID),
+		})
+	}
+	return &api.OwnerCommitEvidence{
+		Owner:                  api.OwnerEnum_OWNER_ENUM_WORKSPACE,
+		OperationId:            op.ID,
+		ResourceId:             op.ResourceID,
+		AcceptedInputDigest:    a.InputDigest,
+		CommittedVersion:       1,
+		AcceptedAt:             timestamppb.New(acceptedAt),
+		AuthorizationContextId: a.AuthorizationContextID,
+		ActorId:                op.ActorID,
+		Scope:                  &api.AuthorizationScope{Scope: &api.AuthorizationScope_Tenant{Tenant: &api.TenantScope{TenantId: op.TenantID}}},
+		AcceptedAction:         api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWWORKSPACE,
+		AuthorizationResource:  workspaceResource(op.ResourceID),
+		ContinuationResources:  cont,
+	}, nil
+}
+
+// sweepAutoRenewals discovers active prepaid Workspaces within the renewal lead
+// window that hold durable automatic-renewal consent and no competing PlanChange
+// or committed period obligation, creating at most one renew_workspace operation
+// per target billing period.
+func (s *Service) sweepAutoRenewals(ctx context.Context) error {
+	now := s.lifecycleNow().UTC()
+	cutoff := now.Add(autoRenewalLeadWindow)
+	rows, err := s.Store.DB().QueryContext(ctx, `
+		SELECT w.id, w.tenant_id, w.compute_plan_id, w.storage_plan_id,
+		       s.id, s.period_months, s.current_period_end,
+		       s.renewal_consent_id, s.renewal_authorization_context_id,
+		       s.renewal_consent_committed_at, s.renewal_consent_actor_id
+		FROM workspace.workspaces w
+		JOIN workspace.subscriptions s ON s.workspace_id = w.id
+		WHERE w.status = 'active'
+		  AND s.renewal_mode = 'automatic'
+		  AND s.renewal_consent_id IS NOT NULL AND trim(s.renewal_consent_id) <> ''
+		  AND s.renewal_authorization_context_id IS NOT NULL AND trim(s.renewal_authorization_context_id) <> ''
+		  AND s.renewal_consent_committed_at IS NOT NULL
+		  AND s.renewal_consent_actor_id IS NOT NULL AND trim(s.renewal_consent_actor_id) <> ''
+		  AND s.accepted_quote_snapshot->'resourcePlan'->>'billingMode' = 'PREPAID_MONTHLY'
+		  AND s.current_period_end > $1
+		  AND s.current_period_end <= $2
+		  AND EXISTS (
+		    SELECT 1 FROM workspace.subscription_periods p
+		    WHERE p.subscription_id = s.id
+		      AND p.period_start = s.current_period_start
+		      AND p.period_end = s.current_period_end
+		      AND p.charge_wallet_operation_id = s.last_charge_wallet_operation_id
+		      AND COALESCE(p.charge_receipt_id, '') <> ''
+		  )
+		  AND NOT EXISTS (
+		    SELECT 1 FROM workspace.plan_changes pc
+		    WHERE pc.workspace_id = w.id
+		      AND pc.status IN ('requested','scheduled','awaiting_payment','applying','needs_attention')
+		  )
+		  AND NOT EXISTS (
+		    SELECT 1 FROM workspace.subscription_periods p2
+		    WHERE p2.subscription_id = s.id AND p2.period_start = s.current_period_end
+		  )
+		  AND NOT EXISTS (
+		    SELECT 1 FROM workspace.subscription_period_obligations o
+		    WHERE o.subscription_id = s.id AND o.period_start = s.current_period_end
+		      AND o.status IN ('accepted','confirmed')
+		  )
+		ORDER BY s.current_period_end ASC, w.id ASC
+		LIMIT 20`, now, cutoff)
+	if err != nil {
+		return dbError(err)
+	}
+	type dueAutoRenewal struct {
+		workspaceID, tenantID, computePlanID, storagePlanID string
+		subscriptionID, consentID, authContextID, actorID    string
+		periodMonths                                        int32
+		periodEnd, consentCommittedAt                       time.Time
+	}
+	var due []dueAutoRenewal
+	for rows.Next() {
+		var d dueAutoRenewal
+		if scanErr := rows.Scan(
+			&d.workspaceID, &d.tenantID, &d.computePlanID, &d.storagePlanID,
+			&d.subscriptionID, &d.periodMonths, &d.periodEnd,
+			&d.consentID, &d.authContextID, &d.consentCommittedAt, &d.actorID,
+		); scanErr != nil {
+			rows.Close()
+			return dbError(scanErr)
+		}
+		due = append(due, d)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return dbError(err)
+	}
+	rows.Close()
+
+	for _, item := range due {
+		periodEndKey := item.periodEnd.UTC().Format(time.RFC3339Nano)
+		reqID := "auto-renew:" + item.subscriptionID + ":" + periodEndKey
+
+		tx, err := s.Store.DB().BeginTx(ctx, nil)
+		if err != nil {
+			return dbError(err)
+		}
+		if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "workspace.auto_renewal:"+item.workspaceID); err != nil {
+			tx.Rollback()
+			return dbError(err)
+		}
+		var subID, mode string
+		var consentID, authCtx, actorID sql.NullString
+		var committedAt sql.NullTime
+		var lockedEnd time.Time
+		err = tx.QueryRowContext(ctx, `
+			SELECT s.id, s.renewal_mode, s.renewal_consent_id, s.renewal_authorization_context_id,
+			       s.renewal_consent_committed_at, s.renewal_consent_actor_id, s.current_period_end
+			FROM workspace.subscriptions s
+			JOIN workspace.workspaces w ON w.id = s.workspace_id
+			WHERE s.id = $1 AND w.status = 'active'
+			FOR UPDATE OF s`, item.subscriptionID).Scan(&subID, &mode, &consentID, &authCtx, &committedAt, &actorID, &lockedEnd)
+		if errors.Is(err, sql.ErrNoRows) || mode != "automatic" || consentID.String != item.consentID ||
+			strings.TrimSpace(authCtx.String) == "" || !committedAt.Valid || strings.TrimSpace(actorID.String) == "" ||
+			!lockedEnd.UTC().Equal(item.periodEnd.UTC()) {
+			tx.Rollback()
+			continue
+		}
+		if err != nil {
+			tx.Rollback()
+			return dbError(err)
+		}
+		var blocking string
+		err = tx.QueryRowContext(ctx, `
+			SELECT id FROM workspace.operations
+			WHERE resource_id = $1 AND kind = 'renew_workspace'
+			  AND (status IN ('accepted','running','awaiting_confirmation','needs_attention') OR request_id = $2)
+			LIMIT 1`, item.workspaceID, reqID).Scan(&blocking)
+		if err == nil {
+			tx.Rollback()
+			continue
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			tx.Rollback()
+			return dbError(err)
+		}
+		var pcOrObl string
+		err = tx.QueryRowContext(ctx, `
+			SELECT id FROM workspace.plan_changes
+			WHERE workspace_id = $1 AND status IN ('requested','scheduled','awaiting_payment','applying','needs_attention')
+			LIMIT 1`, item.workspaceID).Scan(&pcOrObl)
+		if err == nil {
+			tx.Rollback()
+			continue
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			tx.Rollback()
+			return dbError(err)
+		}
+		err = tx.QueryRowContext(ctx, `
+			SELECT id FROM workspace.subscription_period_obligations
+			WHERE subscription_id = $1 AND period_start = $2 AND status IN ('accepted','confirmed')
+			LIMIT 1`, item.subscriptionID, lockedEnd.UTC()).Scan(&pcOrObl)
+		if err == nil {
+			tx.Rollback()
+			continue
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			tx.Rollback()
+			return dbError(err)
+		}
+
+		oid := id("op_")
+		subPeriodID := derivedID("period-", oid)
+		material, _ := json.Marshal(struct {
+			WorkspaceID    string `json:"workspaceId"`
+			SubscriptionID string `json:"subscriptionId"`
+			ConsentID      string `json:"consentId"`
+			PeriodStart    string `json:"periodStart"`
+			ComputePlanID  string `json:"computePlanId"`
+			StoragePlanID  string `json:"storagePlanId"`
+			PeriodMonths   int32  `json:"periodMonths"`
+		}{item.workspaceID, item.subscriptionID, consentID.String, periodEndKey, item.computePlanID, item.storagePlanID, item.periodMonths})
+		accepted := acceptedOrder{
+			AutoRenewal:            true,
+			ConsentAcceptedAt:      committedAt.Time.UTC().Format(time.RFC3339Nano),
+			RenewalConsentID:       consentID.String,
+			SubscriptionID:         item.subscriptionID,
+			SubscriptionPeriodID:   subPeriodID,
+			ComputePlanID:          item.computePlanID,
+			StoragePlanID:          item.storagePlanID,
+			PeriodMonths:           item.periodMonths,
+			TargetPeriodStart:      periodEndKey,
+			AuthorizationContextID: authCtx.String,
+			InputDigest:            "sha256:" + ownerstore.HashRequestBody(material),
+		}
+		raw, _ := json.Marshal(accepted)
+		if _, err = s.Store.CreateOperation(ctx, tx, ownerstore.OperationInput{
+			ID:            oid,
+			TenantID:      item.tenantID,
+			ActorID:       actorID.String,
+			Kind:          renewalKind,
+			ResourceID:    item.workspaceID,
+			Stage:         "identity_verification",
+			RequestID:     reqID,
+			AcceptedInput: raw,
+		}); err != nil {
+			tx.Rollback()
+			return dbError(err)
+		}
+		if err = tx.Commit(); err != nil {
+			return dbError(err)
+		}
+	}
+	return nil
 }
 
 // renewalOperation projects one owner-local renew_workspace row as the typed
