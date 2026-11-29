@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
+import {
+  getAccountEntitlements,
+  type AccountEntitlementsDTO
+} from "../api/account-entitlements-api.ts";
 import { currentSession, login as loginRequest, logoutAndConfirm } from "../api/auth-api.ts";
 import {
   getOperatorHealth,
@@ -162,6 +166,8 @@ export function useConsoleController() {
   const [toast, setToast] = useState<{ text: string; tone: "good" | "danger" }>({ text: "", tone: "good" });
   const [globalSlide, setGlobalSlide] = useState<GlobalSlide>("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [accountEntitlements, setAccountEntitlements] = useState<RemoteState<AccountEntitlementsDTO>>(emptyRemote);
+  const entitlementsGeneration = useRef(0);
 
   const requestGeneration = useRef(0);
   const sessionGeneration = useRef(0);
@@ -210,6 +216,8 @@ export function useConsoleController() {
     customerWorkspaceReadCapability.reset();
     workspaceModelsCapability.reset();
     fabricRuntimeReadCapability.reset();
+    entitlementsGeneration.current += 1;
+    setAccountEntitlements(emptyRemote());
     workspaceBudgetRequestGeneration.current += 1;
   };
 
@@ -257,9 +265,11 @@ export function useConsoleController() {
     ? "overview"
     : route?.kind === "customer.workspace-new" && cloudIdentity
       ? "workspace_launch"
-      : route?.kind === "customer.api.overview"
-        ? "api_overview"
-        : route?.kind === "customer.api.keys" ? "keys" : "inactive";
+      : route?.kind === "customer.billing" && cloudIdentity
+        ? "billing"
+        : route?.kind === "customer.api.overview"
+          ? "api_overview"
+          : route?.kind === "customer.api.keys" ? "keys" : "inactive";
   const customerWorkspaceReadScope: CustomerWorkspaceRouteScope = route?.kind === "customer.overview"
     ? { kind: "overview" }
     : route?.kind === "customer.workspaces"
@@ -531,6 +541,20 @@ export function useConsoleController() {
     }
   };
 
+  const loadAccountEntitlements = async (generation: number, activeSession: AuthSession) => {
+    if (!cloudIdentity) return;
+    const entGen = ++entitlementsGeneration.current;
+    setAccountEntitlements((current) => ({ ...current, loading: true, error: "" }));
+    try {
+      const value = await getAccountEntitlements();
+      if (entGen !== entitlementsGeneration.current || !isRequestCurrent(generation, activeSession.user.id)) return;
+      setAccountEntitlements({ value, loading: false, error: "" });
+    } catch (error) {
+      if (entGen !== entitlementsGeneration.current || !isRequestCurrent(generation, activeSession.user.id)) return;
+      setAccountEntitlements({ value: null, loading: false, error: friendlyError(error) });
+    }
+  };
+
   const loadRoute = async (generation: number, activeSession: AuthSession, activeRoute: ConsoleRoute) => {
     switch (activeRoute.kind) {
       case "public.home":
@@ -541,7 +565,16 @@ export function useConsoleController() {
       case "customer.agent-detail":
         return;
       case "customer.overview":
-        await Promise.all([customerWorkspaceReadCapability.load(), gatewayAccountReadCapability.load(), billingCapability.loadOverview(), customerAnnouncementCapability.load()]);
+        await Promise.all([
+          customerWorkspaceReadCapability.load(),
+          gatewayAccountReadCapability.load(),
+          billingCapability.loadOverview(),
+          customerAnnouncementCapability.load(),
+          ...(cloudIdentity ? [loadAccountEntitlements(generation, activeSession)] : [])
+        ]);
+        return;
+      case "customer.connections":
+        await loadAccountEntitlements(generation, activeSession);
         return;
       case "customer.workspaces":
         await Promise.all([customerWorkspaceReadCapability.load(), workspaceLaunchCapability.recover(generation, activeSession)]);
@@ -567,7 +600,11 @@ export function useConsoleController() {
         await gatewayAccountReadCapability.load();
         return;
       case "customer.billing":
-        await Promise.all([customerWorkspaceReadCapability.load(), billingCapability.loadBilling()]);
+        await Promise.all([
+          customerWorkspaceReadCapability.load(),
+          ...(cloudIdentity ? [gatewayAccountReadCapability.load()] : []),
+          billingCapability.loadBilling()
+        ]);
         return;
       case "customer.announcements":
         await customerAnnouncementCapability.load();
@@ -702,8 +739,8 @@ export function useConsoleController() {
       setSession(result.session);
     }
     setAuthError(result.reason === "session_still_active"
-      ? "服务器仍报告 Session 有效。受保护内容已隐藏，请重试退出。"
-      : "无法确认服务器 Session 是否已撤销。受保护内容已隐藏，请重试退出。");
+      ? "服务器仍报告当前登录会话有效。受保护内容已隐藏，请重试退出。"
+      : "无法确认服务器会话是否已撤销。受保护内容已隐藏，请重试退出。");
     setAuthStatus("logout_unconfirmed");
   };
 
@@ -785,6 +822,8 @@ export function useConsoleController() {
     workspaceBudgetBusy: workspaceBudget.busy,
     updateWorkspaceBudget: workspaceBudget.update,
     copyText,
+    flash,
+    accountEntitlements,
     billing,
     customerAnnouncements,
     gatewayUsage,

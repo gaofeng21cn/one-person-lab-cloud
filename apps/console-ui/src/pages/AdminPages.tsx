@@ -29,7 +29,7 @@ import {
 import type { AdminConsoleRoute } from "../app/console-router.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { cloudIdentity } from "../app/console-identity.ts";
-import { recoverWorkspaceLaunch, getWorkspaceLaunchRecovery } from "../api/console-read-api.ts";
+import { recoverWorkspaceLaunch, getWorkspaceLaunchRecovery, listAdminRechargeRecords } from "../api/console-read-api.ts";
 import {
   presentWorkspaceApplicationAvailability,
   presentWorkspaceLaunchCloseout,
@@ -37,6 +37,7 @@ import {
   presentWorkspaceResourceReadiness
 } from "../app/workspace-experience-model.ts";
 import type {
+  AdminRechargeRecordDTO,
   AnnouncementDTO,
   AnnouncementDraftRequest,
   OperatorAccountDTO,
@@ -114,6 +115,25 @@ function statusTone(status?: string): BadgeTone {
 
 function resourceKindLabel(kind?: string) {
   return ({ compute: "计算资源", storage: "存储", attachment: "挂载", runtime: "运行环境", execution: "运行资源" } as Record<string, string>)[kind || ""] || kind || "资源类型暂不可用";
+}
+
+function walletOperationKindLabel(kind: string) {
+  return ({
+    recharge: "充值",
+    debit: "扣减",
+    business_refund: "业务退款",
+    charge: "消费扣款",
+    refund: "系统退款"
+  } as Record<string, string>)[kind] || kind;
+}
+
+function walletOperationStatusLabel(status: string) {
+  return ({
+    confirmed: "已确认",
+    requested: "处理中",
+    rejected: "已拒绝",
+    unknown: "结果待确认"
+  } as Record<string, string>)[status] || status;
 }
 
 function resourcesUnavailable(item: OperatorWorkspaceDTO): boolean {
@@ -981,7 +1001,7 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
 
           <section className="inspector-section">
             <div className="inspector-section__head">
-              <h3>{cloudIdentity ? "账户概览" : "账户概览与操作"}</h3>
+              <h3>账户概览与操作</h3>
             </div>
             <div className="account-detail-metrics">
               <div><span>钱包余额</span><strong><AccountFact source={account.wallet}>{(data) => formatUsdMicros(data.usdMicros)}</AccountFact></strong></div>
@@ -989,20 +1009,28 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
               <div><span>累计 API 费用</span><strong><AccountFact source={account.usage}>{(data) => formatUsdMicros(data.totalActualCostUsdMicros)}</AccountFact></strong></div>
               <div><span>Key / 历史 Workspace</span><strong><AccountFact source={account.keyCount}>{formatCount}</AccountFact> / <AccountFact source={account.workspaceCount}>{formatCount}</AccountFact></strong></div>
             </div>
-            {!cloudIdentity ? (
-              <div className="inspector-actions-bar">
-                <Button onClick={() => onOpenWallet(account)} size="sm" variant="outline">
-                  <WalletCards aria-hidden size={14} />
-                  余额操作
-                </Button>
-                {!bootstrapAdmin && active ? (
-                  <Button color="danger" disabled={busy} onClick={() => void controller.operatorAccounts.disable(account.accountId)} size="sm" variant="outline">
-                    <Ban aria-hidden size={14} />
-                    停用
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
+            {(() => {
+              const canAdjustWallet = !cloudIdentity || Boolean(account.tenantId?.trim() && account.walletBindingActive);
+              return (
+                <>
+                  <div className="inspector-actions-bar">
+                    <Button disabled={!canAdjustWallet} onClick={() => onOpenWallet(account)} size="sm" variant="outline">
+                      <WalletCards aria-hidden size={14} />
+                      余额操作
+                    </Button>
+                    {!cloudIdentity && !bootstrapAdmin && active ? (
+                      <Button color="danger" disabled={busy} onClick={() => void controller.operatorAccounts.disable(account.accountId)} size="sm" variant="outline">
+                        <Ban aria-hidden size={14} />
+                        停用
+                      </Button>
+                    ) : null}
+                  </div>
+                  {cloudIdentity && !canAdjustWallet ? (
+                    <p className="account-read-only">该账户尚未绑定工作空间租户钱包，开通云工作空间并完成租户钱包绑定后可调整余额。</p>
+                  ) : null}
+                </>
+              );
+            })()}
           </section>
 
           <details className="inspector-tech-details">
@@ -1022,6 +1050,8 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
                 <section className="data-section"><h4>OPL Gateway 主体映射</h4><dl className="data-list">
                   <div><dt>Gateway Subject ID</dt><dd>{account.sub2apiUserId}</dd></div>
                   <div><dt>平台角色</dt><dd>{bootstrapAdmin ? "引导根管理员" : isAdmin ? "委派管理员" : "普通用户"}</dd></div>
+                  <div><dt>租户 ID</dt><dd>{account.tenantId || "未绑定"}</dd></div>
+                  <div><dt>钱包绑定状态</dt><dd>{account.walletBindingActive ? "已绑定" : "未绑定"}</dd></div>
                   <div><dt>来源</dt><dd>{account.gatewayIdentity.source}</dd></div>
                 </dl></section>
               )}
@@ -1044,28 +1074,42 @@ function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: 
 function WalletOperationReadback({ controller }: { controller: ConsoleController }) {
   const operation = controller.walletAdjustmentOperation;
   if (!operation) return null;
-  const recoverable = operation.status === "manual_review" && operation.allowedActions?.includes("recover_wallet_adjustment");
+  const recoverable = !cloudIdentity && operation.status === "manual_review" && operation.allowedActions?.includes("recover_wallet_adjustment");
   const settled = operation.status === "succeeded" || operation.status === "failed";
-  const facts = [
-    { label: "操作 ID", value: operation.operationId },
-    { label: "调整前余额", value: operation.beforeBalance.available ? formatUsdMicros(operation.beforeBalance.data.usdMicros) : "暂不可用" },
-    { label: "调整后余额", value: operation.afterBalance.available ? formatUsdMicros(operation.afterBalance.data.usdMicros) : "暂不可用" },
-    { label: "原因", value: operation.reason },
-    { label: "关联操作", value: operation.relatedOperationId || "—" },
-    { label: "余额历史引用", value: operation.balanceHistoryRef || "—" },
-    { label: "回执 ID", value: operation.receiptId || "—" },
-    { label: "操作人", value: operation.actor || "暂不可用" },
-    { label: "错误码", value: operation.errorCode || "—" },
-    { label: "上游阶段 / HTTP", value: operation.upstreamFailure ? `${operation.upstreamFailure.phase} / ${operation.upstreamFailure.httpStatus ?? "暂不可用"}` : "—" },
-    { label: "上游错误码 / 请求 ID", value: operation.upstreamFailure ? `${operation.upstreamFailure.errorCode} / ${operation.upstreamFailure.requestId || "暂不可用"}` : "—" },
-    { label: "允许动作", value: operation.allowedActions?.length ? operation.allowedActions.join(", ") : "无" }
-  ];
+  const bannerTitle = settled
+    ? (operation.status === "succeeded" ? "操作完成" : "操作失败")
+    : (operation.status === "pending" ? "操作处理中" : "结果待确认");
+  const facts = cloudIdentity
+    ? [
+      { label: "操作 ID", value: operation.operationId },
+      { label: "租户 ID", value: operation.tenantId || "—" },
+      { label: "类型", value: walletOperationKindLabel(operation.kind) },
+      { label: "金额 (USD)", value: operation.amountUsd ? `$${operation.amountUsd}` : "—" },
+      { label: "原因", value: operation.reason || "—" },
+      { label: "原扣款流水 ID", value: operation.relatedOperationId || "—" },
+      { label: "当前阶段", value: operation.phase || "—" },
+      { label: "错误码", value: operation.errorCode || "—" }
+    ]
+    : [
+      { label: "操作 ID", value: operation.operationId },
+      { label: "调整前余额", value: operation.beforeBalance.available ? formatUsdMicros(operation.beforeBalance.data.usdMicros) : "暂不可用" },
+      { label: "调整后余额", value: operation.afterBalance.available ? formatUsdMicros(operation.afterBalance.data.usdMicros) : "暂不可用" },
+      { label: "原因", value: operation.reason },
+      { label: "关联操作", value: operation.relatedOperationId || "—" },
+      { label: "余额历史引用", value: operation.balanceHistoryRef || "—" },
+      { label: "回执 ID", value: operation.receiptId || "—" },
+      { label: "操作人", value: operation.actor || "暂不可用" },
+      { label: "错误码", value: operation.errorCode || "—" },
+      { label: "上游阶段 / HTTP", value: operation.upstreamFailure ? `${operation.upstreamFailure.phase} / ${operation.upstreamFailure.httpStatus ?? "暂不可用"}` : "—" },
+      { label: "上游错误码 / 请求 ID", value: operation.upstreamFailure ? `${operation.upstreamFailure.errorCode} / ${operation.upstreamFailure.requestId || "暂不可用"}` : "—" },
+      { label: "允许动作", value: operation.allowedActions?.length ? operation.allowedActions.join(", ") : "无" }
+    ];
   return (
     <section className="wallet-adjustment-readback">
-      <div className="wallet-readback-banner" data-status={operation.status}>
+      <div className="wallet-readback-banner" data-status={operation.status === "pending" ? "manual_review" : operation.status}>
         <div className="wallet-readback-banner__main">
-          <strong>{settled ? (operation.status === "succeeded" ? "操作完成" : "操作失败") : "结果待确认"}</strong>
-          <small>操作 ID {operation.operationId} · 当前状态：{statusLabel(operation.status)}</small>
+          <strong>{bannerTitle}</strong>
+          <small>操作 ID {operation.operationId} · 当前状态：{statusLabel(operation.status === "pending" ? "processing" : operation.status)}</small>
         </div>
         {settled ? null : <Button onClick={() => void controller.refreshWalletOperation()} size="sm" variant="outline"><RefreshCw aria-hidden size={14} />刷新</Button>}
       </div>
@@ -1082,7 +1126,28 @@ function WalletOperationReadback({ controller }: { controller: ConsoleController
 
 function WalletAdjustmentModal({ account, controller, onClose }: { account: OperatorAccountDTO | null; controller: ConsoleController; onClose: () => void }) {
   const [form, setForm] = useState<WalletAdjustmentRequest>({ kind: "recharge", amountUsd: "", reason: "", relatedOperationId: "", confirmationAccountId: "" });
+  const [recordsState, setRecordsState] = useState<{ items: AdminRechargeRecordDTO[]; loading: boolean; error: string }>({ items: [], loading: false, error: "" });
   const open = Boolean(account);
+  const tenantId = account?.tenantId?.trim() || "";
+  const operationKey = `${controller.walletAdjustmentOperation?.operationId || ""}:${controller.walletAdjustmentOperation?.status || ""}`;
+
+  useEffect(() => {
+    if (!cloudIdentity || !open || !tenantId) {
+      setRecordsState({ items: [], loading: false, error: "" });
+      return;
+    }
+    const abort = new AbortController();
+    setRecordsState((current) => ({ ...current, loading: true, error: "" }));
+    void listAdminRechargeRecords(tenantId, 10, undefined, abort.signal)
+      .then((page) => {
+        if (!abort.signal.aborted) setRecordsState({ items: page.items, loading: false, error: "" });
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setRecordsState({ items: [], loading: false, error: "最近充值与调账记录暂不可用" });
+      });
+    return () => abort.abort();
+  }, [open, tenantId, operationKey]);
+
   const updateForm = (field: keyof WalletAdjustmentRequest, value: string) => setForm((current) => ({ ...current, [field]: value }));
   const reset = () => {
     setForm({ kind: "recharge", amountUsd: "", reason: "", relatedOperationId: "", confirmationAccountId: "" });
@@ -1097,15 +1162,17 @@ function WalletAdjustmentModal({ account, controller, onClose }: { account: Oper
       amountUsd: form.amountUsd.trim(),
       reason: form.reason.trim(),
       confirmationAccountId: account.accountId,
+      ...(account.tenantId?.trim() ? { tenantId: account.tenantId.trim() } : {}),
       ...(form.kind === "business_refund" && form.relatedOperationId?.trim() ? { relatedOperationId: form.relatedOperationId.trim() } : {})
     };
     void controller.submitWalletAdjustment(account.accountId, input);
   };
-  const valid = Boolean(account && form.amountUsd.trim() && form.reason.trim() && (form.kind !== "business_refund" || form.relatedOperationId?.trim()));
+  const boundReady = !cloudIdentity || Boolean(account?.tenantId?.trim() && account.walletBindingActive);
+  const valid = Boolean(account && boundReady && form.amountUsd.trim() && form.reason.trim() && (form.kind !== "business_refund" || form.relatedOperationId?.trim()));
   return (
     <Modal
       className="modal wallet-adjustment-modal"
-      description={account ? `目标 Account ID：${account.accountId}` : undefined}
+      description={account ? (tenantId ? `目标账户：${account.email} · 租户 ${tenantId}` : `目标 Account ID：${account.accountId}`) : undefined}
       footer={<><Button disabled={controller.walletAdjustmentBusy} onClick={reset} variant="outline">关闭</Button>{controller.walletAdjustmentOperation ? null : <Button busy={controller.walletAdjustmentBusy} color="primary" disabled={!valid} form="wallet-adjustment-form" type="submit">确认操作</Button>}</>}
       onClose={reset}
       open={open}
@@ -1115,7 +1182,7 @@ function WalletAdjustmentModal({ account, controller, onClose }: { account: Oper
         <div data-slide="A-ACC-03">
           {controller.walletAdjustmentOperation ? null : <>
             <div className="wallet-target-card">
-              <div className="wallet-target-card__id"><small>目标账户</small><code>{account.accountId}</code></div>
+              <div className="wallet-target-card__id"><small>{tenantId ? "绑定租户" : "目标账户"}</small><code>{tenantId || account.accountId}</code></div>
               <div className="wallet-target-card__balance"><AccountFact source={account.wallet}>{(wallet) => <><small>当前余额</small><strong>{formatUsdMicros(wallet.usdMicros)}</strong></>}</AccountFact></div>
             </div>
             <form id="wallet-adjustment-form" onSubmit={submit}>
@@ -1127,10 +1194,36 @@ function WalletAdjustmentModal({ account, controller, onClose }: { account: Oper
                 <Field inputMode="decimal" label="金额（USD）" min="0.000001" onChange={(event) => updateForm("amountUsd", event.currentTarget.value)} required step="0.000001" type="number" value={form.amountUsd} />
               </div>
               <Field label="业务原因" maxLength={200} multiline onChange={(event) => updateForm("reason", event.currentTarget.value)} required rows={3} value={form.reason} />
-              {form.kind === "business_refund" ? <Field label="关联 operation ID" onChange={(event) => updateForm("relatedOperationId", event.currentTarget.value)} required value={form.relatedOperationId || ""} /> : null}
+              {form.kind === "business_refund" ? <Field label={cloudIdentity ? "原扣款流水 ID" : "关联 operation ID"} onChange={(event) => updateForm("relatedOperationId", event.currentTarget.value)} required value={form.relatedOperationId || ""} /> : null}
             </form>
           </>}
           <WalletOperationReadback controller={controller} />
+          {cloudIdentity && tenantId ? (
+            <details className="wallet-readback-facts" open>
+              <summary>最近充值与调账记录</summary>
+              {recordsState.loading && recordsState.items.length === 0 ? <p className="account-read-only">正在读取流水记录…</p> : null}
+              {recordsState.error ? <p className="account-read-only">{recordsState.error}</p> : null}
+              {!recordsState.loading && !recordsState.error && recordsState.items.length === 0 ? <p className="account-read-only">暂无充值与调账流水</p> : null}
+              {recordsState.items.length > 0 ? (
+                <div className="table-wrap">
+                  <table>
+                    <thead><tr><th>时间</th><th>类型</th><th>金额</th><th>状态</th><th>原因</th></tr></thead>
+                    <tbody>
+                      {recordsState.items.map((item) => (
+                        <tr key={item.id}>
+                          <td>{formatDate(item.createdAt, true)}</td>
+                          <td>{walletOperationKindLabel(item.kind)}</td>
+                          <td>{formatUsdMicros(item.amountUSDMicros)}</td>
+                          <td>{walletOperationStatusLabel(item.status)}</td>
+                          <td>{item.reason || "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+            </details>
+          ) : null}
         </div>
       ) : null}
     </Modal>

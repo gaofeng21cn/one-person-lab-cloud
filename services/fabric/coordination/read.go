@@ -54,7 +54,7 @@ func (s *Service) ReadResources(ctx context.Context, r *api.ResourceReadbackRequ
 	setID := r.GetResourceSetId()
 	if r.GetResourceActionId() != "" {
 		var actionSet string
-		if err = tx.QueryRowContext(ctx, `SELECT resource_set_id FROM fabric.resource_actions WHERE id=$1`, r.ResourceActionId).Scan(&actionSet); err != nil {
+		if err = tx.QueryRowContext(ctx, `SELECT resource_set_id FROM fabric.resource_actions WHERE id=$1 OR command_id=$1 ORDER BY created_at DESC LIMIT 1`, r.ResourceActionId).Scan(&actionSet); err != nil {
 			return nil, persistenceError(err)
 		}
 		if setID != "" && actionSet != setID {

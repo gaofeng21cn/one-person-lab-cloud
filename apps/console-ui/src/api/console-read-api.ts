@@ -1,6 +1,8 @@
 import { decodeDto, decodeSource } from "./dtos.ts";
 import { cloudIdentity } from "../app/console-identity.ts";
 import type {
+  AdminRechargeRecordDTO,
+  AdminRechargeRecordPageDTO,
   AdminTenantDTO,
   AdminTenantPageDTO,
   AnnouncementPageDTO,
@@ -52,6 +54,7 @@ import type {
   WalletAdjustmentRequest,
   WorkspaceLaunchRecoveryDTO,
   WorkspaceLaunchRecoveryRequest,
+  OpenAPIOperation,
   OperatorAccountsData,
   OperationStatusDTO,
   SourceEnvelope,
@@ -566,6 +569,19 @@ export function operatorPackageEntitlementRoute(cloud: boolean, targetId: string
   return `/api/v2/operator/accounts/${encodeURIComponent(targetId)}/package-entitlements`;
 }
 
+export function operatorTenantWalletAdjustmentRoute(tenantId: string): string {
+  const trimmed = tenantId.trim();
+  if (!trimmed) throw new Error("wallet_binding_required");
+  return `/api/v2/admin/tenants/${encodeURIComponent(trimmed)}/wallet-adjustments`;
+}
+
+export function operatorRechargeRecordsRoute(tenantId?: string, cursor?: string, limit = 20): string {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (tenantId?.trim()) params.set("tenantId", tenantId.trim());
+  if (cursor?.trim()) params.set("cursor", cursor.trim());
+  return `/api/v2/admin/recharge-records?${params}`;
+}
+
 export function getOperatorAccounts(cloud: boolean = cloudIdentity): Promise<SourceEnvelope<OperatorAccountsData>> {
   return sourceGet<OperatorAccountsData>(`${operatorReadRoute(cloud)}/accounts`);
 }
@@ -608,12 +624,125 @@ export function getOperatorAnnouncements(page = 1, pageSize = 20, signal?: Abort
   return sourceGet<OperatorAnnouncementPageDTO>(`${operatorReadRoute(cloud)}/announcements?${params}`, signal);
 }
 
-export function createWalletAdjustment(accountId: string, input: WalletAdjustmentRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<WalletAdjustmentOperationDTO> {
-  return postJson<unknown>(operatorWriteRoute(cloud, `/accounts/${encodeURIComponent(accountId)}/wallet-adjustments`), input, csrfToken, idempotencyKey).then(decodeDto<WalletAdjustmentOperationDTO>);
+export function usdDecimalToMicros(value: string): string {
+  const trimmed = value.trim();
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(trimmed);
+  if (!match || (match[2] && match[2].length > 6)) throw new Error("invalid_usd_amount");
+  const micros = BigInt(match[1]) * 1_000_000n + BigInt((match[2] || "").padEnd(6, "0"));
+  if (micros <= 0n || micros > 9223372036854775807n) throw new Error("invalid_usd_amount");
+  return micros.toString();
 }
 
-export function getWalletAdjustment(operationId: string, signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<WalletAdjustmentOperationDTO> {
-  return getJson<unknown>(`${operatorReadRoute(cloud)}/wallet-adjustments/${encodeURIComponent(operationId)}`, { signal }).then(decodeDto<WalletAdjustmentOperationDTO>);
+function mapGatewayOperationStatus(status: OpenAPIOperation["status"] | string): string {
+  if (status === "succeeded") return "succeeded";
+  if (status === "failed" || status === "cancelled") return "failed";
+  if (status === "needs_attention" || status === "awaiting_confirmation") return "manual_review";
+  if (status === "accepted" || status === "running") return "pending";
+  throw new Error("invalid_wallet_operation");
+}
+
+function projectGatewayWalletAdjustmentOperation(
+  raw: unknown,
+  context: { accountId: string; tenantId?: string; kind: WalletAdjustmentRequest["kind"]; amountUsd: string; reason: string; relatedOperationId?: string }
+): WalletAdjustmentOperationDTO {
+  const op = decodeDto<OpenAPIOperation>(raw);
+  if (!op || typeof op.operationId !== "string" || !op.operationId || typeof op.status !== "string" || typeof op.stage !== "string") {
+    throw new Error("invalid_wallet_operation");
+  }
+  const fetchedAt = op.updatedAt || op.createdAt || new Date().toISOString();
+  const unavailableBalance = {
+    source: "gateway",
+    status: "unavailable" as const,
+    available: false as const,
+    fetchedAt,
+    reasonCode: "gateway_wallet_operation"
+  };
+  return {
+    operationId: op.operationId,
+    status: mapGatewayOperationStatus(op.status),
+    phase: op.stage,
+    ...(op.errorCode ? { errorCode: op.errorCode } : {}),
+    ...(op.createdAt ? { createdAt: op.createdAt } : {}),
+    ...(op.updatedAt ? { updatedAt: op.updatedAt } : {}),
+    accountId: context.accountId,
+    tenantId: op.resourceId || context.tenantId,
+    kind: context.kind,
+    amountUsd: context.amountUsd,
+    reason: context.reason,
+    beforeBalance: unavailableBalance,
+    afterBalance: unavailableBalance,
+    actor: "",
+    ...(context.relatedOperationId ? { relatedOperationId: context.relatedOperationId } : {})
+  };
+}
+
+export function createWalletAdjustment(accountId: string, input: WalletAdjustmentRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<WalletAdjustmentOperationDTO> {
+  if (!cloud) {
+    return postJson<unknown>(operatorWriteRoute(false, `/accounts/${encodeURIComponent(accountId)}/wallet-adjustments`), input, csrfToken, idempotencyKey).then(decodeDto<WalletAdjustmentOperationDTO>);
+  }
+  const tenantId = input.tenantId?.trim() || "";
+  if (!tenantId) return Promise.reject(new Error("wallet_binding_required"));
+  const amountUSDMicros = usdDecimalToMicros(input.amountUsd);
+  const body = {
+    kind: input.kind,
+    amountUSDMicros,
+    reason: input.reason.trim(),
+    ...(input.kind === "business_refund" && input.relatedOperationId?.trim()
+      ? { originalChargeOperationId: input.relatedOperationId.trim() }
+      : {})
+  };
+  return postJson<unknown>(operatorTenantWalletAdjustmentRoute(tenantId), body, csrfToken, idempotencyKey)
+    .then((raw) => projectGatewayWalletAdjustmentOperation(raw, {
+      accountId,
+      tenantId,
+      kind: input.kind,
+      amountUsd: input.amountUsd.trim(),
+      reason: body.reason,
+      ...(body.originalChargeOperationId ? { relatedOperationId: body.originalChargeOperationId } : {})
+    }));
+}
+
+export function getWalletAdjustment(operationId: string, signal?: AbortSignal, cloud: boolean = cloudIdentity, previous?: WalletAdjustmentOperationDTO): Promise<WalletAdjustmentOperationDTO> {
+  if (!cloud) {
+    return getJson<unknown>(`${operatorReadRoute(false)}/wallet-adjustments/${encodeURIComponent(operationId)}`, { signal }).then(decodeDto<WalletAdjustmentOperationDTO>);
+  }
+  return getJson<unknown>(`/api/v2/operations/gateway/${encodeURIComponent(operationId)}`, { signal })
+    .then((raw) => projectGatewayWalletAdjustmentOperation(raw, {
+      accountId: previous?.accountId || "",
+      tenantId: previous?.tenantId,
+      kind: previous?.kind || "recharge",
+      amountUsd: previous?.amountUsd || "",
+      reason: previous?.reason || "",
+      relatedOperationId: previous?.relatedOperationId
+    }));
+}
+
+function decodeAdminRechargeRecordPage(value: unknown): AdminRechargeRecordPageDTO {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_recharge_records");
+  const page = value as Record<string, unknown>;
+  if (!Array.isArray(page.items) || (page.nextCursor !== undefined && (typeof page.nextCursor !== "string" || !page.nextCursor.trim()))) {
+    throw new Error("invalid_recharge_records");
+  }
+  const items = page.items.map((raw) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("invalid_recharge_records");
+    const item = raw as Record<string, unknown>;
+    if (typeof item.id !== "string" || !item.id
+      || !["charge", "refund", "recharge", "debit", "business_refund"].includes(String(item.kind))
+      || !["requested", "confirmed", "rejected", "unknown"].includes(String(item.status))
+      || typeof item.amountUSDMicros !== "string" || !/^[1-9]\d{0,18}$/.test(item.amountUSDMicros)
+      || BigInt(item.amountUSDMicros) > 9223372036854775807n
+      || typeof item.createdAt !== "string" || !Number.isFinite(Date.parse(item.createdAt))
+      || typeof item.updatedAt !== "string" || !Number.isFinite(Date.parse(item.updatedAt))) {
+      throw new Error("invalid_recharge_records");
+    }
+    return item as unknown as AdminRechargeRecordDTO;
+  });
+  return { items, ...(typeof page.nextCursor === "string" ? { nextCursor: page.nextCursor } : {}) };
+}
+
+export function listAdminRechargeRecords(tenantId?: string, limit = 20, cursor?: string, signal?: AbortSignal, cloud: boolean = cloudIdentity): Promise<AdminRechargeRecordPageDTO> {
+  if (!cloud) return Promise.reject(new Error("operator_read_unavailable"));
+  return getJson<unknown>(operatorRechargeRecordsRoute(tenantId, cursor, limit), { signal }).then(decodeAdminRechargeRecordPage);
 }
 
 export function recoverWalletAdjustment(operationId: string, input: WalletAdjustmentRecoveryRequest, csrfToken: string, idempotencyKey: string, cloud: boolean = cloudIdentity): Promise<WalletAdjustmentOperationDTO> {

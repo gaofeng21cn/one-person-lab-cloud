@@ -93,6 +93,7 @@ type renewalFabricClient struct {
 	api.FabricCoordinationClient
 	readback   *api.ResourceReadback
 	renewal    *api.Operation
+	renewErr   error
 	readCalls  int
 	renewCalls int
 	commands   []*api.RenewResourcesCommand
@@ -109,6 +110,9 @@ func (f *renewalFabricClient) ReadResources(_ context.Context, r *api.ResourceRe
 func (f *renewalFabricClient) RenewResources(_ context.Context, r *api.RenewResourcesCommand, _ ...grpc.CallOption) (*api.Operation, error) {
 	f.renewCalls++
 	f.commands = append(f.commands, r)
+	if f.renewErr != nil {
+		return nil, f.renewErr
+	}
 	if f.renewal != nil {
 		return proto.Clone(f.renewal).(*api.Operation), nil
 	}
@@ -123,9 +127,13 @@ func (f *renewalFabricClient) RenewResources(_ context.Context, r *api.RenewReso
 // a test can prove a replay never charges the customer twice.
 type renewalWalletAuthority struct {
 	api.GatewayCoordinationClient
-	charges    map[string]*api.WalletOperation
-	debitCalls int
-	readCalls  int
+	charges      map[string]*api.WalletOperation
+	refundsByKey map[string]*api.WalletOperation
+	debitCalls   int
+	refundCalls  int
+	readCalls    int
+	pendingOnce  bool
+	refundCmds   []*api.WalletRefundCommand
 }
 
 func (w *renewalWalletAuthority) Debit(_ context.Context, r *api.WalletDebitCommand, _ ...grpc.CallOption) (*api.WalletOperation, error) {
@@ -147,13 +155,45 @@ func (w *renewalWalletAuthority) Debit(_ context.Context, r *api.WalletDebitComm
 	return proto.Clone(operation).(*api.WalletOperation), nil
 }
 
+func (w *renewalWalletAuthority) Refund(_ context.Context, r *api.WalletRefundCommand, _ ...grpc.CallOption) (*api.WalletOperation, error) {
+	w.refundCalls++
+	w.refundCmds = append(w.refundCmds, proto.Clone(r).(*api.WalletRefundCommand))
+	key := r.GetContext().GetIdempotencyKey()
+	if key == "" || r.GetOriginalWalletOperationId() == "" || r.GetConfirmedRenewalRejectionReference() == "" || r.GetAmountUsdMicros() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "invalid renewal failure refund command")
+	}
+	if w.refundsByKey == nil {
+		w.refundsByKey = map[string]*api.WalletOperation{}
+	}
+	st := api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_CONFIRMED
+	if w.pendingOnce && w.refundCalls == 1 {
+		st = api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_REQUESTED
+	}
+	confirmed := &api.WalletOperation{
+		Id:                        "wallet-refund-renewal",
+		WorkspaceId:               proto.String(r.GetWorkspaceId()),
+		Kind:                      api.WalletOperationKindEnum_WALLET_OPERATION_KIND_ENUM_REFUND,
+		OriginalChargeOperationId: proto.String(r.GetOriginalWalletOperationId()),
+		AmountUsdMicros:           r.GetAmountUsdMicros(),
+		Status:                    api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_CONFIRMED,
+		ReceiptId:                 proto.String("refund-receipt-renewal"),
+		CreatedAt:                 timestamppb.Now(),
+	}
+	w.refundsByKey[key] = confirmed
+	ans := proto.Clone(confirmed).(*api.WalletOperation)
+	ans.Status = st
+	return ans, nil
+}
+
 func (w *renewalWalletAuthority) ReadWalletAction(_ context.Context, r *api.WalletReadbackRequest, _ ...grpc.CallOption) (*api.WalletOperation, error) {
 	w.readCalls++
-	existing := w.charges[r.GetOriginalIdempotencyKey()]
-	if existing == nil {
-		return nil, status.Error(codes.NotFound, "no charge for the original code")
+	if existing := w.charges[r.GetOriginalIdempotencyKey()]; existing != nil {
+		return proto.Clone(existing).(*api.WalletOperation), nil
 	}
-	return proto.Clone(existing).(*api.WalletOperation), nil
+	if existing := w.refundsByKey[r.GetOriginalIdempotencyKey()]; existing != nil {
+		return proto.Clone(existing).(*api.WalletOperation), nil
+	}
+	return nil, status.Error(codes.NotFound, "no wallet operation for the original code")
 }
 
 // renewalFixture is one paid Workspace with a running confirmed paid term, the
@@ -478,5 +518,113 @@ func TestRenewWorkspaceRefusesASecondRenewalOfTheSamePaidPeriod(t *testing.T) {
 	}
 	if code != "VERSION_CONFLICT" {
 		t.Fatalf("repeated renewal code=%q", code)
+	}
+}
+
+func TestRenewWorkspaceBoundedRefundOnTerminalFabricRejection(t *testing.T) {
+	db := runtimeDatabase(t)
+	start, end := runningPaidTerm()
+	fixture := renewalWorkspace(t, db, start, end)
+	fixture.fabric.renewal = &api.Operation{
+		OperationId:       "fabric-renewal-rejected",
+		ResourceId:        "resource-set-original",
+		Owner:             api.OperationOwnerEnum_OPERATION_OWNER_ENUM_FABRIC,
+		Kind:              api.OperationKindEnum_OPERATION_KIND_ENUM_RESOURCE_RENEW,
+		Status:            api.OperationStatusEnum_OPERATION_STATUS_ENUM_FAILED,
+		Stage:             api.OperationStageEnum_OPERATION_STAGE_ENUM_PROVIDER_RENEWAL,
+		ObservationResult: api.OperationObservationResultEnum_OPERATION_OBSERVATION_RESULT_ENUM_REJECTED.Enum(),
+	}
+	fixture.call.IdempotencyKey = "idempotency-renewal-terminal-reject"
+	op, err := fixture.service.RenewWorkspace(fixture.ctx, &api.RenewWorkspaceRpcRequest{
+		Context: fixture.call, WorkspaceId: "workspace-original", Body: &api.ApplyQuoteRequest{QuoteId: "quote-renewal-original"},
+	})
+	if err != nil {
+		t.Fatalf("RenewWorkspace failed: %v", err)
+	}
+	if op.GetStatus() != api.OperationStatusEnum_OPERATION_STATUS_ENUM_FAILED ||
+		op.GetStage() != api.OperationStageEnum_OPERATION_STAGE_ENUM_REFUND_ORIGINAL_CHARGE ||
+		op.GetObservationResult() != api.OperationObservationResultEnum_OPERATION_OBSERVATION_RESULT_ENUM_REJECTED {
+		t.Fatalf("expected failed/refund_original_charge/rejected, got %+v", op)
+	}
+	if fixture.wallet.debitCalls != 1 || fixture.wallet.refundCalls != 1 || fixture.fabric.renewCalls != 1 {
+		t.Fatalf("debits=%d refunds=%d fabricCalls=%d", fixture.wallet.debitCalls, fixture.wallet.refundCalls, fixture.fabric.renewCalls)
+	}
+	if len(fixture.wallet.refundCmds) != 1 || fixture.wallet.refundCmds[0].GetConfirmedRenewalRejectionReference() != "fabric-renewal-rejected" {
+		t.Fatalf("unexpected refund commands: %+v", fixture.wallet.refundCmds)
+	}
+	// Workspace keeps running cleanly in active status; subscription period end did NOT advance.
+	var wsStatus string
+	var periodEnd time.Time
+	if err := db.QueryRowContext(fixture.ctx, `SELECT w.status, s.current_period_end FROM workspace.workspaces w JOIN workspace.subscriptions s ON s.workspace_id=w.id WHERE w.id='workspace-original'`).Scan(&wsStatus, &periodEnd); err != nil {
+		t.Fatal(err)
+	}
+	if wsStatus != "active" || !periodEnd.UTC().Equal(end.UTC()) {
+		t.Fatalf("workspace status=%q periodEnd=%v, want active & %v", wsStatus, periodEnd, end)
+	}
+	// Replay must never refund again or re-call Fabric.
+	replay, err := fixture.service.RenewWorkspace(fixture.ctx, &api.RenewWorkspaceRpcRequest{
+		Context: fixture.call, WorkspaceId: "workspace-original", Body: &api.ApplyQuoteRequest{QuoteId: "quote-renewal-original"},
+	})
+	if err != nil || replay.GetOperationId() != op.GetOperationId() || fixture.wallet.refundCalls != 1 || fixture.fabric.renewCalls != 1 {
+		t.Fatalf("replay violated idempotency: err=%v refunds=%d fabric=%d", err, fixture.wallet.refundCalls, fixture.fabric.renewCalls)
+	}
+}
+
+func TestRenewWorkspaceNeverRefundsOnUnknownFabricStateAndSettlesPendingRefundViaReadback(t *testing.T) {
+	db := runtimeDatabase(t)
+	start, end := runningPaidTerm()
+	fixture := renewalWorkspace(t, db, start, end)
+	fixture.fabric.renewErr = status.Error(codes.Unavailable, "provider timeout")
+	fixture.call.IdempotencyKey = "idempotency-renewal-unknown-fabric"
+	waitingOp, err := fixture.service.RenewWorkspace(fixture.ctx, &api.RenewWorkspaceRpcRequest{
+		Context: fixture.call, WorkspaceId: "workspace-original", Body: &api.ApplyQuoteRequest{QuoteId: "quote-renewal-original"},
+	})
+	if err != nil {
+		t.Fatalf("RenewWorkspace on unknown Fabric: %v", err)
+	}
+	if waitingOp.GetStatus() != api.OperationStatusEnum_OPERATION_STATUS_ENUM_AWAITING_CONFIRMATION ||
+		fixture.wallet.refundCalls != 0 {
+		t.Fatalf("unknown Fabric state must not refund: status=%v refunds=%d", waitingOp.GetStatus(), fixture.wallet.refundCalls)
+	}
+
+	// Next, provider answers terminal rejection, and first Gateway refund is REQUESTED (pending).
+	fixture.fabric.renewErr = nil
+	fixture.fabric.renewal = &api.Operation{
+		OperationId:       "fabric-renewal-rejected-later",
+		ResourceId:        "resource-set-original",
+		Owner:             api.OperationOwnerEnum_OPERATION_OWNER_ENUM_FABRIC,
+		Kind:              api.OperationKindEnum_OPERATION_KIND_ENUM_RESOURCE_RENEW,
+		Status:            api.OperationStatusEnum_OPERATION_STATUS_ENUM_FAILED,
+		Stage:             api.OperationStageEnum_OPERATION_STAGE_ENUM_PROVIDER_RENEWAL,
+		ObservationResult: api.OperationObservationResultEnum_OPERATION_OBSERVATION_RESULT_ENUM_REJECTED.Enum(),
+	}
+	fixture.wallet.pendingOnce = true
+	if _, err := db.ExecContext(fixture.ctx, `UPDATE workspace.saga_steps SET next_attempt_at=now() WHERE operation_id=$1`, waitingOp.GetOperationId()); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.service.RunOnce(fixture.ctx); err != nil {
+		t.Fatalf("RunOnce first refund attempt: %v", err)
+	}
+	if fixture.wallet.refundCalls != 1 {
+		t.Fatalf("expected 1 refund call, got %d", fixture.wallet.refundCalls)
+	}
+	midOp, err := fixture.service.Store.ReadOperation(fixture.ctx, waitingOp.GetOperationId())
+	if err != nil || midOp.Status != "awaiting_confirmation" {
+		t.Fatalf("pending refund should keep awaiting_confirmation, got %+v err=%v", midOp, err)
+	}
+
+	// Second recovery readbacks via ReadWalletAction and finishes WITHOUT calling Refund or Fabric again.
+	if _, err := db.ExecContext(fixture.ctx, `UPDATE workspace.saga_steps SET next_attempt_at=now() WHERE operation_id=$1`, waitingOp.GetOperationId()); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.service.RunOnce(fixture.ctx); err != nil {
+		t.Fatalf("RunOnce refund readback settle: %v", err)
+	}
+	if fixture.wallet.refundCalls != 1 || fixture.wallet.readCalls == 0 || fixture.fabric.renewCalls != 2 {
+		t.Fatalf("refundCalls=%d readCalls=%d fabricRenewCalls=%d", fixture.wallet.refundCalls, fixture.wallet.readCalls, fixture.fabric.renewCalls)
+	}
+	finalOp, err := fixture.service.Store.ReadOperation(fixture.ctx, waitingOp.GetOperationId())
+	if err != nil || finalOp.Status != "failed" || finalOp.Stage != "refund_original_charge" {
+		t.Fatalf("expected failed/refund_original_charge after readback settle, got %+v err=%v", finalOp, err)
 	}
 }

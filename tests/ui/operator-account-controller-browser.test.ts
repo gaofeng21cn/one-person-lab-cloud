@@ -777,9 +777,12 @@ test("Cloud operator pages expose reads, activation and purchase eligibility wit
         await page.locator(".operator-account-table tbody tr").first().click();
         const inspector = page.locator(".account-inspector-drawer");
         await inspector.waitFor({ state: "visible" });
-        for (const forbidden of ["余额操作", "停用"]) {
+        for (const forbidden of ["停用"]) {
           assert.equal(await inspector.getByRole("button", { name: forbidden, exact: true }).count(), 0, `drawer: ${forbidden}`);
         }
+        const walletButton = inspector.getByRole("button", { name: "余额操作", exact: true });
+        await walletButton.waitFor({ state: "visible" });
+        assert.equal(await walletButton.isDisabled(), true, "unbound Cloud demo account must keep wallet button disabled");
         await inspector.getByRole("button", { name: "撤销新购", exact: true }).click();
         await page.getByRole("button", { name: "确认撤销", exact: true }).click();
         await page.getByText("已撤销 Workspace 新购资格", { exact: true }).waitFor();
@@ -798,12 +801,14 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
 
-  const rootAdmin: OperatorAccountDTO = {
+  let rootAdmin: OperatorAccountDTO = {
     ...account("43", "operator@example.com"),
     actorId: "43",
     consoleUserId: "",
     role: "admin",
     sub2apiUserId: "43",
+    tenantId: "tenant-43",
+    walletBindingActive: true,
     platformAdminEnabled: true,
     isBootstrapAdmin: true,
     workspacePurchaseEnabled: true,
@@ -841,6 +846,8 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
   const adminCommands: Array<{ actorId: string; enabled: boolean }> = [];
   const relayCommands: Array<{ actorId: string; enabled: boolean }> = [];
   const packageCommands: Array<{ actorId: string; packageId: string; enabled: boolean }> = [];
+  const walletAdjustments: Array<{ tenantId: string; kind: string; amountUSDMicros: string; reason: string }> = [];
+  let rechargeRecords: Array<Record<string, unknown>> = [];
   let seedCalls = 0;
 
   let catalogUnavailable = false;
@@ -971,19 +978,66 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
           existingCount: 1
         });
       }
+      const walletAdjustMatch = /^\/api\/v2\/admin\/tenants\/([^/]+)\/wallet-adjustments$/.exec(url.pathname);
+      if (walletAdjustMatch && route.request().method() === "POST") {
+        const tenantId = decodeURIComponent(walletAdjustMatch[1]);
+        const body = route.request().postDataJSON() as { kind: string; amountUSDMicros: string; reason: string };
+        walletAdjustments.push({ tenantId, ...body });
+        rootAdmin = {
+          ...rootAdmin,
+          wallet: { ...rootAdmin.wallet, available: true, status: "available", data: { userId: "43", currency: "USD", usdMicros: "52500000", status: "active" } }
+        };
+        rechargeRecords = [{
+          id: "wallet-op-43-1",
+          kind: body.kind,
+          amountUSDMicros: body.amountUSDMicros,
+          status: "confirmed",
+          actorId: "43",
+          reason: body.reason,
+          createdAt: fetchedAt,
+          updatedAt: fetchedAt
+        }];
+        return fulfill(route, {
+          operationId: "wallet-adjust-op-43",
+          owner: "gateway",
+          kind: "wallet_adjustment",
+          resourceId: tenantId,
+          status: "succeeded",
+          stage: "succeeded",
+          requestId: "req-wallet-43",
+          createdAt: fetchedAt,
+          updatedAt: fetchedAt
+        }, 202);
+      }
+      if (url.pathname === "/api/v2/admin/recharge-records" && route.request().method() === "GET") {
+        return fulfill(route, { items: rechargeRecords });
+      }
       return fulfill(route, { error: "fixture_read_unavailable" }, 503);
     });
 
     await openAccounts(page, demo.origin);
 
-    // Bootstrap root admin is immutable.
+    // Bootstrap root admin is immutable, and a bound Cloud tenant allows wallet adjustments + recharge readback.
     const rootInspector = await openInspector(page, rootAdmin.email);
     await rootInspector.getByText("引导根管理员", { exact: true }).first().waitFor({ state: "visible" });
     await rootInspector.getByText("根管理员不可撤销", { exact: true }).waitFor({ state: "visible" });
     assert.equal(await rootInspector.getByRole("button", { name: "撤销管理员", exact: true }).count(), 0);
 
-    // Gateway-only user omits legacy Control Plane mapping ids and allows granting delegated admin & Link Relay.
+    await rootInspector.getByRole("button", { name: "余额操作", exact: true }).click();
+    const walletModal = page.getByRole("dialog", { name: "余额操作" });
+    await walletModal.getByLabel("金额（USD）").fill("2.5");
+    await walletModal.getByLabel("业务原因").fill("vip_topup");
+    await walletModal.getByRole("button", { name: "确认操作", exact: true }).click();
+    await page.getByRole("dialog", { name: "确认充值" }).getByRole("button", { name: "确认充值", exact: true }).click();
+    await page.getByText("余额操作已完成", { exact: true }).waitFor({ state: "visible" });
+    await walletModal.getByRole("cell", { name: "vip_topup", exact: true }).waitFor({ state: "visible" });
+    await walletModal.getByRole("button", { name: "关闭", exact: true }).first().click();
+    await rootInspector.getByRole("button", { name: "关闭详情", exact: true }).click();
+
+    // Gateway-only user omits legacy Control Plane mapping ids, keeps wallet disabled with binding guidance, and allows granting delegated admin & Link Relay.
     const gwInspector = await openInspector(page, gatewayUser.email);
+    assert.equal(await gwInspector.getByRole("button", { name: "余额操作", exact: true }).isDisabled(), true);
+    await gwInspector.getByText("该账户尚未绑定工作空间租户钱包，开通云工作空间并完成租户钱包绑定后可调整余额。", { exact: true }).waitFor({ state: "visible" });
     await gwInspector.getByText("技术映射与来源读回").click();
     await gwInspector.getByText("OPL Gateway 主体映射", { exact: true }).waitFor({ state: "visible" });
     assert.equal(await gwInspector.getByText("Control Plane 映射", { exact: true }).count(), 0);
@@ -1055,6 +1109,7 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
       { actorId: "45", packageId: "custom-pack", enabled: true },
       { actorId: "45", packageId: "occ", enabled: false }
     ]);
+    assert.deepEqual(walletAdjustments, [{ tenantId: "tenant-43", kind: "recharge", amountUSDMicros: "2500000", reason: "vip_topup" }]);
     assert.equal(seedCalls, 1);
     assert.ok(searchQueries.includes("gatewayonly"));
 

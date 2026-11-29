@@ -21,10 +21,14 @@ import (
 type quoteProbe struct {
 	api.ResourceCatalogProductServiceClient
 	request *api.CreateQuoteRpcRequest
+	reply   *api.Quote
 }
 
 func (p *quoteProbe) CreateQuote(_ context.Context, r *api.CreateQuoteRpcRequest, _ ...grpc.CallOption) (*api.Quote, error) {
 	p.request = r
+	if p.reply != nil {
+		return p.reply, nil
+	}
 	return &api.Quote{
 		Id:                         "quote-1",
 		Purpose:                    api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_DEPLOY,
@@ -122,5 +126,88 @@ func TestQuoteRouteCarriesDefaultAppSelection(t *testing.T) {
 	selection := probe.request.Body.GetApplicationSelection()
 	if selection.GetKind() != api.WorkspaceApplicationSelectionKindEnum_WORKSPACE_APPLICATION_SELECTION_KIND_ENUM_OPL_APP || selection.GetRuntimeVersionId() != "runtime-1" || selection.GetCapabilityVersionId() != "" {
 		t.Fatalf("forwarded selection = %v", selection)
+	}
+}
+
+func TestQuoteRouteSerializesResizePlanChangeCalculation(t *testing.T) {
+	identity := allowedIdentity()
+	identity.decision.Action = api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEQUOTE
+	identity.decision.AudienceOwner = api.OwnerEnum_OWNER_ENUM_RESOURCE_CATALOG
+	identity.decision.Resource = &api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG}
+	srcVer := int64(2)
+	probe := &quoteProbe{
+		reply: &api.Quote{
+			Id:                        "quote-resize-1",
+			Purpose:                   api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_RESIZE,
+			WorkspaceId:               ptr("ws-1"),
+			ComputePlanId:             "compute-2",
+			StoragePlanId:             "storage-1",
+			ModelSelections:           []*api.ModelSelection{},
+			PeriodMonths:              1,
+			PeriodStart:               timestamppb.Now(),
+			PeriodEnd:                 timestamppb.Now(),
+			PricePolicyVersionId:      "price-1",
+			RefundPolicyVersionId:     "refund-1",
+			RetentionPolicyVersionId:  "retention-1",
+			RefundTerms:               "refund",
+			RetentionTerms:            "retention",
+			ExpectedInterruption:      "restart_required",
+			LineItems:                 []*api.QuoteLine{{Kind: api.QuoteLineKindEnum_QUOTE_LINE_KIND_ENUM_PRODUCT, Description: "本期套餐升级补差", Quantity: 1, AmountUsdMicros: 12_340_000}},
+			TotalUsdMicros:            12_340_000,
+			Status:                    api.QuoteStatusEnum_QUOTE_STATUS_ENUM_OFFERED,
+			ExpiresAt:                 timestamppb.Now(),
+			CreatedAt:                 timestamppb.Now(),
+			SourceSubscriptionVersion: &srcVer,
+			PlanChangeCalculation: &api.PlanChangeCalculation{
+				PolicyVersion:                 api.PlanChangeCalculationPolicyVersionEnum_PLAN_CHANGE_CALCULATION_POLICY_VERSION_ENUM_WORKSPACE_PLAN_CHANGE_V1,
+				Kind:                          api.PlanChangeCalculationKindEnum_PLAN_CHANGE_CALCULATION_KIND_ENUM_UPGRADE_IMMEDIATE,
+				TransitionId:                  "tr-1",
+				SourceSubscriptionId:          "sub-1",
+				SourceSubscriptionVersion:     2,
+				SourcePeriodId:                "period-1",
+				SourceComputePlanId:           "compute-1",
+				SourceStoragePlanId:           "storage-1",
+				TargetComputePlanId:           "compute-2",
+				TargetStoragePlanId:           "storage-1",
+				SourcePricePolicyVersionId:    "price-1",
+				TargetPricePolicyVersionId:    "price-1",
+				SourceMonthlyUsdMicros:        10_000_000,
+				TargetMonthlyUsdMicros:        30_000_000,
+				QuoteAt:                       timestamppb.Now(),
+				PeriodStart:                   timestamppb.Now(),
+				PeriodEnd:                     timestamppb.Now(),
+				ChargeUsdMicros:               12_340_000,
+				PlannedEffectiveAt:            timestamppb.Now(),
+				UpgradeProration:              &api.UpgradeProration{PeriodMilliseconds: 2_592_000_000, RemainingMilliseconds: 1_599_264_000, PriceDeltaUsdMicros: 20_000_000, Rounding: api.UpgradeProrationRoundingEnum_UPGRADE_PRORATION_ROUNDING_ENUM_CEIL_ONCE_USD_MICRO},
+				ExecutionPlanId:               "exec-1",
+				ExecutionPlanDigest:           "sha256:exec",
+				QuoteAtMilliseconds:           1_700_000_000_000,
+				PeriodStartMilliseconds:       1_699_000_000_000,
+				PeriodEndMilliseconds:         1_701_592_000_000,
+				SourceFinancialSnapshotDigest: "sha256:snap",
+			},
+			RuntimeReadbackRequirement: api.QuoteRuntimeReadbackRequirementEnum_QUOTE_RUNTIME_READBACK_REQUIREMENT_ENUM_REQUIRED,
+		},
+	}
+	handler := NewCatalogHandler(probe, identity)
+	request := sessionRequest(http.MethodPost, "/api/v2/quotes")
+	request.Body = io.NopCloser(strings.NewReader(`{"purpose":"resize","workspaceId":"ws-1","computePlanId":"compute-2","storagePlanId":"storage-1","modelSelections":[],"periodMonths":1}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-CSRF-Token", "csrf-1")
+	request.Header.Set("Idempotency-Key", "quote-resize-1")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusCreated {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	body := response.Body.String()
+	for _, want := range []string{`"chargeUSDMicros":"12340000"`, `"sourceMonthlyUSDMicros":"10000000"`, `"targetMonthlyUSDMicros":"30000000"`, `"priceDeltaUSDMicros":"20000000"`, `"sourceSubscriptionVersion":"2"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing contract spelling %s in %s", want, body)
+		}
+	}
+	if strings.Contains(body, "UsdMicros") {
+		t.Fatalf("protobuf UsdMicros spelling leaked: %s", body)
 	}
 }

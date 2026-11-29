@@ -90,10 +90,14 @@ transaction, prove that resources exist, or authorize a provider action.
 ## MVP Boundary
 
 Core Ledger is limited to receipts, reconciliation evidence, idempotency, and
-receipt lifecycle operations required by the local Workspace plus Gateway
-accounting path. Ledger does not own structured domain Artifact, Review,
-ReviewPolicy or Continuation services. Persisted provenance and historical data
-custody are documented in [implementation architecture](implementation-architecture.md#persistence);
+receipt lifecycle operations required by the local Workspace, wallet adjustment,
+and Gateway accounting paths. Ledger currently enforces financial and Workspace
+lifecycle schemas and explicitly rejects `artifact.manifest.v1`,
+`review.result.v1`, and Workspace-level domain lineage fields (`ProjectID`,
+`TaskID`, `ArtifactID`, `ReviewID`, `ContinuationID`); Ledger does not own
+structured domain Artifact, Review, ReviewPolicy or Continuation services.
+Persisted provenance and historical data custody are documented in
+[implementation architecture](implementation-architecture.md#persistence);
 they do not create a domain API or Workspace authorization. Current capability belongs
 to [status](status.md), while any later owner decision belongs only to the
 [roadmap](roadmap.md).

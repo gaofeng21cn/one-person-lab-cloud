@@ -2,11 +2,13 @@ package coordination
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/services/fabric/internal/fabric"
@@ -28,6 +30,10 @@ func NewLocalDispatcher(service *fabric.Service, provider *fabric.LocalDockerPro
 
 func (d *localDispatcher) Provider() string { return providerLocalDocker }
 
+func (d *localDispatcher) resolvePlanSKUs(_ string, vcpus, memoryMiB, capacityGiB int32) (string, string, bool) {
+	return d.provider.ResolvePlanSKUs(vcpus, memoryMiB, capacityGiB)
+}
+
 // DeleteResource releases one kind of the accepted resource set through the same
 // internal Fabric service and provider the HTTP runtime routes use.
 func (d *localDispatcher) DeleteResource(ctx context.Context, in ResourceDeletionIntent, kind string) (ResourceDeletionFact, error) {
@@ -41,6 +47,62 @@ func (d *localDispatcher) DeleteResource(ctx context.Context, in ResourceDeletio
 // dispatch, so this method only keeps the interface one provider per process.
 func (d *localDispatcher) RenewResource(context.Context, ResourceRenewalIntent) (ResourceRenewalResult, error) {
 	return ResourceRenewalResult{}, status.Error(codes.FailedPrecondition, "local Docker resources own no prepaid provider period to renew")
+}
+
+// ResizeResources executes storage expansion and/or compute package rebinding on the local-docker provider.
+func (d *localDispatcher) ResizeResources(ctx context.Context, in ResourceResizeIntent) (ResourceResizeResult, error) {
+	if in.Current == nil || in.Current.Binding == nil || in.Source == nil || in.Target == nil || in.ExecutionPlan == nil {
+		return ResourceResizeResult{}, fmt.Errorf("%w: incomplete local resize intent", ErrResizeRejected)
+	}
+	bound, err := d.provider.ResolveAcceptedResourcePlan(in.TenantID, in.Target)
+	if err != nil {
+		return ResourceResizeResult{}, fmt.Errorf("%w: %v", ErrResizeRejected, err)
+	}
+	updated := *in.Current
+	binding := proto.Clone(in.Current.Binding).(*api.ResourceExecutionBinding)
+	storageExpanded := false
+
+	if in.ExecutionPlan.GetStorageAction() == api.PlanChangeStorageAction_PLAN_CHANGE_STORAGE_ACTION_EXPAND {
+		expanded, err := d.provider.ExpandStorageVolume(ctx, updated.Storage, int(in.Target.GetCapacityGib()), int(in.Source.GetCapacityGib()))
+		if err != nil {
+			if errors.Is(err, fabric.ErrStorageShrinkUnsupported) {
+				return ResourceResizeResult{}, fmt.Errorf("%w: %v", ErrResizeRejected, err)
+			}
+			return ResourceResizeResult{}, err
+		}
+		storageExpanded = true
+		updated.Storage = expanded
+	}
+
+	if in.Target.GetComputePlanId() != in.Source.GetComputePlanId() || in.Target.GetVcpus() != in.Source.GetVcpus() || in.Target.GetMemoryMib() != in.Source.GetMemoryMib() {
+		resizedCompute, err := d.provider.ResizeComputeAllocation(ctx, updated.Compute, bound.PackageID)
+		if err != nil {
+			if storageExpanded {
+				return ResourceResizeResult{StorageExpanded: true}, fmt.Errorf("%w: %v", ErrIrreversibleStorageExpanded, err)
+			}
+			if errors.Is(err, fabric.ErrUnsupportedComputePackage) {
+				return ResourceResizeResult{}, fmt.Errorf("%w: %v", ErrResizeRejected, err)
+			}
+			return ResourceResizeResult{}, err
+		}
+		updated.Compute = resizedCompute
+	}
+
+	att, err := d.provider.ReadStorageAttachment(ctx, updated.Attachment, updated.Compute, updated.Storage)
+	if err != nil {
+		if storageExpanded {
+			return ResourceResizeResult{StorageExpanded: true}, fmt.Errorf("%w: %v", ErrIrreversibleStorageExpanded, err)
+		}
+		return ResourceResizeResult{}, err
+	}
+	binding.AccountId = bound.AccountID
+	binding.ComputeAllocationId = updated.Compute.ID
+	binding.StorageVolumeId = updated.Storage.ID
+	updated.Binding = binding
+	updated.Attachment = att
+	updated.Network = &NetworkFact{ProviderReference: updated.Compute.ProviderResourceID, Zone: updated.Compute.Zone}
+	updated.ObservedAt = time.Now().UTC()
+	return ResourceResizeResult{Result: &updated, StorageExpanded: storageExpanded}, nil
 }
 
 func (d *localDispatcher) BindSecret(ctx context.Context, in SecretBindIntent) (SecretBindResult, error) {

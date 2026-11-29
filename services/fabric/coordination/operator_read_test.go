@@ -92,7 +92,7 @@ func TestOperatorReadPeerBoundaryKeepsConsoleBFFReadOnly(t *testing.T) {
 			{"ResizeResources", func() error {
 				_, err := operator.ResizeResources(ctx, &api.ResizeResourcesCommand{Context: call, WorkspaceId: read.WorkspaceId, ResourceSetId: read.ResourceSetId})
 				return err
-			}, codes.Unimplemented},
+			}, codes.PermissionDenied},
 			{"RenewResources", func() error {
 				_, err := operator.RenewResources(ctx, &api.RenewResourcesCommand{Context: call, WorkspaceId: read.WorkspaceId, ResourceSetId: read.ResourceSetId})
 				return err
@@ -104,11 +104,11 @@ func TestOperatorReadPeerBoundaryKeepsConsoleBFFReadOnly(t *testing.T) {
 			{"SuspendResources", func() error {
 				_, err := operator.SuspendResources(ctx, &api.MutateResourcesCommand{Context: call, WorkspaceId: read.WorkspaceId, ResourceSetId: read.ResourceSetId})
 				return err
-			}, codes.Unimplemented},
+			}, codes.PermissionDenied},
 			{"ResumeResources", func() error {
 				_, err := operator.ResumeResources(ctx, &api.MutateResourcesCommand{Context: call, WorkspaceId: read.WorkspaceId, ResourceSetId: read.ResourceSetId})
 				return err
-			}, codes.Unimplemented},
+			}, codes.PermissionDenied},
 			{"BindSecret", func() error {
 				_, err := operator.BindSecret(ctx, &api.SecretBindingCommand{Context: call, WorkspaceId: read.WorkspaceId})
 				return err

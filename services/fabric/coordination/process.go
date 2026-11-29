@@ -74,6 +74,7 @@ func StartWithEnv(ctx context.Context, env ownerservice.ModuleEnv, dispatcher Re
 		if err != nil {
 			return err
 		}
+		service.CatalogPlans = api.NewResourceCatalogProductServiceClient(conn)
 		if dispatcher != nil {
 			ledgerAddr := strings.TrimSpace(getenv("OPL_LEDGER_ADDR"))
 			if ledgerAddr == "" {

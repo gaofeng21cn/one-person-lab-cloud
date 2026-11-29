@@ -166,6 +166,11 @@ func renewalProviderClaim(setID, periodID string) string {
 	return "renew:" + setID + ":" + periodID
 }
 
+// ErrRenewalRejected marks a terminal provider refusal on resource renewal.
+// Unlike transport timeouts or unknown states, a confirmed rejection enables
+// Workspace's bounded charge refund path without retrying the provider mutation.
+var ErrRenewalRejected = errors.New("provider renewal rejected")
+
 // renew dispatches the provider mutation of one accepted renewal and records
 // its confirmed effect. A pending or unreadable provider stays unknown, never
 // absent, and is retried against the same original resources and keys.
@@ -174,7 +179,9 @@ func (s *Service) renew(ctx context.Context, r *api.RenewResourcesCommand, opera
 	if err != nil {
 		return nil, err
 	}
-	if current.GetStatus() == api.OperationStatusEnum_OPERATION_STATUS_ENUM_SUCCEEDED || s.Dispatcher == nil {
+	if current.GetStatus() == api.OperationStatusEnum_OPERATION_STATUS_ENUM_SUCCEEDED ||
+		current.GetStatus() == api.OperationStatusEnum_OPERATION_STATUS_ENUM_FAILED ||
+		s.Dispatcher == nil {
 		return current, nil
 	}
 	if current.GetResourceId() != r.GetResourceSetId() {
@@ -199,7 +206,7 @@ func (s *Service) renew(ctx context.Context, r *api.RenewResourcesCommand, opera
 	if err = tx.QueryRowContext(ctx, `SELECT status FROM fabric.operations WHERE id=$1 FOR UPDATE`, operationID).Scan(&existingStatus); err != nil {
 		return nil, persistenceError(err)
 	}
-	if existingStatus == "succeeded" {
+	if existingStatus == "succeeded" || existingStatus == "failed" {
 		if err = tx.Commit(); err != nil {
 			return nil, persistenceError(err)
 		}
@@ -224,6 +231,18 @@ func (s *Service) renew(ctx context.Context, r *api.RenewResourcesCommand, opera
 	}
 	result, dispatchErr := s.Dispatcher.RenewResource(ctx, intent)
 	if dispatchErr != nil {
+		if errors.Is(dispatchErr, ErrRenewalRejected) {
+			if _, err = tx.ExecContext(ctx, `UPDATE fabric.resource_actions SET observation_result='rejected',error_code='OWNER_CAPABILITY_UNAVAILABLE',updated_at=now() WHERE command_id=$1`, operationID); err != nil {
+				return nil, persistenceError(err)
+			}
+			if _, err = tx.ExecContext(ctx, `UPDATE fabric.operations SET status='failed',stage='provider_renewal',error_code='OWNER_CAPABILITY_UNAVAILABLE',observation_result='rejected',updated_at=now(),completed_at=now() WHERE id=$1`, operationID); err != nil {
+				return nil, persistenceError(err)
+			}
+			if err = tx.Commit(); err != nil {
+				return nil, persistenceError(err)
+			}
+			return s.operation(ctx, operationID)
+		}
 		// A pending or unreadable provider stays unknown, never absent, and is
 		// retried against the same original resources and keys.
 		if _, err = tx.ExecContext(ctx, `UPDATE fabric.operations SET status='awaiting_confirmation',stage='provider_renewal',error_code='DEPENDENCY_UNAVAILABLE',observation_result='unknown',updated_at=now() WHERE id=$1`, operationID); err != nil {

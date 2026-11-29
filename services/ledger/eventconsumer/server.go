@@ -20,10 +20,12 @@ type Server struct {
 	api.UnimplementedDomainInboxServer
 	api.UnimplementedLedgerCoordinationServer
 	api.UnimplementedLedgerProductServiceServer
-	store      *ledger.PostgresStore
-	Authorizer *ownerservice.Authorizer
-	Catalog    api.CatalogCoordinationClient
-	Workspace  api.OwnerCommitReadbackClient
+	api.UnimplementedLedgerPlanChangeEvidenceServer
+	store               *ledger.PostgresStore
+	Authorizer          *ownerservice.Authorizer
+	Catalog             api.CatalogCoordinationClient
+	Workspace           api.OwnerCommitReadbackClient
+	WorkspacePlanChange api.WorkspacePlanChangeReadbackClient
 	// Gateway is the wallet owner readback the paid-charge receipt is verified
 	// against. A Local-only deployment leaves it unset and a WALLET_ACTION append
 	// fails closed instead of trusting submitted evidence.
@@ -84,5 +86,6 @@ func (s *Server) NewGRPC(config ownerservice.Config) (*grpc.Server, error) {
 	api.RegisterDomainInboxServer(server, s)
 	api.RegisterLedgerCoordinationServer(server, s)
 	api.RegisterLedgerProductServiceServer(server, s)
+	api.RegisterLedgerPlanChangeEvidenceServer(server, s)
 	return server, nil
 }

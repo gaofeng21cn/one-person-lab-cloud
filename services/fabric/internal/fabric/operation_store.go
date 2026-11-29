@@ -1288,13 +1288,13 @@ func machineOwnershipFromSQLC(row sqlcgen.MachineOwnership) MachineOwnership {
 		NodeName:          row.NodeName,
 		Status:            row.Status,
 		ProviderRequestID: row.ProviderRequestID,
-		ClaimedAt:         row.ClaimedAt,
+		ClaimedAt:         row.ClaimedAt.UTC(),
 	}
 	if row.InstanceID.Valid {
 		ownership.InstanceID = row.InstanceID.String
 	}
 	if row.ReleasedAt.Valid {
-		t := row.ReleasedAt.Time
+		t := row.ReleasedAt.Time.UTC()
 		ownership.ReleasedAt = &t
 	}
 	return ownership
@@ -2376,11 +2376,12 @@ func scanPostgresMachineOwnership(row postgresRowScanner) (MachineOwnership, err
 	if err != nil {
 		return MachineOwnership{}, err
 	}
+	ownership.ClaimedAt = ownership.ClaimedAt.UTC()
 	if instanceID.Valid {
 		ownership.InstanceID = instanceID.String
 	}
 	if releasedAt.Valid {
-		t := releasedAt.Time
+		t := releasedAt.Time.UTC()
 		ownership.ReleasedAt = &t
 	}
 	return ownership, nil

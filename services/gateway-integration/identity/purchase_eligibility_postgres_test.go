@@ -33,6 +33,7 @@ const (
 )
 
 type purchaseEligibilitySystem struct {
+	svc       *identity.Service
 	db        *sql.DB
 	bffClient api.TenantProductServiceClient
 	wsAuth    api.CloudIdentityAuthorizationClient
@@ -168,6 +169,7 @@ func newPurchaseEligibilitySystem(t *testing.T, disabledSubjects map[int64]bool)
 	t.Cleanup(func() { wsConn.Close() })
 
 	return purchaseEligibilitySystem{
+		svc:       svc,
 		db:        db,
 		bffClient: api.NewTenantProductServiceClient(bffConn),
 		bffAuth:   api.NewCloudIdentityAuthorizationClient(bffConn),

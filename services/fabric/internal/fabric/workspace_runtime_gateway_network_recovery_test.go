@@ -143,7 +143,7 @@ func runtimeGatewayNetworkRecoveryStateFixture(t *testing.T) (*LocalDockerProvid
 	runtime.NetworkSettings.Networks = map[string]dockerEndpointSettings{networkName: {NetworkID: networkID}}
 	gateway := dockerContainerInspect{ID: "gateway-container", Name: "/control-plane"}
 	gateway.State.Running = true
-	gateway.Config.Labels = map[string]string{"opl.fabric.local-docker.gateway": "control-plane", "opl.cloud.fabric-provider": "local-docker"}
+	gateway.Config.Labels = map[string]string{"opl.fabric.local-docker.gateway": "opl-cloud", "opl.cloud.fabric-provider": "local-docker"}
 	runner := &runtimeGatewayNetworkRecoveryStateRunner{
 		network:    dockerNetworkInspect{ID: networkID, Name: networkName, Labels: localDockerLabels(input.AccountID, input.WorkspaceID, input.ComputeID, "", "compute")},
 		containers: map[string]dockerContainerInspect{input.RuntimeServiceName: runtime, "control-plane": gateway},

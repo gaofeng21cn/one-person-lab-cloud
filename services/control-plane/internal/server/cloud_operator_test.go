@@ -21,6 +21,13 @@ func TestCloudOperatorReadsServeTheConsoleSurfaces(t *testing.T) {
 	overview := f.request(t, http.MethodGet, "/internal/cloud/operator/overview", operator, "")
 	assertCloudOperatorEnvelope(t, overview, "control-plane", "available")
 	assertNoCookieMutation(t, overview)
+
+	retiredMethod := http.MethodGet
+	retiredAccountsRead := f.requestRaw(t, retiredMethod, "/internal/cloud/operator/accounts?page=1&pageSize=20", operator, "")
+	if retiredAccountsRead.code != http.StatusNotFound {
+		t.Fatalf("expected retired GET /internal/cloud/operator/accounts to return 404, got %d body=%s", retiredAccountsRead.code, retiredAccountsRead.body)
+	}
+	assertNoCookieMutation(t, retiredAccountsRead)
 }
 
 // Rejected service proofs and selectors leave every browser cookie untouched.

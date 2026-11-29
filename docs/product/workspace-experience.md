@@ -9,16 +9,18 @@ contracts own field-level facts and permissions.
 
 ```text
 register -> sign in -> observe zero balance -> receive administrator top-up
-         -> list Workspaces -> select default OPL App or a built Agent and plans
+         -> inspect desktop/service entitlements -> list Workspaces
+         -> select default OPL App or a built Agent and plans (with non-blocking low-balance notice in step 1)
          -> confirm one accepted quote -> resources and application progress
          -> inspect owner readiness -> open the delivered application
-administrator: govern approved releases, Agent builds, configuration and data
+administrator: govern approved releases, Agent builds, wallet adjustments, entitlements, configuration and data
 ```
 
 The target public beta allows one customer to register one Account and create multiple
-independent Workspaces after an administrator funds its Sub2API wallet. A new
-Account starts at zero balance, and registration performs no purchase or Fabric
-mutation. Each provisioned Workspace has its own launch identity, resources,
+independent Workspaces after an administrator funds its Sub2API wallet via the
+native Cloud wallet-adjustment path (`POST /api/v2/admin/tenants/{tenantId}/wallet-adjustments`).
+A new Account starts at zero balance, and registration performs no purchase or
+Fabric mutation. Each provisioned Workspace has its own launch identity, resources,
 entitlement and purchase Receipt, with at most one current application selection.
 The
 [application model decision](../decisions.md#default-opl-app-and-optional-agent-delivery)
@@ -115,7 +117,9 @@ update. The customer surface presents assigned application status and access.
 
 Workspace confirmation shows the selected package/spec, exact total USD charge,
 current balance, entitlement period, and the compute/storage fulfillment included
-in that total.
+in that total. When available balance is zero or below the selected plan price,
+step 1 renders a non-blocking notice directing the user to administrator top-up
+before reaching quote confirmation without hiding available plans.
 
 The operation is resumable. Read-only provider preflight failure or insufficient
 balance stops before debit and before every Fabric write. Ambiguous external

@@ -148,11 +148,10 @@ is closed; OPL Serve owns no term, stores no copy of one and compares no
 deadline. Serve's access entry takes that verdict as its only entitlement input,
 asks for it before it reads any binding or runtime row, and refuses a closed
 verdict even when the binding is confirmed and the runtime is ready — readiness
-describes the instance, not the right to reach it. Current source wires no
-verdict source, so an entry with none keeps resolving on binding readiness alone
-and reports that posture once at startup; which owner fact backs the verdict and
-whether an unanswered Workspace may still be served are owner decisions that
-source deliberately does not settle. `docs/implementation/workspace-runtime-access.md`
+describes the instance, not the right to reach it. Current source enforces this
+gate fail-closed: only `permitted` proceeds, `closed` returns `403`, and an
+unwired gate, `unverified`, or failed owner read returns `503` (logging an
+unwired gate once at startup). `docs/implementation/workspace-runtime-access.md`
 owns the current resolve order and refusal codes.
 
 ## Provider Model
@@ -192,11 +191,13 @@ execution, storage and optional managed shared-provider usage.
 ## Currentness
 
 This document describes the target product and ownership model, not proof that
-the complete upload-to-serving flow is implemented. Current implementation
-evidence belongs in [status](status.md); an accepted Serve implementation
-outcome belongs in the [roadmap](roadmap.md). Existing OCI/Workspace runtime
-operations, if present, do not by themselves prove the Package upload -> Build
--> Serve delivery -> API/Embed/Hosted UI end-to-end path.
+the complete upload-to-serving flow is implemented. Current implementation covers
+Capability upload, three-input BuildKit immutable OCI output, per-Workspace
+single-slot Serve deployment/switching, SSE reverse proxy (forwarding
+`X-Opl-Console-Url`), and Workspace access entitlement gating. External consumer
+API keys/rate limiting, `Embed` iframe/client tokens, and branded `Hosted UI`
+task/report/workflow/chat templates remain deferred roadmap stages rather than
+live surfaces; see [status](status.md) and [roadmap](roadmap.md).
 
 ### Workspace entitlement at application entry
 

@@ -80,23 +80,27 @@ func (s *Service) effectiveRetentionPolicy(ctx context.Context, tx *sql.Tx, at t
 // quoteSnapshot is the immutable basis a quote is bound to. It is stored so a
 // later read explains exactly what was priced without consulting current tables.
 type quoteSnapshot struct {
-	ComputePlanID            string                    `json:"computePlanId"`
-	StoragePlanID            string                    `json:"storagePlanId"`
-	PricePolicyVersionID     string                    `json:"pricePolicyVersionId"`
-	RefundPolicyVersionID    string                    `json:"refundPolicyVersionId"`
-	RetentionPolicyVersionID string                    `json:"retentionPolicyVersionId"`
-	PeriodMonths             int32                     `json:"periodMonths"`
-	PricingBasisUnixMillis   int64                     `json:"pricingBasisUnixMillis"`
-	ResourcePlan             *api.ResourcePlanSnapshot `json:"resourcePlan,omitempty"`
-	AcceptedWorkspaceID      string                    `json:"acceptedWorkspaceId,omitempty"`
+	ComputePlanID                 string                    `json:"computePlanId"`
+	StoragePlanID                 string                    `json:"storagePlanId"`
+	PricePolicyVersionID          string                    `json:"pricePolicyVersionId"`
+	RefundPolicyVersionID         string                    `json:"refundPolicyVersionId"`
+	RetentionPolicyVersionID      string                    `json:"retentionPolicyVersionId"`
+	PeriodMonths                  int32                     `json:"periodMonths"`
+	PricingBasisUnixMillis        int64                     `json:"pricingBasisUnixMillis"`
+	ResourcePlan                  *api.ResourcePlanSnapshot `json:"resourcePlan,omitempty"`
+	AcceptedWorkspaceID           string                    `json:"acceptedWorkspaceId,omitempty"`
+	RuntimeReadbackRequired       *bool                     `json:"runtimeReadbackRequired,omitempty"`
+	SourceFinancialSnapshotBytes  []byte                    `json:"sourceFinancialSnapshotBytes,omitempty"`
+	SourceFinancialSnapshotDigest string                    `json:"sourceFinancialSnapshotDigest,omitempty"`
+	ExecutionPlanID               string                    `json:"executionPlanId,omitempty"`
+	ExecutionPlanDigest           string                    `json:"executionPlanDigest,omitempty"`
+	TransitionID                  string                    `json:"transitionId,omitempty"`
 }
 
 // CreateQuote prices one offer exactly once and stores the immutable offer.
 //
-// The deploy variant prices a new Workspace; the renew variant prices one
-// manual renewal of an existing Workspace. A resize request is refused with the
-// gap named: it depends on an accepted plan change that does not exist yet, and
-// answering it here would be a second subscription model.
+// The deploy variant prices a new Workspace; the resize variant prices a D17
+// plan change; the renew variant prices one manual renewal of an existing Workspace.
 func (s *Service) CreateQuote(ctx context.Context, r *api.CreateQuoteRpcRequest) (*api.Quote, error) {
 	if err := s.auth(ctx, r.GetContext(), "CreateQuote", false); err != nil {
 		return nil, err
@@ -108,7 +112,7 @@ func (s *Service) CreateQuote(ctx context.Context, r *api.CreateQuoteRpcRequest)
 	case api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_RENEW:
 		return s.createRenewQuote(ctx, r, request)
 	case api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_RESIZE:
-		return nil, status.Error(codes.Unimplemented, "this slice prices the deploy and renew variants; a resize depends on an accepted plan change and a plan-change policy that do not exist yet")
+		return s.createResizeQuote(ctx, r, request)
 	default:
 		return nil, status.Error(codes.InvalidArgument, "purpose must be deploy, resize or renew")
 	}
@@ -327,12 +331,8 @@ func validateDeployQuoteRequest(request *api.QuoteRequest) (*api.WorkspaceApplic
 	if request == nil {
 		return nil, status.Error(codes.InvalidArgument, "a quote request is required")
 	}
-	switch request.GetPurpose() {
-	case api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_RESIZE:
-		return nil, status.Error(codes.Unimplemented, "this slice prices the deploy and renew variants; a resize depends on an accepted plan change and a plan-change policy that do not exist yet")
-	case api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_DEPLOY:
-	default:
-		return nil, status.Error(codes.InvalidArgument, "purpose must be deploy, resize or renew")
+	if request.GetPurpose() != api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_DEPLOY {
+		return nil, status.Error(codes.InvalidArgument, "purpose must be deploy")
 	}
 	if request.GetWorkspaceId() != "" {
 		return nil, status.Error(codes.InvalidArgument, "a deploy quote is not bound to an existing workspace")
@@ -636,7 +636,13 @@ func (s *Service) readQuote(ctx context.Context, quoteID, tenantID string) (*api
 // CapabilityVersion, while a built Agent names a CapabilityVersion. Only a
 // retained resource-only legacy quote (no application source at all) is
 // not_applicable, so an absent CapabilityVersion never implies not_applicable.
-func runtimeReadbackRequirementFor(_ quoteSnapshot, applicationKind string) api.QuoteRuntimeReadbackRequirementEnum {
+func runtimeReadbackRequirementFor(snapshot quoteSnapshot, applicationKind string) api.QuoteRuntimeReadbackRequirementEnum {
+	if snapshot.RuntimeReadbackRequired != nil {
+		if *snapshot.RuntimeReadbackRequired {
+			return api.QuoteRuntimeReadbackRequirementEnum_QUOTE_RUNTIME_READBACK_REQUIREMENT_ENUM_REQUIRED
+		}
+		return api.QuoteRuntimeReadbackRequirementEnum_QUOTE_RUNTIME_READBACK_REQUIREMENT_ENUM_NOT_APPLICABLE
+	}
 	if applicationKind == "opl_app" || applicationKind == "agent" {
 		return api.QuoteRuntimeReadbackRequirementEnum_QUOTE_RUNTIME_READBACK_REQUIREMENT_ENUM_REQUIRED
 	}

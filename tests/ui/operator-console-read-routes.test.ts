@@ -88,7 +88,7 @@ test("a retained build keeps the Control Plane operator reads", async () => {
 // two read functions so a future edit cannot quietly restore the retained path.
 test("console-read-api.ts keeps no hardcoded operator read path", () => {
   const source = readFileSync(new URL("../../apps/console-ui/src/api/console-read-api.ts", import.meta.url), "utf8");
-  // Every live operator GET selects the identity route at build time.
+  // Every live legacy/control-plane operator GET selects the identity route at build time.
   for (const name of [
     "getOperatorAccounts",
     "getOperatorOverview",
@@ -99,7 +99,6 @@ test("console-read-api.ts keeps no hardcoded operator read path", () => {
     "getOperatorReconciliation",
     "getOperatorHealth",
     "getOperatorRuntimeObservations",
-    "getWalletAdjustment",
     "getWorkspaceLaunchRecovery",
   ]) {
     const start = source.indexOf(`export function ${name}`);
@@ -109,6 +108,13 @@ test("console-read-api.ts keeps no hardcoded operator read path", () => {
     assert.doesNotMatch(body, /`\/api\/operator\//, `${name} must not hardcode a retained operator read`);
     assert.match(body, /operatorReadRoute\(cloud\)/, `${name} must select the build-time operator route`);
   }
+  const walletReadStart = source.indexOf("export function getWalletAdjustment");
+  assert.notEqual(walletReadStart, -1, "getWalletAdjustment must exist");
+  const walletReadEnd = source.indexOf("\nexport ", walletReadStart + 1);
+  const walletReadBody = source.slice(walletReadStart, walletReadEnd === -1 ? undefined : walletReadEnd);
+  assert.doesNotMatch(walletReadBody, /`\/api\/operator\//, "getWalletAdjustment must not hardcode a retained operator read");
+  assert.match(walletReadBody, /\/api\/v2\/operations\/gateway\//, "getWalletAdjustment must read Gateway operations in Cloud mode");
+  assert.match(walletReadBody, /operatorReadRoute\(false\)/, "getWalletAdjustment must preserve operatorReadRoute(false) for legacy mode");
 });
 
 // A refused read is an authorization decision. It must reach the controllers as
@@ -137,19 +143,18 @@ test("remaining operator GET callers use the same CloudIdentity BFF", async () =
   const body = path.endsWith("/recovery") ? { operationId: "op-1", launchVersion: 1, status: "pending", stage: "accepted", allowedActions: [] } : { status: "available", available: true, source: "control-plane", fetchedAt: "2026-10-21T00:00:00Z", data: {} };
   return new Response(JSON.stringify(body), {status: 200});
  }) as typeof fetch;
- await getOperatorHealth(undefined, true);
- await getOperatorRuntimeObservations(undefined, true);
- await getOperatorReconciliation(1, 20, undefined, true);
- await getWorkspaceLaunchRecovery("op-1", undefined, true);
- await getWalletAdjustment("op/1", undefined, true);
- assert.deepEqual(requests, [
-  "/api/v2/operator/health", "/api/v2/operator/runtime-observations", "/api/v2/operator/reconciliation?page=1&pageSize=20",
-  "/api/v2/operator/workspace-launches/op-1/recovery", "/api/v2/operator/wallet-adjustments/op%2F1",
- ]);
+  await getOperatorHealth(undefined, true);
+  await getOperatorRuntimeObservations(undefined, true);
+  await getOperatorReconciliation(1, 20, undefined, true);
+  await getWorkspaceLaunchRecovery("op-1", undefined, true);
+  await getWalletAdjustment("op/1", undefined, false);
+  assert.deepEqual(requests, [
+    "/api/v2/operator/health", "/api/v2/operator/runtime-observations", "/api/v2/operator/reconciliation?page=1&pageSize=20",
+    "/api/v2/operator/workspace-launches/op-1/recovery", "/api/operator/wallet-adjustments/op%2F1",
+  ]);
 });
 
 const operatorCommands: Array<[string, string, (cloud: boolean) => Promise<unknown>]> = [
-  ["wallet adjustment", "/accounts/acct/wallet-adjustments", cloud => operatorApi.createWalletAdjustment("acct", {} as never, "csrf", "key", cloud)],
   ["wallet recovery", "/wallet-adjustments/op/recover", cloud => operatorApi.recoverWalletAdjustment("op", {} as never, "csrf", "key", cloud)],
   ["disable account", "/accounts/acct/disable", cloud => operatorApi.disableOperatorAccount("acct", "reason", "csrf", "key", cloud)],
   ["billing review", "/billing-reviews/workspace/ws/resolve", cloud => operatorApi.resolveBillingReview("workspace", "ws", {} as never, "csrf", "key", cloud)],
@@ -159,6 +164,61 @@ const operatorCommands: Array<[string, string, (cloud: boolean) => Promise<unkno
   ["announcement publish", "/announcements/a/publish", cloud => operatorApi.publishOperatorAnnouncement("a", {} as never, "csrf", "key", cloud)],
   ["announcement withdraw", "/announcements/a/withdraw", cloud => operatorApi.withdrawOperatorAnnouncement("a", "csrf", "key", cloud)],
 ];
+
+test("Cloud wallet adjustment uses exact USD-to-micros conversion, Gateway owner routes and recharge records", async () => {
+  assert.equal(operatorApi.usdDecimalToMicros("2.5"), "2500000");
+  assert.equal(operatorApi.usdDecimalToMicros("0.000001"), "1");
+  for (const invalid of ["0", "-1", "1.1234567", "abc", ""]) {
+    assert.throws(() => operatorApi.usdDecimalToMicros(invalid), /invalid_usd_amount/);
+  }
+
+  const calls: Array<{ url: string; method: string; body?: Record<string, unknown> }> = [];
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const rawBody = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : undefined;
+    calls.push({ url: String(url), method: init?.method || "GET", body: rawBody });
+    if (String(url).startsWith("/api/v2/admin/recharge-records")) {
+      return new Response(JSON.stringify({ items: [{ id: "rec-1", kind: "recharge", amountUSDMicros: "2500000", status: "confirmed", actorId: "admin-1", reason: "vip", createdAt: "2026-11-28T00:00:00Z", updatedAt: "2026-11-28T00:00:00Z" }] }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({
+      operationId: "gw-op-1",
+      owner: "gateway",
+      kind: "wallet_adjustment",
+      resourceId: "tenant-42",
+      status: "accepted",
+      stage: "gateway_requested",
+      requestId: "req-1",
+      createdAt: "2026-11-28T00:00:00Z",
+      updatedAt: "2026-11-28T00:00:00Z",
+      pollAfterSeconds: 2
+    }), { status: 202, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+
+  await assert.rejects(
+    async () => operatorApi.createWalletAdjustment("42", { kind: "recharge", amountUsd: "2.5", reason: "vip", confirmationAccountId: "42" }, "csrf", "key-unbound", true),
+    /wallet_binding_required/
+  );
+  assert.deepEqual(calls, []);
+
+  const op = await operatorApi.createWalletAdjustment("42", {
+    kind: "recharge",
+    amountUsd: "2.5",
+    reason: "vip",
+    confirmationAccountId: "42",
+    tenantId: "tenant-42"
+  }, "csrf", "key-bound", true);
+  assert.equal(op.operationId, "gw-op-1");
+  assert.equal(op.status, "pending");
+  assert.equal(op.tenantId, "tenant-42");
+
+  await operatorApi.getWalletAdjustment("gw-op-1", undefined, true, op);
+  const records = await operatorApi.listAdminRechargeRecords("tenant-42", 10, undefined, undefined, true);
+  assert.equal(records.items.length, 1);
+  assert.deepEqual(calls, [
+    { url: "/api/v2/admin/tenants/tenant-42/wallet-adjustments", method: "POST", body: { kind: "recharge", amountUSDMicros: "2500000", reason: "vip" } },
+    { url: "/api/v2/operations/gateway/gw-op-1", method: "GET", body: undefined },
+    { url: "/api/v2/admin/recharge-records?limit=10&tenantId=tenant-42", method: "GET", body: undefined }
+  ]);
+});
 
 for (const [name, path, invoke] of operatorCommands) {
   test(`${name} refuses Cloud before fetch and preserves its legacy command`, async () => {

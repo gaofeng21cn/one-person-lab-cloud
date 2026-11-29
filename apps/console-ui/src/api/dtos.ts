@@ -12,11 +12,16 @@ export type OpenAPIOperation = OpenAPISchemas["Operation"];
 export type OpenAPISubscription = OpenAPISchemas["Subscription"];
 export type OpenAPIWalletOperation = OpenAPISchemas["WalletOperation"];
 export type OpenAPIWorkspaceTransactionTrend = OpenAPISchemas["WorkspaceTransactionTrend"];
+export type OpenAPITenantTransactionTrend = OpenAPISchemas["TenantTransactionTrend"];
 export type OpenAPIWorkspaceTransactionTrendDay = OpenAPISchemas["WorkspaceTransactionTrendDay"];
 export type OpenAPICapabilityVersion = OpenAPISchemas["CapabilityVersion"];
 export type OpenAPIComputePlan = OpenAPISchemas["ComputePlan"];
 export type OpenAPIStoragePlan = OpenAPISchemas["StoragePlan"];
 export type OpenAPIQuote = OpenAPISchemas["Quote"];
+export type OpenAPIPlanChange = OpenAPISchemas["PlanChange"];
+export type OpenAPIPlanChangePage = OpenAPISchemas["PlanChangePage"];
+export type OpenAPIPlanChangeCalculation = OpenAPISchemas["PlanChangeCalculation"];
+export type OpenAPICancelPlanChangeRequest = OpenAPISchemas["CancelPlanChangeRequest"];
 
 export type SourceStatus = "available" | "empty" | "unavailable";
 export type SourceValueStatus = Exclude<SourceStatus, "unavailable">;
@@ -892,6 +897,8 @@ export interface OperatorAccount {
   sub2apiUserId: string;
   email: string;
   status: "active" | "disabled";
+  tenantId?: string;
+  walletBindingActive?: boolean;
   workspacePurchaseEnabled: boolean;
   serviceEntitlements?: OperatorServiceEntitlementDTO[];
   platformAdminEnabled?: boolean;
@@ -1079,6 +1086,7 @@ export interface WalletAdjustmentRequest {
   reason: string;
   relatedOperationId?: string;
   confirmationAccountId: string;
+  tenantId?: string;
 }
 
 export interface WalletAdjustmentRecoveryRequest {
@@ -1095,6 +1103,7 @@ export interface WalletAdjustmentUpstreamFailureDTO {
 
 export interface WalletAdjustmentOperationDTO extends OperationStatusDTO {
   accountId: string;
+  tenantId?: string;
   kind: WalletAdjustmentRequest["kind"];
   amountUsd: string;
   reason: string;
@@ -1106,6 +1115,27 @@ export interface WalletAdjustmentOperationDTO extends OperationStatusDTO {
   relatedOperationId?: string;
   upstreamFailure?: WalletAdjustmentUpstreamFailureDTO;
   allowedActions?: Array<"recover_wallet_adjustment">;
+}
+
+export interface AdminRechargeRecordDTO {
+  id: string;
+  workspaceId?: string;
+  kind: "charge" | "refund" | "recharge" | "debit" | "business_refund";
+  amountUSDMicros: string;
+  status: "requested" | "confirmed" | "rejected" | "unknown";
+  actorId?: string;
+  reason?: string;
+  externalReference?: string;
+  receiptId?: string;
+  originalChargeOperationId?: string;
+  errorCode?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminRechargeRecordPageDTO {
+  items: AdminRechargeRecordDTO[];
+  nextCursor?: string;
 }
 
 export interface AnnouncementDTO {

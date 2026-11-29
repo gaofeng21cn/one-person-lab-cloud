@@ -60,6 +60,7 @@ const (
 	TenantProductService_ReadCallerLinkRelayEntitlement_FullMethodName         = "/opl.cloud.api.TenantProductService/ReadCallerLinkRelayEntitlement"
 	TenantProductService_SetPackageEntitlement_FullMethodName                  = "/opl.cloud.api.TenantProductService/SetPackageEntitlement"
 	TenantProductService_ListCallerPackageEntitlements_FullMethodName          = "/opl.cloud.api.TenantProductService/ListCallerPackageEntitlements"
+	TenantProductService_ListCallerServiceEntitlements_FullMethodName          = "/opl.cloud.api.TenantProductService/ListCallerServiceEntitlements"
 	TenantProductService_ListAnnouncements_FullMethodName                      = "/opl.cloud.api.TenantProductService/ListAnnouncements"
 	TenantProductService_MarkAnnouncementRead_FullMethodName                   = "/opl.cloud.api.TenantProductService/MarkAnnouncementRead"
 	TenantProductService_ListOperatorAnnouncements_FullMethodName              = "/opl.cloud.api.TenantProductService/ListOperatorAnnouncements"
@@ -112,6 +113,7 @@ type TenantProductServiceClient interface {
 	ReadCallerLinkRelayEntitlement(ctx context.Context, in *ReadCallerLinkRelayEntitlementRpcRequest, opts ...grpc.CallOption) (*LinkRelayEntitlementReadback, error)
 	SetPackageEntitlement(ctx context.Context, in *SetPackageEntitlementRpcRequest, opts ...grpc.CallOption) (*PackageEntitlementCommand, error)
 	ListCallerPackageEntitlements(ctx context.Context, in *ListCallerPackageEntitlementsRpcRequest, opts ...grpc.CallOption) (*CallerPackageEntitlementsReadback, error)
+	ListCallerServiceEntitlements(ctx context.Context, in *ListCallerServiceEntitlementsRpcRequest, opts ...grpc.CallOption) (*ServiceEntitlementList, error)
 	ListAnnouncements(ctx context.Context, in *ListAnnouncementsRpcRequest, opts ...grpc.CallOption) (*AnnouncementPage, error)
 	MarkAnnouncementRead(ctx context.Context, in *MarkAnnouncementReadRpcRequest, opts ...grpc.CallOption) (*AnnouncementRead, error)
 	ListOperatorAnnouncements(ctx context.Context, in *ListAnnouncementsRpcRequest, opts ...grpc.CallOption) (*AnnouncementPage, error)
@@ -528,6 +530,16 @@ func (c *tenantProductServiceClient) ListCallerPackageEntitlements(ctx context.C
 	return out, nil
 }
 
+func (c *tenantProductServiceClient) ListCallerServiceEntitlements(ctx context.Context, in *ListCallerServiceEntitlementsRpcRequest, opts ...grpc.CallOption) (*ServiceEntitlementList, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ServiceEntitlementList)
+	err := c.cc.Invoke(ctx, TenantProductService_ListCallerServiceEntitlements_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *tenantProductServiceClient) ListAnnouncements(ctx context.Context, in *ListAnnouncementsRpcRequest, opts ...grpc.CallOption) (*AnnouncementPage, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AnnouncementPage)
@@ -632,6 +644,7 @@ type TenantProductServiceServer interface {
 	ReadCallerLinkRelayEntitlement(context.Context, *ReadCallerLinkRelayEntitlementRpcRequest) (*LinkRelayEntitlementReadback, error)
 	SetPackageEntitlement(context.Context, *SetPackageEntitlementRpcRequest) (*PackageEntitlementCommand, error)
 	ListCallerPackageEntitlements(context.Context, *ListCallerPackageEntitlementsRpcRequest) (*CallerPackageEntitlementsReadback, error)
+	ListCallerServiceEntitlements(context.Context, *ListCallerServiceEntitlementsRpcRequest) (*ServiceEntitlementList, error)
 	ListAnnouncements(context.Context, *ListAnnouncementsRpcRequest) (*AnnouncementPage, error)
 	MarkAnnouncementRead(context.Context, *MarkAnnouncementReadRpcRequest) (*AnnouncementRead, error)
 	ListOperatorAnnouncements(context.Context, *ListAnnouncementsRpcRequest) (*AnnouncementPage, error)
@@ -767,6 +780,9 @@ func (UnimplementedTenantProductServiceServer) SetPackageEntitlement(context.Con
 }
 func (UnimplementedTenantProductServiceServer) ListCallerPackageEntitlements(context.Context, *ListCallerPackageEntitlementsRpcRequest) (*CallerPackageEntitlementsReadback, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListCallerPackageEntitlements not implemented")
+}
+func (UnimplementedTenantProductServiceServer) ListCallerServiceEntitlements(context.Context, *ListCallerServiceEntitlementsRpcRequest) (*ServiceEntitlementList, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListCallerServiceEntitlements not implemented")
 }
 func (UnimplementedTenantProductServiceServer) ListAnnouncements(context.Context, *ListAnnouncementsRpcRequest) (*AnnouncementPage, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListAnnouncements not implemented")
@@ -1527,6 +1543,24 @@ func _TenantProductService_ListCallerPackageEntitlements_Handler(srv interface{}
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TenantProductService_ListCallerServiceEntitlements_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListCallerServiceEntitlementsRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).ListCallerServiceEntitlements(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_ListCallerServiceEntitlements_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).ListCallerServiceEntitlements(ctx, req.(*ListCallerServiceEntitlementsRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _TenantProductService_ListAnnouncements_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListAnnouncementsRpcRequest)
 	if err := dec(in); err != nil {
@@ -1801,6 +1835,10 @@ var TenantProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListCallerPackageEntitlements",
 			Handler:    _TenantProductService_ListCallerPackageEntitlements_Handler,
+		},
+		{
+			MethodName: "ListCallerServiceEntitlements",
+			Handler:    _TenantProductService_ListCallerServiceEntitlements_Handler,
 		},
 		{
 			MethodName: "ListAnnouncements",
@@ -5159,6 +5197,8 @@ const (
 	GatewayProductService_RevokePersonalGatewayKey_FullMethodName          = "/opl.cloud.api.GatewayProductService/RevokePersonalGatewayKey"
 	GatewayProductService_ListWorkspaceTransactions_FullMethodName         = "/opl.cloud.api.GatewayProductService/ListWorkspaceTransactions"
 	GatewayProductService_GetWorkspaceTransactionTrend_FullMethodName      = "/opl.cloud.api.GatewayProductService/GetWorkspaceTransactionTrend"
+	GatewayProductService_ListTenantTransactions_FullMethodName            = "/opl.cloud.api.GatewayProductService/ListTenantTransactions"
+	GatewayProductService_GetTenantTransactionTrend_FullMethodName         = "/opl.cloud.api.GatewayProductService/GetTenantTransactionTrend"
 	GatewayProductService_GetWallet_FullMethodName                         = "/opl.cloud.api.GatewayProductService/GetWallet"
 	GatewayProductService_GetTenantWallet_FullMethodName                   = "/opl.cloud.api.GatewayProductService/GetTenantWallet"
 	GatewayProductService_ListUsage_FullMethodName                         = "/opl.cloud.api.GatewayProductService/ListUsage"
@@ -5189,6 +5229,8 @@ type GatewayProductServiceClient interface {
 	RevokePersonalGatewayKey(ctx context.Context, in *RevokePersonalGatewayKeyRpcRequest, opts ...grpc.CallOption) (*Operation, error)
 	ListWorkspaceTransactions(ctx context.Context, in *ListWorkspaceTransactionsRpcRequest, opts ...grpc.CallOption) (*WalletOperationPage, error)
 	GetWorkspaceTransactionTrend(ctx context.Context, in *GetWorkspaceTransactionTrendRpcRequest, opts ...grpc.CallOption) (*WorkspaceTransactionTrend, error)
+	ListTenantTransactions(ctx context.Context, in *ListTenantTransactionsRpcRequest, opts ...grpc.CallOption) (*WalletOperationPage, error)
+	GetTenantTransactionTrend(ctx context.Context, in *GetTenantTransactionTrendRpcRequest, opts ...grpc.CallOption) (*TenantTransactionTrend, error)
 	GetWallet(ctx context.Context, in *GetWalletRpcRequest, opts ...grpc.CallOption) (*Wallet, error)
 	GetTenantWallet(ctx context.Context, in *GetTenantWalletRpcRequest, opts ...grpc.CallOption) (*Wallet, error)
 	ListUsage(ctx context.Context, in *ListUsageRpcRequest, opts ...grpc.CallOption) (*UsagePage, error)
@@ -5340,6 +5382,26 @@ func (c *gatewayProductServiceClient) GetWorkspaceTransactionTrend(ctx context.C
 	return out, nil
 }
 
+func (c *gatewayProductServiceClient) ListTenantTransactions(ctx context.Context, in *ListTenantTransactionsRpcRequest, opts ...grpc.CallOption) (*WalletOperationPage, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WalletOperationPage)
+	err := c.cc.Invoke(ctx, GatewayProductService_ListTenantTransactions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gatewayProductServiceClient) GetTenantTransactionTrend(ctx context.Context, in *GetTenantTransactionTrendRpcRequest, opts ...grpc.CallOption) (*TenantTransactionTrend, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TenantTransactionTrend)
+	err := c.cc.Invoke(ctx, GatewayProductService_GetTenantTransactionTrend_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *gatewayProductServiceClient) GetWallet(ctx context.Context, in *GetWalletRpcRequest, opts ...grpc.CallOption) (*Wallet, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Wallet)
@@ -5467,6 +5529,8 @@ type GatewayProductServiceServer interface {
 	RevokePersonalGatewayKey(context.Context, *RevokePersonalGatewayKeyRpcRequest) (*Operation, error)
 	ListWorkspaceTransactions(context.Context, *ListWorkspaceTransactionsRpcRequest) (*WalletOperationPage, error)
 	GetWorkspaceTransactionTrend(context.Context, *GetWorkspaceTransactionTrendRpcRequest) (*WorkspaceTransactionTrend, error)
+	ListTenantTransactions(context.Context, *ListTenantTransactionsRpcRequest) (*WalletOperationPage, error)
+	GetTenantTransactionTrend(context.Context, *GetTenantTransactionTrendRpcRequest) (*TenantTransactionTrend, error)
 	GetWallet(context.Context, *GetWalletRpcRequest) (*Wallet, error)
 	GetTenantWallet(context.Context, *GetTenantWalletRpcRequest) (*Wallet, error)
 	ListUsage(context.Context, *ListUsageRpcRequest) (*UsagePage, error)
@@ -5526,6 +5590,12 @@ func (UnimplementedGatewayProductServiceServer) ListWorkspaceTransactions(contex
 }
 func (UnimplementedGatewayProductServiceServer) GetWorkspaceTransactionTrend(context.Context, *GetWorkspaceTransactionTrendRpcRequest) (*WorkspaceTransactionTrend, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetWorkspaceTransactionTrend not implemented")
+}
+func (UnimplementedGatewayProductServiceServer) ListTenantTransactions(context.Context, *ListTenantTransactionsRpcRequest) (*WalletOperationPage, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListTenantTransactions not implemented")
+}
+func (UnimplementedGatewayProductServiceServer) GetTenantTransactionTrend(context.Context, *GetTenantTransactionTrendRpcRequest) (*TenantTransactionTrend, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetTenantTransactionTrend not implemented")
 }
 func (UnimplementedGatewayProductServiceServer) GetWallet(context.Context, *GetWalletRpcRequest) (*Wallet, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetWallet not implemented")
@@ -5815,6 +5885,42 @@ func _GatewayProductService_GetWorkspaceTransactionTrend_Handler(srv interface{}
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GatewayProductService_ListTenantTransactions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTenantTransactionsRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GatewayProductServiceServer).ListTenantTransactions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GatewayProductService_ListTenantTransactions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GatewayProductServiceServer).ListTenantTransactions(ctx, req.(*ListTenantTransactionsRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GatewayProductService_GetTenantTransactionTrend_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetTenantTransactionTrendRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GatewayProductServiceServer).GetTenantTransactionTrend(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GatewayProductService_GetTenantTransactionTrend_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GatewayProductServiceServer).GetTenantTransactionTrend(ctx, req.(*GetTenantTransactionTrendRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _GatewayProductService_GetWallet_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetWalletRpcRequest)
 	if err := dec(in); err != nil {
@@ -6071,6 +6177,14 @@ var GatewayProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetWorkspaceTransactionTrend",
 			Handler:    _GatewayProductService_GetWorkspaceTransactionTrend_Handler,
+		},
+		{
+			MethodName: "ListTenantTransactions",
+			Handler:    _GatewayProductService_ListTenantTransactions_Handler,
+		},
+		{
+			MethodName: "GetTenantTransactionTrend",
+			Handler:    _GatewayProductService_GetTenantTransactionTrend_Handler,
 		},
 		{
 			MethodName: "GetWallet",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -102,6 +103,40 @@ func (s *GatewayStore) ReadWalletBinding(ctx context.Context, id string) (Wallet
 	return binding, err
 }
 
+// ReadActiveWalletBindingsBySubjects batch-resolves active tenant bindings keyed
+// by Gateway subject ID (`billing_sub2api_user_id`).
+func (s *GatewayStore) ReadActiveWalletBindingsBySubjects(ctx context.Context, subjectIDs []string) (map[string]string, error) {
+	out := make(map[string]string, len(subjectIDs))
+	if len(subjectIDs) == 0 {
+		return out, nil
+	}
+	args := make([]any, 0, len(subjectIDs))
+	placeholders := make([]string, 0, len(subjectIDs))
+	for _, id := range subjectIDs {
+		args = append(args, id)
+		placeholders = append(placeholders, fmt.Sprintf("$%d", len(args)))
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT billing_sub2api_user_id, tenant_id
+		FROM gateway.tenant_wallet_bindings
+		WHERE billing_sub2api_user_id IN (`+strings.Join(placeholders, ",")+`) AND revoked_at IS NULL`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var subjectID, tenantID string
+		if scanErr := rows.Scan(&subjectID, &tenantID); scanErr != nil {
+			return nil, scanErr
+		}
+		out[subjectID] = tenantID
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (s *GatewayStore) bindingVersion(ctx context.Context, tenantID string) (int64, error) {
 	var count int64
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM gateway.tenant_wallet_bindings WHERE tenant_id = $1`, tenantID).Scan(&count); err != nil {
@@ -180,13 +215,14 @@ type WalletRecord struct {
 	ReceiptID            string
 	RefundEntitlementRef string
 	ErrorCode            string
-	Purpose              string
-	PlanChangeID         string
-	CoverageStart        time.Time
-	CoverageEnd          time.Time
-	ConfirmedAt          time.Time
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
+	Purpose                   string
+	PlanChangeID              string
+	CoverageStart             time.Time
+	CoverageEnd               time.Time
+	RefundEntitlementSnapshot []byte
+	ConfirmedAt               time.Time
+	CreatedAt                 time.Time
+	UpdatedAt                 time.Time
 	// ActorID and Reason name the operator who ordered an operator-initiated
 	// balance change and why. A Workspace obligation carries no operator, so
 	// exactly one of the two attributions is present.
@@ -209,7 +245,7 @@ const walletSelect = `SELECT id, tenant_id, COALESCE(workspace_id,''), wallet_bi
 	COALESCE(original_wallet_operation_id,''), business_idempotency_key, request_fingerprint,
 	COALESCE(external_reference,''), COALESCE(receipt_id,''), COALESCE(refund_entitlement_ref,''), COALESCE(error_code,''),
 	COALESCE(purpose,''), confirmed_at, created_at, updated_at, COALESCE(plan_change_id,''), coverage_start, coverage_end,
-	COALESCE(actor_id,''), COALESCE(reason,'')
+	refund_entitlement_snapshot, COALESCE(actor_id,''), COALESCE(reason,'')
 	FROM gateway.wallet_operations`
 
 type rowScanner interface{ Scan(...any) error }
@@ -218,24 +254,30 @@ func (s *GatewayStore) scanWallet(ctx context.Context, row rowScanner) (WalletRe
 	var record WalletRecord
 	var confirmed sql.NullTime
 	var coverageStart, coverageEnd sql.NullTime
+	var refundSnapshot []byte
 	err := row.Scan(&record.ID, &record.TenantID, &record.WorkspaceID, &record.WalletBindingID, &record.Kind, &record.Status, &record.AmountUSDMicros,
 		&record.OriginalOperationID, &record.BusinessKey, &record.RequestFingerprint, &record.ExternalReference, &record.ReceiptID,
 		&record.RefundEntitlementRef, &record.ErrorCode, &record.Purpose, &confirmed, &record.CreatedAt, &record.UpdatedAt, &record.PlanChangeID, &coverageStart, &coverageEnd,
-		&record.ActorID, &record.Reason)
+		&refundSnapshot, &record.ActorID, &record.Reason)
 	if errors.Is(err, sql.ErrNoRows) {
 		return WalletRecord{}, ErrGatewayWalletUnknown
 	}
 	if err != nil {
 		return WalletRecord{}, err
 	}
+	record.CreatedAt = record.CreatedAt.UTC()
+	record.UpdatedAt = record.UpdatedAt.UTC()
+	if len(refundSnapshot) > 0 {
+		record.RefundEntitlementSnapshot = append([]byte(nil), refundSnapshot...)
+	}
 	if confirmed.Valid {
-		record.ConfirmedAt = confirmed.Time
+		record.ConfirmedAt = confirmed.Time.UTC()
 	}
 	if coverageStart.Valid {
-		record.CoverageStart = coverageStart.Time
+		record.CoverageStart = coverageStart.Time.UTC()
 	}
 	if coverageEnd.Valid {
-		record.CoverageEnd = coverageEnd.Time
+		record.CoverageEnd = coverageEnd.Time.UTC()
 	}
 	return record, nil
 }
@@ -295,12 +337,25 @@ func (s *GatewayStore) ReserveWalletOperation(ctx context.Context, record Wallet
 	now := time.Now().UTC()
 	record.Status = "requested"
 	record.CreatedAt, record.UpdatedAt = now, now
+	var coverageStart, coverageEnd any
+	if !record.CoverageStart.IsZero() {
+		coverageStart = record.CoverageStart.UTC()
+	}
+	if !record.CoverageEnd.IsZero() {
+		coverageEnd = record.CoverageEnd.UTC()
+	}
+	var refundSnapshot any
+	if len(record.RefundEntitlementSnapshot) > 0 {
+		refundSnapshot = string(record.RefundEntitlementSnapshot)
+	}
 	if _, err = tx.ExecContext(ctx, `
 		INSERT INTO gateway.wallet_operations (id, tenant_id, wallet_binding_id, workspace_id, kind, status, amount_usd_micros,
-			original_wallet_operation_id, business_idempotency_key, request_fingerprint, refund_entitlement_ref, purpose, actor_id, reason, created_at, updated_at)
-		VALUES ($1,$2,$3,$4,$5,'requested',$6,$7,$8,$9,$10,$11,$12,$13,$14,$14)`,
+			original_wallet_operation_id, business_idempotency_key, request_fingerprint, refund_entitlement_ref, purpose,
+			plan_change_id, coverage_start, coverage_end, refund_entitlement_snapshot, actor_id, reason, created_at, updated_at)
+		VALUES ($1,$2,$3,$4,$5,'requested',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$18)`,
 		record.ID, record.TenantID, record.WalletBindingID, nullString(record.WorkspaceID), record.Kind, record.AmountUSDMicros,
 		nullString(record.OriginalOperationID), record.BusinessKey, record.RequestFingerprint, nullString(record.RefundEntitlementRef), nullString(record.Purpose),
+		nullString(record.PlanChangeID), coverageStart, coverageEnd, refundSnapshot,
 		nullString(record.ActorID), nullString(record.Reason), now); err != nil {
 		return WalletRecord{}, false, err
 	}

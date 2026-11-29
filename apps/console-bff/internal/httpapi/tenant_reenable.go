@@ -24,4 +24,14 @@ func (s *Server) registerTenantReenableRoute(mux *http.ServeMux) {
 		}
 		return s.tenant.ReenableTenant(r.Context(), &api.ReenableTenantRpcRequest{Context: c, TenantId: r.PathValue("tenantId"), Body: body.(*api.ReenableTenantRequest)})
 	})
+	s.publisherRoute(mux, "GET /api/v2/admin/tenants/{tenantId}/operations/{operationId}", owneridentity.Tenant, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETTENANTLIFECYCLEOPERATION, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "tenantId", nil, func(r *http.Request, c *api.CallContext, _ proto.Message) (proto.Message, error) {
+		if s.tenant == nil {
+			return nil, status.Error(codes.Unavailable, "tenant owner is not configured")
+		}
+		return s.tenant.GetTenantLifecycleOperation(r.Context(), &api.GetTenantLifecycleOperationRpcRequest{
+			Context:     c,
+			TenantId:    r.PathValue("tenantId"),
+			OperationId: r.PathValue("operationId"),
+		})
+	})
 }

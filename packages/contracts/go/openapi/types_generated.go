@@ -124,6 +124,7 @@ const (
 	AuthorizationActionDeleteAcceptedResources                AuthorizationAction = "deleteAcceptedResources"
 	AuthorizationActionDeleteCapabilityVersion                AuthorizationAction = "deleteCapabilityVersion"
 	AuthorizationActionDeleteTenant                           AuthorizationAction = "deleteTenant"
+	AuthorizationActionDeleteTenantWorkspaces                 AuthorizationAction = "deleteTenantWorkspaces"
 	AuthorizationActionDeleteWorkspace                        AuthorizationAction = "deleteWorkspace"
 	AuthorizationActionDownloadSoftwarePackage                AuthorizationAction = "downloadSoftwarePackage"
 	AuthorizationActionExecuteScheduledPlanChange             AuthorizationAction = "executeScheduledPlanChange"
@@ -152,6 +153,7 @@ const (
 	AuthorizationActionGetTenant                              AuthorizationAction = "getTenant"
 	AuthorizationActionGetTenantAssetCustody                  AuthorizationAction = "getTenantAssetCustody"
 	AuthorizationActionGetTenantLifecycleOperation            AuthorizationAction = "getTenantLifecycleOperation"
+	AuthorizationActionGetTenantTransactionTrend              AuthorizationAction = "getTenantTransactionTrend"
 	AuthorizationActionGetTenantWallet                        AuthorizationAction = "getTenantWallet"
 	AuthorizationActionGetUpload                              AuthorizationAction = "getUpload"
 	AuthorizationActionGetUsageSummary                        AuthorizationAction = "getUsageSummary"
@@ -171,6 +173,7 @@ const (
 	AuthorizationActionListAuditEvents                        AuthorizationAction = "listAuditEvents"
 	AuthorizationActionListBuildLogs                          AuthorizationAction = "listBuildLogs"
 	AuthorizationActionListBuilds                             AuthorizationAction = "listBuilds"
+	AuthorizationActionListCallerServiceEntitlements          AuthorizationAction = "listCallerServiceEntitlements"
 	AuthorizationActionListCapabilityVersions                 AuthorizationAction = "listCapabilityVersions"
 	AuthorizationActionListComputePlans                       AuthorizationAction = "listComputePlans"
 	AuthorizationActionListDeployments                        AuthorizationAction = "listDeployments"
@@ -199,6 +202,7 @@ const (
 	AuthorizationActionListRuntimeVersions                    AuthorizationAction = "listRuntimeVersions"
 	AuthorizationActionListSoftwareEntitlements               AuthorizationAction = "listSoftwareEntitlements"
 	AuthorizationActionListStoragePlans                       AuthorizationAction = "listStoragePlans"
+	AuthorizationActionListTenantTransactions                 AuthorizationAction = "listTenantTransactions"
 	AuthorizationActionListTenants                            AuthorizationAction = "listTenants"
 	AuthorizationActionListUsage                              AuthorizationAction = "listUsage"
 	AuthorizationActionListWebuiVersions                      AuthorizationAction = "listWebuiVersions"
@@ -231,6 +235,7 @@ const (
 	AuthorizationActionReenableTenant                         AuthorizationAction = "reenableTenant"
 	AuthorizationActionRefundConfirmedDeletion                AuthorizationAction = "refundConfirmedDeletion"
 	AuthorizationActionRefundPlanChangeCompensation           AuthorizationAction = "refundPlanChangeCompensation"
+	AuthorizationActionRefundRenewalFailure                   AuthorizationAction = "refundRenewalFailure"
 	AuthorizationActionRefundSupplementOnDeletion             AuthorizationAction = "refundSupplementOnDeletion"
 	AuthorizationActionRegisterRuntimeVersion                 AuthorizationAction = "registerRuntimeVersion"
 	AuthorizationActionRegisterWebuiVersion                   AuthorizationAction = "registerWebuiVersion"
@@ -245,6 +250,7 @@ const (
 	AuthorizationActionResolvePublisherContract               AuthorizationAction = "resolvePublisherContract"
 	AuthorizationActionRestoreAfterResourceChange             AuthorizationAction = "restoreAfterResourceChange"
 	AuthorizationActionRestoreTenant                          AuthorizationAction = "restoreTenant"
+	AuthorizationActionResumeAcceptedResources                AuthorizationAction = "resumeAcceptedResources"
 	AuthorizationActionResumeTenantWorkspaces                 AuthorizationAction = "resumeTenantWorkspaces"
 	AuthorizationActionRetireRuntime                          AuthorizationAction = "retireRuntime"
 	AuthorizationActionRetryBuild                             AuthorizationAction = "retryBuild"
@@ -268,7 +274,9 @@ const (
 	AuthorizationActionSetStoragePlanAvailability             AuthorizationAction = "setStoragePlanAvailability"
 	AuthorizationActionSetWebuiVersionStatus                  AuthorizationAction = "setWebuiVersionStatus"
 	AuthorizationActionSetWorkspacePurchaseEligibility        AuthorizationAction = "setWorkspacePurchaseEligibility"
+	AuthorizationActionSuspendAcceptedResources               AuthorizationAction = "suspendAcceptedResources"
 	AuthorizationActionSuspendTenant                          AuthorizationAction = "suspendTenant"
+	AuthorizationActionSuspendTenantWorkspaces                AuthorizationAction = "suspendTenantWorkspaces"
 	AuthorizationActionUpdateMemberRole                       AuthorizationAction = "updateMemberRole"
 	AuthorizationActionUpdateNamespace                        AuthorizationAction = "updateNamespace"
 	AuthorizationActionUpdatePackage                          AuthorizationAction = "updatePackage"
@@ -362,6 +370,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionDeleteTenant:
 		return true
+	case AuthorizationActionDeleteTenantWorkspaces:
+		return true
 	case AuthorizationActionDeleteWorkspace:
 		return true
 	case AuthorizationActionDownloadSoftwarePackage:
@@ -418,6 +428,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionGetTenantLifecycleOperation:
 		return true
+	case AuthorizationActionGetTenantTransactionTrend:
+		return true
 	case AuthorizationActionGetTenantWallet:
 		return true
 	case AuthorizationActionGetUpload:
@@ -455,6 +467,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionListBuildLogs:
 		return true
 	case AuthorizationActionListBuilds:
+		return true
+	case AuthorizationActionListCallerServiceEntitlements:
 		return true
 	case AuthorizationActionListCapabilityVersions:
 		return true
@@ -511,6 +525,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionListSoftwareEntitlements:
 		return true
 	case AuthorizationActionListStoragePlans:
+		return true
+	case AuthorizationActionListTenantTransactions:
 		return true
 	case AuthorizationActionListTenants:
 		return true
@@ -576,6 +592,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionRefundPlanChangeCompensation:
 		return true
+	case AuthorizationActionRefundRenewalFailure:
+		return true
 	case AuthorizationActionRefundSupplementOnDeletion:
 		return true
 	case AuthorizationActionRegisterRuntimeVersion:
@@ -603,6 +621,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionRestoreAfterResourceChange:
 		return true
 	case AuthorizationActionRestoreTenant:
+		return true
+	case AuthorizationActionResumeAcceptedResources:
 		return true
 	case AuthorizationActionResumeTenantWorkspaces:
 		return true
@@ -650,7 +670,11 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionSetWorkspacePurchaseEligibility:
 		return true
+	case AuthorizationActionSuspendAcceptedResources:
+		return true
 	case AuthorizationActionSuspendTenant:
+		return true
+	case AuthorizationActionSuspendTenantWorkspaces:
 		return true
 	case AuthorizationActionUpdateMemberRole:
 		return true
@@ -3248,6 +3272,7 @@ func (e QuoteRequestPurpose) Valid() bool {
 const (
 	ReceiptKindCandidate                     ReceiptKind = "candidate"
 	ReceiptKindDeployment                    ReceiptKind = "deployment"
+	ReceiptKindGatewayWalletAdjustment       ReceiptKind = "gateway_wallet_adjustment"
 	ReceiptKindLocalNoCharge                 ReceiptKind = "local_no_charge"
 	ReceiptKindNextPeriodPlanSettlement      ReceiptKind = "next_period_plan_settlement"
 	ReceiptKindPlanChange                    ReceiptKind = "plan_change"
@@ -3268,6 +3293,8 @@ func (e ReceiptKind) Valid() bool {
 	case ReceiptKindCandidate:
 		return true
 	case ReceiptKindDeployment:
+		return true
+	case ReceiptKindGatewayWalletAdjustment:
 		return true
 	case ReceiptKindLocalNoCharge:
 		return true
@@ -8298,6 +8325,28 @@ type TenantPage struct {
 // TenantRole defines model for TenantRole.
 type TenantRole string
 
+// TenantTransactionTrend 租户级最近14个UTC自然日（含已删除工作空间）资金变动趋势。语义与WorkspaceTransactionTrend完全一致。
+type TenantTransactionTrend struct {
+	Days        []WorkspaceTransactionTrendDay `json:"days"`
+	PeriodEnd   time.Time                      `json:"periodEnd"`
+	PeriodStart time.Time                      `json:"periodStart"`
+
+	// RequestedChargeUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	RequestedChargeUSDMicros USDMicros `json:"requestedChargeUSDMicros"`
+
+	// RequestedRefundUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	RequestedRefundUSDMicros USDMicros `json:"requestedRefundUSDMicros"`
+
+	// TenantId 不透明string；新旧ID原样保留，不假定UUID。
+	TenantId OpaqueId `json:"tenantId"`
+
+	// UnknownChargeUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	UnknownChargeUSDMicros USDMicros `json:"unknownChargeUSDMicros"`
+
+	// UnknownRefundUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	UnknownRefundUSDMicros USDMicros `json:"unknownRefundUSDMicros"`
+}
+
 // TenantWorkspaceAction defines model for TenantWorkspaceAction.
 type TenantWorkspaceAction struct {
 	Action TenantWorkspaceActionAction `json:"action"`
@@ -9973,6 +10022,12 @@ type UpdateMemberRoleParams struct {
 
 	// XCSRFToken 匹配同源session并校验Origin。
 	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// ListTenantTransactionsParams defines parameters for ListTenantTransactions.
+type ListTenantTransactionsParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // CompleteUploadParams defines parameters for CompleteUpload.

@@ -61,6 +61,7 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 		if err != nil {
 			return err
 		}
+		service.FabricPlanTransition = api.NewFabricPlanTransitionReadbackClient(fabricConn)
 		service.PurchaseEligibility, err = launch.NewCloudIdentityPurchaseEligibilityReader(identityClient)
 		if err != nil {
 			return err
@@ -71,6 +72,7 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 				return err
 			}
 			service.Ledger = api.NewLedgerCoordinationClient(ledgerConn)
+			service.LedgerPlanChange = api.NewLedgerPlanChangeEvidenceClient(ledgerConn)
 		}
 		if address := strings.TrimSpace(env.Env("OPL_CAPABILITY_ADDR")); address != "" {
 			conn, err := dialPeer(config, env.Env, server, owneridentity.Capability, address)
@@ -94,6 +96,7 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 			service.Serve = api.NewServeAgentCoordinationClient(conn)
 			service.ServeProduct = api.NewServeProductServiceClient(conn)
 			service.ServeCredentials = api.NewServeRuntimeAdapterClient(conn)
+			service.ServePlanChange = api.NewServePlanChangeControlClient(conn)
 		}
 		if address := strings.TrimSpace(env.Env("OPL_GATEWAY_ADDR")); address != "" {
 			conn, err := dialPeer(config, env.Env, server, owneridentity.Gateway, address)
@@ -101,6 +104,7 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 				return err
 			}
 			service.Gateway = api.NewGatewayCoordinationClient(conn)
+			service.GatewayPlanChange = api.NewGatewayPlanChangeSettlementClient(conn)
 		}
 		if err = service.Register(server); err != nil {
 			return err

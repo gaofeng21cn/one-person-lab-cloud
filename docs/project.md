@@ -1,11 +1,15 @@
 # Project Scope
 
 This is the single `one-person-lab-cloud` GitHub product and implementation
-repository for OPL Cloud. It follows the development framework from
-`one-person-lab`; `opl-cloud` also remains the package and runtime identifier.
-All target Cloud domain services stay in this repository with independent
-module, process and data-owner boundaries. The adopted target and detailed
-placement are owned by [architecture.md](./architecture.md) and
+repository for OPL Cloud. It serves as the One Person Lab ecosystem's unified
+account, entitlement, and billing governance hub plus on-demand hosted runtime
+layer (one OPL identity connecting local OPL App, AI Gateway access, private
+software/companion-service entitlements, and isolated cloud Workspaces hosting
+the default OPL App or an immutable built Agent). It follows the development
+framework from `one-person-lab`; `opl-cloud` also remains the package and
+runtime identifier. All target Cloud domain services stay in this repository
+with independent module, process and data-owner boundaries. The adopted target
+and detailed placement are owned by [architecture.md](./architecture.md) and
 [implementation-architecture.md](./implementation-architecture.md); external
 Instance, Sub2API and Framework authorities are not consolidated here.
 
@@ -33,6 +37,20 @@ Instance qualification.
   historical rows and receipt provenance columns.
 - Portable image, Compose installation assets, product release, readiness, and
   reusable provider-verification mechanisms.
+
+### Current Core Capabilities vs Deferred Extensions
+
+- **Current Core Focus**: Gateway integration (`Sub2API` wallet/keys/usage
+  projection), CloudIdentity and ecosystem entitlement governance (Workspace
+  purchase eligibility, Service Grant Ed25519 tokens, Link Relay admission,
+  and restricted Software Center package delivery), on-demand single-slot
+  Workspace hosting (default OPL App or immutable built Agent on `local-docker`
+  or `tencent-tke`), Console/BFF, and financial/lifecycle Ledger receipts.
+- **Deferred Product Extensions**: External Serve publishing surfaces
+  (`API / Embed / Hosted UI` consumer templates and quotas), Fabric Connect
+  external data connectors and GPU/SSH/HPC adapters, local-to-cloud project
+  sync/round-trip workflows, and domain research-lineage receipts in Ledger
+  (detailed open outcomes live in [roadmap.md](./roadmap.md)).
 
 ## Instance Boundary
 

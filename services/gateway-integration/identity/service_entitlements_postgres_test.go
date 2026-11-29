@@ -300,7 +300,41 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 		t.Fatalf("expected 2 audit rows, got %d err=%v", auditCount, err)
 	}
 
-	// 4. Unified link_relay admission: platform admin default, SetLinkRelayEntitlement, Seed, and SetServiceEntitlement stay in sync.
+	// 4. Caller self-read returns merged limits & origin without admin metadata.
+	custCookie := strings.Repeat("b", 64)
+	custSession := owneridentity.SessionReference(custCookie)
+	if _, err := gwDB.ExecContext(ctx, `INSERT INTO gateway.identity_mappings(id,actor_id,sub2api_user_id,external_identity_ref,verified_at) VALUES($1,$2,$3,$4,now())`, "id-201-caller", "201", "201", "sub2api:user:201"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO tenant.sessions(id,session_hash,actor_id,gateway_session_ref,csrf_hash,expires_at,display_name) VALUES($1,$2,$3,$1,$4,now() + interval '1 hour',$5)`, custSession, custCookie, "201", custCookie, "customer@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	callerResp, err := client.ListCallerServiceEntitlements(ctx, &api.ListCallerServiceEntitlementsRpcRequest{
+		Context: &api.CallContext{ActorId: "201", SessionId: proto.String(custSession), RequestId: "req-caller-se"},
+	})
+	if err != nil || len(callerResp.GetItems()) != 2 {
+		t.Fatalf("ListCallerServiceEntitlements failed: resp=%+v err=%v", callerResp, err)
+	}
+	bySvc := map[string]*api.ServiceEntitlementReadback{}
+	for _, item := range callerResp.GetItems() {
+		bySvc[item.GetServiceId()] = item
+		if item.Reason != nil || item.UpdatedBy != nil || item.UpdatedAt != nil || item.OriginOverride != nil {
+			t.Fatalf("caller readback leaked admin metadata: %+v", item)
+		}
+	}
+	if nf := bySvc["netfleet_cloud"]; nf == nil || !nf.GetEffectiveEnabled() || nf.GetOrigin() != "https://dedicated.example.test" || nf.GetLimits().AsMap()["max_sites"] != float64(25) {
+		t.Fatalf("unexpected caller netfleet_cloud entitlement: %+v", nf)
+	}
+	if lr := bySvc["link_relay"]; lr == nil || lr.GetEnabled() || lr.GetEffectiveEnabled() {
+		t.Fatalf("unexpected caller link_relay entitlement: %+v", lr)
+	}
+	if _, err := client.ListCallerServiceEntitlements(ctx, &api.ListCallerServiceEntitlementsRpcRequest{
+		Context: &api.CallContext{ActorId: "103", SessionId: proto.String(custSession), RequestId: "req-spoof-caller"},
+	}); status.Code(err) != codes.Unauthenticated && status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("spoofed actorId on caller session succeeded unexpectedly: %v", err)
+	}
+
+	// 5. Unified link_relay admission: platform admin default, SetLinkRelayEntitlement, Seed, and SetServiceEntitlement stay in sync.
 	authzClient := api.NewCloudIdentityAuthorizationClient(conn)
 	adminRelayGrant, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
 		BearerToken: "gw-admin@example.test",

@@ -70,10 +70,13 @@ test("Customer copy SSOT: no internal manual jargon or fabricated ETA in custome
     "pages/AgentPages.tsx",
     "pages/PublisherPage.tsx",
     "pages/CustomerPages.tsx",
+    "pages/DesktopCapabilitiesPage.tsx",
     "components/workspaces/WorkspaceListPage.tsx",
     "components/workspaces/WorkspaceDetailPage.tsx",
+    "components/workspaces/WorkspaceModelsPage.tsx",
     "components/workspaces/WorkspaceLaunchPage.tsx",
     "components/workspaces/WorkspaceApplicationCredentialsPanel.tsx",
+    "app/use-console-controller.ts",
     "api/console-api.ts"
   ];
   const forbidden = [
@@ -90,7 +93,13 @@ test("Customer copy SSOT: no internal manual jargon or fabricated ETA in custome
     "原报价读回中",
     "证据确认中",
     "保存在当前页面内存",
-    "槽位分配"
+    "槽位分配",
+    "Gateway-only",
+    "个人历史账单",
+    "团队账单尚未开放",
+    "Workspace 所有者",
+    "Workspace ID",
+    "Session 有效"
   ];
   const violations: string[] = [];
 

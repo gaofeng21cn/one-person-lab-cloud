@@ -299,7 +299,7 @@ func (p *LocalDockerProvider) runtimeGatewayNetworkStatus(ctx context.Context, r
 		return false, firstNonNil(err, fmt.Errorf("local_docker_runtime_network_binding_mismatch"))
 	}
 	gateway, exists, err := p.inspectContainer(ctx, p.runtimeGatewayContainer)
-	if err != nil || !exists || !gateway.State.Running || gateway.Config.Labels["opl.fabric.local-docker.gateway"] != "control-plane" {
+	if err != nil || !exists || !gateway.State.Running || gateway.Config.Labels["opl.fabric.local-docker.gateway"] != "opl-cloud" {
 		return false, firstNonNil(err, fmt.Errorf("local_docker_runtime_gateway_identity_mismatch"))
 	}
 	return exactContainerNetworkMembership(gateway, networkName, networkID)
@@ -383,7 +383,7 @@ func (p *LocalDockerProvider) runtimeGatewayNetworkRecoveryState(ctx context.Con
 	}
 	gateway, exists, err := p.inspectContainer(ctx, p.runtimeGatewayContainer)
 	if err != nil || !exists || gateway.ID == "" || !gateway.State.Running ||
-		gateway.Config.Labels["opl.fabric.local-docker.gateway"] != "control-plane" || gateway.Config.Labels["opl.cloud.fabric-provider"] != "local-docker" {
+		gateway.Config.Labels["opl.fabric.local-docker.gateway"] != "opl-cloud" || gateway.Config.Labels["opl.cloud.fabric-provider"] != "local-docker" {
 		return localDockerRuntimeGatewayNetworkRecoveryState{}, firstNonNil(err, ErrWorkspaceRuntimeGatewayNetworkRecoveryConflict)
 	}
 	bound, err := exactContainerNetworkMembership(gateway, networkName, network.ID)

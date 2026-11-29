@@ -49,6 +49,7 @@ func (s *Server) ConfigureCoordination(config ownerservice.Config, getenv func(s
 			s.Catalog = api.NewCatalogCoordinationClient(conn)
 		case owneridentity.Workspace:
 			s.Workspace = api.NewOwnerCommitReadbackClient(conn)
+			s.WorkspacePlanChange = api.NewWorkspacePlanChangeReadbackClient(conn)
 		case owneridentity.Gateway:
 			s.Gateway = api.NewGatewayCoordinationClient(conn)
 		}

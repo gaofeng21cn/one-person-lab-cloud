@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	api "opl-cloud/packages/contracts/go/api"
+	"opl-cloud/packages/contracts/go/owneridentity"
 	"opl-cloud/packages/contracts/go/publicjson"
 )
 
@@ -24,9 +25,31 @@ import (
 // itself has no way to reach a client this probe does not implement.
 type renewalWorkspaceProbe struct {
 	api.WorkspaceProductServiceClient
-	renewed   *api.RenewWorkspaceRpcRequest
-	operation *api.Operation
-	err       error
+	renewed         *api.RenewWorkspaceRpcRequest
+	updatedSettings *api.UpdateRenewalSettingsRpcRequest
+	operation       *api.Operation
+	err             error
+}
+
+func (p *renewalWorkspaceProbe) UpdateRenewalSettings(_ context.Context, r *api.UpdateRenewalSettingsRpcRequest, _ ...grpc.CallOption) (*api.Operation, error) {
+	p.updatedSettings = r
+	if p.err != nil {
+		return nil, p.err
+	}
+	if p.operation != nil {
+		return p.operation, nil
+	}
+	return &api.Operation{
+		OperationId: "op-renewal-settings-1",
+		ResourceId:  r.GetWorkspaceId(),
+		Owner:       api.OperationOwnerEnum_OPERATION_OWNER_ENUM_WORKSPACE,
+		Kind:        api.OperationKindEnum_OPERATION_KIND_ENUM_UPDATE_RENEWAL_SETTINGS,
+		Stage:       api.OperationStageEnum_OPERATION_STAGE_ENUM_CONSENT_COMMIT,
+		Status:      api.OperationStatusEnum_OPERATION_STATUS_ENUM_SUCCEEDED,
+		RequestId:   r.GetContext().GetRequestId(),
+		CreatedAt:   timestamppb.Now(),
+		UpdatedAt:   timestamppb.Now(),
+	}, nil
 }
 
 func (p *renewalWorkspaceProbe) RenewWorkspace(_ context.Context, r *api.RenewWorkspaceRpcRequest, _ ...grpc.CallOption) (*api.Operation, error) {
@@ -187,5 +210,46 @@ func TestWorkspaceRenewalCommandKeepsTheOwnerRefusal(t *testing.T) {
 				t.Fatalf("owner diagnostic leaked: %s", w.Body.String())
 			}
 		})
+	}
+}
+
+func TestWorkspaceUpdateRenewalSettingsRouteForwardsToOwner(t *testing.T) {
+	p := &renewalWorkspaceProbe{}
+	id := workspaceIdentity(api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATERENEWALSETTINGS, "ws-1")
+	r := sessionRequest(http.MethodPut, "/api/v2/workspaces/ws-1/subscription/renewal")
+	r.Body = io.NopCloser(strings.NewReader(`{"renewalMode":"automatic","expectedRenewalSettingsVersion":"0","automaticRenewalConsent":true}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("X-CSRF-Token", "csrf-1")
+	r.Header.Set("Idempotency-Key", "update-renewal-settings-1")
+
+	w := httptest.NewRecorder()
+	NewWorkspaceHandler(p, id).ServeHTTP(w, r)
+	if w.Code != http.StatusAccepted {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	if p.updatedSettings == nil {
+		t.Fatal("UpdateRenewalSettings owner was not called")
+	}
+	if p.updatedSettings.GetWorkspaceId() != "ws-1" ||
+		p.updatedSettings.GetBody().GetRenewalMode() != api.UpdateRenewalSettingsRequestRenewalModeEnum_UPDATE_RENEWAL_SETTINGS_REQUEST_RENEWAL_MODE_ENUM_AUTOMATIC ||
+		p.updatedSettings.GetBody().GetExpectedRenewalSettingsVersion() != 0 ||
+		!p.updatedSettings.GetBody().GetAutomaticRenewalConsent() {
+		t.Fatalf("unexpected UpdateRenewalSettings request: %+v", p.updatedSettings)
+	}
+	if !strings.Contains(w.Body.String(), `"operationId":"op-renewal-settings-1"`) || !strings.Contains(w.Body.String(), `"kind":"update_renewal_settings"`) {
+		t.Fatalf("unexpected response body: %s", w.Body.String())
+	}
+
+	// VERSION_CONFLICT preserves conflict status code.
+	pConflict := &renewalWorkspaceProbe{err: owneridentity.WithErrorCode(status.Error(codes.Aborted, "stale settings version"), api.ErrorCodeEnum_ERROR_CODE_ENUM_VERSION_CONFLICT)}
+	r2 := sessionRequest(http.MethodPut, "/api/v2/workspaces/ws-1/subscription/renewal")
+	r2.Body = io.NopCloser(strings.NewReader(`{"renewalMode":"manual","expectedRenewalSettingsVersion":"0"}`))
+	r2.Header.Set("Content-Type", "application/json")
+	r2.Header.Set("X-CSRF-Token", "csrf-1")
+	r2.Header.Set("Idempotency-Key", "update-renewal-settings-2")
+	w2 := httptest.NewRecorder()
+	NewWorkspaceHandler(pConflict, id).ServeHTTP(w2, r2)
+	if w2.Code != http.StatusConflict || !strings.Contains(w2.Body.String(), "VERSION_CONFLICT") {
+		t.Fatalf("expected 409 VERSION_CONFLICT, got %d %s", w2.Code, w2.Body.String())
 	}
 }

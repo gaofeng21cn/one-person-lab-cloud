@@ -47,11 +47,19 @@ chronological snapshots.
   compose files, the retired Control Plane environment variables, the retired
   internal bridge prefix and every repository path that still names the retired
   source directory; it does not scan the documentation layer. The first slice it
-  holds is open: the three operator read bridges that no consumer calls, and the
-  Console BFF public paths that only existed to serve them, are gone, and the
-  published installation facts no longer declare a registry credential and
-  repository set that no source reads. The twelve assertions of the slices that
-  have not arrived stay pending.
+  holds is open (`currentSlice = "S3"`, 1 active assertion and 12 pending): the
+  three operator read bridges that no consumer calls, and the Console BFF public
+  paths that only existed to serve them, are gone, and the published
+  installation facts no longer declare a registry credential and repository set
+  that no source reads. In addition, prep work for upcoming slices has landed in
+  the repository while `S4..S10` stay pending in the gate until their
+  runtime/Instance prerequisites close: `S4` Ledger read-side prerequisites
+  (`LedgerProductService.{ListReceipts, GetReceipt}` + BFF
+  `/api/v2/admin/receipts*`), `S5` removal of the dead
+  `GET /internal/cloud/operator/accounts` bridge and fail-closed `/internal/`
+  route guarding in Control Plane `consoleStatic`, and `S7` replacement of
+  `opl.fabric.local-docker.gateway=control-plane` labels/constants with
+  `opl-cloud` across portable compose and `local_docker_*`.
 - **Single-Binary In-Process Backend & 3-Container Portable Topology (P1)**:
   `Dockerfile` compiles **4** stamped Go binaries (`cmd/opl-cloud` ->
   `/usr/local/bin/opl-cloud` plus CLI helpers `opl-tencent-provisioner`,
@@ -113,7 +121,7 @@ chronological snapshots.
   - CloudIdentity routes (`/api/v2/*`) serve Workspace, Quote, Launch, Capability
     upload/build, Serve delivery, Gateway wallet/usage summary, Agent read-only
     MCP (`/api/v2/mcp`), quote review and Gateway session-backed customer
-    reads (announcements and legacy personal billing through authenticated
+    reads (legacy personal billing through authenticated
     Control Plane bridges).
   - The publisher can read the structured build log: the contract's
     `GET /api/v2/builds/{buildId}/logs` route is served by the BFF and forwards
@@ -141,22 +149,34 @@ chronological snapshots.
   - A platform administrator can suspend a customer account through the Tenant
     owner: `POST /api/v2/admin/tenants/{tenantId}/suspend` is served by the BFF
     and forwards to `TenantProductService.SuspendTenant`. The owner writes the
-    Tenant's status, its durable Operation and its audit evidence in one
-    transaction, revokes the Tenant's live sessions and advances its permission
-    version, so the owner's own fences refuse that customer afterwards. A
-    personal customer owns exactly one Tenant, so suspending that Tenant is
-    what disables the account.
+    Tenant's status, `last_suspend_operation_id`
+    (`services/gateway-integration/migrations/0013_tenant_lifecycle_coordination.sql`),
+    its durable Operation, and its audit evidence in one transaction, revokes
+    the Tenant's live sessions, advances its permission version, and invokes
+    `TenantWorkspaceCoordination.SuspendTenantWorkspaces`
+    (`services/workspace/internal/launch/tenant_coordination.go`) post-commit.
+    Workspace records the `tenant_suspended` fence
+    (`services/workspace/migrations/0003_tenant_suspend_fence.sql`,
+    `suspended_by_tenant_operation_id`), suspends active provider resources via
+    `FabricCoordination.SuspendResources`
+    (`services/fabric/coordination/suspend_resume.go`,
+    `services/fabric/ownermigrations/0002_resource_set_suspend_lifecycle.sql`),
+    and CloudIdentity closeout grants admit `SUSPENDACCEPTEDRESOURCES` cleanly
+    while `TenantProductService.GetTenantLifecycleOperation`
+    (`GET /api/v2/admin/tenants/{tenantId}/operations/{operationId}`) projects
+    per-Workspace actions and skip reasons.
   - A platform administrator can re-enable a customer account through the Tenant
     owner: `POST /api/v2/admin/tenants/{tenantId}/reenable` is served by the BFF
     and forwards to `TenantProductService.ReenableTenant`. The owner restores
-    the Tenant's status, clears its suspension and advances its permission
-    version in one transaction together with the durable Operation and the
-    audit evidence, so the owner's own fences serve that customer again. A
-    personal customer owns exactly one Tenant, so re-enabling that Tenant is
-    what brings the account back. The revoked sessions stay revoked and the
-    customer signs in again. The Workspace resume continuation the re-enable
-    contract describes stays open, because the Cloud's tenant suspension pauses
-    no Workspace; that is recorded in [roadmap.md](roadmap.md).
+    the Tenant's status, clears its suspension, and advances its permission
+    version in one transaction together with the durable Operation and audit
+    evidence, and invokes `TenantWorkspaceCoordination.ResumeTenantWorkspaces` ->
+    `FabricCoordination.ResumeResources` post-commit while `DeleteTenantWorkspaces`
+    cleans tenant-scoped suspension state on deletion. Revoked sessions stay
+    revoked so the customer signs in again, and both Workspace's two-way
+    `tenant_suspended` fence and CloudIdentity `RESUMEACCEPTEDRESOURCES`
+    authorization refuse to resume expired paid periods or independently
+    suspended Workspaces.
   - The historical OCI destinations are handed to the Gateway owner. At owner
     startup, `Gateway Integration` (`services/gateway-integration`) reads the
     frozen `tenant.tenant_repository_bindings` table and moves each destination
@@ -204,8 +224,20 @@ chronological snapshots.
     appended to the Ledger by the Gateway owner itself, as the owner's own
     receipt kind: the Ledger re-reads the owner's confirmed wallet operation
     before it stores anything, and the receipt reads back by its own
-    reference. The Cloud Console's own administrator write is still locked;
-    that is open in [roadmap.md](roadmap.md).
+    reference. In Cloud `Console UI`, `AdminPages` `<WalletAdjustmentModal>`
+    wires directly to `POST /api/v2/admin/tenants/{tenantId}/wallet-adjustments`
+    and `GET /api/v2/admin/recharge-records` using `tenantId` /
+    `walletBindingActive` from `ListOperatorAccounts`, while customer Billing
+    reads native tenant transactions (`GET /api/v2/tenant/transactions{,/trend}`)
+    from `GatewayProductService.{ListTenantTransactions, GetTenantTransactionTrend}`.
+  - Native Ledger admin receipt reads (`LedgerProductService.{ListReceipts, GetReceipt}`
+    in `services/ledger/internal/ledger/admin_receipts.go` and
+    `services/ledger/eventconsumer/admin_receipts.go`, indexed by migration
+    `202611290001_receipt_admin_list_indexes.sql`) and Console BFF
+    `GET /api/v2/admin/receipts{,/{receiptId}}`
+    (`apps/console-bff/internal/httpapi/admin_receipts.go`) are implemented and
+    verified against PG16 `-race`; retiring Control Plane's legacy billing
+    bridges (`S4`) remains tracked in [roadmap.md](roadmap.md).
   - The platform announcements and the customer's read receipts are now owned by
     CloudIdentity (`services/gateway-integration`, `opl_tenant`). The announcement
     is platform content rather than a Tenant fact: its table carries no Tenant
@@ -311,47 +343,99 @@ chronological snapshots.
   `GET /api/v2/operator/software-packages`, `GET /api/v2/software/entitlements`,
   and Stage 1 `sha256`-verified GHCR-to-PVC archive streaming at
   `POST /api/v2/software/packages/{packageId}/download`).
-- **Console UI Modernization & Interaction Hardening (`apps/console-ui`)**:
-  All remaining legacy Console pockets and interaction gaps are closed on the
-  shared design-token and primitive baseline:
+- **Console UI Modernization, BFF Concurrency & Interaction Hardening (`apps/console-ui` / `apps/console-bff`)**:
+  Core P0/P1 Console UX, BFF hot-path fan-out, and design-token hygiene items
+  are landed and covered by source/unit/browser checks:
   - Remaining customer and operator controls are aligned with design-system
-    primitives (`NativeDefaultAppUpgrade` adds `Modal` confirmation with cancel
-    `autoFocus`, danger `Alert` state, and `.console-native-select`;
-    `AdminRuntimeManager` and `CustomerPages` `ApiOverview` / `WorkspaceTransactionsPanel`
-    render responsive mobile cards via `useMobileViewport()` without duplicating
-    hidden desktop DOM nodes; `WorkspaceTransactionsPanel` aligns settlement
-    trend axes and legend; `KeysPanel` uses timezone-invariant `datetime-local`
-    expiry round-trip helpers, labeled/auto-closing action groups, and
-    dismissible notices; `ConsoleShell` makes topbar account drawer toggleable
-    with explicit close and Tab trapping; `AdminPages` computes real 5-domain
-    overview health ratios, deduplicates Link Relay rows, adds post-interaction
-    package ID validation/error notices and drawer focus restoration;
-    `AgentPages` and `AgentDeliveryPanel` fix badge/provenance presentation and
-    `<dl>` nesting).
-  - Shared CSS (`styles.css`, `components.css`, `sub2api-style.css`) removes
-    conflicting hover/active transform rules, dead legacy selectors
-    (`.button.primary`/`.button.secondary`, `.admin-nav-links`,
-    `.wallet-target-card.is-confirmed`), and all hardcoded hex colors in
-    `styles.css`, while `tests/ui/ui-ssot-guard.test.ts` enforces
-    `console-router.ts` customer copy rules and forbids undefined
-    `var(--color-primary)` references.
-- **Manual Workspace Renewal At The Workspace Owner**: The Workspace owner accepts
-  one manual renewal of a paid Workspace and carries it as its own accepted
-  obligation: it asks the identity owner for the renewal grant, accepts the
-  renewal offer, observes the resources the renewal would extend, charges the
-  customer exactly once, asks the Fabric owner to extend the prepaid deadline of
-  those resources, and records the renewed paid period. The renewed period
-  continues the confirmed paid-through, so the customer keeps the days it
-  already paid for and receives a full month on top of them. A renewal whose
-  paid term has ended, whose Workspace is not active, whose provider resources
-  are gone, or whose paid month this subscription already confirmed is refused
-  before any charge, so a customer is never charged for a renewal that cannot be
-  delivered. The provider is extended only after the Ledger confirms the charge
-  of that exact renewal; a pending provider keeps the renewal pending instead of
-  recording a period nobody paid for. The Console entry that reaches this
-  renewal belongs to the BFF and Console and is not implemented here.
+    primitives (`NativeDefaultAppUpgrade`, `AdminRuntimeManager`,
+    `CustomerPages`, `AdminPages`, `DesktopCapabilitiesPage`,
+    `WorkspaceLaunchPage`, `WorkspaceTransactionsPanel`, `KeysPanel`,
+    `ConsoleShell`, `AgentPages`, and `AgentDeliveryPanel`), including
+    `TenantProductService.ListCallerServiceEntitlements` ->
+    `GET /api/v2/account/entitlements` customer entitlement visibility,
+    de-emphasized navigation for non-whitelisted Gateway-only accounts, Launch
+    step-1 owner status and non-blocking balance guidance, and
+    `tests/ui/ui-ssot-guard.test.ts` enforcement across customer copy and CSS
+    tokens (`styles.css`, `components.css`, `sub2api-style.css`).
+  - `apps/console-bff/internal/httpapi/delivery.go` runs its delivery read
+    aggregation as a 3-phase concurrent DAG with cloned per-branch
+    `CallContext`s, and `services/gateway-integration/identity/authorization.go`
+    removes the duplicate `s.context` SQL query inside `verifyOriginalContext`.
+- **Manual Workspace Renewal, Failure Refund & Renewal Settings At The Workspace Owner**:
+  The Workspace owner accepts one manual renewal of a paid Workspace and
+  carries it as its own accepted obligation: it asks the identity owner for the
+  renewal grant, accepts the renewal offer, observes the resources the renewal
+  would extend, charges the customer exactly once, asks the Fabric owner to
+  extend the prepaid deadline of those resources, and records the renewed paid
+  period. The renewed period continues the confirmed paid-through, so the
+  customer keeps the days it already paid for and receives a full month on top
+  of them. A renewal whose paid term has ended, whose Workspace is not active,
+  whose provider resources are gone, or whose paid month this subscription
+  already confirmed is refused before any charge, so a customer is never
+  charged for a renewal that cannot be delivered. When `FabricCoordination.RenewResources`
+  returns a confirmed terminal provider rejection (`ErrRenewalRejected`),
+  `Workspace` issues at most one bounded `GatewayCoordination.Refund`
+  (`refundRejectedRenewal` with `ReadWalletAction` read-before-write)
+  authorized under `REFUNDRENEWALFAILURE`, and `Gateway` enforces strict XOR
+  between `confirmed_deletion_receipt_id` and
+  `confirmed_renewal_rejection_reference`; unknown Fabric outcomes never refund
+  and remain resumable. In addition, `WorkspaceProductService.UpdateRenewalSettings`
+  (`PUT /api/v2/workspaces/{workspaceId}/subscription/renewal` in Console BFF)
+  manages manual/automatic `renewal_mode` with optimistic
+  `expected_renewal_settings_version` locking and `update_renewal_settings`
+  operation tracking, while `WorkspaceAuthorizationReadback.ReadRenewalConsent`
+  and `IssueAcceptedOperationGrant` verify renewal consent fail-closed. In Cloud
+  `Console UI`, `WorkspaceSubscriptionPanel` provides the customer auto-renewal
+  mode toggle (`PUT /api/v2/workspaces/{workspaceId}/subscription/renewal` with
+  explicit consent confirmation and optimistic version-conflict recovery). Live
+  Tencent/TKE renewal acceptance, the background non-downgrade scheduled
+  auto-renewal execution loop, and explicit post-expiry Workspace revival remain
+  tracked in [roadmap.md](roadmap.md).
+- **PlanChange v2 (D17 Resource Plan Resize & Next-Period Downgrade Across Owners, BFF & Console)**:
+  D17 resize/downgrade lifecycle and settlement are implemented across all five
+  participating Go owners (18 proto RPCs: `WorkspacePlanChangeReadback`,
+  `FabricPlanTransitionReadback`, `FabricCoordination.ResizeResources`,
+  `GatewayPlanChangeSettlement`, `ServePlanChangeControl`,
+  `LedgerPlanChangeEvidence`, and
+  `WorkspaceProductService.{ResizeWorkspace,ListPlanChanges,GetPlanChange,CancelPlanChange}`),
+  `ResourceCatalog` `RESIZE` quote calculation/acceptance (`services/resource-catalog/catalog/resize_quotes.go`
+  with exact UTC millisecond micro-USD ceil proration, frozen execution-plan and
+  source-financial-snapshot digests), and CloudIdentity `RESIZEWORKSPACE` /
+  `EXECUTESCHEDULEDPLANCHANGE` / `REFUNDSUPPLEMENTONDELETION` /
+  `REFUNDPLANCHANGECOMPENSATION` grants (`services/gateway-integration/identity`).
+  `Fabric` (`services/fabric/migrations/0003_planchange_transitions.sql`,
+  `services/fabric/coordination/plan_transition.go`) aligns PostgreSQL readback
+  timestamps to UTC and exposes in-place/pool-migration execution plans and
+  `ResizeResources`; `Workspace` (`services/workspace/migrations/0004_plan_changes.sql`,
+  `services/workspace/internal/launch/plan_change*.go`) orchestrates immediate
+  upgrades (single supplement debit, rollback/compensation on definite failure,
+  non-refund `UNKNOWN`/`needs_attention` fence, renewal & deletion guards with
+  unused supplement floor refunds) and next-period downgrades (`RunOnce` sweeper
+  enforcing scheduled downgrade execution before unpaid-expiry suspension, plus
+  `schedule_version` cancellation CAS). `Console BFF`
+  (`apps/console-bff/internal/httpapi/workspace.go`) exposes `/resize`,
+  `/plan-changes`, `/plan-changes/{planChangeId}`, and
+  `/plan-changes/{planChangeId}/cancel`, and `Console UI`
+  (`WorkspaceSubscriptionPanel`, `WorkspacePlanChangeModal`,
+  `WorkspacePlanChangeSection`) delivers upgrade proration previews, scheduled
+  downgrades, cancellation, history, and detail readback. Source/contract checks,
+  PG16 `-race` owner suites, BFF HTTP unit suites, and Playwright browser
+  acceptance pass; live Tencent/TKE paid upgrade/downgrade qualification remains
+  open in [roadmap.md](roadmap.md).
+- **Fail-Closed Serve Data-Plane Entitlement Gate & Native Admin Wallet Backend**:
+  `services/serve/internal/delivery/access.go` enforces the Workspace access
+  entitlement verdict fail-closed (admitting only `permitted`, returning `403` on
+  `closed`, and returning `503` on `unverified` or an unwired gate). On the
+  backend/BFF side, `POST /api/v2/admin/tenants/{tenantId}/wallet-adjustments`,
+  `GET /api/v2/admin/recharge-records` (`GatewayProductService.AdjustTenantWallet`),
+  `GET /api/v2/tenant/transactions{,/trend}`, `GET /api/v2/admin/receipts*`,
+  `GET /api/v2/account/entitlements`, and `GET /api/v2/agent/connections` are
+  implemented and wired into `Console UI` / `Console BFF`.
 - **What Remains Unproven Here**: Same-Candidate paid customer purchase
   execution on Tencent/TKE, J0 READY qualification bound to the latest
   Candidate, end-to-end custom Agent Package build-to-serve production delivery,
-  PlanChange v2 runtime resize implementation, and installed qualification of
-  the retained application deployment worker (tracked in [roadmap.md](roadmap.md)).
+  live Tencent/TKE paid PlanChange (D17) and renewal acceptance, background
+  non-downgrade scheduled auto-renewal execution & post-expiry Workspace
+  revival, remaining `S4..S10` Control Plane retirement gates, and installed
+  qualification of the retained application deployment worker (tracked in
+  [roadmap.md](roadmap.md)).
