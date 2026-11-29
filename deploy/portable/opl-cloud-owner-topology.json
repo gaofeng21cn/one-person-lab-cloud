@@ -9,7 +9,9 @@
   "fact": "One product image carries every owner executable; the installation selects which processes to run.",
   "binaryDirectory": "/usr/local/bin",
   "defaultCommand": [
-   "/usr/local/bin/opl-control-plane"
+   "/usr/local/bin/opl-cloud",
+   "--topology",
+   "/app/contracts/opl-cloud-owner-topology.json"
   ]
  },
  "sharedEnv": {
@@ -464,65 +466,6 @@
    "rpcEnabledByEnvSemantics": "trimmed-nonempty"
   },
   {
-   "service": "control-plane",
-   "kind": "http",
-   "binary": "/usr/local/bin/opl-control-plane",
-   "addressEnv": "CONTROL_PLANE_ADDR",
-   "defaultAddress": ":8787",
-   "databaseEnv": "DATABASE_URL",
-   "compositionDatabaseEnv": "DATABASE_URL",
-   "env": [
-    "CONTROL_PLANE_ADDR",
-    "PORT",
-    "FABRIC_URL",
-    "LEDGER_URL",
-    "OPL_DEPLOYMENT_MODE",
-    "OPL_PUBLIC_URL",
-    "OPL_WORKSPACE_DOMAIN",
-    "OPL_CONSOLE_DIST_DIR",
-    "OPL_WORKSPACE_APPLICATION_DOMAIN",
-    "OPL_WORKSPACE_IMAGE_RELEASES_JSON",
-    "OPL_CONTROLLED_BASIC_PILOT_ENABLED",
-    "OPL_CONTROLLED_BASIC_PILOT_MAX_IN_FLIGHT",
-    "OPL_CONSOLE_USERS_JSON",
-    "OPL_FABRIC_PROVIDER",
-    "OPL_WORKSPACE_IMAGE",
-    "OPL_TENCENT_ZONE",
-    "OPL_WORKSPACE_LAUNCH_WORKER_ENABLED",
-    "OPL_WORKSPACE_APPLICATION_DEPLOYMENT_WORKER_ENABLED",
-    "OPL_MONTHLY_BILLING_WORKER_ENABLED",
-    "OPL_MONTHLY_BILLING_INTERVAL_MS",
-    "OPL_WORKSPACE_LAUNCH_INTERVAL_MS",
-    "OPL_PROVIDER_RECONCILE_WORKER_ENABLED",
-    "OPL_PROVIDER_RECONCILE_INTERVAL_MS",
-    "OPL_PROVIDER_FRESHNESS_WINDOW_MS",
-    "OPL_ARCHIVE_RETENTION_WORKER_ENABLED",
-    "OPL_ARCHIVE_RETENTION_INTERVAL_MS",
-    "OPL_RETENTION_ADMIN_AUDIT_DAYS",
-    "OPL_RETENTION_PRODUCTION_E2E_DAYS",
-    "OPL_FABRIC_SERVICE_TOKEN",
-    "OPL_FABRIC_CAPABILITY_KEY",
-    "OPL_LEDGER_SERVICE_TOKEN",
-    "OPL_LEDGER_CAPABILITY_KEY",
-    "OPL_SUB2API_BASE_URL",
-    "OPL_SUB2API_ADMIN_EMAIL",
-    "OPL_SUB2API_ADMIN_PASSWORD",
-    "OPL_SUB2API_USER_EMAIL",
-    "OPL_SUB2API_USER_PASSWORD",
-    "OPL_SUB2API_REQUEST_TIMEOUT_MS"
-   ],
-   "registers": [
-    "legacy Control Plane HTTP surface"
-   ],
-   "notes": [
-    "Migration source, not a permanent second writer; it also serves the Console static bundle.",
-    "The Console BFF no longer reaches this process: the Cloud Console reads its operator and customer facts from the owners that hold them, so no BFF-only bridge token is admitted here any more."
-   ],
-   "transportPrincipal": "control_plane",
-   "daemonArgs": [],
-   "addressPortEnv": "PORT"
-  },
-  {
    "service": "console-bff",
    "kind": "bff",
    "binary": "/usr/local/bin/opl-console-bff",
@@ -799,20 +742,6 @@
     "evidence": "services/fabric/coordination/process.go starts the shared owner server, which registers the gRPC health service on the Fabric domain listener; services/fabric/internal/http/server.go registers GET /healthz on the Fabric HTTP listener, whose address this contract declares as FABRIC_ADDR."
    },
    {
-    "process": "control-plane",
-    "kind": "deploymentUnitHttpHealth",
-    "checks": [
-     {
-      "transport": "http",
-      "role": "readiness",
-      "addressEnv": "CONTROL_PLANE_ADDR",
-      "method": "GET",
-      "path": "/api/healthz"
-     }
-    ],
-    "evidence": "services/control-plane/internal/server/routes_core.go serves GET /api/healthz after the Control Plane starts. Installation probes read runtime and production readiness after startup because Tencent provider readiness depends on observing ready Pods."
-   },
-   {
     "process": "console-bff",
     "kind": "deploymentUnitHttpHealth",
     "checks": [
@@ -831,8 +760,7 @@
  "consoleBundle": {
   "buildArg": "VITE_CONSOLE_IDENTITY",
   "values": [
-   "cloud",
-   "legacy"
+   "cloud"
   ],
   "default": "cloud",
   "bakedAt": "image_build",
@@ -840,16 +768,9 @@
   "identitySelects": {
    "cloud": {
     "requiresApiSurface": [
-     "/api/",
      "/api/v2/"
     ],
     "console": "The Console reaches the Console BFF's /api/v2 surface and exposes the Publisher and Agent surfaces."
-   },
-   "legacy": {
-    "requiresApiSurface": [
-     "/api/"
-    ],
-    "console": "The Console reaches the Control Plane's /api surface and exposes neither the Publisher nor the Agent surface."
    }
   },
   "congruence": "The identity is baked into the image, so an installation cannot change it. An installation whose routed browser API surface does not serve the surface this identity calls runs a Console that cannot authenticate. Read the image label and route accordingly; do not infer the identity from the deployment overlay.",
@@ -862,14 +783,6 @@
  "browserApiSurface": {
   "rule": "Every HTTP surface a Cloud process registers is declared here with the process that registers it. A surface marked browserFacing is one a conforming installation must route the browser to; the rest are reached by owners or by the installation's own probes.",
   "surfaces": [
-   {
-    "prefix": "/api/",
-    "processes": [
-     "control-plane"
-    ],
-    "browserFacing": true,
-    "evidence": "services/control-plane/internal/server registers its routes as \"<METHOD> /api/...\""
-   },
    {
     "prefix": "/api/v2/",
     "processes": [
@@ -924,27 +837,10 @@
     "prefix": "/",
     "processes": [
      "console-bff",
-     "control-plane",
      "serve"
     ],
     "browserFacing": false,
-    "evidence": "Console BFF httpapi/console_static.go registers the Console SPA root; Control Plane routes_core.go retains the legacy Console and Workspace root fallback; Serve delivery/access.go registers the application entry root on its separate HTTP listener."
-   },
-   {
-    "prefix": "/w/",
-    "processes": [
-     "control-plane"
-    ],
-    "browserFacing": false,
-    "evidence": "services/control-plane/internal/server/routes_core.go registers the retained Workspace proxy prefix /w/."
-   },
-   {
-    "prefix": "/ws/",
-    "processes": [
-     "control-plane"
-    ],
-    "browserFacing": false,
-    "evidence": "services/control-plane/internal/server/routes_core.go registers the retained Workspace root entry /ws."
+    "evidence": "Console BFF httpapi/console_static.go registers the Console SPA root; Serve delivery/access.go registers the application entry root on its separate HTTP listener."
    },
    {
     "prefix": "/.well-known/",
@@ -955,59 +851,8 @@
     "evidence": "apps/console-bff/internal/httpapi/client_service_grant.go registers GET /.well-known/opl-grant-jwks.json for companion-service Ed25519 grant verification."
    }
   ],
-  "probes": [
-   {
-    "method": "GET",
-    "path": "/api/healthz",
-    "owner": "control-plane",
-    "evidence": "services/control-plane/internal/server/routes_core.go registers GET /api/healthz for the installation's own liveness probe."
-   },
-   {
-    "method": "GET",
-    "path": "/api/runtime/readiness",
-    "owner": "control-plane",
-    "evidence": "services/control-plane/internal/server/routes_core.go registers GET /api/runtime/readiness for the installation's own readiness probe."
-   },
-   {
-    "method": "GET",
-    "path": "/api/production/readiness",
-    "owner": "control-plane",
-    "evidence": "services/control-plane/internal/server/routes_core.go registers GET /api/production/readiness for the installation's own production readiness probe."
-   }
-  ],
-  "externalConsumers": [
-   {
-    "consumer": "opl-instance-medopl",
-    "rule": "A route that only a consumer in another repository calls stays registered while that consumer calls it. This declaration owns that fact: the route exists for a named consumer outside this repository, not because a Cloud repository happens to call it. Every declared path must be a route the Control Plane registers, so a Cloud change cannot silently drop a surface another repository still uses.",
-    "paths": [
-     {
-      "method": "GET",
-      "path": "/api/management/state",
-      "evidence": [
-       "opl-instance-medopl tools/fresh-workspace-admission.mjs:783",
-       "opl-instance-medopl tools/workspace-state-observation.mjs:1394",
-       "opl-instance-medopl tools/project-explorer-persistence-acceptance.mjs:650",
-       "The declaration owns the Cloud route, not the survival of its call sites. workspace-launch-stage-observation.mjs is being retired in a separate Instance PR; the other three call sites stay. The route stays registered while the Instance installation still reads it, so the number of call sites is not the test for whether the surface is still needed."
-      ]
-     },
-     {
-      "method": "GET",
-      "path": "/api/operator/application-deployments/{operationId}",
-      "evidence": [
-       "opl-instance-medopl tools/workspace-special-chain-acceptance.mjs:866"
-      ]
-     },
-     {
-      "method": "GET",
-      "path": "/api/operator/workspace-runtime-image-policy",
-      "evidence": [
-       "opl-instance-medopl tools/workspace-runtime-image-client.mjs:135"
-      ]
-     }
-    ]
-   }
-  ],
-  "requirement": "The Console is served from one origin and calls both browser-facing surfaces, so a browser-facing installation routes /api/ to control-plane and /api/v2/ to console-bff on the same public host. An installation that routes only one of them serves a Console whose other half cannot answer. Every route on a browser facing surface names a client in the owning source: a Console call site, an operator tool, one of the installation probes declared here, or a consumer in another repository declared under externalConsumers."
+  "probes": [],
+  "requirement": "The Console is served from one origin and calls the browser-facing surface, so a browser-facing installation routes /api/v2/ to console-bff on the same public host. Every route on a browser facing surface names a client in the owning source: a Console call site, an operator tool, one of the installation probes declared here."
  },
  "communication": {
   "schemaVersion": 1,
@@ -1420,33 +1265,13 @@
  "peerAddresses": {
   "schemaVersion": 1,
   "scope": "The caller-side environments the published installation sets on an owner to reach another owner, and the target owner's own declared listener each one names. The gRPC peer graph is declared by communication.edges; this block declares the retained HTTP peer origins that graph does not carry, so every environment the installation uses to reach a peer is declared exactly once and never twice.",
-  "principals": "caller and target are transport principals, the same identities communication.edges uses: gateway resolves to tenant in the gateway-integration deployment unit, and console_bff and control_plane are transport principals rather than business owners.",
+  "principals": "caller and target are transport principals, the same identities communication.edges uses: gateway resolves to tenant in the gateway-integration deployment unit, and console_bff is a transport principal rather than a business owner.",
   "binding": "targetAddressEnv names the target owner's own declared listen environment, and originScheme names the scheme the peer origin uses; it is one of the schemes this block declares in originSchemes. The port a consumer must reach is that owner's declared listener port, read from the target's own process declaration; this block restates no port and names no host. An installation that runs the owners in one network namespace resolves a peer through this declaration: it takes the target's own effective listener address, keeps the declared scheme and effective listener port, converts a wildcard listener host to its matching loopback interface, and preserves an explicitly bound listener host. Nothing is invented and no port is restated.",
   "originSchemes": [
    "http"
   ],
   "activation": "configured entries apply when the caller's environment carries a value, following that entry's configuredAddressSemantics. The edge graph keeps its own required and configured admission rules; this block never relaxes them.",
   "entries": [
-   {
-    "caller": "control_plane",
-    "target": "fabric",
-    "addressEnv": "FABRIC_URL",
-    "tokenEnv": "OPL_FABRIC_SERVICE_TOKEN",
-    "targetAddressEnv": "FABRIC_ADDR",
-    "originScheme": "http",
-    "activation": "configured",
-    "configuredAddressSemantics": "trimmed-nonempty"
-   },
-   {
-    "caller": "control_plane",
-    "target": "ledger",
-    "addressEnv": "LEDGER_URL",
-    "tokenEnv": "OPL_LEDGER_SERVICE_TOKEN",
-    "targetAddressEnv": "LEDGER_ADDR",
-    "originScheme": "http",
-    "activation": "configured",
-    "configuredAddressSemantics": "trimmed-nonempty"
-   },
    {
     "caller": "serve",
     "target": "fabric",

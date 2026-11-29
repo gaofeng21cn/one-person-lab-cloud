@@ -42,8 +42,6 @@ func TestChildPreservesConfiguredListeners(t *testing.T) {
 		{"fabric", "FABRIC_ADDR", "127.0.0.2:19114"},
 		{"capability", "OPL_CAPABILITY_ADDR", "[::1]:19121"},
 		{"console-bff", "OPL_BFF_ADDR", "127.0.0.1:19190"},
-		{"control-plane", "CONTROL_PLANE_ADDR", "127.0.0.1:19787"},
-		{"control-plane", "PORT", "9000"},
 		{"ledger", "LEDGER_ADDR", "127.0.0.1:19081"},
 		{"serve", "OPL_SERVE_ACCESS_ADDR", "127.0.0.1:19192"},
 		{"capability", "OPL_CAPABILITY_OBJECT_LISTEN_ADDR", "127.0.0.1:19191"},
@@ -104,7 +102,7 @@ func TestHTTPCallerAndReadinessReachTheRealTargetListener(t *testing.T) {
 				t.Fatalf("readiness did not reach the owner's effective bind: %v", err)
 			}
 			client := &http.Client{Timeout: time.Second, Transport: &http.Transport{Proxy: nil}}
-			for _, tc := range []struct{ service, name string }{{"control-plane", "FABRIC_URL"}, {"serve", "OPL_FABRIC_APPLICATION_URL"}} {
+			for _, tc := range []struct{ service, name string }{{"serve", "OPL_FABRIC_APPLICATION_URL"}} {
 				caller := projectedInstallation(t, installation, tc.service)
 				response, err := client.Get(caller[tc.name] + "/readyz")
 				if err != nil {

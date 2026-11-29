@@ -25,18 +25,6 @@ updates:
     open-pull-requests-limit: 2
 
   - package-ecosystem: gomod
-    directory: /services/control-plane
-    schedule:
-      interval: weekly
-      time: "03:00"
-      timezone: Asia/Shanghai
-    groups:
-      go-modules:
-        patterns:
-          - "*"
-    open-pull-requests-limit: 1
-
-  - package-ecosystem: gomod
     directory: /services/fabric
     schedule:
       interval: weekly

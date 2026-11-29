@@ -304,20 +304,19 @@ function composeServices(text) {
 function ownerReadback(bundle, env, sourceSha) {
   // Two criteria, and each identity is probed by the one that belongs to it.
   // An owner is a data owner and is probed over its gRPC health service. The
-  // Control Plane and the Console BFF are deployment units rather than data
-  // owners: they carry a transport identity, not an owner identity, so they
-  // are probed over the HTTP surface each one serves.
+  // Console BFF is a deployment unit rather than a data owner: it carries a
+  // transport identity, not an owner identity, so it is probed over the HTTP
+  // surface it serves.
   const probes = [
     ['cloud-backend', 'tenant', '127.0.0.1:8187'], ['cloud-backend', 'resource_catalog', '127.0.0.1:8186'],
     ['cloud-backend', 'ledger', '127.0.0.1:8081'], ['cloud-backend', 'capability', '127.0.0.1:8181'],
     ['cloud-backend', 'build', '127.0.0.1:8182'], ['cloud-backend', 'runtime_control', '127.0.0.1:8183'],
     ['cloud-backend', 'workspace', '127.0.0.1:8184'], ['cloud-backend', 'serve', '127.0.0.1:8185'],
-    ['cloud-backend', 'fabric', '127.0.0.1:8188'], ['cloud-backend', 'console_bff', 'http://127.0.0.1:8190'],
-    ['cloud-backend', 'control_plane', 'http://127.0.0.1:8787']
+    ['cloud-backend', 'fabric', '127.0.0.1:8188'], ['cloud-backend', 'console_bff', 'http://127.0.0.1:8190']
   ];
   for (const [service, owner, address] of probes) {
     const args = ['-f', 'compose.cloud.yaml', 'exec', '-T', service, '/usr/local/bin/opl-owner-probe', '--owner', owner, '--addr', address, '--timeout', '10s'];
-    if (owner === 'control_plane') args.push('--expected-source-sha', sourceSha);
+    if (owner === 'console_bff') args.push('--expected-source-sha', sourceSha);
     let output;
     try { output = compose(bundle, env, args).trim(); } catch (error) { fail(`owner_readback_failed:${owner}:${error.message}`); }
     let result; try { result = JSON.parse(output); } catch { fail(`owner_readback_invalid:${owner}`); }
@@ -396,7 +395,7 @@ async function main(args = process.argv.slice(2)) {
   const pkiDir = values.get('OPL_PKI_DIR');
   requireAbsolute('OPL_PKI_DIR', pkiDir);
   await mkdir(pkiDir, { recursive: true, mode: 0o700 });
-  const pkiNames = ['ca.crt', 'ca.key', 'proxy.crt', 'proxy.key', ...['tenant', 'capability', 'build', 'runtime_control', 'workspace', 'serve', 'resource_catalog', 'ledger', 'fabric', 'console_bff', 'control_plane'].flatMap(name => [`${name}.crt`, `${name}.key`])];
+  const pkiNames = ['ca.crt', 'ca.key', 'proxy.crt', 'proxy.key', ...['tenant', 'capability', 'build', 'runtime_control', 'workspace', 'serve', 'resource_catalog', 'ledger', 'fabric', 'console_bff'].flatMap(name => [`${name}.crt`, `${name}.key`])];
   const pkiPresent = [];
   for (const name of pkiNames) { try { await access(join(pkiDir, name)); pkiPresent.push(name); } catch {} }
   if (pkiPresent.length && pkiPresent.length !== pkiNames.length) fail('installation_pki_incomplete');

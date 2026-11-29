@@ -29,14 +29,3 @@ sql:
         out: services/fabric/internal/fabric/sqlcgen
         sql_package: database/sql
         emit_empty_slices: true
-
-  - engine: postgresql
-    schema:
-      - services/control-plane/migrations/202607150003_ent_schema.sql
-    queries: services/control-plane/internal/server/queries.sql
-    gen:
-      go:
-        package: sqlcgen
-        out: services/control-plane/internal/server/sqlcgen
-        sql_package: pgx/v5
-        emit_empty_slices: true

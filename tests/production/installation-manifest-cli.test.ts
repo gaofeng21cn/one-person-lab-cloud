@@ -66,9 +66,13 @@ test("installation CLI rejects competing listeners in one Pod network namespace"
     const sidecar: any = { name: "other-listener", image: "example.invalid/sidecar:1", ports: [{ name: "other", containerPort: 8184 }] };
     if (form === "numeric-target") list.items.find(item => item.kind === "Service" && item.metadata.name === "workspace-rpc").spec.ports[0].targetPort = 8184;
     if (form === "product-listener-without-ports") {
+      // The Console BFF owner is the Product process that binds a published
+      // listener. This Pod installs that owner once, so the fixture drops the
+      // separate Console BFF Deployment and the Pod's own copy is the only one.
+      list.items = list.items.filter(item => !(item.kind === "Deployment" && item.metadata.name === "unit-console-bff"));
       sidecar.image = container(list, "workspace").image;
-      sidecar.command = ["/usr/local/bin/opl-control-plane"];
-      sidecar.env = [{ name: "CONTROL_PLANE_ADDR", value: ":8184" }];
+      sidecar.command = ["/usr/local/bin/opl-console-bff"];
+      sidecar.env = [{ name: "OPL_BFF_ADDR", value: ":8184" }];
       delete sidecar.ports;
     }
     if (form === "restartable-init-container") pod.initContainers = [{ ...sidecar, restartPolicy: "Always" }];
@@ -344,8 +348,8 @@ test("installation CLI names the cause of a rejected live backend structure or p
       pod.spec.containers.push({ name: "live-sidecar", image: "example.invalid/sidecar:1", ports: [{ name: "rpc", containerPort: 9443 }] });
     }],
     ["live Product sidecar listens without declaring ports", "endpoint_pod_port_conflict", ({ pod }) => {
-      pod.spec.containers.push({ name: "live-control-plane", image: pod.spec.containers[0].image,
-        command: ["/usr/local/bin/opl-control-plane"], env: [{ name: "CONTROL_PLANE_ADDR", value: ":8184" }] });
+      pod.spec.containers.push({ name: "live-console-bff", image: pod.spec.containers[0].image,
+        command: ["/usr/local/bin/opl-console-bff"], env: [{ name: "OPL_BFF_ADDR", value: ":8184" }] });
     }],
     ["live restartable init claims the RPC port", "endpoint_pod_port_conflict", ({ pod }) => {
       pod.spec.initContainers = [{ name: "live-init", image: "example.invalid/init:1", restartPolicy: "Always", ports: [{ containerPort: 8184 }] }];
@@ -735,12 +739,16 @@ test("installation CLI rejects ambiguous Kubernetes process, env, Service and na
 
 test("installation CLI consumes the whole explicit RPC graph and preserves optional and legacy profiles", async () => {
   const full = workedInstallation();
-  const control = structuredClone(deployment(full, "console-bff"));
-  control.metadata.name = "unit-control-plane";
-  control.spec.template.metadata.labels = { unit: "control-plane" };
-  control.spec.template.spec.containers[0].command = ["/usr/local/bin/opl-control-plane"];
-  control.spec.template.spec.containers[0].env = [{ name: "CONTROL_PLANE_ADDR", value: ":8787" }];
-  full.items.push(control);
+  // An extra unit that is no Product owner reaches no owner over the typed
+  // contract, so the installation wires no CloudIdentity caller for it and the
+  // proven graph stays the whole explicit one.
+  const second = structuredClone(deployment(full, "console-bff"));
+  second.metadata.name = "unit-extra-http";
+  second.spec.template.metadata.labels = { unit: "extra-http" };
+  second.spec.template.spec.containers[0].image = "example.invalid/extra-http@sha256:" + "c".repeat(64);
+  second.spec.template.spec.containers[0].command = ["/usr/local/bin/extra-http"];
+  second.spec.template.spec.containers[0].env = [];
+  full.items.push(second);
   const result = await invoke(full);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(result.report.communication.edges.length, 47);
@@ -782,7 +790,7 @@ test("installation CLI consumes the whole explicit RPC graph and preserves optio
   const legacy = workedInstallation();
   legacy.items = legacy.items.filter(item => item.kind === "Deployment" && ["unit-fabric", "unit-ledger"].includes(item.metadata.name));
   for (const item of legacy.items) item.spec.template.spec.containers[0].env = [];
-  legacy.items.push(control);
+  legacy.items.push(second);
   const oldProfile = await invoke(legacy);
   assert.equal(oldProfile.status, 0, oldProfile.stdout + oldProfile.stderr);
   assert.deepEqual(oldProfile.report.communication.edges, []);
@@ -863,24 +871,6 @@ test("installation CLI resolves declared ConfigMap envFrom with Kubernetes overr
   assert.equal((await invoke(list)).report.errors.some(error => error.code === "rpc_service_target_mismatch"), true);
 });
 
-test("installation CLI recognizes the Product image default Control Plane command without inventing an RPC caller", async () => {
-  const list = workedInstallation();
-  const control = structuredClone(deployment(list, "console-bff"));
-  control.metadata.name = "retained-control-plane";
-  control.spec.template.metadata.labels = { unit: "control-plane" };
-  delete control.spec.template.spec.containers[0].command;
-  control.spec.template.spec.containers[0].env = [];
-  list.items.push(control);
-  const result = await invoke(list);
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.report.communication.edges.length, 47);
-  assert.ok(!result.report.communication.edges.some(edge => edge.callerDeployment === "retained-control-plane"));
-  control.spec.template.spec.containers[0].args = ["/bin/unknown"];
-  const opaque = await invoke(list);
-  assert.equal(opaque.status, 1);
-  assert.ok(opaque.report.errors.some(error => error.code === "installation_process_unproven"));
-});
-
 test("installation CLI still proves policy for a Service call back into the same Deployment", async () => {
   const list = workedInstallation();
   container(list, "gateway-integration").env.push({ name: "OPL_CLOUD_IDENTITY_URL", value: "gateway-integration-rpc:9187" },
@@ -957,11 +947,10 @@ test("installation CLI always declares the Product minimum token length for the 
 });
 
 
-test("installation CLI admits the retained Control Plane without an owner caller", async () => {
+test("installation CLI admits a non-owner unit without inventing an owner caller", async () => {
   const list = workedInstallation();
-  const image = container(list, "serve").image;
   list.items.push({ apiVersion: "apps/v1", kind: "Deployment", metadata: { name: "retained-http", namespace: "installation" }, spec: {
-    template: { metadata: { labels: { unit: "retained-http" } }, spec: { containers: [{ name: "control-plane", image,
+    template: { metadata: { labels: { unit: "retained-http" } }, spec: { containers: [{ name: "sidecar", image: "example.invalid/sidecar@sha256:" + "b".repeat(64),
       env: [
         { name: "OPL_CLOUD_IDENTITY_URL", value: "gateway-integration-rpc:9187" },
         { name: "OPL_CLOUD_IDENTITY_TOKEN", valueFrom: { secretKeyRef: { name: "http-auth", key: "outbound" } } },
@@ -970,14 +959,14 @@ test("installation CLI admits the retained Control Plane without an owner caller
   policy(list, "gateway-integration").spec.ingress[0].from.push({ podSelector: { matchLabels: { unit: "retained-http" } } });
   const result = await invoke(list);
   assert.equal(result.status, 0, result.stderr);
-  // The retained Control Plane reaches no owner, so the installation wires
-  // no CloudIdentity caller for it and the manifest demands no such edge.
-  assert.equal(result.report.communication.edges.find(e => e.caller === "control_plane"), undefined);
+  // The retained unit is no owner, so the installation wires no CloudIdentity
+  // caller for it and the manifest demands no such edge.
+  assert.equal(result.report.communication.edges.find(e => e.callerDeployment === "retained-http"), undefined);
   const retained = list.items.find(item => item.metadata.name === "retained-http").spec.template.spec.containers[0];
   retained.env = retained.env.filter(e => !["OPL_CLOUD_IDENTITY_URL", "OPL_CLOUD_IDENTITY_TOKEN"].includes(e.name));
   const withoutIdentity = await invoke(list);
   assert.equal(withoutIdentity.status, 0, withoutIdentity.stderr);
-  assert.equal(withoutIdentity.report.communication.edges.find(e => e.caller === "control_plane"), undefined);
+  assert.equal(withoutIdentity.report.communication.edges.find(e => e.callerDeployment === "retained-http"), undefined);
 });
 
 
@@ -997,20 +986,30 @@ test("installation CLI proves the complete daemon argv before admitting a Produc
     assert.ok(result.report.errors.some(error => error.code === "installation_process_unproven"));
     assert.deepEqual(result.report.communication.edges, []);
   });
+  await t.test("explicit empty args", async () => {
+    const list = workedInstallation();
+    const selected = container(list, "serve");
+    selected.command = ["/usr/local/bin/opl-serve"]; selected.args = [];
+    const result = await invoke(list);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.ok(result.report.communication.edges.some(edge => edge.caller === "serve"));
+  });
+  // The product image's own default command is the composed Cloud backend, not
+  // a single owner process. A container that declares no command therefore
+  // runs the composed unit, which this per-owner installation shape does not
+  // declare: the admission refuses it instead of inventing an owner caller.
   for (const [name, command, args] of [
-    ["explicit empty args", ["/usr/local/bin/opl-serve"], []],
     ["image default with explicit empty args", undefined, []],
     ["empty Kubernetes command uses image CMD", [], []],
   ] as const) await t.test(name, async () => {
     const list = workedInstallation();
-    const selected = container(list, name.startsWith("image default") || name.includes("image CMD") ? "console-bff" : "serve");
+    const selected = container(list, "console-bff");
     selected.command = command; selected.args = args;
-    if (name.startsWith("image default") || name.includes("image CMD")) {
-      selected.env = [];
-    }
+    selected.env = [];
     const result = await invoke(list);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.ok(result.report.communication.edges.some(edge => edge.caller === "serve"));
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.ok(result.report.errors.some(error => error.code === "installation_process_unproven"), result.stdout);
+    assert.deepEqual(result.report.communication.edges, []);
   });
 });
 

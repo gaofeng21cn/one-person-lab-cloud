@@ -6,7 +6,7 @@
 # self-contained: every service, volume, network and config it needs is
 # declared here, and it reads no other Compose file.
 #
-# All 11 Cloud owner processes run inside `cloud-backend` under
+# All 10 Cloud owner processes run inside `cloud-backend` under
 # `/usr/local/bin/opl-cloud-composition`, reading the baked owner topology
 # contract (`/app/contracts/opl-cloud-owner-topology.json`) and isolating each
 # child's database DSN, mTLS keypair (`OPL_GRPC_CERT_DIR=/pki`), and declared
@@ -27,7 +27,6 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${OPL_POSTGRES_ADMIN_PASSWORD:?Set OPL_POSTGRES_ADMIN_PASSWORD}
       POSTGRES_DB: postgres
-      OPL_CONTROL_PLANE_DATABASE_PASSWORD: ${OPL_CONTROL_PLANE_DATABASE_PASSWORD:?Set OPL_CONTROL_PLANE_DATABASE_PASSWORD}
       OPL_FABRIC_DATABASE_PASSWORD: ${OPL_FABRIC_DATABASE_PASSWORD:?Set OPL_FABRIC_DATABASE_PASSWORD}
       OPL_LEDGER_DATABASE_PASSWORD: ${OPL_LEDGER_DATABASE_PASSWORD:?Set OPL_LEDGER_DATABASE_PASSWORD}
       OPL_CAPABILITY_DATABASE_PASSWORD: ${OPL_CAPABILITY_DATABASE_PASSWORD:?Set OPL_CAPABILITY_DATABASE_PASSWORD}
@@ -48,7 +47,6 @@ services:
       test:
         - CMD-SHELL
         - >-
-          PGPASSWORD="$$OPL_CONTROL_PLANE_DATABASE_PASSWORD" psql -h 127.0.0.1 -U opl_control_plane -d opl_control_plane -Atqc 'select 1' >/dev/null &&
           PGPASSWORD="$$OPL_FABRIC_DATABASE_PASSWORD" psql -h 127.0.0.1 -U opl_fabric_owner -d opl_fabric -Atqc 'select 1' >/dev/null &&
           PGPASSWORD="$$OPL_LEDGER_DATABASE_PASSWORD" psql -h 127.0.0.1 -U opl_ledger -d opl_ledger -Atqc 'select 1' >/dev/null &&
           PGPASSWORD="$$OPL_CAPABILITY_DATABASE_PASSWORD" psql -h 127.0.0.1 -U opl_capability_owner -d opl_capability -Atqc 'select 1' >/dev/null &&
@@ -66,23 +64,25 @@ services:
       opl-cloud-local-v2:
         ipv4_address: ${OPL_POSTGRES_HOST:-172.29.0.10}
 
-  # The composed Cloud backend deployment unit. Runs all 11 declared owner
+  # The composed Cloud backend deployment unit. Runs all 10 declared owner
   # processes in one process space via opl-cloud-composition while preserving
   # per-owner PostgreSQL roles, mTLS service identities and allowlists.
   cloud-backend:
     image: ${OPL_CLOUD_IMAGE:?Set OPL_CLOUD_IMAGE to the product image digest}
     restart: unless-stopped
     init: true
-    # Owner processes read 0600 PKI private keys, serve Capability object storage,
-    # and drive host Docker / prjquota via Local-Docker Fabric.
-    user: root
+    # The product image's own application user. The owner processes never need
+    # the root identity: the image declares this user, the object store and the
+    # build and fabric volumes belong to it, and the PKI the installation
+    # generates is readable by it.
+    user: opl
     cap_add:
       - SYS_ADMIN
     networks:
       - opl-cloud-local-v2
     command: ["/usr/local/bin/opl-cloud-composition"]
     labels:
-      opl.fabric.local-docker.gateway: control-plane
+      opl.fabric.local-docker.gateway: gateway
       opl.cloud.fabric-provider: local-docker
     environment:
       NODE_ENV: production
@@ -93,10 +93,10 @@ services:
       SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
       OPL_CLOUD_IDENTITY_URL: 127.0.0.1:8187
       OPL_CLOUD_IDENTITY_TOKEN: ${OPL_CLOUD_IDENTITY_TOKEN:?Set OPL_CLOUD_IDENTITY_TOKEN}
-      # Database connections: DATABASE_URL serves retained legacy consumers
-      # (control-plane, ledger, fabric HTTP); each extracted owner receives its
-      # own explicit composition database URL projected by opl-cloud-composition.
-      DATABASE_URL: postgresql://opl_control_plane:${OPL_CONTROL_PLANE_DATABASE_PASSWORD:?Set OPL_CONTROL_PLANE_DATABASE_PASSWORD}@${OPL_POSTGRES_HOST:-172.29.0.10}:5432/opl_control_plane?sslmode=disable
+      # Database connections: DATABASE_URL serves the retained legacy consumers
+      # (ledger, fabric HTTP); each extracted owner receives its own explicit
+      # composition database URL projected by opl-cloud-composition.
+      DATABASE_URL: postgresql://opl_ledger:${OPL_LEDGER_DATABASE_PASSWORD:?Set OPL_LEDGER_DATABASE_PASSWORD}@${OPL_POSTGRES_HOST:-172.29.0.10}:5432/opl_ledger?sslmode=disable
       OPL_TENANT_DATABASE_URL: postgresql://opl_tenant_owner:${OPL_TENANT_DATABASE_PASSWORD:?Set OPL_TENANT_DATABASE_PASSWORD}@${OPL_POSTGRES_HOST:-172.29.0.10}:5432/opl_tenant?sslmode=disable
       OPL_GATEWAY_DATABASE_URL: postgresql://opl_gateway_owner:${OPL_GATEWAY_DATABASE_PASSWORD:?Set OPL_GATEWAY_DATABASE_PASSWORD}@${OPL_POSTGRES_HOST:-172.29.0.10}:5432/opl_gateway?sslmode=disable
       OPL_RESOURCE_CATALOG_DATABASE_URL: postgresql://opl_resource_catalog_owner:${OPL_RESOURCE_CATALOG_DATABASE_PASSWORD:?Set OPL_RESOURCE_CATALOG_DATABASE_PASSWORD}@${OPL_POSTGRES_HOST:-172.29.0.10}:5432/opl_resource_catalog?sslmode=disable
@@ -121,8 +121,6 @@ services:
       OPL_BFF_ADDR: ":8190"
       LEDGER_ADDR: ":8081"
       FABRIC_ADDR: ":8082"
-      CONTROL_PLANE_ADDR: ":8787"
-      PORT: "8787"
       # Caller peer addresses resolved over loopback inside the shared container.
       OPL_CAPABILITY_URL: 127.0.0.1:8181
       OPL_BUILD_URL: 127.0.0.1:8182
@@ -252,7 +250,7 @@ services:
 
   # The same-origin entry. The Console is served from one origin and routes
   # /api/v2/ and Console SPA static assets (/) to Console BFF inside
-  # cloud-backend, while keeping /api/ on the retained Control Plane listener.
+  # cloud-backend.
   cloud-local-v2:
     image: nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
     restart: unless-stopped

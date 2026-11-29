@@ -369,12 +369,11 @@ test("every owner entrypoint is declared with the address and peer identity it r
 test("every process that is not an ownerservice entrypoint is declared with its own listen contract", async () => {
   const topology = await loadTopology();
   const byService = new Map(topology.processes.map((process) => [process.service, process]));
-  // These three own their own startup path rather than ownerservice.LoadConfig,
+  // These two own their own startup path rather than ownerservice.LoadConfig,
   // so the exact literal and default are asserted from the owning file.
   for (const [service, file, defaultAddress] of [
     ["fabric", "services/fabric/module/run.go", ":8082"],
-    ["console-bff", "apps/console-bff/module/run.go", ":8190"],
-    ["control-plane", "services/control-plane/module/run.go", ":8787"]
+    ["console-bff", "apps/console-bff/module/run.go", ":8190"]
   ] as const) {
     const process = byService.get(service);
     assert.ok(process, `${service} must be declared in ${topologyPath}`);
@@ -602,7 +601,6 @@ function surfacePrefix(path: string): string {
 
 // ownerProcesses is the process set whose HTTP surfaces the declaration covers.
 const ownerProcessDirectories: Array<[string, string]> = [
-  ["control-plane", "services/control-plane"],
   ["console-bff", "apps/console-bff"],
   ["fabric", "services/fabric"],
   ["ledger", "services/ledger"],
@@ -694,7 +692,7 @@ test("the declaration matches literal HTTP registrations in the Cloud processes"
 test("every API path the Console calls is served by a declared browser-facing process", async () => {
   const topology = await loadTopology();
   const browserFacing = topology.browserApiSurface.surfaces.filter((surface) => surface.browserFacing);
-  assert.ok(browserFacing.length >= 2, "the declaration must name the browser-facing surfaces");
+  assert.ok(browserFacing.length >= 1, "the declaration must name the browser-facing surfaces");
   for (const prefix of [...(await consoleApiPrefixes())].sort()) {
     const match = browserFacing.filter((surface) => prefix.startsWith(surface.prefix)).sort((a, b) => b.prefix.length - a.prefix.length)[0];
     assert.ok(match, `the Console calls ${prefix} but no declared browser-facing process serves it`);
@@ -771,12 +769,11 @@ async function transportPrincipalByEnvPrefix(names: Map<string, string>): Promis
 // processPrincipal names the transport identity one process presents on every
 // outbound owner call: the owner identity it loads its own configuration with,
 // or the Console BFF identity, which is a transport principal and not an owner.
-// The retained Control Plane is also a transport principal, not a target owner.
 async function processPrincipal(names: Map<string, string>, consoleBFF: string): Promise<Map<string, string>> {
   const principals = new Map<string, string>();
   const transport = await readFile("packages/contracts/go/owneridentity/transport.go", "utf8");
   const controlPlane = transport.match(/^const ControlPlane Service = "([a-z_]+)"$/m);
-  assert.ok(controlPlane, "the retained reader needs its actual transport identity");
+  assert.ok(controlPlane, "the transport contract must still name the retired Control Plane transport principal");
   for (const [service, directory] of ownerProcessDirectories) {
     for (const file of await goFiles(directory)) {
       const source = await readFile(file, "utf8");
@@ -784,7 +781,6 @@ async function processPrincipal(names: Map<string, string>, consoleBFF: string):
         principals.set(service, names.get(match[1]) as string);
       }
       if (/DialOptions\(\s*owneridentity\.ConsoleBFF\s*,/.test(source)) principals.set(service, consoleBFF);
-      if (/DialOptions\(\s*owneridentity\.ControlPlane\s*,/.test(source)) principals.set(service, controlPlane[1]);
     }
   }
   assert.ok(principals.get("gateway-integration") === "tenant",

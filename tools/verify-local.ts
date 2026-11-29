@@ -37,7 +37,6 @@ export const postgresImage = composePostgresImage();
 
 export const goModules = Object.freeze([
   "packages/contracts/go",
-  "services/control-plane",
   "services/fabric",
   "services/ledger",
   "services/internal/postgresmigrate",
@@ -74,22 +73,52 @@ export const databaseFreeCapabilityMarkers = Object.freeze([
 ]);
 
 /**
- * The money and business chain the control-plane database-free lane must always
- * account for. Each name must appear in that lane's own run as an executed
- * test, or as a test excluded by a declared capability marker. A name that
- * stops running, is renamed, or is filtered away fails the gate rather than
- * quietly reducing coverage.
+ * The money and business chain the database-free lanes must always account
+ * for. Each name must appear in its own lane's run as an executed test, or as
+ * a test excluded by a declared capability marker. A name that stops running,
+ * is renamed, or is filtered away fails the gate rather than quietly reducing
+ * coverage.
+ *
+ * The chain lives in the owners that hold the money. The Workspace owner
+ * settles, refunds and renews a customer purchase; the Console BFF publishes
+ * the customer Gateway reveal the Gateway owner answers. The retired Control
+ * Plane held none of these facts, so its removal does not remove a proof: it
+ * moves a proof to the owner that now holds the fact it was about.
  */
 export const declaredMoneyChainTests = Object.freeze([
-  "TestD1FinanceBusinessChain",
-  "TestD1RefundReservationPostgres",
-  "TestD1RenewalRejectsConflictingTransactionBeforeFulfillment",
-  "TestD1RenewalRefundRequiresTheOriginalConfirmedDebit",
-  "TestD1RenewalUnknownDebitWaitsForAuthoritativeHistoryAcrossRestart",
-  "TestD4ExpiredWorkspaceRequiresExplicitOriginalRenewalAfterTopUp",
-  "TestGatewayRevealAuditFailureDoesNotReturnKey",
-  "TestGatewayRevealDoesNotLeakAcrossAccounts",
-  "TestGatewayRevealFailsClosed"
+  "TestUnfinishedPaidDeletionUsesOriginalFundingAndFulfillment",
+  "TestConcurrentDeletionIntentsShareOneWorkspaceOperation",
+  "TestPaidRuntimeRejectsWrongOrderAmountAndMissingEvidence",
+  "TestDeleteWorkspaceWithoutConfirmedAbsenceDoesNotRefund",
+  "TestUnknownChargeIsReadBackAndNeverRefunded",
+  "TestRenewWorkspaceRefusesAnEndedPaidTermBeforeAnyCharge",
+  "TestPersonalGatewayKeyRevealReturnsTheSecretOnceAndNeverAcrossAccounts",
+  "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess",
+  "TestPersonalGatewayKeySecretIsNeverStoredByTheRoute"
+]);
+
+/**
+ * The Workspace owner's share of the money chain. These tests live in the
+ * package that settles, refunds and renews a customer purchase.
+ */
+export const workspaceMoneyChainTests = Object.freeze([
+  "TestUnfinishedPaidDeletionUsesOriginalFundingAndFulfillment",
+  "TestConcurrentDeletionIntentsShareOneWorkspaceOperation",
+  "TestPaidRuntimeRejectsWrongOrderAmountAndMissingEvidence",
+  "TestDeleteWorkspaceWithoutConfirmedAbsenceDoesNotRefund",
+  "TestUnknownChargeIsReadBackAndNeverRefunded",
+  "TestRenewWorkspaceRefusesAnEndedPaidTermBeforeAnyCharge"
+]);
+
+/**
+ * The Console's share of the money chain. These tests live in the package
+ * that publishes the customer Gateway reveal, and they run without a
+ * database.
+ */
+export const gatewayRevealChainTests = Object.freeze([
+  "TestPersonalGatewayKeyRevealReturnsTheSecretOnceAndNeverAcrossAccounts",
+  "TestPersonalGatewayKeyProviderFailureNeverReportsSuccess",
+  "TestPersonalGatewayKeySecretIsNeverStoredByTheRoute"
 ]);
 
 /**
@@ -97,11 +126,7 @@ export const declaredMoneyChainTests = Object.freeze([
  * a capability marker may never excuse them: the Gateway reveal family runs
  * without a database, so "excluded" here means the lane stopped proving it.
  */
-export const databaseFreeRequiredTests = Object.freeze([
-  "TestGatewayRevealAuditFailureDoesNotReturnKey",
-  "TestGatewayRevealDoesNotLeakAcrossAccounts",
-  "TestGatewayRevealFailsClosed"
-]);
+export const databaseFreeRequiredTests = gatewayRevealChainTests;
 
 export type DatabaseFreeGoTestSpec = {
   cwd: string;
@@ -120,15 +145,21 @@ export type DatabaseFreeGoTestSpec = {
 
 export const databaseFreeGoTestSpecs: readonly DatabaseFreeGoTestSpec[] = Object.freeze([
   { cwd: "packages/contracts/go", packages: ["./..."] },
-  { cwd: "services/control-plane", packages: ["./cmd/control-plane", "./internal/clients"] },
-  // The customer settlement, refund, renewal and Gateway reconciliation chain
-  // lives in internal/server, together with PostgreSQL-gated suites. The whole
-  // package runs here: the gated suites declare their own capability and are
-  // reported as excluded, and the declared money chain below proves it.
+  // The customer settlement, refund and renewal chain lives in the Workspace
+  // owner, together with PostgreSQL-gated suites. The whole package runs here:
+  // the gated suites declare their own capability and are reported as
+  // excluded, and the declared money chain below proves it.
   // The executed-test floor is the broad-coverage proof this lane used to get
   // from a duplicated end-to-end meta test: it keeps a filtered or truncated
   // package run visible at the lane itself, without running the package twice.
-  { cwd: "services/control-plane", packages: ["./internal/server"], declaredTests: declaredMoneyChainTests, minimumExecutedTests: 1001, requiredExecutedTests: databaseFreeRequiredTests },
+  // The floor is the number this lane actually executes without a database
+  // (measured on this tree: 140 executed tests), so a filter or a truncation
+  // that shrinks the lane is visible at the lane itself.
+  { cwd: "services/workspace", packages: ["./internal/launch"], declaredTests: workspaceMoneyChainTests, minimumExecutedTests: 140 },
+  // The customer Gateway reveal family lives in the Console BFF, the package
+  // that publishes the reveal the Gateway owner answers. It runs without a
+  // database, so the whole family must execute rather than be excused.
+  { cwd: "apps/console-bff", packages: ["./internal/httpapi"], declaredTests: gatewayRevealChainTests, minimumExecutedTests: 400, requiredExecutedTests: databaseFreeRequiredTests },
   { cwd: "services/fabric", packages: ["./cmd/fabric", "./cmd/opl-tencent-provisioner", "./cmd/opl-node-image-retire", "./internal/http", "./coordination"] },
   { cwd: "services/ledger", packages: ["./cmd/ledger", "./internal/http"] },
   { cwd: "services/serve", packages: ["./cmd/server"] },
@@ -149,6 +180,24 @@ export const databaseFreeGoTestSpecs: readonly DatabaseFreeGoTestSpec[] = Object
   // in the exhaustive gate instead of only in a focused run.
   { cwd: "tools/go", packages: ["./..."] }
 ]);
+
+/**
+ * Every declared money-chain name is declared by exactly one database-free
+ * lane. A name no lane declares is no proof at all, and a name two lanes
+ * declare is one proof counted twice, so the partition is checked rather than
+ * assumed.
+ */
+export function moneyChainLaneDeclarationFailures(): string[] {
+  const declared = databaseFreeGoTestSpecs.flatMap((spec) => [...(spec.declaredTests ?? [])]);
+  const missing = declaredMoneyChainTests.filter((name) => !declared.includes(name));
+  const extra = declared.filter((name) => !declaredMoneyChainTests.includes(name));
+  const duplicated = declared.filter((name, index) => declared.indexOf(name) !== index);
+  return [
+    ...missing.map((name) => `the money chain declares ${name} but no database-free lane declares it`),
+    ...extra.map((name) => `the database-free lanes declare ${name}, which is not part of the money chain`),
+    ...duplicated.map((name) => `the database-free lanes declare ${name} more than once`)
+  ];
+}
 
 export type VerificationStep = {
   name: string;
@@ -290,7 +339,6 @@ export const postgresVerificationSpecs = Object.freeze([
   { cwd: "services/resource-catalog" },
   { cwd: "services/serve" },
   { cwd: "services/ledger" },
-  { cwd: "services/control-plane", timeout: "15m" },
   // The application replacement scenario has a 15-minute overall budget;
   // leave time for the other Fabric tests and exact fixture cleanup as well.
   { cwd: "services/fabric", timeout: "20m" }

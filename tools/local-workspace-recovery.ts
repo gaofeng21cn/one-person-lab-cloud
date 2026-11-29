@@ -159,7 +159,7 @@ export function localJ1CleanupPlan({ ready = false, launchSubmitted = false, aut
   const disposition = localJ1FailureDisposition({ ready, launchSubmitted, externalWrites });
   return {
     ...disposition,
-    stopServices: disposition.preserveRecoveryAuthority ? [] : ["control-plane", "fabric", "ledger", "postgres"],
+    stopServices: disposition.preserveRecoveryAuthority ? [] : ["fabric", "ledger", "postgres"],
     removeComposeVolumes: disposition.cleanup,
     removeRecoveryRoot: disposition.cleanup
   };

@@ -30,7 +30,7 @@ services:
       # Fabric owns infrastructure provisioning and the retained application caller.
       # Serve owns new application execution. These infrastructure credentials
       # are supplied by the installer secret environment and are never written to
-      # the Workspace or Control Plane containers.
+      # the Workspace containers.
       TENCENTCLOUD_SECRET_ID: ${TENCENTCLOUD_SECRET_ID:?Set TENCENTCLOUD_SECRET_ID}
       TENCENTCLOUD_SECRET_KEY: ${TENCENTCLOUD_SECRET_KEY:?Set TENCENTCLOUD_SECRET_KEY}
       TENCENTCLOUD_REGION: ${OPL_TENCENT_REGION:?Set OPL_TENCENT_REGION}
@@ -61,13 +61,3 @@ services:
         source: ${TENCENT_DEPLOY_KUBECONFIG_HOST_PATH:?Set the host path of the TKE deploy kubeconfig}
         target: ${TENCENT_DEPLOY_KUBECONFIG_REF:?Set TENCENT_DEPLOY_KUBECONFIG_REF}
         read_only: true
-
-  control-plane:
-    labels:
-      opl.cloud.fabric-provider: tencent-tke
-    environment:
-      OPL_FABRIC_PROVIDER: tencent-tke
-      OPL_WORKSPACE_IMAGE: ${OPL_WORKSPACE_IMAGE:?Set OPL_WORKSPACE_IMAGE to an immutable Workspace image digest}
-      OPL_WORKSPACE_IMAGE_RELEASES_JSON: ${OPL_WORKSPACE_IMAGE_RELEASES_JSON:?Set the approved immutable Workspace image release catalog}
-      OPL_TENCENT_ZONE: ${OPL_TENCENT_ZONE:?Set OPL_TENCENT_ZONE}
-      OPL_TENCENT_REGION: ${OPL_TENCENT_REGION:?Set OPL_TENCENT_REGION}

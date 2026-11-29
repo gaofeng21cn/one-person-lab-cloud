@@ -29,11 +29,6 @@ paths = ["apps/console-ui/*", "apps/console-ui/**/*", "vite.config.js"]
 order = 1
 
 [[layers]]
-name = "control_plane"
-paths = ["services/control-plane/*", "services/control-plane/**/*"]
-order = 3
-
-[[layers]]
 name = "fabric"
 paths = ["services/fabric/*", "services/fabric/**/*", "packages/fabric/*", "packages/fabric/**/*"]
 order = 4
@@ -52,11 +47,6 @@ order = 2
 name = "verification"
 paths = ["tests/*", "tests/**/*", "package.json"]
 order = 0
-
-[[boundaries]]
-from = "services/control-plane/**/*"
-to = "apps/console-ui/**/*"
-reason = "Control Plane must not import Console UI implementation."
 
 [[boundaries]]
 from = "apps/console-ui/**/*"

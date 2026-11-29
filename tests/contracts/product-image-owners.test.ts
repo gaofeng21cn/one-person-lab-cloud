@@ -49,7 +49,7 @@ test("the product image compiles the unified opl-cloud binary with owner symlink
   const symlinkedOwners = symlinkLoop[1].trim().split(/\s+/).sort();
 
   const expectedModules = await ownerModulePackages();
-  assert.ok(expectedModules.length >= 11, `expected all domain owner modules, saw ${expectedModules.map((m) => m.name).join(",")}`);
+  assert.ok(expectedModules.length >= 10, `expected all domain owner modules, saw ${expectedModules.map((m) => m.name).join(",")}`);
   assert.deepEqual(
     symlinkedOwners,
     expectedModules.map((m) => m.binary).sort(),

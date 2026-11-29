@@ -143,7 +143,6 @@ test("pre-rename installation state migrates once without replacing custom facts
         "ledger",
         "fabric",
         "console_bff",
-        "control_plane",
       ].flatMap((name) => [`${name}.crt`, `${name}.key`]),
     ];
     for (const name of pkiFiles)
@@ -320,7 +319,7 @@ else { console.error('unexpected docker command'); process.exitCode = 1; }
         assert.ok(!calls.some(args => args.includes("inspect") || args.includes("exec")), "incomplete startup must not be accepted by later owner probes");
       } else {
         assert.equal(result.status, 0, `${mode}:${result.stdout}${result.stderr}`);
-        assert.equal(calls.filter(args => args.includes("exec")).length, 11);
+        assert.equal(calls.filter(args => args.includes("exec")).length, 10);
         assert.equal(calls.filter(args => args[0] === "inspect").length, 1);
         assert.match(result.stdout, /OPL Cloud is running/);
       }
@@ -431,7 +430,7 @@ async function writePkiFixture(installDir: string) {
   await mkdir(pki, { recursive: true });
   const names = [
     "ca.crt", "ca.key", "proxy.crt", "proxy.key",
-    ...["tenant", "capability", "build", "runtime_control", "workspace", "serve", "resource_catalog", "ledger", "fabric", "console_bff", "control_plane"]
+    ...["tenant", "capability", "build", "runtime_control", "workspace", "serve", "resource_catalog", "ledger", "fabric", "console_bff"]
       .flatMap(name => [`${name}.crt`, `${name}.key`]),
   ];
   for (const name of names) await writeFile(join(pki, name), `fixture-${name}`);

@@ -43,20 +43,66 @@ func TestOwnerAndGRPCPeerUseTheEffectiveListener(t *testing.T) {
 }
 
 func TestOwnerListenerEnvironmentUsesTheEffectivePort(t *testing.T) {
+	// A process whose listen port also travels in the raw PORT environment
+	// projects that environment to its child, and the child reads the effective
+	// port from it when the address environment carries no port of its own.
 	for _, tc := range []struct {
 		input         environment
 		address, port string
 	}{
 		{environment{}, ":8787", ""},
 		{environment{"PORT": "9000"}, ":9000", "9000"},
-		{environment{"PORT": "9000", "CONTROL_PLANE_ADDR": "localhost:19000"}, "localhost:19000", "9000"},
+		{environment{"PORT": "9000", "OPL_HTTP_ADDR": "localhost:19000"}, "localhost:19000", "9000"},
 	} {
 		tc.input["OPL_GRPC_INSECURE_LOCAL"] = "1"
-		child := projectedInstallation(t, tc.input, "control-plane")
-		if child["CONTROL_PLANE_ADDR"] != tc.address || child["PORT"] != tc.port {
-			t.Fatalf("child address and raw PORT = %q / %q, want %q / %q", child["CONTROL_PLANE_ADDR"], child["PORT"], tc.address, tc.port)
+		child := projectedInstallationWithPortListener(t, tc.input, "console-bff")
+		if child["OPL_HTTP_ADDR"] != tc.address || child["PORT"] != tc.port {
+			t.Fatalf("child address and raw PORT = %q / %q, want %q / %q", child["OPL_HTTP_ADDR"], child["PORT"], tc.address, tc.port)
 		}
 	}
+}
+
+// projectedInstallationWithPortListener projects one service that declares the
+// raw PORT environment as its listen port. The contract's owner topology has
+// no such owner any more, so the shape is declared on a loaded contract for
+// this proof instead of being asserted against a retired one.
+func projectedInstallationWithPortListener(t *testing.T, installation environment, service string) map[string]string {
+	t.Helper()
+	topology, err := Load(contractPath(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for index := range topology.Processes {
+		if topology.Processes[index].Service != service {
+			continue
+		}
+		topology.Processes[index].AddressPortEnv = "PORT"
+		topology.Processes[index].AddressEnv = "OPL_HTTP_ADDR"
+		topology.Processes[index].DefaultAddress = ":8787"
+		found = true
+	}
+	if !found {
+		t.Fatalf("the contract declares no %s process", service)
+	}
+	plan, err := NewPlan(topology, installation.getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := []string{}
+	for k, v := range installation {
+		parent = append(parent, k+"="+v)
+	}
+	child, err := ChildEnvironment(stepFor(t, plan, service).Process, parent, installation.getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, entry := range child {
+		k, v, _ := strings.Cut(entry, "=")
+		got[k] = v
+	}
+	return got
 }
 
 // TestConfiguredOwnerPeerEnvironmentRefusesATargetWithoutAListener proves that
@@ -67,11 +113,14 @@ func TestConfiguredOwnerPeerEnvironmentRefusesATargetWithoutAListener(t *testing
 	if err != nil {
 		t.Fatalf("load the owner topology contract: %v", err)
 	}
+	// A peer whose target declares no listener at all: the rule under test is
+	// that such a target is refused rather than resolved through the
+	// installation's value or an invented port.
 	topology.Communication.Edges = append(topology.Communication.Edges, Edge{
 		Caller:     "capability",
-		Target:     "control_plane",
-		AddressEnv: "OPL_CONTROL_PLANE_PEER",
-		TokenEnv:   "OPL_CONTROL_PLANE_TOKEN",
+		Target:     "undeclared_peer",
+		AddressEnv: "OPL_UNDECLARED_PEER",
+		TokenEnv:   "OPL_UNDECLARED_TOKEN",
 		Activation: "required",
 	})
 	capability, ok := processByPrincipal(topology, "capability")
@@ -82,7 +131,7 @@ func TestConfiguredOwnerPeerEnvironmentRefusesATargetWithoutAListener(t *testing
 	if err == nil {
 		t.Fatal("a peer whose target declares no listener must be refused")
 	}
-	for _, fragment := range []string{"capability", "OPL_CONTROL_PLANE_PEER", "control_plane"} {
+	for _, fragment := range []string{"capability", "OPL_UNDECLARED_PEER", "undeclared_peer"} {
 		if !strings.Contains(err.Error(), fragment) {
 			t.Fatalf("the refusal must name %q, got %q", fragment, err.Error())
 		}
@@ -103,7 +152,6 @@ func TestResolveAddressHonorsListenerValueSemantics(t *testing.T) {
 		{"ledger", "LEDGER_ADDR", " 127.0.0.1:19081 \t", " 127.0.0.1:19081 \t"},
 		{"fabric", "FABRIC_ADDR", " 127.0.0.1:19082 \t", " 127.0.0.1:19082 \t"},
 		{"fabric", "OPL_FABRIC_ADDR", " 127.0.0.1:19188 \t", "127.0.0.1:19188"},
-		{"control_plane", "CONTROL_PLANE_ADDR", " \t", " \t"},
 		{"console_bff", "OPL_BFF_ADDR", " \t", " \t"},
 	} {
 		t.Run(tc.name+"="+tc.input, func(t *testing.T) {
@@ -117,8 +165,8 @@ func TestResolveAddressHonorsListenerValueSemantics(t *testing.T) {
 			}
 		})
 	}
-	controlPlane, _ := processByPrincipal(topology, "control_plane")
-	got, err := ResolveAddress(controlPlane, "CONTROL_PLANE_ADDR", environment{"PORT": " \t"}.getenv)
+	httpOwner := Process{Service: "http-owner", Kind: "http", AddressEnv: "OPL_HTTP_ADDR", AddressPortEnv: "PORT", DefaultAddress: ":8787"}
+	got, err := ResolveAddress(httpOwner, "OPL_HTTP_ADDR", environment{"PORT": " \t"}.getenv)
 	if err != nil || got != ": \t" {
 		t.Fatalf("HTTP PORT must retain raw semantics: %q, %v", got, err)
 	}

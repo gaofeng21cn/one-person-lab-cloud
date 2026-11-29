@@ -52,7 +52,7 @@ test("the composed unit resolves a caller's route to the target's own declared l
     tokenRef: { name: "opl-cloud-internal-service", key: "OPL_RUNTIME_CONTROL_TOKEN" },
     peerRef: { name: "opl-cloud-internal-service", key: "OPL_RUNTIME_CONTROL_PEER_TOKENS" },
     bindAddress: { host: "", port: 8183 },
-    ingressPolicies: ["build-ingress", "capability-ingress", "console-bff-ingress", "control-plane-ingress", "fabric-ingress",
+    ingressPolicies: ["build-ingress", "capability-ingress", "console-bff-ingress", "fabric-ingress",
       "ledger-ingress", "resource-catalog-ingress", "runtime-control-ingress", "serve-ingress", "tenant-ingress", "workspace-ingress"],
     egressPolicies: []
   });
@@ -355,7 +355,7 @@ test("the composed unit refuses a published endpoint that does not name the unit
       composedEndpointSlice(list, "opl-cloud-workspace").endpoints[0].targetRef.uid = "replaced-pod";
     }],
     ["a legacy Endpoints whose target Pod was replaced", "endpoint_pod_absent", (list) => {
-      composedEndpoints(list, "opl-cloud-control-plane").subsets[0].addresses[0].targetRef.uid = "replaced-pod";
+      composedEndpoints(list, "opl-cloud-ledger").subsets[0].addresses[0].targetRef.uid = "replaced-pod";
     }],
     ["an EndpointSlice that publishes a foreign address", "endpoint_address_mismatch", (list) => {
       composedEndpointSlice(list, "opl-cloud-workspace").endpoints[0].addresses[0] = "192.0.2.99";
@@ -401,8 +401,8 @@ test("the composed unit admits an endpoint object that lists no address", async 
   const cases: [string, (fixture: ComposedFixture) => void][] = [
     ["an EndpointSlice with no endpoint", (list) => { composedEndpointSlice(list, "opl-cloud-workspace").endpoints = []; }],
     ["an EndpointSlice with no endpoint list", (list) => { delete composedEndpointSlice(list, "opl-cloud-workspace").endpoints; }],
-    ["a legacy Endpoints with no subset", (list) => { composedEndpoints(list, "opl-cloud-control-plane").subsets = []; }],
-    ["a legacy Endpoints with no address", (list) => { composedEndpoints(list, "opl-cloud-control-plane").subsets[0].addresses = []; }]
+    ["a legacy Endpoints with no subset", (list) => { composedEndpoints(list, "opl-cloud-ledger").subsets = []; }],
+    ["a legacy Endpoints with no address", (list) => { composedEndpoints(list, "opl-cloud-ledger").subsets[0].addresses = []; }]
   ];
   for (const [name, change] of cases) await t.test(name, async () => {
     const list = workedComposedInstallation();
@@ -460,21 +460,7 @@ test("effective listener overrides reject stale ports and admit coherent publish
   });
 });
 
-test("effective listeners honor PORT, defaults, value semantics and unresolved configuration", async t => {
-  await t.test("PORT supplies an unset primary HTTP address", async () => {
-    const list = workedComposedInstallation();
-    const data = composedSharedConfigMap(list).data;
-    delete data.CONTROL_PLANE_ADDR;
-    data.PORT = "9898";
-    assertRejected(await invoke(list), "installation_unit_membership", "member_missing");
-    moveListener(list, 8787, 9898);
-    assert.equal((await invoke(list)).status, 0);
-  });
-  await t.test("an explicit address takes precedence over PORT", async () => {
-    const list = workedComposedInstallation();
-    composedSharedConfigMap(list).data.PORT = "9999";
-    assert.equal((await invoke(list)).status, 0);
-  });
+test("effective listeners honor defaults, value semantics and unresolved configuration", async t => {
   await t.test("unset HTTP listeners use the declared defaults", async () => {
     const list = workedComposedInstallation();
     delete composedSharedConfigMap(list).data.OPL_BFF_ADDR;

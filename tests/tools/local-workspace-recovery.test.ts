@@ -88,7 +88,7 @@ test("cleanup plan preserves running service and volume authority after Create s
     cleanup: true,
     preserveRecoveryAuthority: false,
     reason: "pre_create_failure",
-    stopServices: ["control-plane", "fabric", "ledger", "postgres"],
+    stopServices: ["fabric", "ledger", "postgres"],
     removeComposeVolumes: true,
     removeRecoveryRoot: true
   });

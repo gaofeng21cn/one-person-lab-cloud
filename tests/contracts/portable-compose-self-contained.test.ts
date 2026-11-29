@@ -38,7 +38,6 @@ const expectedEnvironment: Record<string, string[]> = {
   postgres: [
     "OPL_BUILD_DATABASE_PASSWORD",
     "OPL_CAPABILITY_DATABASE_PASSWORD",
-    "OPL_CONTROL_PLANE_DATABASE_PASSWORD",
     "OPL_FABRIC_DATABASE_PASSWORD",
     "OPL_GATEWAY_DATABASE_PASSWORD",
     "OPL_LEDGER_DATABASE_PASSWORD",
@@ -52,7 +51,6 @@ const expectedEnvironment: Record<string, string[]> = {
     "POSTGRES_USER",
   ],
   "cloud-backend": [
-    "CONTROL_PLANE_ADDR",
     "DATABASE_URL",
     "FABRIC_ADDR",
     "FABRIC_URL",
@@ -182,7 +180,6 @@ const expectedEnvironment: Record<string, string[]> = {
     "OPL_WORKSPACE_TOKEN",
     "OPL_WORKSPACE_URL",
     "PGSSLMODE",
-    "PORT",
     "SSL_CERT_FILE",
   ],
   "cloud-local-v2": [

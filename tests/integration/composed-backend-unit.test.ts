@@ -178,7 +178,7 @@ if (enabled) test("the Cloud backend container is one deployable business unit",
   // own migration install the schema.
   const databaseOwners = [
     "capability", "build", "runtime_control", "workspace", "serve",
-    "resource_catalog", "fabric", "tenant", "gateway", "ledger", "control_plane"
+    "resource_catalog", "fabric", "tenant", "gateway", "ledger"
   ];
   const databasePasswords: Record<string, string> = {};
   for (const owner of databaseOwners) databasePasswords[owner] = randomBytes(32).toString("hex");
@@ -238,7 +238,6 @@ if (enabled) test("the Cloud backend container is one deployable business unit",
     OPL_CAPABILITY_TOKEN: randomBytes(32).toString("hex"),
     OPL_CLOUD_IDENTITY_TOKEN: randomBytes(32).toString("hex"),
     OPL_CLOUD_IMAGE: image,
-    OPL_CONTROL_PLANE_TOKEN: randomBytes(32).toString("hex"),
     OPL_DOCKER_SUBNET: subnet,
     OPL_FABRIC_CAPABILITY_KEY: randomBytes(32).toString("hex"),
     OPL_FABRIC_LOCAL_DOCKER_ALLOW_UNBOUNDED_SWAP: "0",
@@ -870,18 +869,6 @@ if (enabled) test("the Cloud backend container is one deployable business unit",
     const ready = [...logs.matchAll(/owner (\S+) is ready/g)].map((match) => match[1]);
     assert.deepEqual(ready, declaredServices, "the entrypoint did not bring every declared owner to ready");
     assert.ok(containerRunning(backendName), "the composed container is not running");
-
-    const controlPlane = contract.processes.find(process => process.service === "control-plane");
-    assert.ok(controlPlane);
-    const controlPlaneAddress = effectiveListener(controlPlane, controlPlane.addressEnv);
-    const projectedReadiness = (path: string) => JSON.parse(docker([
-      "exec", backendName, "curl", "--fail", "--silent", "--show-error", "--max-time", "10",
-      httpURL(controlPlaneAddress, path)
-    ]).stdout);
-    const runtimeReadiness = projectedReadiness("/api/runtime/readiness");
-    assert.equal(runtimeReadiness.provider, "local-docker");
-    assert.equal(runtimeReadiness.serviceReady, true, "Fabric must report service readiness through Control Plane");
-    assert.equal(projectedReadiness("/api/production/readiness").ready, false);
 
     // Every owner satisfies the readiness criterion the contract declares for
     // it.

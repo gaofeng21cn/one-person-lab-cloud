@@ -1086,7 +1086,7 @@ func TestLocalDockerWorkspaceCorePath(t *testing.T) {
 	imageID := strings.TrimSpace(string(imageOutput))
 	gatewayName := "opl-gateway-test-" + stableSuffix(t.Name(), time.Now().String())[:12]
 	if output, err := exec.CommandContext(ctx, "docker", "run", "-d", "--name", gatewayName,
-		"--label", "opl.fabric.local-docker.gateway=control-plane", "--label", "opl.cloud.fabric-provider=local-docker", imageID, "sleep", "300").CombinedOutput(); err != nil {
+		"--label", "opl.fabric.local-docker.gateway=gateway", "--label", "opl.cloud.fabric-provider=local-docker", imageID, "sleep", "300").CombinedOutput(); err != nil {
 		t.Fatalf("start local gateway container: %v: %s", err, output)
 	}
 	t.Cleanup(func() { _ = exec.Command("docker", "container", "rm", "-f", gatewayName).Run() })
@@ -1338,7 +1338,7 @@ func TestLocalDockerWorkspaceCorePath(t *testing.T) {
 		t.Fatalf("remove gateway container before replacement: %v: %s", err, output)
 	}
 	if output, err := exec.CommandContext(ctx, "docker", "run", "-d", "--name", gatewayName,
-		"--label", "opl.fabric.local-docker.gateway=control-plane", "--label", "opl.cloud.fabric-provider=local-docker", imageID, "sleep", "300").CombinedOutput(); err != nil {
+		"--label", "opl.fabric.local-docker.gateway=gateway", "--label", "opl.cloud.fabric-provider=local-docker", imageID, "sleep", "300").CombinedOutput(); err != nil {
 		t.Fatalf("replace gateway container: %v: %s", err, output)
 	}
 	replacementGatewayID, err := exec.CommandContext(ctx, "docker", "container", "inspect", "--format", "{{.Id}}", gatewayName).Output()
