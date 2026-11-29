@@ -473,7 +473,7 @@ test("scheduled next-period downgrade blocks concurrent resize and can be cancel
 
   await panel(page).getByText("已取消下期降配预约，订阅将继续保持原套餐。如有需要可重新发起变更。", { exact: true }).waitFor();
   assert.deepEqual(cancelBodies, [{ expectedScheduleVersion: "0", reason: "customer_requested" }]);
-  assert.equal(await resizeBtn.isEnabled(), true, "resize button re-enables once cancelled");
+  await resizeBtn.and(page.locator(":enabled")).waitFor();
   assert.deepEqual(errors, []);
 });
 
