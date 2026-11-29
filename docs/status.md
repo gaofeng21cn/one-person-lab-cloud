@@ -48,9 +48,10 @@ chronological snapshots.
   internal bridge prefix and every repository path that still names the retired
   source directory; it does not scan the documentation layer. The retirement has
   reached its last slice: all thirteen assertions are active and none is
-  pending. The gate is not green yet — one repository path still names the
-  retired source directory — and that residue is recorded in
-  [roadmap.md](roadmap.md).
+  pending, and the gate is green. The route ownership guard reads the browser
+  facing process that survives: `tests/contracts/browser-route-client-ownership.test.ts`
+  derives the Console BFF's own registrations, the clients that reach them and the
+  owners the contracts declare for the rest.
 - **Single-Binary In-Process Backend & 3-Container Portable Topology (P1)**:
   `Dockerfile` compiles **4** stamped Go binaries (`cmd/opl-cloud` ->
   `/usr/local/bin/opl-cloud` plus CLI helpers `opl-tencent-provisioner`,

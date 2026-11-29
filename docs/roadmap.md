@@ -175,16 +175,26 @@ process-local custody onto canonical domain owners:
        browser and the published contract name the same amount.
 2. **Retired Control Plane Residue & Unowned Obligations**: The service is
    retired, so what remains is the residue it left and the obligations it held:
-   - The retirement residue gate is not green. `tools/verify-no-control-plane.ts`
+   - The retirement residue gate is green. `tools/verify-no-control-plane.ts`
      has reached its last slice, so all thirteen of its assertions are active and
-     none is pending, but one repository path still names the retired source
-     directory: `tests/contracts/control-plane-route-client-ownership.test.ts`
-     declares `services/control-plane/internal/server`.
+     none is pending, and no repository path names the retired source directory.
+     The route ownership guard reads the browser facing process that survives:
+     `tests/contracts/browser-route-client-ownership.test.ts` derives the Console
+     BFF's own registrations and the clients that reach them.
    - `opl-instance-medopl` still calls three routes that no process in this
      repository serves: `GET /api/management/state`,
      `GET /api/operator/application-deployments/{operationId}` and
      `GET /api/operator/workspace-runtime-image-policy`. The Instance owner has to
      change those callers.
+   - `opl-instance-medopl` also still renders a Kubernetes readiness probe for
+     the retired principal: `tools/render-tke-manifest.ts` emits
+     `opl-owner-probe --owner control_plane --health-only`. The probe no longer
+     answers that identity, so the Instance owner has to drop the principal from
+     the manifest it renders.
+   - The `control_plane` transport principal and the `GetSelfUserIdentity` read it
+     admits are a dead contract face: the principal was only the retired process,
+     the read had no caller before the retirement either, and nothing in this
+     repository presents that principal now.
    - No production caller signs the Ledger's HMAC capability. The Ledger's HTTP
      receipt surface verifies `X-OPL-Ledger-Capability`, an HMAC-SHA256
      capability whose `caller` claim is `control-plane`; the only signer was
