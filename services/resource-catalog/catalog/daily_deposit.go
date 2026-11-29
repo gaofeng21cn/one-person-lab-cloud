@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"database/sql"
 	"fmt"
 	"math/big"
 	"strings"
@@ -37,6 +38,60 @@ type dailyPrice struct {
 // totalUSDMicros is the published daily price of the whole pair.
 func (d dailyPrice) totalUSDMicros() int64 {
 	return d.computeUSDMicros + d.storageUSDMicros + d.productUSDMicros
+}
+
+// publishedDailyPrice reads the daily price an administrator published with a
+// price policy version. The three amounts travel together: a version carries
+// either the monthly amounts or the daily ones, never both and never a
+// partial daily set, so one version can never be read as two kinds of money.
+//
+// The amount is administrator-published data. There is no default rate, no
+// derived rate from a monthly amount and no fallback: a version without a
+// published daily price simply cannot price a deposit.
+func publishedDailyPrice(compute, storage, product *int64) (dailyPrice, error) {
+	if compute == nil && storage == nil && product == nil {
+		return dailyPrice{}, nil
+	}
+	if compute == nil || storage == nil || product == nil {
+		return dailyPrice{}, status.Error(codes.InvalidArgument, "a daily price carries the compute, storage and product daily amounts together")
+	}
+	daily := dailyPrice{present: true, computeUSDMicros: *compute, storageUSDMicros: *storage, productUSDMicros: *product}
+	if daily.computeUSDMicros < 0 || daily.storageUSDMicros < 0 || daily.productUSDMicros < 0 {
+		return dailyPrice{}, status.Error(codes.InvalidArgument, "the daily price amounts must be nonnegative")
+	}
+	if daily.totalUSDMicros() <= 0 {
+		return dailyPrice{}, status.Error(codes.InvalidArgument, "the daily price of a plan pair must be greater than zero")
+	}
+	return daily, nil
+}
+
+// nullableDailyAmounts renders the published daily price for the money row.
+// A monthly version stores no daily amount at all, so the daily columns stay
+// null and the row cannot be read as a deposit price.
+func nullableDailyAmounts(daily dailyPrice) (sql.NullInt64, sql.NullInt64, sql.NullInt64) {
+	if !daily.present {
+		return sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: daily.computeUSDMicros, Valid: true},
+		sql.NullInt64{Int64: daily.storageUSDMicros, Valid: true},
+		sql.NullInt64{Int64: daily.productUSDMicros, Valid: true}
+}
+
+// assertPriceKindMatchesPlanPair refuses a price version whose money kind does
+// not match the billing mode of the plan pair it prices. A daily-deposit pair
+// is priced by a daily price version and a monthly pair by a monthly one, so a
+// version that could never quote its own plan pair is not published.
+func assertPriceKindMatchesPlanPair(daily dailyPrice, billingMode string) error {
+	if strings.EqualFold(strings.TrimSpace(billingMode), prepaidDepositDailyBillingMode) {
+		if !daily.present {
+			return status.Error(codes.InvalidArgument, "a daily-deposit plan pair is priced by a price version that carries the daily price")
+		}
+		return nil
+	}
+	if daily.present {
+		return status.Error(codes.InvalidArgument, "a monthly plan pair is priced by a price version that carries no daily price")
+	}
+	return nil
 }
 
 // pricedPlanLines prices one approved plan pair under the money mode its

@@ -73,15 +73,33 @@ func depositFixture(t *testing.T, service *Service) (compute, storage string) {
 	return computePlan.Id, storagePlan.Id
 }
 
-// publishDailyPrice writes the pair's published daily price into its price
-// version. The contract's price policy version carries no daily field yet, so
-// the published data is written the way the owner's own administrator would
-// write it once the contract publishes the field.
-func publishDailyPrice(t *testing.T, service *Service, computePlanID, storagePlanID string, computeDaily, storageDaily, productDaily int64) {
+// publishDailyPrice publishes the pair's daily price through the owner's own
+// publishing path, so the price an administrator sets is the price the quote
+// reads. The contract's price policy version carries the daily amount, so the
+// Catalog owner stores it and reads it back; there is no direct write.
+func publishDailyPrice(t *testing.T, service *Service, label, computePlanID, storagePlanID string, computeDaily, storageDaily, productDaily int64) *api.PricePolicyVersion {
 	t.Helper()
-	if _, err := service.DB.ExecContext(t.Context(), `INSERT INTO resource_catalog.price_policy_versions(id,version_label,compute_plan_id,storage_plan_id,compute_monthly_usd_micros,storage_monthly_usd_micros,product_monthly_usd_micros,compute_daily_usd_micros,storage_daily_usd_micros,product_daily_usd_micros,renewal_rules,valid_from,published_by,period_months,plan_change_policy_version)
-		VALUES('ppv-deposit','deposit-daily',$1,$2,0,0,0,$3,$4,$5,'{"version":"renewal-policy/v1","trigger":"manual_or_explicitly_consented_automatic","months":1,"usesAcceptedPriceSnapshot":true}'::jsonb,now(),'admin',1,'workspace-plan-change-v1')`,
-		computePlanID, storagePlanID, computeDaily, storageDaily, productDaily); err != nil {
+	published, err := service.CreatePricePolicyVersion(peerContext(t), &api.CreatePricePolicyVersionRpcRequest{Context: platformCall("admin", label, label), Body: &api.CreatePricePolicyRequest{
+		VersionLabel: label, PeriodMonths: 1, ComputePlanId: computePlanID, StoragePlanId: storagePlanID,
+		ComputeDailyUsdMicros: proto.Int64(computeDaily), StorageDailyUsdMicros: proto.Int64(storageDaily), ProductDailyUsdMicros: proto.Int64(productDaily),
+		ValidFrom: timestamppb.New(time.Now().Add(-time.Hour)), RenewalPolicy: renewalPolicy(),
+		PlanChangePolicyVersion: api.CreatePricePolicyRequestPlanChangePolicyVersionEnum_CREATE_PRICE_POLICY_REQUEST_PLAN_CHANGE_POLICY_VERSION_ENUM_WORKSPACE_PLAN_CHANGE_V1,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return published
+}
+
+// insertMonthlyPriceVersionForDepositPair writes the price version a deposit
+// pair cannot be priced from. The owner's publishing path refuses that
+// binding, so this row proves the quote's own second line of defence against a
+// pair whose effective price carries no daily amount.
+func insertMonthlyPriceVersionForDepositPair(t *testing.T, service *Service, computePlanID, storagePlanID string) {
+	t.Helper()
+	if _, err := service.DB.ExecContext(t.Context(), `INSERT INTO resource_catalog.price_policy_versions(id,version_label,compute_plan_id,storage_plan_id,compute_monthly_usd_micros,storage_monthly_usd_micros,product_monthly_usd_micros,renewal_rules,valid_from,published_by,period_months,plan_change_policy_version)
+		VALUES('ppv-deposit-monthly','deposit-monthly',$1,$2,50_000_000,2_580_000,0,'{"version":"renewal-policy/v1","trigger":"manual_or_explicitly_consented_automatic","months":1,"usesAcceptedPriceSnapshot":true}'::jsonb,now(),'admin',1,'workspace-plan-change-v1')`,
+		computePlanID, storagePlanID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -93,7 +111,7 @@ func TestPrepaidDepositQuoteReservesTheDailyPriceTimesThePeriod(t *testing.T) {
 	service := depositSystem(t)
 	ctx := peerContext(t)
 	computePlanID, storagePlanID := depositFixture(t, service)
-	publishDailyPrice(t, service, computePlanID, storagePlanID, 100_000, 50_000, 7)
+	publishDailyPrice(t, service, "d-quote", computePlanID, storagePlanID, 100_000, 50_000, 7)
 	member := tenantCall("101", "tenant-deposit", "d-create", "d-create")
 
 	quote, err := service.CreateQuote(ctx, &api.CreateQuoteRpcRequest{Context: member, Body: &api.QuoteRequest{
@@ -136,13 +154,7 @@ func TestPrepaidDepositQuoteRefusesAPairWithoutAPublishedDailyPrice(t *testing.T
 	service := depositSystem(t)
 	ctx := peerContext(t)
 	computePlanID, storagePlanID := depositFixture(t, service)
-	if _, err := service.CreatePricePolicyVersion(ctx, &api.CreatePricePolicyVersionRpcRequest{Context: platformCall("admin", "d-monthly-price", "d-monthly-price"), Body: &api.CreatePricePolicyRequest{
-		VersionLabel: "monthly-only", PeriodMonths: 1, ComputeMonthlyUsdMicros: 50_000_000, StorageMonthlyUsdMicros: 2_580_000,
-		ValidFrom: timestamppb.New(time.Now().Add(-time.Hour)), ComputePlanId: computePlanID, StoragePlanId: storagePlanID,
-		RenewalPolicy: renewalPolicy(), PlanChangePolicyVersion: api.CreatePricePolicyRequestPlanChangePolicyVersionEnum_CREATE_PRICE_POLICY_REQUEST_PLAN_CHANGE_POLICY_VERSION_ENUM_WORKSPACE_PLAN_CHANGE_V1,
-	}}); err != nil {
-		t.Fatal(err)
-	}
+	insertMonthlyPriceVersionForDepositPair(t, service, computePlanID, storagePlanID)
 	member := tenantCall("101", "tenant-deposit", "d-create-2", "d-create-2")
 	if _, err := service.CreateQuote(ctx, &api.CreateQuoteRpcRequest{Context: member, Body: &api.QuoteRequest{
 		Purpose: api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_DEPLOY, CapabilityVersionId: proto.String("cv-1"),
@@ -159,7 +171,7 @@ func TestDepositPlansCarryTheDepositBillingMode(t *testing.T) {
 	service := depositSystem(t)
 	ctx := peerContext(t)
 	computePlanID, storagePlanID := depositFixture(t, service)
-	publishDailyPrice(t, service, computePlanID, storagePlanID, 100_000, 50_000, 0)
+	publishDailyPrice(t, service, "d-plans", computePlanID, storagePlanID, 100_000, 50_000, 0)
 	member := tenantCall("101", "tenant-deposit", "d-list", "d-list")
 	page, err := service.ListComputePlans(ctx, &api.ListComputePlansRpcRequest{Context: member, QueryStoragePlanId: proto.String(storagePlanID)})
 	if err != nil {

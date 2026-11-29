@@ -79,6 +79,11 @@ func (s *Service) scanPricePolicy(row rowScanner) (*api.PricePolicyVersion, dail
 	daily := dailyPrice{}
 	if computeDaily.Valid && storageDaily.Valid && productDaily.Valid {
 		daily = dailyPrice{present: true, computeUSDMicros: computeDaily.Int64, storageUSDMicros: storageDaily.Int64, productUSDMicros: productDaily.Int64}
+		// The published daily price travels with the version it belongs to, so a
+		// reader of the version sees the same deposit price the quote prices.
+		v.ComputeDailyUsdMicros = proto.Int64(computeDaily.Int64)
+		v.StorageDailyUsdMicros = proto.Int64(storageDaily.Int64)
+		v.ProductDailyUsdMicros = proto.Int64(productDaily.Int64)
 	}
 	return &v, daily, nil
 }
@@ -101,10 +106,24 @@ func (s *Service) CreatePricePolicyVersion(ctx context.Context, r *api.CreatePri
 	if !validRenewalPolicy(b.GetRenewalPolicy(), b.GetPeriodMonths()) {
 		return nil, status.Error(codes.InvalidArgument, "renewal policy must be the frozen one-month accepted-snapshot policy")
 	}
+	// The daily price is administrator-published data on the version itself. A
+	// version carries either the monthly amounts or the daily ones, so the two
+	// money kinds can never be priced from the same version.
+	daily, err := publishedDailyPrice(b.ComputeDailyUsdMicros, b.StorageDailyUsdMicros, b.ProductDailyUsdMicros)
+	if err != nil {
+		return nil, err
+	}
+	if daily.present && (b.GetComputeMonthlyUsdMicros() != 0 || b.GetStorageMonthlyUsdMicros() != 0 || b.GetProductMonthlyUsdMicros() != 0) {
+		return nil, status.Error(codes.InvalidArgument, "a price version that carries the daily price carries no monthly amount")
+	}
 	out := &api.PricePolicyVersion{}
-	err := s.command(ctx, r.GetContext(), "CreatePricePolicyVersion", b, out, func(tx *sql.Tx) error {
+	err = s.command(ctx, r.GetContext(), "CreatePricePolicyVersion", b, out, func(tx *sql.Tx) error {
 		// Only an approved, compatible compute/storage pair can be priced.
-		if err := assertApprovedPlanPair(ctx, tx, b.ComputePlanId, b.StoragePlanId); err != nil {
+		billingMode, err := assertApprovedPlanPair(ctx, tx, b.ComputePlanId, b.StoragePlanId)
+		if err != nil {
+			return err
+		}
+		if err := assertPriceKindMatchesPlanPair(daily, billingMode); err != nil {
 			return err
 		}
 		out.Id = id("price")
@@ -131,8 +150,17 @@ func (s *Service) CreatePricePolicyVersion(ctx context.Context, r *api.CreatePri
 			out.ValidUntil = timestamppb.New(b.ValidUntil.AsTime().UTC())
 		}
 		out.CreatedAt = timestamppb.Now()
-		if _, err := tx.ExecContext(ctx, `INSERT INTO resource_catalog.price_policy_versions(id,version_label,compute_plan_id,storage_plan_id,compute_monthly_usd_micros,storage_monthly_usd_micros,product_monthly_usd_micros,currency,renewal_rules,valid_from,valid_until,published_by,created_at,period_months,plan_change_policy_version) VALUES($1,$2,$3,$4,$5,$6,$7,'USD',$8,$9,$10,$11,now(),$12,$13)`,
-			out.Id, out.VersionLabel, out.ComputePlanId, out.StoragePlanId, out.ComputeMonthlyUsdMicros, out.StorageMonthlyUsdMicros, out.ProductMonthlyUsdMicros, renewalRulesJSON, b.ValidFrom.AsTime().UTC(), tsOrNil(b.ValidUntil), r.GetContext().GetActorId(), out.PeriodMonths, "workspace-plan-change-v1"); err != nil {
+		// The daily price is stored with the version it belongs to, so the quote
+		// reads the deposit price from the same immutable version a monthly
+		// quote reads. A monthly version stores no daily amount at all.
+		computeDaily, storageDaily, productDaily := nullableDailyAmounts(daily)
+		if daily.present {
+			out.ComputeDailyUsdMicros = proto.Int64(daily.computeUSDMicros)
+			out.StorageDailyUsdMicros = proto.Int64(daily.storageUSDMicros)
+			out.ProductDailyUsdMicros = proto.Int64(daily.productUSDMicros)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO resource_catalog.price_policy_versions(id,version_label,compute_plan_id,storage_plan_id,compute_monthly_usd_micros,storage_monthly_usd_micros,product_monthly_usd_micros,currency,renewal_rules,valid_from,valid_until,published_by,created_at,period_months,plan_change_policy_version,compute_daily_usd_micros,storage_daily_usd_micros,product_daily_usd_micros) VALUES($1,$2,$3,$4,$5,$6,$7,'USD',$8,$9,$10,$11,now(),$12,$13,$14,$15,$16)`,
+			out.Id, out.VersionLabel, out.ComputePlanId, out.StoragePlanId, out.ComputeMonthlyUsdMicros, out.StorageMonthlyUsdMicros, out.ProductMonthlyUsdMicros, renewalRulesJSON, b.ValidFrom.AsTime().UTC(), tsOrNil(b.ValidUntil), r.GetContext().GetActorId(), out.PeriodMonths, "workspace-plan-change-v1", computeDaily, storageDaily, productDaily); err != nil {
 			return dbError(err)
 		}
 		// A new price version is a catalog policy change the contract publishes to
@@ -151,19 +179,19 @@ func validRenewalPolicy(p *api.RenewalPolicy, months int32) bool {
 		p.GetUsesAcceptedPriceSnapshot()
 }
 
-func assertApprovedPlanPair(ctx context.Context, tx *sql.Tx, computePlanID, storagePlanID string) error {
-	var computeStatus, storageStatus string
+func assertApprovedPlanPair(ctx context.Context, tx *sql.Tx, computePlanID, storagePlanID string) (string, error) {
+	var computeStatus, storageStatus, billingMode string
 	var compatible bool
-	if err := tx.QueryRowContext(ctx, `SELECT p.status,s.status,(`+compatiblePlanPairSQL+`) FROM resource_catalog.compute_plans p JOIN resource_catalog.storage_plans s ON s.id=$2 WHERE p.id=$1 FOR SHARE OF p,s`, computePlanID, storagePlanID).Scan(&computeStatus, &storageStatus, &compatible); err != nil {
-		return dbError(err)
+	if err := tx.QueryRowContext(ctx, `SELECT p.status,s.status,p.billing_mode,(`+compatiblePlanPairSQL+`) FROM resource_catalog.compute_plans p JOIN resource_catalog.storage_plans s ON s.id=$2 WHERE p.id=$1 FOR SHARE OF p,s`, computePlanID, storagePlanID).Scan(&computeStatus, &storageStatus, &billingMode, &compatible); err != nil {
+		return "", dbError(err)
 	}
 	if computeStatus != "approved" || storageStatus != "approved" {
-		return status.Error(codes.FailedPrecondition, "both plans in a price pair must be approved")
+		return "", status.Error(codes.FailedPrecondition, "both plans in a price pair must be approved")
 	}
 	if !compatible {
-		return status.Error(codes.FailedPrecondition, "compute and storage must share the approved provider profile")
+		return "", status.Error(codes.FailedPrecondition, "compute and storage must share the approved provider profile")
 	}
-	return nil
+	return billingMode, nil
 }
 
 func (s *Service) ListRefundPolicyVersions(ctx context.Context, r *api.ListRefundPolicyVersionsRpcRequest) (*api.RefundPolicyVersionPage, error) {
