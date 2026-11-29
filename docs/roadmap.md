@@ -317,6 +317,23 @@ process-local custody onto canonical domain owners:
      `tools/workspace-application-login-readback.mjs:244` for the credential
      reveal, whose surviving owner is
      `POST /api/v2/workspaces/{workspaceId}/application-credentials/reveal`.
+   - Two of the Instance's reads are the product's own retirement decisions
+     rather than accidents. `GET /api/billing/receipts` was the customer's
+     **account-scoped** personal billing history, and the product decision
+     recorded for this release retires that surface instead of migrating it;
+     the workspace-scoped receipt read
+     (`GET /api/v2/workspaces/{workspaceId}/financial-receipts/{receiptId}`)
+     is a different fact and is not a replacement for it. The Instance must not
+     re-point the account-scoped read at the workspace-scoped one. The same
+     applies to `GET /api/workspace-launches`: the Console's launch is the
+     quote-based flow that calls `POST /api/v2/workspaces`, and the retired
+     service's own launch route has no `/api/v2/` equivalent, because the
+     quote snapshot alone decides the version, the plan, the models and the
+     price. The Instance's callers are
+     `tools/workspace-delete-refund.mjs:340`,
+     `tools/fresh-workspace-readback.mjs:666` and `:788`,
+     `tools/workspace-special-chain-acceptance.mjs:651`, `:746` and `:951`, and
+     `tools/workspace-billing-settlement-probe.mjs:94`.
    - The installation's own probes point at three routes the retired service was
      the only process to register: `GET /api/healthz`,
      `GET /api/runtime/readiness` and `GET /api/production/readiness`. The base
