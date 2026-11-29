@@ -1,5 +1,10 @@
 import type {
+  AdminOperationDTO,
   AdminTenantPageDTO,
+  AdminWalletAdjustmentOperationDTO,
+  AdminWalletAdjustmentRequest,
+  AdminWalletOperationDTO,
+  AdminWalletOperationPageDTO,
   AnnouncementDraftRequest,
   AnnouncementPageDTO,
   AuthSession,
@@ -267,6 +272,10 @@ export interface OperatorAccountController {
   pages: number;
   searchQuery: string;
   provisionOperation: OperatorProvisionAccountCommandDTO | null;
+  /** The owner's own Operation for the open command, when the owner answered it. */
+  provisionStep: AdminOperationDTO | null;
+  /** Whether the owner answered the operation read for the open command. */
+  provisionStepReadable: boolean;
   provisionBusy: boolean;
   relaySeedBusy: boolean;
   busyAccountIds: string[];
@@ -278,6 +287,7 @@ export interface OperatorAccountController {
     operation: OperatorProvisionAccountCommandDTO;
     account: OperatorAccountDTO | null;
   } | null>;
+  refreshProvisionStep: () => Promise<void>;
   disable: (accountId: string) => Promise<void>;
   setWorkspacePurchaseEligibility: (accountId: string, enabled: boolean) => Promise<void>;
   setServiceEntitlement: (accountId: string, serviceId: string, enabled: boolean) => Promise<void>;
@@ -315,4 +325,22 @@ export interface TenantLifecycleController {
   loadMore: () => Promise<void>;
   suspend: (tenantId: string) => Promise<void>;
   reenable: (tenantId: string) => Promise<void>;
+}
+
+// The administrator's balance change. The Gateway owner owns the money and the
+// Tenant whose balance changes, so the Console addresses the owner's own
+// command with a Tenant id and shows the owner's own Operation and wallet
+// operation rows back.
+export interface AdminWalletController {
+  tenantId: string;
+  records: RemoteState<SourceEnvelope<AdminWalletOperationPageDTO>>;
+  operation: AdminWalletAdjustmentOperationDTO | null;
+  record: AdminWalletOperationDTO | null;
+  busy: boolean;
+  busyTenantIds: string[];
+  submit: (tenantId: string, input: AdminWalletAdjustmentRequest) => Promise<AdminWalletAdjustmentOperationDTO | null>;
+  load: (tenantId: string) => Promise<void>;
+  refresh: () => Promise<void>;
+  reverify: () => Promise<void>;
+  reset: () => void;
 }

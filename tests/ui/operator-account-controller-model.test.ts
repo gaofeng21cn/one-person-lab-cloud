@@ -24,7 +24,10 @@ import {
   linkRelayCommandSucceeded,
   packageEntitlementCommandSucceeded,
   platformAdminCommandSucceeded,
+  provisionAccountOutcome,
+  provisionCommandAccepted,
   provisionCommandSucceeded,
+  provisionOwnerReadbackMatches,
   provisionReadbackMatches,
   resolveProvisionAccountIntent,
   sameProvisionInput,
@@ -164,6 +167,61 @@ test("account commands fail closed on operation status or account identity misma
   assert.equal(accountCommandSucceeded({ ...command, accountId: "acct-beta" }, "acct-alpha"), false);
   assert.equal(accountCommandSucceeded({ ...command, status: "failed" }, "acct-alpha"), false);
   assert.equal(accountCommandSucceeded({ ...command, operationId: " " }, "acct-alpha"), false);
+});
+
+test("the owner's account-opening receipt names the command it accepted", () => {
+  // The owner accepts the command and answers with its own receipt. A receipt
+  // that is not yet succeeded is an open command, not a completed account.
+  const accepted = provisionCommandAccepted({
+    operationId: "op_provision_alpha",
+    accountId: "acct-alpha",
+    status: "pending",
+    workspacePurchaseEnabled: false,
+    pollAfterSeconds: 5
+  });
+  assert.equal(accepted, true);
+  assert.equal(provisionCommandAccepted({ ...provisionCommand, operationId: " " }), false);
+  assert.equal(provisionCommandAccepted({ ...provisionCommand, accountId: "" }), false);
+
+  assert.equal(provisionAccountOutcome(provisionCommand), "succeeded");
+  assert.equal(provisionAccountOutcome({ ...provisionCommand, status: "pending" }), "pending");
+  assert.equal(provisionAccountOutcome({ ...provisionCommand, status: "awaiting_confirmation" }), "awaiting_confirmation");
+  assert.equal(provisionAccountOutcome({ ...provisionCommand, status: "failed" }), "failed");
+});
+
+test("the owner's account list is read back by the email the command opened", () => {
+  // The owner names the account it opened with its own account id, while the
+  // owner's account list identifies an account by its Gateway subject. The
+  // email is the one fact both carry.
+  const ownerCommand: OperatorProvisionAccountCommandDTO = {
+    operationId: "op_provision_alpha",
+    accountId: "acct-alpha",
+    status: "succeeded",
+    workspacePurchaseEnabled: true
+  };
+  const ownerAccount: OperatorAccountDTO = {
+    ...account,
+    accountId: "41",
+    consoleUserId: "",
+    role: "user"
+  };
+  assert.equal(provisionOwnerReadbackMatches(ownerAccount, ownerCommand, fullCustomerInput), true);
+  assert.equal(
+    provisionOwnerReadbackMatches({ ...ownerAccount, email: "other@example.com" }, ownerCommand, fullCustomerInput),
+    false
+  );
+  assert.equal(
+    provisionOwnerReadbackMatches({ ...ownerAccount, status: "disabled" }, ownerCommand, fullCustomerInput),
+    false
+  );
+  assert.equal(
+    provisionOwnerReadbackMatches(
+      { ...ownerAccount, workspacePurchaseEnabled: false },
+      ownerCommand,
+      fullCustomerInput
+    ),
+    false
+  );
 });
 
 test("provision and eligibility commands require their exact eligibility target", () => {

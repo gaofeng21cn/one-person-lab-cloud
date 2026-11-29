@@ -951,6 +951,8 @@ export interface OperatorAccountCommandDTO extends OperationStatusDTO {
 export interface OperatorProvisionAccountCommandDTO extends OperatorAccountCommandDTO {
   sub2apiUserId?: string;
   workspacePurchaseEnabled: boolean;
+  /** The owner's own poll cadence while the command is still open. */
+  pollAfterSeconds?: number;
 }
 
 export interface OperatorWorkspacePurchaseEligibilityCommandDTO extends OperatorAccountCommandDTO {
@@ -1191,6 +1193,39 @@ export interface TenantLifecycleOperationDTO {
   createdAt?: string;
   updatedAt?: string;
 }
+
+// The administrator's balance-change command. The Gateway owner owns the
+// money: it types the amount as exact USD micros and names the Tenant whose
+// balance changes in the route, not in the body.
+export type AdminWalletAdjustmentRequest = OpenAPISchemas["WalletAdjustmentRequest"];
+
+// The owner's own wallet operation row. It names the operation, the kind, the
+// amount, the owner's own outcome and the operator that ordered it. The row
+// carries no Tenant column, so the Console only shows the records it read for
+// the Tenant it addressed.
+export type AdminWalletOperationDTO = OpenAPIWalletOperation;
+export type AdminWalletOperationPageDTO = OpenAPISchemas["WalletOperationPage"];
+
+// The owner's own Operation for one administrator balance change. Its resource
+// is the Tenant whose balance changed, so an Operation about another Tenant is
+// not this command's answer.
+//
+// The generated Operation narrows `kind` and `stage` per operation kind through
+// the contract's stage table, and that table does not name the wallet
+// adjustment and account opening kinds yet, so the narrowed union cannot
+// describe the operations the Gateway and Tenant owners now write. The Console
+// therefore reads the generated Operation's own fields and keeps the
+// contract's own `OperationKind` and `OperationStage` vocabularies for the two
+// values the table does not narrow.
+type PublishedOperationFields<T> = T extends unknown ? Omit<T, "kind" | "stage"> : never;
+
+export type AdminOperationDTO = PublishedOperationFields<OpenAPIOperation> & {
+  kind: OpenAPISchemas["OperationKind"];
+  stage: OpenAPISchemas["OperationStage"];
+};
+
+// The balance change answers with the same published contract type.
+export type AdminWalletAdjustmentOperationDTO = AdminOperationDTO;
 
 export interface AnnouncementDraftRequest {
   title: string;

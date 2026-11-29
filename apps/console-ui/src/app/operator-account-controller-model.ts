@@ -127,9 +127,49 @@ export function provisionCommandSucceeded(
   command: OperatorProvisionAccountCommandDTO,
   input: ProvisionAccountRequest
 ) {
-  return accountCommandSucceeded(command, command.accountId)
-    && Boolean(command.accountId.trim())
+  return provisionCommandAccepted(command)
+    && command.status === "succeeded"
     && command.workspacePurchaseEnabled === expectedWorkspacePurchaseEligibility(input);
+}
+
+// The owner's own outcome for one account-opening command.
+//
+// The owner accepts the command and answers with its own receipt. A receipt
+// that is not yet succeeded is an open command, not a completed account: the
+// Console reports the receipt and never an account the owner has not opened.
+export type ProvisionAccountOutcome = "succeeded" | "pending" | "awaiting_confirmation" | "failed";
+
+export function provisionAccountOutcome(command: OperatorProvisionAccountCommandDTO): ProvisionAccountOutcome {
+  if (command.status === "succeeded") return "succeeded";
+  if (command.status === "awaiting_confirmation") return "awaiting_confirmation";
+  if (command.status === "failed") return "failed";
+  return "pending";
+}
+
+// The receipt names the command the owner accepted: the operation it writes
+// and the account the command is about. A receipt without them is not an
+// answer.
+export function provisionCommandAccepted(command: OperatorProvisionAccountCommandDTO): boolean {
+  return Boolean(command?.operationId?.trim()) && Boolean(command?.accountId?.trim());
+}
+
+// The owner's own account list identifies an account by its Gateway subject,
+// while the owner names the account it opened with its own account id. The
+// email is the one fact both carry, and the Gateway directory holds one
+// account per email, so the readback matches on it instead of on an id the
+// owner never published.
+export function provisionOwnerReadbackMatches(
+  account: OperatorAccountDTO,
+  command: OperatorProvisionAccountCommandDTO,
+  input: ProvisionAccountRequest
+) {
+  const email = normalizedEmail(input.email);
+  return normalizedEmail(account.email) === email
+    && account.status === "active"
+    && account.workspacePurchaseEnabled === command.workspacePurchaseEnabled
+    && account.gatewayIdentity.available
+    && normalizedEmail(account.gatewayIdentity.data.email) === email
+    && account.gatewayIdentity.data.status === "active";
 }
 
 export function eligibilityCommandSucceeded(

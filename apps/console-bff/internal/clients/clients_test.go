@@ -100,3 +100,62 @@ func TestEveryBFFOwnerReadPreservesUserContextAndBFFIdentity(t *testing.T) {
 		t.Fatalf("exercised %d methods", len(methods))
 	}
 }
+
+// The Tenant owner writes Operations too, and the contract's operation route
+// names the writer in its path: `x-tables: ['{owner}.operations']` with `owner`
+// drawn from the OperationOwner vocabulary. The Console reads one Operation from
+// the owner that wrote it, so the Tenant owner has to answer its own operation
+// reads on the CloudIdentity connection the BFF already holds. Without that
+// client the route has no Tenant owner to reach and answers "owner
+// unconfigured" instead of the owner's own row.
+func TestTheTenantOwnerAnswersItsOwnOperationReads(t *testing.T) {
+	session := "session-a"
+	call := &api.CallContext{ActorId: "actor-a", SessionId: &session, RequestId: "request-a", Scope: &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}}}
+	var reached bool
+	server := grpc.NewServer()
+	api.RegisterOwnerOperationsServer(server, &operationStub{read: func(_ context.Context, request *api.OwnerOperationRequest) (*api.Operation, error) {
+		reached = true
+		if request.GetOperationId() != "operation-a" {
+			t.Errorf("operation id=%q, want operation-a", request.GetOperationId())
+		}
+		return &api.Operation{OperationId: "operation-a", Owner: api.OperationOwnerEnum_OPERATION_OWNER_ENUM_TENANT}, nil
+	}})
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = server.Serve(listener) }()
+	defer server.Stop()
+	config := Config{
+		Addresses:          map[owneridentity.Owner]string{},
+		Tokens:             map[owneridentity.Owner]string{},
+		TLS:                owneridentity.TLSConfig{AllowInsecureLocal: true},
+		CloudIdentityAddr:  listener.Addr().String(),
+		CloudIdentityToken: "0123456789abcdef0123456789abcdef",
+	}
+	client, err := Dial(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	operation, err := client.Operation(WithCallContext(context.Background(), call), owneridentity.Tenant, "operation-a")
+	if err != nil {
+		t.Fatalf("the Tenant owner did not answer its own operation read: %v", err)
+	}
+	if !reached {
+		t.Fatal("the Tenant owner was never reached")
+	}
+	if operation.GetOperationId() != "operation-a" {
+		t.Fatalf("operation=%+v", operation)
+	}
+}
+
+// operationStub answers the OwnerOperations read the BFF routes by owner.
+type operationStub struct {
+	api.UnimplementedOwnerOperationsServer
+	read func(context.Context, *api.OwnerOperationRequest) (*api.Operation, error)
+}
+
+func (s *operationStub) Read(ctx context.Context, request *api.OwnerOperationRequest) (*api.Operation, error) {
+	return s.read(ctx, request)
+}

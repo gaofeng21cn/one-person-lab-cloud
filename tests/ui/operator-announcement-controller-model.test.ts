@@ -8,6 +8,7 @@ import type {
 } from "../../apps/console-ui/src/api/dtos.ts";
 import {
   announcementProjectionMatches,
+  announcementCreatedStatus,
   createAnnouncementCommandMatches,
   publishAnnouncementCommandMatches,
   resolveAnnouncementCreateIntent,
@@ -123,9 +124,15 @@ test("commands fail closed on announcement identity, state, or schedule mismatch
     endsAt: draft.endsAt
   };
 
-  assert.equal(createAnnouncementCommandMatches(draft, draftInput), true);
-  assert.equal(createAnnouncementCommandMatches({ ...draft, id: "" }, draftInput), false);
-  assert.equal(createAnnouncementCommandMatches({ ...draft, status: "published" }, draftInput), false);
+  assert.equal(createAnnouncementCommandMatches(draft, draftInput, "draft"), true);
+  assert.equal(createAnnouncementCommandMatches({ ...draft, id: "" }, draftInput, "draft"), false);
+  assert.equal(createAnnouncementCommandMatches({ ...draft, status: "published" }, draftInput, "draft"), false);
+  // The Cloud announcement owner publishes the announcement it creates, so its
+  // own answer carries the published status and no draft state exists.
+  assert.equal(announcementCreatedStatus(true), "published");
+  assert.equal(announcementCreatedStatus(false), "draft");
+  assert.equal(createAnnouncementCommandMatches({ ...draft, status: "published" }, draftInput, "published"), true);
+  assert.equal(createAnnouncementCommandMatches(draft, draftInput, "published"), false);
   assert.equal(publishAnnouncementCommandMatches(scheduled, draft.id, schedule), true);
   assert.equal(publishAnnouncementCommandMatches(published, draft.id, schedule), true);
   assert.equal(publishAnnouncementCommandMatches({ ...scheduled, id: "announcement-beta" }, draft.id, schedule), false);
@@ -151,7 +158,7 @@ test("command and readback matching use RFC3339 instant semantics", () => {
   };
 
   assert.equal(sameAnnouncementDraft(offsetInput, draftInput), true);
-  assert.equal(createAnnouncementCommandMatches(canonicalDraft, offsetInput), true);
+  assert.equal(createAnnouncementCommandMatches(canonicalDraft, offsetInput, "draft"), true);
   assert.equal(publishAnnouncementCommandMatches({ ...canonicalDraft, status: "scheduled" }, draft.id, offsetSchedule), true);
   assert.equal(announcementProjectionMatches(
     { ...canonicalDraft, status: "published", publishedAt: "2026-08-28T01:00:00.0000000009Z" },
@@ -161,7 +168,8 @@ test("command and readback matching use RFC3339 instant semantics", () => {
   const invalidTime = "2026-02-30T01:00:00Z";
   assert.equal(createAnnouncementCommandMatches(
     { ...canonicalDraft, startsAt: invalidTime },
-    { ...draftInput, startsAt: invalidTime }
+    { ...draftInput, startsAt: invalidTime },
+    "draft"
   ), false);
   assert.equal(publishAnnouncementCommandMatches(
     { ...canonicalDraft, status: "scheduled", startsAt: invalidTime },
