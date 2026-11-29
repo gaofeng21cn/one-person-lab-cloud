@@ -228,8 +228,7 @@ chronological snapshots.
     `202611290001_receipt_admin_list_indexes.sql`) and Console BFF
     `GET /api/v2/admin/receipts{,/{receiptId}}`
     (`apps/console-bff/internal/httpapi/admin_receipts.go`) are implemented and
-    verified against PG16 `-race`; retiring Control Plane's legacy billing
-    bridges (`S4`) remains tracked in [roadmap.md](roadmap.md).
+    verified against PG16 `-race`.
   - The platform announcements and the customer's read receipts are now owned by
     CloudIdentity (`services/gateway-integration`, `opl_tenant`). The announcement
     is platform content rather than a Tenant fact: its table carries no Tenant
@@ -239,10 +238,7 @@ chronological snapshots.
     typed gRPC client and keeps its own session, CSRF, same-origin and
     idempotency-key guards; the customer read and receipt keep their existing
     envelope shape while the administrative surface answers as `cloud-identity`.
-    All three Control Plane announcement bridges (`GET /internal/cloud/announcements`,
-    `POST /internal/cloud/announcements/{id}/read`,
-    `GET /internal/cloud/operator/announcements`) are gone with the retired
-    service. The contract now
+    The contract now
     publishes five announcement paths and four schemas, and the authorization
     action enum carries the five matching names.
   - The platform operator account-opening command is now one CloudIdentity owner
@@ -253,28 +249,23 @@ chronological snapshots.
     binds the Gateway wallet under one persistent operation record and one
     `Idempotency-Key`, so any replay converges on the same account, Tenant and
     wallet binding and the external Gateway account write is dispatched at most
-    once. The Console BFF no longer bridges the account write through
-    `/internal/cloud/operator/accounts`, and the account writer that lived in
-    the retired Control Plane is gone with it, so the tenant owner is the only
-    opener of customer accounts. The operator account *list*
+    once. The Console BFF does not bridge the account write through
+    `/internal/cloud/operator/accounts`; the tenant owner is the only opener of
+    customer accounts. The operator account *list*
     (`GET /api/v2/operator/accounts`) is not this slice: the tenant owner serves
     it over the OPL Gateway directory, joined with the owner's eligibility and
     entitlement policies, so it lists every active OPL Gateway user rather than
-    only the accounts this product opened. The Control Plane account bridges are
-    gone with the retired service, so Control Plane no longer answers the Console
-    BFF for accounts and no longer opens them. The legacy
-    `GET /api/operator/accounts` route went with the service. Verified against
+    only the accounts this product opened. The legacy
+    `GET /api/operator/accounts` route does not exist. Verified against
     real PostgreSQL: five
     owner behaviour cases and two live Console activation cases pass, including
     the customer's own workspace read after activation. Not proven here:
     production deployment, Instance installation receipts, and downstream
     adoption of the new published receipt beyond the existing controller
     contract.
-  - The Control Plane image-replacement creation/preview/worker commands, the
-    admin activation endpoints and the operator image-policy GET
-    (`GET /api/operator/workspace-runtime-image-policy`) are gone with the
-    retired service; Fabric image replacement and `opl-node-image-retire`
-    remain active.
+  - The admin activation endpoints and the operator image-policy GET
+    (`GET /api/operator/workspace-runtime-image-policy`) do not exist; Fabric
+    image replacement and `opl-node-image-retire` remain active.
   - Workspace Gateway Key rotation (`workspace.gateway_key.rotate`) creation,
     routes and child deployment constructor are retired. The read-only
     `NewKeyID -> OldKeyID` resolution decoder and the fences that let a
@@ -288,10 +279,7 @@ chronological snapshots.
     persists initial eligibility during customer activation, and projects
     authoritative eligibility onto `GET /api/v2/operator/accounts`; the native
     Workspace owner reads eligibility directly via
-    `CloudIdentityAuthorization.ReadWorkspacePurchaseEligibility`, and the
-    transitional Control Plane reader `GET
-    /internal/cloud/workspace-purchase-eligibility` with its
-    `OPL_CONTROL_PLANE_WORKSPACE_TOKEN` is gone with the retired service.
+    `CloudIdentityAuthorization.ReadWorkspacePurchaseEligibility`.
   - The native Workspace owner accepts new purchases and advances its own
     accepted lifecycle operations; there is no second launch executor. See
     [launch recovery](implementation/workspace-launch-recovery.md).
@@ -330,7 +318,7 @@ chronological snapshots.
 - **Gateway-First User Directory & Fail-Closed Entitlement Center**: In Cloud
   mode, `TenantProductService` lists and searches Gateway (`Sub2API`) users
   directly via `GET /api/v2/operator/accounts` without requiring a legacy
-  Control Plane account binding, manages immutable bootstrap root admins vs
+  account binding, manages immutable bootstrap root admins vs
   DB-delegated platform administrators (`tenant.platform_admins`), governs
   fail-closed OPL Link Relay admission (`tenant.link_relay_entitlements` with
   one-click active Gateway backfill and Bearer/session readback), and manages

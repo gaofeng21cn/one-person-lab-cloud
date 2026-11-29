@@ -371,7 +371,7 @@ Git log.
   renewal rules continue to govern transitional prepaid subscriptions
   (`tencent-tke` / `local-docker`), whereas the converged
   `tencent-tke-serverless` model uses upfront ceiling prepayment with explicit
-  `StopWorkspace`/`StartWorkspace`/`RestoreWorkspace` transitions defined below.
+  `StopWorkspace`/`ReviveWorkspace` transitions defined below.
 
 ## Serverless Pure-Container Workspace Model And Zero-Loss Settlement
 
@@ -380,8 +380,10 @@ Git log.
   `local-docker` (Linux ext4/XFS project-quota local storage for lightweight
   self-hosted/portable editions) and `tencent-tke-serverless` (Tencent Cloud
   TKE Super Node Serverless Pods with micro-VM isolation, zero CVM node-pool
-  maintenance, per-Pod pay-as-you-go `CLOUD_BSSD`, and private Tencent COS cold
-  archive for Cloud-hosted multi-tenant editions). Because AMD Super Node Pods
+  maintenance, and per-Pod pay-as-you-go `CLOUD_BSSD` for Cloud-hosted
+  multi-tenant editions). v1.0 carries no cold-archive dependency: no COS
+  bucket, archive job, decompress job or extra CAM key is required to run.
+  Because AMD Super Node Pods
   running 7×24 are cost-competitive with or cheaper than dedicated prepaid
   CVM + CBS pools while removing CVM lifecycle overhead, 20-disk-per-CVM
   bottlenecks, and prepaid CBS 7-day recycle-bin delays, dedicated prepaid CVM
@@ -407,7 +409,7 @@ Git log.
   future optional idle-sleep policy must be explicitly opt-in by the Workspace
   owner and gated on fresh Runtime readback proving `active_agent_runs == 0`.
 - **Zero-Loss Ceiling Prepayment With Manual Stop-And-Refund (`StopWorkspace` /
-  `StartWorkspace`)**: Keep low-frequency Sub2API wallet settlement while
+  `ReviveWorkspace`)**: Keep low-frequency Sub2API wallet settlement while
   guaranteeing zero platform financial loss even at 100% 7×24 utilization
   (never gambling on user idle rates). Each active period is prepaid upfront at
   its 100% 7×24 ceiling price (standard 30-day monthly ceiling for CPU tiers;
@@ -417,24 +419,40 @@ Git log.
   immediately terminates the Super Node Pod (halting compute billing), Workspace
   settles consumed whole days (rounded up, minimum 1 day) and refunds unused
   whole days back to Sub2API immediately
-  ([invariants](invariants.md#serverless-prepayment-and-data-custody)). Clicking
-  `StartWorkspace` quotes and prepays a new ceiling period and reattaches the
+  ([invariants](invariants.md#serverless-prepayment-and-data-custody)). Invoking
+  `ReviveWorkspace` quotes and prepays a new ceiling period and reattaches the
   preserved persistent data.
-- **Three-Stage Beginner-Friendly, Hard-To-Lose Data Custody**:
+- **Cost-Parity Daily Pricing (No Premium)**: The published daily price is the
+  measured real cost of one AMD Super Node Pod plus its independent
+  pay-as-you-go `CLOUD_BSSD` at the account's actual rates, with no added
+  premium on top of provider cost. Provider cost stays reconciliation
+  evidence, not a customer price formula. A day is the settlement unit: the
+  opening charge reserves `daily price × 30` days, and stopping settles
+  `ceil(elapsed days)`.
+- **Three-State Beginner-Friendly Data Custody (v1.0, No Cold Archive)**: The
+  compute and data-custody axis of a Workspace has exactly three states, and it
+  is layered on the entitlement axis (active / suspended / expired / deleting /
+  deleted) instead of replacing it:
   1. **Running (`运行中`)**: Active Super Node Pod bound to its pay-as-you-go
      `CLOUD_BSSD` volume;
   2. **Stopped — Hot Retained (`已关机・数据热保留`)**: Compute Pod scaled to 0
      (zero compute cost); `CLOUD_BSSD` remains intact for a bounded hot
-     retention window (default 7 days) allowing fast (~10s) `StartWorkspace`;
-  3. **Archived — Cold Protected (`已归档・冷存保护`)**: After the hot window
-     expires (or after an unpaid period expires), an automated Fabric archive
-     job streams a compressed `tar.zst` archive into private tenant-scoped
-     Tencent COS, verifies byte size and SHA-256 digest readback, and only then
-     releases `CLOUD_BSSD` immediately (no recycle-bin wait). Archived data stays
-     protected in COS for a bounded cold retention window (default 90 days),
-     supporting one-click pre-signed backup download or one-click
-     `RestoreWorkspace` (provision `CLOUD_BSSD` -> verified decompress -> start
-     Pod).
+     retention window (default 7 days) allowing a fast (~10s) `ReviveWorkspace`
+     that reattaches the same volume;
+  3. **Purged (`已清除`)**: After the hot window expires without a revival, the
+     retention sweep releases the `CLOUD_BSSD` volume immediately (no
+     recycle-bin wait), writes an immutable deletion credential to the Ledger,
+     and the Workspace serves no further access to the released data.
+- **Purge Credential Is The Data-Custody Receipt**: The purge write is the only
+  durable proof that released customer data left the platform. It is an
+  append-only Ledger credential bound to the Workspace, the released volume
+  identity and the confirmed release outcome, and it is written after the
+  provider confirms the release. A failed or unknown release keeps the volume
+  and enters retry; a purge that cannot record its credential does not release.
+- **Cold Retention Is A Later Extension, Not A v1.0 Dependency**: A 90/180-day
+  COS cold tier, one-click pre-signed backup download and one-click restore
+  remain an optional later release that inserts one extra state between hot
+  retention and release. v1.0 ships none of them.
 
 ## Ordinary Source Development And CI
 

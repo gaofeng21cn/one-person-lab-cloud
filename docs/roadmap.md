@@ -93,65 +93,75 @@ enforces all 13 `S10` assertions on `main`. Open follow-up obligations:
   10-module `opl-cloud-composition` boundary converged without adding parallel
   registries or control processes.
 
-## P1 / Wave 3: Serverless Pure-Container Substrate (`tencent-tke-serverless`), Stop-Refund & COS Cold Archive
+## P1 / Wave 3: Serverless Pure-Container Substrate (`tencent-tke-serverless`), Stop-Refund & Purge
 
 Target product architecture and billing invariants are defined in
 [decisions.md](decisions.md#serverless-pure-container-workspace-model-and-zero-loss-settlement)
 and [invariants.md](invariants.md#serverless-prepayment-and-data-custody).
-Ordered execution stages:
+v1.0 ships **no cold archive**: the compute and data-custody axis has exactly
+three states (`running` / `stopped_hot` / `purged`), layered on the existing
+entitlement axis, and the runtime needs no COS bucket, archive job, decompress
+job or extra CAM key. Ordered execution stages:
 
 1. **Stage 6.1 — Contracts, 3-Tier Catalog & Schema Foundation**: Extend
    Protobuf (`internal.proto`), OpenAPI, and owner schemas for at most three
    all-in-one bundled tiers (`lite-2c4g-30g`, `pro-8c16g-100g`, and
    profile-gated `ai-gpu-*` with mandatory GPU+CPU+Mem pairings and optional
-   `7d`/`30d` ceiling periods), Workspace `running / stopped_hot / archiving /
-   archived_cold / restoring` states and `{Stop,Start,Archive,Restore}Workspace`
-   + `GetArchiveDownloadLink` RPCs/BFF routes, `FabricCoordination.{PreflightCapacity,
-   StopResources,StartResources,ArchiveResources,RestoreResources}`, Gateway
-   `stop_refund` operation kind sharing the original charge's cumulative refund
-   cap, and Ledger receipts (`workspace.stop_refund.v1`,
-   `workspace.archive_confirmed.v1`).
-2. **Stage 6.2 — `Fabric` `tencent-tke-serverless` Adapter (Super Node AMD/GPU + Pay-As-You-Go `CLOUD_BSSD` + COS Cold Archive)**:
+   `7d`/`30d` ceiling periods), the Workspace compute and data-custody axis
+   (`running` / `stopped_hot` / `purged`) layered on the entitlement axis,
+   `{Stop,Revive}Workspace` RPCs/BFF routes, `FabricCoordination.{PreflightCapacity,
+   StopResources,StartResources,ReleaseResources}`, the Gateway stop-refund
+   operation kind sharing the original charge's cumulative refund cap, and
+   Ledger receipts (`workspace.stop_refund.v1`, `workspace.purge_confirmed.v1`).
+2. **Stage 6.2 — `Fabric` `tencent-tke-serverless` Adapter (Super Node AMD/GPU + Pay-As-You-Go `CLOUD_BSSD`)**:
    Implement `OPL_FABRIC_PROVIDER=tencent-tke-serverless` with AMD and GPU
    Super Node Pod manifests (`eks.tke.cloud.tencent.com/cpu-type: amd`,
    `eks.tke.cloud.tencent.com/gpu-type` with mandatory CPU/Memory pairings and
    multi-zone scheduling), read-only `PreflightCapacity`, dynamic pay-as-you-go
    `CLOUD_BSSD` with immediate deletion (no 7-day recycle bin), `StopResources`
    (Pod termination with confirmed `pod_absent` readback retaining PVC),
-   `StartResources`, `ArchiveResources` (ephemeral `tar.zst` Job -> private
-   tenant COS -> SHA-256 + `HEAD` readback **before** releasing `CLOUD_BSSD`),
-   `RestoreResources`, signed download URLs, adapt `services/internal/tkeapply/`
+   `StartResources` (volume reattach and Pod start), `ReleaseResources`
+   (release of the retained volume after a confirmed release readback, for the
+   `purged` transition), adapt `services/internal/tkeapply/`
    (`BuildComponentDeployment`) from CVM `kubernetes.io/hostname` +
    prepaid-package tolerations to Super Node annotations/tolerations while
    preserving existing `Secret`/`ConfigMap`/`Env`/`ClusterIP Service` injection
    and Super Node `eNP` / Pod security-group isolation checks, plus
    `local-docker` `StopResources` / `StartResources` parity.
-3. **Stage 6.3 — `Workspace`, `Gateway`, `Serve` & `Ledger` Lifecycle + Whole-Day Refund Settlement**:
+3. **Stage 6.3 — `Workspace`, `Gateway` & `Ledger` Lifecycle + Whole-Day Refund Settlement**:
    Implement `StopWorkspace` Saga (`Serve` drain -> `Fabric.StopResources`
    confirmed `pod_absent` -> exact integer micro-USD whole-day refund
    `usedDays = clamp(ceil((T_stop-S)/86400s), 1, N)` and
    `stopRefund = floor(P_ceiling * (N - usedDays) / N)` -> Gateway
-   `stop_refund` -> Ledger receipt -> `stopped_hot` for 7 days),
-   `StartWorkspace` / `RestoreWorkspace` Sagas, and recovery sweep
-   (`stopped_hot` past 7d or expired `running` -> automatic verified COS
-   `ArchiveResources` -> `archived_cold` for 90d -> explicit expiry reclamation).
+   `stop_refund` -> Ledger receipt -> `stopped_hot` for 7 days), extend
+   `ReviveWorkspace` to reattach the retained volume from `stopped_hot`, and
+   add the retention sweep (`stopped_hot` past 7d -> `ReleaseResources` ->
+   Ledger purge credential -> `purged`).
    Keep running Workspaces 7×24 always-on by default (no HTTP-idle auto-sleep).
 4. **Stage 6.4 — Console UI 3-Tier Launch & Data-Safe Controls**: Simplify
    Launch to at most three all-in-one cards (`轻享版 2C4G`、`专业版 8C16G`、and
    profile-enabled `AI 科研版 GPU` with optional `7天 / 30天` ceiling selector),
    with zero manual disk-mounting UX; add Workspace Detail lifecycle badges and
    actions (`关机省钱（保留数据）` showing previewed whole-day refund,
-   `一键开机`, `恢复并开机`, `下载归档备份`), `ui-ssot-guard` glossary
+   `一键开机`, and the 7-day retention countdown), `ui-ssot-guard` glossary
    coverage, and Playwright E2E tests.
 5. **Stage 6.5 — Protected TKE Serverless Qualification & Legacy Prepaid `tencent-tke` CVM Retirement**:
    Qualify AMD (`2C4G`/`8C16G`) and GPU (`T4`/`A10`) Super Node launch,
-   stop-with-whole-day-refund, hot restart, verified COS cold archive + immediate
-   CBS release, archive download, restore-and-start, `Secret`/`ConfigMap` `subPath`
+   stop-with-whole-day-refund, hot restart on the same `CLOUD_BSSD`, the 7-day
+   purge with its Ledger credential, `Secret`/`ConfigMap` `subPath`
    mount + `configuration-digest` rollout, TKE `eNP (eBPF Network Policies)` (or Pod
    security-group) isolation, and multi-zone capacity preflight refusal on
    `opl-instance-medopl`; migrate remaining active prepaid `tencent-tke`
    obligations and retire dedicated CVM NodePool & CBS recycle-bin code paths
    after zero-obligation census.
+
+### Later Extension (Optional, Does Not Block v1.0)
+
+- **Cold Retention Tier**: A 90/180-day COS cold archive, one extra state
+  between hot retention and release, one-click pre-signed backup download and
+  one-click restore are a later optional release. v1.0 runs none of them, so no
+  COS bucket, archive job, decompress job or extra CAM key is required to
+  operate, and the purge path stays the only release path.
 
 ## P2: Lifecycle Completeness & Contract Hygiene
 

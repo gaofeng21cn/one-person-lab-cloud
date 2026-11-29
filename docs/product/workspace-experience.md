@@ -135,10 +135,10 @@ A Workspace keeps stable identity and access while application and data
 bindings have separate lifecycles. Customers never manually create or mount cloud
 disks: persistent space is bundled into each tier and protected across three
 intuitive lifecycle states (`运行中` -> `已关机・数据热保留` for 7 days enabling
-fast `一键开机` -> `已归档・冷存保护` via SHA-256 verified Tencent COS archive
-for 90 days supporting one-click `下载数据备份` or `恢复并开机`). On Tencent
+fast `一键开机` -> `已清除` when the hot window expires without a restart, which
+releases the volume and records a Ledger deletion credential). On Tencent
 Serverless, retained data lives on Workspace-owned `CLOUD_BSSD` while running or
-hot-stopped and moves to private COS before disk release; compatible image
+hot-stopped and is released only by that purge; compatible image
 updates keep existing data bindings, unrelated applications keep separate data
 sets, and transitional prepaid `tencent-tke` Workspaces retain their existing
 pre-Wave-3 expiry behavior until Wave 3 lands (see [status](../status.md) and
@@ -147,9 +147,9 @@ ephemeral process writes.
 
 An unpaid or expired Workspace stops compute access cleanly and protects data
 through the bounded retention flow above without losing committed files silently.
-Details show live state (`运行中`, `已关机・数据热保留`, `已归档・冷存保护`, or
+Details show live state (`运行中`, `已关机・数据热保留`, `已清除`, or
 explicit expiry recovery status). Recharging balance alone never auto-submits a
-start or recovery mutation; `一键开机` / `恢复并开机` or `续费并恢复` always quotes
+start or recovery mutation; `一键开机` / `续费并恢复` always quotes
 and confirms explicitly before charging.
 
 Permanent deletion confirms the customer's intent once and continues in the

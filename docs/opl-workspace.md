@@ -24,7 +24,7 @@ runtime implementation, access and data design.
 | Current Agent | The single Agent OCI currently delivered to this Workspace; Serve owns the delivery/current-Agent record |
 | Application deployment | An application-specific deployment operation; for the Agent path, Serve owns its canonical delivery state |
 | Workspace Storage | Bundled persistent data hidden behind at most three all-in-one tiers (Lite `2C4G`, Pro `8C16G`, profile-enabled AI GPU); temporary process state is declared separately |
-| Workspace Lifecycle States | `Running` (7×24 online by default) -> `Stopped (Hot Retained)` (compute off, fast restart) -> `Archived (Cold Protected)` (SHA-256 verified COS archive, downloadable/restorable) |
+| Workspace Lifecycle States | `Running` (7×24 online by default) -> `Stopped (Hot Retained)` (compute off, 7-day hot retention, fast restart) -> `Purged` (volume released, Ledger deletion credential) on the compute and data-custody axis, layered on the entitlement axis (`active` / `suspended` / `expired` / `deleting` / `deleted`) |
 
 One user account may own zero or more independent OPL Workspaces. The product
 does not impose a fixed count limit; each creation is admitted independently by
@@ -43,10 +43,8 @@ Console -> Console BFF -> Workspace / Resource Catalog -> Fabric + Serve + Ledge
 The Local-Docker path through the Workspace owner remains implemented for its
 existing callers. Current Workspace capabilities cover quote-based launch,
 manual pre-expiry renewal, D17 plan resizing (`PlanChange`), model updates,
-and multi-stage deletion; local-to-cloud project sync/round-trip workflows,
-scheduled auto-renewal, post-expiry revival (`ReviveWorkspace`), and the
-converged Wave 3 Serverless Super Node + `StopWorkspace`/`StartWorkspace`
-whole-day refund + COS cold archive lifecycle remain phased roadmap items.
+and multi-stage deletion; local-to-cloud project sync/round-trip workflows
+remain phased roadmap items.
 Completion requires create, authoritative readback, use
 and lifecycle evidence for the same exact Candidate on a supported host. Compose
 startup of the control services does not satisfy this boundary; see
@@ -72,9 +70,10 @@ and [invariants](invariants.md#serverless-prepayment-and-data-custody)),
 running Workspaces remain 7×24 always-on by default (no HTTP-idle auto-sleep,
 protecting long-running Agent tasks). Owners can invoke `StopWorkspace` anytime
 to halt compute billing immediately, settle consumed whole days, refund unused
-whole days to Sub2API, and keep data hot for rapid `StartWorkspace` before
-automated SHA-256 verified COS archival (`Archive`/`Restore` and backup download)
-protects data at low cold-storage cost.
+whole days to Sub2API, and keep data hot for a rapid `ReviveWorkspace` that
+reattaches the same volume. When the hot retention window expires without a
+revival, the Workspace is purged: the `CLOUD_BSSD` volume is released and an
+immutable deletion credential is written to the Ledger.
 
 A provisioned Workspace may have no Agent. Default App uses its approved Runtime
 Release without a synthetic Package, BuildJob or CapabilityVersion, as captured in
