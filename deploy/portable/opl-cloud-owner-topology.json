@@ -773,11 +773,11 @@
     "console": "The Console reaches the Console BFF's /api/v2 surface and exposes the Publisher and Agent surfaces."
    }
   },
-  "congruence": "The identity is baked into the image, so an installation cannot change it. An installation whose routed browser API surface does not serve the surface this identity calls runs a Console that cannot authenticate. Read the image label and route accordingly; do not infer the identity from the deployment overlay.",
+  "congruence": "The identity is a fact of the image, so an installation cannot change it. The Console runs one track and always calls the surface this identity requires, so an installation whose routed browser API surface does not serve that surface runs a Console that cannot authenticate. Read the image label and route accordingly; do not infer the identity from the deployment overlay.",
   "evidence": {
    "dockerfile": "Dockerfile declares ARG VITE_CONSOLE_IDENTITY in the build stage and in the runtime stage and emits the opl.cloud.console-identity label",
-   "reader": "apps/console-ui/src/app/console-identity.ts reads import.meta.env.VITE_CONSOLE_IDENTITY",
-   "modeSurfaces": "apps/console-ui/src/app/console-router.ts and apps/console-ui/src/api/auth-api.ts switch on that value"
+   "reader": "the Console bundle reads no identity argument: apps/console-ui/src does not name VITE_CONSOLE_IDENTITY, so the image label is the only published identity fact and the build argument's remaining consumer is that label",
+   "modeSurfaces": "there is no identity mode to switch on: apps/console-ui/src/app/console-router.ts routes one static surface table and apps/console-ui/src/api/auth-api.ts reads one session source"
   }
  },
  "browserApiSurface": {

@@ -726,8 +726,13 @@ test("the Console identity is an image fact the declaration and the image agree 
   assert.equal(declarations[0], consoleBundle.default);
   assert.ok(dockerfile.includes(`LABEL ${consoleBundle.imageLabel}=$${consoleBundle.buildArg}`),
     `the image must label itself with ${consoleBundle.imageLabel}`);
-  const identitySource = await readFile("apps/console-ui/src/app/console-identity.ts", "utf8");
-  assert.ok(identitySource.includes(consoleBundle.buildArg), "the Console must read the declared identity argument");
+  // The identity is an image fact, so the bundle must not select on it: the
+  // Console runs one track, and what an installation reads is the image label.
+  for (const file of await sourceFiles("apps/console-ui/src", [".ts", ".tsx"])) {
+    const source = await readFile(file, "utf8");
+    assert.ok(!source.includes(consoleBundle.buildArg),
+      `${file} still reads ${consoleBundle.buildArg}; the identity is an image fact and the Console must run one track`);
+  }
   for (const value of consoleBundle.values) {
     assert.ok(Object.prototype.hasOwnProperty.call(consoleBundle.identitySelects, value),
       `the declaration must state what the ${value} identity selects`);

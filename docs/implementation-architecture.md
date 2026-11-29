@@ -40,10 +40,11 @@ translating cookies or minting renewable PATs.
 
 ## Console Source Truth
 
-`apps/console-ui` compiles a single build-time `VITE_CONSOLE_IDENTITY` — the
-published image builds and labels the `cloud` identity (`opl.cloud.console-identity`)
-— and a response commits only when its `source` tag matches the active caller
-(`gateway`, `sub2api`, `control_plane`, `ledger`, `workspace`). There is no
+`apps/console-ui` runs one track: the published image builds and labels the
+`cloud` identity (`opl.cloud.console-identity`) and the bundle reads no identity
+argument, because there is nothing left for it to select. A response commits
+only when its `source` tag matches the active caller
+(`gateway`, `ledger`, `workspace`, `tenant`, `console-bff`). There is no
 cross-identity silent fallback. The Control Plane that served the legacy
 identity's `/api/*` routes is retired, so no current owner serves that identity:
 the published identity reaches the owners only through the Console BFF's

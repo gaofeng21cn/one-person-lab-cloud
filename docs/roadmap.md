@@ -167,12 +167,18 @@ process-local custody onto canonical domain owners:
    - The administrator's balance change has moved to the Gateway owner: the
      owner reserves the operation, moves the balance once and settles it from
      the Gateway's own balance history. One continuation is still open:
-     - **The Cloud Console's administrator write is still locked.** The button
-       is hidden by `!cloudIdentity` and the operator write path throws
-       `operator_write_unavailable`; unlocking the full administrator surface is
-       still open. That work also converts the Console's legacy
-       `amountUsd` request field to the contract's `amountUSDMicros`, so the
-       browser and the published contract name the same amount.
+     - **Three platform-operator commands still have no owner.** The operator
+       account disable, the billing review resolution and the workspace launch
+       recovery have no Cloud BFF route, so the Console refuses them by name
+       (`operator_write_unavailable`) rather than posting to a route nobody
+       registers. The commands that do have an owner are open: the announcement
+       owner's publish and withdraw, the tenant administrator's wallet
+       adjustment — which names the contract's `amountUSDMicros` — and the
+       customer provisioning receipt reached the owners' own commands in #1374,
+       and the `!cloudIdentity` switch and the `operatorWriteRoute`
+       interception that used to choose between two tracks are gone with the
+       retirement. The platform operator's account-level wallet adjustment had
+       no route either and is retired with the legacy track.
 2. **Retired Control Plane Residue & Unowned Obligations**: The service is
    retired, so what remains is the residue it left and the obligations it held:
    - The retirement residue gate is green. `tools/verify-no-control-plane.ts`
@@ -181,6 +187,18 @@ process-local custody onto canonical domain owners:
      The route ownership guard reads the browser facing process that survives:
      `tests/contracts/browser-route-client-ownership.test.ts` derives the Console
      BFF's own registrations and the clients that reach them.
+   - The retired service is still named in the source comments and in the
+     envelope source labels. Measured on the residue gate's own code surface
+     (every Go, TypeScript, JavaScript and MJS file outside `docs/`, `deploy/`
+     and the gate itself): 384 lines in 137 files still say "Control Plane" or
+     "control plane", including the published contract package
+     (`packages/contracts/go/workspace_delete.go` still describes the deletion
+     policy as "owned by Control Plane"). The same holds for the envelope
+     `source` labels that still answer `control-plane` for reads no owner
+     publishes. No path names the retired service and no assertion scans that
+     prose, so these are stale statements rather than executable residue; they
+     have to be rewritten to the current owners before the published contract
+     stops describing a service that no longer exists.
    - `opl-instance-medopl` still calls three routes that no process in this
      repository serves: `GET /api/management/state`,
      `GET /api/operator/application-deployments/{operationId}` and
