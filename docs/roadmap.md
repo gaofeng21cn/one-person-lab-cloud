@@ -217,6 +217,30 @@ process-local custody onto canonical domain owners:
      `tools/workspace-runtime-image-client.mjs:135`,
      `tools/workspace-special-chain-acceptance.mjs:860`, and the allowed-route
      list in `tools/validate-workflow-boundary.mjs:175-176`.
+   - Two more of the retired service's reads have no owner either, and the
+     Instance repository still calls them:
+     `GET /api/workspaces/{workspaceId}/runtime-status` and
+     `GET /api/workspaces/{workspaceId}/gateway-budget`. The first had no browser
+     face at all: the surviving Fabric owner publishes the runtime status on its
+     own listener (`GET /fabric/workspace-runtimes/{workspaceId}/status`,
+     `services/fabric/internal/http/server.go`), behind the owner's transport
+     identity rather than a console session, so it is not a console surface and
+     the Instance cannot reach it with the call it makes today. The second is
+     worse: the retired service read and wrote the Gateway key's spend limit
+     through its **own** Sub2API client (`services/control-plane/internal/clients/sub2api.go`),
+     not through the Gateway owner's contract face, and the Gateway owner's
+     published service (`GatewayProductService`) has no budget read and no
+     budget write. Sub2API remains the authority for spendable balance and
+     effective keys, so neither Cloud nor the Instance may grow a second writer
+     for that limit. Both capabilities therefore need the owner to name their
+     fate before the Instance can be repaired: a console read has to be given an
+     owner inside this repository, or the Instance's call is retired with the
+     capability it read. The callers are
+     `tools/workspace-special-chain-acceptance.mjs:593` and `:839`,
+     `tools/fresh-workspace-readback.mjs:812` and `:815`, and
+     `tools/workspace-application-login-readback.mjs:244` for the credential
+     reveal, whose surviving owner is
+     `POST /api/v2/workspaces/{workspaceId}/application-credentials/reveal`.
    - The installation's own probes point at three routes the retired service was
      the only process to register: `GET /api/healthz`,
      `GET /api/runtime/readiness` and `GET /api/production/readiness`. The base
