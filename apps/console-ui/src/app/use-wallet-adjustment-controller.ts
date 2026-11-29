@@ -95,9 +95,12 @@ export function useWalletAdjustmentController({
       if (!requestIsCurrent(generation, requestStillCurrent, userId, csrfToken)) return null;
       setOperation(result);
       if (result.status === "manual_review") flash("结果待确认，已进入人工复核", "danger");
-      else {
+      else if (result.status === "failed") {
         intent.current = null;
-        flash("余额操作已提交");
+        flash("余额操作未完成，请核对失败原因", "danger");
+      } else {
+        intent.current = null;
+        flash(result.status === "succeeded" ? "余额操作已完成" : "余额操作已提交");
       }
       await refreshAccounts();
       if (!requestIsCurrent(generation, requestStillCurrent, userId, csrfToken)) return null;
@@ -118,10 +121,10 @@ export function useWalletAdjustmentController({
     const generation = ++requestGeneration.current;
     setBusy(true);
     try {
-      const result = await getWalletAdjustment(operation.operationId);
+      const result = await getWalletAdjustment(operation.operationId, undefined, undefined, operation);
       if (!requestIsCurrent(generation, requestStillCurrent, userId, csrfToken)) return;
       setOperation(result);
-      if (result.status === "succeeded") {
+      if (result.status === "succeeded" || result.status === "failed") {
         intent.current = null;
         recoveryIntent.current = null;
       }

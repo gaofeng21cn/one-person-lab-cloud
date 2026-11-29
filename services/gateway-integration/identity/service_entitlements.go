@@ -828,6 +828,24 @@ func (s *Service) ListServiceEntitlements(ctx context.Context, r *api.ListServic
 	if len(rawIDs) > maxServiceEntitlementBatchSize {
 		return nil, status.Error(codes.InvalidArgument, "too many actor ids requested")
 	}
+	return s.evaluateServiceEntitlements(ctx, rawIDs, true, true)
+}
+
+// ListCallerServiceEntitlements returns effective companion service entitlements
+// for the authenticated caller's Gateway subject without exposing operator-only
+// override/audit metadata.
+func (s *Service) ListCallerServiceEntitlements(ctx context.Context, r *api.ListCallerServiceEntitlementsRpcRequest) (*api.ServiceEntitlementList, error) {
+	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
+		return nil, err
+	}
+	actorID, _, active, err := s.resolveCallerGatewaySubject(ctx, r.GetContext(), "")
+	if err != nil {
+		return nil, err
+	}
+	return s.evaluateServiceEntitlements(ctx, []string{actorID}, false, active)
+}
+
+func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []string, includeAdminMetadata, gatewayActive bool) (*api.ServiceEntitlementList, error) {
 	if len(rawIDs) == 0 || len(s.serviceCatalog) == 0 {
 		return &api.ServiceEntitlementList{}, nil
 	}
@@ -915,7 +933,7 @@ func (s *Service) ListServiceEntitlements(ctx context.Context, r *api.ListServic
 					AdmissionMode:       entry.AdmissionMode,
 					HasExplicitOverride: false,
 					Enabled:             defaultEnabled,
-					EffectiveEnabled:    defaultEnabled,
+					EffectiveEnabled:    gatewayActive && defaultEnabled,
 					Role:                "user",
 					Origin:              entry.DefaultOrigin,
 					Limits:              limitsStruct,
@@ -935,7 +953,7 @@ func (s *Service) ListServiceEntitlements(ctx context.Context, r *api.ListServic
 			if structErr != nil {
 				return nil, status.Error(codes.Internal, "failed to encode service limits")
 			}
-			effectiveEnabled := row.enabled && (!row.expiresAt.Valid || row.expiresAt.Time.After(now))
+			effectiveEnabled := gatewayActive && row.enabled && (!row.expiresAt.Valid || row.expiresAt.Time.After(now))
 			readback := &api.ServiceEntitlementReadback{
 				ActorId:             actorID,
 				ServiceId:           serviceID,
@@ -946,12 +964,14 @@ func (s *Service) ListServiceEntitlements(ctx context.Context, r *api.ListServic
 				Role:                role,
 				Origin:              origin,
 				Limits:              limitsStruct,
-				Reason:              proto.String(row.reason),
-				UpdatedBy:           proto.String(row.updatedBy),
-				UpdatedAt:           timestamppb.New(row.updatedAt),
 			}
-			if row.originOverride.Valid {
-				readback.OriginOverride = proto.String(row.originOverride.String)
+			if includeAdminMetadata {
+				readback.Reason = proto.String(row.reason)
+				readback.UpdatedBy = proto.String(row.updatedBy)
+				readback.UpdatedAt = timestamppb.New(row.updatedAt)
+				if row.originOverride.Valid {
+					readback.OriginOverride = proto.String(row.originOverride.String)
+				}
 			}
 			if row.expiresAt.Valid {
 				readback.ExpiresAt = timestamppb.New(row.expiresAt.Time)

@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	api "opl-cloud/packages/contracts/go/api"
 )
@@ -77,6 +78,13 @@ func (s *Service) ListOperatorAccounts(ctx context.Context, r *api.ListOperatorA
 	if err != nil {
 		return nil, err
 	}
+	walletBindings := map[string]string{}
+	if s.GatewayStore != nil {
+		walletBindings, err = s.GatewayStore.ReadActiveWalletBindingsBySubjects(ctx, actorIDs)
+		if err != nil {
+			return nil, persistence(err)
+		}
+	}
 
 	usageMap, keyCounts := s.enrichGatewayDirectoryUsers(ctx, userIDs)
 
@@ -104,6 +112,10 @@ func (s *Service) ListOperatorAccounts(ctx context.Context, r *api.ListOperatorA
 			PackageEntitlements:      packageMap[actorID],
 			WalletAvailable:          !user.BalanceUnavailable,
 			WalletUsdMicros:          user.BalanceUSDMicros,
+		}
+		if boundTenantID, bound := walletBindings[actorID]; bound && strings.TrimSpace(boundTenantID) != "" {
+			account.TenantId = proto.String(boundTenantID)
+			account.WalletBindingActive = true
 		}
 		if !user.UpdatedAt.IsZero() {
 			account.GatewayUpdatedAt = timestamppb.New(user.UpdatedAt)

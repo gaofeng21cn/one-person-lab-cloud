@@ -26,16 +26,21 @@ import (
 
 type Service struct {
 	api.UnimplementedWorkspaceProductServiceServer
+	api.UnimplementedWorkspacePlanChangeReadbackServer
 	api.UnimplementedOwnerCommitReadbackServer
 	api.UnimplementedWorkspaceAccessReadbackServer
-	Store               *ownerstore.Store
-	Auth                *ownerservice.Authorizer
-	Catalog             api.CatalogCoordinationClient
-	Fabric              api.FabricCoordinationClient
-	PurchaseEligibility PurchaseEligibilityReader
-	Identity            api.CloudIdentityAuthorizationClient
-	Ledger              api.LedgerCoordinationClient
-	Capability          api.CapabilityProductServiceClient
+	api.UnimplementedTenantWorkspaceCoordinationServer
+	api.UnimplementedWorkspaceAuthorizationReadbackServer
+	Store                *ownerstore.Store
+	Auth                 *ownerservice.Authorizer
+	Catalog              api.CatalogCoordinationClient
+	Fabric               api.FabricCoordinationClient
+	FabricPlanTransition api.FabricPlanTransitionReadbackClient
+	PurchaseEligibility  PurchaseEligibilityReader
+	Identity             api.CloudIdentityAuthorizationClient
+	Ledger               api.LedgerCoordinationClient
+	LedgerPlanChange     api.LedgerPlanChangeEvidenceClient
+	Capability           api.CapabilityProductServiceClient
 	// RuntimeReleases is the Runtime Control read surface. A default OPL App order
 	// resolves its immutable artifact from the approved Runtime Release instead of
 	// a CapabilityVersion.
@@ -43,11 +48,13 @@ type Service struct {
 	Serve            api.ServeAgentCoordinationClient
 	ServeProduct     api.ServeProductServiceClient
 	ServeCredentials api.ServeRuntimeAdapterClient
+	ServePlanChange  api.ServePlanChangeControlClient
 	// Gateway is the wallet authority the original order is charged from. A Local
 	// no-charge order funds itself through the Ledger receipt, so an unset Gateway
 	// leaves a paid order awaiting its funding owner instead of inventing a charge.
-	Gateway   api.GatewayCoordinationClient
-	accessNow func() time.Time
+	Gateway           api.GatewayCoordinationClient
+	GatewayPlanChange api.GatewayPlanChangeSettlementClient
+	accessNow         func() time.Time
 	// providerReconciledAt bounds the provider reconcile: re-reading one
 	// resource set per active Workspace is a provider cost, so the owner asks
 	// Fabric only on this cadence instead of on every worker pass.
@@ -67,8 +74,11 @@ func New(db *sql.DB, auth *ownerservice.Authorizer, catalog api.CatalogCoordinat
 func (s *Service) Register(server *ownerservice.Server) error {
 	return server.RegisterGroup("WorkspaceProductService", func(g *grpc.Server) {
 		api.RegisterWorkspaceProductServiceServer(g, s)
+		api.RegisterWorkspacePlanChangeReadbackServer(g, s)
 		api.RegisterOwnerCommitReadbackServer(g, s)
 		api.RegisterWorkspaceAccessReadbackServer(g, s)
+		api.RegisterTenantWorkspaceCoordinationServer(g, s)
+		api.RegisterWorkspaceAuthorizationReadbackServer(g, s)
 	})
 }
 func id(prefix string) string {
@@ -145,6 +155,13 @@ type orderResult struct {
 	SecretBindingID      string `json:"secretBindingId,omitempty"`
 	ServeOperationID     string `json:"serveOperationId,omitempty"`
 	RevokedKeyBindingID  string `json:"revokedKeyBindingId,omitempty"`
+
+	// Renewal failure bounded refund records the terminal Fabric rejection and
+	// the single bounded Gateway refund outcome so retries never double-refund.
+	RenewalRejectionReference string          `json:"renewalRejectionReference,omitempty"`
+	RefundCommand             json.RawMessage `json:"refundCommand,omitempty"`
+	WalletRefund              json.RawMessage `json:"walletRefund,omitempty"`
+	RefundReceiptID           string          `json:"refundReceiptId,omitempty"`
 }
 
 func decodeOrder(op ownerstore.Operation) (acceptedOrder, orderResult, error) {
@@ -319,6 +336,12 @@ func (s *Service) ReadOwnerCommit(ctx context.Context, r *api.ReadOwnerCommitReq
 		// A renewal is its own accepted commit: the offer it accepted and the
 		// renewal action it committed.
 		return renewalEvidence(op)
+	}
+	if op.Kind == resizeKind {
+		return resizeEvidence(op)
+	}
+	if op.Kind == applyScheduledPlanChangeKind {
+		return scheduledPlanChangeEvidence(op)
 	}
 	if op.Kind != "create_workspace" {
 		return nil, status.Error(codes.FailedPrecondition, "Workspace commit identity mismatch")

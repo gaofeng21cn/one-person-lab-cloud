@@ -62,9 +62,9 @@ func TestGeneratedPolicyCoversAssignedOwners(t *testing.T) {
 		api.OwnerEnum_OWNER_ENUM_RUNTIME_CONTROL:  5,
 		api.OwnerEnum_OWNER_ENUM_RESOURCE_CATALOG: 14,
 		api.OwnerEnum_OWNER_ENUM_SERVE:            7,
-		api.OwnerEnum_OWNER_ENUM_WORKSPACE:        20,
+		api.OwnerEnum_OWNER_ENUM_WORKSPACE:        23,
 		api.OwnerEnum_OWNER_ENUM_FABRIC:           1,
-		api.OwnerEnum_OWNER_ENUM_GATEWAY:          12,
+		api.OwnerEnum_OWNER_ENUM_GATEWAY:          14,
 		api.OwnerEnum_OWNER_ENUM_LEDGER:           5,
 	} {
 		if counts[owner] != want {
@@ -161,9 +161,18 @@ func TestGeneratedPolicyAudienceAndRoles(t *testing.T) {
 			t.Fatalf("tenant role %s inherited the administrator's balance-change authority", role)
 		}
 	}
-	// The invitee-bound operation is deliberately not a grantable role row.
-	if _, ok := actions[api.AuthorizationActionEnum(api.AuthorizationActionEnum_value["AUTHORIZATION_ACTION_ENUM_ACCEPTINVITATION"])]; ok {
-		t.Fatal("acceptInvitation must not be a tenant role row")
+	for _, action := range []string{"LISTTENANTTRANSACTIONS", "GETTENANTTRANSACTIONTREND"} {
+		policy := policyFor(t, action)
+		if policy.owner != api.OwnerEnum_OWNER_ENUM_GATEWAY || permitted(policy, "member", false) ||
+			!permitted(policy, "admin", false) || !permitted(policy, "owner", false) {
+			t.Fatalf("%s is %v/%v, expected the Gateway owner and admin read", action, policy.owner, policy.roles)
+		}
+	}
+	// The invitee-bound and caller subject-bound operations are deliberately not grantable role rows.
+	for _, action := range []string{"ACCEPTINVITATION", "LISTCALLERSERVICEENTITLEMENTS"} {
+		if _, ok := actions[api.AuthorizationActionEnum(api.AuthorizationActionEnum_value["AUTHORIZATION_ACTION_ENUM_"+action])]; ok {
+			t.Fatalf("%s must not be a tenant role row", action)
+		}
 	}
 	// An Operation is read through an explicit owner route, so the contract names
 	// no single Operation writer and the table has no getOperation row: CloudIdentity
@@ -204,6 +213,9 @@ func TestOperatorReadPoliciesAreIndependentPlatformActions(t *testing.T) {
 		"LISTOPERATORDEPLOYMENTS":    api.OwnerEnum_OWNER_ENUM_SERVE,
 		"GETOPERATORWORKSPACEACCESS": api.OwnerEnum_OWNER_ENUM_SERVE,
 		"READOPERATORRESOURCES":      api.OwnerEnum_OWNER_ENUM_FABRIC,
+		"SUSPENDTENANTWORKSPACES":    api.OwnerEnum_OWNER_ENUM_WORKSPACE,
+		"DELETETENANTWORKSPACES":     api.OwnerEnum_OWNER_ENUM_WORKSPACE,
+		"RESUMETENANTWORKSPACES":     api.OwnerEnum_OWNER_ENUM_WORKSPACE,
 	} {
 		policy := policyFor(t, action)
 		if policy.owner != owner || !permitted(policy, "", true) {

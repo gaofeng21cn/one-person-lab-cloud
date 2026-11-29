@@ -9,7 +9,7 @@ import type { RemoteState } from "./console-controller-types.ts";
 
 export const GATEWAY_BALANCE_HISTORY_PAGE_SIZE = 20;
 
-export type GatewayAccountReadRouteScope = "inactive" | "overview" | "workspace_launch" | "api_overview" | "keys";
+export type GatewayAccountReadRouteScope = "inactive" | "overview" | "workspace_launch" | "api_overview" | "keys" | "billing";
 export type GatewayAccountReadProjectionKind = "wallet" | "accountUsage" | "balanceHistory" | "endpoint";
 
 // Each projection names the owner that actually answered it. In a cloud build
@@ -125,7 +125,8 @@ const routePlans: Record<GatewayAccountReadRouteScope, readonly GatewayAccountRe
   overview: ["wallet", "accountUsage"],
   workspace_launch: ["wallet"],
   api_overview: ["wallet", "accountUsage", "balanceHistory", "endpoint"],
-  keys: ["endpoint"]
+  keys: ["endpoint"],
+  billing: ["wallet", "balanceHistory"]
 };
 
 const emptyRemote = <T,>(): RemoteState<T> => ({ value: null, loading: false, error: "" });

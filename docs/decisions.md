@@ -339,3 +339,35 @@ branch off verified `origin/main`, focused behavioral tests, PR template summary
 and required PR CI checks. No external task form, phase-plan registration or
 standalone `source-check` JSON ledger is required. Production mutations,
 financial paths and Instance configuration retain explicit owner authorization.
+
+## Target Convergence & Contract Governance
+
+- **Composed Unit Topology Stability Before Control Plane Retirement**: Because
+  `opl-cloud-composition` already consolidates all 11 domain modules into one
+  OS PID over `owneridentity.InProcTransport`, physical consolidation of
+  lightweight modules (such as `services/runtime-control`) waits until
+  `services/control-plane` completes full retirement (`S10`) to avoid churning
+  topology, distribution, and instance PKI/DB bindings prematurely. Runtime
+  performance optimization targets concurrent BFF read fan-out using cloned
+  per-branch `CallContext`s and eliminating duplicate `AuthorizationContext`
+  database lookups inside `CloudIdentity`.
+- **Tenant-Native Billing Read Primary Path**: Global customer transaction
+  history and 14-day settlement trends read directly from `GatewayProductService`
+  scoped by `tenant_id` (`gateway.wallet_operations`, preserving deleted
+  Workspaces' purchase and refund records). `/api/v2/legacy-billing/*` remains a
+  conditional archive only when an existing account has live historical
+  records; new accounts see zero legacy migration copy.
+- **Symmetric Customer Ecosystem Entitlement Visibility**: Fail-closed
+  allowlists governed in `CloudIdentity` (`OPL Link Relay`, `tenant.service_entitlements`,
+  and `tenant.package_entitlements`) are readable by the signed-in caller
+  through `Console BFF` alongside direct access to local Agent connection
+  credentials (`/api/v2/agent/connections` and `/api/v2/auth/agent-credentials`).
+- **Phased Proto Contract Governance**: Unimplemented RPCs in
+  `packages/contracts/proto/internal.proto` are tracked in three explicit tiers
+  inside [roadmap.md](roadmap.md): (a) active P2 convergence targets (D17
+  PlanChange, `TenantWorkspaceCoordination`, renewal-failure refunds, and
+  native `LedgerProductService` reads for Control Plane `S4`), (b) deferred
+  operator/capability enhancements, and (c) 6 superseded RPCs replaced by
+  personal Gateway or Gateway-owner wallet bindings
+  (`GatewayProductService.{ListUsage,ListGatewayKeys,CreateGatewayKey,RevealGatewayKey,RevokeGatewayKey}`
+  and `TenantProductService.BindTenantWallet`).

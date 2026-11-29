@@ -59,6 +59,8 @@ var actions = map[api.AuthorizationActionEnum]actionPolicy{
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACEDELETION:                   {api.OwnerEnum_OWNER_ENUM_WORKSPACE, []string{"member"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTWORKSPACETRANSACTIONS:              {api.OwnerEnum_OWNER_ENUM_GATEWAY, []string{"admin", "owner"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACETRANSACTIONTREND:           {api.OwnerEnum_OWNER_ENUM_GATEWAY, []string{"admin", "owner"}},
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTTENANTTRANSACTIONS:                 {api.OwnerEnum_OWNER_ENUM_GATEWAY, []string{"admin", "owner"}},
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETTENANTTRANSACTIONTREND:              {api.OwnerEnum_OWNER_ENUM_GATEWAY, []string{"admin", "owner"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETTENANTWALLET:                        {api.OwnerEnum_OWNER_ENUM_GATEWAY, []string{"admin", "owner"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTUSAGE:                              {api.OwnerEnum_OWNER_ENUM_GATEWAY, []string{"admin", "owner"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTGATEWAYKEYS:                        {api.OwnerEnum_OWNER_ENUM_GATEWAY, []string{"member"}},
@@ -129,6 +131,9 @@ var actions = map[api.AuthorizationActionEnum]actionPolicy{
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORDEPLOYMENTS:                {api.OwnerEnum_OWNER_ENUM_SERVE, []string{"platform_admin"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETOPERATORWORKSPACEACCESS:             {api.OwnerEnum_OWNER_ENUM_SERVE, []string{"platform_admin"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READOPERATORRESOURCES:                  {api.OwnerEnum_OWNER_ENUM_FABRIC, []string{"platform_admin"}},
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SUSPENDTENANTWORKSPACES:                {api.OwnerEnum_OWNER_ENUM_WORKSPACE, []string{"platform_admin"}},
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DELETETENANTWORKSPACES:                 {api.OwnerEnum_OWNER_ENUM_WORKSPACE, []string{"platform_admin"}},
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESUMETENANTWORKSPACES:                 {api.OwnerEnum_OWNER_ENUM_WORKSPACE, []string{"platform_admin"}},
 }
 
 // Internal read constraints come from the same canonical policy as their roles.
@@ -141,6 +146,9 @@ var internalReadPolicies = map[api.AuthorizationActionEnum]internalReadPolicy{
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORDEPLOYMENTS:    {"platform", api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETOPERATORWORKSPACEACCESS: {"platform", api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READOPERATORRESOURCES:      {"platform", api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE},
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SUSPENDTENANTWORKSPACES:    {"platform", api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT},
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DELETETENANTWORKSPACES:     {"platform", api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT},
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESUMETENANTWORKSPACES:     {"platform", api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT},
 }
 
 // serveUpdateActions is the implemented subset of update_workspace.

@@ -92,8 +92,47 @@ func (c *deletionServeClient) Retire(_ context.Context, r *api.RuntimeStopComman
 // resource set and proves absence only through its own readback.
 type deletionFabricClient struct {
 	api.FabricCoordinationClient
-	deleteCalls, readCalls int
-	present                bool
+	deleteCalls, readCalls, suspendCalls, resumeCalls int
+	present                                           bool
+	suspendErr, resumeErr                             error
+}
+
+func (c *deletionFabricClient) SuspendResources(_ context.Context, r *api.MutateResourcesCommand, _ ...grpc.CallOption) (*api.Operation, error) {
+	c.suspendCalls++
+	if c.suspendErr != nil {
+		return nil, c.suspendErr
+	}
+	if !c.present {
+		return nil, status.Error(codes.FailedPrecondition, "resource set absent")
+	}
+	return &api.Operation{
+		OperationId:       "fabric-suspend-" + r.GetResourceSetId(),
+		Owner:             api.OperationOwnerEnum_OPERATION_OWNER_ENUM_FABRIC,
+		Kind:              api.OperationKindEnum_OPERATION_KIND_ENUM_RESOURCE_SUSPEND,
+		ResourceId:        r.GetResourceSetId(),
+		Status:            api.OperationStatusEnum_OPERATION_STATUS_ENUM_SUCCEEDED,
+		Stage:             api.OperationStageEnum_OPERATION_STAGE_ENUM_SUCCEEDED,
+		ObservationResult: api.OperationObservationResultEnum_OPERATION_OBSERVATION_RESULT_ENUM_CONFIRMED.Enum(),
+	}, nil
+}
+
+func (c *deletionFabricClient) ResumeResources(_ context.Context, r *api.MutateResourcesCommand, _ ...grpc.CallOption) (*api.Operation, error) {
+	c.resumeCalls++
+	if c.resumeErr != nil {
+		return nil, c.resumeErr
+	}
+	if !c.present {
+		return nil, status.Error(codes.FailedPrecondition, "resource set absent")
+	}
+	return &api.Operation{
+		OperationId:       "fabric-resume-" + r.GetResourceSetId(),
+		Owner:             api.OperationOwnerEnum_OPERATION_OWNER_ENUM_FABRIC,
+		Kind:              api.OperationKindEnum_OPERATION_KIND_ENUM_RESOURCE_RESUME,
+		ResourceId:        r.GetResourceSetId(),
+		Status:            api.OperationStatusEnum_OPERATION_STATUS_ENUM_SUCCEEDED,
+		Stage:             api.OperationStageEnum_OPERATION_STAGE_ENUM_SUCCEEDED,
+		ObservationResult: api.OperationObservationResultEnum_OPERATION_OBSERVATION_RESULT_ENUM_CONFIRMED.Enum(),
+	}, nil
 }
 
 func (c *deletionFabricClient) DeleteResources(_ context.Context, r *api.MutateResourcesCommand, _ ...grpc.CallOption) (*api.Operation, error) {

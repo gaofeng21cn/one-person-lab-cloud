@@ -39,11 +39,10 @@ func (s *Service) Run(ctx context.Context) error {
 }
 
 func (s *Service) RunOnce(ctx context.Context) error {
-	// This owner's own lifecycle facts advance on the same pass: a confirmed paid
-	// term that ended, a provider-confirmed loss of the original resources and an
-	// authorized recovery each commit their event here, before the worker below
-	// continues whatever is still open.
-	if err := s.sweepWorkspaceLifecycle(ctx); err != nil {
+	// Due automatic downgrades must enqueue and execute before expiry suspension
+	// checks run, so an active automatic-renewal Workspace advances its paid period
+	// at E instead of being suspended before apply_scheduled_plan_change runs.
+	if err := s.sweepScheduledPlanChanges(ctx); err != nil {
 		return err
 	}
 	// Pending deletions stay awaiting_confirmation and remain recoverable. Legacy
@@ -52,8 +51,8 @@ func (s *Service) RunOnce(ctx context.Context) error {
 	// row for the existing freshly authorized DeleteWorkspace replay instead of
 	// guessing its cause from a retry count and dispatching another owner call.
 	rows, err := s.Store.DB().QueryContext(ctx, `SELECT o.id FROM workspace.operations o
-		WHERE o.kind IN ('create_workspace','delete_workspace','suspend_workspace','resume_workspace','renew_workspace') AND o.status IN ('accepted','running','awaiting_confirmation','needs_attention')
-		AND NOT (o.kind IN ('delete_workspace','suspend_workspace','resume_workspace') AND o.status='needs_attention')
+		WHERE o.kind IN ('create_workspace','delete_workspace','suspend_workspace','resume_workspace','renew_workspace','resize_workspace','apply_scheduled_plan_change') AND o.status IN ('accepted','running','awaiting_confirmation','needs_attention')
+		AND NOT (o.kind IN ('delete_workspace','suspend_workspace','resume_workspace','resize_workspace','apply_scheduled_plan_change') AND o.status='needs_attention')
 		AND (o.worker_lease_until IS NULL OR o.worker_lease_until<now())
 		AND NOT EXISTS (SELECT 1 FROM workspace.saga_steps st WHERE st.operation_id=o.id AND st.next_attempt_at>now())
 		ORDER BY o.updated_at,o.id LIMIT 20`)
@@ -72,6 +71,13 @@ func (s *Service) RunOnce(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+	}
+	// This owner's own lifecycle facts advance on the same pass: a confirmed paid
+	// term that ended, a provider-confirmed loss of the original resources and an
+	// authorized recovery each commit their event here after scheduled plan
+	// changes and pending operations finish advancing paid periods.
+	if err := s.sweepWorkspaceLifecycle(ctx); err != nil {
+		failures = append(failures, err)
 	}
 	return errors.Join(failures...)
 }
@@ -109,6 +115,10 @@ var continuationActions = []api.AuthorizationActionEnum{
 	// accepted obligation reads that one Runtime Control catalog entry. The read
 	// carries no resource id and is bounded by the same grant.
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTRUNTIMEVERSIONS,
+	// Suspending or resuming accepted Fabric resources continues the original
+	// Workspace obligation under bounded closeout/active grant checks.
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SUSPENDACCEPTEDRESOURCES,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES,
 }
 
 // deletionContinuationActions is the continuation surface of the deletion's own
@@ -125,9 +135,12 @@ var deletionContinuationActions = []api.AuthorizationActionEnum{
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES,
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READWALLETACTION,
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDCONFIRMEDDELETION,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDSUPPLEMENTONDELETION,
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_BINDMANAGEDSECRET,
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDRECEIPT,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDPLANCHANGEEVIDENCE,
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETRECEIPT,
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPLANCHANGE,
 }
 
 // Resume continues the committed original order. Repeating a side effect after
@@ -154,6 +167,12 @@ func (s *Service) Resume(ctx context.Context, operationID string) error {
 		// A committed renewal continues its own ordered continuation: it accepts
 		// the offer, charges it once and extends the prepaid period.
 		return s.resumeRenewal(ctx, operationID)
+	}
+	if op.Kind == resizeKind {
+		return s.resumePlanChange(ctx, operationID)
+	}
+	if op.Kind == applyScheduledPlanChangeKind {
+		return s.resumeScheduledPlanChange(ctx, operationID)
 	}
 	if op.Kind != "create_workspace" {
 		return status.Error(codes.FailedPrecondition, "operation is not a Workspace launch")

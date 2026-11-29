@@ -44,6 +44,7 @@ import type {
   WorkspaceSettlementTrend,
   WalletAdjustmentRequest
 } from "../api/dtos.ts";
+import type { TenantTransactionPage, TenantTransactionTrend } from "../api/workspace-transactions-api.ts";
 import type { WorkspaceLaunchRecoveryState } from "./workspace-launch-controller-model.ts";
 
 export interface RemoteState<T> {
@@ -120,7 +121,7 @@ export interface OperatorResourceReadController {
 }
 
 export type AuthStatus = "public" | "checking" | "ready" | "error" | "logout_pending" | "logout_unconfirmed";
-export type BillingView = "terms" | "receipts";
+export type BillingView = "terms" | "receipts" | "ledger";
 export type WorkspaceLaunchStep = "configure" | "confirm";
 export type GlobalSlide = "account" | "";
 
@@ -235,6 +236,14 @@ export interface BillingController {
   receiptsNoLegacyAccount: boolean;
   trend: RemoteState<SourceEnvelope<WorkspaceSettlementTrend>>;
   trendNoLegacyAccount: boolean;
+  hasLegacyArchive?: boolean;
+  tenantTransactions?: RemoteState<TenantTransactionPage>;
+  tenantTransactionsPermissionDenied?: boolean;
+  tenantTransactionsHasMore?: boolean;
+  loadMoreTenantTransactions?: () => Promise<void>;
+  resetTenantTransactions?: () => Promise<void>;
+  tenantTrend?: RemoteState<TenantTransactionTrend>;
+  tenantTrendPermissionDenied?: boolean;
   detail: RemoteState<SourceEnvelope<BillingReceipt>>;
   selectedReceiptId: string;
   pageNumber: number;

@@ -174,11 +174,16 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 			target  owneridentity.Owner
 			address string
 			token   string
-			assign  func(api.OwnerCommitReadbackClient)
+			assign  func(*grpc.ClientConn)
 		}{
-			{owneridentity.Build, "OPL_BUILD_ADDR", "OPL_BUILD_TOKEN", func(c api.OwnerCommitReadbackClient) { s.BuildCommit = c }},
-			{owneridentity.Workspace, "OPL_WORKSPACE_ADDR", "OPL_WORKSPACE_TOKEN", func(c api.OwnerCommitReadbackClient) { s.WorkspaceCommit = c }},
-			{owneridentity.Serve, "OPL_SERVE_ADDR", "OPL_SERVE_TOKEN", func(c api.OwnerCommitReadbackClient) { s.ServeCommit = c }},
+			{owneridentity.Build, "OPL_BUILD_ADDR", "OPL_BUILD_TOKEN", func(c *grpc.ClientConn) { s.BuildCommit = api.NewOwnerCommitReadbackClient(c) }},
+			{owneridentity.Workspace, "OPL_WORKSPACE_ADDR", "OPL_WORKSPACE_TOKEN", func(c *grpc.ClientConn) {
+				s.WorkspaceCommit = api.NewOwnerCommitReadbackClient(c)
+				s.TenantWorkspaces = api.NewTenantWorkspaceCoordinationClient(c)
+				s.WorkspaceAuthReadback = api.NewWorkspaceAuthorizationReadbackClient(c)
+				s.WorkspacePlanChange = api.NewWorkspacePlanChangeReadbackClient(c)
+			}},
+			{owneridentity.Serve, "OPL_SERVE_ADDR", "OPL_SERVE_TOKEN", func(c *grpc.ClientConn) { s.ServeCommit = api.NewOwnerCommitReadbackClient(c) }},
 		} {
 			address := strings.TrimSpace(env.Env(peer.address))
 			if address == "" {
@@ -196,7 +201,7 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 				conn.Close()
 				return e
 			}
-			peer.assign(api.NewOwnerCommitReadbackClient(conn))
+			peer.assign(conn)
 		}
 		return s.Register(server)
 	})

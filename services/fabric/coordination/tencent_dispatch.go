@@ -2,9 +2,12 @@ package coordination
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/services/fabric/internal/fabric"
@@ -17,6 +20,7 @@ type TencentResourceProvider interface {
 	ResolveAcceptedResourcePlan(tenant string, plan *api.ResourcePlanSnapshot) (fabric.AcceptedTencentResourcePlan, error)
 	ReadComputeAllocation(context.Context, fabric.ComputeAllocation) (fabric.ComputeAllocation, error)
 	ReadStorageAttachment(context.Context, fabric.StorageAttachment, fabric.ComputeAllocation, fabric.StorageVolume) (fabric.StorageAttachment, error)
+	ResizeStorageVolume(context.Context, fabric.StorageVolume, int) (fabric.StorageVolume, error)
 	BindWorkspaceApplicationSecret(context.Context, fabric.SecretBindInput) (fabric.SecretBindResult, error)
 }
 
@@ -38,6 +42,15 @@ func NewTencentDispatcher(service *fabric.Service, provider TencentResourceProvi
 
 func (d *tencentDispatcher) Provider() string { return providerTencentTKE }
 
+func (d *tencentDispatcher) resolvePlanSKUs(_ string, vcpus, memoryMiB, capacityGiB int32) (string, string, bool) {
+	if resolver, ok := d.provider.(interface {
+		ResolvePlanSKUs(int32, int32, int32) (string, string, bool)
+	}); ok {
+		return resolver.ResolvePlanSKUs(vcpus, memoryMiB, capacityGiB)
+	}
+	return "", "", false
+}
+
 // DeleteResource releases one kind of the accepted resource set through the same
 // internal Fabric service and provider the HTTP runtime routes use.
 func (d *tencentDispatcher) DeleteResource(ctx context.Context, in ResourceDeletionIntent, kind string) (ResourceDeletionFact, error) {
@@ -50,6 +63,131 @@ func (d *tencentDispatcher) DeleteResource(ctx context.Context, in ResourceDelet
 // durable mutation claim, so a lost response never buys a second pair.
 func (d *tencentDispatcher) RenewResource(ctx context.Context, in ResourceRenewalIntent) (ResourceRenewalResult, error) {
 	return renewResourceFromOwnSurface(ctx, d.service, in)
+}
+
+// ResizeResources executes CBS volume expansion and/or target compute pool claim & storage rebinding.
+func (d *tencentDispatcher) ResizeResources(ctx context.Context, in ResourceResizeIntent) (ResourceResizeResult, error) {
+	if in.Current == nil || in.Current.Binding == nil || in.Source == nil || in.Target == nil || in.ExecutionPlan == nil {
+		return ResourceResizeResult{}, fmt.Errorf("%w: incomplete tencent resize intent", ErrResizeRejected)
+	}
+	bound, err := d.provider.ResolveAcceptedResourcePlan(in.TenantID, in.Target)
+	if err != nil {
+		return ResourceResizeResult{}, fmt.Errorf("%w: %v", ErrResizeRejected, err)
+	}
+	updated := *in.Current
+	binding := proto.Clone(in.Current.Binding).(*api.ResourceExecutionBinding)
+	storageExpanded := false
+
+	failAfterExpand := func(cause error) error {
+		if errors.Is(cause, errResourceDispatchPending) {
+			return cause
+		}
+		if storageExpanded {
+			return fmt.Errorf("%w: %v", ErrIrreversibleStorageExpanded, cause)
+		}
+		return cause
+	}
+
+	if in.ExecutionPlan.GetStorageAction() == api.PlanChangeStorageAction_PLAN_CHANGE_STORAGE_ACTION_EXPAND {
+		expanded, err := d.provider.ResizeStorageVolume(ctx, updated.Storage, int(in.Target.GetCapacityGib()))
+		if err != nil {
+			if strings.Contains(err.Error(), "expanding") || strings.Contains(err.Error(), "pending") {
+				return ResourceResizeResult{}, errResourceDispatchPending
+			}
+			if strings.Contains(err.Error(), "shrink") {
+				return ResourceResizeResult{}, fmt.Errorf("%w: %v", ErrResizeRejected, err)
+			}
+			return ResourceResizeResult{}, err
+		}
+		if expanded.ID != updated.Storage.ID || expanded.SizeGB != int(in.Target.GetCapacityGib()) {
+			return ResourceResizeResult{}, fmt.Errorf("tencent_storage_resize_readback_mismatch")
+		}
+		storageExpanded = true
+		updated.Storage = expanded
+	}
+
+	switch in.ExecutionPlan.GetReference().GetStrategy() {
+	case api.PlanChangeExecutionStrategy_PLAN_CHANGE_EXECUTION_STRATEGY_IN_PLACE_RESIZE:
+		if in.Target.GetComputePlanId() != in.Source.GetComputePlanId() || in.Target.GetVcpus() != in.Source.GetVcpus() || in.Target.GetMemoryMib() != in.Source.GetMemoryMib() {
+			return ResourceResizeResult{StorageExpanded: storageExpanded}, failAfterExpand(fmt.Errorf("tencent compute plan change requires target pool claim strategy"))
+		}
+		compute, err := d.provider.ReadComputeAllocation(ctx, updated.Compute)
+		if err != nil {
+			return ResourceResizeResult{StorageExpanded: storageExpanded}, failAfterExpand(err)
+		}
+		att, err := d.provider.ReadStorageAttachment(ctx, updated.Attachment, compute, updated.Storage)
+		if err != nil {
+			return ResourceResizeResult{StorageExpanded: storageExpanded}, failAfterExpand(err)
+		}
+		updated.Compute = compute
+		updated.Attachment = att
+	case api.PlanChangeExecutionStrategy_PLAN_CHANGE_EXECUTION_STRATEGY_CLAIM_TARGET_POOL_AND_REBIND_EXISTING_STORAGE:
+		if _, err := d.service.MonthlyPreflight(ctx, fabric.MonthlyPreflightInput{ResourceType: "compute", PackageID: bound.PackageID, Zone: bound.Zone}); err != nil {
+			return ResourceResizeResult{StorageExpanded: storageExpanded}, failAfterExpand(err)
+		}
+		newComputeID := "cmp_rz_" + shortDigest(in.OperationID)
+		compute, err := d.service.CreateComputeAllocation(ctx, fabric.ComputeAllocationInput{
+			ID:             newComputeID,
+			AccountID:      bound.AccountID,
+			WorkspaceID:    in.WorkspaceID,
+			PackageID:      bound.PackageID,
+			NodePoolID:     bound.NodePoolID,
+			IdempotencyKey: in.OperationID + ":compute_resize",
+		})
+		if err != nil {
+			return ResourceResizeResult{StorageExpanded: storageExpanded}, failAfterExpand(err)
+		}
+		if !readyComputeStatus(compute.Status) {
+			return ResourceResizeResult{}, errResourceDispatchPending
+		}
+		current, ok := d.service.GetComputeAllocation(ctx, compute.ID)
+		if !ok || !readyComputeStatus(current.Status) {
+			return ResourceResizeResult{}, errResourceDispatchPending
+		}
+		compute, err = d.provider.ReadComputeAllocation(ctx, current)
+		if err != nil {
+			return ResourceResizeResult{StorageExpanded: storageExpanded}, failAfterExpand(err)
+		}
+		if !readyComputeStatus(compute.Status) {
+			return ResourceResizeResult{}, errResourceDispatchPending
+		}
+		checkIntent := ResourceIntent{TenantID: in.TenantID, WorkspaceID: in.WorkspaceID, OperationID: in.OperationID, ResourceSetID: in.ResourceSetID, ComputeID: newComputeID, StorageID: updated.Storage.ID, Plan: in.Target}
+		if err := validateTencentComputeReadback(bound, checkIntent, compute); err != nil {
+			return ResourceResizeResult{StorageExpanded: storageExpanded}, failAfterExpand(err)
+		}
+		network, err := tencentNetworkFact(compute)
+		if err != nil {
+			return ResourceResizeResult{StorageExpanded: storageExpanded}, failAfterExpand(err)
+		}
+		attachment, err := d.service.CreateStorageAttachment(ctx, fabric.StorageAttachmentInput{
+			WorkspaceID:    in.WorkspaceID,
+			ComputeID:      compute.ID,
+			VolumeID:       updated.Storage.ID,
+			IdempotencyKey: in.OperationID + ":attachment_resize",
+		})
+		if err != nil {
+			return ResourceResizeResult{StorageExpanded: storageExpanded}, failAfterExpand(err)
+		}
+		attachment, err = d.provider.ReadStorageAttachment(ctx, attachment, compute, updated.Storage)
+		if err != nil {
+			return ResourceResizeResult{StorageExpanded: storageExpanded}, failAfterExpand(err)
+		}
+		if attachment.Status != "attached" {
+			return ResourceResizeResult{}, errResourceDispatchPending
+		}
+		binding.AccountId = bound.AccountID
+		binding.ComputeAllocationId = compute.ID
+		binding.DataAttachmentId = attachment.ID
+		binding.DataAttachmentOperationId = attachment.OperationID
+		updated.Compute = compute
+		updated.Attachment = attachment
+		updated.Network = network
+	default:
+		return ResourceResizeResult{StorageExpanded: storageExpanded}, failAfterExpand(fmt.Errorf("%w: unsupported plan change execution strategy", ErrResizeRejected))
+	}
+	updated.Binding = binding
+	updated.ObservedAt = time.Now().UTC()
+	return ResourceResizeResult{Result: &updated, StorageExpanded: storageExpanded}, nil
 }
 
 func (d *tencentDispatcher) BindSecret(ctx context.Context, in SecretBindIntent) (SecretBindResult, error) {

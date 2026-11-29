@@ -28,12 +28,14 @@ type AuthorizeFunc func(context.Context, *api.CallContext, api.AuthorizationActi
 
 type Service struct {
 	api.UnimplementedFabricCoordinationServer
-	DB         *sql.DB
-	Store      *ownerstore.Store
-	Authorize  AuthorizeFunc
-	Catalog    api.CatalogCoordinationClient
-	Ledger     api.LedgerCoordinationClient
-	Dispatcher ResourceDispatcher
+	api.UnimplementedFabricPlanTransitionReadbackServer
+	DB           *sql.DB
+	Store        *ownerstore.Store
+	Authorize    AuthorizeFunc
+	Catalog      api.CatalogCoordinationClient
+	CatalogPlans api.ResourceCatalogProductServiceClient
+	Ledger       api.LedgerCoordinationClient
+	Dispatcher   ResourceDispatcher
 }
 
 func New(db *sql.DB, authorize AuthorizeFunc, catalog api.CatalogCoordinationClient) (*Service, error) {
@@ -51,7 +53,10 @@ func (s *Service) Register(server *ownerservice.Server) error {
 	if err := server.RequireProductGroups("FabricCoordination"); err != nil {
 		return err
 	}
-	return server.RegisterGroup("FabricCoordination", func(g *grpc.Server) { api.RegisterFabricCoordinationServer(g, s) })
+	return server.RegisterGroup("FabricCoordination", func(g *grpc.Server) {
+		api.RegisterFabricCoordinationServer(g, s)
+		api.RegisterFabricPlanTransitionReadbackServer(g, s)
+	})
 }
 
 func peer(ctx context.Context, allowed ...owneridentity.Service) error {

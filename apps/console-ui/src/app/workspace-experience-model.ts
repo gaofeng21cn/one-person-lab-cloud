@@ -126,6 +126,26 @@ export function presentWorkspaceLaunch(
   };
 }
 
+export function presentWorkspaceOperationStatus(status?: string, canOpen?: boolean): string {
+  switch (status) {
+    case "succeeded":
+      return canOpen ? "已就绪" : "确认中";
+    case "needs_attention":
+      return "需管理员处理";
+    case "failed":
+      return "开通失败";
+    case "cancelled":
+      return "已取消";
+    case "accepted":
+    case "running":
+    case "awaiting_confirmation":
+    case "pending":
+      return "同步确认中";
+    default:
+      return "状态待确认";
+  }
+}
+
 type KnownWorkspaceLaunchStage =
   | "key"
   | "debit"

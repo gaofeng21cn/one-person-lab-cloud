@@ -30,20 +30,25 @@ remote compute, and human review before becoming a service that others can use.
 When those stages live in unrelated tools, project state, permissions, cost,
 and evidence gradually fall out of sync.
 
-OPL Cloud keeps those needs in one OPL work chain:
+OPL Cloud is the unified account, entitlement, and billing governance hub plus
+on-demand hosted runtime layer for the One Person Lab ecology:
 
-- continue a local OPL App project in an online OPL Workspace;
-- use approved models, data sources, software environments, storage, and compute
-  without moving the owner's authority;
-- publish an exact, verified Agent Revision as an API, embed, or hosted UI;
-- keep approval, usage, provenance, review, and continuation connected to the
-  original work;
-- leave professional judgment with the responsible domain Agent and human owner.
+- connect local `OPL App`, AI Gateway access, companion services (`Service Grant`
+  / `Link Relay`), restricted Software Center packages, and isolated online OPL
+  Workspaces under one OPL identity;
+- use approved models, software environments, storage, and compute without
+  moving the owner's authority;
+- manage per-account Workspace eligibility, billing periods, usage, and financial
+  or lifecycle receipts from one Console;
+- leave professional judgment with the responsible domain Agent and human owner;
+- expand over subsequent phases toward external Serve (`API / Embed / Hosted UI`)
+  delivery, Fabric Connect data/compute connectors, local-to-cloud project
+  round-trip sync, and research-lineage receipts in Ledger.
 
 OPL Cloud is the fourth product layer in the stable OPL ecology and is under active implementation:
 `OPL Base` supplies the Framework Host, `OPL App` supplies the local workbench,
 `OPL Packages` supply installable capabilities, and Cloud adds online Workspace,
-governance, hosted resources, collaboration, and Agent services. Cloud consumes
+ecosystem entitlement governance, hosted resources, and Agent delivery. Cloud consumes
 their owner references; it does not replace Base, publish Packages, or acquire
 the scoped Framework or Studio Host authority.
 
@@ -68,14 +73,25 @@ consume those owner and carrier references without creating competing truth.
 
 ## MVP Focus
 
-The current delivery target is a thin Console for Workspace, balance, and usage
-management, with a default OPL App/native UI or an optional built Agent delivered
-through the same Workspace chain. Cloud-identity authentication, Workspace,
-Publisher and delivery surfaces use `Console -> Console BFF -> domain owners`;
-shared Gateway/Billing panels and the legacy Workspace path retain Control
-Plane APIs. Sub2API remains the wallet authority. The accepted public beta adds
-zero-balance registration, administrator top-up and controlled purchase;
-customer-operated payment/top-up remains deferred.
+The current delivery target centers on:
+1. **Unified Identity & Ecosystem Entitlements**: Gateway-first user directory,
+   fail-closed Workspace eligibility, `OPL Link Relay` admission, restricted
+   Software Center package delivery, and short-lived Ed25519 `service-grant`
+   discovery for companion services;
+2. **Thin Console & On-Demand Workspaces**: Workspace lifecycle, unified tenant
+   balance and billing transactions, and Gateway API Keys/usage, delivering a
+   default `OPL App`/native UI or an optional immutable built Agent into each
+   Workspace's single application slot.
+
+Cloud-identity authentication, Workspace, Publisher, entitlement, and delivery
+surfaces use `Console -> Console BFF -> domain owners`; unmigrated legacy
+Workspace paths and transitional announcement/legacy-billing bridges retain
+Control Plane APIs until their retirement slices close. `Sub2API` remains the
+wallet authority. Public beta remains gated by administrator top-up and
+controlled purchase; customer self-service payment/top-up, D17 PlanChange
+resizing, external Serve `API / Embed / Hosted UI` templates, Fabric Connect /
+HPC adapters, and local-to-cloud project sync are phased follow-on outcomes in
+the [roadmap](docs/roadmap.md).
 
 The repository contains a `local-docker` Workspace provider for supported
 Linux hosts. It requires Workspace storage on a dedicated ext4/XFS mount with

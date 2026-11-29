@@ -6,8 +6,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 
-	"opl-cloud/apps/console-bff/internal/clients"
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
@@ -55,23 +55,54 @@ func (s *Server) deliveryView(ctx context.Context, caller Caller, workspaceID st
 	reader := s.reader
 
 	view := DeliveryView{WorkspaceID: workspaceID}
-	// Each decision is bound to its own action, audience and resource. A composed
-	// view must obtain the corresponding context immediately before each owner call.
-	authorize := func(owner owneridentity.Owner, action api.AuthorizationActionEnum, kind api.AuthorizationResourceKind, id string) error {
-		call := clients.CallContext(ctx)
-		call.AuthorizationContextId = ""
-		return RequireAuthorizedAction(ctx, s.identity, caller, owner, action, &api.AuthorizationResource{Kind: kind, Id: &id}, call.GetRequestId())
-	}
-	if err := authorize(owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACE, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, workspaceID); err != nil {
-		return DeliveryView{}, err
+	// Each decision is bound to its own action, audience and resource. Each
+	// concurrent branch receives a cloned CallContext so independent authorization
+	// contexts never race on shared pointer state.
+	authorizeBranch := func(branchCtx context.Context, owner owneridentity.Owner, action api.AuthorizationActionEnum, kind api.AuthorizationResourceKind, id string) (context.Context, error) {
+		bCtx, call := cloneCallContextForBranch(branchCtx)
+		err := RequireAuthorizedAction(bCtx, s.identity, caller, owner, action, &api.AuthorizationResource{Kind: kind, Id: &id}, call.GetRequestId())
+		return bCtx, err
 	}
 
-	workspace, err := reader.Workspace(ctx, workspaceID)
-	if err != nil {
-		return DeliveryView{}, fmt.Errorf("workspace: %w", err)
-	}
-	if workspace == nil {
-		return DeliveryView{}, fmt.Errorf("workspace: empty owner readback")
+	// Phase 1: Workspace identity/plan and Serve deployment list in parallel.
+	var (
+		workspace   *api.Workspace
+		wsErr       error
+		deployments *api.DeploymentPage
+		depErr      error
+		wg1         sync.WaitGroup
+	)
+	wg1.Add(2)
+	go func() {
+		defer wg1.Done()
+		wCtx, err := authorizeBranch(ctx, owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACE, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, workspaceID)
+		if err != nil {
+			wsErr = err
+			return
+		}
+		workspace, wsErr = reader.Workspace(wCtx, workspaceID)
+		if wsErr != nil {
+			wsErr = fmt.Errorf("workspace: %w", wsErr)
+		} else if workspace == nil {
+			wsErr = fmt.Errorf("workspace: empty owner readback")
+		}
+	}()
+	go func() {
+		defer wg1.Done()
+		dCtx, err := authorizeBranch(ctx, owneridentity.Serve, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTDEPLOYMENTS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, workspaceID)
+		if err != nil {
+			depErr = err
+			return
+		}
+		deployments, depErr = reader.Deployments(dCtx, workspaceID, "", 1)
+		if depErr != nil {
+			depErr = fmt.Errorf("serve deployments: %w", depErr)
+		}
+	}()
+	wg1.Wait()
+
+	if wsErr != nil {
+		return DeliveryView{}, wsErr
 	}
 	view.Workspace = OwnerFact{
 		Owner: workspaceOwner,
@@ -84,12 +115,8 @@ func (s *Server) deliveryView(ctx context.Context, caller Caller, workspaceID st
 		},
 	}
 
-	if err := authorize(owneridentity.Serve, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTDEPLOYMENTS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, workspaceID); err != nil {
-		return DeliveryView{}, err
-	}
-	deployments, err := reader.Deployments(ctx, workspaceID, "", 1)
-	if err != nil {
-		return DeliveryView{}, fmt.Errorf("serve deployments: %w", err)
+	if depErr != nil {
+		return DeliveryView{}, depErr
 	}
 	current, latest, err := serveDeploymentSelection(deployments, workspaceID)
 	if err != nil {
@@ -111,27 +138,62 @@ func (s *Server) deliveryView(ctx context.Context, caller Caller, workspaceID st
 		},
 	}
 
-	// Access belongs to the active deployment, never to a pending/failed attempt.
+	// Phase 2: Serve workspace access (if current != nil) and CapabilityVersion (if any) in parallel.
+	capabilityVersionID := displayed.GetCapabilityVersionId()
+	var (
+		access     *api.WorkspaceAccess
+		accessErr  error
+		version    *api.CapabilityVersion
+		versionErr error
+		wg2        sync.WaitGroup
+	)
 	if current != nil {
-		if err := authorize(owneridentity.Serve, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACEACCESS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, workspaceID); err != nil {
-			return DeliveryView{}, err
-		}
-		access, err := reader.WorkspaceAccess(ctx, workspaceID)
-		if err != nil {
-			return DeliveryView{}, fmt.Errorf("serve access: %w", err)
-		}
-		if access == nil {
-			return DeliveryView{}, fmt.Errorf("serve access: empty owner readback")
-		}
-		if access.GetWorkspaceId() != workspaceID || access.GetDeploymentId() != current.GetId() {
-			return DeliveryView{}, fmt.Errorf("serve access: current deployment was not confirmed")
-		}
+		wg2.Add(1)
+		go func() {
+			defer wg2.Done()
+			aCtx, err := authorizeBranch(ctx, owneridentity.Serve, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACEACCESS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, workspaceID)
+			if err != nil {
+				accessErr = err
+				return
+			}
+			access, accessErr = reader.WorkspaceAccess(aCtx, workspaceID)
+			if accessErr != nil {
+				accessErr = fmt.Errorf("serve access: %w", accessErr)
+			} else if access == nil {
+				accessErr = fmt.Errorf("serve access: empty owner readback")
+			} else if access.GetWorkspaceId() != workspaceID || access.GetDeploymentId() != current.GetId() {
+				accessErr = fmt.Errorf("serve access: current deployment was not confirmed")
+			}
+		}()
+	}
+	if capabilityVersionID != "" {
+		wg2.Add(1)
+		go func() {
+			defer wg2.Done()
+			cCtx, err := authorizeBranch(ctx, owneridentity.Capability, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETCAPABILITYVERSION, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_VERSION, capabilityVersionID)
+			if err != nil {
+				versionErr = err
+				return
+			}
+			version, versionErr = reader.CapabilityVersion(cCtx, capabilityVersionID)
+			if versionErr != nil {
+				versionErr = fmt.Errorf("capability version: %w", versionErr)
+			} else if version == nil {
+				versionErr = fmt.Errorf("capability version: empty owner readback")
+			}
+		}()
+	}
+	wg2.Wait()
+
+	if accessErr != nil {
+		return DeliveryView{}, accessErr
+	}
+	if access != nil {
 		view.Serve.Details["accessUrl"] = access.GetUrl()
 		view.Serve.Details["accessAuthenticationMode"] = access.GetAuthenticationMode().String()
 		view.Serve.Details["applicationCredentialsAvailable"] = access.GetApplicationCredentialsAvailable()
 	}
 
-	capabilityVersionID := displayed.GetCapabilityVersionId()
 	if capabilityVersionID == "" {
 		// The default App is delivered from an approved Runtime Release and needs
 		// no synthetic Package, Build or CapabilityVersion, so a deployment that
@@ -143,15 +205,8 @@ func (s *Server) deliveryView(ctx context.Context, caller Caller, workspaceID st
 		view.Build = OwnerFact{Owner: buildOwner, State: defaultAppLayerState, Details: map[string]any{"reason": defaultAppLayerReason}}
 		return view, nil
 	}
-	if err := authorize(owneridentity.Capability, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETCAPABILITYVERSION, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_VERSION, capabilityVersionID); err != nil {
-		return DeliveryView{}, err
-	}
-	version, err := reader.CapabilityVersion(ctx, capabilityVersionID)
-	if err != nil {
-		return DeliveryView{}, fmt.Errorf("capability version: %w", err)
-	}
-	if version == nil {
-		return DeliveryView{}, fmt.Errorf("capability version: empty owner readback")
+	if versionErr != nil {
+		return DeliveryView{}, versionErr
 	}
 	view.Capability = OwnerFact{
 		Owner: capabilityOwner,
@@ -165,11 +220,13 @@ func (s *Server) deliveryView(ctx context.Context, caller Caller, workspaceID st
 		},
 	}
 
+	// Phase 3: Build job read depends on CapabilityVersion's buildJobId.
 	if buildID := version.GetBuildJobId(); buildID != "" {
-		if err := authorize(owneridentity.Build, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETBUILD, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_BUILD, buildID); err != nil {
+		bCtx, err := authorizeBranch(ctx, owneridentity.Build, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETBUILD, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_BUILD, buildID)
+		if err != nil {
 			return DeliveryView{}, err
 		}
-		job, err := reader.Build(ctx, buildID)
+		job, err := reader.Build(bCtx, buildID)
 		if err != nil {
 			return DeliveryView{}, fmt.Errorf("build: %w", err)
 		}

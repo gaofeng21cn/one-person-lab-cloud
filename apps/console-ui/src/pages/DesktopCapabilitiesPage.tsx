@@ -1,0 +1,396 @@
+import {
+  CheckCircle2,
+  ChevronLeft,
+  Copy,
+  Download,
+  ExternalLink,
+  KeyRound,
+  MonitorSmartphone,
+  Package,
+  RefreshCw,
+  Server,
+  Trash2,
+  X
+} from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+
+import {
+  issueAgentCredential,
+  listAgentCredentials,
+  revokeAgentCredential,
+  type AgentCredentialMetadataDTO,
+  type IssuedAgentCredentialDTO
+} from "../api/account-entitlements-api.ts";
+import type { ConsoleController } from "../app/use-console-controller.ts";
+import { Alert, Badge, Button, Field, requestConfirm } from "../components/ui/index.ts";
+import { formatDate } from "../console-model.ts";
+
+function presentServiceName(serviceId: string): string {
+  return ({
+    netfleet_cloud: "OPL NetFleet 算力与设备网络",
+    link_relay: "OPL Link Relay 远程桌面中继",
+    console: "OPL Cloud 控制台"
+  } as Record<string, string>)[serviceId] || serviceId;
+}
+
+function formatBytes(sizeBytes?: number): string {
+  if (typeof sizeBytes !== "number" || !Number.isFinite(sizeBytes) || sizeBytes <= 0) return "未知";
+  if (sizeBytes < 1024) return `${sizeBytes} B`;
+  if (sizeBytes < 1024 * 1024) return `${(sizeBytes / 1024).toFixed(1)} KiB`;
+  return `${(sizeBytes / (1024 * 1024)).toFixed(2)} MiB`;
+}
+
+export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleController }) {
+  const entState = controller.accountEntitlements;
+  const entitlements = entState.value;
+
+  const [credentials, setCredentials] = useState<{ items: AgentCredentialMetadataDTO[]; loading: boolean; error: string }>({
+    items: [],
+    loading: false,
+    error: ""
+  });
+  const [label, setLabel] = useState("");
+  const [busyIssue, setBusyIssue] = useState(false);
+  const [revokingId, setRevokingId] = useState("");
+  const [issuedSecret, setIssuedSecret] = useState<IssuedAgentCredentialDTO | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      setIssuedSecret(null);
+    };
+  }, []);
+
+  const userId = controller.session?.user.id || "";
+  const csrfToken = controller.session?.csrfToken || "";
+
+  useEffect(() => {
+    setIssuedSecret(null);
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) {
+      setCredentials({ items: [], loading: false, error: "" });
+      return;
+    }
+    const abort = new AbortController();
+    setCredentials((current) => ({ ...current, loading: true, error: "" }));
+    void listAgentCredentials(abort.signal)
+      .then((page) => {
+        if (!abort.signal.aborted) setCredentials({ items: page.items, loading: false, error: "" });
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setCredentials({ items: [], loading: false, error: "本地连接凭据暂不可用，请稍后重试。" });
+      });
+    return () => abort.abort();
+  }, [userId, reloadTick]);
+
+  const handleRefresh = async () => {
+    setReloadTick((value) => value + 1);
+    await controller.refreshCurrentPage();
+  };
+
+  const handleIssue = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = label.trim();
+    if (!trimmed || !csrfToken || busyIssue) return;
+    if (Array.from(trimmed).length > 128) {
+      controller.flash("连接名称最多 128 个字符", "danger");
+      return;
+    }
+    setBusyIssue(true);
+    try {
+      const issued = await issueAgentCredential(trimmed, csrfToken, crypto.randomUUID());
+      if (!mounted.current) return;
+      setIssuedSecret(issued);
+      setLabel("");
+      setReloadTick((value) => value + 1);
+      controller.flash("已签发本地连接凭据，请立即保存或下载");
+    } catch {
+      if (mounted.current) controller.flash("签发本地连接凭据失败，请稍后重试", "danger");
+    } finally {
+      if (mounted.current) setBusyIssue(false);
+    }
+  };
+
+  const handleDownloadSecret = () => {
+    if (!issuedSecret) return;
+    const payload = JSON.stringify({
+      id: issuedSecret.id,
+      label: issuedSecret.label,
+      audience: issuedSecret.audience,
+      issuedAt: issuedSecret.issuedAt,
+      expiresAt: issuedSecret.expiresAt,
+      credential: issuedSecret.credential
+    }, null, 2);
+    const blob = new Blob([payload], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "opl-cloud-credential.json";
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleRevoke = async (entry: AgentCredentialMetadataDTO) => {
+    if (!csrfToken || revokingId) return;
+    const confirmed = await requestConfirm({
+      title: "撤销本地连接凭据",
+      description: `确认撤销「${entry.label}」？撤销后本地 OPL App 或 Codex MCP 将无法继续使用该凭据。`,
+      confirmLabel: "确认撤销",
+      tone: "danger"
+    });
+    if (!confirmed || !mounted.current) return;
+    setRevokingId(entry.id);
+    try {
+      await revokeAgentCredential(entry.id, csrfToken, crypto.randomUUID());
+      if (!mounted.current) return;
+      if (issuedSecret?.id === entry.id) setIssuedSecret(null);
+      setReloadTick((value) => value + 1);
+      controller.flash("连接凭据已撤销");
+    } catch {
+      if (mounted.current) controller.flash("撤销失败，请刷新连接状态后重试", "danger");
+    } finally {
+      if (mounted.current) setRevokingId("");
+    }
+  };
+
+  return (
+    <section className="overview-page" data-slide="C-CON-01">
+      <div className="panel-title">
+        <div>
+          <Button onClick={() => controller.navigate("/console/overview")} size="sm" variant="ghost">
+            <ChevronLeft aria-hidden size={16} />返回概览
+          </Button>
+          <h2>桌面与本地能力</h2>
+          <span>管理 OPL Link Relay、配套云服务、受限软件白名单与 OPL App / Codex MCP 连接凭据</span>
+        </div>
+        <Button disabled={entState.loading || credentials.loading} onClick={() => void handleRefresh()} size="sm" variant="outline">
+          <RefreshCw aria-hidden size={15} />刷新状态
+        </Button>
+      </div>
+
+      {entState.error ? (
+        <Alert
+          actions={<Button onClick={() => void handleRefresh()} size="sm" variant="outline">重试</Button>}
+          color="warning"
+          description={entState.error}
+          title="能力权益暂不可用"
+        />
+      ) : null}
+
+      <div className="overview-grid">
+        <section className="panel" aria-label="远程桌面中继">
+          <div className="panel-title">
+            <div>
+              <h2><MonitorSmartphone aria-hidden size={18} /> OPL Link Relay 远程桌面中继</h2>
+              <span>用于桌面端受控会话转发与跨设备联动</span>
+            </div>
+            {entitlements?.linkRelay.available ? (
+              <Badge color={entitlements.linkRelay.enabled ? "success" : "secondary"}>
+                <span aria-hidden="true" className={`ss-dot ${entitlements.linkRelay.enabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
+                {entitlements.linkRelay.enabled ? "已开通" : "未开通"}
+              </Badge>
+            ) : null}
+          </div>
+          {!entitlements && entState.loading ? (
+            <div className="source-loading" role="status"><span className="spinner" />正在读取权限状态…</div>
+          ) : !entitlements ? (
+            <p className="workspace-launch-note">暂无法获取远程桌面中继状态。</p>
+          ) : !entitlements.linkRelay.available ? (
+            <Alert color="warning" description="暂时无法查询 Link Relay 准入状态，不影响其它能力使用。" title="Link Relay 状态暂不可用" />
+          ) : entitlements.linkRelay.enabled ? (
+            <dl className="data-list">
+              <div><dt>开通状态</dt><dd>已允许使用远程桌面中继</dd></div>
+              {entitlements.linkRelay.updatedAt ? <div><dt>授权更新时间</dt><dd>{formatDate(entitlements.linkRelay.updatedAt, true)}</dd></div> : null}
+              <div><dt>账户身份</dt><dd>{entitlements.linkRelay.isBootstrapAdmin || entitlements.linkRelay.isPlatformAdmin ? "平台管理员" : "已授权用户"}</dd></div>
+            </dl>
+          ) : (
+            <Alert color="info" description="当前账号尚未加入 Link Relay 转发白名单；如需开通请联系平台管理员在「用户与权限」中启用。" title="尚未开通 Link Relay" />
+          )}
+        </section>
+
+        <section className="panel" aria-label="配套云服务能力">
+          <div className="panel-title">
+            <div>
+              <h2><Server aria-hidden size={18} /> 配套云服务能力</h2>
+              <span>关联扩展云服务准入与配额</span>
+            </div>
+          </div>
+          {!entitlements && entState.loading ? (
+            <div className="source-loading" role="status"><span className="spinner" />正在读取配套云服务…</div>
+          ) : !entitlements ? (
+            <p className="workspace-launch-note">暂无法获取配套云服务列表。</p>
+          ) : !entitlements.services.available ? (
+            <Alert color="warning" description="暂时无法读取配套云服务权限，请稍后刷新重试。" title="配套服务状态暂不可用" />
+          ) : entitlements.services.items.length === 0 ? (
+            <p className="workspace-launch-note">当前实例暂未配置额外配套云服务。</p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>服务</th><th>状态</th><th>角色</th><th>服务入口</th><th>有效期 / 配额</th></tr></thead>
+                <tbody>
+                  {entitlements.services.items.map((svc) => (
+                    <tr key={svc.serviceId}>
+                      <td><strong>{presentServiceName(svc.serviceId)}</strong></td>
+                      <td>
+                        <Badge color={svc.effectiveEnabled ? "success" : svc.enabled ? "warning" : "secondary"}>
+                          {svc.effectiveEnabled ? "已生效" : svc.enabled ? "待激活（需网关启用）" : "未开通"}
+                        </Badge>
+                      </td>
+                      <td>{svc.role || "user"}</td>
+                      <td>{svc.origin ? <code>{svc.origin}</code> : "—"}</td>
+                      <td>
+                        {svc.expiresAt ? `至 ${formatDate(svc.expiresAt)}` : "长期有效"}
+                        {svc.limits && Object.keys(svc.limits).length > 0 ? ` · ${Object.entries(svc.limits).map(([k, v]) => `${k}: ${String(v)}`).join("，")}` : ""}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section className="panel" aria-label="受限软件分发中心">
+          <div className="panel-title">
+            <div>
+              <h2><Package aria-hidden size={18} /> 受限软件中心</h2>
+              <span>面向 OPL App 与授权终端的校验签名归档</span>
+            </div>
+          </div>
+          {!entitlements && entState.loading ? (
+            <div className="source-loading" role="status"><span className="spinner" />正在读取软件授权…</div>
+          ) : !entitlements ? (
+            <p className="workspace-launch-note">暂无法获取软件白名单信息。</p>
+          ) : !entitlements.softwarePackages.available ? (
+            <Alert color="warning" description="暂时无法读取软件白名单，请稍后刷新重试。" title="软件白名单暂不可用" />
+          ) : entitlements.softwarePackages.items.length === 0 ? (
+            <p className="workspace-launch-note">当前账号暂无已授权的受限软件包；如需使用 occ 等受限工具包，请联系管理员授予白名单。</p>
+          ) : (
+            <>
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>软件包</th><th>状态</th><th>版本 / 大小</th><th>SHA-256 校验</th></tr></thead>
+                  <tbody>
+                    {entitlements.softwarePackages.items.map((pkg) => (
+                      <tr key={pkg.packageId}>
+                        <td>
+                          <strong>{pkg.displayName || pkg.packageId}</strong>
+                          {pkg.summary ? <div><small>{pkg.summary}</small></div> : null}
+                        </td>
+                        <td>
+                          <Badge color={pkg.enabled ? "success" : "secondary"}>{pkg.enabled ? "已授权" : "未授权"}</Badge>
+                        </td>
+                        <td>
+                          {pkg.catalogAvailable ? `${pkg.version || "—"} · ${formatBytes(pkg.sizeBytes)}` : "目录待配置"}
+                          {pkg.expiresAt ? <div><small>至 {formatDate(pkg.expiresAt)}</small></div> : null}
+                        </td>
+                        <td>
+                          {pkg.sha256 ? (
+                            <div className="api-endpoint-row">
+                              <code>{pkg.sha256.slice(0, 12)}…</code>
+                              <Button aria-label={`复制 ${pkg.packageId} 校验值`} onClick={() => void controller.copyText(pkg.sha256, "校验摘要已复制")} size="sm" variant="ghost">
+                                <Copy aria-hidden size={14} />
+                              </Button>
+                            </div>
+                          ) : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="workspace-launch-note">已授权软件可在 OPL App 客户端同步下载，或在终端使用个人 API 密钥拉取并验证 SHA-256。</p>
+            </>
+          )}
+        </section>
+
+        <section className="panel" aria-label="本地连接与凭据">
+          <div className="panel-title">
+            <div>
+              <h2><KeyRound aria-hidden size={18} /> 本地连接与凭据（OPL App / Codex MCP）</h2>
+              <span>签发限时只读凭据，让本地 OPL App 或 Codex MCP 查看方案、工作空间、报价与进度</span>
+            </div>
+            <a className="button-link" href="/api/v2/agent/connections" rel="noopener noreferrer" target="_blank">
+              独立连接页 <ExternalLink aria-hidden size={14} />
+            </a>
+          </div>
+
+          <form className="inspector-package-custom" onSubmit={handleIssue}>
+            <Field
+              label="连接名称"
+              maxLength={128}
+              onChange={(event) => setLabel(event.currentTarget.value)}
+              placeholder="例如：MacBook OPL App 或我的 Codex"
+              required
+              value={label}
+            />
+            <Button busy={busyIssue} color="primary" disabled={busyIssue || !label.trim() || !csrfToken} type="submit">
+              <CheckCircle2 aria-hidden size={15} />签发连接凭据
+            </Button>
+          </form>
+
+          {issuedSecret ? (
+            <Alert
+              actions={
+                <div className="workspace-actions">
+                  <Button onClick={handleDownloadSecret} size="sm" variant="outline"><Download aria-hidden size={14} />下载 JSON</Button>
+                  <Button onClick={() => void controller.copyText(issuedSecret.credential, "连接凭据已复制")} size="sm" variant="outline"><Copy aria-hidden size={14} />复制凭据</Button>
+                  <Button aria-label="关闭凭据展示" onClick={() => setIssuedSecret(null)} size="sm" variant="ghost"><X aria-hidden size={14} />关闭</Button>
+                </div>
+              }
+              color="success"
+              description={`已为「${issuedSecret.label}」生成凭据（有效期至 ${formatDate(issuedSecret.expiresAt, true)}）。该明文仅显示一次，请立即下载或复制导入；切勿发送到聊天窗口。`}
+              title="连接凭据已就绪"
+            />
+          ) : null}
+
+          {credentials.error ? (
+            <Alert color="warning" description={credentials.error} title="连接列表读取失败" />
+          ) : credentials.loading && credentials.items.length === 0 ? (
+            <div className="source-loading" role="status"><span className="spinner" />正在读取已授权连接…</div>
+          ) : credentials.items.length === 0 ? (
+            <p className="workspace-launch-note">暂无本地连接凭据，可在上方填写名称直接签发。</p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>连接名称</th><th>状态</th><th>签发 / 过期时间</th><th>操作</th></tr></thead>
+                <tbody>
+                  {credentials.items.map((item) => {
+                    const expired = !item.revokedAt && Date.parse(item.expiresAt) <= Date.now();
+                    const active = !item.revokedAt && !expired;
+                    return (
+                      <tr key={item.id}>
+                        <td><strong>{item.label}</strong><div><small>{item.audience}</small></div></td>
+                        <td>
+                          <Badge color={active ? "success" : "secondary"}>
+                            {item.revokedAt ? "已撤销" : expired ? "已过期" : "有效"}
+                          </Badge>
+                        </td>
+                        <td>
+                          <div><small>签发：{formatDate(item.issuedAt, true)}</small></div>
+                          <div><small>过期：{formatDate(item.expiresAt, true)}</small></div>
+                        </td>
+                        <td>
+                          {active ? (
+                            <Button busy={revokingId === item.id} color="danger" disabled={Boolean(revokingId)} onClick={() => void handleRevoke(item)} size="sm" variant="outline">
+                              <Trash2 aria-hidden size={14} />撤销
+                            </Button>
+                          ) : <span className="account-read-only">{item.revokedAt ? "已撤销" : "已过期"}</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+    </section>
+  );
+}

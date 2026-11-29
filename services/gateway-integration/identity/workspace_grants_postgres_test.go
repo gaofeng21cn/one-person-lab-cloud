@@ -134,7 +134,9 @@ func workspaceAudience(action api.AuthorizationActionEnum) (api.OwnerEnum, owner
 	case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_PROVISIONACCEPTEDRESOURCES, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_OBSERVERESOURCES,
 		// A deletion releases the accepted resource set through Fabric's own
 		// release write; the provisioning action stays on the launch surface.
-		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES:
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SUSPENDACCEPTEDRESOURCES,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES:
 		return api.OwnerEnum_OWNER_ENUM_FABRIC, owneridentity.Fabric.Service()
 	case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETQUOTE, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_COMPLETEACCEPTEDOBLIGATION:
 		return api.OwnerEnum_OWNER_ENUM_RESOURCE_CATALOG, owneridentity.ResourceCatalog.Service()
@@ -572,5 +574,36 @@ func TestWorkspaceGrantCloseoutPostgres(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestWorkspaceFabricLifecycleGrantCloseoutBoundaryPostgres(t *testing.T) {
+	f := workspaceGrantSystem(t)
+	f.request.AllowedActions = append(f.request.AllowedActions,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SUSPENDACCEPTEDRESOURCES,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES,
+	)
+	g := f.issue(t)
+
+	fabricCtx := ownerservice.WithPeerOwner(t.Context(), owneridentity.Fabric.Service())
+	if _, err := f.s.AuthorizeAction(fabricCtx, workspaceContinuation(g, api.OwnerEnum_OWNER_ENUM_FABRIC, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SUSPENDACCEPTEDRESOURCES)); err != nil {
+		t.Fatalf("active grant refused SUSPENDACCEPTEDRESOURCES: %v", err)
+	}
+	if _, err := f.s.AuthorizeAction(fabricCtx, workspaceContinuation(g, api.OwnerEnum_OWNER_ENUM_FABRIC, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES)); err != nil {
+		t.Fatalf("active grant refused RESUMEACCEPTEDRESOURCES: %v", err)
+	}
+
+	if _, err := f.db.ExecContext(t.Context(), `UPDATE tenant.tenants SET status='suspended' WHERE id='tenant-test'`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.db.ExecContext(context.Background(), `UPDATE tenant.tenants SET status='active' WHERE id='tenant-test'`)
+	})
+
+	if _, err := f.s.AuthorizeAction(fabricCtx, workspaceContinuation(g, api.OwnerEnum_OWNER_ENUM_FABRIC, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SUSPENDACCEPTEDRESOURCES)); err != nil {
+		t.Fatalf("closeout grant refused SUSPENDACCEPTEDRESOURCES for newly suspended tenant: %v", err)
+	}
+	if _, err := f.s.AuthorizeAction(fabricCtx, workspaceContinuation(g, api.OwnerEnum_OWNER_ENUM_FABRIC, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES)); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("closeout grant allowed RESUMEACCEPTEDRESOURCES while tenant suspended: %v", err)
 	}
 }

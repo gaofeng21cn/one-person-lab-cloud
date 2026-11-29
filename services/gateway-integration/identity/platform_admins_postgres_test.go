@@ -41,6 +41,7 @@ type directoryUserFixture struct {
 
 type platformAdminSystem struct {
 	db          *sql.DB
+	gatewayDB   *sql.DB
 	bffClient   api.TenantProductServiceClient
 	authzClient api.CloudIdentityAuthorizationClient
 }
@@ -273,6 +274,7 @@ func newPlatformAdminSystem(t *testing.T, bootstrapAdmins []string, directoryUse
 	t.Cleanup(func() { conn.Close() })
 	return platformAdminSystem{
 		db:          db,
+		gatewayDB:   svc.GatewayStore.DB(),
 		bffClient:   api.NewTenantProductServiceClient(conn),
 		authzClient: api.NewCloudIdentityAuthorizationClient(conn),
 	}
@@ -365,6 +367,12 @@ func TestPlatformAdminDelegationAndOperatorAccountsPostgresLifecycle(t *testing.
 		t.Fatalf("expected FailedPrecondition on self-revocation, got %v", err)
 	}
 
+	if _, err := sys.gatewayDB.ExecContext(ctx, `
+		INSERT INTO gateway.tenant_wallet_bindings(id,tenant_id,billing_sub2api_user_id,delegation_ref,verification_evidence_ref,bound_at,revoked_at)
+		VALUES ('b-201','tenant-201','201','d','v',now(),NULL),('b-202-revoked','tenant-202','202','d','v',now(),now())`); err != nil {
+		t.Fatal(err)
+	}
+
 	// ListOperatorAccounts returns ALL Sub2API users (including Gateway-only user 202 and disabled user 203),
 	// preserving missing/unavailable balance, usage, and key counts without fabricating zeroes.
 	page, err := sys.bffClient.ListOperatorAccounts(ctx, &api.ListOperatorAccountsRpcRequest{
@@ -382,10 +390,10 @@ func TestPlatformAdminDelegationAndOperatorAccountsPostgresLifecycle(t *testing.
 	if !byID["103"].GetIsBootstrapAdmin() || !byID["103"].GetPlatformAdminEnabled() || !byID["103"].GetWorkspacePurchaseEnabled() {
 		t.Fatalf("unexpected root account state: %+v", byID["103"])
 	}
-	if byID["201"].GetIsBootstrapAdmin() || !byID["201"].GetPlatformAdminEnabled() || !byID["201"].GetWorkspacePurchaseEnabled() || byID["201"].GetWalletUsdMicros() != 12_000_000 || byID["201"].GetKeyCount() != 1 {
+	if byID["201"].GetIsBootstrapAdmin() || !byID["201"].GetPlatformAdminEnabled() || !byID["201"].GetWorkspacePurchaseEnabled() || byID["201"].GetWalletUsdMicros() != 12_000_000 || byID["201"].GetKeyCount() != 1 || byID["201"].GetTenantId() != "tenant-201" || !byID["201"].GetWalletBindingActive() {
 		t.Fatalf("unexpected delegated account state: %+v", byID["201"])
 	}
-	if byID["202"].GetPlatformAdminEnabled() || byID["202"].GetWorkspacePurchaseEnabled() || byID["202"].GetWalletAvailable() || byID["202"].GetUsageAvailable() || byID["202"].GetKeyCountAvailable() {
+	if byID["202"].GetPlatformAdminEnabled() || byID["202"].GetWorkspacePurchaseEnabled() || byID["202"].GetWalletAvailable() || byID["202"].GetUsageAvailable() || byID["202"].GetKeyCountAvailable() || byID["202"].GetTenantId() != "" || byID["202"].GetWalletBindingActive() {
 		t.Fatalf("gateway-only partial/unavailable facts were corrupted: %+v", byID["202"])
 	}
 	if byID["203"].GetStatus() != "disabled" {

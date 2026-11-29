@@ -2990,6 +2990,89 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v2/tenant/transactions:
+    get:
+      operationId: listTenantTransactions
+      summary: listTenantTransactions
+      tags:
+      - gateway
+      x-feature-id:
+      - F08
+      - F12
+      - F13
+      x-owner: gateway
+      x-permission:
+      - admin
+      - owner
+      x-tables:
+      - gateway.wallet_operations
+      responses:
+        '200':
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletOperationPage'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+      parameters:
+      - *id001
+      - *id002
+  /api/v2/tenant/transactions/trend:
+    get:
+      operationId: getTenantTransactionTrend
+      summary: getTenantTransactionTrend
+      tags:
+      - gateway
+      x-feature-id:
+      - F12
+      x-owner: gateway
+      x-permission:
+      - admin
+      - owner
+      x-tables:
+      - gateway.wallet_operations
+      responses:
+        '200':
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantTransactionTrend'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v2/tenant/wallet:
     get:
       operationId: getTenantWallet
@@ -6386,6 +6469,32 @@ paths:
         '403':
           $ref: '#/components/responses/ErrorResponse'
         '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/account/entitlements:
+    get:
+      operationId: listCallerServiceEntitlements
+      summary: Read effective ecosystem entitlements for the authenticated caller
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - authenticated
+      x-tables:
+      - tenant.service_entitlements
+      - tenant.link_relay_entitlements
+      - tenant.package_entitlements
+      responses:
+        '200':
+          description: Authenticated caller ecosystem capabilities and service entitlements
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
           $ref: '#/components/responses/ErrorResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
@@ -11574,6 +11683,7 @@ components:
           - supplemental_deletion_refund
           - next_period_plan_settlement
           - local_no_charge
+          - gateway_wallet_adjustment
         owner:
           $ref: '#/components/schemas/Owner'
         sourceSha:
@@ -12003,6 +12113,42 @@ components:
           $ref: '#/components/schemas/USDMicros'
       required:
       - workspaceId
+      - periodStart
+      - periodEnd
+      - days
+      - unknownChargeUSDMicros
+      - unknownRefundUSDMicros
+      - requestedChargeUSDMicros
+      - requestedRefundUSDMicros
+    TenantTransactionTrend:
+      type: object
+      additionalProperties: false
+      description: 租户级最近14个UTC自然日（含已删除工作空间）资金变动趋势。语义与WorkspaceTransactionTrend完全一致。
+      properties:
+        tenantId:
+          $ref: '#/components/schemas/OpaqueId'
+        periodStart:
+          type: string
+          format: date-time
+        periodEnd:
+          type: string
+          format: date-time
+        days:
+          type: array
+          minItems: 14
+          maxItems: 14
+          items:
+            $ref: '#/components/schemas/WorkspaceTransactionTrendDay'
+        unknownChargeUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        unknownRefundUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        requestedChargeUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        requestedRefundUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+      required:
+      - tenantId
       - periodStart
       - periodEnd
       - days
@@ -13214,6 +13360,14 @@ components:
       - listOperatorSoftwarePackages
       - listSoftwareEntitlements
       - downloadSoftwarePackage
+      - listTenantTransactions
+      - getTenantTransactionTrend
+      - listCallerServiceEntitlements
+      - suspendTenantWorkspaces
+      - deleteTenantWorkspaces
+      - suspendAcceptedResources
+      - resumeAcceptedResources
+      - refundRenewalFailure
     ServiceIdentity:
       type: string
       enum:
@@ -15382,6 +15536,30 @@ x-internal-action-policies:
     scope: platform
     resource: workspace
     description: Interactive read of one exact Workspace/resource-set pair; never authorizes mutations or original-provision/action selectors.
+  suspendTenantWorkspaces:
+    owner: workspace
+    permission: [platform_admin]
+    rpc: TenantWorkspaceCoordination.SuspendTenantWorkspaces
+    callers: [gateway_integration]
+    scope: platform
+    resource: tenant
+    description: Suspend all eligible active Workspaces of one suspended Tenant without lifting non-tenant suspensions.
+  deleteTenantWorkspaces:
+    owner: workspace
+    permission: [platform_admin]
+    rpc: TenantWorkspaceCoordination.DeleteTenantWorkspaces
+    callers: [gateway_integration]
+    scope: platform
+    resource: tenant
+    description: Coordinate durable deletions across non-deleted Workspaces of a deleted Tenant.
+  resumeTenantWorkspaces:
+    owner: workspace
+    permission: [platform_admin]
+    rpc: TenantWorkspaceCoordination.ResumeTenantWorkspaces
+    callers: [gateway_integration]
+    scope: platform
+    resource: tenant
+    description: Resume only Workspaces suspended by the named Tenant suspension whose paid periods remain valid.
 x-service-action-allowlist:
   console_bff:
   - acceptInvitation
@@ -15463,6 +15641,9 @@ x-service-action-allowlist:
   - listUsage
   - listWebuiVersions
   - listWorkspaceTransactions
+  - listTenantTransactions
+  - getTenantTransactionTrend
+  - listCallerServiceEntitlements
   - listWorkspaces
   - listOperatorWorkspaces
   - getOperatorWorkspace
@@ -15548,8 +15729,11 @@ x-service-action-allowlist:
   - reserveRuntime
   - resizeAcceptedResources
   - restoreAfterResourceChange
+  - resumeAcceptedResources
   - retireRuntime
   - rollbackRoute
+  - suspendAcceptedResources
+  - refundRenewalFailure
   capability:
   - readArtifact
   - readClaimUsage
@@ -15575,6 +15759,9 @@ x-service-action-allowlist:
   - readRenewalConsent
   - readSubscriptionPlanState
   - readWalletAdjustment
+  - suspendTenantWorkspaces
+  - deleteTenantWorkspaces
+  - resumeTenantWorkspaces
   resource_catalog:
   - appendReceipt
   - getCapabilityVersion
@@ -15611,6 +15798,8 @@ x-accepted-operation-actions:
   - acquireReference
   - bindReference
   - releaseReference
+  - suspendAcceptedResources
+  - resumeAcceptedResources
   - appendReceipt
   update_workspace:
   - listRuntimeVersions
@@ -15640,6 +15829,7 @@ x-accepted-operation-actions:
   - readWalletAction
   - renewAcceptedResources
   - observeResources
+  - refundRenewalFailure
   - appendReceipt
   delete_workspace:
   - retireRuntime
@@ -15647,8 +15837,14 @@ x-accepted-operation-actions:
   - observeResources
   - readWalletAction
   - refundConfirmedDeletion
+  - refundSupplementOnDeletion
   - bindManagedSecret
   - releaseReference
+  - appendPlanChangeEvidence
+  - appendReceipt
+  suspend_tenant:
+  - suspendTenantWorkspaces
+  - observeResources
   - appendReceipt
   reenable_tenant:
   - resumeTenantWorkspaces
@@ -15660,10 +15856,12 @@ x-accepted-operation-actions:
   resize_workspace:
   - appendPlanChangeEvidence
   - chargePlanChangeSupplement
+  - completeAcceptedObligation
   - getQuote
   - observeResources
   - readApprovedPlanTransition
   - readExecutionPlan
+  - readPlanChangeFailure
   - readSubscriptionPlanState
   - readWalletAction
   - refundPlanChangeCompensation
@@ -15672,11 +15870,14 @@ x-accepted-operation-actions:
   apply_scheduled_plan_change:
   - appendPlanChangeEvidence
   - chargeAcceptedObligation
+  - completeAcceptedObligation
   - debitScheduledPeriod
   - observeResources
   - readExecutionPlan
   - readNextPeriodObligation
+  - readPlanChangeFailure
   - readRenewalConsent
+  - readWalletAction
   - refundPlanChangeCompensation
   - resizeAcceptedResources
   - restoreAfterResourceChange

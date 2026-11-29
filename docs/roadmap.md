@@ -4,247 +4,145 @@ Owner: `opl-cloud`
 Purpose: `open_outcomes_and_acceptance`
 State: `active`
 
-This page tracks only open gaps and acceptance outcomes. Current evidence belongs
-to [status.md](status.md); durable decisions belong to [decisions.md](decisions.md);
+This page tracks only open gaps and acceptance outcomes ordered by priority
+(`P0 -> P1 -> P2 -> Phased Extensions`). Current evidence belongs to
+[status.md](status.md); durable decisions belong to [decisions.md](decisions.md);
 target ownership belongs to [architecture.md](architecture.md). Completed work is
 removed here and preserved in Git history.
 
-## Priority Outcomes
+## P0: Immediate Product Closures & Legacy Retirement Prep
 
-### Protected Same-Candidate Lifecycle & Paid Customer Acceptance
+### 1. Legacy Billing Exit (Cloud Console & Billing Cutover)
+- Native operator wallet adjustments (`<WalletAdjustmentModal>` ->
+  `POST /api/v2/admin/tenants/{tenantId}/wallet-adjustments`), native tenant
+  billing (`GET /api/v2/tenant/transactions{,/trend}`), and Launch step-1
+  owner status + zero/low-balance guidance are implemented in Cloud Console.
+- Collapse `/api/v2/legacy-billing/*` to a conditional archive shown only once
+  `S4` exits Control Plane legacy billing bridges cleanly without losing real
+  historical records.
 
+### 2. Protected Same-Candidate Lifecycle & Paid Customer Acceptance
 Close end-to-end customer lifecycle verification for the latest Cloud Candidate on
 `opl-instance-medopl` Tencent/TKE:
 
 - Default OPL App launch (`create -> quote -> debit -> Fabric provision -> Serve delivery -> readiness -> access -> renewal -> deletion -> refund/reconcile -> Ledger receipt`), plus custom Agent Package build-to-serve E2E on TKE.
-- The renewal step of that chain is implemented end-to-end across Resource
-  Catalog, Fabric, CloudIdentity, Workspace, Console BFF, and Console UI for
-  active pre-expiry paid Workspaces, and still requires live Tencent/TKE
-  acceptance verification. A Workspace whose paid term already ended is refused
-  before any charge, because the provider extends the prepaid period from its
-  own deadline and cannot cover a month that starts now.
+- Manual pre-expiry renewal and D17 PlanChange v2 (immediate paid upgrade,
+  next-period scheduled downgrade, cancellation CAS, failure compensation, and
+  deletion unused-supplement refund) are implemented end-to-end across Cloud
+  owners, Console BFF, and Console UI, and still require live Tencent/TKE paid
+  acceptance verification.
 - Verify that one customer deletion reaches confirmed CBS final release, compute
   absence, and settlement through the installed Fabric path without an operator
   releasing the recycled disk.
-- Invoke protected J0 READY producer against the same Candidate digest and capture Instance-side profile-digest-bound installation summary receipts.
-- Retire the remaining 11 zero-replica split Deployments on Instance only after fresh readback confirms zero active traffic.
+- Invoke protected J0 READY producer against the same Candidate digest and capture
+  Instance-side profile-digest-bound installation summary receipts.
+- Retire the remaining 11 zero-replica split Deployments on Instance only after
+  fresh readback confirms zero active traffic.
 
-### PlanChange v2 (D17 Resource Plan Resize & Downgrade Execution)
+### 3. Retained Control Plane Retirement (`S4 -> S7` Repo vs `S8 -> S10` Instance-Gated)
+Track retirement strictly through `tools/verify-no-control-plane.ts` in
+`npm run verify:local` (currently at `S3`, with `S4..S10` gated in order):
 
-Implement the [D17 settlement and lifecycle specification](invariants.md#plan-change-and-settlement-d17):
+- **Repo-Actionable Prep (`S4..S7`)**:
+  - **S4 (`legacy-billing-bridges-absent`)**: `LedgerProductService.{ListReceipts, GetReceipt}` and Console BFF `/api/v2/admin/receipts*` are implemented; retiring Control Plane `/internal/cloud/legacy-billing/*` stays open pending Gateway/Tenant historical billing archive cutover.
+  - **S5 (`operator-read-bridges-absent`)**: Dead `GET /internal/cloud/operator/accounts` is removed and Control Plane `consoleStatic` fails closed on `/internal/`; migrating the remaining 6 operator read bridges (`overview`, `announcements`, `health`, `runtime-observations`, `reconciliation`, `workspace-launches/*/recovery`, `wallet-adjustments/*`) stays open.
+  - **S6 (`announcement-bridges-absent`)**: Extract an independent Announcement owner preserving historical user read acknowledgements before retiring `/internal/cloud/announcements`.
+  - **S7 (`local-docker-gateway-not-control-plane`)**: `opl.fabric.local-docker.gateway=opl-cloud` labels/constants are updated across `compose.*` and `local_docker_*`; the gate flips once `S4..S6` close.
+- **Instance-Gated Retirement (`S8 -> S10`, Do Not Delete Prematurely)**:
+  - Keep `services/control-plane` (`workspace.launch.v2`, `workspace.application.deploy`, deletion/refund/renewal executors, `GET /api/operator/workspace-runtime-image-policy`, `POST /api/operator/accounts/{accountId}/disable` / `workspace-purchase-eligibility`, `/api/gateway/*` reads for non-browser consumers, and legacy `/api/*` Console calls in `workspaces-api.ts`) until an owner-scoped operation census on `opl-instance-medopl` confirms zero non-terminal v0.1.8 obligations (including unresolved `workspace.gateway_key.rotate` parents and pending refunds/renewals) and zero non-browser callers, plus clean `local-v2` and TKE rollout of single-binary `opl-cloud-composition`.
+  - Close the historical OCI destination handover gate (`tenant.tenant_repository_bindings` -> `gateway.identity_mappings`) in acceptance with `unattributable=0`, `conflicting=0`, `failed=0`, and `released_unheld=0` (keeping the frozen table read-only for provenance).
+  - Extend PostgreSQL role-isolation checks to cover all 11 extracted services and `Console BFF` once remaining legacy bridges retire.
 
-- Resource Catalog typed `PlanChangePolicy` & exact micro-USD ceil/floor proration (`unusedSupplement` / `upgradeCharge`).
-- Workspace `PlanChange` state machine (`upgrade_immediate` and next-period `downgrade_next_period` scheduled at `paidThrough`), cancellation CAS and billing calendar boundary enforcement.
-- Fabric compute/CBS provider adaptation (`ResetInstancesType` / pool replacement + `ResizeDisk` without shrinking prepaid disks).
-- Console quote preview, active-plan display and explicit error/pending surfaces.
+## P1: Customer UX Coherence, Ecosystem Symmetry & Hot-Path Optimization
 
-### Build Three-Input W01 End-to-End Parity
+### 1. Symmetric Ecosystem & Cross-Host Runtime Links
+- Customer Desktop Capabilities (`GET /api/v2/account/entitlements` /
+  `DesktopCapabilitiesPage`), non-whitelisted navigation de-emphasis, and
+  `ui-ssot-guard` Chinese glossary enforcement are complete.
+- **Generic Agent WebUI Cross-Host Links**: Close upstream `consoleUrl` /
+  `workspaceId` publication consistency across Runtime deployments so
+  `webui/cloud-agent` renders Console and model-config links cleanly on isolated
+  origins.
+- **Cross-Repo Client Alignment**: Complete `opl-link` Gateway-token admission
+  enforcement (`403` -> `companion_access_denied`), `@opl/pack` Gateway-session
+  source consumption in `one-person-lab`, `opl-studio` Software Center
+  simplification, and `opl-netfleet-cloud` / `site-sync` `service-grant` cutover
+  (with Stage 2 private COS Presigned URLs for Software Center downloads).
 
-- Ensure `packageVersionId` + `runtimeVersionId` + independent approved `webuiVersionId` claims, `build.artifact_confirmed.v1` Outbox/Inbox handoff, and BFF `ownerOperation`/receipt projections are fully exercised by production builds and protected TKE delivery without synthetic fallbacks.
+### 2. Single-Binary Topology Stability
+- BFF 3-phase concurrent `deliveryView` fan-out (`delivery.go`) and duplicate
+  `verifyOriginalContext` SQL query removal (`authorization.go`) are complete.
+- **Single-Binary Topology Stability**: Keep `services/runtime-control` and the
+  11-module `opl-cloud-composition` boundary stable until Control Plane
+  completes `S10`, avoiding premature churn across 20+ topology/distribution
+  contracts and instance PKI/DB bindings.
 
-### Agent Read Carrier Adoption
+## P2: Lifecycle Completeness & Contract Hygiene
 
-- Roll out Cloud's read-only MCP endpoint (`/api/v2/mcp`), same-origin quote review and 1-hour parent-session-bound helper credentials (`runtime/cloud-connect.md`) to an installed OPL App / Studio Host under the same CloudIdentity account.
+### 1. Renewal Scheduler Closure, Revival & Cloud Workspace Detail Parity
+- **Scheduled Auto-Renewal Loop & Post-Expiry Revival**: Cloud owners, BFF, and
+  Console UI cover Tenant-to-Workspace suspend/resume coordination
+  (`TenantWorkspaceCoordination`, `GetTenantLifecycleOperation`,
+  `FabricCoordination.{SuspendResources,ResumeResources}`, `tenant_suspended`
+  fence), manual renewal & failure bounded refund (`REFUNDRENEWALFAILURE`),
+  D17 scheduled next-period downgrade execution, and the Console UI
+  `WorkspaceSubscriptionPanel` auto-renewal mode toggle
+  (`PUT /api/v2/workspaces/{workspaceId}/subscription/renewal`). Remaining gaps:
+  background scheduled auto-renewal execution loop for non-downgrade
+  subscriptions, plus explicit post-expiry Workspace revival (a stopped
+  Workspace currently has no renewal path back without separate authorization).
+- **Cloud Workspace Detail Parity & Seamless Runtime Entry**: Surface Workspace
+  budget/managed-key visibility on Cloud `WorkspaceOwnerDetailPage` and
+  introduce short-lived one-time Console->Runtime login tickets to replace
+  manual credential copy-paste.
 
-### Retained v0.1.8 Deployment Worker Upgrade Qualification
+### 2. Build Three-Input W01, Agent Read Carrier & Retained Deployment Qualification
+- Ensure `packageVersionId` + `runtimeVersionId` + independent approved
+  `webuiVersionId` claims, `build.artifact_confirmed.v1` Outbox/Inbox handoff,
+  and BFF `ownerOperation`/receipt projections are exercised on production TKE
+  builds without synthetic fallbacks.
+- Roll out Cloud's read-only MCP endpoint (`/api/v2/mcp`), same-origin quote
+  review, and 1-hour session-bound helper credentials (`runtime/cloud-connect.md`)
+  to an installed OPL App / Studio Host under the same CloudIdentity account.
+- Qualify installed upgrade recovery for retained `workspace.application.deploy`
+  children on Instance TKE or Local Workspace overlays.
 
-Qualify an installed upgrade on the Instance-owned managed TKE or Local
-Workspace overlay. For one retained Workspace, read back an accepted pending
-or running `workspace.application.deploy` child that completes under its
-original operation, resource and digest identities, with activation and receipt
-recovered. An unresolved rotation parent still fences Workspace deletion.
-Cross-installation transfer requires separate evidence if used.
+### 3. Proto Contract Tier Inventory (`internal.proto` Unimplemented RPCs)
+- **Active P2 Targets**: Remaining Workspace auto-renewal scheduler and
+  post-expiry revival paths (`ReviveWorkspace`). Note: Wave 2A implemented 10
+  Stage 4 RPCs (`LedgerProductService.{ListReceipts,GetReceipt}`,
+  `TenantWorkspaceCoordination.{SuspendTenantWorkspaces,ResumeTenantWorkspaces,DeleteTenantWorkspaces}`,
+  `TenantProductService.GetTenantLifecycleOperation`,
+  `FabricCoordination.{SuspendResources,ResumeResources}`,
+  `WorkspaceProductService.UpdateRenewalSettings`, and
+  `WorkspaceAuthorizationReadback.ReadRenewalConsent`), and Wave 2B implemented
+  all 18 D17 PlanChange RPCs (`WorkspacePlanChangeReadback`,
+  `FabricPlanTransitionReadback`, `FabricCoordination.ResizeResources`,
+  `GatewayPlanChangeSettlement`, `ServePlanChangeControl`,
+  `LedgerPlanChangeEvidence`, and
+  `WorkspaceProductService.{ResizeWorkspace,ListPlanChanges,GetPlanChange,CancelPlanChange}`).
+- **Deferred Enhancements (11 RPCs)**: `WorkspaceAdmission.CheckAdmission`,
+  `TenantProductService.{ListTenants,GetAdminTenant}`,
+  `CapabilityProductService.{DeleteCapabilityVersion,PublishOfficialPackage}`,
+  `WorkspaceProductService.{ListAdminOperations,ReconcileOperation,AdoptWorkspace}`,
+  `LedgerProductService.ListQualifications`,
+  `CapabilityCoordination.ResolvePublisherContract`, and
+  `FabricCoordination.AdmitResources`.
+- **Superseded RPCs Scheduled for Removal (6 RPCs)**:
+  `GatewayProductService.{ListUsage,ListGatewayKeys,CreateGatewayKey,RevealGatewayKey,RevokeGatewayKey}`
+  (replaced by `PersonalGatewayKey` APIs) and
+  `TenantProductService.BindTenantWallet` (replaced by `GatewayCoordination.BindWallet`).
 
-### Manual Workspace Renewal
+## Phased Product Extensions (Beyond Current Core Convergence)
 
-A paid Workspace that reaches the end of its period still has no renewal. The
-Resource Catalog prices one renewal offer, the Fabric owner extends the
-provider's prepaid month for the same compute and storage the Workspace already
-owns, the identity owner grants the renewal obligation, and the Workspace owner
-runs the renewal as one accepted obligation: charged once, extended by the
-provider, and committed as a new subscription period that continues the
-confirmed paid-through. What is still open:
-
-- A Workspace that stopped at expiry does not come back. A renewal of an
-  expired Workspace is refused before any charge — the provider extends the
-  prepaid period from its own deadline, so a period that already ended cannot
-  produce a renewed period the provider also covers — and a stopped Workspace
-  therefore has no renewal path back to its paid state. Reviving it needs a
-  separate owner-authorized path, not a renewal.
-- A provider that refuses the extension after the charge leaves the renewal
-  pending with the money already taken. No refund path exists for a renewal the
-  provider would not deliver.
-
-### Generic Agent WebUI Console And Model Links
-
-The generic Agent WebUI guides customers when model access is missing or a
-session expires, and renders console/model links only if the Runtime explicitly
-publishes an absolute `consoleUrl` (plus `workspaceId` for the direct model
-configuration path). Because the Console and Workspace entry run on separate
-hosts by installation contract and the Runtime does not yet publish those
-fields, closing direct cross-host navigation requires one named upstream fact
-rather than a guessed relative URL.
-
-Serve now states that fact. It publishes the installation's declared Console
-address (`OPL_PUBLIC_URL`) and the confirmed route's Workspace on the request it
-forwards to a Workspace application, as `X-Opl-Console-Url` and
-`X-Opl-Console-Workspace-Id`. The address is published only when it is an
-absolute http/https URL: an installation that declared none states none, and a
-caller's own value for either name is replaced by Serve's own. What remains is
-the Runtime reading those two headers and publishing them in `/api/auth/user`,
-which is where the WebUI reads them from.
-
-### Private Software Package Entitlements & Controlled Delivery
-
-Deliver the Cloud-governed restricted Software Center package authorization flow
-defined in [software-package-entitlements.md](software-package-entitlements.md)
-after Framework v2 Wave 1 single-writer source storage lands:
-
-- `CloudIdentity` (`opl_tenant`): add `tenant.package_entitlements` and
-  `tenant.link_relay_entitlements` (both fail-closed allowlists with atomic
-  operator grant/revoke commands, audit/idempotency records, and an initial
-  active-Gateway-user allowlist seed step for OPL Link Relay), plus planned
-  DB-backed `tenant.platform_admins` delegation preserving
-  `OPL_PLATFORM_ADMIN_SUBJECTS` as immutable bootstrap/break-glass roots.
-- Console BFF & Operator UI: expose operator package, Link Relay, and
-  delegated-admin governance alongside Workspace purchase eligibility, and add
-  `GET /api/v2/software/entitlements` plus
-  `POST /api/v2/software/packages/{packageId}/download` (Stage 1 server-only
-  GHCR fetch with PVC `sha256` blob cache; Stage 2 private COS Presigned URLs).
-- Cross-repo alignment: wire OPL Link control-plane admission against
-  `CloudIdentity` (`403` -> `companion_access_denied` without touching the WS
-  data plane), wire `@opl/pack` Gateway-session source consumption in
-  `one-person-lab`, and simplify `opl-studio` Software Center to use the active
-  OPL Gateway account by default while keeping public packages zero-login.
-
-### Unified Service Entitlements & Endpoint Discovery
-
-Implement Cloud-governed companion admission and zero-URL client bootstrap as
-specified in [service-entitlements-and-discovery.md](service-entitlements-and-discovery.md):
-
-- `CloudIdentity` (`opl_tenant`): add `tenant.service_entitlements` migration,
-  admission evaluator (`allowlist_only` and
-  `active_gateway_default_with_overrides`), Console `/operator` grant/revoke and
-  override governance, and Ed25519 `grant_token` signing with JWKS publication
-  (`GET /.well-known/opl-grant-jwks.json`).
-- Instance Service Catalog & Console BFF: bind instance-owned `service_id ->
-  { default_origin, audience, admission_mode }` configuration and expose
-  non-browser `POST /api/v2/client/service-grant` (supporting direct Gateway
-  login with optional 2FA challenge or existing Gateway Bearer session).
-- Consumer Cutover: adopt `service-grant` verification and `actor_id` isolation
-  across `opl-netfleet-cloud` / `site-sync` and unify `opl-link` admission on the
-  same entitlement boundary.
-
-## Workspace Key And Customer Read Boundaries
-
-Complete migration of remaining transitional customer reads off legacy Control
-Plane / delegated process-local custody onto canonical domain owners:
-
-1. **Personal Gateway Key & Balance Reads**: Move key CRUD, usage/balance
-   history and Gateway endpoint reads out of transitional delegated custody onto
-   a verified first-class Gateway Integration boundary, retiring legacy `/api/*`
-   Gateway panels once live callers migrate.
-   - The key CRUD half has moved for the published Console: the Gateway owner
-     owns the personal Key create/update/reveal/revoke capability and the Console
-     reaches it through the Console BFF. The legacy `/api/*` write panels are
-     retired in the follow-up slice, together with the retained Control Plane
-     Console build's call to them; the Control Plane's read and reveal routes
-     stay, because a non-browser consumer still reads them.
-   - The balance history and endpoint half has moved for the published Console:
-     the Gateway owner publishes the caller's own balance history and its public
-     endpoint, and the BFF reaches both over the owner's typed client. Control
-     Plane's `GET /internal/cloud/gateway/balance-history` and
-     `GET /internal/cloud/gateway/endpoint` bridges are retired with it; the
-     retained `/api/gateway/*` read routes stay until the retained Control Plane
-     Console build is retired.
-   - The customer's account status is bidirectional at the Tenant owner:
-     suspending a Tenant suspends that customer because a personal customer
-     owns exactly one Tenant and the owner's own fences refuse a suspended
-     Tenant, and the platform administrator re-enables a suspended account
-     through `POST /api/v2/admin/tenants/{tenantId}/reenable`, restoring the
-     Tenant, its permission version and its durable Operation in one
-     transaction. The Workspace resume continuation the re-enable contract
-     describes is still open, and it is open for a concrete reason: the
-     Workspace owner suspends a Workspace only for a paid term that expired or a
-     resource that went absent, and it recovers those on its own sweep when the
-     paid term is valid again and the resources are present. The Cloud's tenant
-     suspension pauses no Workspace, so "the Workspaces that the tenant
-     suspension stopped" is an empty set today, and the tenant-to-workspace
-     coordination rpc (`TenantWorkspaceCoordination`) plus the
-     `getTenantLifecycleOperation` readback that would carry the sub-operations
-     are published but implemented nowhere.
-   - The retired runtime read of the frozen `tenant.tenant_repository_bindings`
-     table now has a closed precondition instead of an open one: the owner
-     startup gate refuses to serve while the one-time handover leaves any
-     historical destination unheld — an unattributable, conflicting or failed
-     row, and a released row whose destination the owner does not hold. The
-     slice is not closed until an acceptance environment has read a handover
-     report with `unattributable=0`, `conflicting=0`, `failed=0` and
-     `released_unheld=0` and every reported row has a recorded operator
-     decision. The frozen table stays as provenance and is never deleted, and
-     the accepted Build executor references and artifact history keep their own
-     copies.
-   - The administrator's balance change has moved to the Gateway owner: the
-     owner reserves the operation, moves the balance once and settles it from
-     the Gateway's own balance history. One continuation is still open:
-     - **The Cloud Console's administrator write is still locked.** The button
-       is hidden by `!cloudIdentity` and the operator write path throws
-       `operator_write_unavailable`; unlocking the full administrator surface
-       belongs to PR-7. That work also converts the Console's legacy
-       `amountUsd` request field to the contract's `amountUSDMicros`, so the
-       browser and the published contract name the same amount.
-2. **Billing & Announcements Extraction**: Retire retained Control Plane
-   bridges (`/internal/cloud/legacy-billing/*`, `/internal/cloud/announcements`)
-   once Cloud Ledger and Announcement owners serve authenticated CloudIdentity
-   reads directly without losing historical user acknowledgements or receipts.
-3. **Retained Control Plane Cleanup**: Progressively retire remaining legacy
-   Launch/Policy/Admin surfaces once open persisted Workspaces converge and all
-   non-browser Instance callers confirm zero dependency.
-   - The Cloud purchase-eligibility policy writer and Workspace reader have
-     migrated to `CloudIdentity` (`opl_tenant`). The legacy Control Plane
-     endpoint `POST /api/operator/accounts/{accountId}/workspace-purchase-eligibility`
-     stays only until the retained legacy Console build is retired.
-   - The legacy Control Plane endpoint `POST /api/operator/accounts/{accountId}/disable`
-     writes `control_plane_users.status` in the retiring service. The Cloud
-     build suspends the customer through the Tenant owner instead; the legacy
-     endpoint stays only until the retained legacy Console build is retired.
-   - Preserve the retained deletion, refund, and renewal executors until their
-     live clients have migrated and a current owner census can distinguish
-     non-terminal operations from completed settlement. Include accepted
-     refunds that still need their first execution and renewals whose expiry
-     or Ledger settlement is incomplete.
-   - The retained Control Plane's own repository tooling no longer lives inside
-     `services/control-plane`: the dead-code boundary tool is
-     `tools/go/deadcode` and the HTTP surface scanners are
-     `tools/go/http-surface-scan` and `tools/go/route-scan`, and the boundary
-     now covers every production package under `services/` and
-     `apps/console-bff` rather than the retained Control Plane package alone.
-     The directory deletion itself stays open until the Control Plane entry
-     leaves the published owner topology declaration in
-     `deploy/portable/opl-cloud-owner-topology.json`, which still names it as a
-     Cloud backend unit member with its own HTTP surfaces, readiness criteria
-     and peer addresses.
-   - Every retirement slice must leave no residue, and the instrument that
-     proves it is `tools/verify-no-control-plane.ts` in the `source` group of
-     `npm run verify:local`: a slice opens its own assertions, the gate turns
-     red when a slice leaves residue behind, and the assertions of the slices
-     that have not arrived stay pending and are reported as pending.
-   - The three operator read bridges that no consumer calls are retired:
-     `/internal/cloud/operator/application-deployments/{operationId}`,
-     `/internal/cloud/operator/registry/repositories` and
-     `/internal/cloud/operator/registry/tags/{namespace}/{repository}`, together
-     with the Console BFF public paths that only existed to serve them. The
-     published Control Plane route
-     `GET /api/operator/application-deployments/{operationId}` stays, because an
-     external consumer reads it. The registry catalog's installation facts go
-     with it: no source reads a registry credential or repository set any more,
-     while the registry host and namespace stay, because the Tenant and Build
-     owners still read them.
-4. **Module & DB-Role Coverage**: `tests/contracts/module-physical-boundaries.test.ts`
-   now enforces package and SDK isolation across all 11 Go services under `services/`
-   and `apps/console-bff`; extend PostgreSQL role-isolation checks to cover every
-   extracted service and Console BFF.
-
-## Backend Single-Binary Follow-Up
-
-- Roll out the converged single-binary `opl-cloud-composition` Candidate to `opl-instance-medopl` (keeping `entrypoint: /usr/local/bin/opl-cloud-composition`), and retire `services/control-plane` plus legacy root `compose.yaml` once open v0.1.8 lifecycle/billing obligations and legacy distribution contracts close.
+- **External OPL Serve Publishing Surfaces**: Consumer API keys/quotas/rate
+  limiting, `Embed` interactive widgets with short-lived tokens, and branded
+  `Hosted UI` templates (`Task`, `Report`, `Workflow`, `Chat`).
+- **OPL Fabric Connect & Compute Expansion**: Logical external data/device
+  connectors (`OPL Connect`) and additional GPU/SSH/HPC compute adapters beyond
+  `local-docker` and `tencent-tke`.
+- **Local-to-Cloud Project Sync & Research Lineage**: Bidirectional local
+  `OPL App` <-> `Workspace` project/artifact sync and domain research-lineage
+  receipts in `OPL Ledger` (beyond current financial/lifecycle receipt custody).
+- **Customer Self-Service Top-Up & Billing**: Self-service online payment
+  channels beyond administrator wallet adjustments.

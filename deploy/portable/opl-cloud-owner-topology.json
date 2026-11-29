@@ -191,7 +191,8 @@
    "externalEnv": [],
    "registers": [
     "WorkspaceProductService",
-    "WorkspaceAdmission"
+    "WorkspaceAdmission",
+    "WorkspacePlanChangeReadback"
    ],
    "notes": [
     "Owns the accepted order and resource intent; it persists no second current-deployment pointer.",
@@ -249,7 +250,8 @@
     "ServeProductService",
     "ServeAgentCoordination",
     "ServeRuntimeAdapter",
-    "ServeAccessControl"
+    "ServeAccessControl",
+    "ServePlanChangeControl"
    ],
    "notes": [
     "Sole writer of default-App and Agent deployment/readiness/access facts, and the owner of the Workspace route binding and its access data plane. OPL_SERVE_ACCESS_ADDR names the application entry Serve serves itself; OPL_PUBLIC_URL, OPL_WORKSPACE_DOMAIN and OPL_WORKSPACE_APPLICATION_DOMAIN are the installation's declared route origin for that entry. No installation route provider is configured by any environment variable: the route object is Serve's own access binding.",
@@ -278,8 +280,10 @@
    "databaseEnv": "DATABASE_URL",
    "compositionDatabaseEnv": "OPL_RESOURCE_CATALOG_DATABASE_URL",
    "env": [
+    "OPL_FABRIC_ADDR",
     "OPL_LEDGER_ADDR",
-    "OPL_RESOURCE_CATALOG_PROFILE_JSON"
+    "OPL_RESOURCE_CATALOG_PROFILE_JSON",
+    "OPL_WORKSPACE_ADDR"
    ],
    "optionalEnv": [],
    "externalEnv": [],
@@ -314,6 +318,7 @@
    "registers": [
     "LedgerProductService",
     "LedgerCoordination",
+    "LedgerPlanChangeEvidence",
     "DomainInbox"
    ],
    "notes": [
@@ -374,6 +379,7 @@
     "CloudIdentityAuthorization",
     "GatewayProductService",
     "GatewayCoordination",
+    "GatewayPlanChangeSettlement",
     "RepositoryBinding"
    ],
    "notes": [
@@ -447,6 +453,7 @@
    ],
    "registers": [
     "FabricCoordination",
+    "FabricPlanTransitionReadback",
     "provider dispatchers"
    ],
    "notes": [
@@ -1190,6 +1197,22 @@
     "target": "ledger",
     "addressEnv": "OPL_LEDGER_ADDR",
     "tokenEnv": "OPL_LEDGER_TOKEN",
+    "activation": "configured",
+    "configuredAddressSemantics": "trimmed-nonempty"
+   },
+   {
+    "caller": "resource_catalog",
+    "target": "workspace",
+    "addressEnv": "OPL_WORKSPACE_ADDR",
+    "tokenEnv": "OPL_WORKSPACE_TOKEN",
+    "activation": "configured",
+    "configuredAddressSemantics": "trimmed-nonempty"
+   },
+   {
+    "caller": "resource_catalog",
+    "target": "fabric",
+    "addressEnv": "OPL_FABRIC_ADDR",
+    "tokenEnv": "OPL_FABRIC_TOKEN",
     "activation": "configured",
     "configuredAddressSemantics": "trimmed-nonempty"
    },

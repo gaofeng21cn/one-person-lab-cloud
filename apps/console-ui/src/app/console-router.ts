@@ -105,6 +105,13 @@ const CANONICAL_STATIC_ROUTE_DEFINITIONS = {
     requiresSession: true,
     navigationId: "customer.announcements"
   },
+  "/console/connections": {
+    kind: "customer.connections",
+    surface: "customer",
+    title: "桌面与本地能力",
+    requiresSession: true,
+    navigationId: "customer.overview"
+  },
   "/admin/overview": {
     kind: "admin.overview",
     surface: "admin",
@@ -216,7 +223,7 @@ function normalizePath(pathname: string) {
 export function parseConsoleRoute(pathname: string): ConsoleRoute | null {
   const path = normalizePath(pathname);
   const canonicalPath = STATIC_ROUTE_ALIASES[path as StaticRouteAliasPath] ?? path;
-  if ((canonicalPath === "/console/publisher" || canonicalPath === "/console/agents") && !cloudIdentity) return null;
+  if ((canonicalPath === "/console/publisher" || canonicalPath === "/console/agents" || canonicalPath === "/console/connections") && !cloudIdentity) return null;
   const staticDefinition = CANONICAL_STATIC_ROUTE_DEFINITIONS[canonicalPath as CanonicalStaticConsolePath];
   if (staticDefinition) {
     return { ...staticDefinition, path } as StaticConsoleRoute;

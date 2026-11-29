@@ -1904,6 +1904,12 @@ message ListWorkspaceTransactionsRpcRequest {
  optional int32 query_limit = 4;
 }
 
+message ListTenantTransactionsRpcRequest {
+ CallContext context = 1;
+ optional string query_cursor = 2;
+ optional int32 query_limit = 3;
+}
+
 message GetOperationRpcRequest {
  CallContext context = 1;
  OperationOwnerEnum owner = 2;
@@ -2174,6 +2180,8 @@ message OperatorGatewayAccount {
  google.protobuf.Timestamp gateway_updated_at = 15;
  bool link_relay_enabled = 16;
  repeated OperatorPackageEntitlement package_entitlements = 17;
+ optional string tenant_id = 18;
+ bool wallet_binding_active = 19;
 }
 
 message OperatorGatewayAccountPage {
@@ -2271,6 +2279,10 @@ message CallerPackageEntitlementsReadback {
  string actor_id = 1;
  string email = 2;
  repeated OperatorPackageEntitlement items = 3;
+}
+
+message ListCallerServiceEntitlementsRpcRequest {
+ CallContext context = 1;
 }
 
 message CreateTenantRpcRequest {
@@ -2578,6 +2590,7 @@ service TenantProductService {
  rpc ReadCallerLinkRelayEntitlement(ReadCallerLinkRelayEntitlementRpcRequest) returns (LinkRelayEntitlementReadback);
  rpc SetPackageEntitlement(SetPackageEntitlementRpcRequest) returns (PackageEntitlementCommand);
  rpc ListCallerPackageEntitlements(ListCallerPackageEntitlementsRpcRequest) returns (CallerPackageEntitlementsReadback);
+ rpc ListCallerServiceEntitlements(ListCallerServiceEntitlementsRpcRequest) returns (ServiceEntitlementList);
 }
 
 service CapabilityProductService {
@@ -2690,6 +2703,8 @@ service GatewayProductService {
 
  rpc ListWorkspaceTransactions(ListWorkspaceTransactionsRpcRequest) returns (WalletOperationPage);
  rpc GetWorkspaceTransactionTrend(GetWorkspaceTransactionTrendRpcRequest) returns (WorkspaceTransactionTrend);
+ rpc ListTenantTransactions(ListTenantTransactionsRpcRequest) returns (WalletOperationPage);
+ rpc GetTenantTransactionTrend(GetTenantTransactionTrendRpcRequest) returns (TenantTransactionTrend);
  rpc GetWallet(GetWalletRpcRequest) returns (Wallet);
  rpc GetTenantWallet(GetTenantWalletRpcRequest) returns (Wallet);
  rpc ListUsage(ListUsageRpcRequest) returns (UsagePage);
@@ -2859,7 +2874,7 @@ message UserExternalBindingReadback {
 message WalletBindingCommand { CallContext context = 1; string target_tenant_id = 2; string billing_sub2api_user_id = 3; int64 expected_binding_version = 4; string authorization_receipt_id = 5; }
 message WalletBindingReadback { string tenant_id = 1; string billing_sub2api_user_id = 2; int64 binding_version = 3; Observation outcome = 4; string authorization_receipt_id = 5; }
 message WalletDebitCommand { CallContext context = 1; string workspace_id = 2; string obligation_id = 3; string quote_acceptance_id = 4; int64 amount_usd_micros = 5; string currency = 6; string subscription_period_id = 7; }
-message WalletRefundCommand { CallContext context = 1; string workspace_id = 2; string original_wallet_operation_id = 3; string original_external_payment_reference = 4; int64 amount_usd_micros = 5; string refund_policy_version_id = 6; string confirmed_deletion_receipt_id = 7; string subscription_period_id = 8; }
+message WalletRefundCommand { CallContext context = 1; string workspace_id = 2; string original_wallet_operation_id = 3; string original_external_payment_reference = 4; int64 amount_usd_micros = 5; string refund_policy_version_id = 6; string confirmed_deletion_receipt_id = 7; string subscription_period_id = 8; string confirmed_renewal_rejection_reference = 9; }
 message WalletReadbackRequest { CallContext context = 1; string wallet_operation_id = 2; string original_idempotency_key = 3;
  // Read-only: require the existing Workspace creation fence. NOT_FOUND then
  // confirms this original charge was never dispatched; no record is synthesized.
@@ -3836,6 +3851,14 @@ AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES = 153;
  AUTHORIZATION_ACTION_ENUM_DOWNLOADSOFTWAREPACKAGE = 185;
  AUTHORIZATION_ACTION_ENUM_ADJUSTTENANTWALLET = 186;
  AUTHORIZATION_ACTION_ENUM_READWALLETADJUSTMENT = 187;
+ AUTHORIZATION_ACTION_ENUM_LISTTENANTTRANSACTIONS = 188;
+ AUTHORIZATION_ACTION_ENUM_GETTENANTTRANSACTIONTREND = 189;
+ AUTHORIZATION_ACTION_ENUM_LISTCALLERSERVICEENTITLEMENTS = 190;
+ AUTHORIZATION_ACTION_ENUM_SUSPENDTENANTWORKSPACES = 191;
+ AUTHORIZATION_ACTION_ENUM_DELETETENANTWORKSPACES = 192;
+ AUTHORIZATION_ACTION_ENUM_SUSPENDACCEPTEDRESOURCES = 193;
+ AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES = 194;
+ AUTHORIZATION_ACTION_ENUM_REFUNDRENEWALFAILURE = 195;
 }
 
 enum ServiceIdentityEnum {
@@ -4949,6 +4972,21 @@ message WorkspaceTransactionTrend {
 message GetWorkspaceTransactionTrendRpcRequest {
  CallContext context = 1;
  string workspace_id = 2;
+}
+
+message TenantTransactionTrend {
+ string tenant_id = 1;
+ google.protobuf.Timestamp period_start = 2;
+ google.protobuf.Timestamp period_end = 3;
+ repeated WorkspaceTransactionTrendDay days = 4;
+ int64 unknown_charge_usd_micros = 5;
+ int64 unknown_refund_usd_micros = 6;
+ int64 requested_charge_usd_micros = 7;
+ int64 requested_refund_usd_micros = 8;
+}
+
+message GetTenantTransactionTrendRpcRequest {
+ CallContext context = 1;
 }
 
 message GetWorkspaceFinancialReceiptRpcRequest { CallContext context = 1; string workspace_id = 2; string receipt_id = 3; }

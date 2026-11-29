@@ -181,6 +181,7 @@ type ComputeAllocationInput struct {
 type StorageInput struct {
 	Id                         string `json:"id,omitempty"`
 	SizeGB                     uint64 `json:"sizeGb,omitempty"`
+	CurrentSizeGB              uint64 `json:"currentSizeGb,omitempty"`
 	Zone                       string `json:"zone,omitempty"`
 	DiskType                   string `json:"diskType,omitempty"`
 	Deadline                   string `json:"deadline,omitempty"`
@@ -549,6 +550,14 @@ func handleWithClient(request Request, env map[string]string, client TencentClie
 		return client.DestroyStorageVolume(request, env)
 	case "renew_storage_volume":
 		return client.RenewStorageVolume(request, env)
+	case "resize_disk":
+		resizer, ok := client.(interface {
+			ResizeStorageVolume(Request, map[string]string) Response
+		})
+		if !ok {
+			return Response{Ok: false, ErrorCode: "tencent_live_not_implemented", Message: "Tencent live CBS resize is not implemented in this build.", Retryable: false}
+		}
+		return resizer.ResizeStorageVolume(request, env)
 	case "renew_compute_allocation":
 		return client.RenewComputeAllocation(request, env)
 	case "create_compute_allocation":
@@ -629,7 +638,7 @@ func isLiveMutation(request Request) bool {
 	}
 	return request.Action == detachPrepaidComputeAction || request.Action == retirePrepaidComputeAction ||
 		request.Action == "bootstrap_compute_node_pools" || request.Action == "create_compute_allocation" || request.Action == "tag_compute_machine" || request.Action == "claim_compute_machine" ||
-		request.Action == storageFinalReleaseAction || request.Action == "destroy_compute_allocation" || request.Action == "release_recycled_compute_allocation" || request.Action == "renew_compute_allocation" || request.Action == "create_storage_volume" || request.Action == "destroy_storage_volume" || request.Action == "renew_storage_volume"
+		request.Action == storageFinalReleaseAction || request.Action == "destroy_compute_allocation" || request.Action == "release_recycled_compute_allocation" || request.Action == "renew_compute_allocation" || request.Action == "create_storage_volume" || request.Action == "destroy_storage_volume" || request.Action == "renew_storage_volume" || request.Action == "resize_disk"
 }
 
 func missingEnv(env map[string]string) []string {

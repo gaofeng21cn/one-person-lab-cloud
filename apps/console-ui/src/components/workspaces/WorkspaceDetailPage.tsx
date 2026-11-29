@@ -156,7 +156,7 @@ function WorkspaceTechnicalDetails({ controller, detail, runtime }: {
     <summary><span>技术详情</span><ChevronDown aria-hidden size={16} /></summary>
     <div className="workspace-technical-details__body">
       <dl className="data-list">
-        <div><dt>Workspace ID</dt><dd><code>{detail.id}</code></dd></div>
+        <div><dt>工作空间编号</dt><dd><code>{detail.id}</code></dd></div>
         <div><dt>priceVersion</dt><dd><code>{detail.priceVersion || "-"}</code></dd></div>
         <div><dt>lifecycle status</dt><dd><code>{detail.state}</code></dd></div>
         <div><dt>renewal status</dt><dd><code>{detail.renewalStatus || "-"}</code></dd></div>
@@ -273,7 +273,7 @@ function WorkspaceOwnerDetailPage({ controller }: { controller: WorkspaceDetailC
           {controller.session && detail.state === "active" ? <NativeDefaultAppUpgrade actorId={controller.session.user.id} csrfToken={controller.session.csrfToken} onUpgraded={controller.refreshCurrentPage} workspaceId={detail.id} /> : null}
           <section className="panel workspace-technical-panel"><details className="workspace-technical-details"><summary><span>技术详情</span><ChevronDown aria-hidden size={16} /></summary><div className="workspace-technical-details__body">
             <dl className="data-list">
-              <div><dt>Workspace ID</dt><dd><code>{detail.id}</code></dd></div>
+              <div><dt>工作空间编号</dt><dd><code>{detail.id}</code></dd></div>
               <div><dt>lifecycle status</dt><dd><code>{detail.state}</code></dd></div>
               <div><dt>delivery model</dt><dd><code>{detail.deliveryModel || "-"}</code></dd></div>
               <div><dt>resource readiness</dt><dd><code>{detail.resourceReadiness || "-"}</code></dd></div>
@@ -287,7 +287,7 @@ function WorkspaceOwnerDetailPage({ controller }: { controller: WorkspaceDetailC
           </div></details></section>
         </> : null}
         {activeTab === "billing" ? <>
-          <WorkspaceSubscriptionPanel session={controller.session} workspace={detail} />
+          <WorkspaceSubscriptionPanel onWorkspaceChanged={() => void controller.refreshCurrentPage()} session={controller.session} workspace={detail} />
           <WorkspaceTransactionsPanel session={controller.session} workspaceId={detail.id} />
         </> : null}
         {activeTab === "security" ? <>

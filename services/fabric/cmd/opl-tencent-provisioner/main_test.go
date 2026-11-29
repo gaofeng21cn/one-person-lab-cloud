@@ -3514,7 +3514,10 @@ type fakeNativeCbsAPI struct {
 	describeDiskConfigQuotaRequests []*cbs2017.DescribeDiskConfigQuotaRequest
 	inquiryPriceCreateDisksRequests []*cbs2017.InquiryPriceCreateDisksRequest
 	renewDiskRequests               []*cbs2017.RenewDiskRequest
+	resizeDiskRequests              []*cbs2017.ResizeDiskRequest
 	terminateDisksRequests          []*cbs2017.TerminateDisksRequest
+	resizeErr                       error
+	retainSizeOnResize              bool
 	quotaUnavailable                bool
 	quotaDiskChargeType             string
 	quotaDiskType                   string
@@ -3888,6 +3891,78 @@ func (api *fakeNativeCbsAPI) RenewDisk(request *cbs2017.RenewDiskRequest) (*cbs2
 	api.renewDiskRequests = append(api.renewDiskRequests, request)
 	api.deadline = firstNonEmpty(api.renewedDeadline, "2026-09-16T00:00:00Z")
 	return &cbs2017.RenewDiskResponse{Response: &cbs2017.RenewDiskResponseParams{RequestId: common.StringPtr("req-renew-cbs")}}, nil
+}
+
+func (api *fakeNativeCbsAPI) ResizeDisk(request *cbs2017.ResizeDiskRequest) (*cbs2017.ResizeDiskResponse, error) {
+	api.resizeDiskRequests = append(api.resizeDiskRequests, request)
+	if api.resizeErr != nil {
+		return nil, api.resizeErr
+	}
+	if !api.retainSizeOnResize && request.DiskSize != nil {
+		api.diskSize = *request.DiskSize
+	}
+	return &cbs2017.ResizeDiskResponse{Response: &cbs2017.ResizeDiskResponseParams{RequestId: common.StringPtr("req-resize-cbs")}}, nil
+}
+
+func TestTencentResizeStorageVolumeShrinkIdempotencyAndReadback(t *testing.T) {
+	cbsAPI := &fakeNativeCbsAPI{diskSize: 10}
+	client := &tencentSDKClient{region: "ap-guangzhou", nativeCbsClient: cbsAPI}
+	tags := map[string]string{
+		"opl_account_id": "acct-alpha", "opl_workspace_id": "ws-alpha", "opl_resource_id": "storage-alpha", "opl_operation_id": "op-storage-alpha",
+	}
+	env := protectedResourceEnv()
+
+	if _, ok := any(client).(interface {
+		ResizeStorageVolume(Request, map[string]string) Response
+	}); !ok {
+		t.Fatal("expected tencentSDKClient to implement ResizeStorageVolume")
+	}
+
+	shrinkResp := handleWithClient(Request{
+		Action:  "resize_disk",
+		Region:  "ap-guangzhou",
+		Zone:    "ap-guangzhou-3",
+		Tags:    tags,
+		Storage: StorageInput{Id: "disk-storage-alpha", SizeGB: 5, CurrentSizeGB: 10, Zone: "ap-guangzhou-3", DiskType: "CLOUD_BSSD"},
+	}, env, client)
+	if shrinkResp.Ok || shrinkResp.ErrorCode != "storage_shrink_unsupported" || len(cbsAPI.resizeDiskRequests) != 0 {
+		t.Fatalf("expected shrink rejection without ResizeDisk call, got resp=%#v calls=%d", shrinkResp, len(cbsAPI.resizeDiskRequests))
+	}
+
+	baseEnv := protectedResourceEnv()
+	delete(baseEnv, "RUN_TENCENT_CREATE_RELEASE_EXECUTION")
+	noFlagResp := handleWithClient(Request{
+		Action:  "resize_disk",
+		Region:  "ap-guangzhou",
+		Zone:    "ap-guangzhou-3",
+		Tags:    tags,
+		Storage: StorageInput{Id: "disk-storage-alpha", SizeGB: 40, CurrentSizeGB: 10, Zone: "ap-guangzhou-3", DiskType: "CLOUD_BSSD"},
+	}, baseEnv, client)
+	if noFlagResp.Ok || noFlagResp.ErrorCode != "live_mutation_flag_required" {
+		t.Fatalf("expected live_mutation_flag_required, got %#v", noFlagResp)
+	}
+
+	okResp := handleWithClient(Request{
+		Action:  "resize_disk",
+		Region:  "ap-guangzhou",
+		Zone:    "ap-guangzhou-3",
+		Tags:    tags,
+		Storage: StorageInput{Id: "disk-storage-alpha", SizeGB: 40, CurrentSizeGB: 10, Zone: "ap-guangzhou-3", DiskType: "CLOUD_BSSD"},
+	}, env, client)
+	if !okResp.Ok || okResp.MutationCount != 1 || okResp.ProviderData["sizeGb"] != "40" || okResp.ProviderData["resizeResult"] != "resized" || len(cbsAPI.resizeDiskRequests) != 1 {
+		t.Fatalf("unexpected resize ok response: resp=%#v calls=%d", okResp, len(cbsAPI.resizeDiskRequests))
+	}
+
+	replayResp := handleWithClient(Request{
+		Action:  "resize_disk",
+		Region:  "ap-guangzhou",
+		Zone:    "ap-guangzhou-3",
+		Tags:    tags,
+		Storage: StorageInput{Id: "disk-storage-alpha", SizeGB: 40, CurrentSizeGB: 10, Zone: "ap-guangzhou-3", DiskType: "CLOUD_BSSD"},
+	}, env, client)
+	if !replayResp.Ok || replayResp.MutationCount != 0 || replayResp.ProviderData["resizeResult"] != "already_resized" || len(cbsAPI.resizeDiskRequests) != 1 {
+		t.Fatalf("expected idempotent replay without second ResizeDisk, got resp=%#v calls=%d", replayResp, len(cbsAPI.resizeDiskRequests))
+	}
 }
 
 func (api *fakeNativeCbsAPI) TerminateDisks(request *cbs2017.TerminateDisksRequest) (*cbs2017.TerminateDisksResponse, error) {

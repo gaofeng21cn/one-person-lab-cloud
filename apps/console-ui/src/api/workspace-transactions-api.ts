@@ -1,5 +1,10 @@
 import { getJson } from "./console-api.ts";
-import type { OpenAPIWalletOperation, OpenAPIWorkspaceTransactionTrend, OpenAPIWorkspaceTransactionTrendDay } from "./dtos.ts";
+import type {
+  OpenAPITenantTransactionTrend,
+  OpenAPIWalletOperation,
+  OpenAPIWorkspaceTransactionTrend,
+  OpenAPIWorkspaceTransactionTrendDay
+} from "./dtos.ts";
 
 // Projection of the generated OpenAPI Gateway WalletOperation contract. Gateway remains
 // the record owner; the browser never recomputes settlement from these pages.
@@ -12,8 +17,30 @@ export interface WorkspaceTransactionPage {
   nextCursor?: string;
 }
 
-export function decodeWorkspaceTransactions(value: unknown, workspaceId: string): WorkspaceTransactionPage {
-  const invalid = () => new Error("invalid_workspace_transactions");
+export type TenantTransaction = OpenAPIWalletOperation;
+
+export interface TenantTransactionPage {
+  items: TenantTransaction[];
+  nextCursor?: string;
+}
+
+const VALID_WALLET_KINDS = new Set(["charge", "refund", "recharge", "debit", "business_refund"]);
+const VALID_WALLET_STATUSES = new Set(["requested", "confirmed", "rejected", "unknown"]);
+const OPTIONAL_TX_STRING_FIELDS = [
+  "purpose",
+  "originalChargeOperationId",
+  "externalReference",
+  "receiptId",
+  "errorCode",
+  "planChangeId",
+  "coverageStart",
+  "coverageEnd",
+  "actorId",
+  "reason"
+] as const;
+
+function decodeWalletOperationPage(value: unknown, requiredWorkspaceId?: string, errorCode = "invalid_workspace_transactions"): TenantTransactionPage {
+  const invalid = () => new Error(errorCode);
   if (!value || typeof value !== "object" || Array.isArray(value)) throw invalid();
   const page = value as Record<string, unknown>;
   if (!Array.isArray(page.items) || (page.nextCursor !== undefined && (typeof page.nextCursor !== "string" || !page.nextCursor.trim()))) throw invalid();
@@ -21,19 +48,32 @@ export function decodeWorkspaceTransactions(value: unknown, workspaceId: string)
   const items = page.items.map((raw) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw invalid();
     const item = raw as Record<string, unknown>;
-    if (typeof item.id !== "string" || !item.id || ids.has(item.id) || item.workspaceId !== workspaceId
-      || !["charge", "refund", "recharge"].includes(String(item.kind))
-      || !["requested", "confirmed", "rejected", "unknown"].includes(String(item.status))
+    if (typeof item.id !== "string" || !item.id || ids.has(item.id)
+      || !VALID_WALLET_KINDS.has(String(item.kind))
+      || !VALID_WALLET_STATUSES.has(String(item.status))
       || typeof item.amountUSDMicros !== "string" || !/^[1-9]\d{0,18}$/.test(item.amountUSDMicros) || BigInt(item.amountUSDMicros) > 9223372036854775807n
       || typeof item.createdAt !== "string" || !Number.isFinite(Date.parse(item.createdAt))
       || typeof item.updatedAt !== "string" || !Number.isFinite(Date.parse(item.updatedAt))) throw invalid();
-    for (const field of ["purpose", "originalChargeOperationId", "externalReference", "receiptId", "errorCode", "planChangeId", "coverageStart", "coverageEnd"]) {
+    if (requiredWorkspaceId !== undefined) {
+      if (item.workspaceId !== requiredWorkspaceId) throw invalid();
+    } else if (item.workspaceId !== undefined && (typeof item.workspaceId !== "string" || !item.workspaceId)) {
+      throw invalid();
+    }
+    for (const field of OPTIONAL_TX_STRING_FIELDS) {
       if (item[field] !== undefined && (typeof item[field] !== "string" || !item[field])) throw invalid();
     }
     ids.add(item.id);
-    return item as unknown as WorkspaceTransaction;
+    return item as unknown as TenantTransaction;
   });
   return { items, ...(typeof page.nextCursor === "string" ? { nextCursor: page.nextCursor } : {}) };
+}
+
+export function decodeWorkspaceTransactions(value: unknown, workspaceId: string): WorkspaceTransactionPage {
+  return decodeWalletOperationPage(value, workspaceId, "invalid_workspace_transactions") as WorkspaceTransactionPage;
+}
+
+export function decodeTenantTransactions(value: unknown): TenantTransactionPage {
+  return decodeWalletOperationPage(value, undefined, "invalid_tenant_transactions");
 }
 
 export async function getWorkspaceTransactions(workspaceId: string, cursor: string, signal: AbortSignal): Promise<WorkspaceTransactionPage> {
@@ -44,18 +84,34 @@ export async function getWorkspaceTransactions(workspaceId: string, cursor: stri
   return page;
 }
 
+export async function getTenantTransactions(cursor = "", signal?: AbortSignal, limit = 25): Promise<TenantTransactionPage> {
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (cursor) query.set("cursor", cursor);
+  const page = decodeTenantTransactions(await getJson<unknown>(`/api/v2/tenant/transactions?${query}`, { signal }));
+  if (cursor && page.nextCursor === cursor) throw new Error("repeated_tenant_transaction_cursor");
+  return page;
+}
+
 export type WorkspaceTransactionTrendDay = OpenAPIWorkspaceTransactionTrendDay;
 export type WorkspaceTransactionTrend = OpenAPIWorkspaceTransactionTrend;
+export type TenantTransactionTrend = OpenAPITenantTransactionTrend;
 
 function validTrendAmount(value: unknown): value is string {
   return typeof value === "string" && /^(0|[1-9]\d{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n;
 }
 
-export function decodeWorkspaceTransactionTrend(value: unknown, workspaceId: string): WorkspaceTransactionTrend {
-  const invalid = () => new Error("invalid_workspace_transaction_trend");
+function decodeTransactionTrendBody(
+  value: unknown,
+  scopeKey: "workspaceId" | "tenantId",
+  expectedId: string | undefined,
+  errorCode: string
+): Record<string, unknown> {
+  const invalid = () => new Error(errorCode);
   if (!value || typeof value !== "object" || Array.isArray(value)) throw invalid();
   const trend = value as Record<string, unknown>;
-  if (trend.workspaceId !== workspaceId || typeof trend.periodStart !== "string" || typeof trend.periodEnd !== "string" || !Array.isArray(trend.days) || trend.days.length !== 14) throw invalid();
+  const scopeVal = trend[scopeKey];
+  if (typeof scopeVal !== "string" || !scopeVal || (expectedId !== undefined && scopeVal !== expectedId)) throw invalid();
+  if (typeof trend.periodStart !== "string" || typeof trend.periodEnd !== "string" || !Array.isArray(trend.days) || trend.days.length !== 14) throw invalid();
   const start = Date.parse(trend.periodStart), end = Date.parse(trend.periodEnd);
   const dayMillis = 86_400_000;
   if (!Number.isFinite(start) || !Number.isFinite(end) || start % dayMillis !== 0 || end < start + 13 * dayMillis || end >= start + 14 * dayMillis) throw invalid();
@@ -67,11 +123,23 @@ export function decodeWorkspaceTransactionTrend(value: unknown, workspaceId: str
     const day = raw as Record<string, unknown>;
     if (day.date !== new Date(start + index * dayMillis).toISOString().slice(0, 10) || !validTrendAmount(day.confirmedChargeUSDMicros) || !validTrendAmount(day.confirmedRefundUSDMicros)) throw invalid();
   }
-  return trend as unknown as WorkspaceTransactionTrend;
+  return trend;
+}
+
+export function decodeWorkspaceTransactionTrend(value: unknown, workspaceId: string): WorkspaceTransactionTrend {
+  return decodeTransactionTrendBody(value, "workspaceId", workspaceId, "invalid_workspace_transaction_trend") as unknown as WorkspaceTransactionTrend;
+}
+
+export function decodeTenantTransactionTrend(value: unknown): TenantTransactionTrend {
+  return decodeTransactionTrendBody(value, "tenantId", undefined, "invalid_tenant_transaction_trend") as unknown as TenantTransactionTrend;
 }
 
 export async function getWorkspaceTransactionTrend(workspaceId: string, signal: AbortSignal): Promise<WorkspaceTransactionTrend> {
   return decodeWorkspaceTransactionTrend(await getJson<unknown>(`/api/v2/workspaces/${encodeURIComponent(workspaceId)}/transactions/trend`, { signal }), workspaceId);
+}
+
+export async function getTenantTransactionTrend(signal?: AbortSignal): Promise<TenantTransactionTrend> {
+  return decodeTenantTransactionTrend(await getJson<unknown>("/api/v2/tenant/transactions/trend", { signal }));
 }
 
 export interface WorkspaceFinancialReceipt {

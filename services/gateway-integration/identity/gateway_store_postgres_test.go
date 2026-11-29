@@ -2,9 +2,12 @@ package identity_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
+	"time"
 
+	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/services/gateway-integration/gatewaymigrations"
 	"opl-cloud/services/gateway-integration/identity"
 	"opl-cloud/services/internal/ownerstore/ownerstoretest"
@@ -38,4 +41,97 @@ func gatewayStoreSystem(t *testing.T) *identity.GatewayStore {
 		t.Fatal(err)
 	}
 	return store
+}
+
+func TestReadActiveWalletBindingsBySubjectsPostgres(t *testing.T) {
+	store := gatewayStoreSystem(t)
+	ctx := t.Context()
+	if _, err := store.DB().ExecContext(ctx, `
+		INSERT INTO gateway.tenant_wallet_bindings(id, tenant_id, billing_sub2api_user_id, delegation_ref, verification_evidence_ref, bound_at, revoked_at)
+		VALUES
+			('b-active', 'tenant-201', '201', 'd', 'v', now(), NULL),
+			('b-revoked', 'tenant-202', '202', 'd', 'v', now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+	bindings, err := store.ReadActiveWalletBindingsBySubjects(ctx, []string{"", "201", "201", "202", "999"})
+	if err != nil {
+		t.Fatalf("ReadActiveWalletBindingsBySubjects failed: %v", err)
+	}
+	if len(bindings) != 1 || bindings["201"] != "tenant-201" {
+		t.Fatalf("expected only active binding for 201, got %+v", bindings)
+	}
+	empty, err := store.ReadActiveWalletBindingsBySubjects(ctx, nil)
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("expected empty map for nil subjects, got %+v err=%v", empty, err)
+	}
+}
+
+func TestReserveWalletOperationD17ColumnsAndLimitPostgres(t *testing.T) {
+	store := gatewayStoreSystem(t)
+	ctx := t.Context()
+	if _, err := store.DB().ExecContext(ctx, `
+		INSERT INTO gateway.tenant_wallet_bindings(id, tenant_id, billing_sub2api_user_id, delegation_ref, verification_evidence_ref, bound_at)
+		VALUES ('bind-d17', 'tenant-d17', '301', 'd', 'v', now())`); err != nil {
+		t.Fatal(err)
+	}
+	covStart := time.Date(2026, 11, 10, 12, 30, 0, 0, time.UTC)
+	covEnd := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	chargeRec := identity.WalletRecord{
+		ID:                 "wop-supp-1",
+		TenantID:           "tenant-d17",
+		WorkspaceID:        "ws-d17",
+		WalletBindingID:    "bind-d17",
+		Kind:               "charge",
+		AmountUSDMicros:    2_500_000,
+		BusinessKey:        "biz-supp-1",
+		RequestFingerprint: "fp-supp-1",
+		Purpose:            "upgrade_supplement",
+		PlanChangeID:       "pc-1",
+		CoverageStart:      covStart,
+		CoverageEnd:        covEnd,
+	}
+	reserved, replayed, err := store.ReserveWalletOperation(ctx, chargeRec)
+	if err != nil || replayed || reserved.PlanChangeID != "pc-1" || !reserved.CoverageStart.Equal(covStart) || !reserved.CoverageEnd.Equal(covEnd) {
+		t.Fatalf("unexpected upgrade_supplement reserve: rec=%+v replayed=%v err=%v", reserved, replayed, err)
+	}
+	msg := identity.WalletOperationMessage(reserved)
+	if msg.GetPlanChangeId() != "pc-1" || msg.GetCoverageStartMilliseconds() != covStart.UnixMilli() || msg.GetCoverageEndMilliseconds() != covEnd.UnixMilli() || msg.GetPurpose() != api.WalletOperationPurposeEnum_WALLET_OPERATION_PURPOSE_ENUM_UPGRADE_SUPPLEMENT {
+		t.Fatalf("unexpected WalletOperationMessage for upgrade_supplement: %+v", msg)
+	}
+	if _, err := store.SettleWalletOperation(ctx, "wop-supp-1", "confirmed", "ext-supp-1", "rcpt-supp-1", ""); err != nil {
+		t.Fatalf("settle upgrade_supplement: %v", err)
+	}
+
+	snap := []byte(`{"policyVersion":"plan-change-v1","planChangeId":"pc-1","amountUsdMicros":"2500000"}`)
+	refundRec := identity.WalletRecord{
+		ID:                        "wop-ref-1",
+		TenantID:                  "tenant-d17",
+		WorkspaceID:               "ws-d17",
+		Kind:                      "refund",
+		AmountUSDMicros:           2_500_000,
+		OriginalOperationID:       "wop-supp-1",
+		BusinessKey:               "biz-ref-1",
+		RequestFingerprint:        "fp-ref-1",
+		RefundEntitlementRef:      "ent-pc-1",
+		Purpose:                   "upgrade_failure_full",
+		PlanChangeID:              "pc-1",
+		CoverageStart:             covStart,
+		CoverageEnd:               covEnd,
+		RefundEntitlementSnapshot: snap,
+	}
+	gotRefund, replayed, err := store.ReserveWalletOperation(ctx, refundRec)
+	if err != nil || replayed || string(gotRefund.RefundEntitlementSnapshot) == "" {
+		t.Fatalf("unexpected upgrade_failure_full reserve: rec=%+v replayed=%v err=%v", gotRefund, replayed, err)
+	}
+	readBack, err := store.ReadWalletOperation(ctx, "wop-ref-1")
+	if err != nil || readBack.PlanChangeID != "pc-1" || len(readBack.RefundEntitlementSnapshot) == 0 {
+		t.Fatalf("unexpected ReadWalletOperation roundtrip: rec=%+v err=%v", readBack, err)
+	}
+	overRefund := refundRec
+	overRefund.ID = "wop-ref-over"
+	overRefund.BusinessKey = "biz-ref-over"
+	overRefund.AmountUSDMicros = 1
+	if _, _, err := store.ReserveWalletOperation(ctx, overRefund); !errors.Is(err, identity.ErrGatewayWalletConflict) {
+		t.Fatalf("expected ErrGatewayWalletConflict on over-refund, got %v", err)
+	}
 }

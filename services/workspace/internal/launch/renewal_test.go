@@ -81,6 +81,7 @@ func TestRenewalContinuationSurfaceExcludesProvisioningAndRelease(t *testing.T) 
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READWALLETACTION,
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_APPENDRECEIPT,
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETRECEIPT,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDRENEWALFAILURE,
 	} {
 		if !allowed[action] {
 			t.Fatalf("renewal grant misses %v", action)

@@ -55,7 +55,9 @@ type Service struct {
 	Policy  *planChangePolicy
 	// Ledger is the current consumer of catalog.policy_changed.v1. It is optional
 	// at wiring time so the owner can serve reads before a peer address is set.
-	Ledger api.DomainInboxClient
+	Ledger               api.DomainInboxClient
+	WorkspacePlanState   api.WorkspacePlanChangeReadbackClient
+	FabricPlanTransition api.FabricPlanTransitionReadbackClient
 }
 
 // Register exposes the complete Resource Catalog owner surface behind the shared
