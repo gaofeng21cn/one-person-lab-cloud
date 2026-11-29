@@ -269,6 +269,30 @@ process-local custody onto canonical domain owners:
      of the retired service's own `runtime_operations` table. Neither has a
      surviving owner, and neither may simply be retired, because the acceptance
      run this release exists for reads them.
+   - Two of the Instance's reads have a surviving route that publishes a
+     **thinner projection** than the retired service did, so the Instance
+     cannot be re-pointed at them without weakening what it asserts.
+     `GET /api/v2/operator/workspaces/{workspaceId}` publishes the Workspace
+     owner's canonical DTO composed with the Fabric and Serve facts, and it
+     answers the account mapping, the user profile and the purchase receipt as
+     unavailable (`retained_account_mapping_not_provided`,
+     `user_profile_not_provided`, `receipt_not_read`,
+     `apps/console-bff/internal/httpapi/operator_workspaces.go:163-165`), and
+     it carries no compute, storage, attachment or runtime bindings. The
+     retired service's projection carried all of them, because it read its own
+     tables. The Instance's delivery lane binds the delivered Pod's resource
+     identifiers to the owner's row and the purchase receipt
+     (`tools/workspace-application-delivery.mjs:221`), and its fresh readback
+     reads the same owner row (`tools/fresh-workspace-readback.mjs:810`).
+     `GET /api/v2/workspaces/{workspaceId}/deletion` publishes the owner's own
+     `WorkspaceDeletion` message, while the Instance's delete-and-refund lane
+     reads the retired service's deletion vocabulary — `status`, `phase`,
+     `stage`, `pageState`, `reasonCode`, `lastReadbackAt`, `refundPolicyVersion`,
+     `refundUsdMicros` and `originalChargeUsdMicros`
+     (`tools/workspace-delete-refund.mjs:385`). Both are product gaps rather
+     than route gaps: either this repository publishes the retained mapping and
+     the deletion receipt, or the Instance's lanes accept the thinner
+     projection and change what they assert.
    - Two more of the retired service's reads have no owner either, and the
      Instance repository still calls them:
      `GET /api/workspaces/{workspaceId}/runtime-status` and
