@@ -33,6 +33,7 @@ export const adminOperationKinds = [
   "resize_workspace",
   "renew_workspace",
   "revive_workspace",
+  "stop_workspace",
   "delete_workspace",
   "create_tenant",
   "bind_tenant_wallet",

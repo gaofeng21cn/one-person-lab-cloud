@@ -1893,6 +1893,15 @@ message ReviveWorkspaceRpcRequest {
  string workspace_id = 3;
 }
 
+// StopWorkspaceRpcRequest halts one Workspace's compute and keeps its
+// persistent data. It carries no quote and no price: the whole-day settlement
+// and the refund belong to the Workspace owner, which computes them from the
+// accepted charge it already holds.
+message StopWorkspaceRpcRequest {
+ CallContext context = 1;
+ string workspace_id = 2;
+}
+
 message GetSubscriptionRpcRequest {
  CallContext context = 1;
  string workspace_id = 2;
@@ -2768,6 +2777,7 @@ service WorkspaceProductService {
  rpc ResizeWorkspace(ResizeWorkspaceRpcRequest) returns (Operation);
  rpc RenewWorkspace(RenewWorkspaceRpcRequest) returns (Operation);
  rpc ReviveWorkspace(ReviveWorkspaceRpcRequest) returns (Operation);
+ rpc StopWorkspace(StopWorkspaceRpcRequest) returns (Operation);
  rpc GetSubscription(GetSubscriptionRpcRequest) returns (Subscription);
  rpc GetWorkspaceDeletion(GetWorkspaceDeletionRpcRequest) returns (WorkspaceDeletion);
  rpc GetOperation(GetOperationRpcRequest) returns (Operation);
@@ -2977,7 +2987,7 @@ message UserExternalBindingReadback {
 message WalletBindingCommand { CallContext context = 1; string target_tenant_id = 2; string billing_sub2api_user_id = 3; int64 expected_binding_version = 4; string authorization_receipt_id = 5; }
 message WalletBindingReadback { string tenant_id = 1; string billing_sub2api_user_id = 2; int64 binding_version = 3; Observation outcome = 4; string authorization_receipt_id = 5; }
 message WalletDebitCommand { CallContext context = 1; string workspace_id = 2; string obligation_id = 3; string quote_acceptance_id = 4; int64 amount_usd_micros = 5; string currency = 6; string subscription_period_id = 7; }
-message WalletRefundCommand { CallContext context = 1; string workspace_id = 2; string original_wallet_operation_id = 3; string original_external_payment_reference = 4; int64 amount_usd_micros = 5; string refund_policy_version_id = 6; string confirmed_deletion_receipt_id = 7; string subscription_period_id = 8; string confirmed_renewal_rejection_reference = 9; }
+message WalletRefundCommand { CallContext context = 1; string workspace_id = 2; string original_wallet_operation_id = 3; string original_external_payment_reference = 4; int64 amount_usd_micros = 5; string refund_policy_version_id = 6; string confirmed_deletion_receipt_id = 7; string subscription_period_id = 8; string confirmed_renewal_rejection_reference = 9; string confirmed_stop_settlement_reference = 10; }
 message WalletReadbackRequest { CallContext context = 1; string wallet_operation_id = 2; string original_idempotency_key = 3;
  // Read-only: require the existing Workspace creation fence. NOT_FOUND then
  // confirms this original charge was never dispatched; no record is synthesized.
@@ -3031,6 +3041,20 @@ message MutateResourcesCommand { CallContext context = 1; string workspace_id = 
  // Close the exact original EnsureResources command when its response was lost.
  string original_provision_idempotency_key = 6;
 }
+// StopResourcesCommand halts the compute of one accepted resource set and
+// keeps its persistent volume intact for the bounded hot-retention window. It
+// names the retention deadline so the Workspace owner and the adapter agree on
+// the same expiry, and it carries no release authorization: releasing the
+// volume is a separate, later command.
+message StopResourcesCommand { CallContext context = 1; string workspace_id = 2; string resource_set_id = 3; string expected_resource_version = 4; string instance_authorization_reference = 5; google.protobuf.Timestamp hot_retention_deadline_at = 6; }
+// StartResourcesCommand restarts a hot-retained resource set and reattaches the
+// same volume. The restart is prepaid like the original launch, so it carries
+// the confirmed charge receipt of that new paid period.
+message StartResourcesCommand { CallContext context = 1; string workspace_id = 2; string resource_set_id = 3; string expected_resource_version = 4; string instance_authorization_reference = 5; string confirmed_charge_receipt_id = 6; string obligation_id = 7; }
+// ReleaseResourcesCommand releases the retained volume of a hot-retained
+// resource set after the retention window expired. It is the only command that
+// destroys customer data, so it names the purge obligation it discharges.
+message ReleaseResourcesCommand { CallContext context = 1; string workspace_id = 2; string resource_set_id = 3; string expected_resource_version = 4; string instance_authorization_reference = 5; string obligation_id = 6; }
 message ResizeResourcesCommand { CallContext context = 1; string workspace_id = 2; string resource_set_id = 3; string expected_resource_version = 4; ResourcePlanSnapshot target = 5; string quote_acceptance_id = 6; PlanChangeFundingEvidence funding_evidence = 7; string instance_authorization_reference = 8; string plan_change_id = 9; string transition_id = 10; int64 execution_epoch = 11; ProviderPlanChangeExecutionPlanReference execution_plan = 12; }
 // RenewResourcesCommand renews the prepaid provider period of one accepted
 // resource set. obligation_id names the Workspace owner's renewal obligation:
@@ -3085,6 +3109,9 @@ service FabricCoordination {
  rpc SuspendResources(MutateResourcesCommand) returns (Operation);
  rpc ResumeResources(MutateResourcesCommand) returns (Operation);
  rpc DeleteResources(MutateResourcesCommand) returns (Operation);
+ rpc StopResources(StopResourcesCommand) returns (Operation);
+ rpc StartResources(StartResourcesCommand) returns (Operation);
+ rpc ReleaseResources(ReleaseResourcesCommand) returns (Operation);
  rpc ReadResources(ResourceReadbackRequest) returns (ResourceReadback);
  rpc BindSecret(SecretBindingCommand) returns (SecretBindingReadback);
  rpc RebindSecret(SecretBindingRebindCommand) returns (SecretBindingRebindReadback);
@@ -3675,6 +3702,7 @@ enum OperationKindEnum {
 OPERATION_KIND_ENUM_WALLET_ADJUSTMENT = 35;
  OPERATION_KIND_ENUM_PROVISION_ACCOUNT = 36;
  OPERATION_KIND_ENUM_REVIVE_WORKSPACE = 37;
+ OPERATION_KIND_ENUM_STOP_WORKSPACE = 38;
 }
 
 enum OperationStageEnum {
@@ -3971,6 +3999,10 @@ AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES = 153;
  AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES = 200;
  AUTHORIZATION_ACTION_ENUM_REFUNDRENEWALFAILURE = 201;
  AUTHORIZATION_ACTION_ENUM_REVIVEWORKSPACE = 202;
+ AUTHORIZATION_ACTION_ENUM_STOPACCEPTEDRESOURCES = 203;
+ AUTHORIZATION_ACTION_ENUM_STARTACCEPTEDRESOURCES = 204;
+ AUTHORIZATION_ACTION_ENUM_RELEASEACCEPTEDRESOURCES = 205;
+ AUTHORIZATION_ACTION_ENUM_REFUNDSTOPREFUND = 206;
 }
 
 enum ServiceIdentityEnum {
@@ -4160,6 +4192,7 @@ enum ComputePlanBillingModeEnum {
  COMPUTE_PLAN_BILLING_MODE_ENUM_UNSPECIFIED = 0;
  COMPUTE_PLAN_BILLING_MODE_ENUM_PREPAID_MONTHLY = 1;
  COMPUTE_PLAN_BILLING_MODE_ENUM_LOCAL_NO_CHARGE = 2;
+ COMPUTE_PLAN_BILLING_MODE_ENUM_PREPAID_DEPOSIT_DAILY = 3;
 }
 
 enum StoragePlanAvailabilityEnum {
@@ -4173,6 +4206,7 @@ enum StoragePlanBillingModeEnum {
  STORAGE_PLAN_BILLING_MODE_ENUM_UNSPECIFIED = 0;
  STORAGE_PLAN_BILLING_MODE_ENUM_PREPAID_MONTHLY = 1;
  STORAGE_PLAN_BILLING_MODE_ENUM_LOCAL_NO_CHARGE = 2;
+ STORAGE_PLAN_BILLING_MODE_ENUM_PREPAID_DEPOSIT_DAILY = 3;
 }
 
 enum PlanAvailabilityRequestAvailabilityEnum {
@@ -4276,6 +4310,10 @@ enum WorkspaceStatusEnum {
  WORKSPACE_STATUS_ENUM_DELETED = 6;
  WORKSPACE_STATUS_ENUM_FAILED = 7;
  WORKSPACE_STATUS_ENUM_NEEDS_ATTENTION = 8;
+ // The compute and data-custody axis of a Workspace. It is layered on the
+ // entitlement axis above, not a replacement for it.
+ WORKSPACE_STATUS_ENUM_STOPPED_HOT = 9;
+ WORKSPACE_STATUS_ENUM_PURGED = 10;
 }
 
 enum WorkspaceResourceReadinessEnum {
@@ -4417,6 +4455,8 @@ enum WalletOperationPurposeEnum {
  WALLET_OPERATION_PURPOSE_ENUM_SUPPLEMENT_DELETE_UNUSED = 5;
  WALLET_OPERATION_PURPOSE_ENUM_NEXT_PERIOD_PLAN_FAILURE_FULL = 6;
  WALLET_OPERATION_PURPOSE_ENUM_RECHARGE = 7;
+ WALLET_OPERATION_PURPOSE_ENUM_PREPAID_DEPOSIT = 8;
+ WALLET_OPERATION_PURPOSE_ENUM_PREPAID_DEPOSIT_SETTLEMENT = 9;
 }
 
 enum WalletSourceEnum {

@@ -236,9 +236,11 @@ const (
 	AuthorizationActionRefundConfirmedDeletion                AuthorizationAction = "refundConfirmedDeletion"
 	AuthorizationActionRefundPlanChangeCompensation           AuthorizationAction = "refundPlanChangeCompensation"
 	AuthorizationActionRefundRenewalFailure                   AuthorizationAction = "refundRenewalFailure"
+	AuthorizationActionRefundStopRefund                       AuthorizationAction = "refundStopRefund"
 	AuthorizationActionRefundSupplementOnDeletion             AuthorizationAction = "refundSupplementOnDeletion"
 	AuthorizationActionRegisterRuntimeVersion                 AuthorizationAction = "registerRuntimeVersion"
 	AuthorizationActionRegisterWebuiVersion                   AuthorizationAction = "registerWebuiVersion"
+	AuthorizationActionReleaseAcceptedResources               AuthorizationAction = "releaseAcceptedResources"
 	AuthorizationActionReleaseReference                       AuthorizationAction = "releaseReference"
 	AuthorizationActionRemoveMember                           AuthorizationAction = "removeMember"
 	AuthorizationActionRenewAcceptedResources                 AuthorizationAction = "renewAcceptedResources"
@@ -275,6 +277,8 @@ const (
 	AuthorizationActionSetStoragePlanAvailability             AuthorizationAction = "setStoragePlanAvailability"
 	AuthorizationActionSetWebuiVersionStatus                  AuthorizationAction = "setWebuiVersionStatus"
 	AuthorizationActionSetWorkspacePurchaseEligibility        AuthorizationAction = "setWorkspacePurchaseEligibility"
+	AuthorizationActionStartAcceptedResources                 AuthorizationAction = "startAcceptedResources"
+	AuthorizationActionStopAcceptedResources                  AuthorizationAction = "stopAcceptedResources"
 	AuthorizationActionSuspendAcceptedResources               AuthorizationAction = "suspendAcceptedResources"
 	AuthorizationActionSuspendTenant                          AuthorizationAction = "suspendTenant"
 	AuthorizationActionSuspendTenantWorkspaces                AuthorizationAction = "suspendTenantWorkspaces"
@@ -595,11 +599,15 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionRefundRenewalFailure:
 		return true
+	case AuthorizationActionRefundStopRefund:
+		return true
 	case AuthorizationActionRefundSupplementOnDeletion:
 		return true
 	case AuthorizationActionRegisterRuntimeVersion:
 		return true
 	case AuthorizationActionRegisterWebuiVersion:
+		return true
+	case AuthorizationActionReleaseAcceptedResources:
 		return true
 	case AuthorizationActionReleaseReference:
 		return true
@@ -672,6 +680,10 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionSetWebuiVersionStatus:
 		return true
 	case AuthorizationActionSetWorkspacePurchaseEligibility:
+		return true
+	case AuthorizationActionStartAcceptedResources:
+		return true
+	case AuthorizationActionStopAcceptedResources:
 		return true
 	case AuthorizationActionSuspendAcceptedResources:
 		return true
@@ -915,14 +927,17 @@ func (e ComputePlanAvailability) Valid() bool {
 
 // Defines values for ComputePlanBillingMode.
 const (
-	ComputePlanBillingModeLocalNoCharge  ComputePlanBillingMode = "local_no_charge"
-	ComputePlanBillingModePrepaidMonthly ComputePlanBillingMode = "prepaid_monthly"
+	ComputePlanBillingModeLocalNoCharge       ComputePlanBillingMode = "local_no_charge"
+	ComputePlanBillingModePrepaidDepositDaily ComputePlanBillingMode = "prepaid_deposit_daily"
+	ComputePlanBillingModePrepaidMonthly      ComputePlanBillingMode = "prepaid_monthly"
 )
 
 // Valid indicates whether the value is a known member of the ComputePlanBillingMode enum.
 func (e ComputePlanBillingMode) Valid() bool {
 	switch e {
 	case ComputePlanBillingModeLocalNoCharge:
+		return true
+	case ComputePlanBillingModePrepaidDepositDaily:
 		return true
 	case ComputePlanBillingModePrepaidMonthly:
 		return true
@@ -1868,6 +1883,7 @@ const (
 	OperationKindRuntimeDeploy            OperationKind = "runtime_deploy"
 	OperationKindRuntimeReload            OperationKind = "runtime_reload"
 	OperationKindRuntimeRetire            OperationKind = "runtime_retire"
+	OperationKindStopWorkspace            OperationKind = "stop_workspace"
 	OperationKindSuspendTenant            OperationKind = "suspend_tenant"
 	OperationKindUpdateModels             OperationKind = "update_models"
 	OperationKindUpdateRenewalSettings    OperationKind = "update_renewal_settings"
@@ -1941,6 +1957,8 @@ func (e OperationKind) Valid() bool {
 	case OperationKindRuntimeReload:
 		return true
 	case OperationKindRuntimeRetire:
+		return true
+	case OperationKindStopWorkspace:
 		return true
 	case OperationKindSuspendTenant:
 		return true
@@ -3636,14 +3654,17 @@ func (e StoragePlanAvailability) Valid() bool {
 
 // Defines values for StoragePlanBillingMode.
 const (
-	StoragePlanBillingModeLocalNoCharge  StoragePlanBillingMode = "local_no_charge"
-	StoragePlanBillingModePrepaidMonthly StoragePlanBillingMode = "prepaid_monthly"
+	StoragePlanBillingModeLocalNoCharge       StoragePlanBillingMode = "local_no_charge"
+	StoragePlanBillingModePrepaidDepositDaily StoragePlanBillingMode = "prepaid_deposit_daily"
+	StoragePlanBillingModePrepaidMonthly      StoragePlanBillingMode = "prepaid_monthly"
 )
 
 // Valid indicates whether the value is a known member of the StoragePlanBillingMode enum.
 func (e StoragePlanBillingMode) Valid() bool {
 	switch e {
 	case StoragePlanBillingModeLocalNoCharge:
+		return true
+	case StoragePlanBillingModePrepaidDepositDaily:
 		return true
 	case StoragePlanBillingModePrepaidMonthly:
 		return true
@@ -4353,6 +4374,8 @@ const (
 	WalletOperationPurposeBasePeriod                WalletOperationPurpose = "base_period"
 	WalletOperationPurposeBasePeriodDelete          WalletOperationPurpose = "base_period_delete"
 	WalletOperationPurposeNextPeriodPlanFailureFull WalletOperationPurpose = "next_period_plan_failure_full"
+	WalletOperationPurposePrepaidDeposit            WalletOperationPurpose = "prepaid_deposit"
+	WalletOperationPurposePrepaidDepositSettlement  WalletOperationPurpose = "prepaid_deposit_settlement"
 	WalletOperationPurposeRecharge                  WalletOperationPurpose = "recharge"
 	WalletOperationPurposeSupplementDeleteUnused    WalletOperationPurpose = "supplement_delete_unused"
 	WalletOperationPurposeUpgradeFailureFull        WalletOperationPurpose = "upgrade_failure_full"
@@ -4367,6 +4390,10 @@ func (e WalletOperationPurpose) Valid() bool {
 	case WalletOperationPurposeBasePeriodDelete:
 		return true
 	case WalletOperationPurposeNextPeriodPlanFailureFull:
+		return true
+	case WalletOperationPurposePrepaidDeposit:
+		return true
+	case WalletOperationPurposePrepaidDepositSettlement:
 		return true
 	case WalletOperationPurposeRecharge:
 		return true
@@ -4593,6 +4620,8 @@ const (
 	WorkspaceStatusFailed         WorkspaceStatus = "failed"
 	WorkspaceStatusNeedsAttention WorkspaceStatus = "needs_attention"
 	WorkspaceStatusProvisioning   WorkspaceStatus = "provisioning"
+	WorkspaceStatusPurged         WorkspaceStatus = "purged"
+	WorkspaceStatusStoppedHot     WorkspaceStatus = "stopped_hot"
 	WorkspaceStatusSuspended      WorkspaceStatus = "suspended"
 	WorkspaceStatusUpdating       WorkspaceStatus = "updating"
 )
@@ -4611,6 +4640,10 @@ func (e WorkspaceStatus) Valid() bool {
 	case WorkspaceStatusNeedsAttention:
 		return true
 	case WorkspaceStatusProvisioning:
+		return true
+	case WorkspaceStatusPurged:
+		return true
+	case WorkspaceStatusStoppedHot:
 		return true
 	case WorkspaceStatusSuspended:
 		return true

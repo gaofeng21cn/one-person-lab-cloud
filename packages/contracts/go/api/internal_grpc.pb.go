@@ -4002,6 +4002,7 @@ const (
 	WorkspaceProductService_ResizeWorkspace_FullMethodName                       = "/opl.cloud.api.WorkspaceProductService/ResizeWorkspace"
 	WorkspaceProductService_RenewWorkspace_FullMethodName                        = "/opl.cloud.api.WorkspaceProductService/RenewWorkspace"
 	WorkspaceProductService_ReviveWorkspace_FullMethodName                       = "/opl.cloud.api.WorkspaceProductService/ReviveWorkspace"
+	WorkspaceProductService_StopWorkspace_FullMethodName                         = "/opl.cloud.api.WorkspaceProductService/StopWorkspace"
 	WorkspaceProductService_GetSubscription_FullMethodName                       = "/opl.cloud.api.WorkspaceProductService/GetSubscription"
 	WorkspaceProductService_GetWorkspaceDeletion_FullMethodName                  = "/opl.cloud.api.WorkspaceProductService/GetWorkspaceDeletion"
 	WorkspaceProductService_GetOperation_FullMethodName                          = "/opl.cloud.api.WorkspaceProductService/GetOperation"
@@ -4030,6 +4031,7 @@ type WorkspaceProductServiceClient interface {
 	ResizeWorkspace(ctx context.Context, in *ResizeWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error)
 	RenewWorkspace(ctx context.Context, in *RenewWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error)
 	ReviveWorkspace(ctx context.Context, in *ReviveWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error)
+	StopWorkspace(ctx context.Context, in *StopWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error)
 	GetSubscription(ctx context.Context, in *GetSubscriptionRpcRequest, opts ...grpc.CallOption) (*Subscription, error)
 	GetWorkspaceDeletion(ctx context.Context, in *GetWorkspaceDeletionRpcRequest, opts ...grpc.CallOption) (*WorkspaceDeletion, error)
 	GetOperation(ctx context.Context, in *GetOperationRpcRequest, opts ...grpc.CallOption) (*Operation, error)
@@ -4161,6 +4163,16 @@ func (c *workspaceProductServiceClient) ReviveWorkspace(ctx context.Context, in 
 	return out, nil
 }
 
+func (c *workspaceProductServiceClient) StopWorkspace(ctx context.Context, in *StopWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Operation)
+	err := c.cc.Invoke(ctx, WorkspaceProductService_StopWorkspace_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *workspaceProductServiceClient) GetSubscription(ctx context.Context, in *GetSubscriptionRpcRequest, opts ...grpc.CallOption) (*Subscription, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Subscription)
@@ -4286,6 +4298,7 @@ type WorkspaceProductServiceServer interface {
 	ResizeWorkspace(context.Context, *ResizeWorkspaceRpcRequest) (*Operation, error)
 	RenewWorkspace(context.Context, *RenewWorkspaceRpcRequest) (*Operation, error)
 	ReviveWorkspace(context.Context, *ReviveWorkspaceRpcRequest) (*Operation, error)
+	StopWorkspace(context.Context, *StopWorkspaceRpcRequest) (*Operation, error)
 	GetSubscription(context.Context, *GetSubscriptionRpcRequest) (*Subscription, error)
 	GetWorkspaceDeletion(context.Context, *GetWorkspaceDeletionRpcRequest) (*WorkspaceDeletion, error)
 	GetOperation(context.Context, *GetOperationRpcRequest) (*Operation, error)
@@ -4339,6 +4352,9 @@ func (UnimplementedWorkspaceProductServiceServer) RenewWorkspace(context.Context
 }
 func (UnimplementedWorkspaceProductServiceServer) ReviveWorkspace(context.Context, *ReviveWorkspaceRpcRequest) (*Operation, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ReviveWorkspace not implemented")
+}
+func (UnimplementedWorkspaceProductServiceServer) StopWorkspace(context.Context, *StopWorkspaceRpcRequest) (*Operation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StopWorkspace not implemented")
 }
 func (UnimplementedWorkspaceProductServiceServer) GetSubscription(context.Context, *GetSubscriptionRpcRequest) (*Subscription, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetSubscription not implemented")
@@ -4593,6 +4609,24 @@ func _WorkspaceProductService_ReviveWorkspace_Handler(srv interface{}, ctx conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _WorkspaceProductService_StopWorkspace_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StopWorkspaceRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkspaceProductServiceServer).StopWorkspace(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: WorkspaceProductService_StopWorkspace_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkspaceProductServiceServer).StopWorkspace(ctx, req.(*StopWorkspaceRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _WorkspaceProductService_GetSubscription_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetSubscriptionRpcRequest)
 	if err := dec(in); err != nil {
@@ -4841,6 +4875,10 @@ var WorkspaceProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReviveWorkspace",
 			Handler:    _WorkspaceProductService_ReviveWorkspace_Handler,
+		},
+		{
+			MethodName: "StopWorkspace",
+			Handler:    _WorkspaceProductService_StopWorkspace_Handler,
 		},
 		{
 			MethodName: "GetSubscription",
@@ -8408,6 +8446,9 @@ const (
 	FabricCoordination_SuspendResources_FullMethodName = "/opl.cloud.api.FabricCoordination/SuspendResources"
 	FabricCoordination_ResumeResources_FullMethodName  = "/opl.cloud.api.FabricCoordination/ResumeResources"
 	FabricCoordination_DeleteResources_FullMethodName  = "/opl.cloud.api.FabricCoordination/DeleteResources"
+	FabricCoordination_StopResources_FullMethodName    = "/opl.cloud.api.FabricCoordination/StopResources"
+	FabricCoordination_StartResources_FullMethodName   = "/opl.cloud.api.FabricCoordination/StartResources"
+	FabricCoordination_ReleaseResources_FullMethodName = "/opl.cloud.api.FabricCoordination/ReleaseResources"
 	FabricCoordination_ReadResources_FullMethodName    = "/opl.cloud.api.FabricCoordination/ReadResources"
 	FabricCoordination_BindSecret_FullMethodName       = "/opl.cloud.api.FabricCoordination/BindSecret"
 	FabricCoordination_RebindSecret_FullMethodName     = "/opl.cloud.api.FabricCoordination/RebindSecret"
@@ -8425,6 +8466,9 @@ type FabricCoordinationClient interface {
 	SuspendResources(ctx context.Context, in *MutateResourcesCommand, opts ...grpc.CallOption) (*Operation, error)
 	ResumeResources(ctx context.Context, in *MutateResourcesCommand, opts ...grpc.CallOption) (*Operation, error)
 	DeleteResources(ctx context.Context, in *MutateResourcesCommand, opts ...grpc.CallOption) (*Operation, error)
+	StopResources(ctx context.Context, in *StopResourcesCommand, opts ...grpc.CallOption) (*Operation, error)
+	StartResources(ctx context.Context, in *StartResourcesCommand, opts ...grpc.CallOption) (*Operation, error)
+	ReleaseResources(ctx context.Context, in *ReleaseResourcesCommand, opts ...grpc.CallOption) (*Operation, error)
 	ReadResources(ctx context.Context, in *ResourceReadbackRequest, opts ...grpc.CallOption) (*ResourceReadback, error)
 	BindSecret(ctx context.Context, in *SecretBindingCommand, opts ...grpc.CallOption) (*SecretBindingReadback, error)
 	RebindSecret(ctx context.Context, in *SecretBindingRebindCommand, opts ...grpc.CallOption) (*SecretBindingRebindReadback, error)
@@ -8509,6 +8553,36 @@ func (c *fabricCoordinationClient) DeleteResources(ctx context.Context, in *Muta
 	return out, nil
 }
 
+func (c *fabricCoordinationClient) StopResources(ctx context.Context, in *StopResourcesCommand, opts ...grpc.CallOption) (*Operation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Operation)
+	err := c.cc.Invoke(ctx, FabricCoordination_StopResources_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *fabricCoordinationClient) StartResources(ctx context.Context, in *StartResourcesCommand, opts ...grpc.CallOption) (*Operation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Operation)
+	err := c.cc.Invoke(ctx, FabricCoordination_StartResources_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *fabricCoordinationClient) ReleaseResources(ctx context.Context, in *ReleaseResourcesCommand, opts ...grpc.CallOption) (*Operation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Operation)
+	err := c.cc.Invoke(ctx, FabricCoordination_ReleaseResources_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *fabricCoordinationClient) ReadResources(ctx context.Context, in *ResourceReadbackRequest, opts ...grpc.CallOption) (*ResourceReadback, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ResourceReadback)
@@ -8560,6 +8634,9 @@ type FabricCoordinationServer interface {
 	SuspendResources(context.Context, *MutateResourcesCommand) (*Operation, error)
 	ResumeResources(context.Context, *MutateResourcesCommand) (*Operation, error)
 	DeleteResources(context.Context, *MutateResourcesCommand) (*Operation, error)
+	StopResources(context.Context, *StopResourcesCommand) (*Operation, error)
+	StartResources(context.Context, *StartResourcesCommand) (*Operation, error)
+	ReleaseResources(context.Context, *ReleaseResourcesCommand) (*Operation, error)
 	ReadResources(context.Context, *ResourceReadbackRequest) (*ResourceReadback, error)
 	BindSecret(context.Context, *SecretBindingCommand) (*SecretBindingReadback, error)
 	RebindSecret(context.Context, *SecretBindingRebindCommand) (*SecretBindingRebindReadback, error)
@@ -8594,6 +8671,15 @@ func (UnimplementedFabricCoordinationServer) ResumeResources(context.Context, *M
 }
 func (UnimplementedFabricCoordinationServer) DeleteResources(context.Context, *MutateResourcesCommand) (*Operation, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteResources not implemented")
+}
+func (UnimplementedFabricCoordinationServer) StopResources(context.Context, *StopResourcesCommand) (*Operation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StopResources not implemented")
+}
+func (UnimplementedFabricCoordinationServer) StartResources(context.Context, *StartResourcesCommand) (*Operation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StartResources not implemented")
+}
+func (UnimplementedFabricCoordinationServer) ReleaseResources(context.Context, *ReleaseResourcesCommand) (*Operation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReleaseResources not implemented")
 }
 func (UnimplementedFabricCoordinationServer) ReadResources(context.Context, *ResourceReadbackRequest) (*ResourceReadback, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ReadResources not implemented")
@@ -8754,6 +8840,60 @@ func _FabricCoordination_DeleteResources_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _FabricCoordination_StopResources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StopResourcesCommand)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FabricCoordinationServer).StopResources(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FabricCoordination_StopResources_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FabricCoordinationServer).StopResources(ctx, req.(*StopResourcesCommand))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FabricCoordination_StartResources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartResourcesCommand)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FabricCoordinationServer).StartResources(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FabricCoordination_StartResources_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FabricCoordinationServer).StartResources(ctx, req.(*StartResourcesCommand))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FabricCoordination_ReleaseResources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReleaseResourcesCommand)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FabricCoordinationServer).ReleaseResources(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FabricCoordination_ReleaseResources_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FabricCoordinationServer).ReleaseResources(ctx, req.(*ReleaseResourcesCommand))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _FabricCoordination_ReadResources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ResourceReadbackRequest)
 	if err := dec(in); err != nil {
@@ -8860,6 +9000,18 @@ var FabricCoordination_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteResources",
 			Handler:    _FabricCoordination_DeleteResources_Handler,
+		},
+		{
+			MethodName: "StopResources",
+			Handler:    _FabricCoordination_StopResources_Handler,
+		},
+		{
+			MethodName: "StartResources",
+			Handler:    _FabricCoordination_StartResources_Handler,
+		},
+		{
+			MethodName: "ReleaseResources",
+			Handler:    _FabricCoordination_ReleaseResources_Handler,
 		},
 		{
 			MethodName: "ReadResources",
