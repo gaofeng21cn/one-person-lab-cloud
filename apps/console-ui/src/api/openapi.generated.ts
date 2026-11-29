@@ -3245,6 +3245,9 @@ export interface components {
             computeMonthlyUSDMicros: components["schemas"]["USDMicros"];
             storageMonthlyUSDMicros: components["schemas"]["USDMicros"];
             productMonthlyUSDMicros: components["schemas"]["USDMicros"];
+            computeDailyUSDMicros?: components["schemas"]["USDMicros"];
+            storageDailyUSDMicros?: components["schemas"]["USDMicros"];
+            productDailyUSDMicros?: components["schemas"]["USDMicros"];
             /** Format: date-time */
             validFrom: string;
             /** Format: date-time */
@@ -3266,6 +3269,9 @@ export interface components {
             computeMonthlyUSDMicros: components["schemas"]["USDMicros"];
             storageMonthlyUSDMicros: components["schemas"]["USDMicros"];
             productMonthlyUSDMicros: components["schemas"]["USDMicros"];
+            computeDailyUSDMicros?: components["schemas"]["USDMicros"];
+            storageDailyUSDMicros?: components["schemas"]["USDMicros"];
+            productDailyUSDMicros?: components["schemas"]["USDMicros"];
             /** Format: date-time */
             validFrom: string;
             /** Format: date-time */

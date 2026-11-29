@@ -5555,6 +5555,9 @@ type CreatePersonalGatewayKeyRequest struct {
 
 // CreatePricePolicyRequest  精确绑定computePlanId/storagePlanId组合；同pair+validFrom唯一；取validFrom<=now最大的版本后检查该版本validUntil，若过期则POLICY_UNCONFIGURED且不回落旧版，不以最新价格覆盖旧报价。先创建资源计划再创建价格，未定价不能报价。 固定已批准D17政策；旧基础退款policy和历史义务保持原样。
 type CreatePricePolicyRequest struct {
+	// ComputeDailyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	ComputeDailyUSDMicros *USDMicros `json:"computeDailyUSDMicros,omitempty"`
+
 	// ComputeMonthlyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
 	ComputeMonthlyUSDMicros USDMicros `json:"computeMonthlyUSDMicros"`
 
@@ -5563,11 +5566,17 @@ type CreatePricePolicyRequest struct {
 	PeriodMonths            CreatePricePolicyRequestPeriodMonths            `json:"periodMonths"`
 	PlanChangePolicyVersion CreatePricePolicyRequestPlanChangePolicyVersion `json:"planChangePolicyVersion"`
 
+	// ProductDailyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	ProductDailyUSDMicros *USDMicros `json:"productDailyUSDMicros,omitempty"`
+
 	// ProductMonthlyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
 	ProductMonthlyUSDMicros USDMicros `json:"productMonthlyUSDMicros"`
 
 	// RenewalPolicy 手动与已明确授权自动续费共享同subscription+period业务幂等身份；新用户默认manual，继承旧automatic不得降级。具体新周期金额必须与有效授权政策和accepted quote相符，不在worker暗中涨价。 当前owner规则：以原paidThrough和billingAnchorDay计算nextBillingMonth；now>=renewedThrough拒绝RENEWAL_PERIOD_ELAPSED，不按恢复时间加整月、不替用户补买。Quote必须展示确切原起止和剩余可用窗口。
 	RenewalPolicy RenewalPolicy `json:"renewalPolicy"`
+
+	// StorageDailyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	StorageDailyUSDMicros *USDMicros `json:"storageDailyUSDMicros,omitempty"`
 
 	// StorageMonthlyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
 	StorageMonthlyUSDMicros USDMicros `json:"storageMonthlyUSDMicros"`
@@ -7356,6 +7365,9 @@ type PlatformAdminCommand struct {
 
 // PricePolicyVersion 不可变Cloud套餐价格，不含Gateway模型价；无默认金额。 精确绑定computePlanId/storagePlanId组合；同pair+validFrom唯一；取validFrom<=now最大的版本后检查该版本validUntil，若过期则POLICY_UNCONFIGURED且不回落旧版，不以最新价格覆盖旧报价。先创建资源计划再创建价格，未定价不能报价。 固定已批准D17政策；旧基础退款policy和历史义务保持原样。
 type PricePolicyVersion struct {
+	// ComputeDailyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	ComputeDailyUSDMicros *USDMicros `json:"computeDailyUSDMicros,omitempty"`
+
 	// ComputeMonthlyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
 	ComputeMonthlyUSDMicros USDMicros `json:"computeMonthlyUSDMicros"`
 
@@ -7372,11 +7384,17 @@ type PricePolicyVersion struct {
 	PlanChangePolicy        PlanChangePolicy                          `json:"planChangePolicy"`
 	PlanChangePolicyVersion PricePolicyVersionPlanChangePolicyVersion `json:"planChangePolicyVersion"`
 
+	// ProductDailyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	ProductDailyUSDMicros *USDMicros `json:"productDailyUSDMicros,omitempty"`
+
 	// ProductMonthlyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
 	ProductMonthlyUSDMicros USDMicros `json:"productMonthlyUSDMicros"`
 
 	// RenewalPolicy 手动与已明确授权自动续费共享同subscription+period业务幂等身份；新用户默认manual，继承旧automatic不得降级。具体新周期金额必须与有效授权政策和accepted quote相符，不在worker暗中涨价。 当前owner规则：以原paidThrough和billingAnchorDay计算nextBillingMonth；now>=renewedThrough拒绝RENEWAL_PERIOD_ELAPSED，不按恢复时间加整月、不替用户补买。Quote必须展示确切原起止和剩余可用窗口。
 	RenewalPolicy RenewalPolicy `json:"renewalPolicy"`
+
+	// StorageDailyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	StorageDailyUSDMicros *USDMicros `json:"storageDailyUSDMicros,omitempty"`
 
 	// StorageMonthlyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
 	StorageMonthlyUSDMicros USDMicros `json:"storageMonthlyUSDMicros"`

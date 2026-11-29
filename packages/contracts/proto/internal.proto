@@ -446,6 +446,9 @@ message PricePolicyVersion {
  RenewalPolicy renewal_policy = 13;
  PricePolicyVersionPlanChangePolicyVersionEnum plan_change_policy_version = 14;
  PlanChangePolicy plan_change_policy = 15;
+ optional int64 compute_daily_usd_micros = 16;
+ optional int64 storage_daily_usd_micros = 17;
+ optional int64 product_daily_usd_micros = 18;
 }
 
 message CreatePricePolicyRequest {
@@ -460,6 +463,9 @@ message CreatePricePolicyRequest {
  string storage_plan_id = 9;
  RenewalPolicy renewal_policy = 10;
  CreatePricePolicyRequestPlanChangePolicyVersionEnum plan_change_policy_version = 11;
+ optional int64 compute_daily_usd_micros = 12;
+ optional int64 storage_daily_usd_micros = 13;
+ optional int64 product_daily_usd_micros = 14;
 }
 
 message RefundPolicyVersion {

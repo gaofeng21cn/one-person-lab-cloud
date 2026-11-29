@@ -10206,6 +10206,12 @@ components:
           $ref: '#/components/schemas/USDMicros'
         productMonthlyUSDMicros:
           $ref: '#/components/schemas/USDMicros'
+        computeDailyUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        storageDailyUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        productDailyUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
         validFrom:
           type: string
           format: date-time
@@ -10250,6 +10256,9 @@ components:
         computeMonthlyUSDMicros: resource_catalog.price_policy_versions.compute_monthly_usd_micros
         storageMonthlyUSDMicros: resource_catalog.price_policy_versions.storage_monthly_usd_micros
         productMonthlyUSDMicros: resource_catalog.price_policy_versions.product_monthly_usd_micros
+        computeDailyUSDMicros: resource_catalog.price_policy_versions.compute_daily_usd_micros
+        storageDailyUSDMicros: resource_catalog.price_policy_versions.storage_daily_usd_micros
+        productDailyUSDMicros: resource_catalog.price_policy_versions.product_daily_usd_micros
         validFrom: resource_catalog.price_policy_versions.valid_from
         validUntil: resource_catalog.price_policy_versions.valid_until
         createdAt: resource_catalog.price_policy_versions.created_at
@@ -10281,6 +10290,12 @@ components:
         storageMonthlyUSDMicros:
           $ref: '#/components/schemas/USDMicros'
         productMonthlyUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        computeDailyUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        storageDailyUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        productDailyUSDMicros:
           $ref: '#/components/schemas/USDMicros'
         validFrom:
           type: string

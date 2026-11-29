@@ -14898,6 +14898,9 @@ type PricePolicyVersion struct {
 	RenewalPolicy           *RenewalPolicy                                `protobuf:"bytes,13,opt,name=renewal_policy,json=renewalPolicy,proto3" json:"renewal_policy,omitempty"`
 	PlanChangePolicyVersion PricePolicyVersionPlanChangePolicyVersionEnum `protobuf:"varint,14,opt,name=plan_change_policy_version,json=planChangePolicyVersion,proto3,enum=opl.cloud.api.PricePolicyVersionPlanChangePolicyVersionEnum" json:"plan_change_policy_version,omitempty"`
 	PlanChangePolicy        *PlanChangePolicy                             `protobuf:"bytes,15,opt,name=plan_change_policy,json=planChangePolicy,proto3" json:"plan_change_policy,omitempty"`
+	ComputeDailyUsdMicros   *int64                                        `protobuf:"varint,16,opt,name=compute_daily_usd_micros,json=computeDailyUsdMicros,proto3,oneof" json:"compute_daily_usd_micros,omitempty"`
+	StorageDailyUsdMicros   *int64                                        `protobuf:"varint,17,opt,name=storage_daily_usd_micros,json=storageDailyUsdMicros,proto3,oneof" json:"storage_daily_usd_micros,omitempty"`
+	ProductDailyUsdMicros   *int64                                        `protobuf:"varint,18,opt,name=product_daily_usd_micros,json=productDailyUsdMicros,proto3,oneof" json:"product_daily_usd_micros,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
@@ -15037,6 +15040,27 @@ func (x *PricePolicyVersion) GetPlanChangePolicy() *PlanChangePolicy {
 	return nil
 }
 
+func (x *PricePolicyVersion) GetComputeDailyUsdMicros() int64 {
+	if x != nil && x.ComputeDailyUsdMicros != nil {
+		return *x.ComputeDailyUsdMicros
+	}
+	return 0
+}
+
+func (x *PricePolicyVersion) GetStorageDailyUsdMicros() int64 {
+	if x != nil && x.StorageDailyUsdMicros != nil {
+		return *x.StorageDailyUsdMicros
+	}
+	return 0
+}
+
+func (x *PricePolicyVersion) GetProductDailyUsdMicros() int64 {
+	if x != nil && x.ProductDailyUsdMicros != nil {
+		return *x.ProductDailyUsdMicros
+	}
+	return 0
+}
+
 type CreatePricePolicyRequest struct {
 	state                   protoimpl.MessageState                              `protogen:"open.v1"`
 	VersionLabel            string                                              `protobuf:"bytes,1,opt,name=version_label,json=versionLabel,proto3" json:"version_label,omitempty"`
@@ -15050,6 +15074,9 @@ type CreatePricePolicyRequest struct {
 	StoragePlanId           string                                              `protobuf:"bytes,9,opt,name=storage_plan_id,json=storagePlanId,proto3" json:"storage_plan_id,omitempty"`
 	RenewalPolicy           *RenewalPolicy                                      `protobuf:"bytes,10,opt,name=renewal_policy,json=renewalPolicy,proto3" json:"renewal_policy,omitempty"`
 	PlanChangePolicyVersion CreatePricePolicyRequestPlanChangePolicyVersionEnum `protobuf:"varint,11,opt,name=plan_change_policy_version,json=planChangePolicyVersion,proto3,enum=opl.cloud.api.CreatePricePolicyRequestPlanChangePolicyVersionEnum" json:"plan_change_policy_version,omitempty"`
+	ComputeDailyUsdMicros   *int64                                              `protobuf:"varint,12,opt,name=compute_daily_usd_micros,json=computeDailyUsdMicros,proto3,oneof" json:"compute_daily_usd_micros,omitempty"`
+	StorageDailyUsdMicros   *int64                                              `protobuf:"varint,13,opt,name=storage_daily_usd_micros,json=storageDailyUsdMicros,proto3,oneof" json:"storage_daily_usd_micros,omitempty"`
+	ProductDailyUsdMicros   *int64                                              `protobuf:"varint,14,opt,name=product_daily_usd_micros,json=productDailyUsdMicros,proto3,oneof" json:"product_daily_usd_micros,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
@@ -15159,6 +15186,27 @@ func (x *CreatePricePolicyRequest) GetPlanChangePolicyVersion() CreatePricePolic
 		return x.PlanChangePolicyVersion
 	}
 	return CreatePricePolicyRequestPlanChangePolicyVersionEnum_CREATE_PRICE_POLICY_REQUEST_PLAN_CHANGE_POLICY_VERSION_ENUM_UNSPECIFIED
+}
+
+func (x *CreatePricePolicyRequest) GetComputeDailyUsdMicros() int64 {
+	if x != nil && x.ComputeDailyUsdMicros != nil {
+		return *x.ComputeDailyUsdMicros
+	}
+	return 0
+}
+
+func (x *CreatePricePolicyRequest) GetStorageDailyUsdMicros() int64 {
+	if x != nil && x.StorageDailyUsdMicros != nil {
+		return *x.StorageDailyUsdMicros
+	}
+	return 0
+}
+
+func (x *CreatePricePolicyRequest) GetProductDailyUsdMicros() int64 {
+	if x != nil && x.ProductDailyUsdMicros != nil {
+		return *x.ProductDailyUsdMicros
+	}
+	return 0
 }
 
 type RefundPolicyVersion struct {
@@ -52089,7 +52137,7 @@ const file_internal_proto_rawDesc = "" +
 	"validUntil\"\x8d\x01\n" +
 	"\x17PlanAvailabilityRequest\x12Z\n" +
 	"\favailability\x18\x01 \x01(\x0e26.opl.cloud.api.PlanAvailabilityRequestAvailabilityEnumR\favailability\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x82\a\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x93\t\n" +
 	"\x12PricePolicyVersion\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12#\n" +
 	"\rversion_label\x18\x02 \x01(\tR\fversionLabel\x12I\n" +
@@ -52109,7 +52157,13 @@ const file_internal_proto_rawDesc = "" +
 	"\x0fstorage_plan_id\x18\f \x01(\tR\rstoragePlanId\x12C\n" +
 	"\x0erenewal_policy\x18\r \x01(\v2\x1c.opl.cloud.api.RenewalPolicyR\rrenewalPolicy\x12y\n" +
 	"\x1aplan_change_policy_version\x18\x0e \x01(\x0e2<.opl.cloud.api.PricePolicyVersionPlanChangePolicyVersionEnumR\x17planChangePolicyVersion\x12M\n" +
-	"\x12plan_change_policy\x18\x0f \x01(\v2\x1f.opl.cloud.api.PlanChangePolicyR\x10planChangePolicy\"\xa9\x05\n" +
+	"\x12plan_change_policy\x18\x0f \x01(\v2\x1f.opl.cloud.api.PlanChangePolicyR\x10planChangePolicy\x12<\n" +
+	"\x18compute_daily_usd_micros\x18\x10 \x01(\x03H\x00R\x15computeDailyUsdMicros\x88\x01\x01\x12<\n" +
+	"\x18storage_daily_usd_micros\x18\x11 \x01(\x03H\x01R\x15storageDailyUsdMicros\x88\x01\x01\x12<\n" +
+	"\x18product_daily_usd_micros\x18\x12 \x01(\x03H\x02R\x15productDailyUsdMicros\x88\x01\x01B\x1b\n" +
+	"\x19_compute_daily_usd_microsB\x1b\n" +
+	"\x19_storage_daily_usd_microsB\x1b\n" +
+	"\x19_product_daily_usd_micros\"\xba\a\n" +
 	"\x18CreatePricePolicyRequest\x12#\n" +
 	"\rversion_label\x18\x01 \x01(\tR\fversionLabel\x12#\n" +
 	"\rperiod_months\x18\x02 \x01(\x05R\fperiodMonths\x12;\n" +
@@ -52124,7 +52178,13 @@ const file_internal_proto_rawDesc = "" +
 	"\x0fstorage_plan_id\x18\t \x01(\tR\rstoragePlanId\x12C\n" +
 	"\x0erenewal_policy\x18\n" +
 	" \x01(\v2\x1c.opl.cloud.api.RenewalPolicyR\rrenewalPolicy\x12\x7f\n" +
-	"\x1aplan_change_policy_version\x18\v \x01(\x0e2B.opl.cloud.api.CreatePricePolicyRequestPlanChangePolicyVersionEnumR\x17planChangePolicyVersion\"\xb2\x03\n" +
+	"\x1aplan_change_policy_version\x18\v \x01(\x0e2B.opl.cloud.api.CreatePricePolicyRequestPlanChangePolicyVersionEnumR\x17planChangePolicyVersion\x12<\n" +
+	"\x18compute_daily_usd_micros\x18\f \x01(\x03H\x00R\x15computeDailyUsdMicros\x88\x01\x01\x12<\n" +
+	"\x18storage_daily_usd_micros\x18\r \x01(\x03H\x01R\x15storageDailyUsdMicros\x88\x01\x01\x12<\n" +
+	"\x18product_daily_usd_micros\x18\x0e \x01(\x03H\x02R\x15productDailyUsdMicros\x88\x01\x01B\x1b\n" +
+	"\x19_compute_daily_usd_microsB\x1b\n" +
+	"\x19_storage_daily_usd_microsB\x1b\n" +
+	"\x19_product_daily_usd_micros\"\xb2\x03\n" +
 	"\x13RefundPolicyVersion\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12#\n" +
 	"\rversion_label\x18\x02 \x01(\tR\fversionLabel\x12M\n" +
@@ -59413,6 +59473,8 @@ func file_internal_proto_init() {
 	file_internal_proto_msgTypes[33].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[41].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[43].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[47].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[48].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[55].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[56].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[58].OneofWrappers = []any{}
