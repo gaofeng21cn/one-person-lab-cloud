@@ -150,7 +150,7 @@ chronological snapshots.
     owner: `POST /api/v2/admin/tenants/{tenantId}/suspend` is served by the BFF
     and forwards to `TenantProductService.SuspendTenant`. The owner writes the
     Tenant's status, `last_suspend_operation_id`
-    (`services/gateway-integration/migrations/0011_tenant_lifecycle_coordination.sql`),
+    (`services/gateway-integration/migrations/0013_tenant_lifecycle_coordination.sql`),
     its durable Operation, and its audit evidence in one transaction, revokes
     the Tenant's live sessions, advances its permission version, and invokes
     `TenantWorkspaceCoordination.SuspendTenantWorkspaces`
