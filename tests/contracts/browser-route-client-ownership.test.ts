@@ -14,12 +14,13 @@ import test from "node:test";
 // outlive the product that used it.
 //
 // This test derives both sides from the owning source. The route set comes
-// from the Control Plane's own net/http registrations, read with Go's parser
-// so a comment or a response body cannot claim a route. The client set comes
-// from the Console UI and the operator tools, read by resolving the path
-// argument each request call actually passes - including the paths that only
-// exist as a template literal, a conditional between the retained and the
-// cloud identity, or a helper that composes a base path with a suffix.
+// from the browser facing processes' own net/http registrations, read with
+// Go's parser so a comment or a response body cannot claim a route. The
+// client set comes from the Console UI and the operator tools, read by
+// resolving the path argument each request call actually passes - including
+// the paths that only exist as a template literal, a conditional between the
+// retained and the cloud identity, or a helper that composes a base path
+// with a suffix.
 //
 // A client in another repository cannot be derived from this tree, so the
 // contract declares those routes instead. The declaration is checked in both
@@ -31,11 +32,11 @@ import test from "node:test";
 // Nothing here is a hand written route list. Delete a route and this test
 // still knows the full set; add a client and it still knows.
 
-const CONTROL_PLANE_SERVER_DIR = "services/control-plane/internal/server";
 // Where each browser facing process keeps its route registrations, so the
-// contract's declaration can be checked against the owning source.
+// contract's declaration can be checked against the owning source. The
+// Control Plane is gone: the Console BFF is the only browser facing process
+// the installation routes a browser to.
 const BROWSER_FACE_PROCESS_DIRECTORIES: Record<string, string> = {
-  "control-plane": CONTROL_PLANE_SERVER_DIR,
   "console-bff": "apps/console-bff/internal/httpapi",
 };
 const ROUTE_SCAN = "tools/go/route-scan/main.go";
@@ -71,8 +72,8 @@ function goFiles(directory: string): string[] {
   return found;
 }
 
-function scanRoutes(directory: string): RouteInventory {
-  const files = goFiles(directory);
+function scanRoutes(directories: readonly string[]): RouteInventory {
+  const files = directories.flatMap((directory) => goFiles(directory));
   const output = execFileSync("go", ["run", ROUTE_SCAN], {
     input: JSON.stringify(files),
     encoding: "utf8",
@@ -81,8 +82,8 @@ function scanRoutes(directory: string): RouteInventory {
   return JSON.parse(output) as RouteInventory;
 }
 
-function controlPlaneRoutes(): RouteInventory {
-  return scanRoutes(CONTROL_PLANE_SERVER_DIR);
+function browserFacingRoutes(): RouteInventory {
+  return scanRoutes(Object.values(BROWSER_FACE_PROCESS_DIRECTORIES));
 }
 
 // -------------------------------------------------------------- client side
@@ -136,13 +137,19 @@ function maskSource(source: string): string {
 }
 
 // literalEnd returns the offset just past the string or template literal
-// that starts at `start`.
+// that starts at `start`. A template literal's substitution may itself hold a
+// template literal, so the substitution is skipped as a unit rather than
+// ending the literal at the next backtick it meets.
 function literalEnd(source: string, start: number): number {
   const quote = source[start];
   let index = start + 1;
   while (index < source.length) {
     if (source[index] === "\\" && quote !== "`") {
       index += 2;
+      continue;
+    }
+    if (quote === "`" && source[index] === "$" && source[index + 1] === "{") {
+      index = readBracedExpression(source, index + 2).end;
       continue;
     }
     if (source[index] === quote) return index + 1;
@@ -430,15 +437,30 @@ function templateParts(text: string): TemplatePart[] {
 
 // readBracedExpression reads the expression inside `${...}`.
 function readBracedExpression(text: string, start: number): { text: string; end: number } {
-  const mask = maskSource(text.slice(start));
   let depth = 0;
-  for (let index = 0; index < mask.length; index += 1) {
-    const char = mask[index];
+  let index = start;
+  while (index < text.length) {
+    const char = text[index];
+    if (char === '"' || char === "'" || char === "`") {
+      index = literalEnd(text, index);
+      continue;
+    }
+    if (char === "/" && text[index + 1] === "/") {
+      const end = text.indexOf("\n", index);
+      index = end < 0 ? text.length : end;
+      continue;
+    }
+    if (char === "/" && text[index + 1] === "*") {
+      const end = text.indexOf("*/", index + 2);
+      index = end < 0 ? text.length : end + 2;
+      continue;
+    }
     if (char === "{" || char === "(" || char === "[") depth += 1;
     else if (char === "}" || char === ")" || char === "]") {
-      if (depth === 0 && char === "}") return { text: text.slice(start, start + index), end: start + index + 1 };
+      if (depth === 0 && char === "}") return { text: text.slice(start, index), end: index + 1 };
       depth -= 1;
     }
+    index += 1;
   }
   return { text: text.slice(start), end: text.length };
 }
@@ -570,9 +592,8 @@ function sourceFiles(directory: string): SourceFile[] {
 }
 
 // The operator tools that answer HTTP for the installation serve a fixture
-// Control Plane instead of calling one. A file that owns a listener or
-// intercepts browser traffic is the server side of the boundary, not its
-// client.
+// API instead of calling one. A file that owns a listener or intercepts
+// browser traffic is the server side of the boundary, not its client.
 function servesHttp(file: SourceFile): boolean {
   return /from\s+"node:http"/.test(file.source) || /page\s*\.\s*route\s*\(/.test(file.source);
 }
@@ -604,7 +625,7 @@ function collectClientCalls(
     if (!resolved) continue;
     for (const value of resolved) {
       const trimmed = value.split("?")[0];
-      if (!isControlPlaneApiPath(trimmed)) continue;
+      if (!isBrowserApiPath(trimmed)) continue;
       calls.push({
         file: file.file,
         line: file.source.slice(0, match.index).split("\n").length,
@@ -674,7 +695,7 @@ function toolClients(shared: Map<string, FunctionInfo>): ClientCall[] {
       const method = /method\s*:\s*"([A-Z]+)"/.exec(file.source.slice(open, close));
       for (const value of resolved) {
         const trimmed = value.split("?")[0];
-        if (!isControlPlaneApiPath(trimmed)) continue;
+        if (!isBrowserApiPath(trimmed)) continue;
         calls.push({
           file: file.file,
           line: file.source.slice(0, match.index).split("\n").length,
@@ -688,10 +709,12 @@ function toolClients(shared: Map<string, FunctionInfo>): ClientCall[] {
   return calls;
 }
 
-// isControlPlaneApiPath keeps the Control Plane's own surface apart from the
-// Console BFF's /api/v2/ surface and the external authorities' /api/v1/.
-function isControlPlaneApiPath(value: string): boolean {
-  return value.startsWith("/api/") && !value.startsWith("/api/v2/") && !value.startsWith("/api/v1/");
+// isBrowserApiPath keeps the Console BFF's own surface, the one a conforming
+// installation routes the browser to. The external authorities' /api/v1/ is
+// not a Cloud surface, and the retired Control Plane's /api/ tree is gone: a
+// client that still named it would name a route nobody registers.
+function isBrowserApiPath(value: string): boolean {
+  return value.startsWith("/api/v2/") || value === "/api/v2";
 }
 
 // enclosingParameters returns the parameters of the function a call site sits
@@ -751,7 +774,7 @@ type Topology = {
 
 // --------------------------------------------------------------- the tests
 
-const inventory = controlPlaneRoutes();
+const inventory = browserFacingRoutes();
 const apiRoutes = inventory.routes.filter((route) => route.path.startsWith("/api/"));
 const shared = sharedFunctions();
 const transports = requestMethods(shared);
@@ -767,7 +790,7 @@ const declaredExternalPaths = (topology.browserApiSurface.externalConsumers ?? [
   entry.paths.map((declared) => ({ ...declared, consumer: entry.consumer })),
 );
 
-test("every Control Plane route registration is readable from the source", () => {
+test("every browser facing route registration is readable from the source", () => {
   assert.deepStrictEqual(
     inventory.unresolved,
     [],
@@ -775,7 +798,7 @@ test("every Control Plane route registration is readable from the source", () =>
   );
 });
 
-test("every registered Control Plane /api/ route names the client that calls it", () => {
+test("every registered browser facing /api/ route names the client that calls it", () => {
   const unowned: string[] = [];
   for (const route of apiRoutes) {
     if (route.path === "/api/") continue; // The workspace application proxy, not a Console route.
@@ -793,7 +816,7 @@ test("every registered Control Plane /api/ route names the client that calls it"
   assert.deepStrictEqual(unowned, [], "every registered route must name its client");
 });
 
-test("every external consumer path the contract declares is a registered Control Plane route", () => {
+test("every external consumer path the contract declares is a registered route", () => {
   const unregistered = declaredExternalPaths
     .filter((declared) => !apiRoutes.some((route) => route.path === declared.path && route.method === declared.method))
     .map((declared) => `${declared.method} ${declared.path} (${declared.consumer})`);
@@ -816,15 +839,18 @@ test("every client path a client derives exists as a registered route", () => {
       missing.push(`${client.method} ${client.path} (${path.basename(client.file)}:${client.line} via ${client.callee})`);
     }
   }
-  assert.deepStrictEqual(missing, [], "a client must not point at a route the Control Plane does not register");
+  assert.deepStrictEqual(missing, [], "a client must not point at a route the Console BFF does not register");
 });
 
-test("the installation's declared probes are registered Control Plane routes", () => {
+test("the installation's declared probes are registered routes", () => {
   const unregistered = declaredProbes.filter((probe) => {
-    if (probe.owner !== "control-plane") return false;
+    // A probe another repository's installation owns is not a route this
+    // repository registers. A probe this repository's own process owns has to
+    // be a route that process registers.
+    if (!BROWSER_FACE_PROCESS_DIRECTORIES[probe.owner]) return false;
     return !apiRoutes.some((route) => route.path === probe.path && route.method === probe.method);
   });
-  assert.deepStrictEqual(unregistered, [], "a declared probe must be a route the Control Plane registers");
+  assert.deepStrictEqual(unregistered, [], "a declared probe must be a route its owner registers");
 });
 
 test("the declared browser surfaces exist in the source that registers them", () => {
@@ -846,5 +872,5 @@ test("the declared browser surfaces exist in the source that registers them", ()
 
 // registeredPaths reads the routes a process registers.
 function registeredPaths(directory: string): string[] {
-  return scanRoutes(directory).routes.map((route) => route.path);
+  return scanRoutes([directory]).routes.map((route) => route.path);
 }

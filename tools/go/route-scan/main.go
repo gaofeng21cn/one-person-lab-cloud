@@ -81,20 +81,25 @@ func scan(filename string, result *inventory) {
 		os.Exit(1)
 	}
 	constants := packageStringConstants(file)
+	for name, value := range localStringConstants(file) {
+		constants[name] = value
+	}
+	muxes := serveMuxNames(file)
+	scopes := readParameterScopes(file)
 	ast.Inspect(file, func(node ast.Node) bool {
 		call, ok := node.(*ast.CallExpr)
 		if !ok || len(call.Args) == 0 {
 			return true
 		}
-		selector, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok || (selector.Sel.Name != "HandleFunc" && selector.Sel.Name != "Handle") {
+		patternIndex, isRegistration := registrationPatternIndex(call, muxes, scopes)
+		if !isRegistration {
 			return true
 		}
-		position := fset.Position(call.Args[0].Pos())
-		patterns, resolved := resolvePatterns(call.Args[0], constants, file)
+		position := fset.Position(call.Args[patternIndex].Pos())
+		patterns, resolved := resolvePatterns(call.Args[patternIndex], constants, file)
 		if !resolved {
 			result.Unresolved = append(result.Unresolved, unresolved{
-				Expression: expressionText(call.Args[0]),
+				Expression: expressionText(call.Args[patternIndex]),
 				File:       position.Filename,
 				Line:       position.Line,
 			})
@@ -111,6 +116,183 @@ func scan(filename string, result *inventory) {
 		}
 		return true
 	})
+}
+
+// registrationPatternIndex finds the argument that carries the route pattern
+// of a registration call, and reports whether the call is one at all.
+//
+// Two shapes register a route. The first is the net/http one: HandleFunc and
+// Handle take the pattern as their first argument. The second is the owner
+// helper shape: a function that takes the ServeMux first and the pattern
+// after it, so the route is registered through the owner's own boundary
+// instead of a bare net/http call.
+//
+// The second shape is recognised by what the call carries, not by the name of
+// the helper: the first argument has to be a ServeMux this file declares, and
+// the pattern has to be a route-shaped string. A helper named for anything
+// else, or a call that passes a ServeMux for another reason, is not a route
+// registration and is left alone. A route whose pattern this scanner cannot
+// resolve is reported as unresolved rather than dropped, because a dropped
+// route would look like a route nobody registered.
+func registrationPatternIndex(call *ast.CallExpr, muxes map[string]bool, scopes parameterScopes) (int, bool) {
+	if selector, ok := call.Fun.(*ast.SelectorExpr); ok {
+		if selector.Sel.Name == "HandleFunc" || selector.Sel.Name == "Handle" {
+			if identifier, ok := call.Args[0].(*ast.Ident); ok {
+				// A registration helper registers whatever pattern its caller
+				// passes. The wrapper is not a route of its own: the routes
+				// are the calls that name a pattern.
+				if scopes.enclosing(call.Pos()).has(identifier.Name) {
+					return 0, false
+				}
+			}
+			return 0, true
+		}
+	}
+	identifier, ok := call.Args[0].(*ast.Ident)
+	if !ok || !muxes[identifier.Name] {
+		return 0, false
+	}
+	for index := 1; index < len(call.Args); index++ {
+		literal, ok := call.Args[index].(*ast.BasicLit)
+		if !ok || literal.Kind != token.STRING {
+			continue
+		}
+		unquoted, err := strconv.Unquote(literal.Value)
+		if err != nil {
+			continue
+		}
+		if looksLikeRoutePattern(unquoted) {
+			return index, true
+		}
+		return 0, false
+	}
+	return 0, false
+}
+
+// parameterScope is the set of parameter names of one function, with the
+// source range its body covers.
+type parameterScope struct {
+	start token.Pos
+	end   token.Pos
+	names map[string]bool
+}
+
+func (scope parameterScope) has(name string) bool {
+	return scope.names[name]
+}
+
+// parameterScopes reads, for every function in the file, the names of its
+// parameters and the range its body covers.
+func readParameterScopes(file *ast.File) parameterScopes {
+	scopes := parameterScopes{}
+	for _, declaration := range file.Decls {
+		function, ok := declaration.(*ast.FuncDecl)
+		if !ok || function.Body == nil {
+			continue
+		}
+		names := map[string]bool{}
+		for _, parameter := range function.Type.Params.List {
+			for _, name := range parameter.Names {
+				names[name.Name] = true
+			}
+		}
+		scopes = append(scopes, parameterScope{
+			start: function.Body.Pos(),
+			end:   function.Body.End(),
+			names: names,
+		})
+	}
+	return scopes
+}
+
+// parameterScopes is the set of parameter scopes in one file.
+type parameterScopes []parameterScope
+
+// enclosing returns the scope that contains the given position, and an empty
+// scope when the position is outside every function body.
+func (scopes parameterScopes) enclosing(position token.Pos) parameterScope {
+	for _, scope := range scopes {
+		if position >= scope.start && position < scope.end {
+			return scope
+		}
+	}
+	return parameterScope{names: map[string]bool{}}
+}
+
+// looksLikeRoutePattern reports whether a string is a route pattern: either a
+// resource path, or an HTTP method followed by a resource path.
+func looksLikeRoutePattern(pattern string) bool {
+	method, resource := splitPattern(pattern)
+	if method == "" && !strings.HasPrefix(pattern, "/") {
+		return false
+	}
+	return strings.HasPrefix(resource, "/")
+}
+
+// serveMuxNames reads the names this file uses for a ServeMux: a parameter or
+// a variable of type *http.ServeMux, or the value http.NewServeMux() returns.
+func serveMuxNames(file *ast.File) map[string]bool {
+	names := map[string]bool{}
+	ast.Inspect(file, func(node ast.Node) bool {
+		switch typed := node.(type) {
+		case *ast.FuncDecl:
+			for _, parameter := range typed.Type.Params.List {
+				if isServeMuxType(parameter.Type) {
+					for _, name := range parameter.Names {
+						names[name.Name] = true
+					}
+				}
+			}
+		case *ast.ValueSpec:
+			if typed.Type != nil && isServeMuxType(typed.Type) {
+				for _, name := range typed.Names {
+					names[name.Name] = true
+				}
+			}
+		case *ast.AssignStmt:
+			if len(typed.Lhs) != len(typed.Rhs) {
+				return true
+			}
+			for index, right := range typed.Rhs {
+				if !isNewServeMuxCall(right) {
+					continue
+				}
+				if left, ok := typed.Lhs[index].(*ast.Ident); ok {
+					names[left.Name] = true
+				}
+			}
+		}
+		return true
+	})
+	return names
+}
+
+// isServeMuxType reports whether a type expression is *http.ServeMux.
+func isServeMuxType(expression ast.Expr) bool {
+	pointer, ok := expression.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	selector, ok := pointer.X.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := selector.X.(*ast.Ident)
+	return ok && pkg.Name == "http" && selector.Sel.Name == "ServeMux"
+}
+
+// isNewServeMuxCall reports whether an expression is http.NewServeMux().
+func isNewServeMuxCall(expression ast.Expr) bool {
+	call, ok := expression.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	selector, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := selector.X.(*ast.Ident)
+	return ok && pkg.Name == "http" && selector.Sel.Name == "NewServeMux"
 }
 
 // splitPattern separates the optional HTTP method from the resource. A pattern
@@ -153,6 +335,42 @@ func packageStringConstants(file *ast.File) map[string]string {
 			}
 		}
 	}
+	return constants
+}
+
+// localStringConstants reads the string constants a function declares, so a
+// route a function names in its own constant is inventoried with the value it
+// registers. A local constant shadows a package level one of the same name,
+// which is what Go itself does, so the local value is the one that registers.
+func localStringConstants(file *ast.File) map[string]string {
+	constants := map[string]string{}
+	ast.Inspect(file, func(node ast.Node) bool {
+		declaration, ok := node.(*ast.GenDecl)
+		if !ok || declaration.Tok != token.CONST {
+			return true
+		}
+		for _, spec := range declaration.Specs {
+			value, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for index, name := range value.Names {
+				if index >= len(value.Values) {
+					continue
+				}
+				literal, ok := value.Values[index].(*ast.BasicLit)
+				if !ok || literal.Kind != token.STRING {
+					continue
+				}
+				unquoted, err := strconv.Unquote(literal.Value)
+				if err != nil {
+					continue
+				}
+				constants[name.Name] = unquoted
+			}
+		}
+		return true
+	})
 	return constants
 }
 
