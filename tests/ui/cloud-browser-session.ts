@@ -267,7 +267,7 @@ export async function routeCloudConsole(page: Page, options: CloudConsoleOptions
       const workspace = workspaces.find((item) => item.id === workspaceId) ?? workspaces[0] ?? cloudWorkspaceOwner();
       return json(workspace);
     }
-    if (path === "/api/v2/workspaces/ws-1/deletion" && method === "GET") return json(cloudWorkspaceWithoutDeletion);
+    if (/^\/api\/v2\/workspaces\/[^/]+\/deletion$/.test(path) && method === "GET") return json(cloudWorkspaceWithoutDeletion);
     if (path === "/api/v2/workspaces/ws-1/application-credentials/reveal" && method === "POST") {
       return json({ workspaceId: "ws-1", runtimeInstanceId: "runtime-1", username: "owner", password: "workspace-secret" });
     }

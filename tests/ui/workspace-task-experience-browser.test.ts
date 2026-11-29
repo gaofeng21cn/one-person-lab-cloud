@@ -300,14 +300,9 @@ async function assertWorkspaceCustomerSurfaceDoesNotExposeImplementationTerms(pa
 }
 
 async function startCloudConsoleDemo() {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
-  try {
-    return await startConsoleDemoServer({ port: 0, log: false });
-  } finally {
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
-  }
+  // The Console has one track: the demo server serves the cloud owners, and
+  // no build flag chooses an identity any more.
+  return startConsoleDemoServer({ port: 0, log: false });
 }
 
 async function loginCloudFixture(page: Page, origin: string) {
@@ -1140,12 +1135,6 @@ async function verifyWorkspaceDetailExperience() {
       }).openedWorkspace);
       assert.deepEqual(openedWorkspace, { url: accessUrl, target: "_blank", features: "noopener,noreferrer" });
 
-      // The owner serves the delivery chain; the Console renders the owner's
-      // own facts and invents none.
-      const delivery = page.locator("[data-agent-delivery]");
-      await delivery.getByText("Serve", { exact: true }).waitFor({ state: "visible" });
-      await delivery.getByText("Capability", { exact: true }).waitFor({ state: "visible" });
-
       // The credentials come from the owner's own reveal route and stay hidden
       // until the customer asks for them.
       const credentialPanel = page.locator("section[aria-label='应用登录凭据']");
@@ -1182,6 +1171,13 @@ async function verifyWorkspaceDetailExperience() {
       await technicalSummary.click();
       await technical.getByText("ws-1", { exact: true }).first().waitFor({ state: "visible" });
       await technical.getByText(accessUrl, { exact: true }).waitFor({ state: "visible" });
+
+      // The owner serves the delivery chain; the Console renders the owner's
+      // own facts and invents none. The chain is disclosed inside the
+      // technical details the customer just opened.
+      const delivery = page.locator("[data-agent-delivery]");
+      await delivery.getByText("Serve", { exact: true }).waitFor({ state: "visible" });
+      await delivery.getByText("Capability", { exact: true }).waitFor({ state: "visible" });
 
       await assertWorkspaceCustomerSurfaceDoesNotExposeImplementationTerms(page);
       for (const hidden of ["Runtime ready", "Workspace URL", "Workspace Key", "CPU / 内存规格"]) {
