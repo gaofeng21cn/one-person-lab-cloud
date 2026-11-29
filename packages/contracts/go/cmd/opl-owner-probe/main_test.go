@@ -18,27 +18,6 @@ import (
 
 const testProbeTimeout = 5 * time.Second
 
-func TestControlPlaneHealthOnlyDoesNotDependOnProviderReadiness(t *testing.T) {
-	const source = "fixture-source"
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/healthz" {
-			_, _ = w.Write([]byte(`{"productSourceSha":"fixture-source"}`))
-			return
-		}
-		_, _ = w.Write([]byte(`{"serviceReady":false}`))
-	}))
-	defer server.Close()
-	args := []string{"--owner", controlPlaneOwner, "--addr", server.URL, "--expected-source-sha", source}
-	getenv := func(string) string { return "" }
-	probe, err := probeFromArgs(append(args, "--health-only"), getenv)
-	if err != nil || probe.Status != "ok" || probe.ProductSourceSHA != source || probe.FabricReadiness != nil {
-		t.Fatalf("health-only probe = %+v, %v", probe, err)
-	}
-	if _, err := probeFromArgs(args, getenv); err == nil || err.Error() != "fabric_not_service_ready" {
-		t.Fatalf("installation readiness probe returned %v", err)
-	}
-}
-
 // The Console BFF is a deployment unit rather than a data owner, so the probe
 // answers for it over the HTTP surface it serves. These cases keep that
 // criterion its own and keep the owner criterion closed to identities the
@@ -203,16 +182,15 @@ func TestProbeFromArgsRoutesEachIdentityToItsOwnCriterion(t *testing.T) {
 	}
 }
 
-
 func TestProbeGRPCResolvesMaterialFromSharedCertDir(t *testing.T) {
 	dir := t.TempDir()
 	env := func(mapValues map[string]string) func(string) string {
 		return func(key string) string { return mapValues[key] }
 	}
 	resolved := owneridentity.OwnerTLSFromEnv(env(map[string]string{
-		"NODE_ENV":                "production",
-		"OPL_GRPC_CA_FILE":        filepath.Join(dir, "ca.crt"),
-		owneridentity.CertDirEnv:  dir,
+		"NODE_ENV":               "production",
+		"OPL_GRPC_CA_FILE":       filepath.Join(dir, "ca.crt"),
+		owneridentity.CertDirEnv: dir,
 	}), owneridentity.Tenant.Service())
 	if resolved.CertFile != filepath.Join(dir, "tenant.crt") || resolved.KeyFile != filepath.Join(dir, "tenant.key") {
 		t.Fatalf("resolved shared cert dir paths = (%q, %q)", resolved.CertFile, resolved.KeyFile)

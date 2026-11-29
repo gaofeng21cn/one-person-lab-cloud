@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { cloudIdentity } from "./console-identity.ts";
 
 export type ConsoleRouteSurface = "public" | "customer" | "admin";
 
@@ -181,9 +180,8 @@ type AliasedStaticConsoleRoute = {
 type StaticConsoleRoute = CanonicalStaticConsoleRoute | AliasedStaticConsoleRoute;
 
 // The model configuration page reads and updates the Workspace owner's own
-// model configuration. It exists only in the cloud identity Console: the legacy
-// Control Plane projection has no equivalent owner route, and the Console never
-// substitutes one for the other.
+// model configuration. It has no equivalent owner route elsewhere, and the
+// Console never substitutes one for the other.
 type WorkspaceModelsRoute = {
   kind: "customer.workspace-models";
   path: string;
@@ -231,7 +229,6 @@ function normalizePath(pathname: string) {
 export function parseConsoleRoute(pathname: string): ConsoleRoute | null {
   const path = normalizePath(pathname);
   const canonicalPath = STATIC_ROUTE_ALIASES[path as StaticRouteAliasPath] ?? path;
-  if ((canonicalPath === "/console/publisher" || canonicalPath === "/console/agents" || canonicalPath === "/console/connections") && !cloudIdentity) return null;
   const staticDefinition = CANONICAL_STATIC_ROUTE_DEFINITIONS[canonicalPath as CanonicalStaticConsolePath];
   if (staticDefinition) {
     return { ...staticDefinition, path } as StaticConsoleRoute;
@@ -239,7 +236,6 @@ export function parseConsoleRoute(pathname: string): ConsoleRoute | null {
 
   const agentDetailPrefix = "/console/agents/";
   if (path.startsWith(agentDetailPrefix)) {
-    if (!cloudIdentity) return null;
     const encodedPackageId = path.slice(agentDetailPrefix.length);
     if (!encodedPackageId || encodedPackageId.includes("/")) return null;
     let packageId: string;
@@ -255,7 +251,7 @@ export function parseConsoleRoute(pathname: string): ConsoleRoute | null {
   const workspaceDetailPrefix = "/console/workspaces/";
   if (!path.startsWith(workspaceDetailPrefix)) return null;
 
-  if (cloudIdentity && path.endsWith("/models")) {
+  if (path.endsWith("/models")) {
     const encodedModelsWorkspaceId = path.slice(workspaceDetailPrefix.length, path.length - "/models".length);
     if (!encodedModelsWorkspaceId || encodedModelsWorkspaceId.includes("/")) return null;
     let modelsWorkspaceId: string;

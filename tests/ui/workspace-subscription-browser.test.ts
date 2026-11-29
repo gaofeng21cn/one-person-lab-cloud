@@ -88,7 +88,6 @@ async function startFixture(t: { after: (fn: () => Promise<unknown>) => void }, 
   const server = await createServer({
     configFile: false,
     cacheDir,
-    define: { "import.meta.env.VITE_CONSOLE_IDENTITY": JSON.stringify("cloud") },
     plugins: [react(), {
       name: "native-subscription-consumers",
       configureServer(vite) {

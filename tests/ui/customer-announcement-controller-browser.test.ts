@@ -95,7 +95,7 @@ test("Customer Announcement rejects a late Overview 3 result after the list 20 s
   let overviewReads = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/announcements?*", async (route) => {
+    await page.route("**/api/v2/announcements?*", async (route) => {
       const pageSize = new URL(route.request().url()).searchParams.get("pageSize");
       if (pageSize === "3") {
         overviewReads += 1;
@@ -148,7 +148,7 @@ test("Customer Announcement refreshes the current list scope after an Overview c
   let listReads = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/announcements?*", async (route) => {
+    await page.route("**/api/v2/announcements?*", async (route) => {
       const pageSize = Number(new URL(route.request().url()).searchParams.get("pageSize"));
       if (pageSize === 3) {
         await fulfill(route, announcementPage([target], pageSize));
@@ -160,7 +160,7 @@ test("Customer Announcement refreshes the current list scope after an Overview c
         announcement("announcement-list", listReads === 1 ? "List current" : "List refreshed")
       ], pageSize));
     });
-    await page.route("**/api/announcements/announcement-overview/read", async (route) => {
+    await page.route("**/api/v2/announcements/announcement-overview/read", async (route) => {
       commandHeld.resolve();
       await releaseCommand.promise;
       await fulfill(route, receipt(target.id));
@@ -195,8 +195,8 @@ test("Customer Announcement retries response loss with the original read intent"
   let projection = [target, other];
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/announcements?*", (route) => fulfill(route, announcementPage(projection, 20)));
-    await page.route("**/api/announcements/*/read", async (route) => {
+    await page.route("**/api/v2/announcements?*", (route) => fulfill(route, announcementPage(projection, 20)));
+    await page.route("**/api/v2/announcements/*/read", async (route) => {
       const announcementId = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2) || "");
       const announcementKeys = keys.get(announcementId) ?? [];
       announcementKeys.push(route.request().headers()["idempotency-key"] || "");
@@ -240,7 +240,7 @@ test("Customer Announcement does not downgrade a valid receipt when projection r
   let failRefresh = false;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/announcements?*", async (route) => {
+    await page.route("**/api/v2/announcements?*", async (route) => {
       const pageSize = Number(new URL(route.request().url()).searchParams.get("pageSize"));
       if (pageSize === 20 && failRefresh) {
         failRefresh = false;
@@ -250,7 +250,7 @@ test("Customer Announcement does not downgrade a valid receipt when projection r
       }
       await fulfill(route, announcementPage(projection, pageSize));
     });
-    await page.route("**/api/announcements/*/read", async (route) => {
+    await page.route("**/api/v2/announcements/*/read", async (route) => {
       const announcementId = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2) || "");
       writes.push(announcementId);
       projection = projection.map((item) => item.id === announcementId ? { ...item, read: true } : item);
@@ -287,13 +287,13 @@ test("Customer Announcement retains its intent until receipt identity matches an
   let projection = [target, other];
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/announcements?*", async (route) => {
+    await page.route("**/api/v2/announcements?*", async (route) => {
       const pageSize = Number(new URL(route.request().url()).searchParams.get("pageSize"));
       if (pageSize === 20) listReads += 1;
       await fulfill(route, announcementPage(projection, pageSize));
       if (pageSize === 20 && listReads === 2) conflictingReadbackCompleted.resolve();
     });
-    await page.route("**/api/announcements/*/read", async (route) => {
+    await page.route("**/api/v2/announcements/*/read", async (route) => {
       const announcementId = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2) || "");
       if (announcementId === target.id) {
         keys.push(route.request().headers()["idempotency-key"] || "");
@@ -344,7 +344,7 @@ test("Customer Announcement ordinary refresh cannot supersede and downgrade a du
   let listReads = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/announcements?*", async (route) => {
+    await page.route("**/api/v2/announcements?*", async (route) => {
       const pageSize = Number(new URL(route.request().url()).searchParams.get("pageSize"));
       if (pageSize !== 20) {
         await fulfill(route, announcementPage([target], pageSize));
@@ -362,7 +362,7 @@ test("Customer Announcement ordinary refresh cannot supersede and downgrade a du
       await fulfill(route, announcementPage([target], pageSize));
       if (listReads === 3) ordinaryRefreshCompleted.resolve();
     });
-    await page.route("**/api/announcements/announcement-refresh-race/read", (route) => fulfill(route, receipt(target.id)));
+    await page.route("**/api/v2/announcements/announcement-refresh-race/read", (route) => fulfill(route, receipt(target.id)));
 
     await login(page, demo.origin);
     await openAnnouncementList(page);
@@ -400,11 +400,11 @@ test("Customer Announcement holds a route-spanning claim until its request settl
   let writes = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/announcements?*", (route) => {
+    await page.route("**/api/v2/announcements?*", (route) => {
       const pageSize = Number(new URL(route.request().url()).searchParams.get("pageSize"));
       return fulfill(route, announcementPage([projection], pageSize));
     });
-    await page.route("**/api/announcements/announcement-route/read", async (route) => {
+    await page.route("**/api/v2/announcements/announcement-route/read", async (route) => {
       writes += 1;
       requestHeld.resolve();
       await releaseRequest.promise;
@@ -450,11 +450,11 @@ test("Customer Announcement session reset admits a new claim and rejects stale c
   let projection = target;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/announcements?*", (route) => {
+    await page.route("**/api/v2/announcements?*", (route) => {
       const pageSize = Number(new URL(route.request().url()).searchParams.get("pageSize"));
       return fulfill(route, announcementPage([projection], pageSize));
     });
-    await page.route("**/api/announcements/announcement-session/read", async (route) => {
+    await page.route("**/api/v2/announcements/announcement-session/read", async (route) => {
       keys.push(route.request().headers()["idempotency-key"] || "");
       if (keys.length === 1) {
         oldRequestHeld.resolve();
@@ -516,8 +516,6 @@ test("Customer Announcement session reset admits a new claim and rejects stale c
 // This verifies the baked cloud caller, including a User without a Tenant,
 // rather than treating a retained login as CloudIdentity acceptance.
 test("Cloud announcements use the BFF with no Tenant and preserve ACK intent", { timeout: 60_000 }, async () => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   const target = announcement("cloud-notice", "Cloud announcement without a Tenant");
@@ -561,7 +559,5 @@ test("Cloud announcements use the BFF with no Tenant and preserve ACK intent", {
   } finally {
     await browser.close();
     await demo.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });

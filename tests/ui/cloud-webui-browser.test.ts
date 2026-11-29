@@ -304,8 +304,6 @@ test("Cloud Agent rejects a failed canonical turn even when the reply contains a
 });
 
 test("Publisher presents one customer task with the owner facts behind technical details", { timeout: 30_000 }, async () => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
   const server = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   let policyActive = true;
@@ -418,7 +416,5 @@ test("Publisher presents one customer task with the owner facts behind technical
   } finally {
     await browser.close();
     await server.close();
-    if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY;
-    else process.env.VITE_CONSOLE_IDENTITY = previousIdentity;
   }
 });

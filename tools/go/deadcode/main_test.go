@@ -24,7 +24,7 @@ func TestTargetPackageCoversOwnerProductionPackages(t *testing.T) {
 		{"opl-cloud/services/internal/ownerservice", true},
 		{"opl-cloud/services/internal/ownerstore/ownerstoretest", true},
 		{"opl-cloud/services/workspace/internal/launch", true},
-		{"opl-cloud/services/control-plane/internal/server", true},
+		{"opl-cloud/services/ledger/internal/ledger", true},
 		{"opl-cloud/packages/contracts/go", false},
 		{"opl-cloud/packages/contracts/go/api", false},
 		{"opl-cloud/packages/contracts/go/cmd/opl-owner-probe", false},
@@ -41,13 +41,13 @@ func TestParseProductionDeadcodeUsesPackageQualifiedKeys(t *testing.T) {
 	raw := []byte(`[
 		{
 			"Name": "server",
-			"Path": "opl-cloud/services/control-plane/internal/server",
+			"Path": "opl-cloud/services/ledger/internal/ledger",
 			"Funcs": [
-				{"Name": "deadProdFunc", "Position": {"File": "services/control-plane/internal/server/routes.go", "Line": 42, "Col": 6}},
-				{"Name": "controlPlaneServer.deadMethod", "Position": {"File": "services/control-plane/internal/server/server.go", "Line": 100, "Col": 28}},
-				{"Name": "unusedTestHelper", "Position": {"File": "services/control-plane/internal/server/server_test.go", "Line": 12, "Col": 6}},
-				{"Name": "generatedFunc", "Position": {"File": "services/control-plane/internal/server/gen.go", "Line": 5, "Col": 6}, "Generated": true},
-				{"Name": "markerMethod", "Position": {"File": "services/control-plane/internal/server/iface.go", "Line": 9, "Col": 6}, "Marker": true}
+				{"Name": "deadProdFunc", "Position": {"File": "services/ledger/internal/ledger/routes.go", "Line": 42, "Col": 6}},
+				{"Name": "ledgerServer.deadMethod", "Position": {"File": "services/ledger/internal/ledger/server.go", "Line": 100, "Col": 28}},
+				{"Name": "unusedTestHelper", "Position": {"File": "services/ledger/internal/ledger/server_test.go", "Line": 12, "Col": 6}},
+				{"Name": "generatedFunc", "Position": {"File": "services/ledger/internal/ledger/gen.go", "Line": 5, "Col": 6}, "Generated": true},
+				{"Name": "markerMethod", "Position": {"File": "services/ledger/internal/ledger/iface.go", "Line": 9, "Col": 6}, "Marker": true}
 			]
 		},
 		{
@@ -66,7 +66,7 @@ func TestParseProductionDeadcodeUsesPackageQualifiedKeys(t *testing.T) {
 		}
 	]`)
 	targets := []string{
-		"opl-cloud/services/control-plane/internal/server",
+		"opl-cloud/services/ledger/internal/ledger",
 		"opl-cloud/services/workspace/internal/launch",
 	}
 	got, err := parseProductionDeadcode(raw, targets)
@@ -74,8 +74,8 @@ func TestParseProductionDeadcodeUsesPackageQualifiedKeys(t *testing.T) {
 		t.Fatalf("parseProductionDeadcode returned error: %v", err)
 	}
 	want := map[string]string{
-		"opl-cloud/services/control-plane/internal/server.deadProdFunc":                  "services/control-plane/internal/server/routes.go:42",
-		"opl-cloud/services/control-plane/internal/server.controlPlaneServer.deadMethod": "services/control-plane/internal/server/server.go:100",
+		"opl-cloud/services/ledger/internal/ledger.deadProdFunc":                  "services/ledger/internal/ledger/routes.go:42",
+		"opl-cloud/services/ledger/internal/ledger.ledgerServer.deadMethod": "services/ledger/internal/ledger/server.go:100",
 		"opl-cloud/services/workspace/internal/launch.Service.deadMethod":                "services/workspace/internal/launch/funding_proof.go:58",
 	}
 	if !reflect.DeepEqual(got, want) {

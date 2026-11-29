@@ -39,8 +39,8 @@ preserving PostgreSQL volumes and existing secrets.
 
 - **3-Container Portable Host Stack**:
   1. `postgres`: PostgreSQL 16 (isolated database and role pair per Cloud owner).
-  2. `cloud-backend`: single-PID composed container running `/usr/local/bin/opl-cloud-composition` (`opl-cloud`) against the image-baked `/app/contracts/opl-cloud-owner-topology.json`, running all 11 Cloud domain modules (`gateway-integration`, `capability`, `build`, `runtime-control`, `resource-catalog`, `workspace`, `serve`, `control-plane`, `fabric`, `ledger`, `console-bff`) in-process over `owneridentity.InProcTransport` while exposing per-owner `OPL_GRPC_CERT_DIR` mTLS and HTTP listeners and keeping per-owner PostgreSQL roles (`opl_control_plane`, etc.).
-  3. `cloud-local-v2`: same-origin TLS reverse proxy routing `/api/v2/` and Console SPA (`/`) to `console-bff`, `/objects/` to `capability`, `/w/` to `serve`, and `/api/` to `control-plane`.
+  2. `cloud-backend`: single-PID composed container running `/usr/local/bin/opl-cloud-composition` (`opl-cloud`) against the image-baked `/app/contracts/opl-cloud-owner-topology.json`, running all 10 declared modules (`gateway-integration`, `capability`, `build`, `runtime-control`, `resource-catalog`, `workspace`, `serve`, `fabric`, `ledger`, `console-bff`) in-process over `owneridentity.InProcTransport` while exposing per-owner `OPL_GRPC_CERT_DIR` mTLS and HTTP listeners and keeping per-owner PostgreSQL roles (`opl_ledger`, `opl_workspace`, etc.).
+  3. `cloud-local-v2`: same-origin TLS reverse proxy routing `/api/v2/` and Console SPA (`/`) to `console-bff`, `/objects/` to `capability`, and `/w/` to `serve`.
 - Local Docker is the single-host installation provider (Linux host with ext4/XFS
   project quotas required for full Workspace local execution). Production Tencent/TKE
   deployments are owned by `opl-instance-medopl`.

@@ -1,10 +1,9 @@
 export const LOCAL_V2_OWNER_PROCESSES = Object.freeze([
   "tenant", "resource-catalog", "ledger", "capability", "build", "runtime-control",
-  "workspace", "serve", "fabric", "control-plane", "console-bff",
+  "workspace", "serve", "fabric", "console-bff",
 ]);
 
 export const LOCAL_V2_STORE_IDENTITIES = Object.freeze([
-  ["opl_control_plane", "opl_control_plane", "public"],
   ["opl_fabric", "opl_fabric_owner", "fabric"],
   ["opl_ledger", "opl_ledger", "public"],
   ["opl_tenant", "opl_tenant_owner", "tenant"],

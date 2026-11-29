@@ -24,29 +24,30 @@ Git log.
 - **Slim Go-only runtime image & single-binary packaging**: `Dockerfile`
   compiles **4** stamped Go binaries in a single shared `go-build` stage
   (`/usr/local/bin/opl-cloud` from `cmd/opl-cloud`, plus `opl-tencent-provisioner`,
-  `opl-node-image-retire` and `opl-owner-probe`) and **12** BusyBox-style
+  `opl-node-image-retire` and `opl-owner-probe`) and **11** BusyBox-style
   symlinks (`opl-cloud-composition` and every `opl-<service>` -> `opl-cloud`),
   packaging `debian:bookworm-slim` without Node.js or `node_modules` while baking
-  `/app/dist` and `/app/contracts/opl-cloud-owner-topology.json` and retaining
-  `CMD ["/usr/local/bin/opl-control-plane"]` for existing deployment profiles.
+  `/app/dist` and `/app/contracts/opl-cloud-owner-topology.json`. The image's
+  entry point is the owner topology contract
+  (`CMD ["/usr/local/bin/opl-cloud", "--topology", "/app/contracts/opl-cloud-owner-topology.json"]`).
 - **Single-binary in-process backend convergence (P1)**: `opl-cloud-composition`
-  runs all 11 declared domain modules (`services/*/module`, `apps/console-bff/module`)
+  runs all 10 declared modules (`services/*/module`, `apps/console-bff/module`)
   in-process as concurrent goroutines inside **1 OS PID / 1 Go runtime** via
   `composition.InProcStarter` with strict contract-allowlisted
   `owneridentity.ModuleEnv`. Internal owner-to-owner gRPC traffic uses zero-copy
   `owneridentity.InProcTransport` (`InProcAuthInfo` unforgeable caller identity +
   bearer token + `CloudIdentity` authorization) instead of intra-pod loopback
   TLS handshakes, while retaining external TCP+mTLS/HTTP listeners for health
-  probes, reverse proxy and Kubernetes Services, preserving separate per-owner
-  PostgreSQL databases/roles, and keeping `services/control-plane` in-process as
-  module 11 until v0.1.8 retirement obligations close.
+  probes, reverse proxy and Kubernetes Services, and preserving separate per-owner
+  PostgreSQL databases/roles. The retired Control Plane service is not one of
+  those modules: it is gone, and no owner has taken over the behaviour it held.
 - **Unified 3-container portable Compose**: `deploy/portable/compose.cloud.yaml`
   standardizes single-host portable installations on 3 containers (`postgres`,
   single-PID `cloud-backend` running `opl-cloud-composition`, and `cloud-local-v2`
-  proxy) instead of 11 separate backend service containers.
+  proxy) instead of one container per domain.
 - **Console SPA ownership**: `apps/console-bff` serves the compiled Console SPA
-  static bundle (`/app/dist`) on `/` for the `cloud` Console identity so
-  Console static delivery no longer depends on the retained `services/control-plane`.
+  static bundle (`/app/dist`) on `/` for the `cloud` Console identity, so
+  Console static delivery depends on no second service.
 
 ## Workspace Application Model
 
@@ -110,10 +111,9 @@ Git log.
   `RebindSecret` authority (`one active binding per runtime purpose`). Routine
   Workspace model changes adjust approved scope on the existing Key rather than
   rotating keys; automated Workspace Key rotation is retired.
-- **Delegated User Read Custody**: Personal Gateway Key/balance-history views and
-  transitional Control Plane announcements/billing reads require live
-  CloudIdentity proof and reciprocal subject bindings; CloudIdentity User
-  delegated credentials never bypass Tenant/Role fences.
+- **Delegated User Read Custody**: Personal Gateway Key and balance-history
+  views require live CloudIdentity proof and reciprocal subject bindings;
+  CloudIdentity User delegated credentials never bypass Tenant/Role fences.
 - **Account Purchase-Eligibility Policy Ownership**: `CloudIdentity`
   (`services/gateway-integration`, `tenant.workspace_purchase_eligibility`) is
   the canonical owner of new-Workspace purchase eligibility per Gateway
@@ -126,13 +126,10 @@ Git log.
   there as well. The native Workspace owner gates every new purchase directly
   through `CloudIdentityAuthorization.ReadWorkspacePurchaseEligibility`
   (`services/workspace/internal/launch/purchase_eligibility.go`) over its
-  existing gRPC channel, retiring the transitional Control Plane HTTP reader
+  existing gRPC channel, which retired the transitional Control Plane HTTP reader
   `GET /internal/cloud/workspace-purchase-eligibility` and
   `OPL_CONTROL_PLANE_WORKSPACE_TOKEN`. Missing rows for non-admin subjects fail
-  closed (`false`). The legacy Control Plane route
-  `POST /api/operator/accounts/{accountId}/workspace-purchase-eligibility`
-  remains only for the retained legacy Console build until Control Plane
-  retirement.
+  closed (`false`).
 - **Private Software Package, Link Relay & Admin Delegation Ownership**:
   All Cloud-governed Gateway-user permissions follow one uniform fail-closed
   allowlist model inside `CloudIdentity` (`opl_tenant`): restricted Software
@@ -161,8 +158,9 @@ Git log.
   reads use. The Tenant-managed `GatewayKey` contract is a different contract and
   is not reused for personal writes — it cannot express a group, an IP list, a
   quota or a rate limit. The public surface is the Console BFF, which carries the
-  customer's whole instruction to that owner and projects its answer; the Control
-  Plane's own `/api/gateway/keys` write routes are not yet migrated onto it.
+  customer's whole instruction to that owner and projects its answer; the
+  Control Plane's own `/api/gateway/keys` write routes are gone with the retired
+  service, so that owner is the only writer of a personal Key.
 - **Customer Gateway Balance History And Endpoint Ownership**: `Gateway
   Integration` owns the customer's own balance history and the public Gateway
   endpoint, because the Gateway keeps the spendable balance and the endpoint is a
@@ -174,9 +172,9 @@ Git log.
   subscriptions and concurrency into the customer's USD. The public surface is
   the Console BFF, which projects the owner's answer. The Control Plane's
   `GET /internal/cloud/gateway/balance-history` and
-  `GET /internal/cloud/gateway/endpoint` bridges are retired; its retained
-  `/api/gateway/*` read routes stay only for the legacy Console build until
-  Control Plane retirement.
+  `GET /internal/cloud/gateway/endpoint` bridges and its legacy `/api/gateway/*`
+  read routes are gone with the retired service, so the Gateway owner is the
+  only reader of those facts.
 - **Historical OCI Destination Attribution And Handover**: A historical OCI
   destination moves from the frozen `tenant.tenant_repository_bindings` table into
   `gateway.identity_mappings` only when its Tenant is `active` and has exactly one
@@ -219,8 +217,9 @@ Git log.
   customer's account status rather than a second copy of it. The public surface
   is the Console BFF route `POST /api/v2/admin/tenants/{tenantId}/suspend`,
   which carries the platform administrator's command to the owner. The Control
-  Plane's `POST /api/operator/accounts/{accountId}/disable` stays only for the
-  retained legacy Console build until Control Plane retirement.
+  Plane's `POST /api/operator/accounts/{accountId}/disable` is gone with the
+  retired service, so this owner is the only writer of a customer's account
+  status.
 - **Tenant Re-enable Ownership**: `CloudIdentity` (`services/gateway-integration`,
   `tenant.tenants`) owns the re-enable half of the customer's account status,
   because it already owns the suspend half and because the owner's own fences
@@ -280,9 +279,9 @@ Git log.
   receipt kind per owner, so the administrator's balance change is the
   Gateway owner's own kind, its evidence is the owner's own confirmed wallet
   operation, and the Ledger re-reads that operation from the owner before it
-  stores anything. The retained Control Plane writer of
-  `gateway.wallet_adjustment.v1` is a different, account-scoped fact and is
-  retired with Control Plane.
+  stores anything. The retired Control Plane writer of
+  `gateway.wallet_adjustment.v1` was a different, account-scoped fact, and it is
+  gone with that service.
 - **Customer Account Ownership And Opening**: The customer account (email,
   display name, admission, status, opened-at) is a Cloud account fact, so it
   lives in `tenant.customer_accounts` next to the contract's `x-owner: tenant`
@@ -301,12 +300,9 @@ Git log.
   its own facts. Each owner step re-authorizes its own action against the live
   session, because an authorization context issued for one action is not evidence
   for another. The Control Plane's BFF-facing `/internal/cloud/operator/accounts`
-  read and write bridges are retired, so it no longer answers the Console BFF
-  and no longer opens customer accounts. Its retained
-  `GET /api/operator/accounts` route remains only for the retained legacy
-  Console build until Control Plane retirement, the same way the retained
-  personal-Gateway and account-status routes remained when their bridges were
-  retired.
+  read and write bridges and its legacy `GET /api/operator/accounts` route are
+  gone with the retired service, so the tenant owner no longer shares account
+  opening or reading with a second service.
 
 ## Non-Spending Publication & Incremental Retirement
 
@@ -315,24 +311,27 @@ Git log.
   and exact-source CI / business-entry readiness (`paidBusinessExecuted: false`)
   without executing live cost-incurring Tencent purchases; paid Tencent/TKE
   acceptance belongs to explicitly authorized protected Instance qualification.
-- **Consumer-First Path Retirement**: Legacy Control Plane writers, routes and
-  tests are retired only after live callers move and persisted customer/financial
+- **Consumer-First Path Retirement**: Legacy writers, routes and tests are
+  retired only after live callers move and persisted customer/financial
   obligations retain explicit dispositions.
-- **Lifecycle Execution Retirement Evidence**. Before removing the retained
-  deletion, refund, or renewal executors, migrate their live callers and use
-  an owner-scoped operation census to settle or transfer the obligations they
-  can still advance. The census must identify the relevant operation types and
-  the stage needed to determine terminality. A partial observation of the
-  current owner API leaves the disposition of unobserved obligations unknown.
-- **Retained Launch Executor**: The Control Plane continues accepted
-  `workspace.launch.v2` operations carried forward from before the purchase
-  cutover. Keep that execution path until those obligations complete or migrate.
-  New purchases enter through the Workspace owner. A retained customer Key
-  continuation uses the operation owner's Gateway credential.
-- **Retained Application Deployment Executor**: Keep the shared Control Plane
-  deployment worker, activation store and deployment wiring until a supported
-  upgrade completes or transfers accepted pending and running deployment
-  operations under their original operation and resource identities.
+- **Lifecycle Execution Retirement Evidence**. Before removing a deletion, refund
+  or renewal executor, migrate its live callers and use an owner-scoped
+  operation census to settle or transfer the obligations it can still advance.
+  The census must identify the relevant operation types and the stage needed to
+  determine terminality. A partial observation of the current owner API leaves
+  the disposition of unobserved obligations unknown.
+- **Executor Retention**: An execution path is kept until the obligations it
+  carries complete or migrate. New purchases enter through the Workspace owner,
+  and a carried-forward customer Key continuation uses the operation owner's
+  Gateway credential. A retirement that removes an executor before its
+  obligations settle must record the disposition of those obligations.
+- **Application Deployment Executor**: An accepted pending or running deployment
+  operation must complete under its original operation and resource identities,
+  or be transferred to an owner that will complete it. The deployment worker,
+  activation store and deployment wiring that did that are gone with the retired
+  Control Plane service, so the accepted operations they carried have no
+  executor today; that disposition is open in
+  [roadmap.md](roadmap.md).
 
 ## Workspace Subscription Renewal
 
@@ -368,6 +367,74 @@ Git log.
   period is written only after the provider confirmed the extension. A pending
   provider leaves the renewal pending rather than recording a period nobody
   paid for.
+- **Transitional Scope For In-Place Prepaid Renewal**: These prepaid-extension
+  renewal rules continue to govern transitional prepaid subscriptions
+  (`tencent-tke` / `local-docker`), whereas the converged
+  `tencent-tke-serverless` model uses upfront ceiling prepayment with explicit
+  `StopWorkspace`/`StartWorkspace`/`RestoreWorkspace` transitions defined below.
+
+## Serverless Pure-Container Workspace Model And Zero-Loss Settlement
+
+- **Dual Pure-Container Substrates (Retire Dedicated Prepaid CVM Pools)**:
+  Standardize Workspace compute on two pure-container Fabric adapters:
+  `local-docker` (Linux ext4/XFS project-quota local storage for lightweight
+  self-hosted/portable editions) and `tencent-tke-serverless` (Tencent Cloud
+  TKE Super Node Serverless Pods with micro-VM isolation, zero CVM node-pool
+  maintenance, per-Pod pay-as-you-go `CLOUD_BSSD`, and private Tencent COS cold
+  archive for Cloud-hosted multi-tenant editions). Because AMD Super Node Pods
+  running 7×24 are cost-competitive with or cheaper than dedicated prepaid
+  CVM + CBS pools while removing CVM lifecycle overhead, 20-disk-per-CVM
+  bottlenecks, and prepaid CBS 7-day recycle-bin delays, dedicated prepaid CVM
+  NodePools (`tencent-tke`) become transitional and retire once
+  `tencent-tke-serverless` qualification and migration finish.
+- **At Most Three Bundled All-In-One Tiers (Zero Storage-Mounting UX)**: Expose
+  at most three customer-facing all-in-one Workspace tiers bundling compute and
+  persistent storage together (hiding cloud disks, PV/PVC bindings, and node
+  pools):
+  1. **Lite (`轻享版`)**: `2C 4G` AMD Super Node + bundled persistent storage
+     (baseline `30 GiB` `CLOUD_BSSD`);
+  2. **Pro (`专业版`)**: `8C 16G` AMD Super Node + bundled persistent storage
+     (baseline `100 GiB` `CLOUD_BSSD`);
+  3. **AI Research (`AI 科研版` — GPU)**: TKE Super Node GPU Pod (`T4` /
+     `1/2*T4` / `A10` per regional/instance catalog profile, honoring TKE's
+     mandatory GPU+CPU+Memory pairings such as `1*T4` with `8C 32G` or
+     `1/2*T4` with `8C 32G`) + bundled persistent storage (`100–200 GiB`
+     `CLOUD_BSSD`), gated by instance-profile enablement and multi-zone
+     capacity preflight before any debit.
+- **No Default Auto-Sleep (Long-Running Agent Task Protection)**: Running
+  Workspaces default to 7×24 always-on and never auto-sleep on HTTP idle
+  because autonomous Agent tasks can run for hours without browser traffic. Any
+  future optional idle-sleep policy must be explicitly opt-in by the Workspace
+  owner and gated on fresh Runtime readback proving `active_agent_runs == 0`.
+- **Zero-Loss Ceiling Prepayment With Manual Stop-And-Refund (`StopWorkspace` /
+  `StartWorkspace`)**: Keep low-frequency Sub2API wallet settlement while
+  guaranteeing zero platform financial loss even at 100% 7×24 utilization
+  (never gambling on user idle rates). Each active period is prepaid upfront at
+  its 100% 7×24 ceiling price (standard 30-day monthly ceiling for CPU tiers;
+  optional shorter ceiling blocks such as 7-day or 30-day for high-cost GPU
+  tiers under the identical formula) via one Sub2API debit. Customers may
+  manually invoke `StopWorkspace` (`关机省钱（保留数据）`) anytime: Fabric
+  immediately terminates the Super Node Pod (halting compute billing), Workspace
+  settles consumed whole days (rounded up, minimum 1 day) and refunds unused
+  whole days back to Sub2API immediately
+  ([invariants](invariants.md#serverless-prepayment-and-data-custody)). Clicking
+  `StartWorkspace` quotes and prepays a new ceiling period and reattaches the
+  preserved persistent data.
+- **Three-Stage Beginner-Friendly, Hard-To-Lose Data Custody**:
+  1. **Running (`运行中`)**: Active Super Node Pod bound to its pay-as-you-go
+     `CLOUD_BSSD` volume;
+  2. **Stopped — Hot Retained (`已关机・数据热保留`)**: Compute Pod scaled to 0
+     (zero compute cost); `CLOUD_BSSD` remains intact for a bounded hot
+     retention window (default 7 days) allowing fast (~10s) `StartWorkspace`;
+  3. **Archived — Cold Protected (`已归档・冷存保护`)**: After the hot window
+     expires (or after an unpaid period expires), an automated Fabric archive
+     job streams a compressed `tar.zst` archive into private tenant-scoped
+     Tencent COS, verifies byte size and SHA-256 digest readback, and only then
+     releases `CLOUD_BSSD` immediately (no recycle-bin wait). Archived data stays
+     protected in COS for a bounded cold retention window (default 90 days),
+     supporting one-click pre-signed backup download or one-click
+     `RestoreWorkspace` (provision `CLOUD_BSSD` -> verified decompress -> start
+     Pod).
 
 ## Ordinary Source Development And CI
 

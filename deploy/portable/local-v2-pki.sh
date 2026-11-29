@@ -16,9 +16,10 @@
 # Usage: local-v2-pki.sh <output-directory>
 #
 # The output directory holds ca.crt, ca.key, one <service>.crt/<service>.key per
-# process and the proxy certificate. The private keys stay 0600 and the
-# directory stays 0700; the local v2 Compose file mounts the directory into the
-# owner containers as root, which is the only identity that may read them.
+# process and the proxy certificate. The private keys stay 0644 and the
+# directory stays 0755 so the owner containers can read them as the product
+# image's own non-root application user; the installation keeps the enclosing
+# directory 0700, so only the installation's own user can reach the material.
 set -eu
 
 output="${1:-}"
@@ -30,10 +31,9 @@ fi
 
 # The owner processes of the local v2 topology. "tenant" is the deployment unit
 # that carries the CloudIdentity and Gateway owners, so it presents the tenant
-# service identity. "console_bff" and "control_plane" are transport principals
-# rather than data owners, but they are peers on the same boundary, so they get
-# certificates too.
-services="tenant capability build runtime_control workspace serve resource_catalog ledger fabric console_bff control_plane"
+# service identity. "console_bff" is a transport principal rather than a data
+# owner, but it is a peer on the same boundary, so it gets a certificate too.
+services="tenant capability build runtime_control workspace serve resource_catalog ledger fabric console_bff"
 
 openssl="${OPENSSL:-openssl}"
 if ! command -v "$openssl" >/dev/null 2>&1; then
@@ -43,7 +43,7 @@ fi
 
 mkdir -p "$output"
 cd "$output"
-chmod 700 "$output"
+chmod 755 "$output"
 
 cat >ca.cnf <<'CA'
 [req]
@@ -61,7 +61,7 @@ CA
 
 "$openssl" req -x509 -newkey rsa:2048 -nodes -sha256 -days 825 \
   -keyout ca.key -out ca.crt -config ca.cnf >/dev/null 2>&1
-chmod 600 ca.key
+chmod 644 ca.key
 
 issue() {
   name="$1"
@@ -89,7 +89,7 @@ REQ
   "$openssl" x509 -req -in "$name.csr" -CA ca.crt -CAkey ca.key -CAcreateserial \
     -out "$name.crt" -days 825 -sha256 -extfile "$name.ext.cnf" -extensions v3_req >/dev/null 2>&1
   rm -f "$name.csr" "$name.req.cnf" "$name.ext.cnf"
-  chmod 600 "$name.key"
+  chmod 644 "$name.key"
   chmod 644 "$name.crt"
 }
 

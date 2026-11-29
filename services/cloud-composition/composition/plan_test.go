@@ -50,9 +50,9 @@ func TestPlanDerivesTheDependenciesFromTheContractEdges(t *testing.T) {
 		"build": {"capability"},
 		// The Runtime Control owner requires the Capability owner.
 		"runtime-control": {"capability"},
-		// The Control Plane reaches no owner over the typed contract, so it
-		// waits for nothing.
-		"control-plane": {},
+		// The Console BFF requires the CloudIdentity deployment unit, which
+		// the contract declares before it, so it waits for that unit.
+		"console-bff": {"gateway-integration"},
 	}
 	for service, expected := range cases {
 		dependencies := dependenciesOf(t, plan, service)
@@ -106,15 +106,23 @@ func TestPlanActivatesAConfiguredEdgeOnlyWhenTheInstallationConfiguresIt(t *test
 	if strings.Join(dependencies, ",") != "capability" {
 		t.Fatalf("the Workspace owner waits for %v, the configured Capability transport makes it wait for capability", dependencies)
 	}
-	identity, err := NewPlan(topology, environment{"OPL_CLOUD_IDENTITY_URL": "https://identity.example"}.getenv)
+	identity, err := NewPlan(topology, environment{
+		"OPL_LEDGER_ADDR":        ":8189",
+		"OPL_CLOUD_IDENTITY_URL": "https://identity.example",
+	}.getenv)
 	if err != nil {
 		t.Fatalf("build the composition plan: %v", err)
 	}
-	// The retained Control Plane reaches no owner over the typed contract, so
-	// configuring the CloudIdentity address activates no dependency for it.
-	dependencies = dependenciesOf(t, identity, "control-plane")
+	// The Ledger owner reaches the CloudIdentity deployment unit over a
+	// configured transport: configuring the address activates that transport,
+	// and because the contract declares the CloudIdentity deployment unit
+	// after the Ledger owner, the activation creates no wait.
+	if _, active := stepFor(t, identity, "ledger").Process.PeerEnvironment["OPL_CLOUD_IDENTITY_URL"]; !active {
+		t.Fatal("configuring the CloudIdentity address must activate the Ledger owner's transport to the CloudIdentity deployment unit")
+	}
+	dependencies = dependenciesOf(t, identity, "ledger")
 	if len(dependencies) != 0 {
-		t.Fatalf("the Control Plane waits for %v, it reaches no owner", dependencies)
+		t.Fatalf("the Ledger owner waits for %v, it reaches no owner the contract declares before it", dependencies)
 	}
 }
 

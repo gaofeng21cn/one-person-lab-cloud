@@ -22,7 +22,6 @@ import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 
 import { presentAccountStatus } from "../app/customer-experience-model.ts";
 import { hasCloudTenantAccess } from "../app/authorization-error.ts";
-import { cloudIdentity } from "../app/console-identity.ts";
 import type { ConsoleNavigationId, ConsoleRoute } from "../app/console-router.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { adminMenu, customerMenu } from "../console-model.ts";
@@ -80,7 +79,7 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
   const accountReturnFocusRef = useRef<HTMLElement | null>(null);
   const { sidebarOpen, globalSlide, setSidebarOpen, setGlobalSlide } = controller;
   const adminSurface = controller.route?.surface === "admin";
-  const deEmphasizeWorkspaces = cloudIdentity && Boolean(controller.session) && !hasCloudTenantAccess(controller.session);
+  const deEmphasizeWorkspaces = Boolean(controller.session) && !hasCloudTenantAccess(controller.session);
   const accountStatus = presentAccountStatus(controller.session?.user.status);
   const unreadAnnouncementCount = !adminSurface && controller.customerAnnouncements.announcements.value?.available
     ? controller.customerAnnouncements.announcements.value.data.items.filter((item) => !item.read).length
@@ -282,7 +281,7 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
             ) : null}
           </div>
           <div className="account-band-action">
-            {cloudIdentity && !adminSurface ? (
+            {!adminSurface ? (
               <Button onClick={() => { setGlobalSlide(""); controller.navigate("/console/connections"); }} size="sm" variant="outline">桌面与本地能力</Button>
             ) : null}
             <Button onClick={() => void controller.signOut()} variant="outline"><LogOut aria-hidden size={16} />退出登录</Button>

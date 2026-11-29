@@ -17,11 +17,8 @@ import (
 
 	"google.golang.org/grpc"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
-	contracts "opl-cloud/packages/contracts/go"
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
-
-const controlPlaneOwner = "control_plane"
 
 // The Console BFF is a deployment unit, not a data owner. owneridentity keeps
 // it as a transport principal, so it has no owner identity to parse and no
@@ -30,14 +27,13 @@ const controlPlaneOwner = "control_plane"
 const consoleBFFDeploymentUnit = "console_bff"
 
 type result struct {
-	SchemaVersion      int                        `json:"schemaVersion"`
-	Owner              string                     `json:"owner"`
-	Status             string                     `json:"status"`
-	ErrorCode          string                     `json:"errorCode,omitempty"`
-	Health             *healthResult              `json:"health,omitempty"`
-	ProductSourceSHA   string                     `json:"productSourceSha,omitempty"`
-	FabricReadiness    *contracts.FabricReadiness `json:"fabricReadiness,omitempty"`
-	TransportPrincipal string                     `json:"transportPrincipal,omitempty"`
+	SchemaVersion      int           `json:"schemaVersion"`
+	Owner              string        `json:"owner"`
+	Status             string        `json:"status"`
+	ErrorCode          string        `json:"errorCode,omitempty"`
+	Health             *healthResult `json:"health,omitempty"`
+	ProductSourceSHA   string        `json:"productSourceSha,omitempty"`
+	TransportPrincipal string        `json:"transportPrincipal,omitempty"`
 }
 
 type healthResult struct {
@@ -49,7 +45,6 @@ type config struct {
 	Address           string
 	ExpectedSourceSHA string
 	Timeout           time.Duration
-	HealthOnly        bool
 }
 
 func main() {
@@ -79,17 +74,10 @@ func probeFromArgs(args []string, getenv func(string) string) (result, error) {
 	addressArg := flags.String("addr", "", "owner gRPC address, or a deployment unit's or the Ledger owner's HTTP address")
 	expectedArg := flags.String("expected-source-sha", "", "expected baked ProductSourceSHA")
 	timeoutArg := flags.Duration("timeout", 5*time.Second, "probe timeout")
-	healthOnly := flags.Bool("health-only", false, "check Control Plane health and source identity")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		return resultFor(*ownerArg), errors.New("usage_invalid")
 	}
 	ownerText := strings.TrimSpace(*ownerArg)
-	if strings.EqualFold(ownerText, controlPlaneOwner) {
-		return probeControlPlane(config{Address: *addressArg, ExpectedSourceSHA: *expectedArg, Timeout: *timeoutArg, HealthOnly: *healthOnly}, getenv)
-	}
-	if *healthOnly {
-		return resultFor(ownerText), errors.New("usage_invalid")
-	}
 	if strings.EqualFold(ownerText, consoleBFFDeploymentUnit) {
 		return probeConsoleBFF(config{Address: *addressArg, Timeout: *timeoutArg}, getenv)
 	}
@@ -183,60 +171,6 @@ func probeGRPC(cfg config, getenv func(string) string) (result, error) {
 	out.Health = &healthResult{Status: response.GetStatus().String()}
 	if response.GetStatus() != healthpb.HealthCheckResponse_SERVING {
 		return out, errors.New("health_not_serving")
-	}
-	out.Status = "ok"
-	return out, nil
-}
-
-func probeControlPlane(cfg config, getenv func(string) string) (result, error) {
-	out := resultFor(controlPlaneOwner)
-	if cfg.Timeout <= 0 {
-		return out, errors.New("timeout_invalid")
-	}
-	base := strings.TrimSpace(cfg.Address)
-	if base == "" {
-		base = strings.TrimSpace(getenv("CONTROL_PLANE_ADDR"))
-	}
-	if base == "" {
-		base = "127.0.0.1:8787"
-	}
-	base = httpBaseURL(base)
-	client := &http.Client{Timeout: cfg.Timeout}
-	healthResponse, err := getJSON(client, base+"/api/healthz")
-	if err != nil {
-		return out, fmt.Errorf("control_plane_health: %w", err)
-	}
-	sha, ok := healthResponse["productSourceSha"].(string)
-	if !ok || strings.TrimSpace(sha) == "" {
-		return out, errors.New("product_source_sha_missing")
-	}
-	out.ProductSourceSHA = strings.TrimSpace(sha)
-	expected := strings.TrimSpace(cfg.ExpectedSourceSHA)
-	if expected == "" {
-		expected = strings.TrimSpace(getenv("OPL_RELEASE_SHA"))
-	}
-	if expected != "" && out.ProductSourceSHA != expected {
-		return out, errors.New("product_source_sha_mismatch")
-	}
-	if cfg.HealthOnly {
-		out.Status = "ok"
-		return out, nil
-	}
-	readinessBody, err := getJSON(client, base+"/api/runtime/readiness")
-	if err != nil {
-		return out, fmt.Errorf("fabric_readiness: %w", err)
-	}
-	encoded, err := json.Marshal(readinessBody)
-	if err != nil {
-		return out, fmt.Errorf("fabric_readiness_decode: %w", err)
-	}
-	var readiness contracts.FabricReadiness
-	if err := json.Unmarshal(encoded, &readiness); err != nil {
-		return out, fmt.Errorf("fabric_readiness_decode: %w", err)
-	}
-	out.FabricReadiness = &readiness
-	if !readiness.ServiceReady {
-		return out, errors.New("fabric_not_service_ready")
 	}
 	out.Status = "ok"
 	return out, nil

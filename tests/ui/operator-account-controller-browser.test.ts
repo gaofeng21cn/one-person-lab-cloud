@@ -142,7 +142,7 @@ test("Operator Account rejects an older retry result for the same page", { timeo
   let reads = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/accounts?*", async (route) => {
+    await page.route("**/api/v2/operator/accounts?*", async (route) => {
       reads += 1;
       if (reads === 1) return fulfill(route, unavailable<OperatorAccountPageDTO>());
       if (reads === 2) {
@@ -186,7 +186,7 @@ test("Operator Account invalidates a pending list completion after route exit", 
   let reads = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/accounts?*", async (route) => {
+    await page.route("**/api/v2/operator/accounts?*", async (route) => {
       reads += 1;
       if (reads === 1) {
         firstRequestHeld.resolve();
@@ -231,16 +231,16 @@ test("Operator Account suppresses a pending command completion after route exit"
   let reads = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/accounts?*", async (route) => {
+    await page.route("**/api/v2/operator/accounts?*", async (route) => {
       reads += 1;
       await fulfill(route, accountPage([active]));
     });
-    await page.route("**/api/operator/accounts/acct-route-command/workspace-purchase-eligibility", async (route) => {
+    await page.route("**/api/v2/operator/accounts/*/workspace-purchase-eligibility", async (route) => {
       commandHeld.resolve();
       await releaseCommand.promise;
       const result: OperatorWorkspacePurchaseEligibilityCommandDTO = {
         operationId: "workspace-purchase-eligibility-route-exit",
-        accountId: active.accountId,
+        accountId: active.sub2apiUserId,
         status: "succeeded",
         workspacePurchaseEnabled: false
       };
@@ -271,9 +271,6 @@ test("Operator Account suppresses a pending command completion after route exit"
 });
 
 test("Operator Account provision retries response loss with the original normalized intent", { timeout: 60_000 }, async (t) => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
-  t.after(() => { if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY; else process.env.VITE_CONSOLE_IDENTITY = previousIdentity; });
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   const base = account("acct-base", "base@example.com");
@@ -330,9 +327,6 @@ test("Operator Account provision retries response loss with the original normali
 });
 
 test("Operator Account keeps a pending provision claimed when its Modal closes and reopens", { timeout: 60_000 }, async (t) => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
-  t.after(() => { if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY; else process.env.VITE_CONSOLE_IDENTITY = previousIdentity; });
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   const base = account("acct-provision-claim-base", "provision-claim-base@example.com");
@@ -404,198 +398,6 @@ test("Operator Account keeps a pending provision claimed when its Modal closes a
   }
 });
 
-test("Operator Account disable retains its key until identity, status, and readback all match", { timeout: 60_000 }, async () => {
-  const demo = await startConsoleDemoServer({ port: 0, log: false });
-  const browser = await launchBrowser({ headless: true });
-  const active = account("acct-disable", "disable@example.com");
-  let projection = active;
-  let attempts = 0;
-  const keys: string[] = [];
-  try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/accounts?*", (route) => fulfill(route, accountPage([projection])));
-    await page.route("**/api/operator/accounts/acct-disable/disable", async (route) => {
-      attempts += 1;
-      keys.push(route.request().headers()["idempotency-key"] || "");
-      const result: OperatorAccountCommandDTO = {
-        operationId: `account-disable-${attempts}`,
-        accountId: attempts === 2 ? "acct-other" : active.accountId,
-        status: attempts === 3 ? "pending" : "succeeded"
-      };
-      if (attempts === 4) projection = { ...active, status: "disabled" };
-      await fulfill(route, result);
-    });
-
-    await login(page, demo.origin);
-    await openAccounts(page, demo.origin);
-    const inspector = await openInspector(page, active.email);
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
-      await inspector.getByRole("button", { name: "停用", exact: true }).click();
-      await page.getByRole("dialog", { name: "停用客户账号" }).getByRole("button", { name: "确认停用", exact: true }).click();
-      await page.getByText(unknownWriteMessage, { exact: true }).waitFor({ state: "visible" });
-    }
-    await inspector.getByRole("button", { name: "停用", exact: true }).click();
-    await page.getByRole("dialog", { name: "停用客户账号" }).getByRole("button", { name: "确认停用", exact: true }).click();
-    await page.getByText("客户已停用", { exact: true }).waitFor({ state: "visible" });
-
-    assert.equal(keys.length, 4);
-    assert.ok(keys[0]);
-    assert.deepEqual(keys, [keys[0], keys[0], keys[0], keys[0]]);
-  } finally {
-    await browser.close();
-    await demo.close();
-  }
-});
-
-test("Operator Account keeps a pending disable claimed across route exit and re-entry", { timeout: 60_000 }, async () => {
-  const demo = await startConsoleDemoServer({ port: 0, log: false });
-  const browser = await launchBrowser({ headless: true });
-  const active = account("acct-disable-claim", "disable-claim@example.com");
-  const disabled = { ...active, status: "disabled" as const };
-  const firstRequestHeld = deferred();
-  const releaseFirstRequest = deferred();
-  const firstRequestSettled = deferred();
-  const secondRequestHeld = deferred();
-  const releaseSecondRequest = deferred();
-  const keys: string[] = [];
-  const readPages: number[] = [];
-  const firstPageAccount = account("acct-disable-claim-first-page", "disable-claim-first-page@example.com");
-  const secondPageAccount = account("acct-disable-claim-second-page", "disable-claim-second-page@example.com");
-  let projection = active;
-  try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/accounts?*", (route) => {
-      const requestedPage = Number(new URL(route.request().url()).searchParams.get("page"));
-      readPages.push(requestedPage);
-      const items = requestedPage === 1
-        ? [firstPageAccount]
-        : requestedPage === 2
-          ? [projection === active ? active : secondPageAccount]
-          : [projection];
-      return fulfill(route, accountPage(items, requestedPage, 41));
-    });
-    await page.route("**/api/operator/accounts/acct-disable-claim/disable", async (route) => {
-      keys.push(route.request().headers()["idempotency-key"] || "");
-      if (keys.length === 1) {
-        firstRequestHeld.resolve();
-        await releaseFirstRequest.promise;
-        await route.abort("failed");
-        firstRequestSettled.resolve();
-        return;
-      }
-      projection = disabled;
-      secondRequestHeld.resolve();
-      await releaseSecondRequest.promise;
-      const result: OperatorAccountCommandDTO = {
-        operationId: "account-disable-claim",
-        accountId: active.accountId,
-        status: "succeeded"
-      };
-      await fulfill(route, result);
-    });
-
-    await login(page, demo.origin);
-    await openAccounts(page, demo.origin);
-    await page.getByRole("navigation", { name: "账号分页" }).getByRole("button", { name: "下一页" }).click();
-    const firstInspector = await openInspector(page, active.email);
-    await firstInspector.getByRole("button", { name: "停用", exact: true }).click();
-    await page.getByRole("dialog", { name: "停用客户账号" }).getByRole("button", { name: "确认停用", exact: true }).click();
-    await firstRequestHeld.promise;
-
-    await page.locator(".side-nav").getByRole("link", { name: "运维概览", exact: true }).click();
-    await page.waitForFunction(() => window.location.pathname === "/admin/overview");
-    await page.locator(".side-nav").getByRole("link", { name: "用户与权限", exact: true }).click();
-    const reenteredInspector = await openInspector(page, active.email);
-    const reenteredDisable = reenteredInspector.getByRole("button", { name: "停用", exact: true });
-    assert.equal(await reenteredDisable.isDisabled(), true);
-    assert.equal(keys.length, 1);
-
-    releaseFirstRequest.resolve();
-    await firstRequestSettled.promise;
-    await page.waitForFunction(() => {
-      const drawer = document.querySelector<HTMLElement>(".account-inspector-drawer");
-      const button = [...(drawer?.querySelectorAll<HTMLButtonElement>("button") || [])]
-        .find((candidate) => candidate.textContent?.trim() === "停用");
-      return Boolean(button && !button.disabled);
-    });
-    const secondCommandReadStart = readPages.length;
-    await reenteredDisable.click();
-    await page.getByRole("dialog", { name: "停用客户账号" }).getByRole("button", { name: "确认停用", exact: true }).click();
-    await secondRequestHeld.promise;
-    await page.getByRole("navigation", { name: "账号分页" }).getByRole("button", { name: "上一页" }).click();
-    await accountRow(page, firstPageAccount.email).waitFor({ state: "visible" });
-    releaseSecondRequest.resolve();
-    await page.getByText("客户已停用", { exact: true }).waitFor({ state: "visible" });
-
-    assert.equal(keys.length, 2);
-    assert.ok(keys[0]);
-    assert.equal(keys[1], keys[0]);
-    assert.deepEqual(readPages.slice(secondCommandReadStart), [1, 2, 1, 3]);
-    await page.getByRole("navigation", { name: "账号分页" }).getByText("第 1 / 3 页", { exact: true }).waitFor({ state: "visible" });
-    await accountRow(page, firstPageAccount.email).waitFor({ state: "visible" });
-    assert.equal(await accountRow(page, active.email).count(), 0);
-  } finally {
-    releaseFirstRequest.resolve();
-    releaseSecondRequest.resolve();
-    await browser.close();
-    await demo.close();
-  }
-});
-
-test("Operator Account removes a stale origin row when disable readback finds a migrated target", { timeout: 60_000 }, async () => {
-  const demo = await startConsoleDemoServer({ port: 0, log: false });
-  const browser = await launchBrowser({ headless: true });
-  const active = account("acct-disable-migrated", "disable-migrated@example.com");
-  const disabled = { ...active, status: "disabled" as const };
-  const firstPageAccount = account("acct-disable-migrated-first", "disable-migrated-first@example.com");
-  const secondPageAccount = account("acct-disable-migrated-second", "disable-migrated-second@example.com");
-  const readPages: number[] = [];
-  const keys: string[] = [];
-  let moved = false;
-  try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/accounts?*", (route) => {
-      const requestedPage = Number(new URL(route.request().url()).searchParams.get("page"));
-      readPages.push(requestedPage);
-      const items = requestedPage === 1
-        ? [firstPageAccount]
-        : requestedPage === 2
-          ? [moved ? secondPageAccount : active]
-          : [disabled];
-      return fulfill(route, accountPage(items, requestedPage, 41));
-    });
-    await page.route("**/api/operator/accounts/acct-disable-migrated/disable", async (route) => {
-      keys.push(route.request().headers()["idempotency-key"] || "");
-      moved = true;
-      const result: OperatorAccountCommandDTO = {
-        operationId: "account-disable-migrated",
-        accountId: active.accountId,
-        status: "succeeded"
-      };
-      await fulfill(route, result);
-    });
-
-    await login(page, demo.origin);
-    await openAccounts(page, demo.origin);
-    await page.getByRole("navigation", { name: "账号分页" }).getByRole("button", { name: "下一页" }).click();
-    const inspector = await openInspector(page, active.email);
-    const commandReadStart = readPages.length;
-    await inspector.getByRole("button", { name: "停用", exact: true }).click();
-    await page.getByRole("dialog", { name: "停用客户账号" }).getByRole("button", { name: "确认停用", exact: true }).click();
-    await page.getByText("客户已停用", { exact: true }).waitFor({ state: "visible" });
-
-    assert.deepEqual(readPages.slice(commandReadStart), [2, 1, 3]);
-    assert.equal(keys.length, 1);
-    assert.ok(keys[0]);
-    await page.getByRole("navigation", { name: "账号分页" }).getByText("第 2 / 3 页", { exact: true }).waitFor({ state: "visible" });
-    await accountRow(page, secondPageAccount.email).waitFor({ state: "visible" });
-    assert.equal(await accountRow(page, active.email).count(), 0);
-  } finally {
-    await browser.close();
-    await demo.close();
-  }
-});
-
 test("Operator Account eligibility retains its key across command and readback mismatches", { timeout: 60_000 }, async () => {
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
@@ -608,19 +410,21 @@ test("Operator Account eligibility retains its key across command and readback m
   let reads = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/accounts?*", async (route) => {
+    await page.route("**/api/v2/operator/accounts?*", async (route) => {
       reads += 1;
       await fulfill(route, accountPage([projection]));
     });
-    await page.route("**/api/operator/accounts/acct-eligibility-stale/workspace-purchase-eligibility", async (route) => {
+    await page.route("**/api/v2/operator/accounts/*/workspace-purchase-eligibility", async (route) => {
       attempts += 1;
       keys.push(route.request().headers()["idempotency-key"] || "");
+      // The owner accepts the command, but the account list still reports the
+      // old eligibility until the third attempt's readback catches up.
       if (attempts === 3) projection = { ...eligible, workspacePurchaseEnabled: false };
       const result: OperatorWorkspacePurchaseEligibilityCommandDTO = {
         operationId: `workspace-purchase-eligibility-${attempts}`,
-        accountId: eligible.accountId,
+        accountId: eligible.sub2apiUserId,
         status: "succeeded",
-        workspacePurchaseEnabled: attempts === 1
+        workspacePurchaseEnabled: false
       };
       await fulfill(route, result);
     });
@@ -633,19 +437,22 @@ test("Operator Account eligibility retains its key across command and readback m
       await revoke.click();
       await page.getByRole("dialog", { name: "撤销工作空间购买资格" }).getByRole("button", { name: "确认撤销", exact: true }).click();
     };
+    // The command is accepted, so the Console reads the account list back.
+    // The list still reports the old eligibility, so the readback does not
+    // match and the Console keeps its intent instead of claiming a revocation.
     await confirmRevoke();
     await page.getByText(unknownWriteMessage, { exact: true }).waitFor({ state: "visible" });
-    assert.equal(reads, 1);
+    assert.equal(reads, 2);
     assert.equal(await page.getByText("已撤销 Workspace 新购资格", { exact: true }).count(), 0);
 
     await revoke.click();
     await Promise.all([
       page.waitForResponse((response) => response.request().method() === "GET"
-        && new URL(response.url()).pathname === "/api/operator/accounts"),
+        && new URL(response.url()).pathname === "/api/v2/operator/accounts"),
       page.getByRole("dialog", { name: "撤销工作空间购买资格" }).getByRole("button", { name: "确认撤销", exact: true }).click()
     ]);
     await page.getByText(unknownWriteMessage, { exact: true }).waitFor({ state: "visible" });
-    assert.equal(reads, 2);
+    assert.equal(reads, 3);
     assert.equal(await page.getByText("已撤销 Workspace 新购资格", { exact: true }).count(), 0);
 
     await confirmRevoke();
@@ -654,7 +461,7 @@ test("Operator Account eligibility retains its key across command and readback m
     assert.equal(keys.length, 3);
     assert.ok(keys[0]);
     assert.deepEqual(keys, [keys[0], keys[0], keys[0]]);
-    assert.equal(reads, 3);
+    assert.equal(reads, 4);
     await accountRow(page, eligible.email).getByText("不可新购 Workspace", { exact: true }).waitFor({ state: "visible" });
   } finally {
     await browser.close();
@@ -670,13 +477,13 @@ test("Operator Account session reset discards a stale eligibility intent", { tim
   const keys: string[] = [];
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/accounts?*", (route) => fulfill(route, accountPage([projection])));
-    await page.route("**/api/operator/accounts/acct-eligibility/workspace-purchase-eligibility", async (route) => {
+    await page.route("**/api/v2/operator/accounts?*", (route) => fulfill(route, accountPage([projection])));
+    await page.route("**/api/v2/operator/accounts/*/workspace-purchase-eligibility", async (route) => {
       keys.push(route.request().headers()["idempotency-key"] || "");
       if (keys.length === 2) projection = { ...ineligible, workspacePurchaseEnabled: true };
       const result: OperatorWorkspacePurchaseEligibilityCommandDTO = {
         operationId: `workspace-purchase-eligibility-${keys.length}`,
-        accountId: ineligible.accountId,
+        accountId: ineligible.sub2apiUserId,
         status: "succeeded",
         workspacePurchaseEnabled: true
       };
@@ -709,29 +516,14 @@ test("Operator Account session reset discards a stale eligibility intent", { tim
   }
 });
 
-test("legacy accounts keep reads and hide retired activation", { timeout: 60_000 }, async () => {
-  const demo = await startConsoleDemoServer({ port: 0, log: false });
-  const browser = await launchBrowser({ headless: true });
-  try {
-    const page = await browser.newPage();
-    await login(page, demo.origin);
-    await openAccounts(page, demo.origin);
-    assert.equal(await page.getByRole("button", { name: "开通用户", exact: true }).count(), 0);
-    await page.getByText("新用户开通请使用 Cloud 控制台。", { exact: true }).waitFor();
-  } finally { await browser.close(); await demo.close(); }
-});
-
 test("Cloud operator pages expose reads, activation and purchase eligibility without retained write controls", { timeout: 60_000 }, async (t) => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
-  t.after(() => { if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY; else process.env.VITE_CONSOLE_IDENTITY = previousIdentity; });
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   try {
     const page = await browser.newPage();
     // Authenticate only the isolated fixture. UI identity is the Cloud session
     // returned below; no production cookie or identity translation is used.
-    await page.request.post(`${demo.origin}/api/auth/login`, { data: CONSOLE_DEMO_CREDENTIALS.admin });
+    await page.request.post(`${demo.origin}/api/v2/auth/login`, { data: { username: CONSOLE_DEMO_CREDENTIALS.admin.email, password: CONSOLE_DEMO_CREDENTIALS.admin.password } });
     const legacyWrites: string[] = [];
     const cloudEligibilityWrites: string[] = [];
     let revokedActorId = "";
@@ -755,7 +547,10 @@ test("Cloud operator pages expose reads, activation and purchase eligibility wit
         });
       }
       if (url.pathname.startsWith("/api/v2/operator/")) {
-        const response = await page.request.get(route.request().url().replace("/api/v2/", "/api/"));
+        // The operator reads come from the owner's own routes; the demo
+        // fixture answers them and the test only reflects the revocation it
+        // just commanded.
+        const response = await page.request.get(route.request().url());
         if (url.pathname === "/api/v2/operator/accounts" && revokedActorId) {
           const payload = await response.json();
           for (const item of payload?.data?.items ?? []) {
@@ -808,9 +603,6 @@ test("Cloud operator pages expose reads, activation and purchase eligibility wit
 });
 
 test("Cloud operator accounts list renders Gateway-only users, supports server search and delegated platform admin toggle", { timeout: 60_000 }, async (t) => {
-  const previousIdentity = process.env.VITE_CONSOLE_IDENTITY;
-  process.env.VITE_CONSOLE_IDENTITY = "cloud";
-  t.after(() => { if (previousIdentity === undefined) delete process.env.VITE_CONSOLE_IDENTITY; else process.env.VITE_CONSOLE_IDENTITY = previousIdentity; });
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
 

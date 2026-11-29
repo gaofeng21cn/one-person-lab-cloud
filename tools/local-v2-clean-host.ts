@@ -53,7 +53,7 @@ export function cleanHostInstallation({ template, compose, directory, sourceSha,
     OPL_PKI_DIR: resolve(directory, "pki"),
     OPL_PUBLIC_URL: "https://localhost:8443", OPL_PROXY_PORT: "8443",
     OPL_DOCKER_SUBNET: "172.29.0.0/24", OPL_POSTGRES_HOST: "172.29.0.10",
-    OPL_FABRIC_LOCAL_DOCKER_GATEWAY_CONTAINER: `${project}-control-plane`,
+    OPL_FABRIC_LOCAL_DOCKER_GATEWAY_CONTAINER: `${project}-gateway`,
     OPL_CAPABILITY_PACKAGE_SCHEMA_HOST_PATH: resolve(directory, "plugin.schema.json"),
     OPL_PUBLISHER_SCHEMA_DIGEST: publisherSchemaDigest,
     // The published Agent Plugins schema the Capability owner validates every

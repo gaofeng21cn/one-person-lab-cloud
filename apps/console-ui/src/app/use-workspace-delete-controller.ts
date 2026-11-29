@@ -3,12 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AuthSession, WorkspaceDeletionDTO, WorkspaceDTO } from "../api/dtos.ts";
 import {
   deleteWorkspace,
-  findWorkspaceInPages,
   getWorkspaceDeletion,
   readCustomerWorkspaceOwnerDetail,
   workspaceDeleteIdempotencyKey
 } from "../api/workspaces-api.ts";
-import { cloudIdentity } from "./console-identity.ts";
 import { requestConfirm } from "./confirm-dialog-store.ts";
 import {
   isWorkspaceDeleteNotFound,
@@ -25,7 +23,6 @@ interface WorkspaceDeleteDependencies {
   workspace: WorkspaceDTO | null;
   activeWorkspaceId: string;
   currentMutationRequest: () => () => boolean;
-  navigate: (path: string) => void;
   flash: (text: string, tone?: "good" | "danger") => void;
   friendlyError: (error: unknown) => string;
 }
@@ -39,7 +36,6 @@ export function useWorkspaceDeleteController({
   workspace,
   activeWorkspaceId,
   currentMutationRequest,
-  navigate,
   flash,
   friendlyError
 }: WorkspaceDeleteDependencies): WorkspaceDeleteCapability {
@@ -85,9 +81,9 @@ export function useWorkspaceDeleteController({
   useEffect(() => {
     const operation = readback.operation;
     const awaitingReadback = operation?.status === "pending"
-      || cloudIdentity && operation?.status === "deleted" && operation.pageState !== "completed" && operation.pageState !== "blocked";
+      || operation?.status === "deleted" && operation.pageState !== "completed" && operation.pageState !== "blocked";
     if (readback.workspaceId !== activeWorkspaceId || !awaitingReadback || loading || busy || issue) return;
-    const timer = window.setTimeout(() => void refresh(), cloudIdentity ? operation.pollAfterSeconds! * 1000 : 2000);
+    const timer = window.setTimeout(() => void refresh(), operation.pollAfterSeconds! * 1000);
     return () => window.clearTimeout(timer);
   }, [readback, activeWorkspaceId, loading, busy, issue]);
 
@@ -112,12 +108,9 @@ export function useWorkspaceDeleteController({
   ): Promise<boolean> => {
     try {
       // The authoritative confirmation is the same owner that accepted the
-      // deletion. A cloud Workspace keeps its owner row at status `deleted`, so
-      // the owner detail read is the confirmation; the legacy list remains the
-      // Control Plane's own absence readback.
-      const readback = cloudIdentity
-        ? await readCustomerWorkspaceOwnerDetail(workspaceId)
-        : await findWorkspaceInPages(workspaceId);
+      // deletion. A Workspace keeps its owner row at status `deleted`, so the
+      // owner detail read is the confirmation.
+      const readback = await readCustomerWorkspaceOwnerDetail(workspaceId);
       if (!requestIsCurrent(generation, requestStillCurrent, userId, csrfToken, workspaceId)) return false;
       if (!workspaceDeleteReadbackConfirmed(readback)) {
         setIssue("unconfirmed");
@@ -126,12 +119,8 @@ export function useWorkspaceDeleteController({
       }
       intents.current.delete(workspaceId);
       setIssue("");
-      // Keep the cloud owner's deletion and independent refund readback visible.
+      // Keep the owner's deletion and independent refund readback visible.
       // Resource completion does not establish the original refund's result.
-      if (!cloudIdentity) {
-        flash("Workspace 已删除");
-        navigate("/console/workspaces");
-      }
       return true;
     } catch {
       if (requestIsCurrent(generation, requestStillCurrent, userId, csrfToken, workspaceId)) {
@@ -157,7 +146,7 @@ export function useWorkspaceDeleteController({
       if (!requestIsCurrent(generation, requestStillCurrent, userId, csrfToken, workspaceId)) return;
       setReadback({ workspaceId, operation });
       setIssue("");
-      if (operation?.status === "deleted" && (!cloudIdentity || operation.pageState === "completed")) {
+      if (operation?.status === "deleted" && operation.pageState === "completed") {
         await confirmReadback(workspaceId, generation, requestStillCurrent, userId, csrfToken);
       }
     } catch {
@@ -176,18 +165,16 @@ export function useWorkspaceDeleteController({
   };
 
   const deleteCurrentWorkspace = async () => {
-    const canResumeAttention = cloudIdentity && readback.operation?.status === "manual_review";
+    const canResumeAttention = readback.operation?.status === "manual_review";
     if (!session || !workspace || workspace.id !== activeWorkspaceId || busy || loading
       || readback.workspaceId !== activeWorkspaceId || readback.operation && !canResumeAttention || issue === "unconfirmed") return;
-    const refundNotice = cloudIdentity
-      ? "资源删除与退款分别确认；符合原单退款政策时自动处理，退款结果以原单回读为准。"
-      : "删除和退款是独立操作；删除完成不代表退款完成，退款结果以原单回读为准。";
+    const refundNotice = "资源删除与退款分别确认；符合原单退款政策时自动处理，退款结果以原单回读为准。";
     const confirmed = await requestConfirm({
       title: `删除工作空间“${workspace.name || workspace.id}”`,
       description: `请先自行下载需要的数据。删除后数据无法恢复，关闭页面后仍会继续处理。${refundNotice}`,
       confirmLabel: "确认删除",
       tone: "danger",
-      requireText: cloudIdentity && workspace.name?.trim()
+      requireText: workspace.name?.trim()
         ? { label: `请输入工作空间名称“${workspace.name.trim()}”以确认删除`, expected: workspace.name.trim(), placeholder: workspace.name.trim() }
         : undefined
     });

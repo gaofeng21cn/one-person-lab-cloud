@@ -1082,64 +1082,6 @@ export interface OperatorWorkspacePageDTO {
   pageSize: number;
 }
 
-export interface WalletAdjustmentRequest {
-  kind: "recharge" | "debit" | "business_refund";
-  amountUsd: string;
-  reason: string;
-  relatedOperationId?: string;
-  confirmationAccountId: string;
-  tenantId?: string;
-}
-
-export interface WalletAdjustmentRecoveryRequest {
-  accountId: string;
-  evidenceRef: string;
-}
-
-export interface WalletAdjustmentUpstreamFailureDTO {
-  phase: string;
-  httpStatus?: number;
-  errorCode: string;
-  requestId?: string;
-}
-
-export interface WalletAdjustmentOperationDTO extends OperationStatusDTO {
-  accountId: string;
-  tenantId?: string;
-  kind: WalletAdjustmentRequest["kind"];
-  amountUsd: string;
-  reason: string;
-  beforeBalance: SourceEnvelope<MoneyDTO>;
-  afterBalance: SourceEnvelope<MoneyDTO>;
-  balanceHistoryRef?: string;
-  receiptId?: string;
-  actor: string;
-  relatedOperationId?: string;
-  upstreamFailure?: WalletAdjustmentUpstreamFailureDTO;
-  allowedActions?: Array<"recover_wallet_adjustment">;
-}
-
-export interface AdminRechargeRecordDTO {
-  id: string;
-  workspaceId?: string;
-  kind: "charge" | "refund" | "recharge" | "debit" | "business_refund";
-  amountUSDMicros: string;
-  status: "requested" | "confirmed" | "rejected" | "unknown";
-  actorId?: string;
-  reason?: string;
-  externalReference?: string;
-  receiptId?: string;
-  originalChargeOperationId?: string;
-  errorCode?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AdminRechargeRecordPageDTO {
-  items: AdminRechargeRecordDTO[];
-  nextCursor?: string;
-}
-
 export interface AnnouncementDTO {
   id: string;
   title: string;

@@ -1,16 +1,13 @@
 import {
-  AlertCircle, ChevronLeft, CircleCheck, CircleX, LockKeyhole, RefreshCw
+  AlertCircle, ChevronLeft, LockKeyhole, RefreshCw
 } from "lucide-react";
 import { RadioGroup } from "@openai/apps-sdk-ui/components/RadioGroup";
-import type { ReactNode } from "react";
 
 import type { WorkspaceLaunchController } from "../../app/console-controller-types.ts";
-import { cloudIdentity } from "../../app/console-identity.ts";
 import { isAgentLaunchSurface } from "../../app/workspace-launch-controller-model.ts";
 import type { AgentWorkspaceLaunchController } from "../../app/use-workspace-launch-controller.ts";
 import {
-  presentWorkspaceApplicationAvailability, presentWorkspaceApplicationInstallation,
-  presentWorkspaceLaunch, presentWorkspaceLaunchStage, presentWorkspaceOperationStatus,
+  presentWorkspaceApplicationAvailability, presentWorkspaceOperationStatus,
   presentWorkspaceResourceReadiness
 } from "../../app/workspace-experience-model.ts";
 import { Alert, Button, Checkbox, Field } from "../ui/index.ts";
@@ -30,33 +27,6 @@ function WorkspaceLaunchSteps({ current }: { current: "configure" | "confirm" | 
         </li>
       ))}
     </ol>
-  );
-}
-
-// The retained Console presents an accepted operation's own terms. It holds no
-// price for a purchase: the Control Plane withdrew its package-pricing catalog
-// and preview in the R6 slice, and the Resource Catalog prices new resources.
-function WorkspaceOrderSummary({
-  action,
-  controller
-}: {
-  action?: ReactNode;
-  controller: WorkspaceLaunchController;
-}) {
-  const operation = controller.launchOperation;
-  const total = operation?.totalChargeUsdMicros ?? null;
-
-  return (
-    <aside className="workspace-order-summary">
-      <header><span>开通摘要</span><strong>{operation?.packageId?.toUpperCase() || "暂未选择"}</strong></header>
-      <dl className="workspace-order-summary__facts">
-        <div><dt>工作空间</dt><dd>{operation?.name || "暂不可用"}</dd></div>
-        <div><dt>月度总额</dt><dd>{total !== null ? formatUsdMicros(total) : "暂不可用"}</dd></div>
-        <div><dt>价格版本</dt><dd>{operation?.priceVersion || "暂不可用"}</dd></div>
-        {!operation?.closeout || operation.closeout.status === "fulfilled" ? <div><dt>续费</dt><dd>{operation?.autoRenew ? "自动续费开启" : "自动续费关闭"}</dd></div> : null}
-      </dl>
-      {action ? <div className="workspace-order-summary__action">{action}</div> : null}
-    </aside>
   );
 }
 
@@ -236,33 +206,8 @@ export function WorkspaceLaunchPage({
   onRefresh: () => Promise<void>;
 }) {
   const agentController = controller as WorkspaceLaunchController & Partial<AgentWorkspaceLaunchController>;
-  if (isAgentLaunchSurface({ ...agentController, cloudIdentity })) {
+  if (isAgentLaunchSurface(agentController)) {
     return <AgentLaunchPage controller={agentController as AgentWorkspaceLaunchController} onBack={onBack} onRefresh={onRefresh} />;
-  }
-  if (controller.launchOperation) {
-    return <section className="workspace-launch-page" data-slide="C-WS-04"><LaunchOperation controller={controller} onBack={onBack} onRefresh={onRefresh} /></section>;
-  }
-  if (controller.launchRecoveryState !== "clear") {
-    const checking = controller.launchRecoveryState === "idle" || controller.launchRecoveryState === "checking";
-    const conflict = controller.launchRecoveryState === "conflict";
-    return (
-      <section className="workspace-launch-page" data-slide="C-WS-04">
-        <Button className="workspace-launch-back" onClick={onBack} size="sm" variant="ghost"><ChevronLeft aria-hidden size={16} />返回工作空间列表</Button>
-        {checking ? (
-          <div className="source-loading" aria-live="polite"><span className="spinner" />正在确认是否存在未完成的开通操作</div>
-        ) : (
-          <Alert
-            color="warning"
-            indicator={<AlertCircle size={18} />}
-            title={conflict ? "存在多个待确认的开通操作" : "暂时无法确认开通状态"}
-            description={conflict
-              ? "为避免重复扣费，请暂勿再次购买。刷新后确认仅有一个或没有未完成操作，才能继续开通。"
-              : "暂时无法确认是否已有未完成操作。为避免重复扣费，请暂勿再次购买。"}
-            actions={<Button onClick={() => void onRefresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={14} />重新检查</Button>}
-          />
-        )}
-      </section>
-    );
   }
 
   return (
@@ -278,79 +223,5 @@ export function WorkspaceLaunchPage({
         </div>
       </section>
     </section>
-  );
-}
-
-export function LaunchOperation({
-  compact,
-  controller,
-  onBack,
-  onRefresh
-}: {
-  compact?: boolean;
-  controller: WorkspaceLaunchController;
-  onBack: () => void;
-  onRefresh: () => Promise<void>;
-}) {
-  const operation = controller.launchOperation;
-  if (!operation) return null;
-  const operationPresentation = presentWorkspaceLaunch(operation);
-  const presentation = controller.launchPollIssue
-    ? presentWorkspaceLaunch({ status: "unconfirmed", workspaceId: undefined })
-    : operationPresentation;
-  const stagePresentation = presentWorkspaceLaunchStage(operation.phase);
-  const resultUnconfirmed = presentation.kind === "unconfirmed";
-  const installation = operation.applicationInstallation ? presentWorkspaceApplicationInstallation(operation.applicationInstallation) : null;
-  const content = (
-    <section className={`launch-operation ${compact ? "launch-operation--compact" : ""}`} data-slide="C-WS-04">
-      <div className="launch-operation-head"><div><h2>{presentation.title}</h2><p>{presentation.summary}</p></div></div>
-      {installation ? <Alert color={installation.tone} title={installation.title} description={installation.description} /> : null}
-      {!operation.closeout ? <div className="launch-current-phase"><span>当前进度</span><strong>{stagePresentation.label}</strong></div> : null}
-      <details className="launch-technical-details">
-        <summary>技术详情</summary>
-        <div className="launch-technical-details__body">
-          <dl className="operation-readback">
-            <div><dt>operation ID</dt><dd><code>{operation.operationId}</code></dd></div>
-            <div><dt>status</dt><dd><code>{operation.status}</code></dd></div>
-            <div><dt>phase</dt><dd><code>{operation.phase}</code></dd></div>
-            <div><dt>errorCode</dt><dd><code>{operation.errorCode || "无"}</code></dd></div>
-            <div><dt>blockReason</dt><dd><code>{operation.blockReason || "无"}</code></dd></div>
-            <div><dt>failureStage</dt><dd><code>{operation.failureStage || "无"}</code></dd></div>
-            <div><dt>创建时间</dt><dd>{formatDate(operation.createdAt, true)}</dd></div>
-            <div><dt>最后更新</dt><dd>{formatDate(operation.updatedAt, true)}</dd></div>
-          </dl>
-          <section aria-label="开通检查" className="launch-diagnostic">
-            <header><span>checks</span></header>
-          {operation.checks?.length ? (
-            <ul>
-              {operation.checks.map((check) => (
-                <li className={check.ok ? "is-ready" : "is-blocked"} key={check.name}>
-                  {check.ok ? <CircleCheck aria-hidden size={16} /> : <CircleX aria-hidden size={16} />}
-                  <code>{check.name}</code>
-                  <span>{check.ok ? "通过" : "未通过"}</span>
-                </li>
-              ))}
-            </ul>
-            ) : <p>暂无检查记录</p>}
-          </section>
-        </div>
-      </details>
-      <div className="launch-operation-actions">
-        {!resultUnconfirmed && operationPresentation.canOpenWorkspace ? <Button color="primary" onClick={() => void controller.openLaunchedWorkspace()}>查看工作空间</Button> : null}
-        <Button onClick={() => void (controller.launchPollIssue === "readback" ? controller.openLaunchedWorkspace() : onRefresh())} variant="outline"><RefreshCw aria-hidden size={16} />刷新状态</Button>
-        {operation.closeout ? <Button onClick={controller.openLaunchBilling} variant="outline">查看费用</Button> : null}
-        {!resultUnconfirmed && ["failed", "refunded"].includes(operationPresentation.kind) ? <Button onClick={onBack} variant="outline">返回列表</Button> : null}
-      </div>
-    </section>
-  );
-  if (compact) return content;
-  return (
-    <>
-      <WorkspaceLaunchSteps current="operation" />
-      <div className="workspace-launch-layout workspace-launch-layout--operation">
-        {content}
-        <WorkspaceOrderSummary controller={controller} />
-      </div>
-    </>
   );
 }

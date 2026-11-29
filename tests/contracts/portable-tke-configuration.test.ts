@@ -134,32 +134,16 @@ test("portable environment template declares the protected-resource and applicat
   assert.match(template, /^OPL_WORKSPACE_APPLICATION_DOMAIN=/m);
 });
 
-test("base Compose forwards the application-origin domain the Control Plane and Serve read", async () => {
-  const compose = YAML.parse(await readFile("compose.yaml", "utf8"));
-  const controlPlane = compose.services["control-plane"].environment;
-  assert.ok("OPL_WORKSPACE_APPLICATION_DOMAIN" in controlPlane, "Control Plane must receive the application-origin domain");
-  const controlPlaneReader = await readFile("services/control-plane/internal/server/workspace_application_origin.go", "utf8");
+test("the published Compose forwards the application-origin domain the Serve owner reads", async () => {
+  const compose = YAML.parse(await readFile("deploy/portable/compose.cloud.yaml", "utf8"));
+  const backend = compose.services["cloud-backend"].environment;
+  assert.ok("OPL_WORKSPACE_APPLICATION_DOMAIN" in backend, "the published Compose must forward the application-origin domain");
+  const topology = JSON.parse(await readFile("deploy/portable/opl-cloud-owner-topology.json", "utf8"));
+  const serve = topology.processes.find((process) => process.service === "serve");
+  assert.ok(serve, "the owner topology contract must declare the Serve owner");
+  assert.ok(serve.env.includes("OPL_WORKSPACE_APPLICATION_DOMAIN"), "the Serve owner must declare the application-origin domain");
   const serveReader = await readFile("services/serve/internal/delivery/routeorigin.go", "utf8");
-  assert.match(controlPlaneReader, /"OPL_WORKSPACE_APPLICATION_DOMAIN"/);
   assert.match(serveReader, /"OPL_WORKSPACE_APPLICATION_DOMAIN"/);
-});
-
-test("managed-TKE deployment explicitly enables the Workspace progression workers", async () => {
-  const base = YAML.parse(await readFile("compose.yaml", "utf8"));
-  const overlay = YAML.parse(await readFile("deploy/portable/compose.deployment-managed-tke.yaml", "utf8"));
-  const overlayEnvironment = overlay.services["control-plane"].environment;
-  const environment = {
-    ...base.services["control-plane"].environment,
-    ...overlayEnvironment
-  };
-  for (const name of [
-    "OPL_WORKSPACE_LAUNCH_WORKER_ENABLED",
-    "OPL_WORKSPACE_APPLICATION_DEPLOYMENT_WORKER_ENABLED",
-    "OPL_MONTHLY_BILLING_WORKER_ENABLED"
-  ]) {
-    assert.equal(overlayEnvironment[name], "1", `${name} must be declared by the managed-TKE deployment overlay`);
-    assert.equal(environment[name], "1", `${name} must be enabled by the managed-TKE deployment overlay`);
-  }
 });
 
 test("managed-TKE portable bundle resolves the runtime inputs and fails closed when they are missing", async () => {
@@ -180,7 +164,6 @@ test("managed-TKE portable bundle resolves the runtime inputs and fails closed w
     assert.equal(resolved.status, 0, [resolved.stdout, resolved.stderr].filter(Boolean).join("\n"));
     const services = JSON.parse(resolved.stdout).services;
     const fabricEnvironment = services.fabric.environment;
-    const controlPlaneEnvironment = services["control-plane"].environment;
     const inputs = {
       TENCENTCLOUD_SECRET_ID: "<replace-with-tencent-secret-id>",
       TENCENTCLOUD_SECRET_KEY: "<replace-with-tencent-secret-key>",
@@ -200,15 +183,8 @@ test("managed-TKE portable bundle resolves the runtime inputs and fails closed w
       assert.ok(!("TENCENTCLOUD_SECRET_ID" in service.environment), `${serviceName} must not receive provider credentials`);
       assert.ok(!("TENCENTCLOUD_SECRET_KEY" in service.environment), `${serviceName} must not receive provider credentials`);
     }
-    assert.equal(controlPlaneEnvironment.OPL_WORKSPACE_LAUNCH_WORKER_ENABLED, "1");
-    assert.equal(controlPlaneEnvironment.OPL_WORKSPACE_APPLICATION_DEPLOYMENT_WORKER_ENABLED, "1");
-    assert.equal(controlPlaneEnvironment.OPL_MONTHLY_BILLING_WORKER_ENABLED, "1");
-    for (const [name, value] of Object.entries(releaseIdentity)) {
-      assert.equal(controlPlaneEnvironment[name], value, `${name} must reach the managed workers unchanged`);
-    }
-
     const environment = await readFile(join(root, "opl-cloud.env"), "utf8");
-    for (const name of Object.keys({ ...inputs, ...releaseIdentity })) {
+    for (const name of Object.keys(inputs)) {
       for (const replacement of ["", `${name}=\n`]) {
         const missingPath = join(root, "opl-cloud.missing.env");
         await writeFile(missingPath, environment.replace(new RegExp(`^${name}=.*\\n`, "m"), replacement), { mode: 0o600 });

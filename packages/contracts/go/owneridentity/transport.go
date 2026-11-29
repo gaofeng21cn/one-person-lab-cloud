@@ -20,8 +20,10 @@ type Service string
 
 const ConsoleBFF Service = "console_bff"
 
-// ControlPlane is the retained process, not an additional target data owner.
-// It revalidates CloudIdentity before serving its original customer records.
+// ControlPlane is the transport principal the retired Control Plane process
+// presented. No owner process presents it any more; the constant stays in the
+// published transport contract because the Gateway Integration owner still
+// admits it as an inbound peer principal on its identity boundary.
 const ControlPlane Service = "control_plane"
 
 func (s Service) String() string { return string(s) }

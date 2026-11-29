@@ -138,9 +138,16 @@ npm run verify:local:focused -- --base <verified-base-ref>
   resources. Charges, purchases, renewals and deletion need separate explicit
   authorization and a bounded owner workflow; verification code must not clean
   customer resources or add a public test-billing mode.
-- Customer and verification CVM/CBS procurement uses approved prepaid monthly
-  policy. Never use `POSTPAID_BY_HOUR`. Secrets stay in approved secret stores
-  and authorized runtime boundaries.
+- Legacy CVM/CBS procurement on the transitional `tencent-tke` adapter remains
+  restricted to approved prepaid monthly policy (never `POSTPAID_BY_HOUR` for
+  CVM NodePools). On the converged `tencent-tke-serverless` adapter (TKE Super
+  Node Pods + per-Pod `CLOUD_BSSD` + COS cold archive), pay-as-you-go
+  serverless resources are permitted only through bounded Workspace-owned
+  operations backed by upfront ceiling prepayment (or explicitly authorized
+  protected Instance qualification) with per-tenant quotas, capacity preflight,
+  and reconciliation fences; ordinary CI and read-only verification remain
+  strictly non-spending. Secrets stay in approved secret stores and authorized
+  runtime boundaries.
 
 ## Release And Instance Boundary
 

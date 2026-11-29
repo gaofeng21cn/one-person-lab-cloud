@@ -109,11 +109,11 @@ test("Operator Announcement route renders its own page without the overview proj
       const page = await browser.newPage({ viewport });
       const listed = announcement("announcement-route", "Route-owned announcement");
       let overviewRequests = 0;
-      await page.route("**/api/operator/overview", async (route) => {
+      await page.route("**/api/v2/operator/overview", async (route) => {
         overviewRequests += 1;
         await route.abort("blockedbyclient");
       });
-      await page.route("**/api/operator/announcements?*", (route) => fulfill(route, announcementPage([listed])));
+      await page.route("**/api/v2/operator/announcements?*", (route) => fulfill(route, announcementPage([listed])));
 
       await login(page, demo.origin);
       await page.goto(`${demo.origin}/admin/announcements`, { waitUntil: "domcontentloaded" });
@@ -121,7 +121,7 @@ test("Operator Announcement route renders its own page without the overview proj
       await page.getByRole("heading", { level: 1, name: "公告管理", exact: true }).waitFor({ state: "visible" });
       await page.getByRole("heading", { level: 2, name: "公告管理", exact: true }).waitFor({ state: "visible" });
       await announcementCard(page, listed.title).waitFor({ state: "visible" });
-      await page.getByRole("button", { name: "新建草稿", exact: true }).waitFor({ state: "visible" });
+      await page.getByRole("button", { name: "发布公告", exact: true }).first().waitFor({ state: "visible" });
       assert.equal(await page.getByRole("heading", { level: 2, name: "运营总览", exact: true }).count(), 0);
       assert.equal(overviewRequests, 0);
 
@@ -163,7 +163,7 @@ test("Operator Announcement rejects an older retry result", { timeout: 60_000 },
   let reads = 0;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/announcements?*", async (route) => {
+    await page.route("**/api/v2/operator/announcements?*", async (route) => {
       reads += 1;
       if (reads === 1) return fulfill(route, unavailable<OperatorAnnouncementPageDTO>());
       if (reads === 2) {
@@ -199,17 +199,19 @@ test("Operator Announcement rejects an older retry result", { timeout: 60_000 },
 test("Operator Announcement create retries response loss with one normalized intent", { timeout: 60_000 }, async () => {
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
-  const created = announcement("announcement-created", "Normalized title", "draft", {
+  const created = announcement("announcement-created", "Normalized title", "published", {
     body: "Normalized body",
-    startsAt: "2026-08-28T01:00:00Z"
+    startsAt: "2026-08-28T01:00:00Z",
+    endsAt: "2026-09-28T01:00:00Z",
+    publishedAt: "2026-08-28T01:00:00Z"
   });
   const keys: string[] = [];
   const inputs: AnnouncementDraftRequest[] = [];
   let projection: AnnouncementDTO[] = [];
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/announcements?*", (route) => fulfill(route, announcementPage(projection)));
-    await page.route("**/api/operator/announcements", async (route) => {
+    await page.route("**/api/v2/operator/announcements?*", (route) => fulfill(route, announcementPage(projection)));
+    await page.route("**/api/v2/admin/announcements", async (route) => {
       if (route.request().method() !== "POST") return route.fallback();
       keys.push(route.request().headers()["idempotency-key"] || "");
       inputs.push(route.request().postDataJSON() as AnnouncementDraftRequest);
@@ -222,12 +224,16 @@ test("Operator Announcement create retries response loss with one normalized int
 
     await login(page, demo.origin);
     await openAnnouncements(page, demo.origin);
-    await page.getByRole("button", { name: "新建草稿", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "新建公告草稿" });
+    // The announcement owner publishes straight from the form, so the create
+    // command carries the whole schedule and the Console keeps one intent
+    // across a lost answer.
+    await page.getByRole("button", { name: "发布公告", exact: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: "发布公告" });
     await dialog.getByLabel("标题").fill("  Normalized title  ");
     await dialog.getByLabel("正文").fill("  Normalized body  ");
     await dialog.getByLabel("开始时间").fill("  2026-08-28T01:00:00Z  ");
-    const save = dialog.getByRole("button", { name: "保存草稿", exact: true });
+    await dialog.getByLabel("结束时间").fill("  2026-09-28T01:00:00Z  ");
+    const save = dialog.getByRole("button", { name: "确认发布", exact: true });
     await save.click();
     await page.getByText(unknownWriteMessage, { exact: true }).waitFor({ state: "visible" });
     await save.click();
@@ -237,8 +243,8 @@ test("Operator Announcement create retries response loss with one normalized int
     assert.ok(keys[0]);
     assert.equal(keys[1], keys[0]);
     assert.deepEqual(inputs, [
-      { title: created.title, body: created.body, startsAt: created.startsAt },
-      { title: created.title, body: created.body, startsAt: created.startsAt }
+      { title: created.title, body: created.body, startsAt: created.startsAt, endsAt: created.endsAt },
+      { title: created.title, body: created.body, startsAt: created.startsAt, endsAt: created.endsAt }
     ]);
   } finally {
     await browser.close();
@@ -246,66 +252,44 @@ test("Operator Announcement create retries response loss with one normalized int
   }
 });
 
-test("Operator Announcement keeps a pending publish claimed across route exit and re-entry", { timeout: 60_000 }, async () => {
+test("Operator Announcement publishes through the owner's create command and never asks for a draft publish route", { timeout: 60_000 }, async () => {
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
-  const draft = announcement("announcement-publish", "Pending publish");
-  const published = { ...draft, status: "published" as const, startsAt: "2026-08-27T03:00:00Z", publishedAt: "2026-08-27T03:00:00Z", updatedAt: "2026-08-27T03:00:00Z" };
-  const firstRequestHeld = deferred();
-  const releaseFirstRequest = deferred();
-  const firstRequestSettled = deferred();
-  const keys: string[] = [];
-  let projection = draft;
+  const requested: string[] = [];
+  let projection: AnnouncementDTO | null = null;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/announcements?*", (route) => fulfill(route, announcementPage([projection])));
-    await page.route("**/api/operator/announcements/announcement-publish/publish", async (route) => {
-      keys.push(route.request().headers()["idempotency-key"] || "");
-      if (keys.length === 1) {
-        firstRequestHeld.resolve();
-        await releaseFirstRequest.promise;
-        await route.abort("failed");
-        firstRequestSettled.resolve();
-        return;
-      }
-      const input = route.request().postDataJSON() as { startsAt: string };
-      projection = { ...published, startsAt: input.startsAt, publishedAt: input.startsAt, updatedAt: input.startsAt };
-      await fulfill(route, projection);
+    await page.route("**/api/v2/operator/announcements?*", (route) => fulfill(route, announcementPage(projection ? [projection] : [])));
+    await page.route("**/api/v2/admin/announcements", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      requested.push(`${route.request().method()} ${path}`);
+      const input = route.request().postDataJSON() as AnnouncementDraftRequest;
+      projection = announcement("announcement-create", input.title, "published", {
+        body: input.body,
+        ...(input.startsAt ? { startsAt: input.startsAt } : {}),
+        ...(input.endsAt ? { endsAt: input.endsAt } : {}),
+        publishedAt: input.startsAt
+      });
+      await fulfill(route, projection, 202);
     });
 
     await login(page, demo.origin);
     await openAnnouncements(page, demo.origin);
-    await announcementCard(page, draft.title).getByRole("button", { name: "发布", exact: true }).click();
-    await page.getByRole("dialog", { name: "发布公告" }).getByRole("button", { name: "确认发布", exact: true }).click();
-    await firstRequestHeld.promise;
+    // The announcement owner publishes straight from the form. There is no
+    // draft state behind the command and no separate publish command.
+    await page.getByRole("button", { name: "发布公告", exact: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: "发布公告" });
+    await dialog.getByLabel("标题").fill("Published announcement");
+    await dialog.getByLabel("正文").fill("The owner publishes this announcement.");
+    await dialog.getByLabel("开始时间").fill("2026-08-27T03:00:00Z");
+    await dialog.getByLabel("结束时间").fill("2026-09-27T03:00:00Z");
+    await dialog.getByRole("button", { name: "确认发布", exact: true }).click();
+    await announcementCard(page, "Published announcement").getByText("已发布", { exact: true }).waitFor({ state: "visible" });
 
-    await page.locator(".side-nav").getByRole("link", { name: "系统状态", exact: true }).click();
-    await page.waitForURL(/\/admin\/system$/);
-    await page.locator(".side-nav").getByRole("link", { name: "运维概览", exact: true }).click();
-    await page.waitForURL(/\/admin\/overview$/);
-    const reenteredPublish = announcementCard(page, draft.title).getByRole("button", { name: "发布", exact: true });
-    await reenteredPublish.waitFor({ state: "visible" });
-    assert.equal(await reenteredPublish.isDisabled(), true);
-    assert.equal(keys.length, 1);
-
-    releaseFirstRequest.resolve();
-    await firstRequestSettled.promise;
-    await page.waitForFunction(() => {
-      const item = [...document.querySelectorAll<HTMLElement>(".announcement-item")]
-        .find((candidate) => candidate.textContent?.includes("Pending publish"));
-      const button = [...(item?.querySelectorAll<HTMLButtonElement>("button") || [])]
-        .find((candidate) => candidate.textContent?.trim() === "发布");
-      return Boolean(button && !button.disabled);
-    });
-    await reenteredPublish.click();
-    await page.getByRole("dialog", { name: "发布公告" }).getByRole("button", { name: "确认发布", exact: true }).click();
-    await announcementCard(page, draft.title).getByText("已发布", { exact: true }).waitFor({ state: "visible" });
-
-    assert.equal(keys.length, 2);
-    assert.ok(keys[0]);
-    assert.equal(keys[1], keys[0]);
+    // The only announcement command the Console sends is the owner's create.
+    assert.deepEqual(requested, ["POST /api/v2/admin/announcements"]);
+    assert.equal(requested.some((entry) => entry.includes("/publish")), false);
   } finally {
-    releaseFirstRequest.resolve();
     await browser.close();
     await demo.close();
   }
@@ -323,8 +307,8 @@ test("Operator Announcement retains withdraw intent until command and readback m
   let projection = published;
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/announcements?*", (route) => fulfill(route, announcementPage([projection])));
-    await page.route("**/api/operator/announcements/announcement-withdraw/withdraw", async (route) => {
+    await page.route("**/api/v2/operator/announcements?*", (route) => fulfill(route, announcementPage([projection])));
+    await page.route("**/api/v2/admin/announcements/announcement-withdraw/withdraw", async (route) => {
       keys.push(route.request().headers()["idempotency-key"] || "");
       if (keys.length === 1) return fulfill(route, { ...withdrawn, id: "announcement-other" });
       if (keys.length === 3) projection = withdrawn;
@@ -356,7 +340,7 @@ test("Operator Announcement retains withdraw intent until command and readback m
 test("Operator Announcement session reset holds the stale claim until settlement and discards its intent", { timeout: 60_000 }, async () => {
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
-  const created = announcement("announcement-session", "Session reset", "draft", { body: "Session reset body" });
+  const created = announcement("announcement-session", "Session reset", "published", { body: "Session reset body" });
   const firstRequestHeld = deferred();
   const releaseFirstRequest = deferred();
   const firstRequestSettled = deferred();
@@ -364,8 +348,8 @@ test("Operator Announcement session reset holds the stale claim until settlement
   let projection: AnnouncementDTO[] = [];
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/announcements?*", (route) => fulfill(route, announcementPage(projection)));
-    await page.route("**/api/operator/announcements", async (route) => {
+    await page.route("**/api/v2/operator/announcements?*", (route) => fulfill(route, announcementPage(projection)));
+    await page.route("**/api/v2/admin/announcements", async (route) => {
       if (route.request().method() !== "POST") return route.fallback();
       keys.push(route.request().headers()["idempotency-key"] || "");
       if (keys.length === 1) {
@@ -380,11 +364,11 @@ test("Operator Announcement session reset holds the stale claim until settlement
     });
 
     const submit = async () => {
-      await page.getByRole("button", { name: "新建草稿", exact: true }).click();
-      const dialog = page.getByRole("dialog", { name: "新建公告草稿" });
+      await page.getByRole("button", { name: "发布公告", exact: true }).first().click();
+      const dialog = page.getByRole("dialog", { name: "发布公告" });
       await dialog.getByLabel("标题").fill(created.title);
       await dialog.getByLabel("正文").fill(created.body);
-      await dialog.getByRole("button", { name: "保存草稿", exact: true }).click();
+      await dialog.getByRole("button", { name: "确认发布", exact: true }).click();
     };
 
     await login(page, demo.origin);
@@ -392,7 +376,7 @@ test("Operator Announcement session reset holds the stale claim until settlement
     await submit();
     await firstRequestHeld.promise;
     await page.keyboard.press("Escape");
-    await page.getByRole("dialog", { name: "新建公告草稿" }).waitFor({ state: "hidden" });
+    await page.getByRole("dialog", { name: "发布公告" }).waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "退出登录", exact: true }).click();
     await page.waitForFunction(() => window.location.pathname === "/");
 
@@ -405,18 +389,18 @@ test("Operator Announcement session reset holds the stale claim until settlement
     await page.locator(".side-nav").getByRole("link", { name: "运维概览", exact: true }).click();
     await page.waitForURL(/\/admin\/overview$/);
     await page.getByRole("heading", { level: 2, name: "公告管理", exact: true }).waitFor({ state: "visible" });
-    await page.getByRole("button", { name: "新建草稿", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "新建公告草稿" });
+    await page.getByRole("button", { name: "发布公告", exact: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: "发布公告" });
     await dialog.getByLabel("标题").fill(created.title);
     await dialog.getByLabel("正文").fill(created.body);
-    const save = dialog.getByRole("button", { name: "保存草稿", exact: true });
+    const save = dialog.getByRole("button", { name: "确认发布", exact: true });
     assert.equal(await save.isDisabled(), true);
 
     releaseFirstRequest.resolve();
     await firstRequestSettled.promise;
     await page.waitForFunction(() => {
       const button = [...document.querySelectorAll<HTMLButtonElement>("button")]
-        .find((candidate) => candidate.textContent?.trim() === "保存草稿");
+        .find((candidate) => candidate.textContent?.trim() === "确认发布");
       return Boolean(button && !button.disabled);
     });
     assert.equal(await announcementCard(page, created.title).count(), 0);
@@ -439,7 +423,7 @@ test("Operator Announcement keeps a forbidden read as an authorization decision"
   const browser = await launchBrowser({ headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route("**/api/operator/announcements?*", (route) => fulfill(route, {
+    await page.route("**/api/v2/operator/announcements?*", (route) => fulfill(route, {
       code: "FORBIDDEN",
       message: "operator privilege required"
     }, 403));

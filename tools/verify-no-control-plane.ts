@@ -42,7 +42,7 @@ export type Slice = (typeof sliceOrder)[number];
  * The slice the retirement has reached. Every slice raises it to its own id;
  * that is the only change a slice needs to open its assertion.
  */
-export const currentSlice: Slice = "S3";
+export const currentSlice: Slice = "S10";
 
 /**
  * The declared stage table: the assertion ids each slice turns on. It is the

@@ -28,7 +28,6 @@ import {
   provisionCommandAccepted,
   provisionCommandSucceeded,
   provisionOwnerReadbackMatches,
-  provisionReadbackMatches,
   resolveProvisionAccountIntent,
   sameProvisionInput,
   seedLinkRelayCommandSucceeded,
@@ -265,51 +264,27 @@ test("service entitlement commands require exact account, service, and effective
   assert.equal(serviceEntitlementCommandSucceeded({ ...command, status: "failed" }, "42", "netfleet_cloud", false), false);
 });
 
-test("provision readback requires the complete authoritative account identity", () => {
-  assert.equal(provisionReadbackMatches(account, provisionCommand, fullCustomerInput), true);
-
-  const mismatches: OperatorAccountDTO[] = [
-    { ...account, accountId: "acct-beta" },
-    { ...account, email: "other@example.com" },
-    { ...account, role: "admin" },
-    { ...account, status: "disabled" },
-    { ...account, consoleUserId: "" },
-    { ...account, sub2apiUserId: "" },
-    { ...account, workspacePurchaseEnabled: false },
-    {
-      ...account,
-      gatewayIdentity: {
-        source: "sub2api",
-        status: "unavailable",
-        available: false,
-        fetchedAt: "2026-08-26T00:00:00Z",
-        reasonCode: "identity_unavailable"
-      }
-    },
-    { ...account, gatewayIdentity: { ...account.gatewayIdentity, data: { ...account.gatewayIdentity.data, userId: "42" } } },
-    { ...account, gatewayIdentity: { ...account.gatewayIdentity, data: { ...account.gatewayIdentity.data, email: "other@example.com" } } },
-    { ...account, gatewayIdentity: { ...account.gatewayIdentity, data: { ...account.gatewayIdentity.data, status: "disabled" } } }
-  ];
-
-  for (const mismatch of mismatches) {
-    assert.equal(provisionReadbackMatches(mismatch, provisionCommand, fullCustomerInput), false);
-  }
-});
-
-test("gateway-first provision readback matches without legacy console user id and validates platform admin commands", () => {
-  const cloudProvisionCommand: OperatorProvisionAccountCommandDTO = {
-    operationId: "account-provision-cloud-45",
-    accountId: "acct-cloud-45",
-    sub2apiUserId: "45",
+test("the owner's account list is read back by the email the command opened, and a platform admin command needs its exact target", () => {
+  // The owner's account list identifies an account by its Gateway subject, and
+  // the owner's own readback is matched on the email both carry.
+  const ownerCommand: OperatorProvisionAccountCommandDTO = {
+    operationId: "op_provision_alpha",
+    accountId: "acct-alpha",
     status: "succeeded",
     workspacePurchaseEnabled: true
   };
-  const gatewayFirstAccount: OperatorAccountDTO = {
+  const ownerAccount: OperatorAccountDTO = {
     ...account,
+    accountId: "41",
+    consoleUserId: "",
+    role: "user"
+  };
+  assert.equal(provisionOwnerReadbackMatches(ownerAccount, ownerCommand, fullCustomerInput), true);
+
+  const gatewayFirstAccount: OperatorAccountDTO = {
+    ...ownerAccount,
     accountId: "45",
     actorId: "45",
-    consoleUserId: "",
-    role: "user",
     sub2apiUserId: "45",
     platformAdminEnabled: false,
     isBootstrapAdmin: false,
@@ -318,8 +293,6 @@ test("gateway-first provision readback matches without legacy console user id an
       data: { userId: "45", email: "owner@example.com", status: "active" }
     }
   };
-  assert.equal(provisionReadbackMatches(gatewayFirstAccount, cloudProvisionCommand, fullCustomerInput), true);
-  assert.equal(provisionReadbackMatches({ ...gatewayFirstAccount, sub2apiUserId: "46", accountId: "46" }, cloudProvisionCommand, fullCustomerInput), false);
 
   const adminCmd: OperatorPlatformAdminCommandDTO = {
     operationId: "platform-admin-45",

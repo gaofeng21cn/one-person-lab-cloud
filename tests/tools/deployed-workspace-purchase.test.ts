@@ -10,7 +10,6 @@ import {
   runDeployedWorkspacePurchase,
   validateDeployedPurchaseReceipt,
 } from "../../tools/deployed-workspace-purchase.ts";
-import { stableID } from "../../tools/workspace-purchase-core.ts";
 
 // The deployed entry is the only automated buyer that may reach a real customer.
 // Its guard is deliberately the mirror image of the local harness's: the local
@@ -33,14 +32,6 @@ const TENANT = {
   status: "active",
   billingSub2apiUserId: BILLING_SUBJECT_ID,
 };
-const ACCOUNT = {
-  consoleUserId: "user-declared",
-  accountId: "acct-declared",
-  role: "owner",
-  sub2apiUserId: "77",
-  email: ACCOUNT_EMAIL,
-  status: "active",
-};
 // The wallet the Gateway owner holds, read under the owner session.
 const WALLET = {
   source: "gateway",
@@ -55,9 +46,21 @@ const OWNER_SESSION = {
   actorId: "77",
   displayName: ACCOUNT_EMAIL,
   tenantId: "tenant-declared",
+  role: "owner",
   permissions: [],
   csrfToken: "owner-csrf",
   expiresAt: "2026-10-18T12:00:00Z",
+};
+// The Gateway owner's own binding for the signed-in user. It names the Gateway
+// user the session acts as, so the buyer can check the two against each other.
+const EXTERNAL_BINDING = {
+  actorId: "77",
+  sub2apiUserId: "77",
+  status: "active",
+  verification: "confirmed",
+  registryHost: "registry.example.test",
+  registryNamespace: "opl",
+  repository: "opl/workspace",
 };
 const IDENTITY = "declared-identity";
 const IDEMPOTENCY_KEY = `deployed-workspace:${CANDIDATE_HEX}:${IDENTITY}`;
@@ -76,10 +79,6 @@ const QUOTE_ID = `quote_${"4".repeat(32)}`;
 const OPERATION_ID = "op-1a2b3c4d-5e6f-7890-abcd-123456789abc";
 const WORKSPACE_ID = "workspace-abcdef01-2345-6789-abcd-ef0123456789";
 const AMOUNT = "52580000";
-// The retained Control Plane launch identity, derived the way the Control
-// Plane derived it. The buyer still reads that route for the orders it
-// admitted before the cutover.
-const RETAINED_OPERATION_ID = `workspace-launch-${stableID(ACCOUNT.accountId, IDEMPOTENCY_KEY).slice(0, 18)}`;
 
 function declaredRequest(overrides = {}) {
   return {
@@ -97,13 +96,6 @@ function declaredRequest(overrides = {}) {
     workspaceName: "Declared workspace",
     ...overrides,
   };
-}
-
-function envelope(source, status, data) {
-  const value = { source, status, available: status !== "unavailable", fetchedAt: "2026-10-18T00:00:00Z" };
-  if (status === "unavailable") value.reasonCode = `${source}_unavailable`;
-  else value.data = data;
-  return value;
 }
 
 /*
@@ -161,11 +153,10 @@ function ownerOperation(overrides = {}) {
  * replays that order instead of admitting a second one.
  */
 function deployedPlatform({
-  account = { status: 200, body: envelope("sub2api", "available", ACCOUNT) },
   wallet = { status: 200, body: WALLET },
   tenant = { status: 200, body: TENANT },
   ownerSession = { status: 200, body: OWNER_SESSION },
-  retainedLaunch = null,
+  externalBinding = { status: 200, body: EXTERNAL_BINDING },
   runtimeVersions = { items: [{ id: RUNTIME_VERSION_ID, status: "approved" }] },
   computePlans = { items: [{ id: COMPUTE_PLAN_ID, availability: "available" }] },
   storagePlans = { items: [{ id: STORAGE_PLAN_ID, availability: "available" }] },
@@ -183,14 +174,11 @@ function deployedPlatform({
 
   const request = async (path, init = {}, auth) => {
     calls.push({ kind: "request", path, init, auth });
-    if (path === "/api/auth/me") return respond(account.status, account.body);
     if (path === "/api/gateway/wallet") return respond(wallet.status, wallet.body);
     if (path === "/api/v2/auth/session") return respond(ownerSession.status, ownerSession.body);
+    if (path === "/api/v2/auth/external-bindings") return respond(externalBinding.status, externalBinding.body);
     if (path === "/api/v2/tenant") return respond(tenant.status, tenant.body);
     if (path === "/api/v2/wallet") return respond(wallet.status, wallet.body);
-    if (path === `/api/workspace-launches/${RETAINED_OPERATION_ID}`) {
-      return retainedLaunch ? respond(200, retainedLaunch) : respond(404, { error: "workspace_launch_not_found" });
-    }
     throw new Error(`unexpected request ${path}`);
   };
 
@@ -198,6 +186,7 @@ function deployedPlatform({
     calls.push({ kind: "json", path, init, auth, statuses });
     const method = init.method || "GET";
     if (path === "/api/v2/auth/session") return respond(ownerSession.status, ownerSession.body);
+    if (path === "/api/v2/auth/external-bindings") return respond(externalBinding.status, externalBinding.body);
     if (path === "/api/v2/tenant") return respond(tenant.status, tenant.body);
     if (path === "/api/v2/wallet") return respond(wallet.status, wallet.body);
     if (path.startsWith("/api/v2/catalog/runtime-versions")) return respond(200, currentCatalog.runtimeVersions);
@@ -427,10 +416,9 @@ test("the buyer reads the owner envelope and buys one declared Workspace through
   assert.deepEqual(
     platform.calls.map((call) => `${call.kind} ${call.path}${call.init?.method ? ` ${call.init.method}` : ""}`),
     [
-      "request /api/auth/me",
       "json /api/v2/auth/session",
+      "json /api/v2/auth/external-bindings",
       "json /api/v2/tenant",
-      `request /api/workspace-launches/${RETAINED_OPERATION_ID}`,
       "json /api/v2/quotes POST",
       `json /api/v2/quotes/${QUOTE_ID}`,
       "json /api/v2/workspaces POST",
@@ -438,14 +426,6 @@ test("the buyer reads the owner envelope and buys one declared Workspace through
       `json /api/v2/workspaces/${WORKSPACE_ID}/transactions?limit=100`,
       `json /api/v2/workspaces/${WORKSPACE_ID}/financial-receipts/${RECEIPT_ID}`,
     ],
-  );
-
-  // The retained Control Plane route is read for the orders it admitted before
-  // the cutover. It is never a purchase command.
-  assert.equal(
-    platform.calls.some((call) => call.path === "/api/workspace-launches" && call.init?.method === "POST"),
-    false,
-    "the retained route must never be issued as a purchase command",
   );
 
   const quote = platform.calls.find((call) => call.path === "/api/v2/quotes" && call.init.method === "POST");
@@ -473,7 +453,7 @@ test("the buyer reads the owner envelope and buys one declared Workspace through
   // The receipt is evidence, not a transcript: no raw account, session,
   // balance or origin is in it.
   const encoded = JSON.stringify(receipt);
-  for (const sensitive of [ACCOUNT.accountId, ACCOUNT_EMAIL, AUTH.cookie, WALLET.usdMicros, BASE_URL]) {
+  for (const sensitive of [TENANT_ID, ACCOUNT_EMAIL, AUTH.cookie, WALLET.usdMicros, BASE_URL]) {
     assert.equal(encoded.includes(sensitive), false, sensitive);
   }
 });
@@ -496,38 +476,40 @@ test("a backward clock step cannot discard a purchase that already happened", as
 
 test("an unavailable account readback is refused before the wallet is read or anything is bought", async () => {
   const platform = deployedPlatform({
-    account: { status: 500, body: envelope("sub2api", "unavailable") },
+    ownerSession: { status: 500, body: null },
   });
   await assert.rejects(
     runDeployedWorkspacePurchase(declaredRequest(), callerFor(platform)),
     { code: "deployed_purchase_account_unavailable" },
   );
-  assert.deepEqual(platform.calls.map((call) => call.path), ["/api/auth/me"]);
+  assert.deepEqual(platform.calls.map((call) => call.path), ["/api/v2/auth/session"]);
   assert.equal(platform.commands(), 0);
 });
 
-test("an owner readback from another source is not an account readback", async () => {
+test("an owner readback that does not carry the fact is not an account readback", async () => {
   const platform = deployedPlatform({
-    account: { status: 200, body: envelope("control-plane", "available", ACCOUNT) },
+    externalBinding: { status: 200, body: { status: "active", verification: "confirmed" } },
   });
   await assert.rejects(
     runDeployedWorkspacePurchase(declaredRequest(), callerFor(platform)),
     { code: "deployed_purchase_account_unavailable" },
   );
-  assert.deepEqual(platform.calls.map((call) => call.path), ["/api/auth/me"]);
+  assert.deepEqual(platform.calls.map((call) => call.path), [
+    "/api/v2/auth/session",
+    "/api/v2/auth/external-bindings",
+  ]);
+  assert.equal(platform.commands(), 0);
 });
 
 /*
- * The preserved first attempt read `payload.accountId` and `payload.usdMicros`
- * off the source envelope itself. Those routes answer with
- * `{source, status, available, data}`, so that shape can only find `undefined`.
- * The bare bodies below are complete values, not missing ones: if the buyer
- * read them at the top level the account check would pass and the wallet could
- * fund the quote. They are refused only because they are not the envelope the
- * owner contract requires, which is the exact defect this pins.
+ * The session answers with the identity owner's own projection: the actor it
+ * bound, the Gateway email it captured for that actor, the Tenant it acts for
+ * and the role it acts with. A body that does not carry those facts is not that
+ * projection, so it cannot establish the account this purchase is for, even when
+ * the values it does carry are complete.
  */
-test("a bare account body is refused, and a wallet that is not the owner's own projection is refused too", async () => {
-  const bareAccount = deployedPlatform({ account: { status: 200, body: ACCOUNT } });
+test("a session body that does not carry the owner's own facts is refused, and a wallet that is not the owner's own projection is refused too", async () => {
+  const bareAccount = deployedPlatform({ ownerSession: { status: 200, body: { actorId: "77" } } });
   await assert.rejects(
     runDeployedWorkspacePurchase(declaredRequest(), callerFor(bareAccount)),
     {
@@ -535,7 +517,7 @@ test("a bare account body is refused, and a wallet that is not the owner's own p
       message: "deployed purchase could not read the declared customer account",
     },
   );
-  assert.deepEqual(bareAccount.calls.map((call) => call.path), ["/api/auth/me"]);
+  assert.deepEqual(bareAccount.calls.map((call) => call.path), ["/api/v2/auth/session"]);
   assert.equal(bareAccount.commands(), 0);
 
   // A Tenant without an active billing binding is not a payer, even when the
@@ -553,29 +535,44 @@ test("a bare account body is refused, and a wallet that is not the owner's own p
 
 test("an account readback without an active owner session is refused", async () => {
   for (const data of [
-    { ...ACCOUNT, accountId: "" },
-    { ...ACCOUNT, role: "member" },
-    { ...ACCOUNT, status: "disabled" },
+    { ...OWNER_SESSION, actorId: "" },
+    { ...OWNER_SESSION, displayName: "" },
+    { ...OWNER_SESSION, tenantId: "" },
+    { ...OWNER_SESSION, role: "member" },
   ]) {
-    const platform = deployedPlatform({ account: { status: 200, body: envelope("sub2api", "available", data) } });
+    const platform = deployedPlatform({ ownerSession: { status: 200, body: data } });
     await assert.rejects(
       runDeployedWorkspacePurchase(declaredRequest(), callerFor(platform)),
       { code: "deployed_purchase_account_unavailable" },
       JSON.stringify(data),
     );
-    assert.deepEqual(platform.calls.map((call) => call.path), ["/api/auth/me"]);
+    assert.deepEqual(platform.calls.map((call) => call.path), ["/api/v2/auth/session"]);
   }
 });
 
-test("a declared account digest that does not match the session is refused before anything is issued", async () => {
+// The Gateway owner holds the binding for the actor the session named. A binding
+// that belongs to another actor is a session the Gateway owner does not
+// recognise, so the buyer cannot show that it acts for one customer.
+test("a Gateway binding that names another actor is refused", async () => {
   const platform = deployedPlatform({
-    account: { status: 200, body: envelope("sub2api", "available", { ...ACCOUNT, email: "other@example.invalid" }) },
+    externalBinding: { status: 200, body: { ...EXTERNAL_BINDING, actorId: "78", sub2apiUserId: "78" } },
   });
   await assert.rejects(
     runDeployedWorkspacePurchase(declaredRequest(), callerFor(platform)),
     { code: "deployed_purchase_account_mismatch" },
   );
-  assert.deepEqual(platform.calls.map((call) => call.path), ["/api/auth/me"]);
+  assert.equal(platform.commands(), 0);
+});
+
+test("a declared account digest that does not match the session is refused before anything is issued", async () => {
+  const platform = deployedPlatform({
+    ownerSession: { status: 200, body: { ...OWNER_SESSION, displayName: "other@example.invalid" } },
+  });
+  await assert.rejects(
+    runDeployedWorkspacePurchase(declaredRequest(), callerFor(platform)),
+    { code: "deployed_purchase_account_mismatch" },
+  );
+  assert.deepEqual(platform.calls.map((call) => call.path), ["/api/v2/auth/session"]);
   assert.equal(platform.calls.some((call) => call.path === "/api/gateway/wallet"), false);
   assert.equal(platform.commands(), 0);
 });
@@ -591,8 +588,8 @@ test("an unavailable Tenant billing readback is refused before the order is issu
   assert.deepEqual(
     platform.calls.map((call) => `${call.kind} ${call.path}`),
     [
-      "request /api/auth/me",
       "json /api/v2/auth/session",
+      "json /api/v2/auth/external-bindings",
       "json /api/v2/tenant",
     ],
   );
@@ -641,10 +638,9 @@ test("a replay of the same declared identity resumes its own order and buys noth
   assert.deepEqual(
     platform.calls.slice(callsAfterFirst).map((call) => `${call.kind} ${call.path}`),
     [
-      "request /api/auth/me",
       "json /api/v2/auth/session",
+      "json /api/v2/auth/external-bindings",
       "json /api/v2/tenant",
-      `request /api/workspace-launches/${RETAINED_OPERATION_ID}`,
       "json /api/v2/quotes",
       `json /api/v2/quotes/${QUOTE_ID}`,
       "json /api/v2/workspaces",
@@ -758,30 +754,6 @@ test("an automatic renewal is refused loudly rather than bought as a manual one"
     { code: "deployed_purchase_automatic_renewal_unsupported" },
   );
   assert.equal(platform.calls.length, 0, "the refusal costs no read and no money");
-  assert.equal(platform.commands(), 0);
-});
-
-test("an order the retained route already admitted is refused rather than bought again", async () => {
-  const platform = deployedPlatform({
-    retainedLaunch: {
-      operationId: RETAINED_OPERATION_ID,
-      workspaceId: `ws-${"7".repeat(18)}`,
-      accountId: ACCOUNT.accountId,
-      name: "Declared workspace",
-      packageId: "pro",
-      autoRenew: false,
-      status: "succeeded",
-      phase: "succeeded",
-      currency: "USD",
-      totalChargeUsdMicros: 52580000,
-      receiptId: "rcpt_declared_purchase",
-    },
-  });
-  await assert.rejects(
-    runDeployedWorkspacePurchase(declaredRequest(), callerFor(platform)),
-    { code: "deployed_purchase_retained_order_exists" },
-  );
-  assert.equal(platform.calls.some((call) => call.path === "/api/v2/workspaces"), false);
   assert.equal(platform.commands(), 0);
 });
 

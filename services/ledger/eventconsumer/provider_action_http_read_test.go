@@ -27,22 +27,21 @@ import (
 // typed coordination writer uses, because the defect was never in the writer: it
 // was in the generic/enriched reader.
 
-// foreignAccountCapability is the capability an audit-owned Control Plane caller
-// holds for a different account with no Workspace restriction. It is a valid,
-// correctly signed capability; nothing about it is forged.
+// foreignAccountCapability is the capability an audit-owned caller holds for a
+// different account with no Workspace restriction. It is a valid, correctly
+// signed capability; nothing about it is forged.
 const (
 	httpBoundaryCapabilityKey = "ledger-capability-key-for-http-boundary-32ch"
 	httpBoundaryAccount       = "acct-foreign"
-	// httpBoundaryCapabilityHeader is the header the production Control Plane
-	// client sets on every scoped Ledger request
-	// (services/control-plane/internal/clients/ledger.go). It is written out
-	// because the server's constant is unexported in internal/http.
+	// httpBoundaryCapabilityHeader is the header a scoped Ledger request
+	// carries. It is written out because the server's constant is unexported in
+	// internal/http.
 	httpBoundaryCapabilityHeader = "X-OPL-Ledger-Capability"
 )
 
-// httpBoundaryClaims mirrors the claim shape the production Control Plane signer
-// emits. It is written out here rather than imported because the production
-// signer is unexported in the client package.
+// httpBoundaryClaims mirrors the claim shape the production signer emits. It is
+// written out here rather than imported because the production signer is
+// unexported in its own package.
 type httpBoundaryClaims struct {
 	Version      int    `json:"version"`
 	Caller       string `json:"caller"`
@@ -76,7 +75,7 @@ func httpRequestOperation(method, target string) string {
 	return "request:" + hex.EncodeToString(sum[:])
 }
 
-// httpBoundaryReceiptTarget is the exact URL the production Control Plane client
+// httpBoundaryReceiptTarget is the exact URL the production client
 // requests for a scoped single-receipt read: ReceiptForAccount appends the
 // account it is authorized for and signs the capability with the same account.
 // Without that query parameter the leak path below is never reached, so the
@@ -86,7 +85,7 @@ func httpBoundaryReceiptTarget(receiptID string) string {
 }
 
 // httpBoundaryRead issues one guarded read against the production handler with a
-// valid capability naming the foreign account, exactly as the Control Plane client
+// valid capability naming the foreign account, exactly as the production client
 // signs it for GET /ledger/receipts/{id}.
 func httpBoundaryRead(t *testing.T, handler http.Handler, target, resourceKind, resourceID, action string) *httptest.ResponseRecorder {
 	t.Helper()

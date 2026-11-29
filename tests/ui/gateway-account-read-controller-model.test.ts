@@ -10,23 +10,21 @@ import type {
 } from "../../apps/console-ui/src/api/dtos.ts";
 import {
   GATEWAY_BALANCE_HISTORY_PAGE_SIZE,
-  accountUsageSourceTag,
   applyGatewayAccountReadCompletion,
-  balanceHistorySourceTag,
   beginGatewayAccountReadProjection,
   createGatewayAccountReadRequestScope,
   createGatewayAccountReadState,
-  endpointSourceTag,
   gatewayAccountReadPlan,
   gatewayAccountReadScopeIsCurrent,
   gatewayAccountReadSourceMatchesScope,
+  gatewayAccountReadSourceTag,
   invalidateGatewayAccountReadEpoch,
   type GatewayAccountReadEpoch
 } from "../../apps/console-ui/src/app/gateway-account-read-controller-model.ts";
 
 const fetchedAt = "2026-08-27T00:00:00Z";
 
-function available<T>(data: T, source = "sub2api", status: "available" | "empty" = "available"): SourceEnvelope<T> {
+function available<T>(data: T, source = "gateway", status: "available" | "empty" = "available"): SourceEnvelope<T> {
   return {
     source,
     status,
@@ -36,7 +34,7 @@ function available<T>(data: T, source = "sub2api", status: "available" | "empty"
   };
 }
 
-function unavailable<T>(source = "sub2api"): SourceEnvelope<T> {
+function unavailable<T>(source = "gateway"): SourceEnvelope<T> {
   return {
     source,
     status: "unavailable",
@@ -115,20 +113,18 @@ test("each projection request has an independent current scope", () => {
   })), false);
 });
 
-test("cloud account usage accepts only the Gateway owner while retained usage stays on Sub2API", () => {
+test("account usage accepts only the Gateway owner", () => {
   const scope = createGatewayAccountReadRequestScope("accountUsage", {
     ...epoch(), routeScope: "overview", requestGeneration: 1
   });
-  assert.equal(accountUsageSourceTag(true), "gateway");
-  assert.equal(accountUsageSourceTag(false), "sub2api");
-  assert.equal(gatewayAccountReadSourceMatchesScope(scope, available(accountUsage, "gateway"), true), true);
-  assert.equal(gatewayAccountReadSourceMatchesScope(scope, available(accountUsage, "sub2api"), true), false);
-  assert.equal(gatewayAccountReadSourceMatchesScope(scope, available(accountUsage, "sub2api"), false), true);
-  assert.equal(gatewayAccountReadSourceMatchesScope(scope, unavailable("gateway"), true), true);
-  assert.equal(gatewayAccountReadSourceMatchesScope(scope, unavailable("sub2api"), true), false);
+  assert.equal(gatewayAccountReadSourceTag.accountUsage, "gateway");
+  assert.equal(gatewayAccountReadSourceMatchesScope(scope, available(accountUsage, "gateway")), true);
+  assert.equal(gatewayAccountReadSourceMatchesScope(scope, available(accountUsage, "sub2api")), false);
+  assert.equal(gatewayAccountReadSourceMatchesScope(scope, unavailable("gateway")), true);
+  assert.equal(gatewayAccountReadSourceMatchesScope(scope, unavailable("sub2api")), false);
 });
 
-test("balance history accepts only Sub2API data for the requested page and fixed page size", () => {
+test("balance history accepts only the requested page and fixed page size", () => {
   const scope = createGatewayAccountReadRequestScope("balanceHistory", {
     ...epoch(), routeScope: "api_overview", requestGeneration: 4, page: 2
   });
@@ -142,7 +138,7 @@ test("balance history accepts only Sub2API data for the requested page and fixed
   assert.equal(gatewayAccountReadSourceMatchesScope(scope, unavailable("control-plane")), false);
 });
 
-test("cloud balance history and endpoint accept only the Gateway owner", () => {
+test("balance history and endpoint accept only the Gateway owner", () => {
   const historyScope = createGatewayAccountReadRequestScope("balanceHistory", {
     ...epoch(), routeScope: "api_overview", requestGeneration: 4, page: 2
   });
@@ -150,22 +146,18 @@ test("cloud balance history and endpoint accept only the Gateway owner", () => {
     ...epoch(), routeScope: "overview", requestGeneration: 1
   });
 
-  assert.equal(balanceHistorySourceTag(true), "gateway");
-  assert.equal(balanceHistorySourceTag(false), "sub2api");
-  assert.equal(endpointSourceTag(true), "gateway");
-  assert.equal(endpointSourceTag(false), "sub2api");
+  assert.equal(gatewayAccountReadSourceTag.balanceHistory, "gateway");
+  assert.equal(gatewayAccountReadSourceTag.endpoint, "gateway");
 
-  assert.equal(gatewayAccountReadSourceMatchesScope(historyScope, available(history(2), "gateway"), true), true);
-  assert.equal(gatewayAccountReadSourceMatchesScope(historyScope, available(history(2), "sub2api"), true), false);
-  assert.equal(gatewayAccountReadSourceMatchesScope(historyScope, unavailable("gateway"), true), true);
-  assert.equal(gatewayAccountReadSourceMatchesScope(historyScope, unavailable("sub2api"), true), false);
-  assert.equal(gatewayAccountReadSourceMatchesScope(historyScope, available(history(2), "sub2api"), false), true);
+  assert.equal(gatewayAccountReadSourceMatchesScope(historyScope, available(history(2), "gateway")), true);
+  assert.equal(gatewayAccountReadSourceMatchesScope(historyScope, available(history(2), "sub2api")), false);
+  assert.equal(gatewayAccountReadSourceMatchesScope(historyScope, unavailable("gateway")), true);
+  assert.equal(gatewayAccountReadSourceMatchesScope(historyScope, unavailable("sub2api")), false);
 
-  assert.equal(gatewayAccountReadSourceMatchesScope(endpointScope, available(endpoint, "gateway"), true), true);
-  assert.equal(gatewayAccountReadSourceMatchesScope(endpointScope, available(endpoint, "sub2api"), true), false);
-  assert.equal(gatewayAccountReadSourceMatchesScope(endpointScope, unavailable("gateway"), true), true);
-  assert.equal(gatewayAccountReadSourceMatchesScope(endpointScope, unavailable("sub2api"), true), false);
-  assert.equal(gatewayAccountReadSourceMatchesScope(endpointScope, available(endpoint, "sub2api"), false), true);
+  assert.equal(gatewayAccountReadSourceMatchesScope(endpointScope, available(endpoint, "gateway")), true);
+  assert.equal(gatewayAccountReadSourceMatchesScope(endpointScope, available(endpoint, "sub2api")), false);
+  assert.equal(gatewayAccountReadSourceMatchesScope(endpointScope, unavailable("gateway")), true);
+  assert.equal(gatewayAccountReadSourceMatchesScope(endpointScope, unavailable("sub2api")), false);
 });
 
 test("projection loading and completion update only their owning state", () => {
@@ -186,7 +178,7 @@ test("projection loading and completion update only their owning state", () => {
     activeScope: walletScope,
     responseScope: walletScope,
     source: available(wallet)
-  }, false);
+  });
   assert.ok(walletSettled);
   assert.deepEqual(walletSettled.wallet.value, available(wallet));
   assert.equal(walletSettled.wallet.loading, false);
@@ -200,7 +192,7 @@ test("projection loading and completion update only their owning state", () => {
     activeScope: endpointScope,
     responseScope: endpointScope,
     source: available(endpoint)
-  }, false);
+  });
   assert.ok(endpointSettled);
   assert.deepEqual(endpointSettled.endpoint.value, available(endpoint));
   assert.deepEqual(endpointSettled.wallet.value, available(wallet));
@@ -212,7 +204,7 @@ test("projection loading and completion update only their owning state", () => {
     }),
     responseScope: usageScope,
     source: available(accountUsage)
-  }, false);
+  });
   assert.equal(staleUsage, null);
   assert.deepEqual(walletSettled.wallet.value, available(wallet));
 });
@@ -228,7 +220,7 @@ test("history advances its committed page only after a matching available comple
     responseScope: pageTwoScope,
     source: unavailable<GatewayBalanceHistoryPageDTO>(),
     error: "请求失败，请重试"
-  }, false);
+  });
 
   assert.ok(failed);
   assert.equal(failed.balanceHistoryPage, 1);
@@ -239,7 +231,7 @@ test("history advances its committed page only after a matching available comple
     activeScope: pageTwoScope,
     responseScope: pageTwoScope,
     source: available(history(2))
-  }, false);
+  });
   assert.ok(settled);
   assert.equal(settled.balanceHistoryPage, 2);
   assert.deepEqual(settled.endpoint, state.endpoint);

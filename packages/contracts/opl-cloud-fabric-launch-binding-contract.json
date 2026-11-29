@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "owner": "services/fabric",
-  "purpose": "Keep Control Plane and Fabric compatible when hashing a Workspace launch stage request and carrying a bounded Runtime image revision proof.",
+  "purpose": "Keep the Workspace launch stage request hash and the bounded Runtime image revision proof stable while the Fabric owner binds a launch stage to its provider.",
   "state": "current",
-  "machineBoundary": "Shared stage request hash encoding, golden vectors, and Runtime image revision proof consumed by services/control-plane and services/fabric.",
+  "machineBoundary": "Stage request hash encoding, golden vectors, and Runtime image revision proof owned by services/fabric and verified against the golden vectors it declares.",
   "lifecycle": {
     "type": "long_term_contract",
-    "removalCondition": "Replace only with a coordinated hash-format change in both consumer modules."
+    "removalCondition": "Replace only with a coordinated hash-format change in the Fabric owner and its callers."
   },
   "stageRequestHash": {
     "algorithm": "sha256",

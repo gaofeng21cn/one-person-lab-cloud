@@ -1310,7 +1310,7 @@ export interface paths {
         };
         /**
          * List Workspace-owner identities for platform administration
-         * @description Workspace owns the complete set and resource-set references; BFF composes independently authorized Fabric observations and Serve application availability/access facts without querying retained Control Plane Workspace tables.
+         * @description Workspace owns the complete set and resource-set references; BFF composes independently authorized Fabric observations and Serve application availability/access facts from the owners that hold them.
          */
         get: operations["listOperatorWorkspaces"];
         put?: never;

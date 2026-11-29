@@ -12,10 +12,10 @@ import {
   buildSourceImages,
   deleteWorkspaceOnOwnerRoute,
   readWorkspaceDeletionEvidence,
+  cloudIdentityLogin,
   createHTTP,
   exactRepoDigestFromInspection,
   immutableImageDigest,
-  login,
   loadJ0ReadyReceipt,
   localBuildProxyArgs,
   qualificationComposeEnvironment,
@@ -601,30 +601,36 @@ test("qualification source identity requires one clean unchanged HEAD and tree",
   assert.throws(() => validateQualificationSourceIdentity(source, source, "f".repeat(40)), /requested source/);
 });
 
-test("sourceData and createHTTP/login preserve account mapping scope without Workspace mutation", async () => {
+test("sourceData and createHTTP preserve the account mapping scope without Workspace mutation", async () => {
   const requests = [];
   let workspacePosts = 0;
   const server = createServer(async (request, response) => {
     const url = new URL(request.url || "/", "http://qualification.test");
     requests.push({ method: request.method, path: url.pathname, cookie: request.headers.cookie || "", csrf: request.headers["x-opl-csrf"] || "" });
     response.setHeader("content-type", "application/json");
-    if (request.method === "POST" && url.pathname === "/api/auth/login") {
+    if (request.method === "GET" && url.pathname === "/api/v2/auth/context") {
       response.statusCode = 200;
-      response.setHeader("set-cookie", ["opl_session=admin-session; Path=/; HttpOnly"]);
-      response.setHeader("x-opl-csrf-token", "csrf-admin");
-      response.end(JSON.stringify({ user: { accountId: "acct-admin", role: "admin" } }));
+      response.setHeader("set-cookie", ["opl_login_context=challenge; Path=/api/v2/auth", "opl_login_csrf=challenge-hash; Path=/api/v2/auth"]);
+      response.end(JSON.stringify({ csrfToken: "login-csrf", expiresAt: "2026-10-18T12:00:00Z" }));
       return;
     }
-    if (request.method === "GET" && url.pathname === "/api/operator/accounts") {
-      assert.equal(request.headers.cookie, "opl_session=admin-session");
+    if (request.method === "POST" && url.pathname === "/api/v2/auth/login") {
+      response.statusCode = 200;
+      response.setHeader("set-cookie", "opl_console_session=owner-session; Path=/");
+      response.end(JSON.stringify({
+        actorId: "41", displayName: "customer@example.test", tenantId: "tenant-mapped", role: "owner",
+        permissions: [], csrfToken: "csrf-admin", expiresAt: "2026-10-18T12:00:00Z",
+      }));
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/api/v2/tenant") {
+      assert.equal(request.headers.cookie, "opl_console_session=owner-session");
       assert.equal(request.headers["x-opl-csrf"], "csrf-admin");
       response.statusCode = 200;
-      response.end(JSON.stringify({ source: "control-plane+sub2api", available: true, status: "available", data: {
-        items: [{ accountId: "acct-mapped", email: "customer@example.test", status: "active" }], total: 1, page: 1, pageSize: 50
-      } }));
+      response.end(JSON.stringify({ id: "tenant-mapped", name: "Mapped Tenant", status: "active", billingSub2apiUserId: "41" }));
       return;
     }
-    if (request.method === "POST" && url.pathname === "/api/workspace-launches") workspacePosts += 1;
+    if (request.method === "POST" && url.pathname === "/api/v2/workspaces") workspacePosts += 1;
     response.statusCode = 404;
     response.end(JSON.stringify({ error: "not_found" }));
   });
@@ -634,20 +640,37 @@ test("sourceData and createHTTP/login preserve account mapping scope without Wor
   });
   const address = server.address();
   assert.ok(address && typeof address === "object");
-  const http = createHTTP(`http://127.0.0.1:${address.port}`);
+  const origin = `http://127.0.0.1:${address.port}`;
+  const http = createHTTP(origin);
   try {
-    const admin = await login(http, "admin@example.test", "admin-password");
-    assert.deepEqual(admin, { cookie: "opl_session=admin-session", csrf: "csrf-admin" });
-    const readback = await http.json("/api/operator/accounts?page=1&pageSize=50", {}, admin);
-    const accountPage = sourceData(readback.payload, "control-plane+sub2api");
-    assert.equal(accountPage.items[0].accountId, "acct-mapped");
-    assert.throws(() => sourceData({ source: "control-plane", available: true, status: "available", data: accountPage }, "control-plane+sub2api"), /unavailable/);
-    assert.throws(() => sourceData({ source: "control-plane+sub2api", available: false, status: "unavailable", data: accountPage }, "control-plane+sub2api"), /unavailable/);
-    const qualification = await login(http, "customer@example.test", "customer-password");
-    assert.deepEqual(qualification, { cookie: "opl_session=admin-session", csrf: "csrf-admin" });
+    // The login is the one the browser performs: a login context carries the
+    // double-submit CSRF challenge, and the command presents that challenge
+    // beside the challenge cookie.
+    const session = await cloudIdentityLogin(http, origin, "customer@example.test", "customer-password", "local-qualification-login");
+    assert.equal(session.cookie, "opl_console_session=owner-session");
+    assert.equal(session.ownerCsrf, "csrf-admin");
+    assert.equal(session.session.actorId, "41");
+    assert.equal(session.session.tenantId, "tenant-mapped");
+
+    // The Tenant read is the account read, and it is scoped by the session the
+    // login established.
+    const readback = await http.json("/api/v2/tenant", {}, { cookie: session.cookie, csrf: session.ownerCsrf });
+    assert.equal(readback.payload.id, "tenant-mapped");
+    assert.equal(readback.payload.billingSub2apiUserId, "41");
+
+    // The source envelope the Gateway owner publishes names the authority it
+    // came from, so an answer without that provenance is not an owner readback.
+    const gatewayPage = {
+      source: "gateway", status: "available", available: true, fetchedAt: "2026-10-18T00:00:00Z",
+      data: { items: [{ accountId: "acct-mapped", email: "customer@example.test", status: "active" }], total: 1, page: 1, pageSize: 50 },
+    };
+    assert.equal(sourceData(gatewayPage, "gateway").items[0].accountId, "acct-mapped");
+    assert.throws(() => sourceData({ ...gatewayPage, source: "control-plane" }, "gateway"), /unavailable/);
+    assert.throws(() => sourceData({ ...gatewayPage, available: false, status: "unavailable" }, "gateway"), /unavailable/);
+
     assert.equal(workspacePosts, 0);
     assert.deepEqual(requests.map(({ method, path }) => `${method}:${path}`), [
-      "POST:/api/auth/login", "GET:/api/operator/accounts", "POST:/api/auth/login"
+      "GET:/api/v2/auth/context", "POST:/api/v2/auth/login", "GET:/api/v2/tenant"
     ]);
   } finally {
     await new Promise((resolvePromise) => server.close(() => resolvePromise()));

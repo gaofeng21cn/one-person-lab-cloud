@@ -117,7 +117,8 @@ const qualificationRequest = (provider, overrides = {}) => createQualificationRe
  * Control Plane workspace, runtime or billing projection here: the retained
  * Control Plane only owns the historical operations its own tests cover.
  */
-function controlPlane({ sessionAccountId = ACCOUNT_ID, sessionRole = "owner", sessionStatus = "active",
+function controlPlane({ sessionTenantId = "", sessionRole = "owner", accountStatus = "active",
+  bindingActorId = "9001",
   quoteMicros = QUOTE_MICROS, chargeMicros = null, loseResponseOnce = false,
   losePollResponse = false, operationStatus = "succeeded", operationKind = "create_workspace", noPurchaseReceipt = false,
   noBillingReceipt = false, admitPending = false, receiptAmountMicros = null, workspaceOpenable = true,
@@ -134,7 +135,6 @@ function controlPlane({ sessionAccountId = ACCOUNT_ID, sessionRole = "owner", se
     commands: [], responsesLost: false, workspaceId: "", operationId: "", polled: 0,
     workspaceReads: 0, receiptId: "", chargeCreatedAt: "2026-10-18T00:00:05Z", extraCharges: [],
     charges: [], resumes: 0, workspacePages: [], calls: [] };
-  const envelope = (data) => ({ source: "sub2api", available: true, status: "available", data });
   const ownerOperation = (admitted) => ({
     operationId: admitted.operationId, owner: "workspace", kind: admitted.kind,
     resourceId: admitted.workspaceId, status: admitted.status, stage: admitted.stage,
@@ -176,17 +176,18 @@ function controlPlane({ sessionAccountId = ACCOUNT_ID, sessionRole = "owner", se
       state.calls.push(path);
       if (path === "/api/v2/auth/session") {
         return { status: 200, payload: {
-          actorId: "9001", displayName: ACCOUNT_EMAIL, tenantId,
+          actorId: "9001", displayName: ACCOUNT_EMAIL, tenantId: sessionTenantId || tenantId, role: sessionRole,
           permissions: [], csrfToken: "owner-csrf", expiresAt: "2026-10-18T12:00:00Z",
         } };
       }
       if (path === "/api/v2/tenant") {
-        return { status: 200, payload: { id: tenantId, name: "Qualification Tenant", status: "active", billingSub2apiUserId: billingSubjectId } };
+        return { status: 200, payload: { id: tenantId, name: "Qualification Tenant", status: accountStatus, billingSub2apiUserId: billingSubjectId } };
       }
-      if (path === "/api/auth/me") {
-        return { status: 200, payload: envelope({
-          accountId: sessionAccountId, email: ACCOUNT_EMAIL, role: sessionRole, status: sessionStatus, sub2apiUserId: "9001",
-        }) };
+      if (path === "/api/v2/auth/external-bindings") {
+        return { status: 200, payload: {
+          actorId: bindingActorId, sub2apiUserId: bindingActorId, status: "active", verification: "confirmed",
+          registryHost: "registry.example.test", registryNamespace: "opl", repository: "opl/workspace",
+        } };
       }
       if (path.startsWith("/api/v2/catalog/runtime-versions")) {
         return { status: 200, payload: { items: [{ id: OWNER_RUNTIME_VERSION_ID, status: catalogRuntimeStatus }] } };
@@ -745,7 +746,7 @@ test("the J0 authority must belong to the provider the request declared", () => 
 // Finding 1: an adapter-supplied transport was trusted to be the declared
 // account. The receipt was settled for whoever the session happened to hold.
 test("a session belonging to another account cannot settle this run", async () => {
-  const platform = controlPlane({ sessionAccountId: "acct-other" });
+  const platform = controlPlane({ sessionTenantId: "tenant-other" });
   const { state, receipt } = await run(qualificationRequest("local-docker"), providerAdapter("local-docker", platform));
 
   assert.equal(state, "failed");
@@ -756,12 +757,24 @@ test("a session belonging to another account cannot settle this run", async () =
 });
 
 test("the fence refuses a session that is not an active owner", async () => {
-  for (const session of [{ sessionRole: "member" }, { sessionStatus: "suspended" }]) {
+  for (const session of [{ sessionRole: "member" }, { accountStatus: "suspended" }]) {
     const platform = controlPlane(session);
     const { receipt } = await run(qualificationRequest("local-docker"), providerAdapter("local-docker", platform));
     assert.equal(receipt.reason, "account_binding_mismatch", JSON.stringify(session));
     assert.equal(platform.state.posted, 0, JSON.stringify(session));
   }
+});
+
+// The Gateway owner holds the binding for the actor the session named. A binding
+// that belongs to another actor is a session the Gateway owner does not
+// recognise, so the run cannot show that it acts for one customer.
+test("the fence refuses a Gateway binding that names another actor", async () => {
+  const platform = controlPlane({ bindingActorId: "9002" });
+  const { state, receipt } = await run(qualificationRequest("local-docker"), providerAdapter("local-docker", platform));
+  assert.equal(state, "failed");
+  assert.equal(receipt.reason, "account_binding_mismatch");
+  assert.equal(platform.state.posted, 0, "the fence runs before anything is priced or bought");
+  assert.equal(receipt.checks.account_bound, false);
 });
 
 test("an admitted order naming another Workspace is refused rather than resumed", async () => {
@@ -1214,7 +1227,7 @@ test("an error whose code is the passing reason name is not a pass", async () =>
   const platform = controlPlane();
   const original = platform.http.json.bind(platform.http);
   platform.http.json = async (path, init = {}, auth = null, statuses = [200]) => {
-    if (path === "/api/auth/me") {
+    if (path === "/api/v2/auth/external-bindings") {
       const error = new Error("catalog read failed");
       error.code = "none";
       throw error;
@@ -1306,10 +1319,10 @@ test("a financial receipt that differs in kind, outcome, Workspace or amount doe
   }
 });
 
-test("an owner envelope that is not from the named source is not an owner readback", async () => {
+test("an owner answer that does not carry the fact is not an owner readback", async () => {
   for (const [what, override, accountBound] of [
-    ["an identity answer that is not available", (path) => path === "/api/auth/me"
-      ? { status: 200, payload: { source: "sub2api", available: false, status: "unavailable", data: {} } }
+    ["a Gateway binding that names no actor", (path) => path === "/api/v2/auth/external-bindings"
+      ? { status: 200, payload: { sub2apiUserId: "9001" } }
       : null, false],
   ]) {
     const platform = controlPlane();

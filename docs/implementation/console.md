@@ -34,36 +34,36 @@ new data can commit.
 ## Query Isolation
 
 A cloud-identity Console reads Workspace list, overview and detail through
-`/api/v2/workspaces` and the Workspace owner; a legacy-identity Console reads
-the retained Control Plane projection. The identity-specific DTO validator
+`/api/v2/workspaces` and the Workspace owner. The identity-specific DTO validator
 refuses the other owner's projection in both directions. Cloud access uses the
-owner's returned URL and facts; the root passes no cloud Workspace to retained
-credential, deletion, renewal, budget or application-installation controllers.
-Missing owner maintenance routes remain a [roadmap gap](../roadmap.md#workspace-key-and-customer-read-boundaries).
+owner's returned URL and facts. The legacy credential, renewal and budget
+controllers are gone with the routes they addressed: the Console reads the
+owner's own application credential, manual renewal, subscription and transaction
+surfaces instead. Missing owner maintenance routes remain a [roadmap gap](../roadmap.md#workspace-key-and-customer-read-boundaries).
 
 Gateway Account Read's wallet projection follows the same baked identity as the
 reader: a cloud build commits the Gateway owner's envelope, a legacy build the
 retained Sub2API envelope, and the apply guard refuses the other identity's
 answer. Under the cloud identity, account usage, balance history, the Gateway
 endpoint, personal Keys, groups and per-Key usage also read `/api/v2/*` BFF
-routes; Billing and announcements read the Cloud BFF routes that carry a live
-CloudIdentity proof to the retained original owner. The legacy identity keeps
-the retained Control Plane `/api/*` adapters. The launch flow's own BFF
+routes; Billing reads the Gateway owner's transaction and trend routes, and
+announcements read the CloudIdentity owner's `/api/v2/announcements*` routes.
+The launch flow's own BFF
 wallet/catalog read is a separate caller and does not go through Gateway Account
-Read. The package pricing catalog and preview are withdrawn: the Control Plane
-publishes no current price and no preview, the cloud launch surface prices
-through the Resource Catalog quote, and the legacy launch surface presents an
-accepted operation's own terms.
+Read. The package pricing catalog and preview are
+withdrawn: no owner publishes a current price or a preview, the cloud launch surface prices
+through the Resource Catalog quote, and a launch surface that presents an
+accepted operation's own terms does not price one.
 
-### Identity Fences & Transitional Customer Reads
+### Identity Fences & Delegated Customer Reads
 
-- **Build-time Identity**: `VITE_CONSOLE_IDENTITY` is immutable per build (`cloud` → BFF `/api/v2/*`; `legacy` → retained `/api/*`); there is never runtime identity switching, cookie translation or catch-and-retry fallback to the alternate owner.
-- **Envelope Guard**: Responses commit only when `source` matches the active caller (`gateway`, `sub2api`, `control_plane`/`ledger`, `workspace`). Missing/unavailable owners surface explicit `{ status: "unavailable", available: false }` envelopes rather than zeroed values.
-- **Transitional Reads**: Gateway Key CRUD (delegated custody), legacy billing receipts/settlement trend (Control Plane/Ledger HTTP bridge) and announcements (Control Plane HTTP bridge) retain live CloudIdentity proof + reciprocal mapping checks until migrated in [roadmap](../roadmap.md#workspace-key-and-customer-read-boundaries). The Gateway balance history and the public Gateway endpoint are no longer transitional: a cloud build reads both from the Gateway owner.
-- **Retained-Only Routes**: Legacy Workspace renewal, runtime-status, Gateway-budget and launch list/detail routes have no `cloud` caller.
+- **Build-time Identity**: the published image builds and labels one identity (`VITE_CONSOLE_IDENTITY=cloud`, image label `opl.cloud.console-identity`) and the Console bundle reads no identity argument: there is one track, the BFF's `/api/v2/*` surface. There is never runtime identity switching, cookie translation or catch-and-retry fallback to an alternate owner. The identity is an image fact — an installation reads the label instead of inferring the track — and no owner serves the `/api/*` surface any more.
+- **Envelope Guard**: Responses commit only when `source` matches the active caller (`gateway`, `ledger`, `workspace`, `tenant`, `console-bff`). Missing/unavailable owners surface explicit `{ status: "unavailable", available: false }` envelopes rather than zeroed values.
+- **Delegated Reads**: Gateway Key CRUD (delegated custody) retains live CloudIdentity proof + reciprocal mapping checks. The Gateway balance history and the public Gateway endpoint are no longer transitional: a cloud build reads both from the Gateway owner. The announcements are the CloudIdentity owner's, and the personal billing history of a retired account has no owner that serves it, so the cloud build refuses that read with `historical_billing_not_served` instead of asking a route that no longer exists.
+- **Retired Routes**: The legacy Workspace renewal, runtime-status, Gateway-budget, runtime credential and launch list/detail routes are gone with the service that served them, and no owner publishes them. The platform operator's account-level wallet adjustment is gone for the same reason: it had no Cloud BFF route and the cloud track refused it by name. The tenant administrator's wallet adjustment on the owner's own command stays.
 
-A response commits only for its current Session, route, request generation and
-selected identity. Pagination parameters and source identity must match.
+A response commits only for its current Session, route and request generation.
+Pagination parameters and source identity must match.
 Independent sources settle independently: Runtime failure cannot replace
 Workspace detail; Usage failure cannot hide a valid Summary; operator resource
 page and selected Workspace detail settle independently.
@@ -71,18 +71,17 @@ page and selected Workspace detail settle independently.
 | Query owner | Scope and completion |
 | --- | --- |
 | Customer Workspace Read | Overview, list, detail and Billing terms; owns the monotonic detail projection lease and committed page |
-| Fabric Runtime Read | Active customer Workspace; requires Fabric source and exact Workspace identity; starts independently of detail |
 | Gateway Account Read | Wallet, monthly account usage, endpoint and 20-item balance-history pages; a failed page never advances the committed page |
 | Gateway Usage | Searchable/paginated Key query, independently selected Key, period/committed Usage page and separate Usage/Summary generations; only authoritative single-Key absence clears an established selection |
 | Billing / Receipt | Ledger list/detail, selected Receipt and opaque cursor stack; Overview requests 3 without adopting Billing cursor state, Billing requests 20 |
 | Workspace Settlement Trend | One owner read of the fixed 14-day Workspace wallet-movement window; Console renders the returned days and totals without re-bucketing, keeps unconfirmed, in-flight, unattributed and out-of-window counts separate from them, and presents an incomplete window as its confirmed part instead of a zero or absent charge |
 | Operator Resource Read | Resource page and selected Workspace detail; each projection has independent identity/freshness and failure settlement |
 
-The root owns the independent Workspace Budget lease and starts budget lookup
-only after accepting Workspace detail and its Key identity. Renewal readback
-may commit only through the current detail lease; Budget may commit only through
-its budget lease. `findWorkspaceInPages` remains a thin API adapter used by each
-owning command, not another Workspace state owner.
+The root owns no Workspace Budget lease: the budget controller and the legacy
+renewal readback went with the routes they addressed, and the Workspace
+subscription panel drives the owner's own quote-based renewal instead. The
+remaining Workspace lookups are thin API adapters used by each owning command,
+not another Workspace state owner.
 
 Gateway Usage derives the selected identity from its current Key object. Key
 search and pagination only choose candidates; they cannot change the active
@@ -104,14 +103,12 @@ poll, retain Secrets or own command state. Workspace and Gateway Usage page
 components compose these projections; `CustomerPages` remains their route
 composition layer.
 
-The retained CP image-policy, replacement-preview and replacement-result reads
-are removed from Console API adapters and BFF/internal Cloud routes. The image
-activation and replacement command controllers and controls are also removed.
-The two direct CP operator GETs remain for Instance maintenance, original Launch
-recovery and history consumers, as specified by the [image lifecycle](workspace-images.md);
-their retention does not expose an image action or read through Console. The direct
-CP policy-activation writer also remains for original Launch recovery; its Console
-controller is removed.
+The CP image-policy, replacement-preview and replacement-result reads are gone
+from Console API adapters and from the BFF, together with the image activation
+and replacement command controllers and controls. The CP operator reads and the
+CP policy-activation writer went with the retired service, so no Console surface
+exposes an image action or read; the [image lifecycle](workspace-images.md)
+owns what the Fabric owner still does.
 
 ## Commands And Authoritative Completion
 
@@ -123,23 +120,22 @@ backend command implements server-side replay.
 | Command owner | Required completion |
 | --- | --- |
 | Workspace Launch | Stable input/key, zero or one recoverable operation, bounded polling, then authoritative paged Workspace confirmation before navigation; `manual_review`, terminal and refunded results stop polling |
-| Workspace Delete | Paged Control Plane Workspace read proves final absence; no refund or wallet conclusion is inferred |
-| Workspace Renewal | Returned setting and authoritative Workspace projection match `autoRenew`; command scheduling and lifecycle projection remain separate |
-| Workspace Budget | Exact Workspace/Key and requested stable policy fields match the Gateway owner readback |
+| Workspace Delete | The Workspace owner's deletion read proves final absence; no refund or wallet conclusion is inferred |
+| Workspace Renewal | The owner's subscription read and its quote-based renewal answer agree on the Workspace and the renewal state; command scheduling and lifecycle projection remain separate |
 | Operator Account | Provision/disable/purchase-eligibility response and authoritative paged Account projection match target identity and fields |
 | Wallet Adjustment / Recovery | Typed wallet operation reaches terminal or manual review and its operation/account readback is refreshed |
 | Operator Announcement | Create/publish/withdraw response and operator collection agree on identity, content, schedule and target state |
 
-The table describes retained Control Plane commands. Cloud-identity Workspace
+The table describes the commands the Console issues to the owners. Cloud-identity Workspace
 creation uses the BFF quote/original-operation path and owner readback described
 in the [delivery-chain reference](agent-package-runtime-webui-chain.md); its
-unimplemented maintenance actions do not use legacy commands as a fallback.
+unimplemented maintenance actions do not use another owner's command as a
+fallback.
 
 Launch forces `autoRenew=false` for `resourceBillingMode=none`. Its hook and
 focused model own polling limits; the browser never reconstructs the server
-stage machine. Delete, Renewal and Budget keep independent intents, busy and
-freshness state. The detail view cross-disables conflicting Delete/Renewal
-commands. Route changes invalidate pending completions without discarding
+stage machine. Delete and the manual renewal keep independent intents, busy and
+freshness state. Route changes invalidate pending completions without discarding
 unresolved per-Workspace intents; Session replacement clears them.
 
 Launch confirmation takes the amount due from `selectedPrice`, not the catalog
@@ -147,9 +143,6 @@ component preview. Confirmed entitlement mode requires zero due; billed mode
 requires a positive due amount. Missing or contradictory input cannot submit.
 Unknown results, ambiguous recovery operations or missing success identity
 retain the original intent and offer status recheck, not another purchase.
-Opening a Workspace requires its current owner Runtime projection to be
-running, ready and have a URL. Budget forms convert customer USD decimals to
-the existing exact micro-dollar request boundary and reject invalid input.
 
 Operator announcement claims survive route exit until their request settles;
 route and Session generations reject stale completion. Views retain dialog and
@@ -169,25 +162,27 @@ Per-announcement unresolved intents, one active claim and scope generations are
 owned by `useCustomerAnnouncementController`. Session reset clears them and
 replaces the claim namespace, so an old `finally` cannot release a new claim.
 
-## Ephemeral Workspace Secrets
+## Ephemeral Workspace Credentials
 
-`useWorkspaceSecretController` owns one visible Runtime credential or Workspace
-Gateway Key, mutual exclusion, busy state, the 60-second lifetime and request
-generation. Route, Session, selected Workspace, reset and unmount clear the
-Secret and invalidate pending completions. Only an identity-matching owner
-response can reveal it; late completion cannot restore cleared data.
+`WorkspaceApplicationCredentialsPanel` reveals an application credential through
+the owner's own command (`POST /api/v2/workspaces/{workspaceId}/application-credentials/reveal`).
+It owns the busy state, the request generation and the 60-second lifetime: a
+scope change hides the old value immediately, abort cleanup prevents a late
+completion from restoring it, and unmount clears the value and the clipboard
+timer. Only an identity-matching owner response can reveal it. Clipboard is a
+transient interaction; raw values never enter browser storage, logs, receipts
+or ordinary persisted state.
 
-The legacy password-rotation command, Console action and idempotency-intent model
-are removed. Already accepted credential deployments retain read-only pending
-refresh and exact selected-generation reveal; their worker and original operator
-retry remain with Control Plane. Native credential reveal does not provide
-password rotation. Clipboard is a transient interaction; raw values never enter
-browser storage, logs, receipts or ordinary persisted state. Gateway Key CRUD
+The legacy Runtime credential controller, the Workspace Gateway Key secret and
+the password-rotation command are gone with the routes they addressed, and their
+worker and original operator retry went with the retired Control Plane service.
+Native credential reveal does not provide password rotation. Gateway Key CRUD
 remains with its own panel because its pagination and mutation lifecycle differ.
 
 ## Verification Sources
 
 Pure models and `tests/ui/*controller-model.test.ts` cover identity, intent and
 freshness decisions. The corresponding browser tests verify navigation,
-response loss, independent failures, Secret cleanup and real rendered consumers.
+response loss, independent failures, credential cleanup and real rendered
+consumers.
 Use [the developer guide](../../DEV_GUIDE.md) for the current local commands.

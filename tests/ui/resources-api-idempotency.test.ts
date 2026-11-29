@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import * as workspaceApi from "../../apps/console-ui/src/api/workspaces-api.ts";
+import { revealWorkspaceApplicationCredentials } from "../../apps/console-ui/src/api/workspace-application-credentials-api.ts";
+import { renewWorkspace } from "../../apps/console-ui/src/api/workspace-renewal-api.ts";
 
 const originalFetch = globalThis.fetch;
 
@@ -11,27 +13,69 @@ function response(payload: unknown, status = 200) {
   return new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json" } });
 }
 
-test("Workspace launch uses one durable request and caller idempotency key", async () => {
+// The owner's own operation. The Console publishes what the owner published and
+// never derives a launch fact of its own.
+function ownerOperation(overrides: Record<string, unknown> = {}) {
+  return {
+    operationId: "operation-alpha",
+    owner: "workspace",
+    kind: "create_workspace",
+    resourceId: "workspace-alpha",
+    status: "accepted",
+    stage: "accepted",
+    requestId: "request-alpha",
+    createdAt: "2026-11-29T00:00:00Z",
+    updatedAt: "2026-11-29T00:00:00Z",
+    ...overrides
+  };
+}
+
+// The owner's own quote. The Catalog prices it and the owner freezes exactly
+// the selection the caller sent.
+function ownerQuote(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "quote-alpha",
+    purpose: "deploy",
+    computePlanId: "compute-1",
+    storagePlanId: "storage-1",
+    modelSelections: [],
+    periodMonths: 1,
+    periodStart: "2026-11-29T00:00:00Z",
+    periodEnd: "2026-12-29T00:00:00Z",
+    pricePolicyVersionId: "policy-today",
+    refundPolicyVersionId: "refund-today",
+    retentionPolicyVersionId: "retention-today",
+    refundTerms: "退款条款",
+    retentionTerms: "保留条款",
+    lineItems: [{ kind: "product", description: "月度套餐", quantity: 1, amountUSDMicros: "52580000" }],
+    totalUSDMicros: "52580000",
+    status: "offered",
+    expiresAt: "2099-01-01T00:00:00Z",
+    createdAt: "2026-11-29T00:00:00Z",
+    runtimeReadbackRequirement: "required",
+    runtimeVersionId: "runtime-1",
+    ...overrides
+  };
+}
+
+test("the native launch command sends one durable request with the caller's idempotency key", async () => {
   const requests: Array<{ url: string; init?: RequestInit }> = [];
   globalThis.fetch = async (input, init) => {
     requests.push({ url: String(input), init });
-    return response({
-      operationId: "launch-alpha", status: "preparing", phase: "compute", accountId: "acct-alpha",
-      name: "Alpha", packageId: "basic", sizeGb: 10, autoRenew: true,
-      priceVersion: "pilot-usd-2026-07-v1", currency: "USD", totalChargeUsdMicros: 52_580_000
-    }, 202);
+    return response(ownerOperation(), 202);
   };
 
-  const input = { name: "Alpha", packageId: "basic", sizeGb: 10, autoRenew: true } as const;
-  await workspaceApi.launchWorkspace(input, "csrf-alpha", "launch-once");
-  await workspaceApi.launchWorkspace(input, "csrf-alpha", "launch-once");
+  const input = { name: "Alpha", quoteId: "quote-alpha", renewalMode: "manual" as const };
+  await workspaceApi.createAgentWorkspace(input, "csrf-alpha", "launch-once");
+  await workspaceApi.createAgentWorkspace(input, "csrf-alpha", "launch-once");
 
-  assert.deepEqual(requests.map(({ url }) => url), ["/api/workspace-launches", "/api/workspace-launches"]);
+  assert.deepEqual(requests.map(({ url }) => url), ["/api/v2/workspaces", "/api/v2/workspaces"]);
   assert.deepEqual(requests.map(({ init }) => new Headers(init?.headers).get("Idempotency-Key")), ["launch-once", "launch-once"]);
   assert.deepEqual(requests.map(({ init }) => JSON.parse(String(init?.body))), [input, input]);
+  assert.deepEqual(requests.map(({ init }) => new Headers(init?.headers).get("X-CSRF-Token")), ["csrf-alpha", "csrf-alpha"]);
 });
 
-test("Workspace launch alone uses a sixty second client deadline", async () => {
+test("the native launch command alone uses a sixty second client deadline", async () => {
   const deadlines: number[] = [];
   const originalTimeout = AbortSignal.timeout;
   AbortSignal.timeout = ((milliseconds: number) => {
@@ -39,74 +83,87 @@ test("Workspace launch alone uses a sixty second client deadline", async () => {
     return originalTimeout(milliseconds);
   }) as typeof AbortSignal.timeout;
   try {
-    globalThis.fetch = async () => response({ operationId: "launch-alpha", status: "preparing", phase: "debit_pending" }, 202);
-    await workspaceApi.launchWorkspace({ name: "Alpha", packageId: "basic", sizeGb: 10, autoRenew: false }, "csrf-alpha", "launch-once");
+    globalThis.fetch = async () => response(ownerOperation(), 202);
+    await workspaceApi.createAgentWorkspace({ name: "Alpha", quoteId: "quote-alpha", renewalMode: "manual" }, "csrf-alpha", "launch-once");
   } finally {
     AbortSignal.timeout = originalTimeout;
   }
   assert.deepEqual(deadlines, [60_000]);
 });
 
-test("Workspace launch transport failure remains unknown for safe replay", async () => {
-  let request: RequestInit | undefined;
-  globalThis.fetch = async (_input, init) => {
-    request = init;
-    throw new DOMException("timed out", "TimeoutError");
-  };
-
-  await assert.rejects(
-    workspaceApi.launchWorkspace({ name: "Alpha", packageId: "basic", sizeGb: 10, autoRenew: false }, "csrf-alpha", "launch-once"),
-    (error: any) => error?.payload?.status === "unknown" && error?.payload?.retryable === true
-  );
-  assert.equal(new Headers(request?.headers).get("Idempotency-Key"), "launch-once");
-});
-
-test("Workspace launch polling addresses the exact operation", async () => {
+test("the native operation read addresses the owner's own operation route", async () => {
   let url = "";
   globalThis.fetch = async (input) => {
     url = String(input);
-    return response({ operationId: "launch-alpha", status: "succeeded", phase: "completed" });
-  };
-  const result = await workspaceApi.getWorkspaceLaunch("launch-alpha");
-  assert.equal(url, "/api/workspace-launches/launch-alpha");
-  assert.equal(result.status, "succeeded");
-  assert.equal(workspaceApi.isTerminalWorkspaceLaunch(result.status), true);
-});
-
-test("Workspace launch recovery lists the current account operations", async () => {
-  let url = "";
-  globalThis.fetch = async (input) => {
-    url = String(input);
-    return response([{ operationId: "launch-alpha", status: "preparing", phase: "compute" }]);
+    return response(ownerOperation({ status: "succeeded", stage: "completed" }));
   };
 
-  const launches = await workspaceApi.getWorkspaceLaunches();
-  assert.equal(url, "/api/workspace-launches");
-  assert.equal(launches[0]?.operationId, "launch-alpha");
+  const operation = await workspaceApi.getWorkspaceOwnerOperation("operation-alpha");
+  assert.equal(url, "/api/v2/operations/workspace/operation-alpha");
+  assert.equal(operation.status, "succeeded");
+  assert.equal(operation.owner, "workspace");
+  assert.equal(operation.resourceId, "workspace-alpha");
 });
 
-test("Workspace credential reveal and renewal use explicit routes and request keys", async () => {
+test("the native quote command carries the caller's idempotency key and the quote read names the owner's quote", async () => {
   const requests: Array<{ url: string; init?: RequestInit }> = [];
   globalThis.fetch = async (input, init) => {
     requests.push({ url: String(input), init });
-    if (String(input).endsWith("/auto-renew")) {
-      return response({ autoRenew: true, effectiveAfter: "2026-07-31T00:00:00Z", nextRenewalAt: "2026-07-31T00:00:00Z", paidThrough: "2026-08-01T00:00:00Z", renewalStatus: "scheduled" });
-    }
-    return response({ workspaceId: "workspace-alpha", access: { account: "owner", username: "owner", password: "secret", credentialStatus: "active", credentialVersion: "v2" } });
+    return response(ownerQuote(), 201);
   };
 
-  await workspaceApi.revealWorkspaceCredentials("workspace-alpha", "csrf-alpha");
-  const renewal = await workspaceApi.updateWorkspaceRenewal("workspace-alpha", { autoRenew: true }, "csrf-alpha", "renew-once");
+  const input = {
+    purpose: "deploy" as const,
+    applicationSelection: { kind: "opl_app" as const, runtimeVersionId: "runtime-1" },
+    computePlanId: "compute-1",
+    storagePlanId: "storage-1",
+    modelSelections: [],
+    periodMonths: 1
+  };
+  const quote = await workspaceApi.createWorkspaceQuote(input, "csrf-alpha", "quote-once");
+  assert.deepEqual(requests.map(({ url }) => url), ["/api/v2/quotes"]);
+  assert.equal(new Headers(requests[0]?.init?.headers).get("Idempotency-Key"), "quote-once");
+  assert.equal(quote.id, "quote-alpha");
+
+  globalThis.fetch = async (input) => {
+    requests.push({ url: String(input) });
+    return response(ownerQuote());
+  };
+  await workspaceApi.getWorkspaceQuote("quote-alpha");
+  assert.equal(requests.at(-1)?.url, "/api/v2/quotes/quote-alpha");
+});
+
+test("the native credential reveal and the native renewal address their own owner routes", async () => {
+  const requests: Array<{ url: string; init?: RequestInit }> = [];
+  globalThis.fetch = async (input, init) => {
+    requests.push({ url: String(input), init });
+    if (String(input).includes("/renew")) {
+      return response({
+        operationId: "renew-operation",
+        owner: "workspace",
+        kind: "renew_workspace",
+        resourceId: "workspace-alpha",
+        status: "accepted",
+        stage: "accepted"
+      }, 202);
+    }
+    return response({
+      workspaceId: "workspace-alpha",
+      runtimeInstanceId: "runtime-alpha",
+      username: "owner",
+      password: "secret"
+    });
+  };
+
+  const credentials = await revealWorkspaceApplicationCredentials("workspace-alpha", "csrf-alpha");
+  const renewal = await renewWorkspace("workspace-alpha", "quote-alpha", "csrf-alpha", "renew-once");
 
   assert.deepEqual(requests.map(({ url }) => url), [
-    "/api/workspaces/workspace-alpha/runtime-credentials/reveal",
-    "/api/workspaces/workspace-alpha/auto-renew"
+    "/api/v2/workspaces/workspace-alpha/application-credentials/reveal",
+    "/api/v2/workspaces/workspace-alpha/renew"
   ]);
-  const keys = requests.map(({ init }) => new Headers(init?.headers).get("Idempotency-Key"));
-  assert.match(keys[0] ?? "", /^runtime-credential-reveal:/);
-  assert.deepEqual(keys.slice(1), ["renew-once"]);
-  assert.deepEqual(JSON.parse(String(requests[0]?.init?.body)), {});
-  assert.equal(new Headers(requests[0]?.init?.headers).get("x-opl-csrf"), "csrf-alpha");
-  assert.deepEqual(JSON.parse(String(requests[1]?.init?.body)), { autoRenew: true });
-  assert.equal(renewal.autoRenew, true);
+  assert.equal(credentials.workspaceId, "workspace-alpha");
+  assert.equal(renewal.operationId, "renew-operation");
+  assert.deepEqual(JSON.parse(String(requests[1]?.init?.body)), { quoteId: "quote-alpha" });
+  assert.equal(new Headers(requests[1]?.init?.headers).get("Idempotency-Key"), "renew-once");
 });

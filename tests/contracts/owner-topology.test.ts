@@ -369,12 +369,11 @@ test("every owner entrypoint is declared with the address and peer identity it r
 test("every process that is not an ownerservice entrypoint is declared with its own listen contract", async () => {
   const topology = await loadTopology();
   const byService = new Map(topology.processes.map((process) => [process.service, process]));
-  // These three own their own startup path rather than ownerservice.LoadConfig,
+  // These two own their own startup path rather than ownerservice.LoadConfig,
   // so the exact literal and default are asserted from the owning file.
   for (const [service, file, defaultAddress] of [
     ["fabric", "services/fabric/module/run.go", ":8082"],
-    ["console-bff", "apps/console-bff/module/run.go", ":8190"],
-    ["control-plane", "services/control-plane/module/run.go", ":8787"]
+    ["console-bff", "apps/console-bff/module/run.go", ":8190"]
   ] as const) {
     const process = byService.get(service);
     assert.ok(process, `${service} must be declared in ${topologyPath}`);
@@ -602,7 +601,6 @@ function surfacePrefix(path: string): string {
 
 // ownerProcesses is the process set whose HTTP surfaces the declaration covers.
 const ownerProcessDirectories: Array<[string, string]> = [
-  ["control-plane", "services/control-plane"],
   ["console-bff", "apps/console-bff"],
   ["fabric", "services/fabric"],
   ["ledger", "services/ledger"],
@@ -658,7 +656,9 @@ func routes(mux *http.ServeMux) {
 });
 
 // consoleApiPrefixes reads every API path literal the Console source itself
-// names, at the same surface granularity.
+// names, at the same surface granularity. The Console runs one track, so it
+// names one surface; the assertion states which one, so a scan that finds
+// nothing cannot pass.
 async function consoleApiPrefixes(): Promise<Set<string>> {
   const prefixes = new Set<string>();
   for (const file of await sourceFiles("apps/console-ui/src", [".ts", ".tsx"])) {
@@ -668,7 +668,8 @@ async function consoleApiPrefixes(): Promise<Set<string>> {
       prefixes.add(surfacePrefix(match[1]));
     }
   }
-  assert.ok(prefixes.size >= 2, `the Console must name its API surfaces, saw ${[...prefixes].join(",")}`);
+  assert.deepEqual([...prefixes].sort(), ["/api/v2/"],
+    `the Console must name exactly the browser-facing surface, saw ${[...prefixes].join(",")}`);
   return prefixes;
 }
 
@@ -694,7 +695,7 @@ test("the declaration matches literal HTTP registrations in the Cloud processes"
 test("every API path the Console calls is served by a declared browser-facing process", async () => {
   const topology = await loadTopology();
   const browserFacing = topology.browserApiSurface.surfaces.filter((surface) => surface.browserFacing);
-  assert.ok(browserFacing.length >= 2, "the declaration must name the browser-facing surfaces");
+  assert.ok(browserFacing.length >= 1, "the declaration must name the browser-facing surfaces");
   for (const prefix of [...(await consoleApiPrefixes())].sort()) {
     const match = browserFacing.filter((surface) => prefix.startsWith(surface.prefix)).sort((a, b) => b.prefix.length - a.prefix.length)[0];
     assert.ok(match, `the Console calls ${prefix} but no declared browser-facing process serves it`);
@@ -728,8 +729,13 @@ test("the Console identity is an image fact the declaration and the image agree 
   assert.equal(declarations[0], consoleBundle.default);
   assert.ok(dockerfile.includes(`LABEL ${consoleBundle.imageLabel}=$${consoleBundle.buildArg}`),
     `the image must label itself with ${consoleBundle.imageLabel}`);
-  const identitySource = await readFile("apps/console-ui/src/app/console-identity.ts", "utf8");
-  assert.ok(identitySource.includes(consoleBundle.buildArg), "the Console must read the declared identity argument");
+  // The identity is an image fact, so the bundle must not select on it: the
+  // Console runs one track, and what an installation reads is the image label.
+  for (const file of await sourceFiles("apps/console-ui/src", [".ts", ".tsx"])) {
+    const source = await readFile(file, "utf8");
+    assert.ok(!source.includes(consoleBundle.buildArg),
+      `${file} still reads ${consoleBundle.buildArg}; the identity is an image fact and the Console must run one track`);
+  }
   for (const value of consoleBundle.values) {
     assert.ok(Object.prototype.hasOwnProperty.call(consoleBundle.identitySelects, value),
       `the declaration must state what the ${value} identity selects`);
@@ -771,12 +777,11 @@ async function transportPrincipalByEnvPrefix(names: Map<string, string>): Promis
 // processPrincipal names the transport identity one process presents on every
 // outbound owner call: the owner identity it loads its own configuration with,
 // or the Console BFF identity, which is a transport principal and not an owner.
-// The retained Control Plane is also a transport principal, not a target owner.
 async function processPrincipal(names: Map<string, string>, consoleBFF: string): Promise<Map<string, string>> {
   const principals = new Map<string, string>();
   const transport = await readFile("packages/contracts/go/owneridentity/transport.go", "utf8");
   const controlPlane = transport.match(/^const ControlPlane Service = "([a-z_]+)"$/m);
-  assert.ok(controlPlane, "the retained reader needs its actual transport identity");
+  assert.ok(controlPlane, "the transport contract must still name the retired Control Plane transport principal");
   for (const [service, directory] of ownerProcessDirectories) {
     for (const file of await goFiles(directory)) {
       const source = await readFile(file, "utf8");
@@ -784,7 +789,6 @@ async function processPrincipal(names: Map<string, string>, consoleBFF: string):
         principals.set(service, names.get(match[1]) as string);
       }
       if (/DialOptions\(\s*owneridentity\.ConsoleBFF\s*,/.test(source)) principals.set(service, consoleBFF);
-      if (/DialOptions\(\s*owneridentity\.ControlPlane\s*,/.test(source)) principals.set(service, controlPlane[1]);
     }
   }
   assert.ok(principals.get("gateway-integration") === "tenant",

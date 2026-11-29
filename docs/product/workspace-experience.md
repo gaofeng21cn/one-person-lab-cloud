@@ -24,9 +24,8 @@ Fabric mutation. Each provisioned Workspace has its own launch identity, resourc
 entitlement and purchase Receipt, with at most one current application selection.
 The
 [application model decision](../decisions.md#default-opl-app-and-optional-agent-delivery)
-owns the default-App/optional-Agent target. Retained Control Plane Launches and
-resource-only orders keep their original contracts; their current callers and
-the cloud-identity implementation are mapped in
+owns the default-App/optional-Agent target. The Workspace owner is the only
+caller of the Launch surfaces; the current implementation is mapped in
 [implementation architecture](../implementation-architecture.md#console-source-truth).
 
 ## Application Selection Target
@@ -65,8 +64,8 @@ requires role-specific authorization. Visitor access follows the selected exposu
 IBD may allow anonymous use, OPL App may use its own password, and a private
 entry may additionally require a Cloud account. Application login is not a
 universal provisioning or deployment requirement.
-The retained Control Plane source exposes the OPL App credential and image
-controls described below; complete owner-backed maintenance is an
+The OPL App credential and image controls described below have no owner-backed
+maintenance today; that is an
 [open outcome](../roadmap.md).
 
 ## Owner Surface
@@ -74,7 +73,7 @@ controls described below; complete owner-backed maintenance is an
 The retained Console surface shows:
 
 - live Sub2API USD balance;
-- fixed Basic or Pro Workspace package price in USD;
+- up to three all-in-one bundled Workspace tiers in USD (`轻享版 2C4G`、`专业版 8C16G`, and profile-enabled `AI 科研版 GPU`, each bundling compute and persistent storage with zero manual disk-mounting UX), showing 7×24 ceiling price (30-day standard; optional 7-day/30-day block for GPU), daily settlement rate, and default 7×24 online behavior (no auto-sleep interrupting long-running Agent tasks);
 - general Gateway Key create, enable/disable, delete, reveal/copy, and per-Key
   Usage readback;
 - resource status, `paidThrough`, auto-renew, and manual-review state;
@@ -102,7 +101,7 @@ and only server-authorized reconciliation or recovery actions. Resource rows
 show owner account/user, Workspace, resource type, package/spec, provider ID,
 Zone, status, created and expiry times, last readback, and operation/Receipt
 references. A missing owner source displays unavailable; Fabric or Ledger facts
-are not copied into a new Control Plane truth table.
+are not copied into a new Cloud truth table.
 
 Keep the existing resource-list and Workspace-detail structure. Extend the
 Workspace's administrator controls with application deployment, image/version
@@ -115,45 +114,49 @@ update. The customer surface presents assigned application status and access.
 
 ## Purchase Confirmation
 
-Workspace confirmation shows the selected package/spec, exact total USD charge,
-current balance, entitlement period, and the compute/storage fulfillment included
-in that total. When available balance is zero or below the selected plan price,
+Workspace confirmation shows the selected all-in-one tier (compute, GPU spec when
+applicable, and bundled persistent space), exact upfront ceiling USD charge,
+current balance, entitlement period, and transparent stop-refund disclosure:
+clicking `关机省钱（保留数据）` later stops compute immediately, settles consumed
+whole days (minimum 1 day), and refunds unused whole days directly to the
+Sub2API balance. When available balance is zero or below the selected plan price,
 step 1 renders a non-blocking notice directing the user to administrator top-up
 before reaching quote confirmation without hiding available plans.
 
-The operation is resumable. Read-only provider preflight failure or insufficient
-balance stops before debit and before every Fabric write. Ambiguous external
-results enter manual review.
+The operation is resumable. Read-only provider preflight failure (including
+multi-zone GPU capacity checks) or insufficient balance stops before debit and
+before every Fabric write. Ambiguous external results enter manual review.
 Confirmed single charge activates the Workspace after fulfillment and emits one
 purchase Receipt. Compute and storage never debit the customer independently.
 
 ## Workspace And Storage
 
 A Workspace keeps stable identity and access while application and data
-bindings have separate lifecycles. The retained Control Plane path uses one
-independently owned StorageVolume and a current runtime pointer; the application target supports
-explicit data bindings for its component services. On Tencent, retained data
-uses Workspace-owned CBS through the declared application mounts. Compatible
-image updates keep the existing data set and bindings; unrelated applications
-keep separate data sets, and no Workspace's update alters another's data or
-version. Merely running on a CVM does not persist container-local writes.
-Purchase confirmation and Workspace details explain that customers must download and back up their data
-before expiry. The platform does not promise data retention or restoration
-after expiry.
+bindings have separate lifecycles. Customers never manually create or mount cloud
+disks: persistent space is bundled into each tier and protected across three
+intuitive lifecycle states (`运行中` -> `已关机・数据热保留` for 7 days enabling
+fast `一键开机` -> `已归档・冷存保护` via SHA-256 verified Tencent COS archive
+for 90 days supporting one-click `下载数据备份` or `恢复并开机`). On Tencent
+Serverless, retained data lives on Workspace-owned `CLOUD_BSSD` while running or
+hot-stopped and moves to private COS before disk release; compatible image
+updates keep existing data bindings, unrelated applications keep separate data
+sets, and transitional prepaid `tencent-tke` Workspaces retain their existing
+pre-Wave-3 expiry behavior until Wave 3 lands (see [status](../status.md) and
+[roadmap](../roadmap.md)). Merely running container layers never persist
+ephemeral process writes.
 
-An unpaid Workspace stops providing access and its Runtime is stopped. Details
-show whether the original resources can be recovered, need verification, or
-have been reclaimed. “续费并恢复” states the monthly charge and that it enables
-subsequent auto-renewal; it requires explicit confirmation. Recharging alone
-never submits a recovery. The entry opens only after entitlement and Runtime
-readiness are both confirmed; uncertain results continue the same operation.
+An unpaid or expired Workspace stops compute access cleanly and protects data
+through the bounded retention flow above without losing committed files silently.
+Details show live state (`运行中`, `已关机・数据热保留`, `已归档・冷存保护`, or
+explicit expiry recovery status). Recharging balance alone never auto-submits a
+start or recovery mutation; `一键开机` / `恢复并开机` or `续费并恢复` always quotes
+and confirms explicitly before charging.
 
 Permanent deletion confirms the customer's intent once and continues in the
 background. Reopening details reads the original deletion progress. Removing a
 Workspace from the list is insufficient to show success while its deletion
-Receipt is pending. Deletion and any permitted original-charge refund remain
-separate verified operations. There is no new customer
-backup platform, resource replacement or free retention capability.
+Receipt is pending. Deletion and any permitted original-charge or stop refund
+remain separate verified operations.
 
 ## Availability
 

@@ -4,90 +4,88 @@ import { afterEach, test } from "node:test";
 
 import { decodeSource } from "../../apps/console-ui/src/api/dtos.ts";
 import {
-  announcementReadRoute,
-  billingReadRoute,
-  gatewayUsageSummaryRoute,
   getAnnouncements,
   getBillingReceipts,
-  walletReadRoute
+  getGatewayAccountUsageSummary,
+  getGatewayWallet
 } from "../../apps/console-ui/src/api/console-read-api.ts";
-import { cloudIdentity } from "../../apps/console-ui/src/app/console-identity.ts";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
 
-// #840: a CloudIdentity session must read the BFF owner surfaces, never the
-// retained Control Plane routes that answer it with 401. These are the same
+// #840: the Console session must read the BFF owner surfaces, never the
+// retired Control Plane routes that answer it with 401. These are the same
 // decisions the readers use, so a future edit that swaps either side fails here
 // instead of only on an installed product.
-test("the cloud identity selects only the Cloud BFF owner routes", () => {
-  const cloudRoutes = [
-    walletReadRoute(true),
-    gatewayUsageSummaryRoute(true),
-    announcementReadRoute(true)
-  ];
-
-  assert.deepEqual(cloudRoutes, [
-    "/api/v2/wallet",
-    "/api/v2/usage/summary",
-    "/api/v2/announcements"
-  ]);
-  for (const route of cloudRoutes) assert.match(route, /^\/api\/v2\//);
-});
-
-// The personal historical fee records of a retired account have no owner that
-// serves them any more. The cloud build refuses the read before it reaches the
-// network instead of asking a route that no longer exists.
-test("the cloud identity refuses the retired personal billing history", () => {
-  assert.throws(() => billingReadRoute(true), /historical_billing_not_served/);
-});
-
-test("the retained identity keeps the Control Plane read routes it authenticated against", () => {
-  const retainedRoutes = [
-    walletReadRoute(false),
-    gatewayUsageSummaryRoute(false),
-    billingReadRoute(false),
-    announcementReadRoute(false)
-  ];
-
-  assert.deepEqual(retainedRoutes, [
-    "/api/gateway/wallet",
-    "/api/gateway/usage-summary",
-    "/api/billing",
-    "/api/announcements"
-  ]);
-  for (const route of retainedRoutes) {
-    assert.match(route, /^\/api\//);
-    assert.doesNotMatch(route, /^\/api\/v2\//);
-  }
-});
-
-test("no customer read chooses the same path for both identities", () => {
-  for (const choose of [walletReadRoute, gatewayUsageSummaryRoute, announcementReadRoute]) {
-    assert.notEqual(choose(true), choose(false), `${choose.name} must follow the baked identity`);
-  }
-  // The personal billing history does not follow the identity any more: the
-  // cloud build refuses it and the retained build keeps its own route.
-  assert.throws(() => billingReadRoute(true), /historical_billing_not_served/);
-  assert.equal(billingReadRoute(false), "/api/billing");
-});
-
-test("the billing and announcement readers use the identity route decision", async () => {
+test("every customer read requests a BFF owner route", async () => {
   const requested: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const path = String(input);
     requested.push(path);
-    if (path.startsWith("/api/billing/receipts")) {
-      return new Response(JSON.stringify({
-        source: "ledger",
-        status: "empty",
-        available: true,
-        fetchedAt: "2026-10-18T00:00:00Z",
-        data: { receipts: [], hasMore: false }
-      }), { status: 200, headers: { "content-type": "application/json" } });
+    const json = (body: unknown) => new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+    if (path.startsWith("/api/v2/wallet")) {
+      return json({
+        source: "gateway",
+        status: "available",
+        currency: "USD",
+        balanceUSDMicros: "25000000",
+        fetchedAt: "2026-10-18T00:00:00Z"
+      });
     }
+    if (path.startsWith("/api/v2/usage/summary")) {
+      return json({
+        totalRequests: "1",
+        totalInputTokens: "1",
+        totalOutputTokens: "1",
+        totalTokens: "3",
+        totalActualCostUSDMicros: "1000"
+      });
+    }
+    return json({
+      source: "gateway",
+      status: "empty",
+      available: true,
+      fetchedAt: "2026-10-18T00:00:00Z",
+      data: { items: [], page: 1, pageSize: 20, total: 0 }
+    });
+  }) as typeof fetch;
+
+  await getGatewayWallet();
+  await getGatewayAccountUsageSummary();
+  await getAnnouncements();
+
+  assert.deepEqual(requested, [
+    "/api/v2/wallet",
+    "/api/v2/usage/summary?period=month",
+    "/api/v2/announcements?page=1&pageSize=20"
+  ]);
+  for (const route of requested) assert.match(route, /^\/api\/v2\//);
+});
+
+// The personal historical fee records of a retired account have no owner that
+// serves them any more. The Console refuses the read before it reaches the
+// network instead of asking a route that no longer exists, and never answers
+// with an empty bill list that reads as "no bills".
+test("the Console refuses the retired personal billing history", async () => {
+  const requested: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    requested.push(String(input));
+    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+
+  assert.throws(() => getBillingReceipts(), /historical_billing_not_served/);
+  assert.deepEqual(requested, [], "the refused read must not reach the network");
+});
+
+test("the announcement reader uses the BFF owner route and no other", async () => {
+  const requested: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    requested.push(String(input));
     return new Response(JSON.stringify({
-      source: "control-plane",
+      source: "gateway",
       status: "empty",
       available: true,
       fetchedAt: "2026-10-18T00:00:00Z",
@@ -95,9 +93,8 @@ test("the billing and announcement readers use the identity route decision", asy
     }), { status: 200, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
 
-  await getBillingReceipts();
   await getAnnouncements();
-  assert.deepEqual(requested, ["/api/billing/receipts?limit=20", "/api/announcements?page=1&pageSize=20"]);
+  assert.deepEqual(requested, ["/api/v2/announcements?page=1&pageSize=20"]);
 });
 
 // The Control Plane withdrew its package-pricing catalog and preview in the
@@ -135,8 +132,14 @@ test("an unavailable owner answer stays an explicit unavailable source with no d
   assert.equal("data" in envelope, false);
 });
 
-test("the Node lane is the retained identity, so the cloud route test does not depend on the environment", () => {
-  assert.equal(cloudIdentity, false);
+test("the Console source has no baked identity switch left", () => {
+  const readApi = readFileSync(
+    new URL("../../apps/console-ui/src/api/console-read-api.ts", import.meta.url),
+    "utf8"
+  );
+
+  assert.equal(readApi.includes("cloudIdentity"), false, "the read API still reads a baked identity");
+  assert.equal(readApi.includes("VITE_CONSOLE_IDENTITY"), false, "the read API still reads a legacy build flag");
 });
 
 

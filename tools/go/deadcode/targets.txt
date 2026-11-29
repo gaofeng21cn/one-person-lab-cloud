@@ -26,16 +26,6 @@ opl-cloud/services/capability/catalog
 opl-cloud/services/capability/migrations
 opl-cloud/services/capability/module
 opl-cloud/services/cloud-composition/composition
-opl-cloud/services/control-plane/internal/arch
-opl-cloud/services/control-plane/internal/clients
-opl-cloud/services/control-plane/internal/controlplane
-opl-cloud/services/control-plane/internal/domain
-opl-cloud/services/control-plane/internal/domain/application
-opl-cloud/services/control-plane/internal/domain/provisioning
-opl-cloud/services/control-plane/internal/server
-opl-cloud/services/control-plane/internal/server/sqlcgen
-opl-cloud/services/control-plane/migrations
-opl-cloud/services/control-plane/module
 opl-cloud/services/fabric/coordination
 opl-cloud/services/fabric/internal/fabric
 opl-cloud/services/fabric/internal/fabric/sqlcgen

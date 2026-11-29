@@ -63,50 +63,68 @@ billing.
 
 Fabric exposes provider-neutral resource capabilities to callers. Provider-
 specific identifiers, retry rules, diagnostics, and mutation sequences stay
-inside adapters. The medopl production path uses `tencent-tke`, but Tencent
-Cloud is one adapter rather than the Fabric product definition. The portable
-`local-docker` adapter has a narrower host contract: Workspace storage is a
-Linux 5.14+ ext4/XFS project-quota mount, and Runtime cgroups must read back the
-admitted CPU and memory limits. Unsupported hosts fail readiness instead of
-silently falling back to an unenforced directory.
+inside adapters. The target dual pure-container model pairs `local-docker`
+for lightweight self-hosted Linux hosts (Linux 5.14+ ext4/XFS project-quota
+storage and cgroup limit readback, failing readiness on unsupported hosts) with
+`tencent-tke-serverless` for Cloud-hosted deployments (TKE Super Node AMD/GPU
+Pods with micro-VM isolation, zero CVM node-pool maintenance, per-Pod
+pay-as-you-go `CLOUD_BSSD`, and private tenant-scoped Tencent COS cold archive,
+see [decisions.md](decisions.md#serverless-pure-container-workspace-model-and-zero-loss-settlement)).
+Transitional `tencent-tke` (prepaid CVM NodePool + prepaid CBS) retires once
+`tencent-tke-serverless` qualification and active-obligation migration complete.
 
-An OPL Cloud instance selects an approved provider profile. The first target
-set is `tencent-tke` for the `medopl` hosted instance and `local-docker` for a
-supported Linux host. Generic Kubernetes remains a future extension, not a
-current Provider or installation choice. The initial implementation may select
-one primary adapter per instance while every Workspace persists its exact
-provider binding.
-
-`local-docker` is now implemented as a Core adapter, but Fabric startup requires
-the installer to provide `OPL_FABRIC_PROVIDER`; a missing value never selects an
-adapter. `tencent-tke` is available when an instance explicitly selects it. Both
-adapters pay the same provider-neutral Fabric port, while provider writes and
-authoritative readback stay inside the selected adapter. The real Docker integration gate
+An OPL Cloud instance selects an approved primary provider profile through
+`OPL_FABRIC_PROVIDER` (startup refuses an unset value) while every Workspace
+persists its exact provider binding. Generic Kubernetes outside TKE Super Node
+or local Docker remains a future extension. All adapters serve the same
+provider-neutral Fabric port, keeping provider mutations and authoritative
+readback inside the selected adapter. Beyond Launch/PlanChange/Delete, the
+converged Fabric lifecycle adds `PreflightCapacity` (including multi-zone GPU
+availability checks), `StopResources` (Pod termination with confirmed
+`pod_absent` readback while retaining PVC/volume), `StartResources` (volume
+reattach and Pod start), `ArchiveResources` (`tar.zst` archive job to private
+COS with SHA-256 + `HEAD` readback **before** releasing `CLOUD_BSSD`), and
+`RestoreResources` (`CLOUD_BSSD` recreate, verified decompress, and Pod start),
+each guarded by immutable CAS and idempotency bindings. The real Docker integration gate
 exercises compute, storage, attachment, Secret binding, and Runtime, but this
 Fabric evidence alone does not prove the complete Console-to-Workspace path.
 Current facts belong to [status](status.md), and the remaining end-to-end gap
 belongs to the [roadmap](roadmap.md).
 
-For retained Launches, Control Plane owns the durable business state machine; Create
-and Resume enter its same Reconciler. Fabric owns the resource-stage
-implementation, durable operation store, provider/Kubernetes mutation, and
-authoritative readback for compute, storage, attachment, Secret binding, and
-Runtime.
+Runtime credentials and application parameters (Workspace WebUI username,
+password, session secret, bound Gateway API Key, config files, and environment
+variables) require zero CVM host-file access on `tencent-tke-serverless`:
+they continue using native Kubernetes `Secret`
+(`/run/secrets/opl_webui_password`, `/run/secrets/webui_session_secret`,
+Gateway Key, `0440` read-only `subPath` mounts), `ConfigMap` (`0444` read-only
+`subPath` mounts), and container `Env` injected by `services/internal/tkeapply/`
+(`configuration-digest` rollout), while independent per-Workspace URLs
+(`*.<OPL_WORKSPACE_APPLICATION_DOMAIN>`) continue routing through `ClusterIP
+Service` and `Serve`. Because TKE Super Nodes do not run CVM DaemonSet iptables
+controllers, enforcing per-Workspace `NetworkPolicy` isolation on
+`tencent-tke-serverless` requires TKE `eNP (eBPF Network Policies)` (VPC-CNI
+shared ENI, K8s ≥ 1.22, IPv4) or Pod-level VPC security groups on the cluster.
+
+The Workspace owner owns the durable business state machine for an accepted
+Launch; its Create and Resume enter the same owner worker. Fabric owns the
+resource-stage implementation, durable operation store, provider/Kubernetes
+mutation, and authoritative readback for compute, storage, attachment, Secret
+binding, and Runtime.
 
 Every stage request arrives through a typed public Fabric HTTP contract with an
 explicit, immutable, provider-neutral binding for the Launch operation, account
 and Workspace, stage/action, stable stage operation/idempotency identity, request
 hash, and expected resource binding. Fabric persists that binding before a
 provider write and returns it with readback. The selected adapter then maps it to
-Machine, CVM, Node, CBS, Runtime, or local-Docker identities. Control Plane must
+Machine, CVM, Node, CBS, Runtime, or local-Docker identities. The caller must
 not derive resource ownership from `:compute` suffixes, unscoped operation
 listings, provider tags, or adapter fields.
 
-Recovery may cause Control Plane to re-enter the original Reconciler only after
+Recovery may cause the caller to re-enter the original operation only after
 an immutable CAS-persisted Resume authorization. It does not call a provider or
 provider-specific mutation directly. The current Fabric routes mirror the real
 typed caller DTO and accept only the five canonical stage/action pairs. The
-current Control Plane caller and Fabric implementation consume the same golden
+current caller and Fabric implementation consume the same golden
 request-hash vectors. The end-to-end Console-to-local-Workspace gate remains
 separate from this Fabric-owned implementation proof.
 
@@ -150,8 +168,8 @@ resource issues to Fabric or Console policy as applicable.
 
 | Resource type | User-facing examples | Owner |
 | --- | --- | --- |
-| Compute | Standard compute, GPU, SSH/HPC, managed worker | OPL Compute / resource provider |
-| Storage | Workspace volume, private bucket, institutional storage ref | Storage owner + Fabric binding |
+| Compute | Local Docker, TKE Super Node CPU (AMD) & GPU (T4/A10 + vGPU slices), SSH/HPC, managed worker | OPL Compute / resource provider |
+| Storage | Workspace volume (local quota / pay-as-you-go `CLOUD_BSSD`), private COS cold archive, institutional storage ref | Storage owner + Fabric binding |
 | Connect-backed access | Literature source, database, public/internal tool or device integration | OPL Connect contract + selected backend/source owner |
 | Environment | Python/R, CUDA, document tooling, runtime profile | OPL Environments |
 | Package requirement | Owner descriptor/publication ref, fresh carrier state and resource requirements | Package owner + native carrier; Framework aggregation; Fabric projection only |
@@ -177,8 +195,9 @@ outside this specific delivery chain.
 ## Currentness
 
 Current production and portable implementations in `services/fabric/` cover the
-prepaid/fixed-resource `tencent-tke` and quota-enforced `local-docker`
-adapters. Logical `OPL Connect` external data/device connectors and
-GPU/SSH/HPC compute adapters are target architecture extensions tracked outside
-current implemented adapters (see [status.md](status.md) and
-[roadmap.md](roadmap.md)).
+transitional prepaid/fixed-resource `tencent-tke` and quota-enforced
+`local-docker` adapters. Converging hosted deployments onto
+`tencent-tke-serverless` (TKE Super Node AMD/GPU Pods, pay-as-you-go
+`CLOUD_BSSD`, and COS cold archive lifecycle), along with future `OPL Connect`
+external connectors and SSH/HPC compute adapters, is tracked in
+[status.md](status.md) and [roadmap.md](roadmap.md).

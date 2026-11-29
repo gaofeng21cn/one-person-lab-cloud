@@ -41,7 +41,7 @@ External authorities and artifact consumers keep their explicit version pins.
 | `opl-cloud-candidate-receipt-contract.json` | Candidate bundle tooling and the Candidate workflow |
 | `opl-cloud-distribution-contract.json` | Candidate/Release validation and the instance handoff |
 | `opl-cloud-fabric-launch-binding-contract.json` | Control Plane and Fabric stage request hashing and Runtime image revision proof |
-| `opl-cloud-workspace-runtime-abi-contract.json` | Control Plane and Fabric Workspace WebUI routing |
+| `opl-cloud-workspace-runtime-abi-contract.json` | Fabric Workspace WebUI routing |
 | `opl-cloud-webui-artifact-contract.json` | Cloud WebUI artifact identity and Build/Serve compatibility (W13/W14/W16) |
 | `tencent-predebit-iam-contract.json` | The Tencent provisioner's accepted pre-debit IAM attestation shape, and the installer that produces it |
 | `release.go` | The product revision a binary was built from, and the claim a deployment makes about it |

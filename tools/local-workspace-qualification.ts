@@ -17,7 +17,6 @@ import {
 } from "./workspace-purchase-core.ts";
 
 import {
-  createLocalJ1RecoveryArtifact,
   createLocalJ1RecoveryReadbackPendingArtifact,
   localJ1CleanupPlan,
   localJ1RecoveryArtifactPath,
@@ -144,7 +143,7 @@ export const LOCAL_V2_INSTALLATION_TEMPLATE = "deploy/portable/opl-cloud.env.exa
 // Compose files it starts, which endpoints it may call and which authority it
 // authenticates against. The mode defaults to local-v2; nothing below infers
 // another from a partially configured environment, because a run that mixed the v2
-// owners with a retained Control Plane writer would price and charge a purchase
+// owners with a retired Control Plane writer would price and charge a purchase
 // in the wrong authority.
 export const QUALIFICATION_MODE_LOCAL_V2 = "local-v2";
 // The version-one fixture and live runs are retired from this tool; local-v2
@@ -169,11 +168,21 @@ export const LOCAL_V2_QUALIFICATION_SERVICES = Object.freeze([
 // they can be refused by name, and they are not offered here.
 export const QUALIFICATION_MODES = Object.freeze([QUALIFICATION_MODE_LOCAL_V2]);
 
-// The retained Control Plane routes. The v2 installation does not serve them,
-// and a v2 run that called one would be writing through the migration source
-// instead of the owner that now owns the fact.
+// The retained legacy endpoints a v2 run must never request.
+//
+// The Control Plane's own Console surface is retired with the service, so
+// nothing serves it any more and the v2 installation answers on /api/v2/ only:
+// a run that asked for one of those prefixes would be asking a surface that no
+// longer exists, and it is refused here so the refusal is named rather than
+// left to the allowed-prefix rule.
+//
+// The last prefix is not a Control Plane route at all. The retired Control Plane
+// registered no /api/v1/ route: that prefix is the external Gateway authority's
+// own API, which the authority serves itself. A v2 run reaches the Gateway
+// through the Gateway owner, so it must not call the authority's surface
+// directly either.
 export const RETAINED_LEGACY_ENDPOINT_PREFIXES = Object.freeze([
-  "/api/auth/", "/api/operator/", "/api/gateway/", "/api/v1/"
+  "/api/v1/"
 ]);
 
 const LOCAL_V2_ENDPOINTS = Object.freeze({
@@ -233,9 +242,9 @@ export function qualificationModeBinding(mode) {
 }
 
 // Whether a path may be requested in this mode. The v2 installation is checked
-// against its own prefix first, so a retained route is refused as a mode
-// violation rather than surfacing later as an unexpected 404 from an owner that
-// never served it.
+// against its own prefix first, so a retained legacy endpoint is refused as a
+// mode violation rather than surfacing later as an unexpected 404 from an owner
+// that never served it.
 export function qualificationPathAllowed(mode, path) {
   const requested = String(path || "");
   const binding = qualificationModeBinding(mode);
@@ -251,7 +260,7 @@ function assertQualificationPath(mode, path) {
   if (!mode || qualificationPathAllowed(mode, path)) return;
   throw namedQualificationError(
     "local_v2_retained_endpoint_refused",
-    `${mode} must not request ${String(path || "").split("?")[0]}: it is a retained Control Plane route`
+    `${mode} must not request ${String(path || "").split("?")[0]}: it is not a v2 owner endpoint`
   );
 }
 const digestPattern = /^sha256:[0-9a-f]{64}$/;
@@ -747,16 +756,19 @@ async function readQualificationSourceIdentity() {
   return { sha: sha.stdout.trim(), tree: tree.stdout.trim(), clean: status.stdout.trim() === "" };
 }
 
+/*
+ * A source envelope read.
+ *
+ * The owners that publish an envelope name the authority it came from beside it,
+ * so an answer without that provenance is not an owner readback and is refused
+ * rather than read as one. The Console BFF publishes this shape for the Gateway
+ * owner's own reads, so the reader is not tied to one owner.
+ */
 export function sourceData(envelope, expectedSource) {
   if (!envelope || envelope.source !== expectedSource || envelope.available !== true || !["available", "empty"].includes(envelope.status)) {
     throw new Error(`${expectedSource} source readback is unavailable`);
   }
   return envelope.data;
-}
-
-function responseCookie(headers) {
-  const value = headers.get("set-cookie");
-  return value ? value.split(";", 1)[0] : "";
 }
 
 /*
@@ -843,20 +855,21 @@ function ownerRequestSignal(init = {}) {
 export function createHTTP(origin, { caFile = "", mode = "" } = {}) {
   const ca = caFile ? readFileSync(caFile) : null;
   const request = async (path, init = {}, auth = null) => {
-    // The mode refuses a retained route before a socket is opened, so a v2 run
-    // cannot reach a Control Plane writer even if a caller asks for one.
+    // The mode refuses a retained legacy endpoint before a socket is opened, so
+    // a v2 run cannot reach the external authority's own surface even if a
+    // caller asks for one.
     assertQualificationPath(mode, path);
     const headers = new Headers(init.headers || {});
     if (auth?.cookie) headers.set("cookie", auth.cookie);
     if (auth?.csrf) headers.set("x-opl-csrf", auth.csrf);
     // The owner route refuses a command that does not prove it came from the
-    // origin it is served on, and the Control Plane refuses a login whose
-    // Origin names somewhere else. Both accept the origin this transport was
-    // built for, so every request carries it rather than each caller deciding.
+    // origin it is served on, and the login refuses one whose Origin names
+    // somewhere else. Both accept the origin this transport was built for, so
+    // every request carries it rather than each caller deciding.
     headers.set("origin", origin);
     // The CloudIdentity session carries its own CSRF token under its own header
-    // name. The Control Plane token travels under a different one, so both
-    // authorities' write guards are satisfied by one transport.
+    // name, and the transport presents it under that name so the owner's write
+    // guards are satisfied by one transport.
     if (auth?.ownerCsrf) headers.set("x-csrf-token", auth.ownerCsrf);
     const body = init.body === undefined ? undefined : JSON.stringify(init.body);
     if (body !== undefined) {
@@ -896,7 +909,7 @@ export function createHTTP(origin, { caFile = "", mode = "" } = {}) {
  * The Workspace owner's own deletion.
  *
  * A Workspace bought on the owner route is deleted by the owner that minted it,
- * not by the retained Control Plane route. The command names the Workspace and
+ * not by a retired Control Plane route. The command names the Workspace and
  * acknowledges data destruction, and the owner answers with the delete operation
  * it minted. The harness follows that identity to a terminal status and never
  * derives it, so a foreign or replayed deletion cannot name this purchase.
@@ -987,34 +1000,15 @@ function waitForWorkspaceDeleteSchedule(milliseconds) {
   return new Promise((resolvePromise) => setTimeout(resolvePromise, milliseconds));
 }
 
-export async function login(http, email, password, expectedAccountId = "acct-admin") {
-  const result = await http.json("/api/auth/login", { method: "POST", body: { email, password } });
-  const auth = { cookie: responseCookie(result.response.headers), csrf: result.response.headers.get("x-opl-csrf-token") || "" };
-  if (!auth.cookie || !auth.csrf || result.payload?.user?.accountId !== expectedAccountId) {
-    throw new Error("local qualification login did not establish the expected account session");
-  }
-  return auth;
-}
-
-/*
- * The two sessions this qualification holds, together.
- *
- * The owner route is authorized by a CloudIdentity session and the retained
- * Control Plane reads answer for the Control Plane's own session. One credential
- * establishes both, because the Gateway directory is the authority behind each
- * of them, but one cookie is not one session: the buyer carries the two cookies
- * and each authority reads its own.
- */
-
 /*
  * The CloudIdentity session.
  *
  * The owner route is reached through the Console BFF, and the BFF answers for a
  * CloudIdentity session: a cookie of its own name, a session row in the identity
  * owner's store, and a CSRF token that belongs to that session. The Control
- * Plane session is a different authority with a different cookie and a different
- * session store, so a buyer that carried only the Control Plane cookie would be
- * refused by the owner route for a session it never established.
+ * Plane had a second session of its own, with its own cookie and its own
+ * session store; it is retired with the service, so one credential establishes
+ * one customer in one authority.
  *
  * The login is the one the browser performs: a login context that carries a
  * double-submit CSRF challenge, and a command that presents that challenge beside
@@ -1022,9 +1016,9 @@ export async function login(http, email, password, expectedAccountId = "acct-adm
  * they travel with this command and nowhere else.
  *
  * The credential is the customer's own. CloudIdentity authenticates it against
- * the Gateway directory, which is the same authority the Control Plane session
- * authenticates against, so one credential establishes one customer in two
- * authorities rather than two identities for one person.
+ * the Gateway directory, which is the authority behind the customer this
+ * qualification buys for, so one credential establishes one customer in one
+ * authority rather than two identities for one person.
  *
  * The session answers with the identity owner's own projection: the actor it
  * bound, the display name the Gateway directory returned for that actor, the
@@ -1156,7 +1150,7 @@ export async function verifyStores(compose, { stores = LOCAL_V2_OWNER_STORES } =
 /*
  * The purchase receipts this Workspace actually carries. The v2 transactions
  * projection is the owner-typed source: a confirmed charge names the receipt
- * that settled it, and the retained Control Plane billing list is not consulted
+ * that settled it, and the retired Control Plane billing list is not consulted
  * for an order placed on the owner route.
  */
 
