@@ -221,6 +221,31 @@ process-local custody onto canonical domain owners:
      runs today and the one this pull request builds. Asserting that the
      retired owner is no longer named holds for both; asserting one exact
      string holds for only one of them.
+   - `opl-instance-medopl` still signs in through the retired service's own
+     authentication routes. The retired service was the only process that
+     registered `POST /api/auth/login`, `GET /api/auth/me` and
+     `POST /api/auth/logout` (`services/control-plane/internal/server/routes_auth.go`),
+     so the Instance repository's login calls answer 404 as soon as the service
+     is gone, and every readback lane that opens a session fails with them. The
+     Console BFF publishes the surviving surface: `POST /api/v2/auth/login`,
+     `GET /api/v2/auth/session` and `POST /api/v2/auth/logout`, plus
+     `GET /api/v2/auth/context`, which the login reads the CSRF token from.
+     The sign-in is a write method, so it carries the same write guard as every
+     other command. The Instance owner has to re-point the sign-in; the callers
+     are `tools/workspace-application-delivery.mjs:43`,
+     `tools/workspace-special-chain-acceptance.mjs:507` and `:732`,
+     `tools/workspace-billing-settlement-probe.mjs:88`,
+     `tools/workspace-application-deployment-qualification-readback.mjs:412`,
+     `tools/workspace-state-observation.mjs:1442`,
+     `tools/tke-native-dialogue-readback.mjs:542` and `:879`,
+     `tools/fresh-workspace-readback.mjs:617` and `:787`,
+     `tools/workspace-runtime-retirement.mjs:385`,
+     `tools/workspace-runtime-image-client.mjs:120`,
+     `tools/tencent-tke-provider-boundary.mjs:427` and `:484`,
+     `tools/validate-workflow-boundary.mjs:196` and `:236`, and the comment in
+     `tools/console-browser-login-readback.mjs:21`. The routes the deployed
+     application serves under the same names are a different surface and stay
+     as they are.
    - `opl-instance-medopl` still calls three routes that no process in this
      repository serves: `GET /api/management/state`,
      `GET /api/operator/application-deployments/{operationId}` and
