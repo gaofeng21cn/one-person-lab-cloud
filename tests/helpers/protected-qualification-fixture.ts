@@ -167,7 +167,6 @@ export function createFixturePlatform({
   quoteMicros = QUOTE_MICROS,
   losePurchaseResponse = false,
   failOwnerReadbackAfterPurchase = false,
-  retainedOrderExists = false,
   unavailableRuntimeStatus = false,
   undeclaredKeyFulfillment = false,
 } = {}) {
@@ -239,13 +238,15 @@ export function createFixturePlatform({
       state.keyLifecycleCalls.push(path);
       return { status: 501, payload: { code: "Unimplemented", message: "no approved Sub2API service endpoint is configured" } };
     }
-    if (path === "/api/auth/me") {
+    if (path === "/api/v2/auth/external-bindings") {
       return {
         status: 200,
-        payload: envelope({
-          accountId: ACCOUNT_ID, email: ACCOUNT_EMAIL, role: "owner", status: "active",
-          sub2apiUserId: ACCOUNT_SUB2API_USER_ID,
-        }),
+        payload: {
+          actorId: ACCOUNT_SUB2API_USER_ID, sub2apiUserId: ACCOUNT_SUB2API_USER_ID,
+          status: "active", verification: "confirmed",
+          registryHost: "registry.qualification.invalid", registryNamespace: "opl",
+          repository: "opl/qualification",
+        },
       };
     }
     if (path === "/api/gateway/wallet") {
@@ -260,7 +261,7 @@ export function createFixturePlatform({
         status: 200,
         payload: {
           actorId: ACCOUNT_SUB2API_USER_ID, displayName: ACCOUNT_EMAIL, tenantId: ACCOUNT_TENANT_ID,
-          permissions: [], csrfToken: OWNER_CSRF_TOKEN, expiresAt: OWNER_SESSION_EXPIRES_AT,
+          role: "owner", permissions: [], csrfToken: OWNER_CSRF_TOKEN, expiresAt: OWNER_SESSION_EXPIRES_AT,
         },
       };
     }
@@ -376,17 +377,6 @@ export function createFixturePlatform({
       if (failOwnerReadbackAfterPurchase) return { status: 500, payload: null };
       return { status: 200, payload: ownerOperation(admitted) };
     }
-    // The retained route no longer admits purchases. The orders it admitted
-    // before the cutover are still there and still belong to the account that
-    // bought them, so a buyer has to be able to see that one exists.
-    if (/^\/api\/workspace-launches\/[^/]+$/.test(path)) {
-      if (!retainedOrderExists) return { status: 404, payload: null };
-      const operationId = decodeURIComponent(path.split("/").pop() as string);
-      return { status: 200, payload: {
-        operationId, workspaceId: "workspace-retained-0001", status: "succeeded", phase: "succeeded",
-        receiptId: "rcpt-retained-0001", provisioningMode: "resource_only",
-      } };
-    }
     // The new order is read from the Workspace, Serve and Ledger owner routes.
     // The retained Control Plane projections stay empty for a new order: a
     // fixture that filled them would let a buyer pass by reading the wrong
@@ -454,13 +444,15 @@ export function createFixturePlatform({
       state.keyLifecycleCalls.push(path);
       return { response: { status: 501 }, payload: { code: "Unimplemented", message: "no approved Sub2API service endpoint is configured" } };
     }
-    if (path === "/api/auth/me") {
+    if (path === "/api/v2/auth/external-bindings") {
       return {
         response: { status: 200 },
-        payload: envelope({
-          accountId: ACCOUNT_ID, email: ACCOUNT_EMAIL, role: "owner", status: "active",
-          sub2apiUserId: ACCOUNT_SUB2API_USER_ID,
-        }),
+        payload: {
+          actorId: ACCOUNT_SUB2API_USER_ID, sub2apiUserId: ACCOUNT_SUB2API_USER_ID,
+          status: "active", verification: "confirmed",
+          registryHost: "registry.qualification.invalid", registryNamespace: "opl",
+          repository: "opl/qualification",
+        },
       };
     }
     if (path === "/api/gateway/wallet") {
@@ -471,7 +463,7 @@ export function createFixturePlatform({
         response: { status: 200 },
         payload: {
           actorId: ACCOUNT_SUB2API_USER_ID, displayName: ACCOUNT_EMAIL, tenantId: ACCOUNT_TENANT_ID,
-          permissions: [], csrfToken: OWNER_CSRF_TOKEN, expiresAt: OWNER_SESSION_EXPIRES_AT,
+          role: "owner", permissions: [], csrfToken: OWNER_CSRF_TOKEN, expiresAt: OWNER_SESSION_EXPIRES_AT,
         },
       };
     }
@@ -500,14 +492,6 @@ export function createFixturePlatform({
       if (!admitted) return { response: { status: 404 }, payload: null };
       if (failOwnerReadbackAfterPurchase) return { response: { status: 500 }, payload: null };
       return { response: { status: 200 }, payload: ownerOperation(admitted) };
-    }
-    if (/^\/api\/workspace-launches\/[^/]+$/.test(path)) {
-      if (!retainedOrderExists) return { response: { status: 404 }, payload: null };
-      const operationId = decodeURIComponent(path.split("/").pop() as string);
-      return { response: { status: 200 }, payload: {
-        operationId, workspaceId: "workspace-retained-0001", status: "succeeded", phase: "succeeded",
-        receiptId: "rcpt-retained-0001", provisioningMode: "resource_only",
-      } };
     }
     throw new Error(`unexpected request ${path}`);
   };

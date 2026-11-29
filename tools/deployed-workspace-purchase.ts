@@ -10,7 +10,7 @@
  *
  * There is no credential here. The protected flow that invokes this entry owns
  * the login and hands over an already-authenticated transport; this entry reads
- * that session's account back through the owner's source envelope and refuses to
+ * that session's account back through the owners' own reads and refuses to
  * spend anything until the readback matches the declared account digest. The
  * caller also declares the exact Candidate the purchase belongs to, and the
  * receipt this entry returns binds that Candidate, that identity and the
@@ -29,10 +29,12 @@
  * identity any more, because a buyer that derived one would be reproducing an
  * interop contract the owner no longer offers.
  *
- * The retained Control Plane launch route is no longer a purchase command. It
- * is still read, for the orders it admitted before the cutover, because the
- * owner cannot resume an order it never issued and an owner command for a
- * purchase that route already admitted would be a second purchase.
+ * The Control Plane is retired, so its launch route is gone with the service:
+ * it was no longer a purchase command before the cutover, and nothing reads the
+ * orders it admitted any more. The Workspace owner's own idempotency record is
+ * what decides today whether a repeated command replays an order or admits a
+ * second one, and this entry presents that record the idempotency identity on
+ * every command it issues.
  *
  * It buys and it does nothing else. It does not delete, does not refund, does
  * not provision an account, does not touch a database and does not assert that
@@ -41,14 +43,12 @@
 
 import { createHash, randomUUID } from "node:crypto";
 
-import { sourceData } from "./local-workspace-qualification.ts";
 import {
   announceRequest,
   normalizedAccountEmail,
   quoteAmountUsdMicros,
   quoteWorkspaceOrder,
   readWorkspacePurchaseEvidence,
-  stableID,
   submitWorkspaceOrder,
   workspaceDeclaration,
 } from "./workspace-purchase-core.ts";
@@ -70,10 +70,6 @@ const OPAQUE_ID = /^\S(?:.*\S)?$/;
 // anything that later treats it as one. The identities the owner mints are
 // opaque and are not held to this.
 const DECLARED_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
-// The retained Control Plane launch identity, kept so the orders that route
-// admitted before the cutover can still be addressed. This one is the buyer's
-// own derivation, not the owner's, so its shape is the buyer's to keep.
-const RETAINED_OPERATION_ID = /^workspace-launch-[0-9a-f]{18}$/;
 
 const TARGET_ERROR = "deployed purchase target is not a deployed production target";
 
@@ -326,29 +322,20 @@ export function assertDeployedPurchaseCaller(caller, request) {
   return { origin, http: caller.http, auth: caller.auth, wait: caller.wait, now: caller.now };
 }
 
-async function readOwnerEnvelope(http, auth, path, source, fail) {
-  let result;
-  try {
-    result = await http.request(path, {}, auth);
-  } catch {
-    throw fail();
-  }
-  try {
-    return sourceData(result?.payload, source);
-  } catch {
-    throw fail();
-  }
-}
-
 /*
  * The live owner session, and the customer it belongs to.
  *
  * The owner route authorizes every command against a CloudIdentity session, and
  * the identity owner publishes which actor that session belongs to. The actor is
  * the Gateway user id and the display name is the Gateway email, so they are the
- * same two facts the Control Plane session answered with. A buyer that could not
- * show the two to be one customer would be buying for an account it never
- * checked.
+ * same two facts the retired Control Plane session answered with. A buyer that
+ * could not show the two to be one customer would be buying for an account it
+ * never checked.
+ *
+ * The session also names the Tenant it acts for and the role it acts with. The
+ * account is that Tenant, so a session that acts for another Tenant, or that
+ * acts for this Tenant as anything but its owner, is not this purchase's
+ * session.
  */
 async function readOwnerSession(http, auth) {
   let session;
@@ -359,8 +346,32 @@ async function readOwnerSession(http, auth) {
   }
   const actorId = String(session?.actorId || "");
   const displayName = String(session?.displayName || "");
-  if (!actorId || !displayName) throw accountUnavailable();
-  return { actorId, displayName, tenantId: String(session?.tenantId || "") };
+  const tenantId = String(session?.tenantId || "");
+  const role = String(session?.role || "");
+  if (!actorId || !displayName || !tenantId || role !== "owner") throw accountUnavailable();
+  return { actorId, displayName, tenantId, role };
+}
+
+/*
+ * The Gateway owner's own binding for the signed-in user.
+ *
+ * The identity owner binds the actor it authenticated to the Gateway user it
+ * authenticated against, and the Gateway owner resolves the destination behind
+ * that binding. Reading it back proves that the Gateway user the session names
+ * is the one the Gateway owner holds, which is the same fact the retired
+ * Control Plane session and its own user read were compared on.
+ */
+async function readOwnerExternalBinding(http, auth) {
+  let binding;
+  try {
+    binding = (await http.json("/api/v2/auth/external-bindings", {}, auth)).payload;
+  } catch {
+    throw accountUnavailable();
+  }
+  const actorId = String(binding?.actorId || "");
+  const sub2apiUserId = String(binding?.sub2apiUserId || "");
+  if (!actorId || !sub2apiUserId) throw accountUnavailable();
+  return { actorId, sub2apiUserId };
 }
 
 /*
@@ -395,55 +406,12 @@ async function quoteState(http, auth, quoteId) {
 }
 
 /*
- * The retained Control Plane launch read.
- *
- * The retained route is no longer a purchase command, but the orders it
- * admitted before the cutover are still there and still belong to the account
- * that bought them. The owner keeps its own idempotency record and cannot
- * resume an order it never issued, so an owner command for a declared purchase
- * that route already admitted would be a second purchase rather than a replay.
- * The buyer reads the retained order and refuses instead.
- *
- * The retained identity is still derived the way the Control Plane derived it,
- * because that is the only way to address an order that route admitted.
- */
-function retainedLaunchOperationId(accountId, idempotencyKey) {
-  return `workspace-launch-${stableID(accountId, idempotencyKey).slice(0, 18)}`;
-}
-
-async function readRetainedLaunch(http, auth, operationId) {
-  let result;
-  try {
-    result = await http.request(`/api/workspace-launches/${encodeURIComponent(operationId)}`, {}, auth);
-  } catch {
-    throw purchaseError(
-      "deployed_purchase_launch_readback_unavailable",
-      "deployed purchase could not read the retained launch",
-    );
-  }
-  const status = Number(result?.response?.status || 0);
-  if (status === 404) return null;
-  if (status !== 200) {
-    throw purchaseError(
-      "deployed_purchase_launch_readback_unavailable",
-      "deployed purchase could not read the retained launch",
-    );
-  }
-  const launch = result?.payload;
-  if (!launch || !RETAINED_OPERATION_ID.test(String(launch.operationId || "")) ||
-      launch.operationId !== operationId) {
-    throw purchaseError("deployed_purchase_operation_mismatch", "deployed purchase read a retained order that is not its own");
-  }
-  return launch;
-}
-
-/*
  * The financial evidence for this exact Workspace order, read from the owners
  * that hold it.
  *
  * The Gateway owner records the WalletOperation and the Ledger owner records the
  * WALLET_ACTION receipt. The buyer reads the transaction list and the typed
- * financial-receipt route, never the retained Control Plane billing projection:
+ * financial-receipt route, never the retired Control Plane billing projection:
  * a new owner order is not in that projection, and treating its absence as a
  * missing charge would report a paid delivery as a failure. Both reads are
  * Tenant-scoped by the owners, so they are made under the same live session and
@@ -461,31 +429,30 @@ async function readConfirmedPurchaseReceipt(http, auth, binding) {
 }
 
 /*
- * The declared customer, proved by both authorities that speak for it.
- *
- * The Control Plane session answers with the Gateway identity it authenticated
- * against, so the account id, the role, the status and the email are the
- * platform's own facts. The account id is what the retained launch identity is
- * derived from, so it has to be the platform's and not the buyer's.
+ * The declared customer, proved by the owners that speak for it.
  *
  * The owner route is authorized by a CloudIdentity session, and the identity
  * owner publishes which customer that session belongs to. Its actor is the
- * Gateway user id and its display name is the Gateway email, so they are the
- * same two facts the Control Plane session answered with. Showing them to be
+ * Gateway user id and its display name is the Gateway email. Showing them to be
  * one customer is what makes the owner route's authorization this purchase's
  * own, and it is the platform's own identifiers that show it.
+ *
+ * The Gateway owner publishes the binding it holds for that actor, so the
+ * Gateway user the session names is checked against the one the Gateway owner
+ * holds. The Tenant owner publishes the account: its own identity, whether it
+ * is active, and which Gateway subject pays for it. The account is that
+ * Tenant, so the account id this purchase declared is the Tenant id.
  */
 export async function readDeclaredCustomer(http, auth, request) {
-  const me = await readOwnerEnvelope(http, auth, "/api/auth/me", "sub2api", accountUnavailable);
-  const accountId = String(me?.accountId || "");
-  if (!accountId || me?.role !== "owner" || me?.status !== "active") throw accountUnavailable();
-  const identityDigest = deployedAccountIdentityDigest(me?.email);
+  const ownerSession = await readOwnerSession(http, auth);
+  // The identity owner captured the Gateway email for this actor when it bound
+  // the session, so the declared customer is the customer that session is.
+  const identityDigest = deployedAccountIdentityDigest(ownerSession.displayName);
   if (identityDigest !== request.accountEmailIdentityDigest) {
     throw purchaseError("deployed_purchase_account_mismatch", "deployed purchase account digest does not match the declared customer");
   }
-  const ownerSession = await readOwnerSession(http, auth);
-  if (ownerSession.actorId !== String(me?.sub2apiUserId || "") ||
-      deployedAccountIdentityDigest(ownerSession.displayName) !== identityDigest) {
+  const binding = await readOwnerExternalBinding(http, auth);
+  if (binding.actorId !== ownerSession.actorId || binding.sub2apiUserId !== ownerSession.actorId) {
     throw purchaseError(
       "deployed_purchase_account_mismatch",
       "deployed purchase owner session does not belong to the declared customer",
@@ -506,7 +473,9 @@ export async function readDeclaredCustomer(http, auth, request) {
     );
   }
   return {
-    accountId,
+    // The account is the Tenant: the Tenant owner publishes its own identity,
+    // and that is the account this purchase acted for.
+    accountId: tenant.id,
     identityDigest,
     ownerSession,
     tenantId: tenant.id,
@@ -587,21 +556,10 @@ export async function runDeployedWorkspacePurchase(request, caller) {
     request.idempotencyIdentity,
   );
 
-  // The Control Plane session proves which customer account is speaking, and
-  // the owner session proves it is the same customer the owner route will
+  // The identity owner proves which customer account is speaking, and the Tenant
+  // and Gateway owners prove it is the same customer the owner route will
   // authorize.
-  const { accountId, identityDigest } = await readDeclaredCustomer(http, auth, request);
-
-  // A purchase the retained route already admitted belongs to that route. The
-  // owner cannot resume an order it never issued, so buying it again here
-  // would be a second purchase for one declared purchase.
-  const retained = await readRetainedLaunch(http, auth, retainedLaunchOperationId(accountId, idempotencyKey));
-  if (retained) {
-    throw purchaseError(
-      "deployed_purchase_retained_order_exists",
-      "deployed purchase found an order the retained Control Plane route already admitted",
-    );
-  }
+  const { identityDigest } = await readDeclaredCustomer(http, auth, request);
 
   // The declaration names exactly what the owner prices. The shape is built
   // before the quote because the quote's own idempotency record decides whether
@@ -697,7 +655,7 @@ export async function runDeployedWorkspacePurchase(request, caller) {
 
   // The charge evidence is the owner's own WalletOperation and WALLET_ACTION
   // receipt, found under the Workspace and amount the owner minted and quoted.
-  // It is not the retained Control Plane billing projection, which only holds
+  // It is not the retired Control Plane billing projection, which only holds
   // the orders that route admitted.
   try {
     await readConfirmedPurchaseReceipt(http, auth, {

@@ -187,15 +187,14 @@ export function assertQualificationAdapter(adapter, declaredProvider) {
   return Object.freeze({ provider });
 }
 
-// The Control Plane reads its own values out of a `data` envelope and names the
-// authority they came from. An answer without that provenance is not an owner
-// readback, so it is refused rather than read as one.
-function ownerData(payload, expectedSource = "sub2api") {
-  if (!payload || payload.source !== expectedSource || payload.available !== true ||
-      !["available", "empty"].includes(payload.status)) {
-    throw adapterError("owner_readback_unavailable");
-  }
-  return payload.data;
+// A Cloud owner answer. The owners behind the Console BFF publish their own
+// values directly, without the `data` envelope the retired Control Plane used,
+// so an answer that does not carry the fact this read needs is not an owner
+// readback and is refused rather than read as one.
+function ownerFact(value) {
+  const fact = String(value ?? "").trim();
+  if (!fact) throw adapterError("owner_readback_unavailable");
+  return fact;
 }
 
 /*
@@ -433,30 +432,30 @@ export async function buyWorkspaceOnOwnerRoute({
  * a settled receipt for a purchase the request never named — the Customer's
  * identity would be whatever the adapter happened to be holding.
  *
- * This runs before the quote, so a mismatched session costs one read and no
+ * Three owners answer for one customer, and the fence needs all three. The
+ * identity owner publishes the session: the actor it bound, the Gateway email it
+ * captured for that actor, the Tenant the session acts for and the role it acts
+ * with. The Tenant owner publishes the account itself: whether it is active and
+ * which Gateway subject pays for it. The Gateway owner publishes the binding it
+ * holds for the signed-in user, so the Gateway user the session names is checked
+ * against the one the Gateway owner holds.
+ *
+ * This runs before the quote, so a mismatched session costs a few reads and no
  * money.
  */
 async function bindAuthenticatedAccount(http, auth, request) {
-  const me = ownerData((await http.json("/api/auth/me", {}, auth)).payload);
-  if (me?.accountId !== request.tenant.accountId || me?.role !== "owner" || me?.status !== "active") {
-    throw adapterError("account_binding_mismatch");
-  }
   // The owner route authorizes every command against a CloudIdentity session,
   // and the identity owner publishes which customer that session belongs to. Its
   // actor is the Gateway user id and its display name is the Gateway email, so
-  // they are the same two facts the Control Plane session answered with. A run
-  // that could not show them to be one customer would be buying for an account
-  // it never checked.
+  // they are the same two facts the retired Control Plane session answered with.
+  // A run that could not show them to be one customer would be buying for an
+  // account it never checked.
   const session = (await http.json("/api/v2/auth/session", {}, auth)).payload;
-  const ownerEmail = normalizedAccountEmail(session?.displayName);
-  const accountEmail = normalizedAccountEmail(me?.email);
-  if (!ownerEmail || !accountEmail || ownerEmail !== accountEmail ||
-      String(session?.actorId || "") !== String(me?.sub2apiUserId || "")) {
-    throw adapterError("account_binding_mismatch");
-  }
   // The signed-in User is not necessarily the payer. The Tenant's active wallet
   // binding names the Gateway subject the owner debits; that binding, not the
-  // User's personal wallet, is the payer this run declares.
+  // User's personal wallet, is the payer this run declares. The account itself
+  // is the Tenant: the session names the Tenant it acts for, the Tenant owner
+  // publishes that Tenant, and this run declared which one it is.
   let tenant;
   try {
     tenant = (await http.json("/api/v2/tenant", {}, auth)).payload;
@@ -468,6 +467,27 @@ async function bindAuthenticatedAccount(http, auth, request) {
   if (!tenantId || !billingSubjectId || tenant?.status !== "active" ||
       String(session?.tenantId || "") !== tenantId ||
       request.tenant.tenantId !== tenantId || request.tenant.billingSubjectId !== billingSubjectId) {
+    throw adapterError("account_binding_mismatch");
+  }
+  // The session acts for that account as its owner, and the Gateway email the
+  // identity owner captured for that user has to be a usable one: it is the
+  // address the identity owner publishes for the customer this run buys for.
+  const ownerEmail = normalizedAccountEmail(session?.displayName);
+  const actorId = String(session?.actorId || "");
+  if (session?.role !== "owner" || !ownerEmail || !actorId) {
+    throw adapterError("account_binding_mismatch");
+  }
+  // The Gateway owner resolves the destination behind the live session, so its
+  // binding is the one place that names the Gateway user the session acts as.
+  let binding;
+  try {
+    binding = (await http.json("/api/v2/auth/external-bindings", {}, auth)).payload;
+  } catch {
+    throw adapterError("owner_readback_unavailable");
+  }
+  const boundActorId = ownerFact(binding?.actorId);
+  const boundSub2apiUserId = ownerFact(binding?.sub2apiUserId);
+  if (boundActorId !== actorId || boundSub2apiUserId !== actorId) {
     throw adapterError("account_binding_mismatch");
   }
   return true;
