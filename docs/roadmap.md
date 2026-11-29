@@ -334,6 +334,10 @@ process-local custody onto canonical domain owners:
      `tools/fresh-workspace-readback.mjs:666` and `:788`,
      `tools/workspace-special-chain-acceptance.mjs:651`, `:746` and `:951`, and
      `tools/workspace-billing-settlement-probe.mjs:94`.
+     The Console BFF's own `/api/v2/legacy-billing/*` routes are **not** an
+     alternative here: they exist, but they are carried by the retired service
+     (`apps/console-bff/internal/clients/legacy_billing.go` calls through to it),
+     so they go with it rather than replace it.
    - The installation's own probes point at three routes the retired service was
      the only process to register: `GET /api/healthz`,
      `GET /api/runtime/readiness` and `GET /api/production/readiness`. The base
