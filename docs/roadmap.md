@@ -46,15 +46,6 @@ Implement the [D17 settlement and lifecycle specification](invariants.md#plan-ch
 
 - Roll out Cloud's read-only MCP endpoint (`/api/v2/mcp`), same-origin quote review and 1-hour parent-session-bound helper credentials (`runtime/cloud-connect.md`) to an installed OPL App / Studio Host under the same CloudIdentity account.
 
-### Retained v0.1.8 Deployment Worker Upgrade Qualification
-
-Qualify an installed upgrade on the Instance-owned managed TKE or Local
-Workspace overlay. For one retained Workspace, read back an accepted pending
-or running `workspace.application.deploy` child that completes under its
-original operation, resource and digest identities, with activation and receipt
-recovered. An unresolved rotation parent still fences Workspace deletion.
-Cross-installation transfer requires separate evidence if used.
-
 ### Manual Workspace Renewal
 
 A paid Workspace that reaches the end of its period still has no renewal. The
@@ -137,26 +128,15 @@ specified in [service-entitlements-and-discovery.md](service-entitlements-and-di
 
 ## Workspace Key And Customer Read Boundaries
 
-Complete migration of remaining transitional customer reads off legacy Control
-Plane / delegated process-local custody onto canonical domain owners:
+Complete migration of the remaining transitional customer reads off delegated
+process-local custody onto canonical domain owners:
 
-1. **Personal Gateway Key & Balance Reads**: Move key CRUD, usage/balance
-   history and Gateway endpoint reads out of transitional delegated custody onto
-   a verified first-class Gateway Integration boundary, retiring legacy `/api/*`
-   Gateway panels once live callers migrate.
-   - The key CRUD half has moved for the published Console: the Gateway owner
-     owns the personal Key create/update/reveal/revoke capability and the Console
-     reaches it through the Console BFF. The legacy `/api/*` write panels are
-     retired in the follow-up slice, together with the retained Control Plane
-     Console build's call to them; the Control Plane's read and reveal routes
-     stay, because a non-browser consumer still reads them.
-   - The balance history and endpoint half has moved for the published Console:
-     the Gateway owner publishes the caller's own balance history and its public
-     endpoint, and the BFF reaches both over the owner's typed client. Control
-     Plane's `GET /internal/cloud/gateway/balance-history` and
-     `GET /internal/cloud/gateway/endpoint` bridges are retired with it; the
-     retained `/api/gateway/*` read routes stay until the retained Control Plane
-     Console build is retired.
+1. **Personal Gateway Key & Balance Reads**: The key CRUD and the balance
+   history and endpoint reads are owned by the Gateway Integration owner, and
+   the Console reaches them through the Console BFF over the owner's typed
+   client. The transitional delegated custody and the legacy `/api/*` Gateway
+   panels are gone with the retired Control Plane service, so the Gateway owner
+   is the only writer and the only reader of those facts.
    - The customer's account status is bidirectional at the Tenant owner:
      suspending a Tenant suspends that customer because a personal customer
      owns exactly one Tenant and the owner's own fences refuse a suspended
@@ -189,87 +169,60 @@ Plane / delegated process-local custody onto canonical domain owners:
      the Gateway's own balance history. One continuation is still open:
      - **The Cloud Console's administrator write is still locked.** The button
        is hidden by `!cloudIdentity` and the operator write path throws
-       `operator_write_unavailable`; unlocking the full administrator surface
-       belongs to PR-7. That work also converts the Console's legacy
+       `operator_write_unavailable`; unlocking the full administrator surface is
+       still open. That work also converts the Console's legacy
        `amountUsd` request field to the contract's `amountUSDMicros`, so the
        browser and the published contract name the same amount.
-2. **Billing & Announcements Extraction**: Retire retained Control Plane
-   bridges (`/internal/cloud/legacy-billing/*`, `/internal/cloud/announcements`)
-   once Cloud Ledger and Announcement owners serve authenticated CloudIdentity
-   reads directly without losing historical user acknowledgements or receipts.
-   - The announcement half has moved: publication, withdrawal, the customer read
-     and the read receipt are owned by CloudIdentity, and the three
-     `/internal/cloud/announcements*` bridges are retired. What remains is the
-     retirement of the legacy Control Plane announcement table and routes that
-     still serve the retained legacy Console build, the removal of the
-     now-unused Control Plane announcement client in the Console BFF, and the
-     frontend unlock that lets the Console call the owner directly.
-3. **Retained Control Plane Cleanup**: Progressively retire remaining legacy
-   Launch/Policy/Admin surfaces once open persisted Workspaces converge and all
-   non-browser Instance callers confirm zero dependency.
-   - The Cloud purchase-eligibility policy writer and Workspace reader have
-     migrated to `CloudIdentity` (`opl_tenant`). The legacy Control Plane
-     endpoint `POST /api/operator/accounts/{accountId}/workspace-purchase-eligibility`
-     stays only until the retained legacy Console build is retired.
-   - The legacy Control Plane endpoint `POST /api/operator/accounts/{accountId}/disable`
-     writes `control_plane_users.status` in the retiring service. The Cloud
-     build suspends the customer through the Tenant owner instead; the legacy
-     endpoint stays only until the retained legacy Console build is retired.
-   - Preserve the retained deletion, refund, and renewal executors until their
-     live clients have migrated and a current owner census can distinguish
-     non-terminal operations from completed settlement. Include accepted
-     refunds that still need their first execution and renewals whose expiry
-     or Ledger settlement is incomplete.
-   - The retained Control Plane's own repository tooling no longer lives inside
-     `services/control-plane`: the dead-code boundary tool is
-     `tools/go/deadcode` and the HTTP surface scanners are
-     `tools/go/http-surface-scan` and `tools/go/route-scan`, and the boundary
-     now covers every production package under `services/` and
-     `apps/console-bff` rather than the retained Control Plane package alone.
-     The directory deletion itself stays open until the Control Plane entry
-     leaves the published owner topology declaration in
-     `deploy/portable/opl-cloud-owner-topology.json`, which still names it as a
-     Cloud backend unit member with its own HTTP surfaces, readiness criteria
-     and peer addresses.
-   - Every retirement slice must leave no residue, and the instrument that
-     proves it is `tools/verify-no-control-plane.ts` in the `source` group of
-     `npm run verify:local`: a slice opens its own assertions, the gate turns
-     red when a slice leaves residue behind, and the assertions of the slices
-     that have not arrived stay pending and are reported as pending.
-   - The three operator read bridges that no consumer calls are retired:
-     `/internal/cloud/operator/application-deployments/{operationId}`,
-     `/internal/cloud/operator/registry/repositories` and
-     `/internal/cloud/operator/registry/tags/{namespace}/{repository}`, together
-     with the Console BFF public paths that only existed to serve them. The
-     published Control Plane route
-     `GET /api/operator/application-deployments/{operationId}` stays, because an
-     external consumer reads it. The registry catalog's installation facts go
-     with it: no source reads a registry credential or repository set any more,
-     while the registry host and namespace stay, because the Tenant and Build
-     owners still read them.
-   - Administrator account opening is owner-owned end to end: the CloudIdentity
-     tenant owner opens the account, its single-tenant Workspace owner and its
-     Gateway wallet binding under one command, and the Console publishes the
-     owner's own receipt. The operator account *list* is a separate read the
-     tenant owner already serves over the OPL Gateway directory, joined with the
-     owner's eligibility and entitlement policies, so it is not restricted to
-     the accounts this product opened. This slice retires the retained Control
-     Plane account bridges: the BFF-facing `/internal/cloud/operator/accounts`
-     read and write routes are gone, so Control Plane no longer opens customer
-     accounts and no longer answers the Console BFF. The retained
-     `GET /api/operator/accounts` route stays for the legacy Console build, the
-     same way the retained personal-Gateway read routes stayed when their bridges
-     were retired, and it is retired with the retained Control Plane. Next:
-     retire the retained Control Plane account
-     writer (`control_plane_accounts`, PR-5), give the Console account page the
-     Workspace count it can no longer read from the retained product, and add
-     the tenant owner to the Console operation read map so
-     `GET /api/v2/operations/tenant/{id}` answers the open command.
-4. **Module & DB-Role Coverage**: `tests/contracts/module-physical-boundaries.test.ts`
-   now enforces package and SDK isolation across all 11 Go services under `services/`
-   and `apps/console-bff`; extend PostgreSQL role-isolation checks to cover every
+2. **Retired Control Plane Residue & Unowned Obligations**: The service is
+   retired, so what remains is the residue it left and the obligations it held:
+   - The retirement residue gate is not green. `tools/verify-no-control-plane.ts`
+     has reached its last slice, so all thirteen of its assertions are active and
+     none is pending, but one repository path still names the retired source
+     directory: `tests/contracts/control-plane-route-client-ownership.test.ts`
+     declares `services/control-plane/internal/server`.
+   - `opl-instance-medopl` still calls three routes that no process in this
+     repository serves: `GET /api/management/state`,
+     `GET /api/operator/application-deployments/{operationId}` and
+     `GET /api/operator/workspace-runtime-image-policy`. The Instance owner has to
+     change those callers.
+   - No production caller signs the Ledger's HMAC capability. The Ledger's HTTP
+     receipt surface verifies `X-OPL-Ledger-Capability`, an HMAC-SHA256
+     capability whose `caller` claim is `control-plane`; the only signer was
+     `services/control-plane/internal/clients/ledger.go`. The native owners reach
+     the Ledger over gRPC, so that HTTP surface has no signer in this repository.
+   - The retired service's monthly-prepaid billing background — the monthly
+     preflight, the monthly compute and storage renewal, and the billing review
+     that activated a charged resource — has no native owner. The native
+     Workspace owner runs one accepted **manual** renewal
+     (`services/workspace/internal/launch/renewal.go`), which is a customer
+     command rather than that background behavior; the Gateway owner owns the
+     spendable balance and the Ledger owns the receipts.
+   - The application deployment driver has no native owner. It advanced accepted
+     `workspace.application.deploy` children through predecessor suspension,
+     activation and receipt, so an accepted pending or running deployment has no
+     executor. One retained Workspace's accepted pending or running child still
+     has to complete under its original operation, resource and digest
+     identities, with activation and receipt recovered; an unresolved rotation
+     parent still fences Workspace deletion, and cross-installation transfer
+     requires separate evidence if used.
+   - The historical rotated-Workspace key decoder has no native owner. The
+     read-only `NewKeyID -> OldKeyID` resolution decoder and the fences that let
+     a historical rotated Workspace still be deleted safely lived in the retired
+     service directory, so a Workspace whose key was rotated before the
+     retirement has no native deletion precondition decoder.
+   - The Console account page still has no Workspace count: the BFF answers the
+     operator account list with `workspace_count_not_read`, because the count no
+     longer comes from a retired source. It must come from the Workspace owner,
+     or the page must stop presenting it.
+   - A current owner census must still distinguish non-terminal operations from
+     completed settlement: accepted refunds that need their first execution and
+     renewals whose expiry or Ledger settlement is incomplete stay open whichever
+     owner holds them now.
+3. **Module & DB-Role Coverage**: `tests/contracts/module-physical-boundaries.test.ts`
+   now enforces package and SDK isolation across the 10 service directories under
+   `services/` and `apps/console-bff`; extend PostgreSQL role-isolation checks to cover every
    extracted service and Console BFF.
 
 ## Backend Single-Binary Follow-Up
 
-- Roll out the converged single-binary `opl-cloud-composition` Candidate to `opl-instance-medopl` (keeping `entrypoint: /usr/local/bin/opl-cloud-composition`), and retire `services/control-plane` plus legacy root `compose.yaml` once open v0.1.8 lifecycle/billing obligations and legacy distribution contracts close.
+- Roll out the converged single-binary `opl-cloud-composition` Candidate to `opl-instance-medopl` (keeping `entrypoint: /usr/local/bin/opl-cloud-composition`), and retire the legacy root `compose.yaml` once the open lifecycle/billing obligations and legacy distribution contracts close.

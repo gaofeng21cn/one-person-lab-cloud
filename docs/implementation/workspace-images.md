@@ -1,24 +1,28 @@
 # Workspace Image Lifecycle
 
-This reference owns the remaining Control Plane image-policy read, historical
-replacement decoding and Fabric image-replacement/node-cache behavior. See
+This reference owns the Workspace image-release catalog, the historical
+image-operation decoding that did not survive, and Fabric's image-replacement
+and node-cache behavior. See
 [status](../status.md#current-capability-baseline), [runtime access](workspace-runtime-access.md)
 and [launch recovery](workspace-launch-recovery.md).
 
-## Retained Control Plane Reads & Retired Paths
+## Retired Paths And Historical Decoders
 
-- **Retired**: Control Plane runtime image-replacement creation, preview, dispatch,
-  retry worker (`OPL_WORKSPACE_RUNTIME_IMAGE_REPLACEMENT_WORKER_ENABLED`), admin
-  policy activations (`POST /api/operator/workspace-image-release-activations`),
-  replacement-history GETs and their Console/BFF UI controls are removed.
-- **Active Operator Read**: `GET /api/operator/workspace-runtime-image-policy`
-  serves the schema-1 catalog (`OPL_WORKSPACE_IMAGE_RELEASES_JSON`) and retained
-  active policy for Instance registry-retention and node-cache readers.
-- **Preserved History Decoders**: `workspace_runtime_image_history.go` and
-  `workspace_image_release_policy.go` retain strict decoding of historical
-  `started` image operations so resource reconciliation and original Launch
-  recovery continue to respect frozen replacement digests without admitting new
-  CP image changes.
+- **Retired**: The Control Plane's runtime image-replacement creation, preview,
+  dispatch and retry worker (`OPL_WORKSPACE_RUNTIME_IMAGE_REPLACEMENT_WORKER_ENABLED`),
+  its admin policy activations
+  (`POST /api/operator/workspace-image-release-activations`), its
+  replacement-history GETs, its operator image-policy read
+  (`GET /api/operator/workspace-runtime-image-policy`) and their Console/BFF UI
+  controls are gone with the retired service.
+- **Historical Decoders**: The strict decoding of historical `started` image
+  operations that let resource reconciliation and the original Launch recovery
+  respect frozen replacement digests lived in the retired service directory
+  (`workspace_runtime_image_history.go` and `workspace_image_release_policy.go`),
+  so no native owner holds that decoding today.
+- **Live Catalog**: `OPL_WORKSPACE_IMAGE_RELEASES_JSON` is the approved immutable
+  Workspace image release catalog, and the Fabric owner reads it
+  (`packages/contracts/go/workspace_image_release.go`).
 
 ## Fabric Replacement Capability
 

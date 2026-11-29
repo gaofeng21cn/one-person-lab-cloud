@@ -30,7 +30,7 @@ Framework's in-process `Console` contribution and Cloud's account/governance `OP
 
 | Domain | Cloud Surface & Owner | Outside Cloud |
 | --- | --- | --- |
-| `Console` | Console UI/BFF (`/api/v2/*`); Control Plane retains unmigrated panels | App local UI; Framework operator projections |
+| `Console` | Console UI/BFF (`/api/v2/*`) | App local UI; Framework operator projections |
 | `Workspace` | Workspace service (identity, membership, plans, Launch/Delete/PlanChange Sagas) | Package bytes (`Capability`), Agent deployment (`Serve`) |
 | `Capability` / `Build` / `Runtime Control` | Package & WebUI catalog, three-input OCI BuildKit jobs, approved Runtime catalog | Upstream OPL App/Framework runtime implementation |
 | `Serve` | Unique per-Workspace current-application selection, deployment, readiness & access routing (`API / Embed / Hosted UI`) | Provider VM/disk CRUD (`Fabric`) |
@@ -64,7 +64,6 @@ opl-instance-medopl (Instance profile + protected workflows)
 | `services/serve/` | Go service (`serve` DB) | Per-Workspace deployment lifecycle, readiness & access bindings |
 | `services/fabric/` | Go service (`fabric` DB) | Compute/storage/network/Secret operations & provider adapters |
 | `services/ledger/` | Go service (`ledger` DB) | Financial/deletion receipts & reconciliation evidence |
-| `services/control-plane/` | Go service (`control_plane` DB) | Unmigrated legacy Launch/account/announcement/billing compatibility |
 | `services/internal/` | Shared policy-free internal Go libs | Narrow cross-owner utilities (two-caller minimum, e.g. `postgresmigrate`) |
 | `packages/contracts/` | Single repo root `go.mod` + proto + JSON schemas | Cross-owner gRPC/protobuf (`proto/`, `go/`) and immutable byte contracts |
 

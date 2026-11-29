@@ -39,7 +39,7 @@ through the owner-backed chain:
 Console -> Console BFF -> Workspace / Resource Catalog -> Fabric + Serve + Ledger
 ```
 
-The retained Control Plane Local-Docker path remains implemented for its
+The Local-Docker path through the Workspace owner remains implemented for its
 existing callers. Completion requires create, authoritative readback, use and
 lifecycle evidence for the same exact Candidate on a supported host. Compose
 startup of the control services does not satisfy this boundary; see
@@ -105,8 +105,8 @@ the Workspace interface displays that state by reading the Serve owner surface.
 - Fabric provisions/binds compute, storage and network resources and provides
   authoritative resource readback; it does not own Agent OCI deployment.
 - CloudIdentity and the owning policy service govern account availability,
-  quota and authorization across the Workspace collection. Control Plane retains
-  its unmigrated policy paths; Console presents the matching owner facts.
+  quota and authorization across the Workspace collection. Console presents the
+  matching owner facts.
 - Gateway supplies AI access when the application requests that binding.
 - Ledger records receipt and opaque provenance refs; the selected application
   retains its business state, including OPL App projects, artifacts, reviews and

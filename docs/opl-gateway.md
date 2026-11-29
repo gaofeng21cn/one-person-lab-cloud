@@ -4,15 +4,15 @@ Owner: `one-person-lab-cloud`
 Purpose: `gateway_target_reference`
 State: `active_target_reference`
 Machine boundary: Human-readable target product reference; implementation and
-readiness come from Gateway Integration, retained Control Plane paths, Sub2API,
-tests, status, and owner readback.
+readiness come from Gateway Integration, Sub2API, tests, status, and owner
+readback.
 
 OPL Gateway is the target frontier-AI capability gateway for One Person Lab.
 
 `gateway.medopl.com`/Sub2API is the external Gateway authority for spendable
 balance, API Keys, Groups, model routing, effective configuration and request
-usage. Cloud integrates those facts through Gateway Integration and retained
-Control Plane callers; it does not create a second Gateway backend, wallet,
+usage. Cloud integrates those facts through Gateway Integration; it does not
+create a second Gateway backend, wallet,
 Key, Group or usage authority. Cloud may create and manage approved Groups by
 calling Gateway APIs, while Gateway remains the source of the resulting Group
 and Key state.
@@ -62,8 +62,9 @@ pay for directly.
 ## Public Surface
 
 This repository contains native external-Gateway integration in Gateway
-Integration and the retained Control Plane balance, usage, balance-history, Key,
-Group and debit/refund paths. [Implementation architecture](implementation-architecture.md#request-path)
+Integration, which owns the balance, usage, balance-history, Key, Group and
+debit/refund paths.
+[Implementation architecture](implementation-architecture.md#request-path)
 owns their current caller boundaries. Cloud routes are projections or commands
 against Gateway truth, with Cloud authorization and Workspace/User mapping.
 That code and its tests are not runtime availability evidence. Current

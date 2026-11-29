@@ -21,57 +21,56 @@ chronological snapshots.
   `golang.org/x/tools/cmd/deadcode` over the whole module from the repository
   root, keeps only production declarations in the packages
   `tools/go/deadcode/targets.txt` declares, and compares the unreachable set
-  against `tools/go/deadcode/allowlist.txt`. The declared list covers the 54
-  production packages under `services/` (including the 11 in-process
-  `*/module` entry packages and exported `composition`) and `apps/console-bff`
-  — every owner package, not one service — and the tool refuses to run when that
-  list no longer equals the packages the tree contains, so a package cannot
-  leave the boundary unnoticed. Allowlist keys are package-qualified
+  against `tools/go/deadcode/allowlist.txt`. The declared list covers the 44
+  production packages under `services/` and `apps/console-bff` (including the
+  ten in-process `*/module` entry packages and the exported
+  `services/cloud-composition/composition`) — every owner package, not one
+  service — and the tool refuses to run when that list no longer equals the
+  packages the tree contains, so a package cannot leave the boundary unnoticed.
+  Allowlist keys are package-qualified
   (`<import path>.<Symbol>` for a package-level symbol,
   `<import path>.<ReceiverType>.<name>` for a method) and every entry carries
   the reason its declaration cannot simply be deleted. The HTTP surface scanners
   the owner-topology contract tests read live in `tools/go/http-surface-scan` and
-  `tools/go/route-scan`, so retiring the retained Control Plane directory
-  removes no source check.
+  `tools/go/route-scan`.
 - **Control Plane Retirement Residue Gate**: The retirement of
   `services/control-plane` is proved by one instrument,
   `tools/verify-no-control-plane.ts`, which runs in the `source` group of
   `npm run verify:local`. It declares thirteen assertions, one per retirement
-  slice, and runs the assertions whose slice has arrived; the assertions of the
-  slices that have not arrived stay pending and are reported as pending rather
-  than as a pass. The declared stage table is checked against the assertions'
+  slice, and runs the assertions whose slice has arrived; an assertion whose
+  slice has not arrived stays pending and is reported as pending rather than as
+  a pass. The declared stage table is checked against the assertions'
   `fromSlice` markers, so a check cannot be postponed by editing one copy of
   the plan. The gate scans the bridge implementation surface, the Local-Docker
   gateway label, the published portable deployment surface, the product image
   pipeline, the retired service directory, the local verification targets, the
   compose files, the retired Control Plane environment variables, the retired
   internal bridge prefix and every repository path that still names the retired
-  source directory; it does not scan the documentation layer. The first slice it
-  holds is open: the three operator read bridges that no consumer calls, and the
-  Console BFF public paths that only existed to serve them, are gone, and the
-  published installation facts no longer declare a registry credential and
-  repository set that no source reads. The twelve assertions of the slices that
-  have not arrived stay pending.
+  source directory; it does not scan the documentation layer. The retirement has
+  reached its last slice: all thirteen assertions are active and none is
+  pending. The gate is not green yet — one repository path still names the
+  retired source directory — and that residue is recorded in
+  [roadmap.md](roadmap.md).
 - **Single-Binary In-Process Backend & 3-Container Portable Topology (P1)**:
   `Dockerfile` compiles **4** stamped Go binaries (`cmd/opl-cloud` ->
   `/usr/local/bin/opl-cloud` plus CLI helpers `opl-tencent-provisioner`,
-  `opl-node-image-retire`, `opl-owner-probe`) and **12** BusyBox-style symlinks
-  (`opl-cloud-composition` and all 11 `opl-<service>` -> `opl-cloud`) in one
+  `opl-node-image-retire`, `opl-owner-probe`) and **11** BusyBox-style symlinks
+  (`opl-cloud-composition` and all 10 `opl-<service>` -> `opl-cloud`) in one
   shared `go-build` stage onto a
   Node-free `debian:bookworm-slim` runtime carrying `/app/dist` and baked
   `/app/contracts/opl-cloud-owner-topology.json`. Portable topology
   `deploy/portable/compose.cloud.yaml` runs a 3-container stack (`postgres` +
-  single-PID `cloud-backend` running all 11 domain modules in-process via
+  single-PID `cloud-backend` running all 10 declared modules in-process via
   `opl-cloud-composition` over `owneridentity.InProcTransport` with retained
   external TCP+mTLS/HTTP readiness listeners + `cloud-local-v2` proxy);
   `apps/console-bff` serves Console SPA static assets on `/`, `opl-owner-probe`
   supports `OPL_GRPC_CERT_DIR`, and
   `tests/contracts/module-physical-boundaries.test.ts` enforces package/SDK
-  isolation across all 11 Go services, `console-bff`, `cmd/opl-cloud`, and
-  `*/module` `ModuleEnv` boundaries. Clean-host `local-v2` qualification and
-  `opl-instance-medopl` TKE rollout of the converged P1 single-binary Candidate
-  are verified / tracked separately, with formal public Releases tracked under
-  GitHub Releases.
+  isolation across the 10 service directories under `services/`, `console-bff`,
+  `cmd/opl-cloud`, and `*/module` `ModuleEnv` boundaries. Clean-host `local-v2`
+  qualification and `opl-instance-medopl` TKE rollout of the converged P1
+  single-binary Candidate are verified / tracked separately, with formal public
+  Releases tracked under GitHub Releases.
 - **Fabric Provider Account Resolution**: Fabric resolves the ordering Tenant of
   an accepted plan to the provider account that runs its package. A binding in
   the deployment-owned provider profile names a Tenant that runs in a particular
@@ -109,12 +108,13 @@ chronological snapshots.
   named source instead of a guessed relative URL; the Runtime still has to
   publish them in `/api/auth/user`, which remains an open item in
   [roadmap.md](roadmap.md).
-- **Console / BFF / Control Plane Boundary**:
+- **Console / BFF Boundary**:
   - CloudIdentity routes (`/api/v2/*`) serve Workspace, Quote, Launch, Capability
     upload/build, Serve delivery, Gateway wallet/usage summary, Agent read-only
-    MCP (`/api/v2/mcp`), quote review and Gateway session-backed customer
-    reads (announcements and legacy personal billing through authenticated
-    Control Plane bridges).
+    MCP (`/api/v2/mcp`), quote review, platform announcements and Gateway
+    session-backed customer reads. The retired Control Plane bridges that once
+    served the announcements and the legacy personal billing reads are gone with
+    the service.
   - The publisher can read the structured build log: the contract's
     `GET /api/v2/builds/{buildId}/logs` route is served by the BFF and forwards
     to the Build owner, and the upload page shows the owner's log lines with
@@ -124,20 +124,19 @@ chronological snapshots.
     reports a personal Key as manageable and revocable (the Workspace's own
     managed Key is neither), and the Console offers create, edit, revoke and
     reveal against the BFF. The Control Plane's own `/api/gateway/keys` write
-    routes are still live and still write Sub2API directly; they are retired in
-    the follow-up slice, once the retained Control Plane Console build has
-    stopped calling them.
+    routes wrote Sub2API directly; they are gone with the retired service, so
+    the Gateway owner is the only writer of a personal Key.
   - The customer's Gateway balance history and public endpoint are read from the
     Gateway owner. The BFF calls `ListPersonalGatewayBalanceHistory` and
     `GetPersonalGatewayEndpoint` on `GatewayProductService`; the owner resolves
     the caller's own Gateway subject from its own verified identity binding
     before it reads the Gateway's two monetary record streams, so no request
-    names a subject and no other service proxies the read. Control Plane's
+    names a subject and no other service proxies the read. The Control Plane's
     `GET /internal/cloud/gateway/balance-history` and
-    `GET /internal/cloud/gateway/endpoint` bridges are retired. The retained
+    `GET /internal/cloud/gateway/endpoint` bridges are gone, and the legacy
     `GET /api/gateway/balance-history` and `GET /api/gateway/endpoint` routes
-    stay for the legacy Console build and are retired with the retained
-    Control Plane.
+    went with them; the BFF publishes
+    `GET /api/v2/gateway/balance-history` and `GET /api/v2/gateway/endpoint`.
   - A platform administrator can suspend a customer account through the Tenant
     owner: `POST /api/v2/admin/tenants/{tenantId}/suspend` is served by the BFF
     and forwards to `TenantProductService.SuspendTenant`. The owner writes the
@@ -217,7 +216,8 @@ chronological snapshots.
     envelope shape while the administrative surface answers as `cloud-identity`.
     All three Control Plane announcement bridges (`GET /internal/cloud/announcements`,
     `POST /internal/cloud/announcements/{id}/read`,
-    `GET /internal/cloud/operator/announcements`) are retired. The contract now
+    `GET /internal/cloud/operator/announcements`) are gone with the retired
+    service. The contract now
     publishes five announcement paths and four schemas, and the authorization
     action enum carries the five matching names.
   - The platform operator account-opening command is now one CloudIdentity owner
@@ -229,31 +229,33 @@ chronological snapshots.
     `Idempotency-Key`, so any replay converges on the same account, Tenant and
     wallet binding and the external Gateway account write is dispatched at most
     once. The Console BFF no longer bridges the account write through
-    `/internal/cloud/operator/accounts`, and the retained Control Plane no longer
-    opens customer accounts. The operator account *list*
+    `/internal/cloud/operator/accounts`, and the account writer that lived in
+    the retired Control Plane is gone with it, so the tenant owner is the only
+    opener of customer accounts. The operator account *list*
     (`GET /api/v2/operator/accounts`) is not this slice: the tenant owner serves
     it over the OPL Gateway directory, joined with the owner's eligibility and
     entitlement policies, so it lists every active OPL Gateway user rather than
     only the accounts this product opened. The Control Plane account bridges are
-    retired with this slice, so Control Plane no longer answers the Console BFF
-    for accounts and no longer opens them. The retained
-    `GET /api/operator/accounts` route stays for the legacy Console build and is
-    retired with the retained Control Plane. Verified against real PostgreSQL: five
+    gone with the retired service, so Control Plane no longer answers the Console
+    BFF for accounts and no longer opens them. The legacy
+    `GET /api/operator/accounts` route went with the service. Verified against
+    real PostgreSQL: five
     owner behaviour cases and two live Console activation cases pass, including
     the customer's own workspace read after activation. Not proven here:
     production deployment, Instance installation receipts, and downstream
     adoption of the new published receipt beyond the existing controller
     contract.
-  - Control Plane image-replacement creation/preview/worker commands and admin
-    activation endpoints are retired; only the operator image-policy GET
-    (`GET /api/operator/workspace-runtime-image-policy`), Fabric image
-    replacement and `opl-node-image-retire` remain active.
+  - The Control Plane image-replacement creation/preview/worker commands, the
+    admin activation endpoints and the operator image-policy GET
+    (`GET /api/operator/workspace-runtime-image-policy`) are gone with the
+    retired service; Fabric image replacement and `opl-node-image-retire`
+    remain active.
   - Workspace Gateway Key rotation (`workspace.gateway_key.rotate`) creation,
-    routes and child deployment constructor are retired; only the read-only
-    `NewKeyID -> OldKeyID` resolution decoder and fences remain in
-    `services/control-plane/internal/server/workspace_delete.go` and
-    `workspace_store.go` so historical rotated Workspaces can still be deleted
-    safely.
+    routes and child deployment constructor are retired. The read-only
+    `NewKeyID -> OldKeyID` resolution decoder and the fences that let a
+    historical rotated Workspace still be deleted safely lived in the retired
+    service directory, so no native owner holds that decoding today; the gap is
+    recorded in [roadmap.md](roadmap.md).
   - Workspace new-purchase eligibility has completed its two-sided migration to
     `CloudIdentity` (`opl_tenant`, `tenant.workspace_purchase_eligibility`).
     The Console BFF publishes
@@ -261,15 +263,14 @@ chronological snapshots.
     persists initial eligibility during customer activation, and projects
     authoritative eligibility onto `GET /api/v2/operator/accounts`; the native
     Workspace owner reads eligibility directly via
-    `CloudIdentityAuthorization.ReadWorkspacePurchaseEligibility`, retiring
-    Control Plane's `GET /internal/cloud/workspace-purchase-eligibility` and
-    `OPL_CONTROL_PLANE_WORKSPACE_TOKEN`. The retained Control Plane endpoint
-    `POST /api/operator/accounts/{accountId}/workspace-purchase-eligibility`
-    remains only for the legacy Console build.
-  - The native Workspace owner accepts new purchases. The Control Plane
-    [Launch executor](implementation/workspace-launch-recovery.md) continues
-    accepted operations carried forward from before the purchase cutover.
-  - A current-owner API observation established that retained lifecycle
+    `CloudIdentityAuthorization.ReadWorkspacePurchaseEligibility`, and the
+    transitional Control Plane reader `GET
+    /internal/cloud/workspace-purchase-eligibility` with its
+    `OPL_CONTROL_PLANE_WORKSPACE_TOKEN` is gone with the retired service.
+  - The native Workspace owner accepts new purchases and advances its own
+    accepted lifecycle operations; there is no second launch executor. See
+    [launch recovery](implementation/workspace-launch-recovery.md).
+  - A current-owner API observation established that the owner's lifecycle
     operations can be enumerated. Its coverage was partial, and operation
     identities and terminal phases still need a complete readback for the
     deletion, refund, and renewal retirement evidence tracked in the roadmap.
@@ -281,10 +282,12 @@ chronological snapshots.
   it is not stranded. The renewal itself — the charge, the renewed paid period,
   the provider's prepaid month and the recovery of a stopped Workspace — belongs
   to the Workspace owner and is not implemented here.
-- **Retained Application Deployment**: The shared Control Plane worker advances
-  accepted `workspace.application.deploy` children through predecessor
-  suspension, activation and receipt. The source qualification covers retained
-  v0.1.8 fixtures, response loss and restart against the same database.
+- **Application Deployment Driver**: The driver that advanced accepted
+  `workspace.application.deploy` children through predecessor suspension,
+  activation and receipt lived in the retired Control Plane service. No native
+  owner advances those children today, so an accepted pending or running
+  deployment has no executor; the gap is recorded in
+  [roadmap.md](roadmap.md).
 - **Renewal Obligation Authorization At The Identity Owner**: CloudIdentity issues
   and honors the bounded grant of an accepted renewal obligation. A Workspace
   owner that accepted a `renewWorkspace` obligation carries exactly the renewal
@@ -354,4 +357,4 @@ chronological snapshots.
   execution on Tencent/TKE, J0 READY qualification bound to the latest
   Candidate, end-to-end custom Agent Package build-to-serve production delivery,
   PlanChange v2 runtime resize implementation, and installed qualification of
-  the retained application deployment worker (tracked in [roadmap.md](roadmap.md)).
+  the application deployment driver (tracked in [roadmap.md](roadmap.md)).

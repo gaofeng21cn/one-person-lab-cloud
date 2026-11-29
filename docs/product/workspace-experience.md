@@ -22,9 +22,8 @@ mutation. Each provisioned Workspace has its own launch identity, resources,
 entitlement and purchase Receipt, with at most one current application selection.
 The
 [application model decision](../decisions.md#default-opl-app-and-optional-agent-delivery)
-owns the default-App/optional-Agent target. Retained Control Plane Launches and
-resource-only orders keep their original contracts; their current callers and
-the cloud-identity implementation are mapped in
+owns the default-App/optional-Agent target. The Workspace owner is the only
+caller of the Launch surfaces; the current implementation is mapped in
 [implementation architecture](../implementation-architecture.md#console-source-truth).
 
 ## Application Selection Target
@@ -63,8 +62,8 @@ requires role-specific authorization. Visitor access follows the selected exposu
 IBD may allow anonymous use, OPL App may use its own password, and a private
 entry may additionally require a Cloud account. Application login is not a
 universal provisioning or deployment requirement.
-The retained Control Plane source exposes the OPL App credential and image
-controls described below; complete owner-backed maintenance is an
+The OPL App credential and image controls described below have no owner-backed
+maintenance today; that is an
 [open outcome](../roadmap.md).
 
 ## Owner Surface
@@ -100,7 +99,7 @@ and only server-authorized reconciliation or recovery actions. Resource rows
 show owner account/user, Workspace, resource type, package/spec, provider ID,
 Zone, status, created and expiry times, last readback, and operation/Receipt
 references. A missing owner source displays unavailable; Fabric or Ledger facts
-are not copied into a new Control Plane truth table.
+are not copied into a new Cloud truth table.
 
 Keep the existing resource-list and Workspace-detail structure. Extend the
 Workspace's administrator controls with application deployment, image/version
@@ -126,7 +125,7 @@ purchase Receipt. Compute and storage never debit the customer independently.
 ## Workspace And Storage
 
 A Workspace keeps stable identity and access while application and data
-bindings have separate lifecycles. The retained Control Plane path uses one
+bindings have separate lifecycles. The Workspace path uses one
 independently owned StorageVolume and a current runtime pointer; the application target supports
 explicit data bindings for its component services. On Tencent, retained data
 uses Workspace-owned CBS through the declared application mounts. Compatible

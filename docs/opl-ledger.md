@@ -46,8 +46,9 @@ Ledger persists these as caller-owned opaque provenance; provider secrets and
 event/session state remain with their owners.
 
 Sub2API remains the spendable-balance owner. The owning business/Gateway service
-coordinates accepted settlement; Control Plane retains its legacy account-total
-billing and settlement paths. Console presents the owner facts. Ledger records
+coordinates accepted settlement; the account-total billing and settlement
+projection that the retired Control Plane service carried has no native owner.
+Console presents the owner facts. Ledger records
 immutable evidence about money movements and resource charges.
 
 ## Local No-Charge Receipts

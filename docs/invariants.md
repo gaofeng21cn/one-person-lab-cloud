@@ -16,13 +16,13 @@ code belong to source, `packages/contracts/**` and [spec/README.md](spec/README.
   - `Fabric` owns provider-neutral compute, storage, attachment, Secret bindings, provider execution and authoritative resource readback.
   - `Gateway Integration` owns Cloud↔Sub2API and Cloud↔OCI-Destination mappings plus `gateway.key_bindings` scope coordination; external `Sub2API` owns effective balance, API Keys, routing and Token usage.
   - `Ledger` owns append-only financial/deletion receipts, reconciliation evidence and caller-owned opaque provenance.
-  - `Console BFF` composes owner readbacks without business persistence; `Control Plane` retains only unmigrated legacy surfaces/history until consumers finish moving.
+  - `Console BFF` composes owner readbacks without business persistence; it is the only published browser surface, and no owner writes a business fact behind it.
   - `opl-instance-medopl` owns domains, provider profile, production Secrets, deployment, rollback and installation receipts; Cloud keeps customer-business evidence custody and receipt validators.
 
 ## Physical Ownership
 
 - Services under the single root `go.mod` (`module opl-cloud`) maintain strict runtime, store and PostgreSQL database-role isolation per owner schema (CloudIdentity and Gateway Integration share one deployment unit while retaining separate Tenant and Gateway databases).
-- Cross-owner communication uses typed gRPC/protobuf or authenticated owner HTTP (`Console` → same-origin BFF `/api/v2/*` or retained `/api/*`); an unavailable owner fails explicitly (`unavailable`) and never falls back to another writer or guessed zero values.
+- Cross-owner communication uses typed gRPC/protobuf or authenticated owner HTTP (`Console` → same-origin BFF `/api/v2/*`); an unavailable owner fails explicitly (`unavailable`) and never falls back to another writer or guessed zero values.
 - Shared infrastructure in `services/internal/` remains policy-free and serves at least two real consumers.
 
 ## Identity And Secrets

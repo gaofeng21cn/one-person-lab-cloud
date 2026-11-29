@@ -21,9 +21,8 @@ Instance qualification.
   facts; immutable Build jobs/artifacts; approved Runtime Release references.
 - Workspace business operations, Resource Catalog plans/pricing policies and
   Serve application delivery/readiness/access.
-- Retained Control Plane Sessions, account mapping, permissions, named product DTOs,
-  Workspace state machines, purchase recovery, and product projections. Historical
-  Support mapping custody remains here; the customer Support capability is retired.
+- Historical Support mapping custody remains here; the customer Support
+  capability is retired.
 - Fabric resource catalog, provider-neutral resource operations, attachments,
   runtime operations, provider evidence, and provider adapters, including the
   explicitly selected Local-Docker and Tencent/TKE paths. Historical migrations
@@ -39,9 +38,8 @@ Instance qualification.
 `opl-instance-medopl` owns the concrete medopl installation: domains, provider
 profile, region and resource ids, the enabled subset of Cloud-defined plans,
 image pins, secret references, promotion policy, and deployment receipts. Cloud
-Resource Catalog owns the extracted plans and price policies; Control Plane
-retains its legacy catalog for existing callers. The Instance does not
-copy this repository's runtime code or product contracts.
+Resource Catalog owns the extracted plans and price policies. The Instance does
+not copy this repository's runtime code or product contracts.
 
 Medopl-specific installation manifests, deployment workflows, Secrets, deployment
 runbooks, installation rollback, service-health canaries and deployment receipts

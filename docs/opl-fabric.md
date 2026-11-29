@@ -87,26 +87,26 @@ Fabric evidence alone does not prove the complete Console-to-Workspace path.
 Current facts belong to [status](status.md), and the remaining end-to-end gap
 belongs to the [roadmap](roadmap.md).
 
-For retained Launches, Control Plane owns the durable business state machine; Create
-and Resume enter its same Reconciler. Fabric owns the resource-stage
-implementation, durable operation store, provider/Kubernetes mutation, and
-authoritative readback for compute, storage, attachment, Secret binding, and
-Runtime.
+The Workspace owner owns the durable business state machine for an accepted
+Launch; its Create and Resume enter the same owner worker. Fabric owns the
+resource-stage implementation, durable operation store, provider/Kubernetes
+mutation, and authoritative readback for compute, storage, attachment, Secret
+binding, and Runtime.
 
 Every stage request arrives through a typed public Fabric HTTP contract with an
 explicit, immutable, provider-neutral binding for the Launch operation, account
 and Workspace, stage/action, stable stage operation/idempotency identity, request
 hash, and expected resource binding. Fabric persists that binding before a
 provider write and returns it with readback. The selected adapter then maps it to
-Machine, CVM, Node, CBS, Runtime, or local-Docker identities. Control Plane must
+Machine, CVM, Node, CBS, Runtime, or local-Docker identities. The caller must
 not derive resource ownership from `:compute` suffixes, unscoped operation
 listings, provider tags, or adapter fields.
 
-Recovery may cause Control Plane to re-enter the original Reconciler only after
+Recovery may cause the caller to re-enter the original operation only after
 an immutable CAS-persisted Resume authorization. It does not call a provider or
 provider-specific mutation directly. The current Fabric routes mirror the real
 typed caller DTO and accept only the five canonical stage/action pairs. The
-current Control Plane caller and Fabric implementation consume the same golden
+current caller and Fabric implementation consume the same golden
 request-hash vectors. The end-to-end Console-to-local-Workspace gate remains
 separate from this Fabric-owned implementation proof.
 
