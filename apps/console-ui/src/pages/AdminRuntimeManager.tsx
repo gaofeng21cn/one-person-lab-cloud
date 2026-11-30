@@ -1,11 +1,38 @@
 import { useState, type FormEvent } from "react";
-import { parseRuntimeAdmission, type RuntimeAdmissionDraft } from "../api/admin-runtime-api.ts";
+import { parseRuntimeAdmission, type AdminRuntimeVersion, type RuntimeAdmissionDraft, type RuntimeStatusChange } from "../api/admin-runtime-api.ts";
 import { useAdminRuntimeController } from "../app/use-admin-runtime-controller.ts";
-import { Alert, Badge, Button, Field } from "../components/ui/index.ts";
+import { Alert, Badge, Button, Field, SegmentedControl, requestConfirm } from "../components/ui/index.ts";
 import { formatDate } from "../console-model.ts";
 
-export function AdminRuntimeManager({ csrfToken }: { csrfToken: string }) {
-  const controller = useAdminRuntimeController(csrfToken);
+type RuntimeFilter = "approved" | "all";
+const runtimeFilters: { value: RuntimeFilter; label: string }[] = [
+  { value: "approved", label: "已批准" },
+  { value: "all", label: "全部（含已弃用/撤销）" }
+];
+
+export function AdminRuntimeManager({ csrfToken, refreshNonce }: { csrfToken: string; refreshNonce: number }) {
+  const controller = useAdminRuntimeController(csrfToken, refreshNonce);
+  const [filter, setFilter] = useState<RuntimeFilter>("approved");
+  const versions = controller.versions?.filter((version) => filter === "all" || version.status === "approved");
+  const manage = async (version: AdminRuntimeVersion, action: "default" | RuntimeStatusChange, label: string) => {
+    const identity = `${version.name} / ${version.versionLabel}`;
+    const description = action === "default"
+      ? `将 ${identity} 用于后续新建构建，保留当前默认 WebUI。`
+      : action === "deprecated" && version.defaultForNewBuilds
+        ? `${identity} 是当前默认构建版本。弃用后，新建构建需先选定另一个已批准的默认版本。`
+        : `${label} ${identity}，变更将在目录读回后确认。`;
+    if (await requestConfirm({ title: label, description, confirmLabel: label, tone: action === "deprecated" ? "danger" : "primary" })) {
+      await controller.manage(version, action, `Console 管理员：${label}`);
+    }
+  };
+  const actions = (version: AdminRuntimeVersion) => {
+    const disabled = controller.busy || controller.pending;
+    if (version.status !== "approved") return null;
+    return <>
+      {!version.defaultForNewBuilds ? <Button disabled={disabled} onClick={() => void manage(version, "default", "设为默认构建")} size="sm" variant="outline">设为默认构建</Button> : null}
+      <Button disabled={disabled} onClick={() => void manage(version, "deprecated", "弃用")} size="sm" variant="ghost">弃用</Button>
+    </>;
+  };
   const [draft, setDraft] = useState<RuntimeAdmissionDraft>({ name: "", versionLabel: "", publisherNamespaceId: "", admissionReceiptId: "", publisherContractJson: "" });
   const [formError, setFormError] = useState("");
   const update = (key: keyof RuntimeAdmissionDraft, value: string) => setDraft(current => ({ ...current, [key]: value }));
@@ -18,15 +45,18 @@ export function AdminRuntimeManager({ csrfToken }: { csrfToken: string }) {
     } catch (error) { setFormError(error instanceof Error ? error.message : "请核对准入字段。"); }
   };
 
-  return <section className="panel" aria-label="Runtime 版本管理">
-    <div className="panel-title"><div><h2>Runtime 版本管理</h2></div><Button busy={controller.loading} disabled={controller.busy} onClick={() => void controller.refresh()} size="sm" variant="outline">刷新版本目录</Button></div>
-    <p>准入新的不可变 Runtime 版本，供后续应用交付和构建选择。已有版本的镜像 digest 保持固定，客户 Workspace 不会自动更新。</p>
+  return <section className="panel" aria-label="Agent 构建 Runtime 目录">
+    <div className="panel-title"><div><h2>Agent 构建 Runtime 目录</h2></div><Button busy={controller.loading} disabled={controller.busy} onClick={() => void controller.refresh()} size="sm" variant="outline">刷新版本目录</Button></div>
+    <p>这里管理自定义智能体镜像构建获准使用的基础 Runtime 镜像。正在运行的服务版本由各服务单独报告。</p>
     {controller.readError ? <Alert color="danger" description={`目录读取失败：${controller.readError}`} title="Runtime 目录暂不可用" /> : null}
-    {controller.loading ? <div className="source-loading" role="status"><span className="spinner" />正在读取 Runtime 版本…</div> : null}
-    {controller.versions ? controller.versions.length ? <>
+    <SegmentedControl<RuntimeFilter> ariaLabel="Runtime 版本筛选" options={runtimeFilters} value={filter} onChange={setFilter} />
+    {controller.managementResult.error ? <Alert color="danger" title="目录操作未确认" description={controller.managementResult.error} /> : null}
+    {controller.managementResult.success ? <div role="status"><Alert color="success" title="目录已更新" description={controller.managementResult.success} /></div> : null}
+    {controller.loading && !controller.versions ? <div className="source-loading" role="status"><span className="spinner" />正在读取 Runtime 版本…</div> : null}
+    {versions ? versions.length ? <>
       <div className="table-wrap runtime-versions-desktop"><table className="ops-table">
-        <thead><tr><th>Runtime</th><th>准入状态</th><th>默认构建</th><th>不可变版本</th></tr></thead>
-        <tbody>{controller.versions.map(version => <tr key={version.id}>
+        <thead><tr><th>Runtime</th><th>准入状态</th><th>默认构建</th><th>不可变版本</th><th>操作</th></tr></thead>
+        <tbody>{versions.map(version => <tr key={version.id}>
           <td><strong>{version.name}</strong><small>{version.versionLabel}</small></td>
           <td><Badge color={version.status === "approved" ? "success" : version.status === "revoked" ? "danger" : "warning"}>{({ approved: "已批准", deprecated: "已弃用", revoked: "已撤销" })[version.status]}</Badge></td>
           <td>{version.defaultForNewBuilds ? "当前默认" : "—"}</td>
@@ -39,10 +69,11 @@ export function AdminRuntimeManager({ csrfToken }: { csrfToken: string }) {
             <div><dt>契约 digest</dt><dd className="mono-wrap">{version.publisherContractDigest}</dd></div>
             <div><dt>创建时间</dt><dd>{formatDate(version.createdAt, true)}</dd></div>
           </dl></details></td>
+          <td className="table-actions">{actions(version)}</td>
         </tr>)}</tbody>
       </table></div>
       <div className="runtime-versions-mobile">
-        {controller.versions.map((version) => (
+        {versions.map((version) => (
           <article className="operator-object-card" key={version.id}>
             <header className="operator-object-card__header">
               <span><strong>{version.name}</strong><small>{version.versionLabel}</small></span>
@@ -63,10 +94,11 @@ export function AdminRuntimeManager({ csrfToken }: { csrfToken: string }) {
                 <div><dt>契约 digest</dt><dd className="mono-wrap">{version.publisherContractDigest}</dd></div>
               </dl>
             </details>
+            <div className="operator-card-actions">{actions(version)}</div>
           </article>
         ))}
       </div>
-    </> : <div className="empty-panel">Runtime Control 目录暂无版本，可在下方准入新版本。</div> : null}
+    </> : <div className="empty-panel">{filter === "approved" && controller.versions?.length ? "暂无已批准版本，可切换至全部查看。" : "Runtime Control 目录暂无版本，可在下方准入新版本。"}</div> : null}
     <details>
       <summary>准入新 Runtime 版本</summary>
       <p>填写新版本身份及已有准入材料；完整契约由 Runtime Control 校验。</p>

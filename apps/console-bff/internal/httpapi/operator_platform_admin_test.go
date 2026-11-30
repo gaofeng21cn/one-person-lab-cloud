@@ -20,12 +20,13 @@ import (
 
 type platformAdminTenantProbe struct {
 	api.TenantProductServiceClient
-	listReq  *api.ListOperatorAccountsRpcRequest
-	listResp *api.OperatorGatewayAccountPage
-	listErr  error
-	setReq   *api.SetPlatformAdminRpcRequest
-	setResp  *api.PlatformAdminCommand
-	setErr   error
+	listReq        *api.ListOperatorAccountsRpcRequest
+	entitlementReq *api.ListServiceEntitlementsRpcRequest
+	listResp       *api.OperatorGatewayAccountPage
+	listErr        error
+	setReq         *api.SetPlatformAdminRpcRequest
+	setResp        *api.PlatformAdminCommand
+	setErr         error
 }
 
 func (p *platformAdminTenantProbe) ListOperatorAccounts(_ context.Context, r *api.ListOperatorAccountsRpcRequest, _ ...grpc.CallOption) (*api.OperatorGatewayAccountPage, error) {
@@ -36,8 +37,9 @@ func (p *platformAdminTenantProbe) ListOperatorAccounts(_ context.Context, r *ap
 	return p.listResp, nil
 }
 
-func (p *platformAdminTenantProbe) ListServiceEntitlements(_ context.Context, _ *api.ListServiceEntitlementsRpcRequest, _ ...grpc.CallOption) (*api.ServiceEntitlementList, error) {
-	return &api.ServiceEntitlementList{}, nil
+func (p *platformAdminTenantProbe) ListServiceEntitlements(_ context.Context, r *api.ListServiceEntitlementsRpcRequest, _ ...grpc.CallOption) (*api.ServiceEntitlementList, error) {
+	p.entitlementReq = r
+	return &api.ServiceEntitlementList{Items: []*api.ServiceEntitlementReadback{{ActorId: "45", ServiceId: "link_relay", Enabled: true}}}, nil
 }
 
 func (p *platformAdminTenantProbe) SetPlatformAdmin(_ context.Context, r *api.SetPlatformAdminRpcRequest, _ ...grpc.CallOption) (*api.PlatformAdminCommand, error) {
@@ -100,6 +102,11 @@ func TestOperatorAccountsGatewayDirectReadAndSearch(t *testing.T) {
 	if tenant.listReq == nil || tenant.listReq.GetPage() != 2 || tenant.listReq.GetPageSize() != 5 || tenant.listReq.GetSearch() != "gatewayonly" {
 		t.Fatalf("unexpected owner request: %+v", tenant.listReq)
 	}
+	if call := tenant.entitlementReq.GetContext(); !proto.Equal(call, tenant.listReq.GetContext()) ||
+		call.GetAuthorizationContextId() != "list-op-1" || call.GetScope().GetPlatform() == nil ||
+		len(tenant.entitlementReq.GetActorIds()) != 1 || tenant.entitlementReq.GetActorIds()[0] != "45" {
+		t.Fatalf("list and entitlement authorizations must match: list=%v entitlement=%v", tenant.listReq, tenant.entitlementReq)
+	}
 	var env struct {
 		Source string `json:"source"`
 		Status string `json:"status"`
@@ -114,7 +121,11 @@ func TestOperatorAccountsGatewayDirectReadAndSearch(t *testing.T) {
 				Sub2APIUserID        string `json:"sub2apiUserId"`
 				PlatformAdminEnabled bool   `json:"platformAdminEnabled"`
 				IsBootstrapAdmin     bool   `json:"isBootstrapAdmin"`
-				Wallet               struct {
+				ServiceEntitlements  []struct {
+					ServiceID string `json:"serviceId"`
+					Enabled   bool   `json:"enabled"`
+				} `json:"serviceEntitlements"`
+				Wallet struct {
 					Available bool `json:"available"`
 					Data      struct {
 						UsdMicros string `json:"usdMicros"`
@@ -139,6 +150,10 @@ func TestOperatorAccountsGatewayDirectReadAndSearch(t *testing.T) {
 	got := env.Data.Items[0]
 	if got.AccountID != "45" || got.Sub2APIUserID != "45" || got.ConsoleUserID != "" || got.Role != "user" || !got.Wallet.Available || got.Wallet.Data.UsdMicros != "1234000" || got.Usage.Available || !got.KeyCount.Available || got.KeyCount.Data != 3 {
 		t.Fatalf("unexpected gateway-only item projection: %+v", got)
+	}
+
+	if len(got.ServiceEntitlements) != 1 || got.ServiceEntitlements[0].ServiceID != "link_relay" || !got.ServiceEntitlements[0].Enabled {
+		t.Fatalf("missing service entitlement projection: %+v", got.ServiceEntitlements)
 	}
 
 	// Nil tenant owner fails closed even without legacy control-plane operator configured.

@@ -79,6 +79,8 @@ cannot yet follow is an explicit roadmap gap, not a competing SSOT.
 - [Agent Package + Runtime + WebUI chain](./implementation/agent-package-runtime-webui-chain.md)
 - [Console Workspace interaction](./product/workspace-experience.md)
 - [Console experience guide](./product/console-experience-guide.md)
+- [User governance and billing segmentation](./product/user-governance-and-billing-segmentation.md)
+- [Console UI design audit and UniFi UX plan](./product/console-ui-design-audit-and-unifi-ux-plan.md)
 - [Workspace identity and external SaaS boundary](./workspace-identity-and-external-saas-boundary.md)
 - [Documentation lifecycle policy](./policies/docs-lifecycle-policy.md)
 - [Development worktree policy](./policies/development-worktree-policy.md)

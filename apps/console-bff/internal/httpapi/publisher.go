@@ -234,6 +234,19 @@ func (s *Server) registerPublisherRoutes(mux *http.ServeMux) {
 	s.publisherRoute(mux, "POST /api/v2/admin/catalog/runtime-versions", owneridentity.RuntimeControl, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REGISTERRUNTIMEVERSION, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", func() proto.Message { return &api.RegisterRuntimeVersionRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
 		return s.runtimeControl.RegisterRuntimeVersion(r.Context(), &api.RegisterRuntimeVersionRpcRequest{Context: c, Body: body.(*api.RegisterRuntimeVersionRequest)})
 	})
+	s.publisherRoute(mux, "PUT /api/v2/admin/catalog/runtime-versions/{versionId}/status", owneridentity.RuntimeControl, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETRUNTIMEVERSIONSTATUS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "versionId", func() proto.Message { return &api.CatalogStatusRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
+		input := body.(*api.CatalogStatusRequest)
+		switch input.GetStatus() {
+		case api.CatalogStatusRequestStatusEnum_CATALOG_STATUS_REQUEST_STATUS_ENUM_DEPRECATED,
+			api.CatalogStatusRequestStatusEnum_CATALOG_STATUS_REQUEST_STATUS_ENUM_REVOKED:
+		default:
+			return nil, status.Error(codes.InvalidArgument, "invalid status")
+		}
+		if strings.TrimSpace(input.GetReason()) == "" {
+			return nil, status.Error(codes.InvalidArgument, "reason required")
+		}
+		return s.runtimeControl.SetRuntimeVersionStatus(r.Context(), &api.SetRuntimeVersionStatusRpcRequest{Context: c, Body: input, VersionId: r.PathValue("versionId")})
+	})
 	// The effective default-build policy is readable by catalog members; writes
 	// remain administrator-only. The legacy administrator read is an alias.
 	// The read serves the

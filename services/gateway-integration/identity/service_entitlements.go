@@ -795,14 +795,14 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 			resourceID:   targetActorID,
 			requestID:    c.GetRequestId(),
 			details: map[string]any{
-				"serviceId":          serviceID,
-				"beforeEnabled":      prevEnabled,
-				"enabled":            nextEnabled,
-				"role":               nextRole,
-				"hasOriginOverride":  nextOrigin.Valid,
-				"hasLimits":          len(nextLimitsMap) > 0,
-				"hasExpiresAt":       nextExpires.Valid,
-				"reason":             reason,
+				"serviceId":         serviceID,
+				"beforeEnabled":     prevEnabled,
+				"enabled":           nextEnabled,
+				"role":              nextRole,
+				"hasOriginOverride": nextOrigin.Valid,
+				"hasLimits":         len(nextLimitsMap) > 0,
+				"hasExpiresAt":      nextExpires.Valid,
+				"reason":            reason,
 			},
 			outcome: "succeeded",
 		}); auditErr != nil {
@@ -821,7 +821,7 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 			return status.Error(codes.Internal, "failed to encode service limits")
 		}
 		cmd := &api.ServiceEntitlementCommand{
-			OperationId:      "service-entitlement-" + hash(c.GetIdempotencyKey()+":"+targetActorID+":"+serviceID)[:18],
+			OperationId:      "service-entitlement-" + hash(c.GetIdempotencyKey() + ":" + targetActorID + ":" + serviceID)[:18],
 			AccountId:        targetActorID,
 			ServiceId:        serviceID,
 			Status:           "succeeded",
@@ -849,32 +849,10 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 // ListServiceEntitlements returns effective companion service entitlements for
 // a bounded page of Gateway subjects to support operator account projection.
 func (s *Service) ListServiceEntitlements(ctx context.Context, r *api.ListServiceEntitlementsRpcRequest) (*api.ServiceEntitlementList, error) {
-	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
+	if err := s.requirePlatformAdminCall(ctx, r.GetContext(), api.OwnerEnum_OWNER_ENUM_TENANT,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORACCOUNTS,
+		api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM, ""); err != nil {
 		return nil, err
-	}
-	c := r.GetContext()
-	if c == nil || c.GetScope().GetPlatform() == nil || strings.TrimSpace(c.GetActorId()) == "" || c.GetSessionId() == "" || strings.TrimSpace(c.GetRequestId()) == "" {
-		return nil, denied()
-	}
-	authReq := &api.AuthorizationRequest{
-		Scope:         c.GetScope(),
-		ActorId:       c.GetActorId(),
-		SessionId:     c.SessionId,
-		AudienceOwner: api.OwnerEnum_OWNER_ENUM_TENANT,
-		Action:        api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTTENANTS,
-		Resource:      &api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT},
-		RequestId:     c.GetRequestId(),
-	}
-	if c.GetAuthorizationContextId() != "" {
-		id := c.GetAuthorizationContextId()
-		authReq.AuthorizationContextId = &id
-	}
-	decision, err := s.AuthorizeAction(ctx, authReq)
-	if err != nil {
-		return nil, err
-	}
-	if decision.GetResult() != api.AuthorizationResult_AUTHORIZATION_RESULT_ALLOWED {
-		return nil, status.Error(codes.PermissionDenied, "platform administrator authorization required")
 	}
 	rawIDs := r.GetActorIds()
 	if len(rawIDs) > maxServiceEntitlementBatchSize {

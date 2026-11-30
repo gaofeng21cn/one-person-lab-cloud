@@ -83,13 +83,12 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
         if (!abort.signal.aborted) setCredentials({ items: page.items, loading: false, error: "" });
       })
       .catch(() => {
-        if (!abort.signal.aborted) setCredentials({ items: [], loading: false, error: "本地连接凭据暂不可用，请稍后重试。" });
+        if (!abort.signal.aborted) setCredentials((current) => ({ ...current, loading: false, error: "本地连接凭据暂不可用，请稍后重试。" }));
       });
     return () => abort.abort();
-  }, [userId, reloadTick]);
+  }, [userId, reloadTick, controller.refreshNonce]);
 
   const handleRefresh = async () => {
-    setReloadTick((value) => value + 1);
     await controller.refreshCurrentPage();
   };
 

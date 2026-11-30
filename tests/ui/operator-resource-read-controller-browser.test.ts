@@ -11,7 +11,6 @@ import type { Page, Route } from "playwright";
 import type {
   OperatorResourceDTO,
   OperatorHealthDTO,
-  OperatorFabricHealthDTO,
   OperatorOverviewDTO,
   OperatorRuntimeObservationsDTO,
   OperatorWorkspaceDTO,
@@ -530,33 +529,28 @@ function observedRuntime(): OperatorRuntimeObservationsDTO {
   };
 }
 
-function observedHealth(workspaceImageStatus: OperatorFabricHealthDTO["workspaceImageStatus"] = "workspace_targets_verified", releaseReady = workspaceImageStatus === "installed_target_matches", unverifiedWorkspaceIds: string[] = []): OperatorHealthDTO {
+function observedHealth(fabricAvailable = true): OperatorHealthDTO {
   const { items: _items, ...runtime } = observedRuntime();
   return {
-    controlPlane: source({ ready: true }), gateway: source({ ready: true }, "sub2api"), ledger: source({ ready: true }, "ledger"),
-    fabric: source({
-      ready: true, serviceReady: true, releaseReady, cloudImagesReady: true, workspaceImagesReady: releaseReady, workspaceImageStatus,
-      ...(unverifiedWorkspaceIds.length ? { workspaceImageUnverifiedWorkspaceIds: unverifiedWorkspaceIds } : {}),
-      immutableImagesReady: releaseReady, failedChecks: releaseReady ? [] : ["workspace_image_id"]
-    }, "fabric"),
-    runtime: source(runtime, "control-plane+fabric")
+    gateway: source({ ready: true }, "gateway"),
+    ledger: source({ ready: true }, "ledger"),
+    fabric: fabricAvailable ? source({ ready: true, observedWorkspaces: 1 }, "fabric") : unavailable("fabric", "owner_unavailable"),
+    runtime: source(runtime, "fabric")
   };
 }
 
-test("System health separates Fabric service from release and opens a read-only Runtime reconciliation", { timeout: 60_000 }, async () => {
+test("System health renders four owners, Fabric read availability and read-only Runtime observations", { timeout: 60_000 }, async () => {
   const demo = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   let observationReads = 0;
   let includeUnmatched = false;
   let includeDeleting = false;
-  let imageStatus: OperatorFabricHealthDTO["workspaceImageStatus"] = "workspace_targets_verified";
-  let strictReleaseReady: boolean | undefined;
-  let unverifiedWorkspaceIds: string[] = [];
+  let fabricAvailable = true;
   const writes: string[] = [];
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    page.on("request", (request) => { if (request.url().includes("/api/operator/") && request.method() !== "GET") writes.push(request.url()); });
-    await page.route("**/api/v2/operator/health", (route) => fulfill(route, source(observedHealth(imageStatus, strictReleaseReady, unverifiedWorkspaceIds))));
+    page.on("request", (request) => { if (request.url().includes("/api/v2/operator/") && request.method() !== "GET") writes.push(request.url()); });
+    await page.route("**/api/v2/operator/health", (route) => fulfill(route, source(observedHealth(fabricAvailable))));
     await page.route("**/api/v2/operator/runtime-observations", (route) => {
       observationReads += 1;
       const data = observedRuntime();
@@ -581,38 +575,21 @@ test("System health separates Fabric service from release and opens a read-only 
           deleteLastReadbackAt: "2026-09-18T05:00:00.000Z", deleteNextRetryAt: "2026-09-18T05:00:30.000Z"
         });
       }
-      return fulfill(route, source(data, "control-plane+fabric"));
+      return fulfill(route, source(data, "workspace+fabric"));
     });
     await login(page, demo.origin);
     await page.goto(`${demo.origin}/admin/system`, { waitUntil: "domcontentloaded" });
     const fabric = page.locator(".operator-health-table tbody tr").filter({ hasText: "Fabric 资源服务" });
     await fabric.getByText("正常", { exact: true }).waitFor();
-    await fabric.getByText("存量版本不同", { exact: true }).waitFor();
-    assert.match(await fabric.innerText(), /安装镜像目标一致性/);
-    assert.match(await fabric.innerText(), /各自固定目标与实际运行镜像已核验/);
-    assert.match(await fabric.innerText(), /更改默认不会自动升级存量 Workspace/);
-    assert.doesNotMatch(await fabric.innerText(), /镜像未通过|不可变镜像：未通过/);
-    imageStatus = "no_running_sample";
+    assert.equal(await page.locator(".operator-health-table tbody tr").count(), 4);
+    await fabric.getByText("已读回 1 个 Workspace 的资源记录", { exact: true }).waitFor();
+    fabricAvailable = false;
     await fabric.getByRole("button", { name: "刷新 Fabric 资源服务", exact: true }).click();
-    await fabric.getByText("暂无可核验的运行 Workspace，安装目标一致性尚未验证。", { exact: true }).waitFor();
+    await fabric.getByText("暂不可用", { exact: true }).waitFor();
+    assert.match(await fabric.innerText(), /owner_unavailable/);
+    fabricAvailable = true;
+    await fabric.getByRole("button", { name: "刷新 Fabric 资源服务", exact: true }).click();
     await fabric.getByText("正常", { exact: true }).waitFor();
-    imageStatus = "identity_unverified";
-    strictReleaseReady = true;
-    await fabric.getByRole("button", { name: "刷新 Fabric 资源服务", exact: true }).click();
-    await fabric.getByText("Workspace 镜像身份尚未核验，需要核对固定目标、实际镜像和控制器归属。", { exact: true }).waitFor();
-    assert.doesNotMatch(await fabric.innerText(), /存量版本不同|全部一致/);
-    imageStatus = "rollout_incomplete";
-    strictReleaseReady = true;
-    unverifiedWorkspaceIds = ["workspace-stuck", "workspace-other"];
-    await fabric.getByRole("button", { name: "刷新 Fabric 资源服务", exact: true }).click();
-    await fabric.getByText("Workspace 滚动更新尚未完成：Ready Pod 的 ReplicaSet 仍使用 Deployment 的旧模板。若更新仍在进行请等待；若长时间停滞，请对比 Deployment 当前模板与该 Ready Pod 的 ReplicaSet，并检查新 Pod 未就绪的原因。", { exact: true }).waitFor();
-    assert.match(await fabric.innerText(), /未核验 Workspace：workspace-stuck、workspace-other/);
-    assert.doesNotMatch(await fabric.innerText(), /存量版本不同|全部一致/);
-    imageStatus = "installed_target_matches";
-    strictReleaseReady = undefined;
-    unverifiedWorkspaceIds = [];
-    await fabric.getByRole("button", { name: "刷新 Fabric 资源服务", exact: true }).click();
-    await fabric.getByText("全部一致", { exact: true }).waitFor();
     const runtime = page.locator(".operator-health-table tbody tr").filter({ hasText: "Workspace Runtime 服务" });
     await runtime.getByText("正常", { exact: true }).waitFor();
     assert.match(await runtime.innerText(), /正常暂停 1/);
@@ -627,7 +604,7 @@ test("System health separates Fabric service from release and opens a read-only 
     await dialog.getByRole("button", { name: "刷新观测", exact: true }).click();
     await dialog.getByText("workspace-unmatched", { exact: true }).waitFor();
     assert.match(await dialog.innerText(), /实物没有对应的当前 Workspace 记录/);
-    assert.match(await dialog.innerText(), /来源：control-plane\+fabric/);
+    assert.match(await dialog.innerText(), /来源：workspace\+fabric/);
     assert.equal(await dialog.getByText("workspace-paused", { exact: true }).count(), 0);
     assert.equal(observationReads, initialReads + 1);
     // The admin detail names the deletion stage and its persisted facts instead of a

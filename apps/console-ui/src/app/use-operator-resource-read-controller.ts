@@ -129,12 +129,17 @@ export function useOperatorResourceReadController({
 
   useEffect(() => {
     activeRef.current = active;
-    reset();
-    return () => {
-      activeRef.current = false;
-      reset();
-    };
-  }, [active, reset]);
+    routeGeneration.current += 1;
+    listGeneration.current += 1;
+    detailGeneration.current += 1;
+    if (!active) {
+      selectedWorkspaceIdRef.current = "";
+      setSelectedWorkspaceId("");
+      setState((current) => ({ ...current, detail: emptyRemote() }));
+    }
+    return () => { activeRef.current = false; };
+  }, [active]);
+  useEffect(() => reset, [reset]);
 
   const syncSessionBoundary = useCallback((session: AuthSession | null) => {
     const nextKey = sessionKey(session);

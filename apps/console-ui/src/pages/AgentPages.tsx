@@ -71,7 +71,7 @@ function AgentStatus({ value }: { value?: string }) {
   return <Badge className="agent-status" color={tone}>{presentAgentStatus(value)}</Badge>;
 }
 
-type AgentController = { navigate: (path: string) => void; session?: AuthSession | null };
+type AgentController = { navigate: (path: string) => void; session?: AuthSession | null; refreshNonce?: number };
 
 function AgentDirectory({ controller }: { controller: AgentController }) {
   const [packages, setPackages] = useState<Package[]>([]);
@@ -114,7 +114,7 @@ function AgentDirectory({ controller }: { controller: AgentController }) {
   useEffect(() => {
     load();
     return () => abortRef.current?.abort();
-  }, [tenantAllowed]);
+  }, [tenantAllowed, controller.refreshNonce]);
 
   return <section className="panel agents-page">
     <div className="panel-title">
@@ -130,7 +130,7 @@ function AgentDirectory({ controller }: { controller: AgentController }) {
         )}
       </div>
     </div>
-    {loading && <div className="source-loading" role="status"><span className="spinner" />正在加载智能体…</div>}
+    {loading && packages.length === 0 && <div className="source-loading" role="status"><span className="spinner" />正在加载智能体…</div>}
     {restricted && !loading && (
       <div className="source-notice" data-notice-kind="permission" role="status">
         <span className="source-notice__icon" aria-hidden="true"><LockKeyhole size={20} /></span>
@@ -141,7 +141,7 @@ function AgentDirectory({ controller }: { controller: AgentController }) {
     )}
     {error && !restricted && <Alert color="warning" description={error} title="读取失败" />}
     {!loading && !error && !restricted && packages.length === 0 && <div className="empty-panel" role="status">还没有上传智能体，点击右上角上传你的第一个智能体。</div>}
-    {!loading && !error && !restricted && packages.length > 0 && <div className="agents-grid">
+    {!restricted && packages.length > 0 && <div className="agents-grid">
       {packages.map((agent) => <article className="agent-card" key={agent.id}>
         <div><h3>{agent.name || "未命名智能体"}</h3><p>{agent.description || "暂无简介"}</p></div>
         <dl>
@@ -216,7 +216,7 @@ function AgentDetail({ route, controller }: { route: AgentDetailRoute; controlle
   useEffect(() => {
     load();
     return () => abortRef.current?.abort();
-  }, [route.packageId, tenantAllowed]);
+  }, [route.packageId, tenantAllowed, controller.refreshNonce]);
 
   return <section className="panel agents-page agent-detail-page">
     <div className="panel-title">
@@ -233,7 +233,7 @@ function AgentDetail({ route, controller }: { route: AgentDetailRoute; controlle
         )}
       </div>
     </div>
-    {loading && <div className="source-loading" role="status"><span className="spinner" />正在加载智能体版本…</div>}
+    {loading && !agent && <div className="source-loading" role="status"><span className="spinner" />正在加载智能体版本…</div>}
     {restricted && !loading && (
       <div className="source-notice" data-notice-kind="permission" role="status">
         <span className="source-notice__icon" aria-hidden="true"><LockKeyhole size={20} /></span>
@@ -243,7 +243,7 @@ function AgentDetail({ route, controller }: { route: AgentDetailRoute; controlle
       </div>
     )}
     {error && !restricted && <Alert color="warning" description={error} title="读取失败" />}
-    {!loading && !error && !restricted && agent && <>
+    {!restricted && agent && <>
       <section className="agent-summary" aria-label="智能体信息">
         <h3>基本信息</h3>
         <dl>
@@ -290,5 +290,5 @@ function AgentDetail({ route, controller }: { route: AgentDetailRoute; controlle
 }
 
 export function AgentPages({ controller, route }: { controller: AgentController; route: Extract<CustomerConsoleRoute, { kind: "customer.agents" | "customer.agent-detail" }> }) {
-  return route.kind === "customer.agents" ? <AgentDirectory controller={controller} /> : <AgentDetail controller={controller} route={route} />;
+  return route.kind === "customer.agents" ? <AgentDirectory controller={controller} /> : <AgentDetail key={route.packageId} controller={controller} route={route} />;
 }

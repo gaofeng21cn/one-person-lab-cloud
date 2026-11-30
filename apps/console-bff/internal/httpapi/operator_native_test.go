@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"opl-cloud/apps/console-bff/internal/clients"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,12 +26,16 @@ import (
 type operatorNativeTenantClient struct {
 	api.TenantProductServiceClient
 	page *api.OperatorGatewayAccountPage
+	read func(context.Context, *api.ListOperatorAccountsRpcRequest) error
 	err  error
 }
 
-func (c *operatorNativeTenantClient) ListOperatorAccounts(_ context.Context, _ *api.ListOperatorAccountsRpcRequest, _ ...grpc.CallOption) (*api.OperatorGatewayAccountPage, error) {
+func (c *operatorNativeTenantClient) ListOperatorAccounts(ctx context.Context, request *api.ListOperatorAccountsRpcRequest, _ ...grpc.CallOption) (*api.OperatorGatewayAccountPage, error) {
 	if c.err != nil {
 		return nil, c.err
+	}
+	if c.read != nil {
+		return c.page, c.read(ctx, request)
 	}
 	return c.page, nil
 }
@@ -67,25 +73,33 @@ func operatorNativeWorkspacePage(total int64, items []*api.OperatorWorkspace) fu
 
 type operatorNativeGatewayClient struct {
 	api.GatewayProductServiceClient
-	err error
+	read func(context.Context, *api.ListRechargeRecordsRpcRequest) error
+	err  error
 }
 
-func (c *operatorNativeGatewayClient) ListRechargeRecords(_ context.Context, _ *api.ListRechargeRecordsRpcRequest, _ ...grpc.CallOption) (*api.WalletOperationPage, error) {
+func (c *operatorNativeGatewayClient) ListRechargeRecords(ctx context.Context, request *api.ListRechargeRecordsRpcRequest, _ ...grpc.CallOption) (*api.WalletOperationPage, error) {
 	if c.err != nil {
 		return nil, c.err
+	}
+	if c.read != nil {
+		return &api.WalletOperationPage{}, c.read(ctx, request)
 	}
 	return &api.WalletOperationPage{}, nil
 }
 
 type operatorNativeFabricClient struct {
 	api.FabricCoordinationClient
-	read *api.ResourceReadback
-	err  error
+	observe func(context.Context, *api.ResourceReadbackRequest) (*api.ResourceReadback, error)
+	read    *api.ResourceReadback
+	err     error
 }
 
-func (c *operatorNativeFabricClient) ReadResources(_ context.Context, _ *api.ResourceReadbackRequest, _ ...grpc.CallOption) (*api.ResourceReadback, error) {
+func (c *operatorNativeFabricClient) ReadResources(ctx context.Context, request *api.ResourceReadbackRequest, _ ...grpc.CallOption) (*api.ResourceReadback, error) {
 	if c.err != nil {
 		return nil, c.err
+	}
+	if c.observe != nil {
+		return c.observe(ctx, request)
 	}
 	return c.read, nil
 }
@@ -172,7 +186,7 @@ func TestOperatorOverviewComposesTheOwnersAnswers(t *testing.T) {
 		t.Fatalf("workspaces=%v", workspaces)
 	}
 	resources := data["resources"].(map[string]any)
-	if resources["available"] != false || resources["reasonCode"] != "owner_aggregate_not_available" || resources["data"] != nil {
+	if resources["available"] != false || resources["reasonCode"] != "owner_unconfigured" || resources["data"] != nil {
 		t.Fatalf("resources=%v", resources)
 	}
 	reconciliation := data["reconciliation"].(map[string]any)
@@ -187,10 +201,10 @@ func TestOperatorOverviewComposesTheOwnersAnswers(t *testing.T) {
 	if healthFacts["gateway"].(map[string]any)["available"] != true {
 		t.Fatalf("gateway health=%v", healthFacts["gateway"])
 	}
-	if healthFacts["fabric"].(map[string]any)["reasonCode"] != "owner_read_not_available" {
+	if healthFacts["fabric"].(map[string]any)["reasonCode"] != "owner_unconfigured" {
 		t.Fatalf("fabric health=%v", healthFacts["fabric"])
 	}
-	if healthFacts["ledger"].(map[string]any)["reasonCode"] != "owner_read_not_available" {
+	if healthFacts["ledger"].(map[string]any)["reasonCode"] != "owner_unconfigured" {
 		t.Fatalf("ledger health=%v", healthFacts["ledger"])
 	}
 	if _, retired := healthFacts["controlPlane"]; retired {
@@ -423,5 +437,203 @@ func allowOperatorDecision(actor string) *api.AuthorizationDecision {
 		Action:            api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEPUBLISHERNAMESPACE,
 		AudienceOwner:     api.OwnerEnum_OWNER_ENUM_CAPABILITY,
 		Resource:          &api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG},
+	}
+}
+
+type operatorNativeLedgerClient struct {
+	api.LedgerProductServiceClient
+	read func(context.Context, *api.ListReceiptsRpcRequest) error
+}
+
+func (c *operatorNativeLedgerClient) ListReceipts(ctx context.Context, request *api.ListReceiptsRpcRequest, _ ...grpc.CallOption) (*api.ReceiptPage, error) {
+	return &api.ReceiptPage{}, c.read(ctx, request)
+}
+
+func TestOperatorHealthAndOverviewProbeOwnersConcurrently(t *testing.T) {
+	for _, overview := range []bool{false, true} {
+		t.Run(fmt.Sprintf("overview=%t", overview), func(t *testing.T) {
+			s := operatorNativeServer(&operatorIdentity{})
+			ctx, caller := operatorNativeCaller()
+			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			started := make(chan *api.CallContext, 4)
+			release := make(chan struct{})
+			probe := func(ctx context.Context, call *api.CallContext, action api.AuthorizationActionEnum) error {
+				if call != clients.CallContext(ctx) || call.GetAuthorizationContextId() != action.String() {
+					t.Errorf("probe %s used another owner's context: %v", action, call)
+				}
+				started <- call
+				select {
+				case <-release:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			s.tenant = &operatorNativeTenantClient{
+				page: &api.OperatorGatewayAccountPage{Page: 1, PageSize: operatorNativeAccountPageSize},
+				read: func(ctx context.Context, request *api.ListOperatorAccountsRpcRequest) error {
+					return probe(ctx, request.GetContext(), api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORACCOUNTS)
+				},
+			}
+			s.gateway = &operatorNativeGatewayClient{read: func(ctx context.Context, request *api.ListRechargeRecordsRpcRequest) error {
+				return probe(ctx, request.GetContext(), api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTRECHARGERECORDS)
+			}}
+			s.ledger = &operatorNativeLedgerClient{read: func(ctx context.Context, request *api.ListReceiptsRpcRequest) error {
+				if request.GetQueryLimit() != 1 {
+					t.Errorf("Ledger probe limit=%d", request.GetQueryLimit())
+				}
+				return probe(ctx, request.GetContext(), api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTRECEIPTS)
+			}}
+			var lists atomic.Int32
+			s.workspace = &operatorNativeWorkspaceClient{page: func(request *api.ListOperatorWorkspacesRpcRequest) (*api.OperatorWorkspacePage, error) {
+				lists.Add(1)
+				return operatorNativeWorkspacePage(1, []*api.OperatorWorkspace{operatorNativeFixture()})(request)
+			}}
+			s.fabric = &operatorNativeFabricClient{observe: func(ctx context.Context, request *api.ResourceReadbackRequest) (*api.ResourceReadback, error) {
+				return &api.ResourceReadback{WorkspaceId: request.WorkspaceId, ResourceSetId: request.ResourceSetId,
+						ResourceVersion: "1", Outcome: api.Observation_OBSERVATION_CONFIRMED,
+						Resources: []*api.ResourceFact{{Id: "runtime", Kind: "workspace_runtime", State: "running"}, {Id: "storage", Kind: "storage", State: "confirmed"}}},
+					probe(ctx, request.GetContext(), api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READOPERATORRESOURCES)
+			}}
+			type response struct {
+				data map[string]any
+				err  error
+			}
+			done := make(chan response, 1)
+			want := 3
+			go func() {
+				read := s.readOperatorHealth
+				if overview {
+					read = s.readOperatorOverview
+				}
+				data, err := read(ctx, caller)
+				done <- response{data, err}
+			}()
+			if overview {
+				want++
+			}
+			seen := map[*api.CallContext]bool{}
+			for range want {
+				select {
+				case call := <-started:
+					if seen[call] || call == clients.CallContext(ctx) {
+						t.Errorf("shared authorization context: %v", call)
+					}
+					seen[call] = true
+				case <-ctx.Done():
+					t.Fatal("owner reads did not overlap")
+				}
+			}
+			close(release)
+			result := <-done
+			if result.err != nil || lists.Load() != 1 {
+				t.Fatalf("result=%+v lists=%d", result, lists.Load())
+			}
+			health := result.data
+			if overview {
+				health = result.data["health"].(map[string]any)["data"].(map[string]any)
+				resources := result.data["resources"].(map[string]any)
+				if resources["available"] != true || resources["data"].(map[string]any)["total"] != 2 {
+					t.Fatalf("resources=%v", resources)
+				}
+			}
+			for _, name := range []string{"gateway", "ledger", "fabric", "runtime"} {
+				if source := health[name].(map[string]any); source["available"] != true || source["data"].(map[string]any)["ready"] != true {
+					t.Errorf("%s health=%v", name, source)
+				}
+			}
+		})
+	}
+}
+
+func TestOperatorOverviewWithPartialFabricRead(t *testing.T) {
+	s := operatorNativeServer(&operatorIdentity{})
+	first, second := operatorNativeFixture(), operatorNativeFixture()
+	second.Workspace.Id, second.ResourceSetId = "other-workspace", "other-set"
+	s.workspace = &operatorNativeWorkspaceClient{page: operatorNativeWorkspacePage(2, []*api.OperatorWorkspace{first, second})}
+	s.fabric = &operatorNativeFabricClient{observe: func(_ context.Context, request *api.ResourceReadbackRequest) (*api.ResourceReadback, error) {
+		if request.GetWorkspaceId() == second.Workspace.Id {
+			return nil, status.Error(codes.DeadlineExceeded, "timed out")
+		}
+		return &api.ResourceReadback{WorkspaceId: request.WorkspaceId, ResourceSetId: request.ResourceSetId, ResourceVersion: "1",
+			Outcome: api.Observation_OBSERVATION_CONFIRMED, Resources: []*api.ResourceFact{{Id: "compute", Kind: "compute", State: "confirmed"}}}, nil
+	}}
+	s.ledger = &operatorNativeLedgerClient{read: func(context.Context, *api.ListReceiptsRpcRequest) error {
+		return status.Error(codes.Unavailable, "Ledger unavailable")
+	}}
+
+	overview := operatorNativeOverview(t, s)
+	health := overview["health"].(map[string]any)["data"].(map[string]any)
+	for name, source := range map[string]any{"resources": overview["resources"], "fabric": health["fabric"], "runtime": health["runtime"], "ledger": health["ledger"]} {
+		envelope := source.(map[string]any)
+		if envelope["available"] != false || envelope["reasonCode"] != "owner_unavailable" || envelope["data"] != nil {
+			t.Errorf("%s=%v", name, envelope)
+		}
+	}
+	if workspace := overview["workspaces"].(map[string]any); workspace["data"].(map[string]any)["total"] != float64(2) {
+		t.Fatalf("workspace count=%v", workspace)
+	}
+}
+
+func TestOperatorRuntimeFanoutBoundsReadsAndPreservesOrder(t *testing.T) {
+	s := operatorNativeServer(&operatorIdentity{})
+	var workspaces []*api.OperatorWorkspace
+	for index := range operatorWorkspaceReadConcurrency + 2 {
+		workspace := operatorNativeFixture()
+		workspace.Workspace.Id = fmt.Sprintf("workspace-%d", index)
+		workspaces = append(workspaces, workspace)
+	}
+	s.workspace = &operatorNativeWorkspaceClient{page: operatorNativeWorkspacePage(int64(len(workspaces)), workspaces)}
+	ctx, caller := operatorNativeCaller()
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	entered := make(chan struct{}, len(workspaces))
+	release := make(chan struct{})
+	latest := time.Date(2026, 11, 29, 10, 0, 0, 1, time.UTC)
+	s.fabric = &operatorNativeFabricClient{observe: func(ctx context.Context, request *api.ResourceReadbackRequest) (*api.ResourceReadback, error) {
+		entered <- struct{}{}
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		at := latest.Truncate(time.Second)
+		if request.WorkspaceId == workspaces[0].Workspace.Id {
+			at = latest
+		}
+		return &api.ResourceReadback{WorkspaceId: request.WorkspaceId, ResourceSetId: request.ResourceSetId, ResourceVersion: "1",
+			Outcome: api.Observation_OBSERVATION_CONFIRMED, ObservedAt: timestamppb.New(at)}, nil
+	}}
+	done := make(chan map[string]any, 1)
+	go func() {
+		result, err := s.readOperatorRuntimeObservations(ctx, caller)
+		if err != nil {
+			t.Error(err)
+		}
+		done <- result
+	}()
+	for range operatorWorkspaceReadConcurrency {
+		select {
+		case <-entered:
+		case <-ctx.Done():
+			t.Fatal("runtime observations did not fan out")
+		}
+	}
+	select {
+	case <-entered:
+		t.Error("runtime observations exceeded the concurrency limit")
+	case <-time.After(25 * time.Millisecond):
+	}
+	close(release)
+	result := <-done
+	items := result["items"].([]any)
+	for index, item := range items {
+		if item.(map[string]any)["workspaceId"] != workspaces[index].Workspace.Id {
+			t.Fatalf("items out of order: %v", items)
+		}
+	}
+	if result["observedAt"] != latest.Format(time.RFC3339Nano) {
+		t.Fatalf("observedAt=%v", result["observedAt"])
 	}
 }

@@ -1,5 +1,5 @@
 import { isImmutableDigest } from "../app/cloud-webui-model.ts";
-import { getJson, postJson } from "./console-api.ts";
+import { getJson, postJson, putJson, type ApiError } from "./console-api.ts";
 
 // Projections of the existing Runtime Control public JSON contract. The owner
 // validates the complete publisher contract against its approved schema.
@@ -26,6 +26,9 @@ export interface AdminRuntimeVersion extends RuntimeAdmission {
   publisherContractObjectRef: string;
   createdAt: string;
 }
+
+type BuildPolicy = { runtimeVersionId: string; policyVersion: string; defaultWebuiVersionId?: string };
+export type RuntimeStatusChange = "deprecated";
 
 export interface RuntimeAdmissionDraft {
   name: string;
@@ -97,7 +100,11 @@ export async function listAdminRuntimeVersions(signal: AbortSignal): Promise<Adm
       ids.add(version.id);
       versions.push(version);
     }
-    if (typeof page.nextCursor !== "string" || !page.nextCursor) return versions;
+    if (typeof page.nextCursor !== "string" || !page.nextCursor) {
+      const rank = { approved: 0, deprecated: 1, revoked: 2 };
+      return versions.sort((a, b) => Number(b.defaultForNewBuilds === true) - Number(a.defaultForNewBuilds === true)
+        || rank[a.status] - rank[b.status] || Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id));
+    }
     cursor = page.nextCursor;
     if (cursors.has(cursor)) throw new Error("Runtime 目录分页游标重复，请核查服务分页后重试。");
   }
@@ -107,6 +114,38 @@ export async function admitAdminRuntime(input: RuntimeAdmission, csrfToken: stri
   const version = decodeRuntimeVersion(await postJson<unknown>("/api/v2/admin/catalog/runtime-versions", input, csrfToken, key, 10_000, signal));
   if (!admissionMatches(version, input)) throw new Error("准入响应与提交的不可变版本不一致，请核查目录后重试同一请求。");
   return version;
+}
+
+const buildPolicyPath = "/api/v2/admin/catalog/build-policy";
+
+async function readBuildPolicy(signal: AbortSignal): Promise<BuildPolicy | null> {
+  try {
+    const policy = await getJson<unknown>(buildPolicyPath, { signal });
+    if (!object(policy) || typeof policy.policyVersion !== "string" || !policy.policyVersion
+        || typeof policy.runtimeVersionId !== "string" || !policy.runtimeVersionId
+        || (policy.defaultWebuiVersionId !== undefined && typeof policy.defaultWebuiVersionId !== "string")) {
+      throw new Error("构建策略缺少版本或默认镜像信息，请刷新后核对。");
+    }
+    return policy as BuildPolicy;
+  } catch (error) {
+    if ((error as ApiError | null)?.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function setDefaultAdminRuntime(versionId: string, csrfToken: string, signal: AbortSignal) {
+  const policy = await readBuildPolicy(signal);
+  if (policy?.runtimeVersionId === versionId) return;
+  await putJson(buildPolicyPath, {
+    runtimeVersionId: versionId,
+    expectedPolicyVersionId: policy?.policyVersion,
+    defaultWebuiVersionId: policy?.defaultWebuiVersionId
+  }, csrfToken, crypto.randomUUID(), signal);
+}
+
+export async function setAdminRuntimeStatus(versionId: string, status: RuntimeStatusChange, reason: string, csrfToken: string, signal: AbortSignal) {
+  await putJson(`/api/v2/admin/catalog/runtime-versions/${encodeURIComponent(versionId)}/status`,
+    { status, reason }, csrfToken, crypto.randomUUID(), signal);
 }
 
 function admissionMatches(version: AdminRuntimeVersion, input: RuntimeAdmission): boolean {

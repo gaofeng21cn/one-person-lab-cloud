@@ -25,8 +25,8 @@ test("the billing review surface refuses the retired launch recovery and sends n
       await page.waitForURL(/\/console\/overview$/);
       await page.goto(`${demo.origin}/admin/billing`, { waitUntil: "networkidle" });
 
-      await page.getByText("复核数据暂不可用", { exact: true }).waitFor({ state: "visible" });
-      await page.getByText("原因代码：control_plane_unavailable", { exact: true }).waitFor({ state: "visible" });
+      await page.getByText("计费复核已下线", { exact: true }).waitFor({ state: "visible" });
+      await page.getByRole("button", { name: "返回运维概览", exact: true }).waitFor({ state: "visible" });
       // The retired queue and its recovery command have no owner: the Console
       // never asks for them and never offers their controls.
       assert.deepEqual(requests.filter((entry) => entry.includes("/api/operator/reconciliation") || entry.includes("/api/operator/workspace-launches")), []);
