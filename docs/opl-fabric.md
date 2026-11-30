@@ -68,7 +68,8 @@ for lightweight self-hosted Linux hosts (Linux 5.14+ ext4/XFS project-quota
 storage and cgroup limit readback, failing readiness on unsupported hosts) with
 `tencent-tke-serverless` for Cloud-hosted deployments (TKE Super Node AMD/GPU
 Pods with micro-VM isolation, zero CVM node-pool maintenance, per-Pod
-pay-as-you-go `CLOUD_BSSD`, and no cold-archive dependency, see
+pay-as-you-go `CLOUD_BSSD`, and a single platform-managed private COS bucket
+with per-tenant prefix isolation for the cold archive, see
 [decisions.md](decisions.md#serverless-pure-container-workspace-model-and-zero-loss-settlement)).
 Transitional `tencent-tke` (prepaid CVM NodePool + prepaid CBS) retires once
 `tencent-tke-serverless` qualification and active-obligation migration complete.
@@ -82,9 +83,17 @@ readback inside the selected adapter. Beyond Launch/PlanChange/Delete, the
 converged Fabric lifecycle adds `PreflightCapacity` (including multi-zone GPU
 availability checks), `StopResources` (Pod termination with confirmed
 `pod_absent` readback while retaining PVC/volume), `StartResources` (volume
-reattach and Pod start), and `ReleaseResources` (release of the retained
-`CLOUD_BSSD` volume after a confirmed release readback, for the purge
-transition), each guarded by immutable CAS and idempotency bindings. The real Docker integration gate
+reattach and Pod start), `ArchiveResources` (`tar.zst` archive job into the
+private per-tenant COS prefix with SHA-256 and `HEAD` readback **before** any
+`CLOUD_BSSD` release), `RestoreResources` (`CLOUD_BSSD` recreate, verified
+decompress and Pod start), and `ReleaseResources` (release of the retained
+`CLOUD_BSSD` volume, or of the COS archive object after the 90-day window,
+after a confirmed release readback), each guarded by immutable CAS and
+idempotency bindings. Every destructive release carries the durable
+`archive_obligation` / `purge_obligation` that names the exact `volume_id` or
+`archive_ref` before dispatch and returns the confirmed absence that the
+Workspace turns into the immutable Ledger receipt; Fabric never reports a
+release as complete on its own. The real Docker integration gate
 exercises compute, storage, attachment, Secret binding, and Runtime, but this
 Fabric evidence alone does not prove the complete Console-to-Workspace path.
 Current facts belong to [status](status.md), and the remaining end-to-end gap
@@ -168,7 +177,7 @@ resource issues to Fabric or Console policy as applicable.
 | Resource type | User-facing examples | Owner |
 | --- | --- | --- |
 | Compute | Local Docker, TKE Super Node CPU (AMD) & GPU (T4/A10 + vGPU slices), SSH/HPC, managed worker | OPL Compute / resource provider |
-| Storage | Workspace volume (local quota / pay-as-you-go `CLOUD_BSSD`), institutional storage ref | Storage owner + Fabric binding |
+| Storage | Workspace volume (local quota / pay-as-you-go `CLOUD_BSSD`), private per-tenant COS cold archive, institutional storage ref | Storage owner + Fabric binding |
 | Connect-backed access | Literature source, database, public/internal tool or device integration | OPL Connect contract + selected backend/source owner |
 | Environment | Python/R, CUDA, document tooling, runtime profile | OPL Environments |
 | Package requirement | Owner descriptor/publication ref, fresh carrier state and resource requirements | Package owner + native carrier; Framework aggregation; Fabric projection only |
@@ -196,7 +205,8 @@ outside this specific delivery chain.
 Current production and portable implementations in `services/fabric/` cover the
 transitional prepaid/fixed-resource `tencent-tke` and quota-enforced
 `local-docker` adapters. Converging hosted deployments onto
-`tencent-tke-serverless` (TKE Super Node AMD/GPU Pods and pay-as-you-go
-`CLOUD_BSSD` with the purge transition), along with future `OPL Connect`
+`tencent-tke-serverless` (TKE Super Node AMD/GPU Pods, pay-as-you-go
+`CLOUD_BSSD`, the 7-day hot retention and 90-day private COS cold archive with
+their ordered release obligations), along with future `OPL Connect`
 external connectors and SSH/HPC compute adapters, is tracked in
 [status.md](status.md) and [roadmap.md](roadmap.md).

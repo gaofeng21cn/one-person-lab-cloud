@@ -380,10 +380,8 @@ Git log.
   `local-docker` (Linux ext4/XFS project-quota local storage for lightweight
   self-hosted/portable editions) and `tencent-tke-serverless` (Tencent Cloud
   TKE Super Node Serverless Pods with micro-VM isolation, zero CVM node-pool
-  maintenance, and per-Pod pay-as-you-go `CLOUD_BSSD` for Cloud-hosted
-  multi-tenant editions). v1.0 carries no cold-archive dependency: no COS
-  bucket, archive job, decompress job or extra CAM key is required to run.
-  Because AMD Super Node Pods
+  maintenance, per-Pod pay-as-you-go `CLOUD_BSSD`, and a private Tencent COS
+  cold archive for Cloud-hosted multi-tenant editions). Because AMD Super Node Pods
   running 7×24 are cost-competitive with or cheaper than dedicated prepaid
   CVM + CBS pools while removing CVM lifecycle overhead, 20-disk-per-CVM
   bottlenecks, and prepaid CBS 7-day recycle-bin delays, dedicated prepaid CVM
@@ -408,16 +406,16 @@ Git log.
   because autonomous Agent tasks can run for hours without browser traffic. Any
   future optional idle-sleep policy must be explicitly opt-in by the Workspace
   owner and gated on fresh Runtime readback proving `active_agent_runs == 0`.
-- **Zero-Loss Ceiling Prepayment With Manual Stop-And-Refund (`StopWorkspace` /
-  `ReviveWorkspace`)**: Keep low-frequency Sub2API wallet settlement while
-  guaranteeing zero platform financial loss even at 100% 7×24 utilization
-  (never gambling on user idle rates). Each active period is prepaid upfront at
-  its 100% 7×24 ceiling price (standard 30-day monthly ceiling for CPU tiers;
-  optional shorter ceiling blocks such as 7-day or 30-day for high-cost GPU
-  tiers under the identical formula) via one Sub2API debit. Customers may
-  manually invoke `StopWorkspace` (`关机省钱（保留数据）`) anytime: Fabric
-  immediately terminates the Super Node Pod (halting compute billing), Workspace
-  settles consumed whole days (rounded up, minimum 1 day) and refunds unused
+- **Daily-Deposit Ceiling Prepayment With Manual Stop-And-Refund
+  (`StopWorkspace` / `ReviveWorkspace`)**: Keep low-frequency Sub2API wallet
+  settlement while never gambling on user idle rates: each active period is
+  prepaid upfront at its 100% 7×24 ceiling price (standard 30-day monthly
+  ceiling for CPU tiers; optional shorter ceiling blocks such as 7-day or
+  30-day for high-cost GPU tiers under the identical formula) via one Sub2API
+  debit. Customers may manually invoke `StopWorkspace`
+  (`关机省钱（保留数据）`) anytime: Fabric immediately terminates the Super Node
+  Pod (`replicas=0`, halting compute billing), Workspace settles consumed
+  compute whole days (rounded up, minimum 1 day) and refunds unused compute
   whole days back to Sub2API immediately
   ([invariants](invariants.md#serverless-prepayment-and-data-custody)). Invoking
   `ReviveWorkspace` quotes and prepays a new ceiling period and reattaches the
@@ -427,32 +425,83 @@ Git log.
   pay-as-you-go `CLOUD_BSSD` at the account's actual rates, with no added
   premium on top of provider cost. Provider cost stays reconciliation
   evidence, not a customer price formula. A day is the settlement unit: the
-  opening charge reserves `daily price × 30` days, and stopping settles
-  `ceil(elapsed days)`.
-- **Three-State Beginner-Friendly Data Custody (v1.0, No Cold Archive)**: The
-  compute and data-custody axis of a Workspace has exactly three states, and it
-  is layered on the entitlement axis (active / suspended / expired / deleting /
-  deleted) instead of replacing it:
-  1. **Running (`运行中`)**: Active Super Node Pod bound to its pay-as-you-go
-     `CLOUD_BSSD` volume;
-  2. **Stopped — Hot Retained (`已关机・数据热保留`)**: Compute Pod scaled to 0
-     (zero compute cost); `CLOUD_BSSD` remains intact for a bounded hot
-     retention window (default 7 days) allowing a fast (~10s) `ReviveWorkspace`
-     that reattaches the same volume;
-  3. **Purged (`已清除`)**: After the hot window expires without a revival, the
-     retention sweep releases the `CLOUD_BSSD` volume immediately (no
-     recycle-bin wait), writes an immutable deletion credential to the Ledger,
-     and the Workspace serves no further access to the released data.
-- **Purge Credential Is The Data-Custody Receipt**: The purge write is the only
-  durable proof that released customer data left the platform. It is an
-  append-only Ledger credential bound to the Workspace, the released volume
-  identity and the confirmed release outcome, and it is written after the
-  provider confirms the release. A failed or unknown release keeps the volume
-  and enters retry; a purge that cannot record its credential does not release.
-- **Cold Retention Is A Later Extension, Not A v1.0 Dependency**: A 90/180-day
-  COS cold tier, one-click pre-signed backup download and one-click restore
-  remain an optional later release that inserts one extra state between hot
-  retention and release. v1.0 ships none of them.
+  opening charge reserves `daily price × 30` days and is split into a compute
+  component and a storage/retention component, so the stop settlement can
+  refund one without refunding the other.
+- **The Customer Covers Retained Storage, And "Zero-Loss" Is Not "Zero Extra
+  Cost"**: Ceiling prepayment guarantees that the platform never loses money at
+  100% 7×24 utilization; it does not promise that a stopped Workspace costs the
+  customer nothing. Stopping halts compute billing only. The 7-day hot-retained
+  `CLOUD_BSSD` disk and the 90-day COS archive keep incurring real provider
+  charges, and the customer covers them through the upfront
+  storage/retention charge that the deposit already contains. The stop
+  settlement therefore refunds **unused compute days only**; the
+  storage/retention component is not refunded, is not a platform subsidy, and
+  is never presented as a free service.
+- **Four-Tier Beginner-Friendly, Hard-To-Lose Data Custody (v1.0)**: A
+  Workspace's data-custody axis has exactly four tiers, and it is layered on the
+  entitlement axis (`active` / `suspended` / `expired` / `deleting` / `deleted`)
+  instead of replacing it:
+  1. **Compute attached (`DATA_CUSTODY_ATTACHED`)**: an AMD Super Node
+     Serverless Pod (fast start/stop; `replicas=0` stops compute billing
+     immediately) bound to its dedicated on-demand `CLOUD_BSSD` block volume,
+     or the equivalent `local-docker` project-quota volume;
+  2. **Hot retention, 7 days (`DATA_CUSTODY_HOT_RETAINED`)**: after a stop or
+     an expiry, the dedicated on-demand `CLOUD_BSSD` volume is retained intact
+     for 7 days, enabling fast in-place revival (~10s) on the same volume;
+  3. **Cold archive, 90 days (`DATA_CUSTODY_ARCHIVED_COLD`)**: after 7 days
+     stopped without revival, an archive (`tar.zst`) is written to a **single
+     platform-managed private COS bucket** with strict per-tenant prefix
+     isolation and Private ACL (Standard storage class, short-lived signed
+     download URLs) and kept for 90 days, so a customer can download the backup
+     or revive on demand without per-account bucket limits and without
+     deep-archive thaw delays; the `CLOUD_BSSD` volume is released only after
+     that archive is confirmed;
+  4. **Final expiry (`DATA_CUSTODY_PURGED`)**: after 90 days in the cold
+     archive the object is permanently purged and the Workspace serves no
+     further access to the data.
+- **Retention Terms Require Explicit Customer Consent**: Both the quote
+  (`Quote.retention_terms`) and the stop confirmation flow disclose the 7-day
+  hot retention window, the 90-day cold archive window and permanent deletion
+  after 90 days, and the customer's explicit acknowledgment is recorded before
+  the stop or expiry action that starts the clock. A Workspace never enters hot
+  retention or cold archive on a consent the platform cannot produce.
+- **Ledger Receipts For The Three Lifecycle Milestones**: The Ledger records an
+  immutable receipt for each of the three lifecycle milestones: (a) the
+  financial debit / stop-settlement refund, (b) cold-archive completion (the
+  7-day handoff to COS plus the confirmed `CLOUD_BSSD` deletion), and (c) the
+  90-day final purge. A receipt is evidence of an outcome the owner already
+  confirmed; it is never the authorization to act.
+- **Durable Obligation Before Every Destructive Release (Precedent: #1109)**:
+  Every destructive resource release — deleting the `CLOUD_BSSD` volume after a
+  verified COS archive, or deleting the COS archive object after 90 days —
+  follows one strict four-step ordering:
+  1. persist a durable, Workspace- and resource-specific authorization
+     obligation (`archive_obligation` / `purge_obligation`) that names the exact
+     `volume_id` or `archive_ref` and its expiry deadline, **before** provider
+     dispatch;
+  2. execute the deletion and confirm absence through provider readback;
+  3. persist the immutable Ledger archive/deletion receipt;
+  4. only **after** the Ledger receipt is durably written may Workspace report
+     `archived_cold` or `purged`.
+  An unknown or failed deletion keeps the resource and enters retry/manual
+  review; a release that cannot record its Ledger receipt is not a completed
+  transition.
+- **Data Custody Is Orthogonal To Entitlement**: The custody axis
+  (`attached` / `hot_retained` / `archived_cold` / `purged`) and
+  `Workspace.status` (entitlement: `active` / `suspended` / `expired` /
+  `deleting` / `deleted`) are independent facts. A suspended or expired
+  entitlement therefore coexists cleanly with retained data, and a purged
+  Workspace can still carry a live entitlement record. Existing Console BFF
+  consumers keep their `status` shape and gain the custody fact as an
+  additional, separately-owned projection, so this model stays
+  backward-compatible.
+- **One Operation, One Authority**: `StopWorkspace` authorizes compute
+  termination and the compute settlement refund only; `ReviveWorkspace`
+  requires its own confirmed charge (a paid restart, never implied by a stop);
+  `ArchiveWorkspace` and `PurgeWorkspace` each require their own durable
+  resource-specific obligation, and neither is implied by a stop, an expiry or
+  another operation's consent.
 
 ## Ordinary Source Development And CI
 
@@ -464,12 +513,13 @@ financial paths and Instance configuration retain explicit owner authorization.
 
 ## Target Convergence & Contract Governance
 
-- **Composed Unit Topology Stability Before Control Plane Retirement**: Because
+- **Composed Unit Topology Stability After Control Plane Retirement**: Because
   `opl-cloud-composition` already consolidates all 11 domain modules into one
   OS PID over `owneridentity.InProcTransport`, physical consolidation of
-  lightweight modules (such as `services/runtime-control`) waits until
-  `services/control-plane` completes full retirement (`S10`) to avoid churning
-  topology, distribution, and instance PKI/DB bindings prematurely. Runtime
+  lightweight modules (such as `services/runtime-control`) is no longer gated
+  on the retired `services/control-plane` (`S10` complete) and still needs a
+  bounded owner decision, so it does not churn topology, distribution, and
+  instance PKI/DB bindings prematurely. Runtime
   performance optimization targets concurrent BFF read fan-out using cloned
   per-branch `CallContext`s and eliminating duplicate `AuthorizationContext`
   database lookups inside `CloudIdentity`.

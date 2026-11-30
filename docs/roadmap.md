@@ -93,36 +93,48 @@ enforces all 13 `S10` assertions on `main`. Open follow-up obligations:
   10-module `opl-cloud-composition` boundary converged without adding parallel
   registries or control processes.
 
-## P1 / Wave 3: Serverless Pure-Container Substrate (`tencent-tke-serverless`), Stop-Refund & Purge
+## P1 / Wave 3: Serverless Pure-Container Substrate (`tencent-tke-serverless`), Stop-Refund, 7-Day Hot Retention & 90-Day Private COS Archive
 
 Target product architecture and billing invariants are defined in
 [decisions.md](decisions.md#serverless-pure-container-workspace-model-and-zero-loss-settlement)
 and [invariants.md](invariants.md#serverless-prepayment-and-data-custody).
-v1.0 ships **no cold archive**: the compute and data-custody axis has exactly
-three states (`running` / `stopped_hot` / `purged`), layered on the existing
-entitlement axis, and the runtime needs no COS bucket, archive job, decompress
-job or extra CAM key. Ordered execution stages:
+v1.0 ships **four data-custody tiers**: `attached` -> `hot_retained` (7 days on
+the same `CLOUD_BSSD`) -> `archived_cold` (90 days in one platform-managed
+private COS bucket with per-tenant prefixes and Private ACL) -> `purged`,
+layered on the existing entitlement axis. Both destructive releases (volume
+after the archive, archive object after 90 days) follow one ordering: durable
+resource-specific obligation before dispatch, provider readback of absence,
+immutable Ledger receipt, and only then the reported state. Ordered execution
+stages:
 
 1. **Stage 6.1 — Contracts, 3-Tier Catalog & Schema Foundation**: Extend
    Protobuf (`internal.proto`), OpenAPI, and owner schemas for at most three
    all-in-one bundled tiers (`lite-2c4g-30g`, `pro-8c16g-100g`, and
    profile-gated `ai-gpu-*` with mandatory GPU+CPU+Mem pairings and optional
-   `7d`/`30d` ceiling periods), the Workspace compute and data-custody axis
-   (`running` / `stopped_hot` / `purged`) layered on the entitlement axis,
-   `{Stop,Revive}Workspace` RPCs/BFF routes, `FabricCoordination.{PreflightCapacity,
-   StopResources,StartResources,ReleaseResources}`, the Gateway stop-refund
-   operation kind sharing the original charge's cumulative refund cap, and
-   Ledger receipts (`workspace.stop_refund.v1`, `workspace.purge_confirmed.v1`).
-2. **Stage 6.2 — `Fabric` `tencent-tke-serverless` Adapter (Super Node AMD/GPU + Pay-As-You-Go `CLOUD_BSSD`)**:
+   `7d`/`30d` ceiling periods), the Workspace data-custody axis
+   (`attached` / `hot_retained` / `archived_cold` / `purged`) layered on the
+   entitlement axis, `{Stop,Revive,Archive,Purge}Workspace` RPCs/BFF routes,
+   `Quote.retention_terms` carrying the 7-day / 90-day / permanent-deletion
+   disclosure, `FabricCoordination.{PreflightCapacity,
+   StopResources,StartResources,ArchiveResources,RestoreResources,ReleaseResources}`,
+   the Gateway stop-refund operation kind sharing the original charge's
+   cumulative refund cap and refunding unused compute days only, and Ledger
+   receipts (`workspace.stop_refund.v1`, `workspace.archive_confirmed.v1`,
+   `workspace.purge_confirmed.v1`).
+2. **Stage 6.2 — `Fabric` `tencent-tke-serverless` Adapter (Super Node AMD/GPU + Pay-As-You-Go `CLOUD_BSSD` + Private COS Cold Archive)**:
    Implement `OPL_FABRIC_PROVIDER=tencent-tke-serverless` with AMD and GPU
    Super Node Pod manifests (`eks.tke.cloud.tencent.com/cpu-type: amd`,
    `eks.tke.cloud.tencent.com/gpu-type` with mandatory CPU/Memory pairings and
    multi-zone scheduling), read-only `PreflightCapacity`, dynamic pay-as-you-go
    `CLOUD_BSSD` with immediate deletion (no 7-day recycle bin), `StopResources`
    (Pod termination with confirmed `pod_absent` readback retaining PVC),
-   `StartResources` (volume reattach and Pod start), `ReleaseResources`
-   (release of the retained volume after a confirmed release readback, for the
-   `purged` transition), adapt `services/internal/tkeapply/`
+   `StartResources` (volume reattach and Pod start), `ArchiveResources`
+   (ephemeral `tar.zst` Job into the single private COS bucket under the
+   Workspace prefix -> SHA-256 + `HEAD` readback **before** releasing
+   `CLOUD_BSSD`), `RestoreResources` (verified decompress and Pod start),
+   `ReleaseResources` (release of the retained volume or of the expired archive
+   object after a confirmed release readback, carrying its obligation), signed
+   short-lived download URLs, adapt `services/internal/tkeapply/`
    (`BuildComponentDeployment`) from CVM `kubernetes.io/hostname` +
    prepaid-package tolerations to Super Node annotations/tolerations while
    preserving existing `Secret`/`ConfigMap`/`Env`/`ClusterIP Service` injection
@@ -130,38 +142,36 @@ job or extra CAM key. Ordered execution stages:
    `local-docker` `StopResources` / `StartResources` parity.
 3. **Stage 6.3 — `Workspace`, `Gateway` & `Ledger` Lifecycle + Whole-Day Refund Settlement**:
    Implement `StopWorkspace` Saga (`Serve` drain -> `Fabric.StopResources`
-   confirmed `pod_absent` -> exact integer micro-USD whole-day refund
+   confirmed `pod_absent` -> exact integer micro-USD whole-day compute refund
    `usedDays = clamp(ceil((T_stop-S)/86400s), 1, N)` and
-   `stopRefund = floor(P_ceiling * (N - usedDays) / N)` -> Gateway
+   `stopRefund = floor(P_compute * (N - usedDays) / N)` -> Gateway
    `stop_refund` -> Ledger receipt -> `stopped_hot` for 7 days), extend
    `ReviveWorkspace` to reattach the retained volume from `stopped_hot`, and
-   add the retention sweep (`stopped_hot` past 7d -> `ReleaseResources` ->
-   Ledger purge credential -> `purged`).
+   add the retention sweep (`stopped_hot` past 7d -> `ArchiveResources` ->
+   `archive_obligation` -> confirmed COS readback -> `ReleaseResources` ->
+   Ledger archive receipt -> `archived_cold` for 90 days -> `purge_obligation`
+   -> confirmed object absence -> Ledger purge receipt -> `purged`).
    Keep running Workspaces 7×24 always-on by default (no HTTP-idle auto-sleep).
 4. **Stage 6.4 — Console UI 3-Tier Launch & Data-Safe Controls**: Simplify
    Launch to at most three all-in-one cards (`轻享版 2C4G`、`专业版 8C16G`、and
    profile-enabled `AI 科研版 GPU` with optional `7天 / 30天` ceiling selector),
-   with zero manual disk-mounting UX; add Workspace Detail lifecycle badges and
-   actions (`关机省钱（保留数据）` showing previewed whole-day refund,
-   `一键开机`, and the 7-day retention countdown), `ui-ssot-guard` glossary
+   with zero manual disk-mounting UX; add the retention-terms acknowledgment to
+   the stop confirmation, Workspace Detail lifecycle badges and
+   actions (`关机省钱（保留数据）` showing the previewed compute-only refund,
+   `一键开机`, `恢复并开机`, `下载数据备份`, the 7-day hot countdown and the
+   90-day cold countdown), `ui-ssot-guard` glossary
    coverage, and Playwright E2E tests.
 5. **Stage 6.5 — Protected TKE Serverless Qualification & Legacy Prepaid `tencent-tke` CVM Retirement**:
    Qualify AMD (`2C4G`/`8C16G`) and GPU (`T4`/`A10`) Super Node launch,
-   stop-with-whole-day-refund, hot restart on the same `CLOUD_BSSD`, the 7-day
-   purge with its Ledger credential, `Secret`/`ConfigMap` `subPath`
+   stop-with-whole-day-compute-refund, hot restart on the same `CLOUD_BSSD`,
+   verified COS cold archive + immediate `CLOUD_BSSD` release, archive
+   download, restore-and-start, the 90-day purge with its Ledger receipt,
+   `Secret`/`ConfigMap` `subPath`
    mount + `configuration-digest` rollout, TKE `eNP (eBPF Network Policies)` (or Pod
    security-group) isolation, and multi-zone capacity preflight refusal on
    `opl-instance-medopl`; migrate remaining active prepaid `tencent-tke`
    obligations and retire dedicated CVM NodePool & CBS recycle-bin code paths
    after zero-obligation census.
-
-### Later Extension (Optional, Does Not Block v1.0)
-
-- **Cold Retention Tier**: A 90/180-day COS cold archive, one extra state
-  between hot retention and release, one-click pre-signed backup download and
-  one-click restore are a later optional release. v1.0 runs none of them, so no
-  COS bucket, archive job, decompress job or extra CAM key is required to
-  operate, and the purge path stays the only release path.
 
 ## P2: Lifecycle Completeness & Contract Hygiene
 

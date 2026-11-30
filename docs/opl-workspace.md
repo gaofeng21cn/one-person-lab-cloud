@@ -24,7 +24,7 @@ runtime implementation, access and data design.
 | Current Agent | The single Agent OCI currently delivered to this Workspace; Serve owns the delivery/current-Agent record |
 | Application deployment | An application-specific deployment operation; for the Agent path, Serve owns its canonical delivery state |
 | Workspace Storage | Bundled persistent data hidden behind at most three all-in-one tiers (Lite `2C4G`, Pro `8C16G`, profile-enabled AI GPU); temporary process state is declared separately |
-| Workspace Lifecycle States | `Running` (7×24 online by default) -> `Stopped (Hot Retained)` (compute off, 7-day hot retention, fast restart) -> `Purged` (volume released, Ledger deletion credential) on the compute and data-custody axis, layered on the entitlement axis (`active` / `suspended` / `expired` / `deleting` / `deleted`) |
+| Workspace Lifecycle States | Data custody: `attached` (`运行中`) -> `hot_retained` (`已关机・数据热保留`, 7 days on the same `CLOUD_BSSD`, fast restart) -> `archived_cold` (`已归档・冷存保护`, 90 days in the private COS archive, downloadable or restorable) -> `purged` (`已清除`). This axis is orthogonal to `Workspace.status` (entitlement: `active` / `suspended` / `expired` / `deleting` / `deleted`) |
 
 One user account may own zero or more independent OPL Workspaces. The product
 does not impose a fixed count limit; each creation is admitted independently by
@@ -44,7 +44,9 @@ The Local-Docker path through the Workspace owner remains implemented for its
 existing callers. Current Workspace capabilities cover quote-based launch,
 manual pre-expiry renewal, D17 plan resizing (`PlanChange`), model updates,
 and multi-stage deletion; local-to-cloud project sync/round-trip workflows
-remain phased roadmap items.
+remain phased roadmap items, together with the converged Wave 3 Serverless
+Super Node lifecycle (`StopWorkspace` whole-day compute refund, 7-day hot
+retention, 90-day private COS cold archive, and the ordered purge).
 Completion requires create, authoritative readback, use
 and lifecycle evidence for the same exact Candidate on a supported host. Compose
 startup of the control services does not satisfy this boundary; see
@@ -69,11 +71,36 @@ Under the converged Serverless model
 and [invariants](invariants.md#serverless-prepayment-and-data-custody)),
 running Workspaces remain 7×24 always-on by default (no HTTP-idle auto-sleep,
 protecting long-running Agent tasks). Owners can invoke `StopWorkspace` anytime
-to halt compute billing immediately, settle consumed whole days, refund unused
-whole days to Sub2API, and keep data hot for a rapid `ReviveWorkspace` that
-reattaches the same volume. When the hot retention window expires without a
-revival, the Workspace is purged: the `CLOUD_BSSD` volume is released and an
-immutable deletion credential is written to the Ledger.
+to halt compute billing immediately, settle consumed compute whole days, refund
+unused compute whole days to Sub2API, and keep data hot for 7 days for a rapid
+`ReviveWorkspace` that reattaches the same volume. The quote and the stop
+confirmation both disclose the 7-day hot retention, the 90-day cold archive and
+the permanent deletion after 90 days, and record the customer's explicit
+acknowledgment before the clock starts.
+
+When the hot window expires without a revival, the retention sweep archives the
+data (`tar.zst`) into the single platform-managed private COS bucket under the
+Workspace's own prefix and releases the `CLOUD_BSSD` volume only after confirmed
+COS readback; the Workspace then reports `archived_cold` for 90 days, during
+which the customer can download the backup or revive. After 90 days the archive
+object is purged. Every destructive release follows the same four-step order —
+durable resource-specific obligation before dispatch, provider readback of
+absence, immutable Ledger receipt, and only then the reported state — so
+`archived_cold` and `purged` never claim a release the Ledger cannot prove.
+
+### Lifecycle, Data Custody And Operation Authority
+
+`Workspace.status` (entitlement) and the data-custody tier are orthogonal: a
+suspended or expired entitlement keeps its data, and a purged Workspace can
+still carry an entitlement record. Each operation carries only its own
+authority:
+
+| Operation | Authorizes | Does not authorize |
+| --- | --- | --- |
+| `StopWorkspace` | Compute termination and the compute settlement refund | Archive, purge, revival or any new charge |
+| `ReviveWorkspace` | One confirmed charge and the in-place restart of the retained volume | Extending the hot window or skipping the archive |
+| `ArchiveWorkspace` | The 7-day handoff to the private COS bucket, then release of the exact `CLOUD_BSSD` volume under its `archive_obligation` | The 90-day purge |
+| `PurgeWorkspace` | Permanent deletion of the exact `archive_ref` after 90 days under its `purge_obligation` | Releasing a volume whose archive is unconfirmed |
 
 A provisioned Workspace may have no Agent. Default App uses its approved Runtime
 Release without a synthetic Package, BuildJob or CapabilityVersion, as captured in

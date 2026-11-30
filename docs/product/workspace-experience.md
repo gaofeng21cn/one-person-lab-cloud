@@ -118,8 +118,13 @@ Workspace confirmation shows the selected all-in-one tier (compute, GPU spec whe
 applicable, and bundled persistent space), exact upfront ceiling USD charge,
 current balance, entitlement period, and transparent stop-refund disclosure:
 clicking `关机省钱（保留数据）` later stops compute immediately, settles consumed
-whole days (minimum 1 day), and refunds unused whole days directly to the
-Sub2API balance. When available balance is zero or below the selected plan price,
+compute whole days (minimum 1 day), and refunds unused compute whole days
+directly to the Sub2API balance. The confirmation also states the retention
+terms in plain language — 7 days hot retention on the same disk, 90 days in the
+cold archive, then permanent deletion — and the customer must acknowledge them
+explicitly before the stop or expiry clock starts. The storage/retention charge
+is part of the deposit and is not refunded, so the page never promises that a
+stopped Workspace is free. When available balance is zero or below the selected plan price,
 step 1 renders a non-blocking notice directing the user to administrator top-up
 before reaching quote confirmation without hiding available plans.
 
@@ -133,12 +138,14 @@ purchase Receipt. Compute and storage never debit the customer independently.
 
 A Workspace keeps stable identity and access while application and data
 bindings have separate lifecycles. Customers never manually create or mount cloud
-disks: persistent space is bundled into each tier and protected across three
+disks: persistent space is bundled into each tier and protected across four
 intuitive lifecycle states (`运行中` -> `已关机・数据热保留` for 7 days enabling
-fast `一键开机` -> `已清除` when the hot window expires without a restart, which
-releases the volume and records a Ledger deletion credential). On Tencent
+fast `一键开机` -> `已归档・冷存保护` for 90 days, supporting one-click
+`下载数据备份` or `恢复并开机` -> `已清除` when the cold window expires without
+a revival, which purges the archive and records a Ledger receipt). On Tencent
 Serverless, retained data lives on Workspace-owned `CLOUD_BSSD` while running or
-hot-stopped and is released only by that purge; compatible image
+hot-stopped, moves into the private per-tenant COS archive before the disk is
+released, and leaves the platform only through that ordered purge; compatible image
 updates keep existing data bindings, unrelated applications keep separate data
 sets, and transitional prepaid `tencent-tke` Workspaces retain their existing
 pre-Wave-3 expiry behavior until Wave 3 lands (see [status](../status.md) and
@@ -147,10 +154,10 @@ ephemeral process writes.
 
 An unpaid or expired Workspace stops compute access cleanly and protects data
 through the bounded retention flow above without losing committed files silently.
-Details show live state (`运行中`, `已关机・数据热保留`, `已清除`, or
-explicit expiry recovery status). Recharging balance alone never auto-submits a
-start or recovery mutation; `一键开机` / `续费并恢复` always quotes
-and confirms explicitly before charging.
+Details show live state (`运行中`, `已关机・数据热保留`, `已归档・冷存保护`,
+`已清除`, or explicit expiry recovery status). Recharging balance alone never
+auto-submits a start or recovery mutation; `一键开机` / `恢复并开机` /
+`续费并恢复` always quotes and confirms explicitly before charging.
 
 Permanent deletion confirms the customer's intent once and continues in the
 background. Reopening details reads the original deletion progress. Removing a

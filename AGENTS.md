@@ -65,7 +65,7 @@ transcripts belong in Git history.
   failing owner with the smallest complete change and verify the real consumer.
 - Keep one writer per fact. Move a live capability and its callers together;
   retire the old write path while preserving persisted data and historical
-  obligations. Control Plane is a migration source, not a permanent second writer.
+  obligations. The retired Control Plane is migration history, not a second writer.
 - Keep DTOs, state machines and retry policy with their owner; consumers use thin
   typed clients. Provider behavior stays behind Fabric adapters. Cross-owner
   changes update the owning contract, affected consumers and boundary tests.
@@ -141,13 +141,31 @@ npm run verify:local:focused -- --base <verified-base-ref>
 - Legacy CVM/CBS procurement on the transitional `tencent-tke` adapter remains
   restricted to approved prepaid monthly policy (never `POSTPAID_BY_HOUR` for
   CVM NodePools). On the converged `tencent-tke-serverless` adapter (TKE Super
-  Node Pods + per-Pod `CLOUD_BSSD` + COS cold archive), pay-as-you-go
+  Node Pods + per-Pod `CLOUD_BSSD` + the 7-day hot retention and 90-day private
+  COS archive), pay-as-you-go
   serverless resources are permitted only through bounded Workspace-owned
   operations backed by upfront ceiling prepayment (or explicitly authorized
   protected Instance qualification) with per-tenant quotas, capacity preflight,
   and reconciliation fences; ordinary CI and read-only verification remain
   strictly non-spending. Secrets stay in approved secret stores and authorized
   runtime boundaries.
+- Workspace entitlement (`Workspace.status`: `active` / `suspended` / `expired` /
+  `deleting` / `deleted`) and data custody (`attached` / `hot_retained` /
+  `archived_cold` / `purged`) are orthogonal facts: a suspended entitlement
+  keeps its data, and a purged Workspace can still carry an entitlement record.
+  Operations do not borrow each other's authority — `StopWorkspace` covers
+  compute termination and the compute settlement refund only, `ReviveWorkspace`
+  needs its own confirmed charge, and `ArchiveWorkspace` / `PurgeWorkspace`
+  each need their own durable resource-specific obligation.
+- Every destructive data release (the retained `CLOUD_BSSD` after a verified COS
+  archive, the COS object after 90 days) follows the fixed order: persist the
+  `archive_obligation` / `purge_obligation` naming the exact `volume_id` /
+  `archive_ref` before provider dispatch, confirm absence through provider
+  readback, write the immutable Ledger receipt, and only then report
+  `archived_cold` / `purged`. Never release first and record afterwards, and
+  never treat a missing receipt as success. The 7-day hot disk and 90-day
+  archive are covered by the customer's storage charge, so a stop refund returns
+  unused compute days only and is never described as zero-cost retention.
 
 ## Release And Instance Boundary
 
