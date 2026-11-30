@@ -157,7 +157,7 @@ func (p *TencentServerlessProvider) tencentCapacity(ctx context.Context, placeme
 			cpuType = "amd"
 		}
 		spec := tkeapply.Placement{CPUType: cpuType, GPUType: pkg.GPUType, GPUCount: pkg.GPUCount,
-			AvailabilityZones: []string{zone}, NetworkIsolationMode: target.NetworkIsolationMode, PodSecurityGroupIDs: target.PodSecurityGroupIDs}
+			AvailabilityZones: []string{zone}, NetworkIsolationMode: target.NetworkIsolationMode, PodSecurityGroupIDs: target.PodSecurityGroupIDs, EgressEIPAttributes: target.EgressEIPAttributes}
 		resources := corev1.ResourceList{
 			corev1.ResourceCPU:    *resource.NewQuantity(int64(pkg.CPU), resource.DecimalSI),
 			corev1.ResourceMemory: *resource.NewQuantity(int64(pkg.MemoryGB)<<30, resource.BinarySI),

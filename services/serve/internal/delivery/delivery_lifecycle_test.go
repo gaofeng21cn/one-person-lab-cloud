@@ -9,6 +9,7 @@ import (
 )
 
 func TestPlacementForSuperNode(t *testing.T) {
+	const eip = `{"InternetChargeType":"TRAFFIC_POSTPAID_BY_HOUR","InternetMaxBandwidthOut":50}`
 	target := ExecutionTarget{
 		Binding: &api.ResourceExecutionBinding{AccountId: "account", ComputeAllocationId: "compute", StorageVolumeId: "volume"},
 		Placement: &api.ApplicationExecutionPlacement{
@@ -16,7 +17,7 @@ func TestPlacementForSuperNode(t *testing.T) {
 			ComputeInstanceId: "instance", StoragePvcName: "pvc", ExecutionSubstrate: tkeapply.SuperNodeSubstrate,
 			FabricTargetId: "fabric", Region: "region", AvailabilityZones: []string{"zone-a", "zone-b"}, CpuType: "amd",
 			CpuMillicores: 2000, MemoryMiB: 4096, GpuType: "gpu", GpuCount: 2, NetworkIsolationMode: "enp",
-			PodSecurityGroupIds: []string{"sg-1"},
+			PodSecurityGroupIds: []string{"sg-1"}, EgressEipAttributes: eip,
 		},
 	}
 	want := tkeapply.Placement{
@@ -25,7 +26,7 @@ func TestPlacementForSuperNode(t *testing.T) {
 		ComputeInstanceID: "instance", StoragePVCName: "pvc", ExecutionSubstrate: tkeapply.SuperNodeSubstrate,
 		FabricTargetID: "fabric", Region: "region", AvailabilityZones: []string{"zone-a", "zone-b"}, CPUType: "amd",
 		CPUMillicores: 2000, MemoryMiB: 4096, GPUType: "gpu", GPUCount: 2, NetworkIsolationMode: "enp",
-		PodSecurityGroupIDs: []string{"sg-1"},
+		PodSecurityGroupIDs: []string{"sg-1"}, EgressEIPAttributes: eip,
 	}
 	if got := placementFor(target, "ws"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("placement=%+v want %+v", got, want)

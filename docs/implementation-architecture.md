@@ -123,6 +123,31 @@ reads are forbidden.
   and fences `90d` cold-archive expiration (`expire_workspace_archive` -> `needs_attention`) for explicit
   customer/operator closeout rather than silent automated archive deletion.
 
+### TKE BuildKit execution
+
+Build selects the installation's static builder through `OPL_BUILD_BUILDER`.
+Set nonempty `OPL_BUILD_EPHEMERAL_CONFIG_JSON` to select a per-job AMD Super Node
+instead. Build validates the snapshot, package archive and pinned fixed recipe
+before `tkeapply` creates the NetworkPolicy and Pod. The remote client uses a
+per-job Docker config. Build retains `--network=none` for recipe execution.
+Immediate cleanup reads back Pod and policy absence, and the startup and
+periodic sweeps revisit resources older than 45 minutes.
+
+The JSON requires `kubeconfigRef`, `namespace`, an immutable `image`,
+`networkIsolationMode` (`enp` or `pod_security_group`) and
+`backendSelectorLabels` for the Cloud backend Pod in the same namespace.
+`pod_security_group` also requires `podSecurityGroupIds`. Scope the mounted
+kubeconfig to create, get, list and delete Pods and NetworkPolicies in that
+namespace. The cluster must enforce the policy's TCP 1234 ingress restriction.
+Registry access uses HTTPS and kube-dns. Add `registryEgressCidrs` for explicitly
+approved private HTTPS mirrors or TCR endpoints. Configure `imagePullSecretName`
+when the node needs credentials to pull BuildKit.
+
+`privileged` defaults to `true`. Set it to `false` with a compatible rootless
+BuildKit image pinned by digest. The rootless branch uses UID 1000 and requires
+the cluster to admit the rootless worker's user namespaces and seccomp/AppArmor
+configuration. Qualify the chosen mode on the target Super Node runtime.
+
 ## Owner Transition
 
 - **Retired Paths**: Control Plane package pricing catalog/preview, image-replacement

@@ -43135,6 +43135,7 @@ type ApplicationExecutionPlacement struct {
 	GpuCount             int32                  `protobuf:"varint,15,opt,name=gpu_count,json=gpuCount,proto3" json:"gpu_count,omitempty"`
 	NetworkIsolationMode string                 `protobuf:"bytes,16,opt,name=network_isolation_mode,json=networkIsolationMode,proto3" json:"network_isolation_mode,omitempty"`
 	PodSecurityGroupIds  []string               `protobuf:"bytes,17,rep,name=pod_security_group_ids,json=podSecurityGroupIds,proto3" json:"pod_security_group_ids,omitempty"`
+	EgressEipAttributes  string                 `protobuf:"bytes,18,opt,name=egress_eip_attributes,json=egressEipAttributes,proto3" json:"egress_eip_attributes,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -43286,6 +43287,13 @@ func (x *ApplicationExecutionPlacement) GetPodSecurityGroupIds() []string {
 		return x.PodSecurityGroupIds
 	}
 	return nil
+}
+
+func (x *ApplicationExecutionPlacement) GetEgressEipAttributes() string {
+	if x != nil {
+		return x.EgressEipAttributes
+	}
+	return ""
 }
 
 type SecretBindingCommand struct {
@@ -57674,7 +57682,7 @@ const file_internal_proto_rawDesc = "" +
 	"\x12archive_size_bytes\x18\x0f \x01(\x03H\x02R\x10archiveSizeBytes\x88\x01\x01B\x15\n" +
 	"\x13_archive_object_keyB\x11\n" +
 	"\x0f_archive_sha256B\x15\n" +
-	"\x13_archive_size_bytes\"\xdd\x05\n" +
+	"\x13_archive_size_bytes\"\x91\x06\n" +
 	"\x1dApplicationExecutionPlacement\x12*\n" +
 	"\x11compute_node_name\x18\x01 \x01(\tR\x0fcomputeNodeName\x12,\n" +
 	"\x12compute_package_id\x18\x02 \x01(\tR\x10computePackageId\x12/\n" +
@@ -57693,7 +57701,8 @@ const file_internal_proto_rawDesc = "" +
 	"\bgpu_type\x18\x0e \x01(\tR\agpuType\x12\x1b\n" +
 	"\tgpu_count\x18\x0f \x01(\x05R\bgpuCount\x124\n" +
 	"\x16network_isolation_mode\x18\x10 \x01(\tR\x14networkIsolationMode\x123\n" +
-	"\x16pod_security_group_ids\x18\x11 \x03(\tR\x13podSecurityGroupIds\"\xc4\x02\n" +
+	"\x16pod_security_group_ids\x18\x11 \x03(\tR\x13podSecurityGroupIds\x122\n" +
+	"\x15egress_eip_attributes\x18\x12 \x01(\tR\x13egressEipAttributes\"\xc4\x02\n" +
 	"\x14SecretBindingCommand\x124\n" +
 	"\acontext\x18\x01 \x01(\v2\x1a.opl.cloud.api.CallContextR\acontext\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12.\n" +

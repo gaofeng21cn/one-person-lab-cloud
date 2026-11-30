@@ -386,6 +386,7 @@ func placementFor(target ExecutionTarget, workspaceID string) tkeapply.Placement
 		GPUCount:             placement.GetGpuCount(),
 		NetworkIsolationMode: placement.GetNetworkIsolationMode(),
 		PodSecurityGroupIDs:  placement.GetPodSecurityGroupIds(),
+		EgressEIPAttributes:  placement.GetEgressEipAttributes(),
 	}
 }
 

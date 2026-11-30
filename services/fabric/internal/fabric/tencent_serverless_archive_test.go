@@ -106,3 +106,36 @@ func TestServerlessArchiveKeyRejectsCrossWorkspaceAndTraversal(t *testing.T) {
 		t.Fatalf("cross-tenant object error=%v", err)
 	}
 }
+
+func TestServerlessArchiveJobKeepsPrivateEgress(t *testing.T) {
+	ctx := t.Context()
+	target := TencentServerlessTarget{
+		ID: "target", Namespace: "workspaces", Region: "na-siliconvalley",
+		COSBucket: "workspaces-1250000000", COSRegion: "na-siliconvalley", NetworkIsolationMode: "enp",
+		EgressEIPAttributes: `{"InternetChargeType":"TRAFFIC_POSTPAID_BY_HOUR","InternetMaxBandwidthOut":50}`,
+	}
+	client := fake.NewSimpleClientset()
+	env := map[string]string{
+		"OPL_CLOUD_IMAGE": "registry.example/opl/cloud@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		"OPL_FABRIC_TENCENT_ARCHIVE_COS_SECRET_NAME": "archive-secret",
+	}
+	provider := &TencentServerlessProvider{
+		cluster: func(TencentServerlessTarget) (kubernetes.Interface, error) { return client, nil },
+		env:     func(key string) string { return env[key] },
+	}
+	in := ServerlessVolumeIntent{Placement: ServerlessPlacement{Target: target, AccountID: "account"},
+		TenantID: "tenant", WorkspaceID: "workspace", StorageID: "volume", ActionID: "archive"}
+	if err := provider.archiveJob(ctx, in, "na-siliconvalley-1", "archive", ArchiveFact{Key: "archive.tar.zst"}, false); !errors.Is(err, ErrServerlessPending) {
+		t.Fatalf("archive creation = %v", err)
+	}
+	jobs, err := client.BatchV1().Jobs(target.Namespace).List(ctx, metav1.ListOptions{})
+	if err != nil || len(jobs.Items) != 1 {
+		t.Fatalf("archive jobs = %v, error = %v", jobs, err)
+	}
+	annotations := jobs.Items[0].Spec.Template.Annotations
+	for _, suffix := range []string{"eip-attributes", "eip-claim-delete-policy"} {
+		if _, exists := annotations["eks.tke.cloud.tencent.com/"+suffix]; exists {
+			t.Fatalf("same-region COS Job got EIP annotation: %v", annotations)
+		}
+	}
+}

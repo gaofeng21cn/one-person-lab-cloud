@@ -170,6 +170,12 @@ Ordered execution stages:
    is activated; migrate remaining active prepaid `tencent-tke` obligations and
    retire dedicated CVM NodePool & CBS recycle-bin code paths after zero-obligation census.
 
+6. **Direct EIP and ephemeral BuildKit qualification**. Verify TCP ingress
+   isolation, registry and regional COS connectivity, and reclamation of the
+   Pod and traffic-billed EIP on the target TKE installation before retiring
+   its NAT gateway. Qualify the selected BuildKit execution mode with a
+   digest-addressed build and cleanup readback.
+
 ## P2: Lifecycle Completeness & Contract Hygiene
 
 ### 1. Renewal Scheduler Closure, Revival & Cloud Workspace Detail Parity

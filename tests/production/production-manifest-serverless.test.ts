@@ -90,3 +90,27 @@ test("manifest refuses non-executable Serverless config, image, domain and mutat
     assert.ok(result.failedChecks.includes(expected), `${field}: ${JSON.stringify(result.failedChecks)}`);
   }
 });
+
+
+test("Serverless manifest enforces the optional traffic-billed EIP allowlist", () => {
+  const attributes = '{"InternetChargeType":"TRAFFIC_POSTPAID_BY_HOUR","InternetMaxBandwidthOut":1}';
+  const cases = [
+    [undefined, true], ["", true], [attributes, true],
+    [attributes.replace('Out":1', 'Out":200'), true],
+    [attributes.replace('Out":1', 'Out":0'), false],
+    [attributes.replace('Out":1', 'Out":201'), false],
+    [attributes.replace('Out":1', 'Out":1.5'), false],
+    [attributes.replace('Out":1', 'Out":1.0'), false],
+    [attributes.replace("TRAFFIC_POSTPAID_BY_HOUR", "BANDWIDTH_POSTPAID_BY_HOUR"), false],
+    [attributes.slice(0, -1) + ',"eip-claim-delete-policy":"Never"}', false],
+    [attributes.slice(0, -1) + ',"ISP":"BGP"}', false],
+    ['{"InternetChargeType":"TRAFFIC_POSTPAID_BY_HOUR"}', false],
+    ["{", false], ["[]", false], [null, false], [JSON.parse(attributes), false],
+  ] as const;
+  for (const [egressEipAttributes, valid] of cases) {
+    const raw = JSON.stringify({ ...profile, targets: [{ ...profile.targets[0], egressEipAttributes }] });
+    const result = validateProductionManifest({ env: { ...env, [profileKey]: { value: raw } } });
+    assert.equal(result.ok, valid, String(egressEipAttributes));
+    assert.equal(result.failedChecks.includes("tencent_serverless_profile"), !valid);
+  }
+});
