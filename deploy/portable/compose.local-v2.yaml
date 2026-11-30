@@ -478,6 +478,9 @@ services:
   # only. The Local-Docker provider is this installation's declared provider.
   fabric:
     <<: *opl-v2-common
+    # Local-Docker needs root UID 0 for Linux effective CAP_SYS_ADMIN (quotactl_fd),
+    # host /var/run/docker.sock access, and 0700 host storage/secret roots.
+    user: root
     command: ["/usr/local/bin/opl-fabric"]
     # The Local-Docker provider certifies the storage root's project quota with
     # quotactl, and a quota readback is refused without CAP_SYS_ADMIN inside the

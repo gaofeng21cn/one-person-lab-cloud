@@ -119,3 +119,41 @@ test("the repository path scan reports every file that still names the retired d
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("compose-no-root-user rejects ordinary root services while admitting local-docker fabric", async () => {
+  const root = await mkdtemp(join(tmpdir(), "opl-compose-root-gate-"));
+  try {
+    const composeAssertion = assertions.find((assertion) => assertion.id === "compose-no-root-user");
+    assert.ok(composeAssertion);
+    assert.deepEqual(composeAssertion.check(root).findings, []);
+
+    await writeFile(join(root, "compose.allowed.yaml"), [
+      "services:",
+      "  fabric:",
+      "    user: root",
+      "    cap_add:",
+      "      - SYS_ADMIN",
+      "    environment:",
+      "      OPL_FABRIC_PROVIDER: local-docker",
+      "    volumes:",
+      "      - /var/run/docker.sock:/var/run/docker.sock",
+      "  app:",
+      "    user: opl",
+      ""
+    ].join("\n"), "utf8");
+    assert.deepEqual(composeAssertion.check(root).findings, []);
+
+    await writeFile(join(root, "compose.disallowed.yaml"), [
+      "services:",
+      "  app:",
+      "    user: root",
+      ""
+    ].join("\n"), "utf8");
+    const findings = composeAssertion.check(root).findings;
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].file, "compose.disallowed.yaml");
+    assert.equal(findings[0].line, 2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
