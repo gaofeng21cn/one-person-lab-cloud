@@ -117,9 +117,12 @@ test("Admin Runtime management uses immutable admission and owner readback only"
         return json({ message: "unexpected runtime management request" }, 500);
       });
       await page.goto(`${server.origin}/admin/system`, { waitUntil: "networkidle" });
+      if (!options.member) {
+        await page.getByRole("tab", { name: "Agent 构建 Runtime 目录", exact: true }).click();
+      }
       const panel = page.getByRole("region", { name: "Agent 构建 Runtime 目录", exact: true });
       async function fill() {
-        await panel.getByText("准入新 Runtime 版本", { exact: true }).click();
+        await panel.getByRole("button", { name: "准入新 Runtime 版本" }).click();
         await panel.getByLabel("Runtime 名称", { exact: true }).fill(input.name);
         await panel.getByLabel("版本标签", { exact: true }).fill(input.versionLabel);
         await panel.getByText("工程准入参数", { exact: true }).click();
@@ -177,6 +180,7 @@ test("Admin Runtime management uses immutable admission and owner readback only"
         await s.panel.getByText(/已从 Runtime Control 目录确认新版本/).waitFor();
         assert.equal(s.requests.filter(request => request.method === "POST").length, 1);
         assert.ok(s.requests.filter(request => request.method === "GET").length > readsBeforeRetry);
+        await s.panel.getByRole("button", { name: "准入新 Runtime 版本" }).click();
         assert.equal(await s.panel.getByLabel("Runtime 名称", { exact: true }).isEnabled(), true);
       } finally { await s.close(); }
     });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { getAgentDelivery, type AgentDeliveryDTO, type AgentDeliveryOwnerFact } from "../../api/delivery-api.ts";
+import { presentAgentStatus } from "../../app/workspace-experience-model.ts";
 
 interface AgentDeliveryState {
   value: AgentDeliveryDTO | null;
@@ -10,11 +11,26 @@ interface AgentDeliveryState {
 
 function ownerLabel(owner: string): string {
   switch (owner) {
-    case "capability": return "Capability";
-    case "build": return "Build";
-    case "workspace": return "Workspace";
-    case "serve": return "Serve";
+    case "capability": return "智能体能力";
+    case "build": return "构建服务";
+    case "workspace": return "工作空间";
+    case "serve": return "运行接入";
     default: return owner;
+  }
+}
+
+function presentDeliveryFactState(state: string): string {
+  switch (state) {
+    case "available":
+      return "可用";
+    case "unavailable":
+      return "不可用";
+    case "missing":
+      return "缺失";
+    case "unknown":
+      return "待确认";
+    default:
+      return presentAgentStatus(state);
   }
 }
 
@@ -24,7 +40,7 @@ function OwnerRow({ fact }: { fact: AgentDeliveryOwnerFact }) {
   return <div>
     <dt>{ownerLabel(fact.owner)}</dt>
     <dd>
-      <span>{fact.state}</span>
+      <span>{presentDeliveryFactState(fact.state)}</span>
       {digest ? <small> 制品摘要：{digest}</small> : null}
       {accessUrl ? <small> 访问地址：{accessUrl}</small> : null}
     </dd>
@@ -53,7 +69,7 @@ export function AgentDeliveryPanel({ workspaceId }: { workspaceId: string }) {
   if (state.error || !state.value) {
     return <dl className="data-list"><div>
       <dt>交付链</dt>
-      <dd><code>{state.error || "delivery_unavailable"}</code></dd>
+      <dd><code>{state.error || "交付状态暂不可用"}</code></dd>
     </div></dl>;
   }
   const value = state.value;

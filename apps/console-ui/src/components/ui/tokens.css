@@ -63,8 +63,8 @@
   --red-600: #b91c1c;
 
   --color-text: #171717;
-  --color-text-secondary: #525252;
-  --color-text-tertiary: #737373;
+  --color-text-secondary: #404040;
+  --color-text-tertiary: #575757;
   --color-text-inverse: #ffffff;
   --color-surface: #ffffff;
   --color-surface-secondary: #fafafa;
@@ -72,42 +72,42 @@
   --color-surface-raised: #ffffff;
   --color-border: #e5e5e5;
   --color-border-strong: #d4d4d4;
-  --focus-accent: #0ea5e9;
-  --color-ring: rgb(2 132 199 / 22%);
+  --focus-accent: #0369a1;
+  --color-ring: rgb(3 105 161 / 24%);
 
-  --color-background-primary-solid: #0284c7;
-  --color-background-primary-solid-hover: #0369a1;
+  --color-background-primary-solid: #0369a1;
+  --color-background-primary-solid-hover: #075985;
   --color-background-primary-soft: #f0f9ff;
   --color-background-primary-soft-hover: #e0f2fe;
   --color-text-primary: #0369a1;
   --color-border-primary: #7dd3fc;
 
   --color-background-success-soft: #f0fdf4;
-  --color-background-success-solid: #16a34a;
-  --color-text-success: #15803d;
+  --color-background-success-solid: #15803d;
+  --color-text-success: #166534;
   --color-border-success: #bbf7d0;
   --color-background-warning-soft: #fffbeb;
-  --color-background-warning-solid: #d97706;
-  --color-text-warning: #b45309;
+  --color-background-warning-solid: #b45309;
+  --color-text-warning: #92400e;
   --color-border-warning: #fde68a;
   --color-background-danger-soft: #fef2f2;
-  --color-background-danger-solid: #dc2626;
-  --color-text-danger: #b91c1c;
+  --color-background-danger-solid: #b91c1c;
+  --color-text-danger: #991b1b;
   --color-border-danger: #fecaca;
   --color-background-info-soft: #f0f9ff;
   --color-text-info: #0369a1;
   --color-border-info: #bae6fd;
 
-  --font-sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif;
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
-  --font-text-xs: 0.75rem;
-  --font-text-sm: 0.8125rem;
-  --font-text-md: 0.875rem;
-  --font-text-lg: 1rem;
+  --font-text-xs: 0.8125rem;
+  --font-text-sm: 0.875rem;
+  --font-text-md: 0.9375rem;
+  --font-text-lg: 1.0625rem;
   --font-heading-sm: 1.125rem;
   --font-heading-md: 1.375rem;
   --font-heading-lg: 1.75rem;
@@ -126,20 +126,21 @@
   --elevation-200: 0 6px 18px rgb(17 17 17 / 9%);
   --elevation-300: 0 20px 50px -12px rgb(17 17 17 / 22%);
   --shadow-showcase: 0 20px 50px -24px rgb(0 0 0 / 24%), 0 4px 14px -8px rgb(0 0 0 / 10%);
-  --motion-fast: 120ms;
-  --motion-normal: 180ms;
+  --motion-fast: 150ms;
+  --motion-normal: 210ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* Precision-instrument semantic helpers (system-stats aligned). */
   --ss-sidebar: #f8f8f8;
   --ss-surface-raised: #f5f5f5;
-  --ss-dot-ok: #16a34a;
-  --ss-dot-warn: #d97706;
-  --ss-dot-bad: #dc2626;
-  --ss-dot-muted: #a3a3a3;
+  --ss-dot-ok: #15803d;
+  --ss-dot-warn: #b45309;
+  --ss-dot-bad: #b91c1c;
+  --ss-dot-muted: #575757;
 
   /* Canonical Console semantic aliases (sole :root token SSOT). */
-  --action: var(--blue-500);
-  --action-hover: var(--blue-600);
+  --action: var(--blue-600);
+  --action-hover: var(--blue-700);
   --action-soft: var(--blue-25);
   --canvas: #f6f7f9;
   --sidebar-surface: var(--ss-sidebar);
@@ -147,7 +148,7 @@
   --soft: var(--gray-25);
   --paper: var(--gray-25);
   --ink: var(--gray-900);
-  --muted: var(--gray-400);
+  --muted: #575757;
   --line: var(--gray-100);
   --navy: var(--gray-0);
   --navy-line: var(--line);
@@ -156,12 +157,12 @@
   --cobalt: var(--action);
   --cobalt-dark: var(--action-hover);
   --cobalt-soft: var(--action-soft);
-  --green: var(--green-500);
+  --green: var(--green-600);
   --green-soft: var(--green-50);
-  --teal: var(--green-500);
-  --orange: var(--orange-400);
-  --amber: var(--orange-400);
+  --teal: var(--green-600);
+  --orange: var(--orange-500);
+  --amber: var(--orange-500);
   --amber-soft: #fef3c7;
-  --red: var(--red-500);
+  --red: var(--red-600);
   --shadow-soft: var(--shadow-card);
 }

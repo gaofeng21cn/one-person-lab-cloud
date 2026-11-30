@@ -155,7 +155,7 @@ test("Console exposes only its deployed publisher and delivery routes", { timeou
       assert.equal(await page.locator("[data-agent-delivery]").count(), 1);
       {
         await page.locator(".workspace-technical-details > summary").click();
-        await page.locator("[data-agent-delivery]").getByText("Capability", { exact: true }).waitFor({ state: "visible" });
+        await page.locator("[data-agent-delivery]").getByText("智能体能力", { exact: true }).waitFor({ state: "visible" });
         assert.ok(v2Requests.includes("/api/v2/delivery/ws-1"));
         await page.goto(`${demo.origin}/console/workspaces`, { waitUntil: "networkidle" });
         await page.getByRole("button", { name: "上传智能体", exact: true }).click();
@@ -1180,8 +1180,8 @@ async function verifyWorkspaceDetailExperience() {
       // own facts and invents none. The chain is disclosed inside the
       // technical details the customer just opened.
       const delivery = page.locator("[data-agent-delivery]");
-      await delivery.getByText("Serve", { exact: true }).waitFor({ state: "visible" });
-      await delivery.getByText("Capability", { exact: true }).waitFor({ state: "visible" });
+      await delivery.getByText("运行接入", { exact: true }).waitFor({ state: "visible" });
+      await delivery.getByText("智能体能力", { exact: true }).waitFor({ state: "visible" });
 
       await assertWorkspaceCustomerSurfaceDoesNotExposeImplementationTerms(page);
       for (const hidden of ["Runtime ready", "Workspace URL", "Workspace Key", "CPU / 内存规格"]) {
@@ -1280,7 +1280,7 @@ test("cloud Console reads the customer Workspace from the Workspace owner only",
       features: "noopener,noreferrer"
     });
     await page.locator(".workspace-technical-details > summary").click();
-    await page.locator("[data-agent-delivery]").getByText("Capability", { exact: true }).waitFor({ state: "visible" });
+    await page.locator("[data-agent-delivery]").getByText("智能体能力", { exact: true }).waitFor({ state: "visible" });
     assert.deepEqual(controlPlaneReads, [], "the cloud Console must not read the Control Plane Workspace routes");
     assert.ok(ownerReads.includes("GET /api/v2/workspaces/ws-owner"));
     assertBrowserAuditClean(audit);
@@ -1832,7 +1832,7 @@ test("Workspace model identity rejects a late B operation after the session is l
     const lateResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v2/operations/workspace/op-models-2");
     gate.release.resolve();
     await lateResponse;
-    await page.getByRole("heading", { name: "OPL Cloud", exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("heading", { name: "让 One Person Lab 在云端持续运行", exact: true }).waitFor({ state: "visible" });
     assert.equal(await page.locator(".workspace-models-panel").count(), 0);
     assert.equal(await page.getByText("模型配置已生效，收尾待处理", { exact: true }).count(), 0);
     assert.equal(models.configurationReads(), 2, "a revoked session must not start another configuration read after the late operation");

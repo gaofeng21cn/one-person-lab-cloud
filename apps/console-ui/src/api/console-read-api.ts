@@ -54,6 +54,8 @@ import type {
   OperatorWorkspacePageDTO,
   TenantLifecycleOperationDTO,
   AdminOperationDTO,
+  AdminReceiptDTO,
+  AdminReceiptPageDTO,
   AdminWalletAdjustmentOperationDTO,
   AdminWalletAdjustmentRequest,
   AdminWalletOperationDTO,
@@ -893,4 +895,45 @@ export function getAdminWalletAdjustments(
 export function getAdminOperation(owner: string, operationId: string, signal?: AbortSignal): Promise<AdminOperationDTO> {
   return getJson<unknown>(`/api/v2/operations/${encodeURIComponent(owner)}/${encodeURIComponent(operationId)}`, { signal })
     .then(decodeAdminOperation);
+}
+
+const receiptOutcomes = new Set(["confirmed", "rejected", "unknown"]);
+
+function decodeAdminReceipt(value: unknown): AdminReceiptDTO {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_admin_receipt");
+  const item = value as Record<string, unknown>;
+  if (typeof item.id !== "string" || !item.id.trim()
+    || typeof item.kind !== "string" || !item.kind.trim()
+    || typeof item.owner !== "string" || !item.owner.trim()
+    || typeof item.outcome !== "string" || !receiptOutcomes.has(item.outcome)
+    || typeof item.evidenceSummary !== "string"
+    || typeof item.createdAt !== "string" || !item.createdAt.trim()) {
+    throw new Error("invalid_admin_receipt");
+  }
+  return item as unknown as AdminReceiptDTO;
+}
+
+function decodeAdminReceiptPage(value: unknown): AdminReceiptPageDTO {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_admin_receipt_page");
+  const page = value as { items?: unknown; nextCursor?: unknown };
+  if (!Array.isArray(page.items)) throw new Error("invalid_admin_receipt_page");
+  const items = page.items.map(decodeAdminReceipt);
+  const nextCursor = typeof page.nextCursor === "string" && page.nextCursor.trim() ? page.nextCursor : undefined;
+  return { items, ...(nextCursor ? { nextCursor } : {}) };
+}
+
+export function getAdminReceipts(
+  options: { cursor?: string; limit?: number; artifactDigest?: string; signal?: AbortSignal } = {}
+): Promise<AdminReceiptPageDTO> {
+  const params = new URLSearchParams();
+  if (options.limit !== undefined) params.set("limit", String(options.limit));
+  if (options.cursor?.trim()) params.set("cursor", options.cursor.trim());
+  if (options.artifactDigest?.trim()) params.set("artifactDigest", options.artifactDigest.trim());
+  const suffix = params.size > 0 ? `?${params}` : "";
+  return getJson<unknown>(`/api/v2/admin/receipts${suffix}`, { signal: options.signal }).then(decodeAdminReceiptPage);
+}
+
+export function getAdminReceipt(receiptId: string, signal?: AbortSignal): Promise<AdminReceiptDTO> {
+  return getJson<unknown>(`/api/v2/admin/receipts/${encodeURIComponent(receiptId.trim())}`, { signal })
+    .then(decodeAdminReceipt);
 }

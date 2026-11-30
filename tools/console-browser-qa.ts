@@ -1051,8 +1051,64 @@ export async function apiFixture(route, state, session = state) {
       nextCursor: undefined
     });
   }
+  if (path === "/api/v2/admin/receipts" && method === "GET") {
+    const digestFilter = url.searchParams.get("artifactDigest") || "";
+    const receipts = [
+      {
+        id: "receipt-fixture-wallet-1",
+        kind: "gateway_wallet_adjustment",
+        owner: "gateway",
+        operationId: "wallet-adjustment-fixture",
+        outcome: "confirmed",
+        evidenceSummary: "Gateway admin wallet recharge confirmed (+$5.00).",
+        createdAt: NOW
+      },
+      {
+        id: "receipt-fixture-release-1",
+        kind: "deployment",
+        owner: "control-plane",
+        artifactDigest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        workflowRunId: "run-demo-1001",
+        outcome: "confirmed",
+        evidenceSummary: "Runtime release verified and live on instance.",
+        createdAt: NOW
+      }
+    ].filter((item) => !digestFilter || item.artifactDigest === digestFilter);
+    return fulfillJson(route, { items: receipts });
+  }
+  const receiptDetailMatch = path.match(/^\/api\/v2\/admin\/receipts\/([^/]+)$/);
+  if (receiptDetailMatch && method === "GET") {
+    const receiptId = decodeURIComponent(receiptDetailMatch[1]);
+    if (receiptId === "receipt-fixture-wallet-1") {
+      return fulfillJson(route, {
+        id: "receipt-fixture-wallet-1",
+        kind: "gateway_wallet_adjustment",
+        owner: "gateway",
+        operationId: "wallet-adjustment-fixture",
+        outcome: "confirmed",
+        evidenceSummary: "Gateway admin wallet recharge confirmed (+$5.00).",
+        createdAt: NOW
+      });
+    }
+    if (receiptId === "receipt-fixture-release-1") {
+      return fulfillJson(route, {
+        id: "receipt-fixture-release-1",
+        kind: "deployment",
+        owner: "control-plane",
+        artifactDigest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        workflowRunId: "run-demo-1001",
+        outcome: "confirmed",
+        evidenceSummary: "Runtime release verified and live on instance.",
+        createdAt: NOW
+      });
+    }
+    return fulfillJson(route, { error: "receipt_not_found" }, 404);
+  }
   if (path === "/api/v2/admin/recharge-records" && method === "GET") {
     const tenantId = url.searchParams.get("tenantId") || "";
+    if (!tenantId) {
+      return fulfillJson(route, { items: Array.from(state.walletRecords.values()) });
+    }
     const record = state.walletRecords.get(tenantId);
     return fulfillJson(route, { items: record ? [record] : [] });
   }
@@ -1745,6 +1801,16 @@ export async function runConsoleBrowserQa({
       assertOperatorPageReads(state, operatorReadStart, []);
       await assertNoViewportOverflow(page);
       await captureFixtureScreenshot(page, screenshotDir, "admin-reconciliation", name);
+      operatorReadStart = state.operatorPageReads.length;
+      await page.goto(`${server.origin}/admin/receipts?viewport=${name}`, { waitUntil: "networkidle" });
+      await waitForText(page, "流水与回执");
+      await waitForText(page, "计费与系统回执");
+      await page.getByRole("button", { name: "查看详情", exact: true }).first().click();
+      await waitForText(page, "回执详情");
+      await page.getByRole("button", { name: "关闭回执详情", exact: true }).click();
+      assertOperatorPageReads(state, operatorReadStart, []);
+      await assertNoViewportOverflow(page);
+      await captureFixtureScreenshot(page, screenshotDir, "admin-receipts", name);
       operatorReadStart = state.operatorPageReads.length;
       await page.goto(`${server.origin}/admin/system?viewport=${name}`, { waitUntil: "networkidle" });
       await waitForText(page, "系统状态");

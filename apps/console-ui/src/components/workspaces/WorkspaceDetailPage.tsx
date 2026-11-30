@@ -120,18 +120,18 @@ function WorkspaceOwnerDetailPage({ controller }: { controller: WorkspaceDetailC
           <section className="panel workspace-technical-panel"><details className="workspace-technical-details"><summary><span>技术详情</span><ChevronDown aria-hidden size={16} /></summary><div className="workspace-technical-details__body">
             <dl className="data-list">
               <div><dt>工作空间编号</dt><dd><code>{detail.id}</code></dd></div>
-              <div><dt>lifecycle status</dt><dd><code>{detail.state}</code></dd></div>
-              {detail.billingMode ? <div><dt>billing mode</dt><dd><code>{detail.billingMode}</code></dd></div> : null}
-              {detail.tierCode ? <div><dt>tier code</dt><dd><code>{detail.tierCode}</code></dd></div> : null}
-              {detail.region ? <div><dt>region</dt><dd><code>{detail.region}</code></dd></div> : null}
-              {detail.hotRetentionUntil ? <div><dt>hot retention until</dt><dd><code>{detail.hotRetentionUntil}</code></dd></div> : null}
-              {detail.coldRetentionUntil ? <div><dt>cold retention until</dt><dd><code>{detail.coldRetentionUntil}</code></dd></div> : null}
-              {detail.archiveSizeBytes ? <div><dt>archive size bytes</dt><dd><code>{detail.archiveSizeBytes}</code></dd></div> : null}
-              {detail.archiveSha256 ? <div><dt>archive sha256</dt><dd><code>{detail.archiveSha256}</code></dd></div> : null}
-              <div><dt>delivery model</dt><dd><code>{detail.deliveryModel || "-"}</code></dd></div>
-              <div><dt>resource readiness</dt><dd><code>{detail.resourceReadiness || "-"}</code></dd></div>
-              <div><dt>application availability</dt><dd><code>{detail.applicationAvailability || "-"}</code></dd></div>
-              <div><dt>access URL</dt><dd>{accessUrl ? <a href={accessUrl} rel="noreferrer" target="_blank"><code>{accessUrl}</code><ExternalLink aria-hidden size={14} /></a> : "-"}</dd></div>
+              <div><dt>运行状态</dt><dd><code>{detail.state}</code></dd></div>
+              {detail.billingMode ? <div><dt>计费模式</dt><dd><code>{detail.billingMode}</code></dd></div> : null}
+              {detail.tierCode ? <div><dt>档位代码</dt><dd><code>{detail.tierCode}</code></dd></div> : null}
+              {detail.region ? <div><dt>部署地域</dt><dd><code>{detail.region}</code></dd></div> : null}
+              {detail.hotRetentionUntil ? <div><dt>热保留至</dt><dd><code>{detail.hotRetentionUntil}</code></dd></div> : null}
+              {detail.coldRetentionUntil ? <div><dt>冷归档至</dt><dd><code>{detail.coldRetentionUntil}</code></dd></div> : null}
+              {detail.archiveSizeBytes ? <div><dt>归档大小（字节）</dt><dd><code>{detail.archiveSizeBytes}</code></dd></div> : null}
+              {detail.archiveSha256 ? <div><dt>归档校验（SHA-256）</dt><dd><code>{detail.archiveSha256}</code></dd></div> : null}
+              <div><dt>交付模式</dt><dd><code>{detail.deliveryModel || "-"}</code></dd></div>
+              <div><dt>资源就绪</dt><dd><code>{detail.resourceReadiness || "-"}</code></dd></div>
+              <div><dt>应用可用</dt><dd><code>{detail.applicationAvailability || "-"}</code></dd></div>
+              <div><dt>访问地址</dt><dd>{accessUrl ? <a href={accessUrl} rel="noreferrer" target="_blank"><code>{accessUrl}</code><ExternalLink aria-hidden size={14} /></a> : "-"}</dd></div>
             </dl>
             <div className="workspace-delivery-details" data-agent-delivery>
               <h3>交付状态</h3>

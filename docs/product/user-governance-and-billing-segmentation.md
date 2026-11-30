@@ -2,7 +2,7 @@
 
 Owner: `one-person-lab-cloud`
 Purpose: `user_governance_and_billing_segmentation_design`
-State: `approved_target_decision`
+State: `implemented`
 
 This design document defines the canonical user classification, commercial
 billing segmentation, balance governance, and operator surface convergence

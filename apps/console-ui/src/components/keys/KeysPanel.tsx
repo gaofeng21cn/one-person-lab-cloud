@@ -712,21 +712,21 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint,
       <summary>技术详情</summary>
       <div className="key-technical-details__body">
         <dl className="data-list">
-          <div><dt>key ID</dt><dd><code>{key.id}</code></dd></div>
-          <div><dt>kind</dt><dd><code>{key.kind}</code></dd></div>
-          <div><dt>status</dt><dd><code>{key.status}</code></dd></div>
-          <div><dt>group ID</dt><dd><code>{key.groupId || "-"}</code></dd></div>
-          <div><dt>group</dt><dd>{group?.name || "未分组"}</dd></div>
-          <div><dt>platform</dt><dd><code>{group?.platform || "-"}</code></dd></div>
-          <div><dt>rate multiplier</dt><dd><code>{group ? String(group.rateMultiplier) : "-"}</code></dd></div>
-          <div><dt>current concurrency</dt><dd><code>{key.currentConcurrency}</code></dd></div>
-          <div><dt>5h limit / used</dt><dd>{formatUsdMicros(key.rateLimit5hUsdMicros)} / {formatUsdMicros(key.usage5hUsdMicros)}</dd></div>
-          <div><dt>1d limit / used</dt><dd>{formatUsdMicros(key.rateLimit1dUsdMicros)} / {formatUsdMicros(key.usage1dUsdMicros)}</dd></div>
-          <div><dt>7d limit / used</dt><dd>{formatUsdMicros(key.rateLimit7dUsdMicros)} / {formatUsdMicros(key.usage7dUsdMicros)}</dd></div>
-          <div><dt>last used IP</dt><dd><code>{key.lastUsedIp || "-"}</code></dd></div>
-          <div><dt>createdAt</dt><dd>{key.createdAt ? formatDate(key.createdAt, true) : "-"}</dd></div>
+          <div><dt>密钥编号</dt><dd><code>{key.id}</code></dd></div>
+          <div><dt>类型</dt><dd><code>{key.kind}</code></dd></div>
+          <div><dt>状态</dt><dd><code>{key.status}</code></dd></div>
+          <div><dt>分组编号</dt><dd><code>{key.groupId || "-"}</code></dd></div>
+          <div><dt>所属分组</dt><dd>{group?.name || "未分组"}</dd></div>
+          <div><dt>模型平台</dt><dd><code>{group?.platform || "-"}</code></dd></div>
+          <div><dt>计费倍率</dt><dd><code>{group ? String(group.rateMultiplier) : "-"}</code></dd></div>
+          <div><dt>当前并发</dt><dd><code>{key.currentConcurrency}</code></dd></div>
+          <div><dt>5 小时限额 / 已用</dt><dd>{formatUsdMicros(key.rateLimit5hUsdMicros)} / {formatUsdMicros(key.usage5hUsdMicros)}</dd></div>
+          <div><dt>1 天限额 / 已用</dt><dd>{formatUsdMicros(key.rateLimit1dUsdMicros)} / {formatUsdMicros(key.usage1dUsdMicros)}</dd></div>
+          <div><dt>7 天限额 / 已用</dt><dd>{formatUsdMicros(key.rateLimit7dUsdMicros)} / {formatUsdMicros(key.usage7dUsdMicros)}</dd></div>
+          <div><dt>最近使用 IP</dt><dd><code>{key.lastUsedIp || "-"}</code></dd></div>
+          <div><dt>创建时间</dt><dd>{key.createdAt ? formatDate(key.createdAt, true) : "-"}</dd></div>
         </dl>
-        {manageable ? <Select aria-label="更改服务分组" disabled={busy || !groups.length} onChange={(groupId) => groupId !== key.groupId && void runKeyMutation(key, { groupId }, "服务分组已更新")} options={groups.map((item) => ({ value: item.id, label: item.name }))} value={key.groupId || ""} /> : null}
+        {manageable ? <Select label="更改服务分组" disabled={busy || !groups.length} onChange={(groupId) => groupId !== key.groupId && void runKeyMutation(key, { groupId }, "服务分组已更新")} options={groups.map((item) => ({ value: item.id, label: item.name }))} value={key.groupId || ""} /> : null}
       </div>
     </details>;
   };

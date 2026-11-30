@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import App from "./App.tsx";
+import "@fontsource-variable/inter";
 import "./components/ui/apps-sdk.css";
 import "./components/ui/tokens.css";
 import "./components/ui/components.css";

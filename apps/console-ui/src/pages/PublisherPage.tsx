@@ -397,8 +397,10 @@ export function PublisherPage({ onNavigate, refreshNonce = 0, session: initialSe
           <label>智能体压缩包（.zip）<input type="file" accept=".zip,application/zip" onChange={(e) => setFile(e.target.files?.[0] || null)} required /></label>
           {file ? <small className="publisher-file-meta">已选择：{file.name}（{formatFileSize(file.size)}）</small> : null}
         </div>
-        <Button busy={busy} color="primary" disabled={!canSubmit} type="submit">{hasResumableUpload ? "继续上传并构建" : "上传并构建"}</Button>
       </fieldset>
+      <div className="publisher-submit-row">
+        <Button busy={busy} color="primary" disabled={!canSubmit || busy || !session} type="submit">{hasResumableUpload ? "继续上传并构建" : "上传并构建"}</Button>
+      </div>
     </form>
     {message && <p className="publisher-status-banner" role="status">{message}</p>}
     {loadingDefaults && <div className="source-loading" role="status"><span className="spinner" />正在检查构建环境…</div>}
@@ -409,7 +411,7 @@ export function PublisherPage({ onNavigate, refreshNonce = 0, session: initialSe
       <p>{buildStatusDescription(build.status)}</p>
       {logs.length > 0 && <section aria-label="构建日志" className="publisher-build-logs">
         <h4>构建日志</h4>
-        <ol>{logs.map((log) => <li data-level={log.level} key={log.id}><span className="publisher-build-logs__level">{logLevelText[log.level] || log.level}</span><span className="publisher-build-logs__stage" data-stage={log.stage} title={stageLabel[log.stage] || log.stage}>{log.stage}</span><span className="publisher-build-logs__message">{log.message}</span></li>)}</ol>
+        <ol>{logs.map((log) => <li data-level={log.level} key={log.id}><span className="publisher-build-logs__level">{logLevelText[log.level] || log.level}</span><span className="publisher-build-logs__stage" data-stage={log.stage} title={log.stage}>{stageLabel[log.stage] ? `${stageLabel[log.stage]} · ${log.stage}` : log.stage}</span><span className="publisher-build-logs__message">{log.message}</span></li>)}</ol>
         {logsTruncated ? <p className="publisher-build-logs__note">日志条数较多，以上为前 {logs.length} 条。</p> : null}
       </section>}
       <div className="publisher-progress__actions">

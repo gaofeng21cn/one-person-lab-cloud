@@ -12,8 +12,8 @@ export type ConsoleNavigationId =
   | "admin.overview"
   | "admin.accounts"
   | "admin.resources"
+  | "admin.receipts"
   | "admin.system"
-  | "admin.announcements"
   | "admin.tenants";
 
 type ConsoleRouteDefinition = {
@@ -139,6 +139,13 @@ const CANONICAL_STATIC_ROUTE_DEFINITIONS = {
     requiresSession: true,
     navigationId: "admin.resources"
   },
+  "/admin/receipts": {
+    kind: "admin.receipts",
+    surface: "admin",
+    title: "流水与回执",
+    requiresSession: true,
+    navigationId: "admin.receipts"
+  },
   "/admin/system": {
     kind: "admin.system",
     surface: "admin",
@@ -151,7 +158,7 @@ const CANONICAL_STATIC_ROUTE_DEFINITIONS = {
     surface: "admin",
     title: "公告管理",
     requiresSession: true,
-    navigationId: "admin.announcements"
+    navigationId: "admin.system"
   },
   "/admin/tenants": {
     kind: "admin.tenants",

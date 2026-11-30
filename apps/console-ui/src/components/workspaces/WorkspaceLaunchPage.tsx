@@ -10,11 +10,29 @@ import {
   computeServerlessCeilingMicros,
   formatDailyUsdPrice,
   presentServerlessTierMeta,
-  presentWorkspaceApplicationAvailability, presentWorkspaceOperationStatus,
+  presentWorkspaceApplicationAvailability,
+  presentWorkspaceLaunchStage,
+  presentWorkspaceOperationStatus,
   presentWorkspaceResourceReadiness
 } from "../../app/workspace-experience-model.ts";
+import { resizeInterruptionText } from "../../app/workspace-plan-change-model.ts";
 import { Alert, Badge, Button, Checkbox, Field, SegmentedControl } from "../ui/index.ts";
 import { formatDate, formatUsdMicros } from "../../console-model.ts";
+
+function launchInterruptionText(value: string): string {
+  switch (value) {
+    case "none":
+    case "brief_runtime_restart":
+    case "restart_required":
+      return resizeInterruptionText(value);
+    case "none_before_period_update":
+      return "周期更新前不影响当前运行。";
+    case "resume_from_suspended":
+      return "将从暂停状态恢复运行。";
+    default:
+      return value;
+  }
+}
 
 function WorkspaceLaunchSteps({ current }: { current: "configure" | "confirm" | "operation" }) {
   const steps = [
@@ -79,7 +97,7 @@ function AgentLaunchPage({
         <div className="workspace-launch-layout workspace-launch-layout--operation">
           <section className="launch-operation">
             <div className="launch-operation-head"><div><h2>{operation.status === "succeeded" && canOpen ? "工作空间已就绪" : operation.status === "succeeded" ? "正在完成开通" : operation.status === "needs_attention" ? "需要管理员处理" : operation.status === "failed" ? "工作空间开通失败" : "正在开通工作空间"}</h2><p>{operation.status === "succeeded" && canOpen ? "现在可以打开使用；后台订单同步与最终确认将在片刻内完成。" : operation.status === "succeeded" ? "正在同步订单与应用状态，请刷新查看进度，暂勿重复提交。" : operation.status === "needs_attention" ? "本次开通需要管理员核实，请勿重复提交。" : operation.status === "failed" ? "开通未完成，请联系管理员查看原因。" : "正在准备资源并部署应用。"}</p></div></div>
-            <details className="launch-diagnostic"><summary>技术详情</summary><dl className="operation-readback"><div><dt>操作编号</dt><dd>{operation.operationId}</dd></div><div><dt>阶段</dt><dd>{operation.stage}</dd></div><div><dt>状态</dt><dd>{operation.status}</dd></div></dl></details>
+            <details className="launch-diagnostic"><summary>技术详情</summary><dl className="operation-readback"><div><dt>操作编号</dt><dd>{operation.operationId}</dd></div><div><dt>阶段</dt><dd>{presentWorkspaceLaunchStage(operation.stage).label}</dd></div><div><dt>状态</dt><dd>{presentWorkspaceOperationStatus(operation.status, canOpen)}</dd></div></dl></details>
             {controller.agentPollIssue === "unknown" ? <Alert color="warning" title="进度同步中" description="暂时无法获取最新进度，请勿重复提交；稍后刷新即可继续查看。" /> : null}
             {controller.agentPollIssue === "timeout" ? <Alert color="warning" title="仍在处理中" description="处理时间较长，请稍后刷新查看进度。" /> : null}
             {controller.agentWorkspace ? <details className="launch-diagnostic"><summary>工作空间详情</summary><dl className="operation-readback"><div><dt>工作空间</dt><dd>{controller.agentWorkspace.name}</dd></div><div><dt>资源</dt><dd>{presentWorkspaceResourceReadiness(controller.agentWorkspace.resourceReadiness)}</dd></div><div><dt>应用</dt><dd>{presentWorkspaceApplicationAvailability(controller.agentWorkspace.applicationAvailability)}</dd></div><div><dt>订单状态</dt><dd>{presentWorkspaceOperationStatus(operation.status, canOpen)}</dd></div></dl></details> : null}
@@ -134,7 +152,7 @@ function AgentLaunchPage({
               {quote.dailyUSDMicros ? <div><dt>日封顶单价</dt><dd>{formatDailyUsdPrice(quote.dailyUSDMicros)}</dd></div> : null}
               <div><dt>报价有效至</dt><dd>{formatDate(quote.expiresAt, true)}</dd></div>
             </dl>
-            <div className="workspace-launch-terms"><p>{quote.refundTerms}</p><p>{quote.retentionTerms}</p>{quote.expectedInterruption ? <p>{quote.expectedInterruption}</p> : null}</div>
+            <div className="workspace-launch-terms"><p>{quote.refundTerms}</p><p>{quote.retentionTerms}</p>{quote.expectedInterruption ? <p>{launchInterruptionText(quote.expectedInterruption)}</p> : null}</div>
             {controller.agentPayerWallet && BigInt(controller.agentPayerWallet.balanceUSDMicros) < BigInt(quote.totalUSDMicros) ? <Alert color="warning" title="可用余额不足" description="当前可用余额不足以支付本次费用，请联系管理员充值后重新获取报价。" /> : null}
             <div className="launch-confirm-check"><Checkbox checked={controller.agentConfirmed} label="我确认以上配置、费用与数据政策，同意开通工作空间。" onChange={controller.setAgentConfirmed} /></div>
             <footer><Button onClick={() => { controller.setLaunchStep("configure"); controller.setAgentConfirmed(false); }} variant="outline">返回修改</Button></footer>

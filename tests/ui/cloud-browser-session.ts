@@ -317,6 +317,12 @@ export async function routeCloudConsole(page: Page, options: CloudConsoleOptions
     if (path === "/api/v2/admin/recharge-records" && method === "GET") {
       return json({ items: [] });
     }
+    if (path === "/api/v2/admin/receipts" && method === "GET") {
+      return json({ items: [] });
+    }
+    if (path.startsWith("/api/v2/admin/receipts/") && method === "GET") {
+      return json({ error: "receipt_not_found" }, 404);
+    }
     return json({ error: "unexpected_cloud_route", path }, 404);
   });
   return requests;

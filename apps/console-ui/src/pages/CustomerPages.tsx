@@ -92,7 +92,7 @@ function TrendChart({ trend }: { trend: WorkspaceSettlementTrend }) {
     </div>
     <div className="trend-chart-frame">
       <div className="trend-y-axis" aria-hidden="true">
-        <span>{peakLabel}</span>
+        <span>{peak > 0n ? peakLabel : "\u00a0"}</span>
         <span>{midLabel}</span>
         <span>$0.00</span>
       </div>
@@ -175,6 +175,22 @@ function tenantTxStatusLabel(status: string): string {
   } as Record<string, string>)[status] || status;
 }
 
+function presentTransactionNote(item: { reason?: string; purpose?: string }): string {
+  if (item.reason && item.reason.trim()) return item.reason.trim();
+  if (!item.purpose) return "—";
+  return ({
+    workspace_launch: "工作空间开通扣款",
+    workspace_renewal: "工作空间续费扣款",
+    plan_change: "工作空间套餐变更",
+    revive: "停机工作空间恢复",
+    manual_recharge: "管理员充值",
+    recharge: "管理员充值",
+    debit: "余额调减",
+    business_refund: "业务退款",
+    refund: "退款退回"
+  } as Record<string, string>)[item.purpose] || item.purpose;
+}
+
 function sumTenantTrendMicros(values: string[]): bigint {
   let total = 0n;
   for (const raw of values) {
@@ -218,7 +234,7 @@ function TenantTrendChart({ trend }: { trend: TenantTransactionTrend }) {
       </div>
       <div className="trend-chart-frame">
         <div className="trend-y-axis" aria-hidden="true">
-          <span>{peakLabel}</span>
+          <span>{peak > 0n ? peakLabel : "\u00a0"}</span>
           <span>{midLabel}</span>
           <span>$0.00</span>
         </div>
@@ -398,7 +414,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
                 <p className="workspace-launch-note">近 14 天暂无资金变动记录。</p>
               )}
             </section>
-            <section className="panel overview-tenant-receipts">
+            <section className="panel overview-receipts">
               <div className="panel-title">
                 <h2>最近账户流水</h2>
                 <Button onClick={() => { billing.setView("ledger"); controller.navigate("/console/billing"); }} size="sm" variant="ghost">全部</Button>
@@ -428,58 +444,60 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
               )}
             </section>
           </>
-        ) : null}
+        ) : (
+          <>
+            <section className="panel overview-trend" aria-label="工作空间净扣款趋势">
+              <div className="panel-title">
+                <div><h2>个人历史工作空间净扣款</h2><span>近 14 天 · 开通与续费扣款、关联退款（按资金发生日）</span></div>
+                <Button onClick={() => { controller.billing.setView("receipts"); controller.navigate("/console/billing"); }} size="sm" variant="ghost">查看账单记录<ArrowRight aria-hidden size={15} /></Button>
+              </div>
+              <SourceState
+                emptyDescription="这段时间内该账户没有工作空间开通、续费扣款或关联退款。"
+                emptyTitle="近 14 天没有工作空间扣款或退款"
+                error={controller.billing.trend.error}
+                errorDescription="暂时无法确认工作空间扣款与退款，请稍后重试。"
+                loading={controller.billing.trend.loading}
+                notice={controller.billing.trendNoLegacyAccount || controller.billing.historicalBillingRetired}
+                noticeDescription={controller.billing.historicalBillingRetired ? "旧版个人账单已停止提供。API 用量与余额仍可正常查看。" : "当前账号没有旧版个人工作空间扣款记录，API 用量与余额可正常查看。"}
+                noticeKind="info"
+                noticeTitle={controller.billing.historicalBillingRetired ? "工作空间扣款记录不再提供" : "无历史工作空间扣款记录"}
+                onRetry={() => void controller.billing.refresh()}
+                source={controller.billing.trend.value}
+                unavailableDescription="暂时无法从钱包资金记录确认工作空间扣款与退款，请稍后重试。"
+                unavailableTitle="工作空间扣款趋势暂不可用"
+              >
+                {(trend) => <TrendChart trend={trend} />}
+              </SourceState>
+            </section>
 
-        <section className="panel overview-trend" aria-label="工作空间净扣款趋势">
-          <div className="panel-title">
-            <div><h2>个人历史工作空间净扣款</h2><span>近 14 天 · 开通与续费扣款、关联退款（按资金发生日）</span></div>
-            <Button onClick={() => { controller.billing.setView("receipts"); controller.navigate("/console/billing"); }} size="sm" variant="ghost">查看账单记录<ArrowRight aria-hidden size={15} /></Button>
-          </div>
-          <SourceState
-            emptyDescription="这段时间内该账户没有工作空间开通、续费扣款或关联退款。"
-            emptyTitle="近 14 天没有工作空间扣款或退款"
-            error={controller.billing.trend.error}
-            errorDescription="暂时无法确认工作空间扣款与退款，请稍后重试。"
-            loading={controller.billing.trend.loading}
-            notice={controller.billing.trendNoLegacyAccount || controller.billing.historicalBillingRetired}
-            noticeDescription={controller.billing.historicalBillingRetired ? "旧版个人账单已停止提供。API 用量与余额仍可正常查看。" : "当前账号没有旧版个人工作空间扣款记录，API 用量与余额可正常查看。"}
-            noticeKind="info"
-            noticeTitle={controller.billing.historicalBillingRetired ? "工作空间扣款记录不再提供" : "无历史工作空间扣款记录"}
-            onRetry={() => void controller.billing.refresh()}
-            source={controller.billing.trend.value}
-            unavailableDescription="暂时无法从钱包资金记录确认工作空间扣款与退款，请稍后重试。"
-            unavailableTitle="工作空间扣款趋势暂不可用"
-          >
-            {(trend) => <TrendChart trend={trend} />}
-          </SourceState>
-        </section>
-
-        <section className="panel overview-receipts">
-          <div className="panel-title"><h2>个人历史费用</h2><Button onClick={() => controller.navigate("/console/billing")} size="sm" variant="ghost">全部</Button></div>
-          <SourceState
-            empty={controller.billing.receipts.value?.status === "empty"}
-            emptyTitle="暂无费用记录"
-            error={controller.billing.receipts.error}
-            errorDescription="暂时无法读取费用记录，请稍后重试。"
-            loading={controller.billing.receipts.loading}
-            notice={controller.billing.receiptsNoLegacyAccount || controller.billing.historicalBillingRetired}
-            noticeDescription={controller.billing.historicalBillingRetired ? "旧版个人账单已停止提供。" : "当前账号没有旧版个人费用记录。"}
-            noticeKind="info"
-            noticeTitle={controller.billing.historicalBillingRetired ? "历史账单不再提供" : "无历史费用记录"}
-            onRetry={() => void controller.billing.refresh()}
-            source={controller.billing.receipts.value}
-            unavailableDescription="暂时无法读取费用记录，请稍后重试。"
-            unavailableTitle="费用记录暂不可用"
-          >
-            {() => <div className="overview-receipt-list">{receipts.map((receipt) => (
-              <button key={receipt.receiptId} onClick={() => { controller.billing.setView("receipts"); controller.navigate("/console/billing"); }} type="button">
-                <span><strong>{presentBillingReceiptType(receipt.type, receipt.kind).label}</strong><small>{formatDate(receipt.createdAt, true)}</small></span>
-                <span><strong>{presentBillingReceiptAmount(receipt)}</strong><small>{presentBillingStatus(receipt.status).label}</small></span>
-                <ChevronRight aria-hidden size={17} />
-              </button>
-            ))}</div>}
-          </SourceState>
-        </section>
+            <section className="panel overview-receipts">
+              <div className="panel-title"><h2>个人历史费用</h2><Button onClick={() => controller.navigate("/console/billing")} size="sm" variant="ghost">全部</Button></div>
+              <SourceState
+                empty={controller.billing.receipts.value?.status === "empty"}
+                emptyTitle="暂无费用记录"
+                error={controller.billing.receipts.error}
+                errorDescription="暂时无法读取费用记录，请稍后重试。"
+                loading={controller.billing.receipts.loading}
+                notice={controller.billing.receiptsNoLegacyAccount || controller.billing.historicalBillingRetired}
+                noticeDescription={controller.billing.historicalBillingRetired ? "旧版个人账单已停止提供。" : "当前账号没有旧版个人费用记录。"}
+                noticeKind="info"
+                noticeTitle={controller.billing.historicalBillingRetired ? "历史账单不再提供" : "无历史费用记录"}
+                onRetry={() => void controller.billing.refresh()}
+                source={controller.billing.receipts.value}
+                unavailableDescription="暂时无法读取费用记录，请稍后重试。"
+                unavailableTitle="费用记录暂不可用"
+              >
+                {() => <div className="overview-receipt-list">{receipts.map((receipt) => (
+                  <button key={receipt.receiptId} onClick={() => { controller.billing.setView("receipts"); controller.navigate("/console/billing"); }} type="button">
+                    <span><strong>{presentBillingReceiptType(receipt.type, receipt.kind).label}</strong><small>{formatDate(receipt.createdAt, true)}</small></span>
+                    <span><strong>{presentBillingReceiptAmount(receipt)}</strong><small>{presentBillingStatus(receipt.status).label}</small></span>
+                    <ChevronRight aria-hidden size={17} />
+                  </button>
+                ))}</div>}
+              </SourceState>
+            </section>
+          </>
+        )}
 
         <section className="panel overview-announcements">
           <div className="panel-title"><h2>消息</h2><Button onClick={() => controller.navigate("/console/announcements")} size="sm" variant="ghost">全部</Button></div>
@@ -693,7 +711,7 @@ function BillingPage({ controller }: { controller: ConsoleController }) {
                         <td>{workspaceName(item.workspaceId)}</td>
                         <td>{formatWorkspaceTransactionAmount(item.amountUSDMicros)}</td>
                         <td>{tenantTxStatusLabel(item.status)}</td>
-                        <td>{item.reason || item.purpose || item.receiptId || "—"}</td>
+                        <td>{presentTransactionNote(item)}</td>
                       </tr>
                     ))}
                   </tbody>

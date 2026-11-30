@@ -19,6 +19,7 @@ export interface SourceStateProps<T> {
   noticeTitle?: string;
   noticeDescription?: string;
   noticeAction?: ReactNode;
+  showReasonCode?: boolean;
   onRetry?: () => void;
   children: (data: T) => ReactNode;
 }
@@ -37,6 +38,7 @@ export function SourceState<T>({
   noticeKind = "info",
   noticeTitle,
   onRetry,
+  showReasonCode = false,
   source,
   unavailableDescription,
   unavailableTitle = "暂不可用"
@@ -56,7 +58,7 @@ export function SourceState<T>({
   }
 
   if (source?.status === "unavailable") {
-    return <Alert color="warning" indicator={<AlertCircle size={18} />} title={unavailableTitle} description={unavailableDescription ?? (source.reasonCode ? `原因代码：${source.reasonCode}` : "来源未返回原因代码。")} actions={onRetry ? <Button onClick={onRetry} size="sm" variant="outline"><RefreshCw size={14} />重试</Button> : undefined} />;
+    return <Alert color="warning" indicator={<AlertCircle size={18} />} title={unavailableTitle} description={unavailableDescription ?? (showReasonCode && source.reasonCode ? `原因代码：${source.reasonCode}` : "服务暂不可用，请稍后重试。")} actions={onRetry ? <Button onClick={onRetry} size="sm" variant="outline"><RefreshCw size={14} />重试</Button> : undefined} />;
   }
 
   if (error) {

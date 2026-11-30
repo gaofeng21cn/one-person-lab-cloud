@@ -242,7 +242,7 @@ test("PublicHome and split LoginPage enforce generic OPL Cloud UX, accessibility
       await installCloudRoutes(page, server.origin, { loginReject: true });
 
       await page.goto(`${server.origin}/`, { waitUntil: "networkidle" });
-      await page.getByRole("heading", { name: "OPL Cloud", exact: true }).waitFor({ state: "visible" });
+      await page.getByRole("heading", { name: "让 One Person Lab 在云端持续运行", exact: true }).waitFor({ state: "visible" });
       await page.getByRole("button", { name: "登录", exact: true }).waitFor({ state: "visible" });
       const homeText = (await page.evaluate(() => document.body.innerText)).toLowerCase();
       assert.equal(homeText.includes("medopl"), false, "PublicHome must remain instance-neutral");
@@ -393,7 +393,7 @@ test("Real upstream failures and role denials remain explicit and fail-closed fo
     // retired account is announced instead of retried.
     await outagePage.getByText("工作空间扣款趋势暂不可用", { exact: true }).waitFor({ state: "visible" });
     await outagePage.getByText("费用记录暂不可用", { exact: true }).waitFor({ state: "visible" });
-    await outagePage.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
+    await outagePage.getByRole("heading", { name: "最近账户流水", exact: true }).waitFor({ state: "visible" });
     await outagePage.getByRole("button", { name: "重试读取工作空间" }).waitFor({ state: "visible" });
     assert.equal(await outagePage.getByRole("button", { name: "重试", exact: true }).count(), 3);
     await outagePage.close();
@@ -409,7 +409,7 @@ test("Real upstream failures and role denials remain explicit and fail-closed fo
     await mixedPage.getByText("无权查看工作空间", { exact: true }).waitFor({ state: "visible" });
     await mixedPage.getByText("仅账户所有者或管理员可查看消费趋势；API 用量与个人余额可正常使用。", { exact: true }).waitFor({ state: "visible" });
     await mixedPage.getByText("仅账户所有者或管理员可查看账户资金流水。", { exact: true }).waitFor({ state: "visible" });
-    await mixedPage.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
+    await mixedPage.getByRole("heading", { name: "最近账户流水", exact: true }).waitFor({ state: "visible" });
     assert.equal(await mixedPage.getByRole("button", { name: "重试读取工作空间" }).count(), 0);
     await mixedPage.close();
   } finally {

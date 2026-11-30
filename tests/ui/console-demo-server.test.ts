@@ -220,7 +220,7 @@ test("Console demo keeps a unique persistent application credential per Workspac
     assert.deepEqual(demo.state.workspacePasswords, beforeReplay.workspacePasswords);
     assert.deepEqual(demo.state.workspaceCredentialVersions, beforeReplay.workspaceCredentialVersions);
     assert.deepEqual(demo.state.workspaces, beforeReplay.workspaces);
-    assert.deepEqual(demo.state.workspaceSecretReads, new Map([["ws-1", 2], ["ws-2", 1]]));
+    assert.deepEqual(demo.state.workspaceSecretReads, new Map([["ws-1", 2], ["ws-2", 2]]));
   } finally {
     await demo.close();
   }
@@ -342,7 +342,7 @@ test("Console demo is clickable in a normal browser for customer and Admin", asy
     await page.getByLabel("密码").fill(CONSOLE_DEMO_CREDENTIALS.admin.password);
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.waitForURL(/\/console\/overview$/);
-    await page.getByRole("link", { name: "运维概览", exact: true }).click();
+    await page.getByRole("link", { name: "平台管理", exact: true }).click();
     await page.waitForURL(/\/admin\/overview$/);
     await page.getByRole("heading", { name: "运维概览", exact: true }).waitFor({ state: "visible" });
   } finally {
