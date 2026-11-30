@@ -1,6 +1,12 @@
 import type {
+  AccountClassificationCommandDTO,
+  BatchAccountClassificationCommandDTO,
+  EnrollGatewayAccountCommandDTO,
+  OperatorAccountCloudAdoption,
   OperatorAccountCommandDTO,
   OperatorAccountDTO,
+  OperatorAccountSegment,
+  OperatorAccountSegmentFilter,
   OperatorLinkRelayEntitlementCommandDTO,
   OperatorPackageEntitlementCommandDTO,
   OperatorPlatformAdminCommandDTO,
@@ -70,7 +76,83 @@ export function activePackageEntitlementIds(
   return ids;
 }
 
+export const HIGH_TEST_BALANCE_USD_MICROS = 1_000_000_000n;
+
+export const operatorSegmentFilterOptions: ReadonlyArray<{ id: OperatorAccountSegmentFilter; label: string }> = [
+  { id: "external_commercial", label: "OPL Cloud 客户" },
+  { id: "unclassified", label: "待分类" },
+  { id: "internal_and_test", label: "内部与测试" },
+  { id: "all", label: "全部 Gateway 用户" }
+];
+
+export function parseOperatorSegmentFilter(value: string | null | undefined): OperatorAccountSegmentFilter {
+  switch (value) {
+    case "external_commercial":
+    case "unclassified":
+    case "internal_and_test":
+    case "internal_staff":
+    case "sandbox_test":
+    case "all":
+      return value;
+    default:
+      return "external_commercial";
+  }
+}
+
+export function segmentLabel(segment?: OperatorAccountSegment | string): string {
+  switch (segment) {
+    case "external_commercial":
+      return "OPL Cloud 客户";
+    case "internal_staff":
+      return "内部团队";
+    case "sandbox_test":
+      return "测试与沙盒";
+    case "unclassified":
+    default:
+      return "待分类";
+  }
+}
+
+export function segmentTone(segment?: OperatorAccountSegment | string): "info" | "secondary" | "warning" | "success" {
+  switch (segment) {
+    case "external_commercial":
+      return "info";
+    case "internal_staff":
+      return "secondary";
+    case "sandbox_test":
+      return "warning";
+    case "unclassified":
+    default:
+      return "warning";
+  }
+}
+
+export function cloudAdoptionLabel(adoption?: OperatorAccountCloudAdoption | string): string {
+  return adoption === "cloud_activated" ? "已纳管 Cloud 账户" : "仅 Gateway 未纳管";
+}
+
+export function heuristicClassificationSuggestion(
+  account: Pick<OperatorAccountDTO, "email" | "wallet" | "segment">
+): { segment: "internal_staff" | "sandbox_test"; badge: string } | null {
+  if (account.segment && account.segment !== "unclassified") return null;
+  const email = account.email.trim().toLowerCase();
+  const domain = email.split("@")[1] || "";
+  if (domain.includes("onepersonlab") || domain.includes("opl.")) {
+    return { segment: "internal_staff", badge: "建议：内部团队（内部邮箱域名）" };
+  }
+  if (email.includes("+test") || email.startsWith("test") || email.startsWith("qa") || email.startsWith("sandbox")) {
+    return { segment: "sandbox_test", badge: "建议：测试与沙盒（测试命名）" };
+  }
+  if (account.wallet.available && /^\d+$/.test(account.wallet.data.usdMicros)) {
+    if (BigInt(account.wallet.data.usdMicros) >= HIGH_TEST_BALANCE_USD_MICROS) {
+      return { segment: "sandbox_test", badge: "建议：测试账号（高余额 ≥ $1,000）" };
+    }
+  }
+  return null;
+}
+
 export function expectedWorkspacePurchaseEligibility(input: ProvisionAccountRequest) {
+  if (input.segment) return input.segment === "external_commercial";
   return (input.admission ?? "full_cloud_customer") === "full_cloud_customer";
 }
 
@@ -79,7 +161,8 @@ function normalizeProvisionInput(input: ProvisionAccountRequest): ProvisionAccou
     email: normalizedEmail(input.email),
     password: input.password,
     ...(input.name?.trim() ? { name: input.name.trim() } : {}),
-    admission: input.admission ?? "full_cloud_customer"
+    admission: input.admission ?? "full_cloud_customer",
+    ...(input.segment ? { segment: input.segment } : {})
   };
 }
 
@@ -87,7 +170,8 @@ export function sameProvisionInput(left: ProvisionAccountRequest, right: Provisi
   return normalizedEmail(left.email) === normalizedEmail(right.email)
     && left.password === right.password
     && (left.name?.trim() || "") === (right.name?.trim() || "")
-    && (left.admission ?? "full_cloud_customer") === (right.admission ?? "full_cloud_customer");
+    && (left.admission ?? "full_cloud_customer") === (right.admission ?? "full_cloud_customer")
+    && (left.segment ?? "") === (right.segment ?? "");
 }
 
 export function resolveProvisionAccountIntent(
@@ -230,4 +314,35 @@ export function packageEntitlementCommandSucceeded(
   return accountCommandSucceeded(command, accountId)
     && command.packageId === packageId
     && command.enabled === enabled;
+}
+
+export function classificationCommandSucceeded(
+  command: AccountClassificationCommandDTO,
+  accountId: string,
+  segment: OperatorAccountSegment
+) {
+  return accountCommandSucceeded(command, accountId) && command.segment === segment;
+}
+
+export function batchClassificationCommandSucceeded(
+  command: BatchAccountClassificationCommandDTO,
+  segment: OperatorAccountSegment
+) {
+  return command.status === "succeeded"
+    && Boolean(command.operationId.trim())
+    && command.segment === segment
+    && Number.isInteger(command.updatedCount)
+    && command.updatedCount >= 1;
+}
+
+export function enrollCommandSucceeded(
+  command: EnrollGatewayAccountCommandDTO,
+  actorId: string
+) {
+  return command.actorId === actorId
+    && command.status === "succeeded"
+    && Boolean(command.operationId.trim())
+    && Boolean(command.accountId.trim())
+    && Boolean(command.tenantId.trim())
+    && command.walletBindingActive === true;
 }

@@ -56,11 +56,11 @@ func (s *Server) operatorReadHandler(kind string) http.HandlerFunc {
 			return
 		}
 		page, pageSize := 1, operatorDefaultPageSize
-		search := ""
+		search, segment := "", ""
 		switch kind {
 		case "accounts":
-			if page, pageSize, search, err = operatorAccountsQuery(r); err != nil {
-				writePublisherError(w, r, 400, "invalid_pagination", "valid page, pageSize and search are required")
+			if page, pageSize, search, segment, err = operatorAccountsQuery(r); err != nil {
+				writePublisherError(w, r, 400, "invalid_pagination", "valid page, pageSize, search and segment are required")
 				return
 			}
 		case "workspaces":
@@ -99,7 +99,7 @@ func (s *Server) operatorReadHandler(kind string) http.HandlerFunc {
 		case "overview":
 			s.writeOperatorOverview(w, r, ctx, caller)
 		case "accounts":
-			s.readOperatorAccounts(w, r, ctx, caller, page, pageSize, search)
+			s.readOperatorAccounts(w, r, ctx, caller, page, pageSize, search, segment)
 		case "workspaces", "workspace":
 			s.readOperatorWorkspaces(w, r, ctx, caller, workspaceID, page, pageSize)
 		case "health":
@@ -141,32 +141,37 @@ func (s *Server) writeOperatorRuntimeObservations(w http.ResponseWriter, r *http
 	writeJSON(w, http.StatusOK, operatorSource("workspace+fabric", observations, "", operatorNativeObservedAt(observations)))
 }
 
-func operatorAccountsQuery(r *http.Request) (int, int, string, error) {
-	page, pageSize, search := 1, operatorDefaultPageSize, ""
+func operatorAccountsQuery(r *http.Request) (int, int, string, string, error) {
+	page, pageSize, search, segment := 1, operatorDefaultPageSize, "", ""
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return 0, 0, "", errInvalidOperatorPage
+		return 0, 0, "", "", errInvalidOperatorPage
 	}
 	for key, values := range query {
-		if (key != "page" && key != "pageSize" && key != "search") || len(values) != 1 {
-			return 0, 0, "", errInvalidOperatorPage
+		if (key != "page" && key != "pageSize" && key != "search" && key != "segment") || len(values) != 1 {
+			return 0, 0, "", "", errInvalidOperatorPage
 		}
 		switch key {
 		case "page":
 			page, err = strconv.Atoi(values[0])
 		case "pageSize":
 			pageSize, err = strconv.Atoi(values[0])
+		case "segment":
+			segment = strings.TrimSpace(values[0])
+			if segment != "" && segment != "all" && segment != "internal_and_test" && !validAccountSegment(segment) {
+				return 0, 0, "", "", errInvalidOperatorPage
+			}
 		case "search":
 			search = strings.TrimSpace(values[0])
 			if utf8.RuneCountInString(search) > 100 {
-				return 0, 0, "", errInvalidOperatorPage
+				return 0, 0, "", "", errInvalidOperatorPage
 			}
 		}
 		if err != nil || page < 1 || pageSize < 1 || pageSize > operatorMaxPageSize {
-			return 0, 0, "", errInvalidOperatorPage
+			return 0, 0, "", "", errInvalidOperatorPage
 		}
 	}
-	return page, pageSize, search, nil
+	return page, pageSize, search, segment, nil
 }
 
 func operatorPage(r *http.Request) (int, int, error) {

@@ -1,40 +1,52 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
+  batchSetOperatorAccountClassifications,
   disableOperatorAccount as disableOperatorAccountCommand,
+  enrollOperatorGatewayAccount,
   getAdminOperation,
   getOperatorAccountsPage,
   getOperatorSoftwarePackages,
   provisionOperatorAccount,
+  reenableAdminTenant,
   seedActiveGatewayLinkRelayEntitlements as seedActiveGatewayLinkRelayEntitlementsCommand,
+  setOperatorAccountClassification,
   setOperatorLinkRelayEntitlement as setOperatorLinkRelayEntitlementCommand,
   setOperatorPackageEntitlement as setOperatorPackageEntitlementCommand,
   setOperatorServiceEntitlement as setOperatorServiceEntitlementCommand,
   setOperatorPlatformAdmin as setOperatorPlatformAdminCommand,
-  setOperatorWorkspacePurchaseEligibility as setOperatorWorkspacePurchaseEligibilityCommand
+  setOperatorWorkspacePurchaseEligibility as setOperatorWorkspacePurchaseEligibilityCommand,
+  suspendAdminTenant
 } from "../api/console-read-api.ts";
 import type {
   AdminOperationDTO,
   AuthSession,
+  EnrollableAccountSegment,
   OperatorAccountDTO,
   OperatorAccountPageDTO,
+  OperatorAccountSegment,
+  OperatorAccountSegmentFilter,
   OperatorProvisionAccountCommandDTO,
   OperatorSoftwarePackageCatalogDTO,
   ProvisionAccountRequest,
   SourceEnvelope
 } from "../api/dtos.ts";
 import { authorizationFailureState } from "./authorization-error.ts";
-import { requestConfirm } from "./confirm-dialog-store.ts";
+import { requestConfirm, requestPrompt } from "./confirm-dialog-store.ts";
 import type { OperatorAccountController, RemoteState } from "./console-controller-types.ts";
 import {
   accountCommandSucceeded,
   accountIdentity,
+  batchClassificationCommandSucceeded,
+  classificationCommandSucceeded,
   eligibilityCommandSucceeded,
+  enrollCommandSucceeded,
   hasActivePackageEntitlement,
   isOperatorPlatformAdmin,
   linkRelayCommandSucceeded,
   packageEntitlementCommandSucceeded,
   packageEntitlementIdPattern,
+  parseOperatorSegmentFilter,
   platformAdminCommandSucceeded,
   provisionAccountOutcome,
   provisionCommandAccepted,
@@ -47,6 +59,7 @@ import {
   type OperatorAccountIdentity,
   type ProvisionAccountIntent
 } from "./operator-account-controller-model.ts";
+import { tenantLifecycleCommandConfirmed, tenantLifecycleReasonValid } from "./tenant-lifecycle-controller-model.ts";
 
 interface OperatorAccountDependencies {
   active: boolean;
@@ -81,6 +94,23 @@ export interface OperatorAccountCapability extends OperatorAccountController {
 const pageSize = 20;
 const emptyRemote = <T,>(): RemoteState<T> => ({ value: null, loading: false, error: "" });
 
+function segmentFromLocation(): OperatorAccountSegmentFilter {
+  if (typeof window === "undefined") return "external_commercial";
+  return parseOperatorSegmentFilter(new URLSearchParams(window.location.search).get("segment"));
+}
+
+function updateSegmentLocation(next: OperatorAccountSegmentFilter) {
+  if (typeof window === "undefined" || window.location.pathname !== "/admin/accounts") return;
+  const params = new URLSearchParams(window.location.search);
+  if (next === "external_commercial") params.delete("segment");
+  else params.set("segment", next);
+  const query = params.toString();
+  const target = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
+  if (target !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+    window.history.replaceState({}, "", target);
+  }
+}
+
 export function useOperatorAccountController({
   active,
   currentSession,
@@ -93,16 +123,19 @@ export function useOperatorAccountController({
   const [softwarePackages, setSoftwarePackages] = useState<RemoteState<SourceEnvelope<OperatorSoftwarePackageCatalogDTO>>>(emptyRemote);
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
+  const [segment, setSegment] = useState<OperatorAccountSegmentFilter>(segmentFromLocation);
   const [provisionOperation, setProvisionOperation] = useState<OperatorProvisionAccountCommandDTO | null>(null);
   const [provisionStep, setProvisionStep] = useState<AdminOperationDTO | null>(null);
   const [provisionStepReadable, setProvisionStepReadable] = useState(false);
   const [provisionBusy, setProvisionBusy] = useState(false);
   const [relaySeedBusy, setRelaySeedBusy] = useState(false);
+  const [batchBusy, setBatchBusy] = useState(false);
   const [busyAccountIds, setBusyAccountIds] = useState<string[]>([]);
 
   const activeRef = useRef(active);
   const pageRef = useRef(1);
   const searchRef = useRef("");
+  const segmentRef = useRef<OperatorAccountSegmentFilter>(segmentFromLocation());
   const scopeGeneration = useRef(0);
   const listGeneration = useRef(0);
   const catalogGeneration = useRef(0);
@@ -110,6 +143,7 @@ export function useOperatorAccountController({
   const provisionStepGeneration = useRef(0);
   const provisionClaim = useRef<symbol | null>(null);
   const relaySeedClaim = useRef<symbol | null>(null);
+  const batchClaim = useRef<symbol | null>(null);
   const accountClaims = useRef(new Map<string, symbol>());
   const provisionIntent = useRef<ProvisionAccountIntent | null>(null);
   const relaySeedIntent = useRef<{ reason: string; idempotencyKey: string } | null>(null);
@@ -137,8 +171,11 @@ export function useOperatorAccountController({
     provisionStepGeneration.current += 1;
     pageRef.current = 1;
     searchRef.current = "";
+    const initialSegment = segmentFromLocation();
+    segmentRef.current = initialSegment;
     provisionClaim.current = null;
     relaySeedClaim.current = null;
+    batchClaim.current = null;
     provisionIntent.current = null;
     relaySeedIntent.current = null;
     disableIntents.current.clear();
@@ -151,10 +188,12 @@ export function useOperatorAccountController({
     setSoftwarePackages(emptyRemote());
     setPage(1);
     setSearchQuery("");
+    setSegment(initialSegment);
     setProvisionOperation(null);
     setProvisionStep(null);
     setProvisionStepReadable(false);
     setRelaySeedBusy(false);
+    setBatchBusy(false);
   }, []);
 
   useEffect(() => {
@@ -201,7 +240,7 @@ export function useOperatorAccountController({
     }
   }, [friendlyError, requestOwnsScope, unavailableSource]);
 
-  const loadPage = useCallback(async (session: AuthSession, requestedPage: number) => {
+  const loadPage = useCallback(async (session: AuthSession, requestedPage: number, requestedSegment: OperatorAccountSegmentFilter = segmentRef.current) => {
     if (!activeRef.current || requestedPage < 1) return;
     const generation = ++listGeneration.current;
     const scope = scopeGeneration.current;
@@ -209,7 +248,7 @@ export function useOperatorAccountController({
     const csrfToken = session.csrfToken;
     setAccounts((current) => ({ ...current, loading: true, error: "" }));
     try {
-      const result = await getOperatorAccountsPage(requestedPage, pageSize, undefined, queryForApi());
+      const result = await getOperatorAccountsPage(requestedPage, pageSize, undefined, queryForApi(), requestedSegment);
       if (generation !== listGeneration.current || !requestOwnsScope(scope, userId, csrfToken)) return;
       if (result.available && (result.data.page !== requestedPage || result.data.pageSize !== pageSize)) {
         throw new Error("operator_account_page_mismatch");
@@ -229,14 +268,34 @@ export function useOperatorAccountController({
   const load = useCallback(async () => {
     const session = currentSession();
     if (!session || !activeRef.current) return;
-    await Promise.all([loadPage(session, pageRef.current), loadSoftwarePackages(session)]);
+    const locationSegment = segmentFromLocation();
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("segment")) {
+      if (segmentRef.current !== locationSegment) {
+        pageRef.current = 1;
+        setPage(1);
+      }
+      segmentRef.current = locationSegment;
+      setSegment(locationSegment);
+    }
+    await Promise.all([loadPage(session, pageRef.current, segmentRef.current), loadSoftwarePackages(session)]);
   }, [currentSession, loadPage, loadSoftwarePackages]);
 
   const changePage = useCallback(async (nextPage: number) => {
     const session = currentSession();
     if (!session || !activeRef.current || nextPage < 1) return;
     pageRef.current = nextPage;
-    await loadPage(session, nextPage);
+    await loadPage(session, nextPage, segmentRef.current);
+  }, [currentSession, loadPage]);
+
+  const changeSegment = useCallback(async (nextSegment: OperatorAccountSegmentFilter) => {
+    segmentRef.current = nextSegment;
+    setSegment(nextSegment);
+    pageRef.current = 1;
+    setPage(1);
+    updateSegmentLocation(nextSegment);
+    const session = currentSession();
+    if (!session || !activeRef.current) return;
+    await loadPage(session, 1, nextSegment);
   }, [currentSession, loadPage]);
 
   const searchAccounts = useCallback(async (query: string) => {
@@ -246,19 +305,20 @@ export function useOperatorAccountController({
     const session = currentSession();
     if (!session || !activeRef.current) return;
     pageRef.current = 1;
-    await loadPage(session, 1);
+    await loadPage(session, 1, segmentRef.current);
   }, [currentSession, loadPage]);
 
   const findAccountProjection = useCallback(async (
     session: AuthSession,
     scope: number,
     matcher: (account: OperatorAccountDTO) => boolean,
-    preferredPage?: number
+    preferredPage?: number,
+    targetSegment: OperatorAccountSegmentFilter = segmentRef.current
   ) => {
     const firstPage = preferredPage ?? 1;
     const activeSearch = queryForApi();
     const readPage = async (requestedPage: number) => {
-      const result = await getOperatorAccountsPage(requestedPage, pageSize, undefined, activeSearch);
+      const result = await getOperatorAccountsPage(requestedPage, pageSize, undefined, activeSearch, targetSegment);
       if (!requestOwnsScope(scope, session.user.id, session.csrfToken)) return null;
       if (!result.available) return null;
       if (result.data.page !== requestedPage || result.data.pageSize !== pageSize) {
@@ -357,10 +417,13 @@ export function useOperatorAccountController({
       if (!provisionCommandSucceeded(result, nextIntent.input)) {
         throw new Error("operator_account_provision_identity_mismatch");
       }
+      const readbackSegment: OperatorAccountSegmentFilter = nextIntent.input.segment ?? segmentRef.current;
       const readback = await findAccountProjection(
         session,
         scope,
-        (candidate) => provisionOwnerReadbackMatches(candidate, result, nextIntent.input)
+        (candidate) => provisionOwnerReadbackMatches(candidate, result, nextIntent.input),
+        undefined,
+        readbackSegment
       );
       if (generation !== provisionGeneration.current || provisionClaim.current !== claim
         || !requestOwnsScope(scope, userId, csrfToken)) return null;
@@ -368,7 +431,13 @@ export function useOperatorAccountController({
         flash("开户命令已完成，但账户映射读回暂不可用，请重试", "danger");
         return { operation: result, account: null };
       }
-      if (projectionGeneration === listGeneration.current && pageRef.current === projectionPage) {
+      if (segmentRef.current !== readbackSegment) {
+        segmentRef.current = readbackSegment;
+        setSegment(readbackSegment);
+        pageRef.current = readback.visibleResult.available ? readback.visibleResult.data.page : 1;
+        updateSegmentLocation(readbackSegment);
+        commitPage(readback.visibleResult);
+      } else if (projectionGeneration === listGeneration.current && pageRef.current === projectionPage) {
         commitPage(readback.visibleResult);
       }
       if (provisionIntent.current === nextIntent) provisionIntent.current = null;
@@ -729,7 +798,7 @@ export function useOperatorAccountController({
       }
       if (relaySeedClaim.current !== claim || !requestOwnsScope(scope, userId, csrfToken)) return null;
       if (relaySeedIntent.current === intent) relaySeedIntent.current = null;
-      await loadPage(session, projectionPage);
+      await loadPage(session, projectionPage, segmentRef.current);
       if (relaySeedClaim.current !== claim || !requestOwnsScope(scope, userId, csrfToken)) return null;
       flash(`已扫描 ${result.scannedCount} 位活跃用户：新增 ${result.seededCount} 位，已有 ${result.existingCount} 位`);
       return result;
@@ -778,6 +847,223 @@ export function useOperatorAccountController({
     });
   }, [executeToggle, flash]);
 
+  const setAccountClassification = useCallback(async (
+    accountId: string,
+    input: { segment: OperatorAccountSegment; billingGroup?: string; notes?: string; reason: string }
+  ) => {
+    const session = currentSession();
+    const account = currentAccount(accountId);
+    if (!session || !activeRef.current || !account) return false;
+    const reason = input.reason.trim();
+    if (!reason || Array.from(reason).length > 200) {
+      flash("请填写 1 至 200 字的分类变更原因", "danger");
+      return false;
+    }
+    const targetId = String(account.sub2apiUserId || accountId).trim();
+    const claim = claimAccount(accountId);
+    if (!claim) return false;
+    const scope = scopeGeneration.current;
+    const userId = session.user.id;
+    const csrfToken = session.csrfToken;
+    const activeSegment = segmentRef.current;
+    const activePage = pageRef.current;
+    try {
+      const result = await setOperatorAccountClassification(
+        targetId,
+        {
+          segment: input.segment,
+          ...(input.billingGroup !== undefined ? { billingGroup: input.billingGroup.trim() } : {}),
+          ...(input.notes !== undefined ? { notes: input.notes.trim() } : {}),
+          reason
+        },
+        csrfToken,
+        `account-classification:${targetId}:${crypto.randomUUID()}`
+      );
+      if (accountClaims.current.get(accountId) !== claim || !requestOwnsScope(scope, userId, csrfToken)) return false;
+      if (!classificationCommandSucceeded(result, targetId, input.segment)) {
+        throw new Error("operator_account_classification_mismatch");
+      }
+      await loadPage(session, activePage, activeSegment);
+      flash("用户商业分组已更新");
+      return true;
+    } catch (error) {
+      if (accountClaims.current.get(accountId) === claim && requestOwnsScope(scope, userId, csrfToken)) {
+        flash(mutationError(error), "danger");
+      }
+      return false;
+    } finally {
+      releaseAccount(accountId, claim);
+    }
+  }, [claimAccount, currentAccount, currentSession, flash, loadPage, mutationError, releaseAccount, requestOwnsScope]);
+
+  const batchSetAccountClassifications = useCallback(async (
+    actorIds: string[],
+    input: { segment: OperatorAccountSegment; billingGroup?: string; reason: string }
+  ) => {
+    const session = currentSession();
+    if (!session || !activeRef.current || batchClaim.current !== null || actorIds.length === 0) return false;
+    const reason = input.reason.trim();
+    if (!reason || Array.from(reason).length > 200) {
+      flash("请填写 1 至 200 字的批量分类原因", "danger");
+      return false;
+    }
+    const confirmed = await requestConfirm({
+      title: `批量归类 ${actorIds.length} 位用户`,
+      description: `确认将选中的 ${actorIds.length} 位用户批量归类并立即应用对应分组的默认权益策略？`,
+      confirmLabel: "确认批量归类",
+      tone: "primary"
+    });
+    if (!confirmed) return false;
+    const claim = Symbol("batch-classification");
+    batchClaim.current = claim;
+    setBatchBusy(true);
+    const scope = scopeGeneration.current;
+    const userId = session.user.id;
+    const csrfToken = session.csrfToken;
+    const activeSegment = segmentRef.current;
+    try {
+      const resolvedActorIds = Array.from(new Set(actorIds.map((id) => {
+        const account = currentAccount(id);
+        return String(account?.sub2apiUserId || account?.actorId || id).trim();
+      }).filter(Boolean)));
+      const result = await batchSetOperatorAccountClassifications(
+        {
+          actorIds: resolvedActorIds,
+          segment: input.segment,
+          ...(input.billingGroup?.trim() ? { billingGroup: input.billingGroup.trim() } : {}),
+          reason
+        },
+        csrfToken,
+        `batch-classification:${crypto.randomUUID()}`
+      );
+      if (batchClaim.current !== claim || !requestOwnsScope(scope, userId, csrfToken)) return false;
+      if (!batchClassificationCommandSucceeded(result, input.segment)) {
+        throw new Error("operator_batch_classification_mismatch");
+      }
+      pageRef.current = 1;
+      await loadPage(session, 1, activeSegment);
+      flash(`已批量更新 ${result.updatedCount} 位用户的商业分组`);
+      return true;
+    } catch (error) {
+      if (batchClaim.current === claim && requestOwnsScope(scope, userId, csrfToken)) {
+        flash(mutationError(error), "danger");
+      }
+      return false;
+    } finally {
+      if (batchClaim.current === claim) {
+        batchClaim.current = null;
+        setBatchBusy(false);
+      }
+    }
+  }, [currentSession, flash, loadPage, mutationError, requestOwnsScope]);
+
+  const enrollGatewayAccount = useCallback(async (
+    accountId: string,
+    input: { segment: EnrollableAccountSegment; name?: string; billingGroup?: string; notes?: string; reason: string }
+  ) => {
+    const session = currentSession();
+    const account = currentAccount(accountId);
+    if (!session || !activeRef.current || !account) return false;
+    const reason = input.reason.trim();
+    if (!reason || Array.from(reason).length > 200) {
+      flash("请填写 1 至 200 字的纳管原因", "danger");
+      return false;
+    }
+    const targetId = String(account.sub2apiUserId || accountId).trim();
+    const claim = claimAccount(accountId);
+    if (!claim) return false;
+    const scope = scopeGeneration.current;
+    const userId = session.user.id;
+    const csrfToken = session.csrfToken;
+    const activeSegment = segmentRef.current;
+    const activePage = pageRef.current;
+    try {
+      const result = await enrollOperatorGatewayAccount(
+        targetId,
+        {
+          segment: input.segment,
+          ...(input.name?.trim() ? { name: input.name.trim() } : {}),
+          ...(input.billingGroup !== undefined ? { billingGroup: input.billingGroup.trim() } : {}),
+          ...(input.notes !== undefined ? { notes: input.notes.trim() } : {}),
+          reason
+        },
+        csrfToken,
+        `enroll-gateway-account:${targetId}:${crypto.randomUUID()}`
+      );
+      if (accountClaims.current.get(accountId) !== claim || !requestOwnsScope(scope, userId, csrfToken)) return false;
+      if (!enrollCommandSucceeded(result, targetId)) {
+        throw new Error("operator_enroll_gateway_account_mismatch");
+      }
+      await loadPage(session, activePage, activeSegment);
+      flash("已完成 Cloud 纳管并绑定个人租户钱包");
+      return true;
+    } catch (error) {
+      if (accountClaims.current.get(accountId) === claim && requestOwnsScope(scope, userId, csrfToken)) {
+        flash(mutationError(error), "danger");
+      }
+      return false;
+    } finally {
+      releaseAccount(accountId, claim);
+    }
+  }, [claimAccount, currentAccount, currentSession, flash, loadPage, mutationError, releaseAccount, requestOwnsScope]);
+
+  const runTenantLifecycle = useCallback(async (action: "suspend" | "reenable", tenantId: string, accountId: string, providedReason: string) => {
+    const session = currentSession();
+    const trimmedTenantId = tenantId.trim();
+    if (!session || !activeRef.current || !trimmedTenantId) return false;
+    const reason = providedReason.trim() || (await requestPrompt({
+      title: action === "suspend" ? "停用个人租户" : "恢复个人租户",
+      description: action === "suspend"
+        ? "确认停用该用户的个人租户？停用后其工作空间将同步受限，记录由所有者写审计留痕。"
+        : "确认恢复该用户的个人租户？仅恢复随本次停用受限的个人工作空间。",
+      label: "原因",
+      placeholder: action === "suspend" ? "例如：账户风控或欠费暂停" : "例如：已完成核查恢复正常",
+      confirmLabel: action === "suspend" ? "确认停用" : "确认恢复"
+    }))?.trim() || "";
+    if (!reason) return false;
+    if (!tenantLifecycleReasonValid(reason)) {
+      flash("原因需为 1 至 200 个字符", "danger");
+      return false;
+    }
+    const claim = claimAccount(accountId);
+    if (!claim) return false;
+    const scope = scopeGeneration.current;
+    const userId = session.user.id;
+    const csrfToken = session.csrfToken;
+    const activeSegment = segmentRef.current;
+    const activePage = pageRef.current;
+    try {
+      const idempotencyKey = `tenant-${action}:${trimmedTenantId}:${crypto.randomUUID()}`;
+      const operation = action === "suspend"
+        ? await suspendAdminTenant(trimmedTenantId, reason, csrfToken, idempotencyKey)
+        : await reenableAdminTenant(trimmedTenantId, reason, csrfToken, idempotencyKey);
+      if (accountClaims.current.get(accountId) !== claim || !requestOwnsScope(scope, userId, csrfToken)) return false;
+      if (!tenantLifecycleCommandConfirmed(operation, trimmedTenantId)) {
+        throw new Error(`operator_tenant_${action}_mismatch`);
+      }
+      await loadPage(session, activePage, activeSegment);
+      flash(action === "suspend" ? "个人租户已停用" : "个人租户已恢复");
+      return true;
+    } catch (error) {
+      if (accountClaims.current.get(accountId) === claim && requestOwnsScope(scope, userId, csrfToken)) {
+        flash(mutationError(error), "danger");
+      }
+      return false;
+    } finally {
+      releaseAccount(accountId, claim);
+    }
+  }, [claimAccount, currentSession, flash, loadPage, mutationError, releaseAccount, requestOwnsScope]);
+
+  const suspendTenantLifecycle = useCallback(
+    (tenantId: string, accountId: string, reason: string) => runTenantLifecycle("suspend", tenantId, accountId, reason),
+    [runTenantLifecycle]
+  );
+
+  const reenableTenantLifecycle = useCallback(
+    (tenantId: string, accountId: string, reason: string) => runTenantLifecycle("reenable", tenantId, accountId, reason),
+    [runTenantLifecycle]
+  );
+
   const pages = accounts.value?.available
     ? Math.ceil(accounts.value.data.total / accounts.value.data.pageSize)
     : 0;
@@ -788,14 +1074,17 @@ export function useOperatorAccountController({
     page,
     pages,
     searchQuery,
+    segment,
     provisionOperation,
     provisionStep,
     provisionStepReadable,
     provisionBusy,
     relaySeedBusy,
+    batchBusy,
     busyAccountIds,
     refresh: load,
     changePage,
+    changeSegment,
     searchAccounts,
     setProvisionOperation: setProvisionOperationProjection,
     provision,
@@ -807,6 +1096,11 @@ export function useOperatorAccountController({
     setLinkRelayEntitlement,
     seedActiveLinkRelayEntitlements,
     setPackageEntitlement,
+    setAccountClassification,
+    batchSetAccountClassifications,
+    enrollGatewayAccount,
+    suspendTenantLifecycle,
+    reenableTenantLifecycle,
     load,
     reset
   };

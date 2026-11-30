@@ -30,11 +30,13 @@ const (
 	operatorWorkspaceReadConcurrency = 6
 )
 
-// operatorAccountTotals is the Tenant owner's platform-wide answer for every
-// account it knows. A field the owner could not answer for one account stays
+// operatorAccountTotals aggregates the Tenant owner's commercial account pages. A field the owner could not answer for one account stays
 // incomplete, and the operator console reports that field as unavailable
 // instead of publishing the sum of the accounts it could read.
+const operatorCommercialSegment = "external_commercial"
+
 type operatorAccountTotals struct {
+	summary *api.OperatorAccountSegmentSummary
 	total   int64
 	active  int64
 	balance int64
@@ -66,9 +68,7 @@ func (s *Server) authorizeOperatorOwner(ctx context.Context, caller Caller, owne
 	return call, ownerCtx, nil
 }
 
-// readOperatorAccountTotals reads every account the Tenant owner knows. The
-// owner owns the account facts and the Gateway money they project, so the
-// platform totals come from one owner read rather than a second projection.
+// readOperatorAccountTotals reads the Tenant owner's commercial accounts and Gateway readbacks.
 func (s *Server) readOperatorAccountTotals(ctx context.Context, caller Caller) (*operatorAccountTotals, error) {
 	if s.tenant == nil {
 		return nil, status.Error(codes.Unavailable, "Tenant owner is not configured")
@@ -86,9 +86,11 @@ func (s *Server) readOperatorAccountTotals(ctx context.Context, caller Caller) (
 		platform:       map[string]*operatorPlatformCost{},
 	}
 	read := int64(0)
+	var expectedTotal int64
+	seen := map[string]struct{}{}
 	for page := 1; page <= operatorNativeMaxPages; page++ {
 		response, err := s.tenant.ListOperatorAccounts(ownerCtx, &api.ListOperatorAccountsRpcRequest{
-			Context: call, Page: int32(page), PageSize: operatorNativeAccountPageSize,
+			Context: call, Page: int32(page), PageSize: operatorNativeAccountPageSize, Segment: operatorCommercialSegment,
 		})
 		if err != nil {
 			return nil, err
@@ -97,10 +99,28 @@ func (s *Server) readOperatorAccountTotals(ctx context.Context, caller Caller) (
 			response.Total < 0 || int64(len(response.Items)) > int64(operatorNativeAccountPageSize) {
 			return nil, status.Error(codes.DataLoss, "invalid Tenant operator accounts page")
 		}
+		if page == 1 {
+			totals.summary = response.GetSummary()
+			expectedTotal = response.GetTotal()
+			if totals.summary != nil && totals.summary.GetExternalCommercialCount() != expectedTotal {
+				return nil, status.Error(codes.Unavailable, "commercial account count changed during pagination")
+			}
+		}
+		if response.GetTotal() != expectedTotal || read+int64(len(response.Items)) > expectedTotal {
+			return nil, status.Error(codes.Unavailable, "commercial account page changed during pagination")
+		}
 		for _, entry := range response.Items {
-			if entry.GetActorId() == "" {
+			actorID := entry.GetActorId()
+			if actorID == "" {
 				return nil, status.Error(codes.DataLoss, "invalid operator account actor id")
 			}
+			if entry.GetSegment() != operatorCommercialSegment {
+				return nil, status.Error(codes.Unavailable, "owner did not confirm commercial account membership")
+			}
+			if _, duplicate := seen[actorID]; duplicate {
+				return nil, status.Error(codes.Unavailable, "commercial account page changed during pagination")
+			}
+			seen[actorID] = struct{}{}
 			totals.total++
 			if entry.GetStatus() == "active" {
 				totals.active++
@@ -602,9 +622,17 @@ func (s *Server) readOperatorOverview(ctx context.Context, caller Caller) (map[s
 			return nil, err
 		}
 	} else {
-		data["accounts"] = operatorSource("tenant", map[string]any{
+		accounts := map[string]any{
 			"total": totals.total, "active": totals.active, "disabled": totals.total - totals.active,
-		}, "", "")
+			"scope": operatorCommercialSegment,
+		}
+		if summary := totals.summary; summary != nil {
+			accounts["totalGatewayUsers"] = summary.GetTotalGatewayUsers()
+			accounts["unclassifiedCount"] = summary.GetUnclassifiedCount()
+			accounts["unclassifiedWithBalanceCount"] = summary.GetUnclassifiedWithBalanceCount()
+			accounts["internalAndTestCount"] = summary.GetInternalStaffCount() + summary.GetSandboxTestCount()
+		}
+		data["accounts"] = operatorSource("tenant", accounts, "", "")
 		if totals.walletComplete {
 			data["wallet"] = operatorSource("gateway", map[string]any{
 				"currency": "USD", "usdMicros": strconv.FormatInt(totals.balance, 10),

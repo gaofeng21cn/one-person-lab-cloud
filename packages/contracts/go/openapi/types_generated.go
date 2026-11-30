@@ -13,6 +13,21 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AccountGovernanceCommandStatus.
+const (
+	AccountGovernanceCommandStatusSucceeded AccountGovernanceCommandStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the AccountGovernanceCommandStatus enum.
+func (e AccountGovernanceCommandStatus) Valid() bool {
+	switch e {
+	case AccountGovernanceCommandStatusSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AnonymousAccessContractMode.
 const (
 	AnonymousAccessContractModeAnonymous AnonymousAccessContractMode = "anonymous"
@@ -93,6 +108,7 @@ const (
 	AuthorizationActionAppendReceipt                          AuthorizationAction = "appendReceipt"
 	AuthorizationActionArchiveNamespace                       AuthorizationAction = "archiveNamespace"
 	AuthorizationActionArchivePackage                         AuthorizationAction = "archivePackage"
+	AuthorizationActionBatchSetAccountClassifications         AuthorizationAction = "batchSetAccountClassifications"
 	AuthorizationActionBindManagedSecret                      AuthorizationAction = "bindManagedSecret"
 	AuthorizationActionBindReference                          AuthorizationAction = "bindReference"
 	AuthorizationActionBindTenantWallet                       AuthorizationAction = "bindTenantWallet"
@@ -127,6 +143,7 @@ const (
 	AuthorizationActionDeleteTenantWorkspaces                 AuthorizationAction = "deleteTenantWorkspaces"
 	AuthorizationActionDeleteWorkspace                        AuthorizationAction = "deleteWorkspace"
 	AuthorizationActionDownloadSoftwarePackage                AuthorizationAction = "downloadSoftwarePackage"
+	AuthorizationActionEnrollGatewayAccount                   AuthorizationAction = "enrollGatewayAccount"
 	AuthorizationActionExecuteScheduledPlanChange             AuthorizationAction = "executeScheduledPlanChange"
 	AuthorizationActionFenceRouteEpoch                        AuthorizationAction = "fenceRouteEpoch"
 	AuthorizationActionGetAdminTenant                         AuthorizationAction = "getAdminTenant"
@@ -265,6 +282,7 @@ const (
 	AuthorizationActionRollbackRoute                          AuthorizationAction = "rollbackRoute"
 	AuthorizationActionRollbackWorkspace                      AuthorizationAction = "rollbackWorkspace"
 	AuthorizationActionSeedActiveGatewayLinkRelayEntitlements AuthorizationAction = "seedActiveGatewayLinkRelayEntitlements"
+	AuthorizationActionSetAccountClassification               AuthorizationAction = "setAccountClassification"
 	AuthorizationActionSetBuildRuntimePolicy                  AuthorizationAction = "setBuildRuntimePolicy"
 	AuthorizationActionSetComputePlanAvailability             AuthorizationAction = "setComputePlanAvailability"
 	AuthorizationActionSetLinkRelayEntitlement                AuthorizationAction = "setLinkRelayEntitlement"
@@ -308,6 +326,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionArchiveNamespace:
 		return true
 	case AuthorizationActionArchivePackage:
+		return true
+	case AuthorizationActionBatchSetAccountClassifications:
 		return true
 	case AuthorizationActionBindManagedSecret:
 		return true
@@ -376,6 +396,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionDeleteWorkspace:
 		return true
 	case AuthorizationActionDownloadSoftwarePackage:
+		return true
+	case AuthorizationActionEnrollGatewayAccount:
 		return true
 	case AuthorizationActionExecuteScheduledPlanChange:
 		return true
@@ -652,6 +674,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionRollbackWorkspace:
 		return true
 	case AuthorizationActionSeedActiveGatewayLinkRelayEntitlements:
+		return true
+	case AuthorizationActionSetAccountClassification:
 		return true
 	case AuthorizationActionSetBuildRuntimePolicy:
 		return true
@@ -1279,6 +1303,27 @@ const (
 func (e DowngradePlanRulesRequiresConfirmedNextPeriodPayment) Valid() bool {
 	switch e {
 	case DowngradePlanRulesRequiresConfirmedNextPeriodPaymentTrue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EnrollableAccountSegment.
+const (
+	EnrollableAccountSegmentExternalCommercial EnrollableAccountSegment = "external_commercial"
+	EnrollableAccountSegmentInternalStaff      EnrollableAccountSegment = "internal_staff"
+	EnrollableAccountSegmentSandboxTest        EnrollableAccountSegment = "sandbox_test"
+)
+
+// Valid indicates whether the value is a known member of the EnrollableAccountSegment enum.
+func (e EnrollableAccountSegment) Valid() bool {
+	switch e {
+	case EnrollableAccountSegmentExternalCommercial:
+		return true
+	case EnrollableAccountSegmentInternalStaff:
+		return true
+	case EnrollableAccountSegmentSandboxTest:
 		return true
 	default:
 		return false
@@ -2221,6 +2266,48 @@ func (e OperationStage) Valid() bool {
 	case OperationStageWorkspaceSuspension:
 		return true
 	case OperationStageWriteBarrier:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperatorAccountCloudAdoption.
+const (
+	OperatorAccountCloudAdoptionCloudActivated         OperatorAccountCloudAdoption = "cloud_activated"
+	OperatorAccountCloudAdoptionGatewayOnlyUnactivated OperatorAccountCloudAdoption = "gateway_only_unactivated"
+)
+
+// Valid indicates whether the value is a known member of the OperatorAccountCloudAdoption enum.
+func (e OperatorAccountCloudAdoption) Valid() bool {
+	switch e {
+	case OperatorAccountCloudAdoptionCloudActivated:
+		return true
+	case OperatorAccountCloudAdoptionGatewayOnlyUnactivated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperatorAccountSegment.
+const (
+	OperatorAccountSegmentExternalCommercial OperatorAccountSegment = "external_commercial"
+	OperatorAccountSegmentInternalStaff      OperatorAccountSegment = "internal_staff"
+	OperatorAccountSegmentSandboxTest        OperatorAccountSegment = "sandbox_test"
+	OperatorAccountSegmentUnclassified       OperatorAccountSegment = "unclassified"
+)
+
+// Valid indicates whether the value is a known member of the OperatorAccountSegment enum.
+func (e OperatorAccountSegment) Valid() bool {
+	switch e {
+	case OperatorAccountSegmentExternalCommercial:
+		return true
+	case OperatorAccountSegmentInternalStaff:
+		return true
+	case OperatorAccountSegmentSandboxTest:
+		return true
+	case OperatorAccountSegmentUnclassified:
 		return true
 	default:
 		return false
@@ -4972,6 +5059,96 @@ func (e GetPersonalGatewayKeyUsageSummaryParamsPeriod) Valid() bool {
 	}
 }
 
+// Defines values for ListOperatorAccountsParamsSegment.
+const (
+	ListOperatorAccountsParamsSegmentAll                ListOperatorAccountsParamsSegment = "all"
+	ListOperatorAccountsParamsSegmentExternalCommercial ListOperatorAccountsParamsSegment = "external_commercial"
+	ListOperatorAccountsParamsSegmentInternalAndTest    ListOperatorAccountsParamsSegment = "internal_and_test"
+	ListOperatorAccountsParamsSegmentInternalStaff      ListOperatorAccountsParamsSegment = "internal_staff"
+	ListOperatorAccountsParamsSegmentSandboxTest        ListOperatorAccountsParamsSegment = "sandbox_test"
+	ListOperatorAccountsParamsSegmentUnclassified       ListOperatorAccountsParamsSegment = "unclassified"
+)
+
+// Valid indicates whether the value is a known member of the ListOperatorAccountsParamsSegment enum.
+func (e ListOperatorAccountsParamsSegment) Valid() bool {
+	switch e {
+	case ListOperatorAccountsParamsSegmentAll:
+		return true
+	case ListOperatorAccountsParamsSegmentExternalCommercial:
+		return true
+	case ListOperatorAccountsParamsSegmentInternalAndTest:
+		return true
+	case ListOperatorAccountsParamsSegmentInternalStaff:
+		return true
+	case ListOperatorAccountsParamsSegmentSandboxTest:
+		return true
+	case ListOperatorAccountsParamsSegmentUnclassified:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListOperatorAccounts200JSONResponseBodyDataItemsCloudAdoption.
+const (
+	ListOperatorAccounts200JSONResponseBodyDataItemsCloudAdoptionCloudActivated         ListOperatorAccounts200JSONResponseBodyDataItemsCloudAdoption = "cloud_activated"
+	ListOperatorAccounts200JSONResponseBodyDataItemsCloudAdoptionGatewayOnlyUnactivated ListOperatorAccounts200JSONResponseBodyDataItemsCloudAdoption = "gateway_only_unactivated"
+)
+
+// Valid indicates whether the value is a known member of the ListOperatorAccounts200JSONResponseBodyDataItemsCloudAdoption enum.
+func (e ListOperatorAccounts200JSONResponseBodyDataItemsCloudAdoption) Valid() bool {
+	switch e {
+	case ListOperatorAccounts200JSONResponseBodyDataItemsCloudAdoptionCloudActivated:
+		return true
+	case ListOperatorAccounts200JSONResponseBodyDataItemsCloudAdoptionGatewayOnlyUnactivated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListOperatorAccounts200JSONResponseBodyDataItemsSegment.
+const (
+	ListOperatorAccounts200JSONResponseBodyDataItemsSegmentExternalCommercial ListOperatorAccounts200JSONResponseBodyDataItemsSegment = "external_commercial"
+	ListOperatorAccounts200JSONResponseBodyDataItemsSegmentInternalStaff      ListOperatorAccounts200JSONResponseBodyDataItemsSegment = "internal_staff"
+	ListOperatorAccounts200JSONResponseBodyDataItemsSegmentSandboxTest        ListOperatorAccounts200JSONResponseBodyDataItemsSegment = "sandbox_test"
+	ListOperatorAccounts200JSONResponseBodyDataItemsSegmentUnclassified       ListOperatorAccounts200JSONResponseBodyDataItemsSegment = "unclassified"
+)
+
+// Valid indicates whether the value is a known member of the ListOperatorAccounts200JSONResponseBodyDataItemsSegment enum.
+func (e ListOperatorAccounts200JSONResponseBodyDataItemsSegment) Valid() bool {
+	switch e {
+	case ListOperatorAccounts200JSONResponseBodyDataItemsSegmentExternalCommercial:
+		return true
+	case ListOperatorAccounts200JSONResponseBodyDataItemsSegmentInternalStaff:
+		return true
+	case ListOperatorAccounts200JSONResponseBodyDataItemsSegmentSandboxTest:
+		return true
+	case ListOperatorAccounts200JSONResponseBodyDataItemsSegmentUnclassified:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatus.
+const (
+	ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatusActive    ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatus = "active"
+	ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatusSuspended ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatus = "suspended"
+)
+
+// Valid indicates whether the value is a known member of the ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatus enum.
+func (e ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatus) Valid() bool {
+	switch e {
+	case ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatusActive:
+		return true
+	case ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatusSuspended:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListPackagesParamsVisibility.
 const (
 	ListPackagesParamsVisibilityAll      ListPackagesParamsVisibility = "all"
@@ -5031,6 +5208,24 @@ func (e GetUsageSummaryParamsPeriod) Valid() bool {
 		return false
 	}
 }
+
+// AccountClassificationCommand defines model for AccountClassificationCommand.
+type AccountClassificationCommand struct {
+	// AccountId 不透明string；新旧ID原样保留，不假定UUID。
+	AccountId        OpaqueId `json:"accountId"`
+	BillingGroup     string   `json:"billingGroup"`
+	LinkRelayEnabled bool     `json:"linkRelayEnabled"`
+	Notes            string   `json:"notes"`
+
+	// OperationId 不透明string；新旧ID原样保留，不假定UUID。
+	OperationId              OpaqueId                       `json:"operationId"`
+	Segment                  OperatorAccountSegment         `json:"segment"`
+	Status                   AccountGovernanceCommandStatus `json:"status"`
+	WorkspacePurchaseEnabled bool                           `json:"workspacePurchaseEnabled"`
+}
+
+// AccountGovernanceCommandStatus defines model for AccountGovernanceCommandStatus.
+type AccountGovernanceCommandStatus string
 
 // AdminOperation defines model for AdminOperation.
 type AdminOperation struct {
@@ -5185,6 +5380,23 @@ type AuditEventPage struct {
 
 // AuthorizationAction defines model for AuthorizationAction.
 type AuthorizationAction string
+
+// BatchAccountClassificationCommand defines model for BatchAccountClassificationCommand.
+type BatchAccountClassificationCommand struct {
+	// OperationId 不透明string；新旧ID原样保留，不假定UUID。
+	OperationId  OpaqueId                       `json:"operationId"`
+	Segment      OperatorAccountSegment         `json:"segment"`
+	Status       AccountGovernanceCommandStatus `json:"status"`
+	UpdatedCount int                            `json:"updatedCount"`
+}
+
+// BatchSetAccountClassificationsRequest defines model for BatchSetAccountClassificationsRequest.
+type BatchSetAccountClassificationsRequest struct {
+	ActorIds     []OpaqueId             `json:"actorIds"`
+	BillingGroup *string                `json:"billingGroup,omitempty"`
+	Reason       string                 `json:"reason"`
+	Segment      OperatorAccountSegment `json:"segment"`
+}
 
 // BindTenantWalletRequest 有未结义务禁止直接换绑定；显式结算迁移需原付款引用和receipt，不覆盖旧义务。
 type BindTenantWalletRequest struct {
@@ -5887,6 +6099,42 @@ type DowngradePlanRulesPlannedBoundary string
 // DowngradePlanRulesRequiresConfirmedNextPeriodPayment defines model for DowngradePlanRules.RequiresConfirmedNextPeriodPayment.
 type DowngradePlanRulesRequiresConfirmedNextPeriodPayment bool
 
+// EnrollGatewayAccountCommand defines model for EnrollGatewayAccountCommand.
+type EnrollGatewayAccountCommand struct {
+	// AccountId 不透明string；新旧ID原样保留，不假定UUID。
+	AccountId OpaqueId `json:"accountId"`
+
+	// ActorId 不透明string；新旧ID原样保留，不假定UUID。
+	ActorId          OpaqueId                     `json:"actorId"`
+	CloudAdoption    OperatorAccountCloudAdoption `json:"cloudAdoption"`
+	LinkRelayEnabled bool                         `json:"linkRelayEnabled"`
+
+	// OperationId 不透明string；新旧ID原样保留，不假定UUID。
+	OperationId OpaqueId                       `json:"operationId"`
+	Segment     EnrollableAccountSegment       `json:"segment"`
+	Status      AccountGovernanceCommandStatus `json:"status"`
+
+	// TenantId 不透明string；新旧ID原样保留，不假定UUID。
+	TenantId                 OpaqueId `json:"tenantId"`
+	WalletBindingActive      bool     `json:"walletBindingActive"`
+	WorkspacePurchaseEnabled bool     `json:"workspacePurchaseEnabled"`
+}
+
+// EnrollGatewayAccountRequest defines model for EnrollGatewayAccountRequest.
+type EnrollGatewayAccountRequest struct {
+	BillingGroup *string `json:"billingGroup,omitempty"`
+
+	// ConfirmationAccountId 不透明string；新旧ID原样保留，不假定UUID。
+	ConfirmationAccountId OpaqueId                 `json:"confirmationAccountId"`
+	Name                  *string                  `json:"name,omitempty"`
+	Notes                 *string                  `json:"notes,omitempty"`
+	Reason                string                   `json:"reason"`
+	Segment               EnrollableAccountSegment `json:"segment"`
+}
+
+// EnrollableAccountSegment defines model for EnrollableAccountSegment.
+type EnrollableAccountSegment string
+
 // Error defines model for Error.
 type Error struct {
 	Code        ErrorCode     `json:"code"`
@@ -6465,6 +6713,9 @@ type OperationOwner string
 // OperationStage defines model for OperationStage.
 type OperationStage string
 
+// OperatorAccountCloudAdoption defines model for OperatorAccountCloudAdoption.
+type OperatorAccountCloudAdoption string
+
 // OperatorAccountCommand Canonical receipt for one account-opening command. The owner opens the account, its single-tenant owner and its Gateway wallet binding as one command, so this receipt reads the opened account back and names the operation the browser polls.
 type OperatorAccountCommand struct {
 	// AccountId 不透明string；新旧ID原样保留，不假定UUID。
@@ -6475,6 +6726,19 @@ type OperatorAccountCommand struct {
 	PollAfterSeconds         *int     `json:"pollAfterSeconds,omitempty"`
 	Status                   string   `json:"status"`
 	WorkspacePurchaseEnabled bool     `json:"workspacePurchaseEnabled"`
+}
+
+// OperatorAccountSegment defines model for OperatorAccountSegment.
+type OperatorAccountSegment string
+
+// OperatorAccountSegmentSummary defines model for OperatorAccountSegmentSummary.
+type OperatorAccountSegmentSummary struct {
+	ExternalCommercialCount      int `json:"externalCommercialCount"`
+	InternalStaffCount           int `json:"internalStaffCount"`
+	SandboxTestCount             int `json:"sandboxTestCount"`
+	TotalGatewayUsers            int `json:"totalGatewayUsers"`
+	UnclassifiedCount            int `json:"unclassifiedCount"`
+	UnclassifiedWithBalanceCount int `json:"unclassifiedWithBalanceCount"`
 }
 
 // OperatorWorkspace Workspace-owner management read; resourceSetId is an opaque reference, not a copied Fabric state.
@@ -7378,6 +7642,7 @@ type ProvisionAccountRequest struct {
 	Email     openapi_types.Email               `json:"email"`
 	Name      *string                           `json:"name,omitempty"`
 	Password  string                            `json:"password"`
+	Segment   *OperatorAccountSegment           `json:"segment,omitempty"`
 }
 
 // ProvisionAccountRequestAdmission defines model for ProvisionAccountRequest.Admission.
@@ -8039,6 +8304,17 @@ type Session struct {
 	// TenantId 不透明string；新旧ID原样保留，不假定UUID。
 	TenantId   *OpaqueId `json:"tenantId,omitempty"`
 	TenantName *string   `json:"tenantName,omitempty"`
+}
+
+// SetAccountClassificationRequest defines model for SetAccountClassificationRequest.
+type SetAccountClassificationRequest struct {
+	BillingGroup *string `json:"billingGroup,omitempty"`
+
+	// ConfirmationAccountId 不透明string；新旧ID原样保留，不假定UUID。
+	ConfirmationAccountId OpaqueId               `json:"confirmationAccountId"`
+	Notes                 *string                `json:"notes,omitempty"`
+	Reason                string                 `json:"reason"`
+	Segment               OperatorAccountSegment `json:"segment"`
 }
 
 // SetBuildRuntimePolicyRequest 首次尚无策略时expectedPolicyVersionId可缺省；已有策略必须匹配当前id否则VERSION_CONFLICT。只允许approved兼容Runtime/WebUI；生效于新Build，不改变已有输入/运行。
@@ -9846,13 +10122,67 @@ type ArchiveNamespaceParams struct {
 
 // ListOperatorAccountsParams defines parameters for ListOperatorAccounts.
 type ListOperatorAccountsParams struct {
-	Page     *int    `form:"page,omitempty" json:"page,omitempty"`
-	PageSize *int    `form:"pageSize,omitempty" json:"pageSize,omitempty"`
-	Search   *string `form:"search,omitempty" json:"search,omitempty"`
+	Page     *int                               `form:"page,omitempty" json:"page,omitempty"`
+	PageSize *int                               `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+	Search   *string                            `form:"search,omitempty" json:"search,omitempty"`
+	Segment  *ListOperatorAccountsParamsSegment `form:"segment,omitempty" json:"segment,omitempty"`
+}
+
+// ListOperatorAccountsParamsSegment defines parameters for ListOperatorAccounts.
+type ListOperatorAccountsParamsSegment string
+
+// ListOperatorAccounts200JSONResponseBodyDataItemsCloudAdoption defines model for ListOperatorAccounts200JSONResponseBody.Data.Items.CloudAdoption.
+type ListOperatorAccounts200JSONResponseBodyDataItemsCloudAdoption string
+
+// ListOperatorAccounts200JSONResponseBodyDataItemsSegment defines model for ListOperatorAccounts200JSONResponseBody.Data.Items.Segment.
+type ListOperatorAccounts200JSONResponseBodyDataItemsSegment string
+
+// ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatus defines model for ListOperatorAccounts200JSONResponseBody.Data.Items.TenantStatus.
+type ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatus string
+
+// ListOperatorAccounts200JSONResponseBody_Data_Items_Item defines model for ListOperatorAccounts200JSONResponseBody.Data.Items.Item.
+type ListOperatorAccounts200JSONResponseBody_Data_Items_Item struct {
+	BillingGroup              string                                                        `json:"billingGroup"`
+	ClassificationNotes       string                                                        `json:"classificationNotes"`
+	CloudAdoption             ListOperatorAccounts200JSONResponseBodyDataItemsCloudAdoption `json:"cloudAdoption"`
+	LinkRelayExplicit         bool                                                          `json:"linkRelayExplicit"`
+	Segment                   ListOperatorAccounts200JSONResponseBodyDataItemsSegment       `json:"segment"`
+	SegmentExplicit           bool                                                          `json:"segmentExplicit"`
+	TenantName                *string                                                       `json:"tenantName,omitempty"`
+	TenantStatus              *ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatus `json:"tenantStatus,omitempty"`
+	WorkspacePurchaseExplicit bool                                                          `json:"workspacePurchaseExplicit"`
+	AdditionalProperties      map[string]any                                                `json:"-"`
 }
 
 // ProvisionOperatorAccountParams defines parameters for ProvisionOperatorAccount.
 type ProvisionOperatorAccountParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// BatchSetAccountClassificationsParams defines parameters for BatchSetAccountClassifications.
+type BatchSetAccountClassificationsParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// SetAccountClassificationParams defines parameters for SetAccountClassification.
+type SetAccountClassificationParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// EnrollGatewayAccountParams defines parameters for EnrollGatewayAccount.
+type EnrollGatewayAccountParams struct {
 	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -10322,6 +10652,15 @@ type UpdateNamespaceJSONRequestBody = NamespaceWriteRequest
 // ProvisionOperatorAccountJSONRequestBody defines body for ProvisionOperatorAccount for application/json ContentType.
 type ProvisionOperatorAccountJSONRequestBody = ProvisionAccountRequest
 
+// BatchSetAccountClassificationsJSONRequestBody defines body for BatchSetAccountClassifications for application/json ContentType.
+type BatchSetAccountClassificationsJSONRequestBody = BatchSetAccountClassificationsRequest
+
+// SetAccountClassificationJSONRequestBody defines body for SetAccountClassification for application/json ContentType.
+type SetAccountClassificationJSONRequestBody = SetAccountClassificationRequest
+
+// EnrollGatewayAccountJSONRequestBody defines body for EnrollGatewayAccount for application/json ContentType.
+type EnrollGatewayAccountJSONRequestBody = EnrollGatewayAccountRequest
+
 // SetLinkRelayEntitlementJSONRequestBody defines body for SetLinkRelayEntitlement for application/json ContentType.
 type SetLinkRelayEntitlementJSONRequestBody = SetLinkRelayEntitlementRequest
 
@@ -10396,6 +10735,180 @@ type UpdateRenewalSettingsJSONRequestBody = UpdateRenewalSettingsRequest
 
 // UpdateWorkspaceVersionJSONRequestBody defines body for UpdateWorkspaceVersion for application/json ContentType.
 type UpdateWorkspaceVersionJSONRequestBody = UpdateWorkspaceVersionRequest
+
+// Getter for additional properties for ListOperatorAccounts200JSONResponseBody_Data_Items_Item. Returns the specified
+// element and whether it was found
+func (a ListOperatorAccounts200JSONResponseBody_Data_Items_Item) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for ListOperatorAccounts200JSONResponseBody_Data_Items_Item
+func (a *ListOperatorAccounts200JSONResponseBody_Data_Items_Item) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for ListOperatorAccounts200JSONResponseBody_Data_Items_Item to handle AdditionalProperties
+func (a *ListOperatorAccounts200JSONResponseBody_Data_Items_Item) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["billingGroup"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.BillingGroup)
+		if err != nil {
+			return fmt.Errorf("error reading 'billingGroup': %w", err)
+		}
+		delete(object, "billingGroup")
+	}
+
+	if raw, found := object["classificationNotes"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ClassificationNotes)
+		if err != nil {
+			return fmt.Errorf("error reading 'classificationNotes': %w", err)
+		}
+		delete(object, "classificationNotes")
+	}
+
+	if raw, found := object["cloudAdoption"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.CloudAdoption)
+		if err != nil {
+			return fmt.Errorf("error reading 'cloudAdoption': %w", err)
+		}
+		delete(object, "cloudAdoption")
+	}
+
+	if raw, found := object["linkRelayExplicit"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.LinkRelayExplicit)
+		if err != nil {
+			return fmt.Errorf("error reading 'linkRelayExplicit': %w", err)
+		}
+		delete(object, "linkRelayExplicit")
+	}
+
+	if raw, found := object["segment"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Segment)
+		if err != nil {
+			return fmt.Errorf("error reading 'segment': %w", err)
+		}
+		delete(object, "segment")
+	}
+
+	if raw, found := object["segmentExplicit"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.SegmentExplicit)
+		if err != nil {
+			return fmt.Errorf("error reading 'segmentExplicit': %w", err)
+		}
+		delete(object, "segmentExplicit")
+	}
+
+	if raw, found := object["tenantName"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.TenantName)
+		if err != nil {
+			return fmt.Errorf("error reading 'tenantName': %w", err)
+		}
+		delete(object, "tenantName")
+	}
+
+	if raw, found := object["tenantStatus"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.TenantStatus)
+		if err != nil {
+			return fmt.Errorf("error reading 'tenantStatus': %w", err)
+		}
+		delete(object, "tenantStatus")
+	}
+
+	if raw, found := object["workspacePurchaseExplicit"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.WorkspacePurchaseExplicit)
+		if err != nil {
+			return fmt.Errorf("error reading 'workspacePurchaseExplicit': %w", err)
+		}
+		delete(object, "workspacePurchaseExplicit")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for ListOperatorAccounts200JSONResponseBody_Data_Items_Item to handle AdditionalProperties
+func (a ListOperatorAccounts200JSONResponseBody_Data_Items_Item) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	object["billingGroup"], err = runtime.JSONMarshal(a.BillingGroup)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'billingGroup': %w", err)
+	}
+
+	object["classificationNotes"], err = runtime.JSONMarshal(a.ClassificationNotes)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'classificationNotes': %w", err)
+	}
+
+	object["cloudAdoption"], err = runtime.JSONMarshal(a.CloudAdoption)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'cloudAdoption': %w", err)
+	}
+
+	object["linkRelayExplicit"], err = runtime.JSONMarshal(a.LinkRelayExplicit)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'linkRelayExplicit': %w", err)
+	}
+
+	object["segment"], err = runtime.JSONMarshal(a.Segment)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'segment': %w", err)
+	}
+
+	object["segmentExplicit"], err = runtime.JSONMarshal(a.SegmentExplicit)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'segmentExplicit': %w", err)
+	}
+
+	if a.TenantName != nil {
+		object["tenantName"], err = runtime.JSONMarshal(a.TenantName)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'tenantName': %w", err)
+		}
+	}
+
+	if a.TenantStatus != nil {
+		object["tenantStatus"], err = runtime.JSONMarshal(a.TenantStatus)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'tenantStatus': %w", err)
+		}
+	}
+
+	object["workspacePurchaseExplicit"], err = runtime.JSONMarshal(a.WorkspacePurchaseExplicit)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'workspacePurchaseExplicit': %w", err)
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
 
 // AsApplicationOwnedAccessContract returns the union data inside the ApplicationAccessContract as a ApplicationOwnedAccessContract
 func (t ApplicationAccessContract) AsApplicationOwnedAccessContract() (ApplicationOwnedAccessContract, error) {

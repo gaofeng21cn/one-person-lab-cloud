@@ -21,6 +21,9 @@ import type {
   GatewayWallet,
   OperatorAccountPageDTO,
   OperatorAccountDTO,
+  OperatorAccountSegment,
+  OperatorAccountSegmentFilter,
+  EnrollableAccountSegment,
   OperatorProvisionAccountCommandDTO,
   OperatorSeedLinkRelayEntitlementsCommandDTO,
   OperatorSoftwarePackageCatalogDTO,
@@ -201,6 +204,7 @@ export interface OperatorAccountController {
   page: number;
   pages: number;
   searchQuery: string;
+  segment: OperatorAccountSegmentFilter;
   provisionOperation: OperatorProvisionAccountCommandDTO | null;
   /** The owner's own Operation for the open command, when the owner answered it. */
   provisionStep: AdminOperationDTO | null;
@@ -208,9 +212,11 @@ export interface OperatorAccountController {
   provisionStepReadable: boolean;
   provisionBusy: boolean;
   relaySeedBusy: boolean;
+  batchBusy: boolean;
   busyAccountIds: string[];
   refresh: () => Promise<void>;
   changePage: (page: number) => Promise<void>;
+  changeSegment: (segment: OperatorAccountSegmentFilter) => Promise<void>;
   searchAccounts: (query: string) => Promise<void>;
   setProvisionOperation: (operation: OperatorProvisionAccountCommandDTO | null) => void;
   provision: (input: ProvisionAccountRequest) => Promise<{
@@ -225,6 +231,20 @@ export interface OperatorAccountController {
   setLinkRelayEntitlement: (accountId: string, enabled: boolean) => Promise<void>;
   seedActiveLinkRelayEntitlements: () => Promise<OperatorSeedLinkRelayEntitlementsCommandDTO | null>;
   setPackageEntitlement: (accountId: string, packageId: string, enabled: boolean) => Promise<boolean>;
+  setAccountClassification: (
+    accountId: string,
+    input: { segment: OperatorAccountSegment; billingGroup?: string; notes?: string; reason: string }
+  ) => Promise<boolean>;
+  batchSetAccountClassifications: (
+    actorIds: string[],
+    input: { segment: OperatorAccountSegment; billingGroup?: string; reason: string }
+  ) => Promise<boolean>;
+  enrollGatewayAccount: (
+    accountId: string,
+    input: { segment: EnrollableAccountSegment; name?: string; billingGroup?: string; notes?: string; reason: string }
+  ) => Promise<boolean>;
+  suspendTenantLifecycle: (tenantId: string, accountId: string, reason: string) => Promise<boolean>;
+  reenableTenantLifecycle: (tenantId: string, accountId: string, reason: string) => Promise<boolean>;
 }
 
 export interface OperatorAnnouncementController {

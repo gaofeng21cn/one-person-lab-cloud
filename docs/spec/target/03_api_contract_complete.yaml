@@ -6097,6 +6097,7 @@ paths:
       x-tables:
       - tenant.workspace_purchase_eligibility
       - tenant.platform_admins
+      - tenant.account_classifications
       parameters:
       - name: page
         in: query
@@ -6116,6 +6117,18 @@ paths:
         schema:
           type: string
           maxLength: 100
+      - name: segment
+        in: query
+        schema:
+          type: string
+          enum:
+          - all
+          - external_commercial
+          - unclassified
+          - internal_and_test
+          - internal_staff
+          - sandbox_test
+          default: all
       responses:
         '200':
           description: Gateway-native operator account page projected with CloudIdentity entitlements.
@@ -6123,6 +6136,74 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: true
+                          properties:
+                            segment:
+                              type: string
+                              enum:
+                              - external_commercial
+                              - internal_staff
+                              - sandbox_test
+                              - unclassified
+                            segmentExplicit:
+                              type: boolean
+                            billingGroup:
+                              type: string
+                              maxLength: 64
+                            classificationNotes:
+                              type: string
+                              maxLength: 500
+                            cloudAdoption:
+                              type: string
+                              enum:
+                              - cloud_activated
+                              - gateway_only_unactivated
+                            tenantStatus:
+                              type: string
+                              enum:
+                              - active
+                              - suspended
+                            tenantName:
+                              type: string
+                            workspacePurchaseExplicit:
+                              type: boolean
+                            linkRelayExplicit:
+                              type: boolean
+                          required:
+                          - segment
+                          - segmentExplicit
+                          - billingGroup
+                          - classificationNotes
+                          - cloudAdoption
+                          - workspacePurchaseExplicit
+                          - linkRelayExplicit
+                      total:
+                        type: integer
+                        minimum: 0
+                      page:
+                        type: integer
+                        minimum: 1
+                      pageSize:
+                        type: integer
+                        minimum: 1
+                        maximum: 50
+                      summary:
+                        $ref: '#/components/schemas/OperatorAccountSegmentSummary'
+                    required:
+                    - items
+                    - total
+                    - page
+                    - pageSize
+                    - summary
         '400':
           $ref: '#/components/responses/ErrorResponse'
         '401':
@@ -6146,7 +6227,7 @@ paths:
       - tenant.operations
       - tenant.idempotency_records
       - tenant.audit_events
-      - tenant.workspace_purchase_eligibility
+      - tenant.account_classifications
       - gateway.identity_mappings
       - gateway.tenant_wallet_bindings
       responses:
@@ -6191,6 +6272,156 @@ paths:
             schema:
               $ref: '#/components/schemas/ProvisionAccountRequest'
       x-operation-kind: provision_account
+  /api/v2/operator/accounts/{actorId}/classification:
+    put:
+      operationId: setAccountClassification
+      summary: Set the segment and classification metadata for a Gateway subject
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.account_classifications
+      - tenant.audit_events
+      - tenant.idempotency_records
+      parameters:
+      - name: actorId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/OpaqueId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAccountClassificationRequest'
+      responses:
+        '200':
+          description: Set the segment and classification metadata for a Gateway subject
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountClassificationCommand'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/accounts/classifications/batch:
+    post:
+      operationId: batchSetAccountClassifications
+      summary: Atomically classify up to 100 Gateway subjects
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.account_classifications
+      - tenant.audit_events
+      - tenant.idempotency_records
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchSetAccountClassificationsRequest'
+      responses:
+        '200':
+          description: Atomically classify up to 100 Gateway subjects
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchAccountClassificationCommand'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/accounts/{actorId}/enroll:
+    post:
+      operationId: enrollGatewayAccount
+      summary: Enroll an existing Gateway subject into Cloud with a personal Tenant and wallet binding
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.account_classifications
+      - tenant.audit_events
+      - tenant.idempotency_records
+      - tenant.customer_accounts
+      - tenant.tenants
+      - tenant.tenant_members
+      - gateway.identity_mappings
+      - gateway.tenant_wallet_bindings
+      parameters:
+      - name: actorId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/OpaqueId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollGatewayAccountRequest'
+      responses:
+        '200':
+          description: Enroll an existing Gateway subject into Cloud with a personal Tenant and wallet binding
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollGatewayAccountCommand'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v2/operator/accounts/{actorId}/workspace-purchase-eligibility:
     post:
       operationId: setWorkspacePurchaseEligibility
@@ -8716,6 +8947,213 @@ components:
       - status
       - workspacePurchaseEnabled
       description: Canonical receipt for one account-opening command. The owner opens the account, its single-tenant owner and its Gateway wallet binding as one command, so this receipt reads the opened account back and names the operation the browser polls.
+    OperatorAccountCloudAdoption:
+      type: string
+      enum:
+      - cloud_activated
+      - gateway_only_unactivated
+    AccountGovernanceCommandStatus:
+      type: string
+      enum:
+      - succeeded
+    EnrollableAccountSegment:
+      type: string
+      enum:
+      - external_commercial
+      - internal_staff
+      - sandbox_test
+    OperatorAccountSegment:
+      type: string
+      enum:
+      - external_commercial
+      - internal_staff
+      - sandbox_test
+      - unclassified
+    OperatorAccountSegmentSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        externalCommercialCount:
+          type: integer
+          minimum: 0
+        unclassifiedCount:
+          type: integer
+          minimum: 0
+        internalStaffCount:
+          type: integer
+          minimum: 0
+        sandboxTestCount:
+          type: integer
+          minimum: 0
+        unclassifiedWithBalanceCount:
+          type: integer
+          minimum: 0
+        totalGatewayUsers:
+          type: integer
+          minimum: 0
+      required:
+      - externalCommercialCount
+      - unclassifiedCount
+      - internalStaffCount
+      - sandboxTestCount
+      - unclassifiedWithBalanceCount
+      - totalGatewayUsers
+    SetAccountClassificationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        confirmationAccountId:
+          $ref: '#/components/schemas/OpaqueId'
+        segment:
+          $ref: '#/components/schemas/OperatorAccountSegment'
+        billingGroup:
+          type: string
+          maxLength: 64
+        notes:
+          type: string
+          maxLength: 500
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+      - confirmationAccountId
+      - segment
+      - reason
+    AccountClassificationCommand:
+      type: object
+      additionalProperties: false
+      properties:
+        operationId:
+          $ref: '#/components/schemas/OpaqueId'
+        accountId:
+          $ref: '#/components/schemas/OpaqueId'
+        status:
+          $ref: '#/components/schemas/AccountGovernanceCommandStatus'
+        segment:
+          $ref: '#/components/schemas/OperatorAccountSegment'
+        billingGroup:
+          type: string
+          maxLength: 64
+        notes:
+          type: string
+          maxLength: 500
+        workspacePurchaseEnabled:
+          type: boolean
+        linkRelayEnabled:
+          type: boolean
+      required:
+      - operationId
+      - accountId
+      - status
+      - segment
+      - billingGroup
+      - notes
+      - workspacePurchaseEnabled
+      - linkRelayEnabled
+    BatchSetAccountClassificationsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        actorIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpaqueId'
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+        segment:
+          $ref: '#/components/schemas/OperatorAccountSegment'
+        billingGroup:
+          type: string
+          maxLength: 64
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+      - actorIds
+      - segment
+      - reason
+    BatchAccountClassificationCommand:
+      type: object
+      additionalProperties: false
+      properties:
+        operationId:
+          $ref: '#/components/schemas/OpaqueId'
+        status:
+          $ref: '#/components/schemas/AccountGovernanceCommandStatus'
+        segment:
+          $ref: '#/components/schemas/OperatorAccountSegment'
+        updatedCount:
+          type: integer
+          minimum: 0
+      required:
+      - operationId
+      - status
+      - segment
+      - updatedCount
+    EnrollGatewayAccountRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        confirmationAccountId:
+          $ref: '#/components/schemas/OpaqueId'
+        segment:
+          $ref: '#/components/schemas/EnrollableAccountSegment'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        billingGroup:
+          type: string
+          maxLength: 64
+        notes:
+          type: string
+          maxLength: 500
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+      - confirmationAccountId
+      - segment
+      - reason
+    EnrollGatewayAccountCommand:
+      type: object
+      additionalProperties: false
+      properties:
+        operationId:
+          $ref: '#/components/schemas/OpaqueId'
+        accountId:
+          $ref: '#/components/schemas/OpaqueId'
+        actorId:
+          $ref: '#/components/schemas/OpaqueId'
+        tenantId:
+          $ref: '#/components/schemas/OpaqueId'
+        status:
+          $ref: '#/components/schemas/AccountGovernanceCommandStatus'
+        segment:
+          $ref: '#/components/schemas/EnrollableAccountSegment'
+        cloudAdoption:
+          $ref: '#/components/schemas/OperatorAccountCloudAdoption'
+        walletBindingActive:
+          type: boolean
+        workspacePurchaseEnabled:
+          type: boolean
+        linkRelayEnabled:
+          type: boolean
+      required:
+      - operationId
+      - accountId
+      - actorId
+      - tenantId
+      - status
+      - segment
+      - cloudAdoption
+      - walletBindingActive
+      - workspacePurchaseEnabled
+      - linkRelayEnabled
     ProvisionAccountRequest:
       type: object
       additionalProperties: false
@@ -8738,6 +9176,8 @@ components:
           enum:
           - full_cloud_customer
           - gateway_only
+        segment:
+          $ref: '#/components/schemas/OperatorAccountSegment'
       required:
       - email
       - password
@@ -13884,6 +14324,9 @@ components:
       - revokePersonalGatewayKey
       - setWorkspacePurchaseEligibility
       - listOperatorAccounts
+      - setAccountClassification
+      - batchSetAccountClassifications
+      - enrollGatewayAccount
       - setPlatformAdmin
       - setServiceEntitlement
       - issueServiceGrant

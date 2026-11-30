@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strconv"
 	"strings"
@@ -24,8 +25,7 @@ const (
 )
 
 // ListOperatorAccounts reads all OPL Gateway users directly from the Sub2API
-// administrative directory and overlays authoritative CloudIdentity policies
-// (bootstrap/delegated admin roles and workspace purchase eligibility).
+// administrative directory and overlays authoritative CloudIdentity account facts.
 func (s *Service) ListOperatorAccounts(ctx context.Context, r *api.ListOperatorAccountsRpcRequest) (*api.OperatorGatewayAccountPage, error) {
 	if err := s.requirePlatformAdminCall(
 		ctx,
@@ -43,21 +43,43 @@ func (s *Service) ListOperatorAccounts(ctx context.Context, r *api.ListOperatorA
 	if page < 1 || pageSize < 1 || pageSize > operatorAccountsMaxPageSize || utf8.RuneCountInString(search) > operatorAccountsMaxSearchRunes {
 		return nil, status.Error(codes.InvalidArgument, "valid pagination and search bounds are required")
 	}
-	usersPage, err := s.Gateway.DirectoryUsers(ctx, page, pageSize, search)
+	segment := strings.TrimSpace(r.GetSegment())
+	switch segment {
+	case "", "all", "internal_and_test", segmentExternalCommercial, segmentInternalStaff, segmentSandboxTest, segmentUnclassified:
+	default:
+		return nil, status.Error(codes.InvalidArgument, "invalid segment filter")
+	}
+	offset := int64(page-1) * int64(pageSize)
+	directorySegment := segment
+	if search != "" {
+		directorySegment = ""
+	}
+	summary, users, total, err := s.scanOperatorDirectory(ctx, "", directorySegment, offset, pageSize)
 	if err != nil {
 		return nil, err
 	}
-	if len(usersPage.Items) == 0 {
-		return &api.OperatorGatewayAccountPage{
-			Total:    usersPage.Total,
-			Page:     int32(page),
-			PageSize: int32(pageSize),
-		}, nil
+	if search != "" {
+		if segment == "" || segment == "all" {
+			directoryPage, readErr := s.Gateway.DirectoryUsers(ctx, page, pageSize, search)
+			if readErr != nil {
+				return nil, readErr
+			}
+			users, total = directoryPage.Items, directoryPage.Total
+		} else {
+			_, users, total, err = s.scanOperatorDirectory(ctx, search, segment, offset, pageSize)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	out := &api.OperatorGatewayAccountPage{Total: total, Page: int32(page), PageSize: int32(pageSize), Summary: summary}
+	if len(users) == 0 {
+		return out, nil
 	}
 
-	userIDs := make([]int64, 0, len(usersPage.Items))
-	actorIDs := make([]string, 0, len(usersPage.Items))
-	for _, user := range usersPage.Items {
+	userIDs := make([]int64, 0, len(users))
+	actorIDs := make([]string, 0, len(users))
+	for _, user := range users {
 		userIDs = append(userIDs, user.ID)
 		actorIDs = append(actorIDs, strconv.FormatInt(user.ID, 10))
 	}
@@ -78,6 +100,14 @@ func (s *Service) ListOperatorAccounts(ctx context.Context, r *api.ListOperatorA
 	if err != nil {
 		return nil, err
 	}
+	classifications, err := s.queryAccountClassificationMap(ctx, actorIDs)
+	if err != nil {
+		return nil, err
+	}
+	profiles, err := s.queryOperatorAccountProfiles(ctx, actorIDs)
+	if err != nil {
+		return nil, err
+	}
 	walletBindings := map[string]string{}
 	if s.GatewayStore != nil {
 		walletBindings, err = s.GatewayStore.ReadActiveWalletBindingsBySubjects(ctx, actorIDs)
@@ -88,32 +118,49 @@ func (s *Service) ListOperatorAccounts(ctx context.Context, r *api.ListOperatorA
 
 	usageMap, keyCounts := s.enrichGatewayDirectoryUsers(ctx, userIDs)
 
-	items := make([]*api.OperatorGatewayAccount, 0, len(usersPage.Items))
-	for _, user := range usersPage.Items {
+	items := make([]*api.OperatorGatewayAccount, 0, len(users))
+	for _, user := range users {
 		actorID := strconv.FormatInt(user.ID, 10)
 		isBootstrap := s.isBootstrapAdmin(actorID)
 		isAdmin := isBootstrap || adminMap[actorID]
 		purchaseEnabled, hasPurchaseRow := purchaseMap[actorID]
-		if !hasPurchaseRow {
-			purchaseEnabled = isAdmin
-		}
+		classification := classifications[actorID]
+		effectiveSegment, explicit := resolveEffectiveSegment(classification, isAdmin)
 		relayEnabled, hasRelayRow := relayMap[actorID]
-		if !hasRelayRow {
-			relayEnabled = isAdmin
+		profile := profiles[actorID]
+		boundTenantID := walletBindings[actorID]
+		adoption := gatewayOnlyUnactivated
+		if profile.hasCloudFact || (profile.tenantID != "" && profile.tenantID == boundTenantID) ||
+			hasPurchaseRow || hasRelayRow || len(packageMap[actorID]) > 0 || isAdmin {
+			adoption = cloudActivated
 		}
 		account := &api.OperatorGatewayAccount{
-			ActorId:                  actorID,
-			Email:                    user.Email,
-			Status:                   user.Status,
-			WorkspacePurchaseEnabled: purchaseEnabled,
-			PlatformAdminEnabled:     isAdmin,
-			IsBootstrapAdmin:         isBootstrap,
-			LinkRelayEnabled:         relayEnabled,
-			PackageEntitlements:      packageMap[actorID],
-			WalletAvailable:          !user.BalanceUnavailable,
-			WalletUsdMicros:          user.BalanceUSDMicros,
+			ActorId:                   actorID,
+			Email:                     user.Email,
+			Status:                    user.Status,
+			WorkspacePurchaseEnabled:  effectiveBundleEntitlement(purchaseEnabled, hasPurchaseRow, isAdmin, effectiveSegment),
+			WorkspacePurchaseExplicit: hasPurchaseRow,
+			PlatformAdminEnabled:      isAdmin,
+			IsBootstrapAdmin:          isBootstrap,
+			LinkRelayEnabled:          effectiveBundleEntitlement(relayEnabled, hasRelayRow, isAdmin, effectiveSegment),
+			LinkRelayExplicit:         hasRelayRow,
+			Segment:                   effectiveSegment,
+			SegmentExplicit:           explicit,
+			BillingGroup:              classification.billingGroup,
+			ClassificationNotes:       classification.notes,
+			CloudAdoption:             adoption,
+			PackageEntitlements:       packageMap[actorID],
+			WalletAvailable:           !user.BalanceUnavailable,
+			WalletUsdMicros:           user.BalanceUSDMicros,
 		}
-		if boundTenantID, bound := walletBindings[actorID]; bound && strings.TrimSpace(boundTenantID) != "" {
+		if profile.tenantID != "" {
+			account.TenantId = proto.String(profile.tenantID)
+			account.TenantName = proto.String(profile.name)
+			if profile.status == "active" || profile.status == "suspended" {
+				account.TenantStatus = proto.String(profile.status)
+			}
+			account.WalletBindingActive = profile.tenantID == boundTenantID
+		} else if boundTenantID != "" {
 			account.TenantId = proto.String(boundTenantID)
 			account.WalletBindingActive = true
 		}
@@ -139,12 +186,111 @@ func (s *Service) ListOperatorAccounts(ctx context.Context, r *api.ListOperatorA
 		items = append(items, account)
 	}
 
-	return &api.OperatorGatewayAccountPage{
-		Items:    items,
-		Total:    usersPage.Total,
-		Page:     int32(page),
-		PageSize: int32(pageSize),
-	}, nil
+	out.Items = items
+	return out, nil
+}
+
+// Scan lightweight directory metadata to compute segment counts and choose the
+// requested page. Search applies to the items and their total; the summary
+// always describes the full Gateway directory.
+func (s *Service) scanOperatorDirectory(ctx context.Context, search, filter string, offset int64, size int) (*api.OperatorAccountSegmentSummary, []GatewayDirectoryUser, int64, error) {
+	summary := &api.OperatorAccountSegmentSummary{}
+	items := make([]GatewayDirectoryUser, 0, size)
+	var matched, scanned int64
+	seen := map[int64]struct{}{}
+	for page := 1; ; page++ {
+		directory, err := s.Gateway.DirectoryUsers(ctx, page, operatorAccountsMaxPageSize, search)
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		if page == 1 {
+			summary.TotalGatewayUsers = directory.Total
+		} else if summary.TotalGatewayUsers != directory.Total {
+			return nil, nil, 0, status.Error(codes.Unavailable, "Gateway directory changed during pagination")
+		}
+		actorIDs := make([]string, 0, len(directory.Items))
+		for _, user := range directory.Items {
+			if _, duplicate := seen[user.ID]; duplicate {
+				return nil, nil, 0, status.Error(codes.Unavailable, "Gateway directory changed during pagination")
+			}
+			seen[user.ID] = struct{}{}
+			actorIDs = append(actorIDs, strconv.FormatInt(user.ID, 10))
+		}
+		classifications, err := s.queryAccountClassificationMap(ctx, actorIDs)
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		admins, err := s.platformAdminStates(ctx, actorIDs)
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		for i, user := range directory.Items {
+			actorID := actorIDs[i]
+			segment, _ := resolveEffectiveSegment(classifications[actorID], admins[actorID])
+			switch segment {
+			case segmentExternalCommercial:
+				summary.ExternalCommercialCount++
+			case segmentInternalStaff:
+				summary.InternalStaffCount++
+			case segmentSandboxTest:
+				summary.SandboxTestCount++
+			case segmentUnclassified:
+				summary.UnclassifiedCount++
+				if !user.BalanceUnavailable && user.BalanceUSDMicros != 0 {
+					summary.UnclassifiedWithBalanceCount++
+				}
+			}
+			if filter == "" || filter == "all" || filter == segment ||
+				(filter == "internal_and_test" && (segment == segmentInternalStaff || segment == segmentSandboxTest)) {
+				if matched >= offset && len(items) < size {
+					items = append(items, user)
+				}
+				matched++
+			}
+		}
+		scanned += int64(len(directory.Items))
+		if page >= directory.Pages {
+			break
+		}
+	}
+	if scanned != summary.TotalGatewayUsers {
+		return nil, nil, 0, status.Error(codes.Unavailable, "Gateway directory read is incomplete")
+	}
+	return summary, items, matched, nil
+}
+
+type operatorAccountProfile struct {
+	tenantID, name, status string
+	hasCloudFact           bool
+}
+
+func (s *Service) queryOperatorAccountProfiles(ctx context.Context, actorIDs []string) (map[string]operatorAccountProfile, error) {
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT actors.id, t.id, t.name, t.status,
+			EXISTS(SELECT 1 FROM tenant.customer_accounts WHERE actor_id=actors.id)
+			OR EXISTS(SELECT 1 FROM tenant.service_entitlements WHERE actor_id=actors.id)
+			OR EXISTS(SELECT 1 FROM tenant.platform_admins WHERE actor_id=actors.id)
+		FROM unnest($1::text[]) AS actors(id)
+		LEFT JOIN tenant.tenant_members m ON m.actor_id=actors.id AND m.role='owner' AND m.revoked_at IS NULL
+		LEFT JOIN tenant.tenants t ON t.id=m.tenant_id`, actorIDs)
+	if err != nil {
+		return nil, persistence(err)
+	}
+	defer rows.Close()
+	out := make(map[string]operatorAccountProfile, len(actorIDs))
+	for rows.Next() {
+		var actorID string
+		var id, name, tenantStatus sql.NullString
+		var hasCloudFact bool
+		if err := rows.Scan(&actorID, &id, &name, &tenantStatus, &hasCloudFact); err != nil {
+			return nil, persistence(err)
+		}
+		out[actorID] = operatorAccountProfile{id.String, name.String, tenantStatus.String, hasCloudFact}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, persistence(err)
+	}
+	return out, nil
 }
 
 func (s *Service) queryPurchaseEligibilityMap(ctx context.Context, actorIDs []string) (map[string]bool, error) {

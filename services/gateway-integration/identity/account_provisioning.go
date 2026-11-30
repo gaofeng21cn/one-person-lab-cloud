@@ -28,8 +28,7 @@ const provisionAccountOperation = "ProvisionOperatorAccount"
 // command. It resolves through the contract's Operation kind vocabulary.
 const provisionAccountKind = "provision_account"
 
-// The admission a customer account may be opened with. A full Cloud customer
-// may buy Workspaces; a Gateway-only customer may not.
+// Account admission records how the Cloud account was opened.
 const (
 	accountAdmissionFullCloudCustomer = "full_cloud_customer"
 	accountAdmissionGatewayOnly       = "gateway_only"
@@ -61,6 +60,7 @@ type provisionAccountInput struct {
 	Password  string
 	Name      string
 	Admission string
+	Segment   string
 }
 
 // provisionAccountState is the durable answer of one account-opening command.
@@ -180,7 +180,12 @@ func (s *Service) ProvisionOperatorAccount(ctx context.Context, r *api.Provision
 // fingerprint is keyed with the owner's own secret: the stored value proves a
 // replay without ever exposing the credential.
 func provisionAccountFingerprint(input provisionAccountInput) string {
-	return strings.Join([]string{input.Email, input.Password, input.Name, input.Admission}, "\x00")
+	fields := []string{input.Email, input.Password, input.Name, input.Admission}
+	// Preserve the fingerprint of pre-segmentation requests using the same defaults.
+	if input.Segment != provisionDefaultSegment(input.Admission) {
+		fields = append(fields, input.Segment)
+	}
+	return strings.Join(fields, "\x00")
 }
 
 // canonicalProvisionAccountInput validates and normalizes one command body.
@@ -209,7 +214,22 @@ func canonicalProvisionAccountInput(body *api.ProvisionAccountRequest) (provisio
 	default:
 		return provisionAccountInput{}, status.Error(codes.InvalidArgument, "an invalid admission")
 	}
-	return provisionAccountInput{Email: email, Password: password, Name: name, Admission: admission}, nil
+	segment := provisionDefaultSegment(admission)
+	if body.Segment != nil {
+		var err error
+		segment, err = normalizeAccountSegment(body.GetSegment())
+		if err != nil {
+			return provisionAccountInput{}, err
+		}
+	}
+	return provisionAccountInput{Email: email, Password: password, Name: name, Admission: admission, Segment: segment}, nil
+}
+
+func provisionDefaultSegment(admission string) string {
+	if admission == accountAdmissionFullCloudCustomer {
+		return segmentExternalCommercial
+	}
+	return segmentUnclassified
 }
 
 // provisionAccountCommand is one account-opening command in flight.
@@ -254,19 +274,14 @@ func (c *provisionAccountCommand) run(ctx context.Context) (*api.OperatorAccount
 		return nil, e
 	}
 
-	eligibility, e := c.setPurchaseEligibility(ctx, account)
-	if e != nil {
-		return nil, c.fail(ctx, e)
-	}
-	// The granted policy is the owner's own fact, so the receipt reports what it
-	// applied rather than what the command asked for.
-	c.state.WorkspacePurchaseEnabled = eligibility
-	if e := c.service.updateProvisionAccountState(ctx, c.reservation, c.state); e != nil {
-		return nil, e
-	}
 	if e := c.bindWallet(ctx, account, tenantID); e != nil {
 		return nil, c.fail(ctx, e)
 	}
+	eligibility, e := c.persistClassification(ctx, account.ActorID)
+	if e != nil {
+		return nil, c.fail(ctx, e)
+	}
+	c.state.WorkspacePurchaseEnabled = eligibility
 	return c.settle(ctx, "succeeded", "confirmed", "")
 }
 
@@ -354,39 +369,59 @@ func (c *provisionAccountCommand) admitTenant(ctx context.Context, account custo
 	return operation.GetResourceId(), nil
 }
 
-// setPurchaseEligibility grants the account its Workspace purchase policy. A
-// Gateway-only customer is not eligible for a new Workspace. The granted
-// eligibility is returned so the receipt reports the owner's own policy.
-func (c *provisionAccountCommand) setPurchaseEligibility(ctx context.Context, account customerAccountRow) (bool, error) {
-	enabled := c.input.Admission == accountAdmissionFullCloudCustomer
-	call := c.derivedCall("provision-eligibility:" + account.ID)
-	_, e := c.service.SetWorkspacePurchaseEligibility(ctx, &api.SetWorkspacePurchaseEligibilityRpcRequest{
-		Context:       call,
-		TargetActorId: account.ActorID,
-		Body: &api.SetWorkspacePurchaseEligibilityRequest{
-			ConfirmationAccountId: account.ActorID,
-			Enabled:               enabled,
-			Reason:                "account_activation",
-		},
-	})
-	if e != nil {
-		return false, e
+// Record the opening segment without replacing a classification an operator
+// already wrote while the account-opening command was awaiting confirmation.
+func (c *provisionAccountCommand) persistClassification(ctx context.Context, actorID string) (bool, error) {
+	tx, err := c.service.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return false, persistence(err)
 	}
-	return enabled, nil
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `
+		INSERT INTO tenant.account_classifications(actor_id,segment,reason,updated_by)
+		VALUES($1,$2,'account_activation',$3) ON CONFLICT (actor_id) DO NOTHING`, actorID, c.input.Segment, c.call.GetActorId())
+	if err != nil {
+		return false, persistence(err)
+	}
+	inserted, err := result.RowsAffected()
+	if err != nil {
+		return false, persistence(err)
+	}
+	if inserted == 1 {
+		if err := c.service.recordAudit(ctx, tx, auditEvent{
+			tenantID: c.state.TenantID, actorID: c.call.GetActorId(), action: "account.classification.set",
+			resourceType: "account", resourceID: actorID, requestID: c.call.GetRequestId(),
+			details: map[string]any{"segment": c.input.Segment, "reason": "account_activation"}, outcome: "succeeded",
+		}); err != nil {
+			return false, err
+		}
+	}
+	purchase, _, err := c.service.readBundleEntitlements(ctx, tx, actorID)
+	if err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, persistence(err)
+	}
+	return purchase, nil
 }
 
 // bindWallet binds the Gateway wallet the Tenant pays from. The derived
 // command key is stable, so a replay reads the binding it already made back
 // instead of attempting a second one.
 func (c *provisionAccountCommand) bindWallet(ctx context.Context, account customerAccountRow, tenantID string) error {
-	call := c.derivedCall("provision-binding:" + tenantID)
+	return c.service.bindAccountWallet(ctx, c.call, "provision-binding:"+tenantID, account.ActorID, tenantID, c.authorizationReceipt)
+}
+
+func (s *Service) bindAccountWallet(ctx context.Context, originalCall *api.CallContext, key, actorID, tenantID, receipt string) error {
+	call := derivedAccountCall(originalCall, key)
 	call.Scope = &api.AuthorizationScope{Scope: &api.AuthorizationScope_Tenant{Tenant: &api.TenantScope{TenantId: tenantID}}}
-	readback, e := c.service.BindWallet(ctx, &api.WalletBindingCommand{
+	readback, e := s.BindWallet(ctx, &api.WalletBindingCommand{
 		Context:                call,
 		TargetTenantId:         tenantID,
-		BillingSub2ApiUserId:   account.ActorID,
+		BillingSub2ApiUserId:   actorID,
 		ExpectedBindingVersion: 0,
-		AuthorizationReceiptId: c.authorizationReceipt,
+		AuthorizationReceiptId: receipt,
 	})
 	if e != nil {
 		return e
@@ -400,10 +435,14 @@ func (c *provisionAccountCommand) bindWallet(ctx context.Context, account custom
 // tenantName is the presentation name of the admitted Tenant. It is the
 // operator's supplied name or the account's email local part.
 func (c *provisionAccountCommand) tenantName() string {
-	if c.input.Name != "" {
-		return c.input.Name
+	return accountTenantName(c.input.Name, c.input.Email)
+}
+
+func accountTenantName(name, email string) string {
+	if name != "" {
+		return name
 	}
-	name := c.input.Email
+	name = email
 	if at := strings.IndexByte(name, '@'); at > 0 {
 		name = name[:at]
 	}
@@ -423,7 +462,11 @@ func (c *provisionAccountCommand) tenantName() string {
 // the live session. A context issued for one action is not evidence for
 // another, so the owner re-authorizes every step instead of replaying it.
 func (c *provisionAccountCommand) derivedCall(key string) *api.CallContext {
-	derived := proto.Clone(c.call).(*api.CallContext)
+	return derivedAccountCall(c.call, key)
+}
+
+func derivedAccountCall(call *api.CallContext, key string) *api.CallContext {
+	derived := proto.Clone(call).(*api.CallContext)
 	derived.IdempotencyKey = key
 	derived.AuthorizationContextId = ""
 	return derived
@@ -660,6 +703,7 @@ func (s *Service) writeProvisionAccountOperation(ctx context.Context, command *p
 		"email":     command.input.Email,
 		"name":      command.input.Name,
 		"admission": command.input.Admission,
+		"segment":   command.input.Segment,
 	})
 	if e != nil {
 		return persistence(e)

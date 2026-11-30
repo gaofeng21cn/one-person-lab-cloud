@@ -295,21 +295,28 @@ export function parseConsoleRoute(pathname: string): ConsoleRoute | null {
 
 export function useConsoleRouter() {
   const [path, setPath] = useState(() => normalizePath(window.location.pathname));
+  const [search, setSearch] = useState(() => window.location.search);
 
   useEffect(() => {
-    const onPopState = () => setPath(normalizePath(window.location.pathname));
+    const onPopState = () => {
+      setPath(normalizePath(window.location.pathname));
+      setSearch(window.location.search);
+    };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
   const navigate = useCallback((next: string, replace = false) => {
     const previous = window.location.pathname;
-    const normalized = normalizePath(next);
-    if (replace) window.history.replaceState({}, "", normalized);
-    else window.history.pushState({}, "", normalized);
+    const targetUrl = new URL(next, window.location.origin);
+    const normalizedPath = normalizePath(targetUrl.pathname);
+    const normalizedTarget = `${normalizedPath}${targetUrl.search}${targetUrl.hash}`;
+    if (replace) window.history.replaceState({}, "", normalizedTarget);
+    else window.history.pushState({}, "", normalizedTarget);
     setPath(normalizePath(window.location.pathname));
+    setSearch(window.location.search);
     if (previous !== window.location.pathname) window.scrollTo(0, 0);
   }, []);
 
-  return { path, route: parseConsoleRoute(path), navigate };
+  return { path, search, route: parseConsoleRoute(path), navigate };
 }
