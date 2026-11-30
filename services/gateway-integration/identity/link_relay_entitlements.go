@@ -23,7 +23,7 @@ const linkRelaySeedDirectoryPageSize = 50
 
 // readActorLinkRelayEntitlement resolves fail-closed Link Relay admission for one actor:
 // an explicit row in tenant.link_relay_entitlements always wins, while missing rows
-// fall back to platform administrator status only.
+// fall back to platform administrator or commercial segment admission.
 func (s *Service) readActorLinkRelayEntitlement(ctx context.Context, actorID string) (bool, string, *time.Time, error) {
 	var enabled bool
 	var reason string
@@ -34,12 +34,15 @@ func (s *Service) readActorLinkRelayEntitlement(ctx context.Context, actorID str
 		actorID,
 	).Scan(&enabled, &reason, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		admin, adminErr := s.isPlatformAdmin(ctx, actorID)
+		segment, _, admin, adminErr := s.readActorClassificationDefaults(ctx, s.DB, actorID)
 		if adminErr != nil {
 			return false, "", nil, adminErr
 		}
 		if admin {
 			return true, "platform_admin_default", nil, nil
+		}
+		if segment == segmentExternalCommercial {
+			return true, "external_commercial_default", nil, nil
 		}
 		return false, "", nil, nil
 	}
@@ -196,7 +199,7 @@ func (s *Service) SetLinkRelayEntitlement(ctx context.Context, r *api.SetLinkRel
 			return auditErr
 		}
 		proto.Merge(out, &api.LinkRelayEntitlementCommand{
-			OperationId:      "link-relay-" + hash(c.GetIdempotencyKey()+":"+targetActorID)[:18],
+			OperationId:      "link-relay-" + hash(c.GetIdempotencyKey() + ":" + targetActorID)[:18],
 			AccountId:        targetActorID,
 			Status:           "succeeded",
 			LinkRelayEnabled: enabled,

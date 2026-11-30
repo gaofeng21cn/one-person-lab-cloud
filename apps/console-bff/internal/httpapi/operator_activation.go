@@ -32,6 +32,7 @@ type activationInput struct {
 	Password  *string `json:"password"`
 	Name      *string `json:"name,omitempty"`
 	Admission *string `json:"admission,omitempty"`
+	Segment   *string `json:"segment,omitempty"`
 }
 
 func (s *Server) registerOperatorActivationRoutes(mux *http.ServeMux) {
@@ -107,7 +108,7 @@ func (s *Server) operatorActivationHandler(w http.ResponseWriter, r *http.Reques
 
 // body is the canonical owner command the browser input maps to.
 func (i activationInput) body() *api.ProvisionAccountRequest {
-	body := &api.ProvisionAccountRequest{Email: stringValueOf(i.Email), Password: stringValueOf(i.Password)}
+	body := &api.ProvisionAccountRequest{Email: stringValueOf(i.Email), Password: stringValueOf(i.Password), Segment: i.Segment}
 	if i.Name != nil {
 		body.Name = proto.String(*i.Name)
 	}
@@ -153,6 +154,10 @@ func decodeActivationInput(w http.ResponseWriter, r *http.Request) (activationIn
 	}
 	if input.Admission != nil && *input.Admission != "full_cloud_customer" && *input.Admission != "gateway_only" {
 		writePublisherError(w, r, 400, "invalid_request", "invalid admission")
+		return activationInput{}, false
+	}
+	if input.Segment != nil && !validAccountSegment(*input.Segment) {
+		writePublisherError(w, r, 400, "invalid_request", "invalid account segment")
 		return activationInput{}, false
 	}
 	return input, true

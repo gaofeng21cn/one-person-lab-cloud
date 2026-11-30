@@ -66,9 +66,12 @@ func TestOperatorAccountsGatewayDirectReadAndSearch(t *testing.T) {
 			Total:    1,
 			Page:     2,
 			PageSize: 5,
+			Summary:  &api.OperatorAccountSegmentSummary{TotalGatewayUsers: 3, UnclassifiedCount: 2, UnclassifiedWithBalanceCount: 1, InternalStaffCount: 1},
 			Items: []*api.OperatorGatewayAccount{
 				{
 					ActorId:                  "45",
+					Segment:                  "unclassified",
+					CloudAdoption:            "cloud_activated",
 					Email:                    "gatewayonly@example.test",
 					Status:                   "active",
 					WorkspacePurchaseEnabled: false,
@@ -92,14 +95,14 @@ func TestOperatorAccountsGatewayDirectReadAndSearch(t *testing.T) {
 		},
 	}
 	handler := (&Server{identity: identity, tenant: tenant}).Handler()
-	req := httptest.NewRequest(http.MethodGet, "/api/v2/operator/accounts?page=2&pageSize=5&search=gatewayonly", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/operator/accounts?page=2&pageSize=5&search=gatewayonly&segment=unclassified", nil)
 	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "session-admin"})
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	if tenant.listReq == nil || tenant.listReq.GetPage() != 2 || tenant.listReq.GetPageSize() != 5 || tenant.listReq.GetSearch() != "gatewayonly" {
+	if tenant.listReq == nil || tenant.listReq.GetPage() != 2 || tenant.listReq.GetPageSize() != 5 || tenant.listReq.GetSearch() != "gatewayonly" || tenant.listReq.GetSegment() != "unclassified" {
 		t.Fatalf("unexpected owner request: %+v", tenant.listReq)
 	}
 	if call := tenant.entitlementReq.GetContext(); !proto.Equal(call, tenant.listReq.GetContext()) ||
@@ -114,7 +117,13 @@ func TestOperatorAccountsGatewayDirectReadAndSearch(t *testing.T) {
 			Total    int64 `json:"total"`
 			Page     int   `json:"page"`
 			PageSize int   `json:"pageSize"`
-			Items    []struct {
+			Summary  struct {
+				TotalGatewayUsers            int64 `json:"totalGatewayUsers"`
+				UnclassifiedWithBalanceCount int64 `json:"unclassifiedWithBalanceCount"`
+			} `json:"summary"`
+			Items []struct {
+				Segment              string `json:"segment"`
+				CloudAdoption        string `json:"cloudAdoption"`
 				AccountID            string `json:"accountId"`
 				ConsoleUserID        string `json:"consoleUserId"`
 				Role                 string `json:"role"`
@@ -148,6 +157,10 @@ func TestOperatorAccountsGatewayDirectReadAndSearch(t *testing.T) {
 		t.Fatalf("unexpected envelope: %+v", env)
 	}
 	got := env.Data.Items[0]
+	if got.Segment != "unclassified" || got.CloudAdoption != "cloud_activated" ||
+		env.Data.Summary.TotalGatewayUsers != 3 || env.Data.Summary.UnclassifiedWithBalanceCount != 1 {
+		t.Fatalf("classification projection or summary missing: %+v", env)
+	}
 	if got.AccountID != "45" || got.Sub2APIUserID != "45" || got.ConsoleUserID != "" || got.Role != "user" || !got.Wallet.Available || got.Wallet.Data.UsdMicros != "1234000" || got.Usage.Available || !got.KeyCount.Available || got.KeyCount.Data != 3 {
 		t.Fatalf("unexpected gateway-only item projection: %+v", got)
 	}

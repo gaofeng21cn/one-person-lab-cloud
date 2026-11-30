@@ -7,6 +7,7 @@ import type {
   OperatorAccountCommandDTO,
   OperatorAccountDTO,
   OperatorAccountPageDTO,
+  OperatorOverviewDTO,
   OperatorPlatformAdminCommandDTO,
   OperatorProvisionAccountCommandDTO,
   OperatorWorkspacePurchaseEligibilityCommandDTO,
@@ -922,6 +923,235 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
     await openAccounts(page, demo.origin);
     const unavailableInspector = await openInspector(page, gatewayUser.email);
     await unavailableInspector.getByText("软件目录暂不可用", { exact: true }).waitFor({ state: "visible" });
+  } finally {
+    await browser.close();
+    await demo.close();
+  }
+});
+
+test("Operator Console supports commercial segmentation tabs, Overview classification link, batch triage, Gateway enrollment, and converged inspector tabs", { timeout: 60_000 }, async () => {
+  const demo = await startConsoleDemoServer({ port: 0, log: false });
+  const browser = await launchBrowser({ headless: true });
+
+  const commercialCustomer: OperatorAccountDTO = {
+    ...account("acct-comm-1", "paying@example.com"),
+    sub2apiUserId: "101",
+    segment: "external_commercial",
+    segmentExplicit: true,
+    cloudAdoption: "cloud_activated",
+    tenantId: "tenant-101",
+    tenantName: "Paying Customer",
+    tenantStatus: "active",
+    walletBindingActive: true,
+    workspacePurchaseEnabled: true,
+    linkRelayEnabled: true,
+    wallet: source({ userId: "101", currency: "USD", usdMicros: "12000000", status: "active" })
+  };
+
+  let unclassifiedGatewayUser: OperatorAccountDTO = {
+    ...account("102", "big-test@example.com", { workspacePurchaseEnabled: false }),
+    sub2apiUserId: "102",
+    consoleUserId: "",
+    segment: "unclassified",
+    segmentExplicit: false,
+    cloudAdoption: "gateway_only_unactivated",
+    linkRelayEnabled: false,
+    wallet: source({ userId: "102", currency: "USD", usdMicros: "5000000000", status: "active" })
+  };
+
+  const batchPayloads: Array<{ actorIds: string[]; segment: string; reason: string }> = [];
+  const enrollPayloads: Array<{ actorId: string; segment: string; reason: string }> = [];
+  const suspendCalls: string[] = [];
+
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.route("**/api/v2/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/v2/auth/session") {
+        return fulfill(route, {
+          actorId: "43",
+          displayName: "Operator",
+          email: "operator@example.com",
+          isOperator: true,
+          permissions: ["createPublisherNamespace", "listOperatorAccounts", "setPlatformAdmin", "setWorkspacePurchaseEligibility"],
+          csrfToken: "csrf-fixture",
+          expiresAt: "2099-01-01T00:00:00Z"
+        });
+      }
+      if (url.pathname === "/api/v2/operator/software-packages") {
+        return fulfill(route, source({ configured: true, items: [] }));
+      }
+      if (url.pathname === "/api/v2/operator/announcements") {
+        return fulfill(route, source({ items: [], total: 0, page: 1, pageSize: 20 }));
+      }
+      if (url.pathname === "/api/v2/operator/overview") {
+        const unclassifiedCount = unclassifiedGatewayUser.segment === "unclassified" ? 1 : 0;
+        const overview: OperatorOverviewDTO = {
+          accounts: source({
+            total: 1,
+            active: 1,
+            disabled: 0,
+            scope: "external_commercial",
+            totalGatewayUsers: 2,
+            unclassifiedCount,
+            unclassifiedWithBalanceCount: unclassifiedCount,
+            internalAndTestCount: unclassifiedGatewayUser.segment === "sandbox_test" ? 1 : 0
+          }),
+          wallet: source({ currency: "USD", usdMicros: "12000000" }),
+          keys: source({ total: 2 }),
+          usage: source({ todayActualCostUsdMicros: 0, totalActualCostUsdMicros: 50000 }),
+          workspaces: source({ total: 1 }),
+          resources: source({ total: 1 }),
+          reconciliation: source({ total: 0 }),
+          health: source({
+            controlPlane: { status: "healthy", observedAt: fetchedAt, latencyMs: 10 },
+            sub2api: { status: "healthy", observedAt: fetchedAt, latencyMs: 12 },
+            workspace: { status: "healthy", observedAt: fetchedAt, latencyMs: 8 },
+            fabric: { status: "healthy", observedAt: fetchedAt, latencyMs: 15 },
+            runtime: { status: "healthy", observedAt: fetchedAt, latencyMs: 9 }
+          })
+        };
+        return fulfill(route, source(overview));
+      }
+      if (url.pathname === "/api/v2/operator/accounts" && route.request().method() === "GET") {
+        const segment = url.searchParams.get("segment") || "external_commercial";
+        const all = [commercialCustomer, unclassifiedGatewayUser];
+        const items = all.filter((entry) => {
+          if (segment === "external_commercial") return entry.segment === "external_commercial";
+          if (segment === "unclassified") return entry.segment === "unclassified";
+          if (segment === "internal_and_test") return entry.segment === "internal_staff" || entry.segment === "sandbox_test";
+          return true;
+        });
+        return fulfill(route, source({
+          items,
+          total: items.length,
+          page: 1,
+          pageSize: 20,
+          summary: {
+            externalCommercialCount: all.filter((entry) => entry.segment === "external_commercial").length,
+            unclassifiedCount: all.filter((entry) => entry.segment === "unclassified").length,
+            internalStaffCount: all.filter((entry) => entry.segment === "internal_staff").length,
+            sandboxTestCount: all.filter((entry) => entry.segment === "sandbox_test").length,
+            unclassifiedWithBalanceCount: all.filter((entry) => entry.segment === "unclassified").length,
+            totalGatewayUsers: all.length
+          }
+        }));
+      }
+      if (url.pathname === "/api/v2/operator/accounts/classifications/batch" && route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as { actorIds: string[]; segment: "sandbox_test"; reason: string };
+        batchPayloads.push(body);
+        unclassifiedGatewayUser = {
+          ...unclassifiedGatewayUser,
+          segment: body.segment,
+          segmentExplicit: true
+        };
+        return fulfill(route, {
+          operationId: "batch-op-1",
+          updatedCount: 1,
+          skippedCount: 0,
+          updatedAccountIds: ["102"],
+          segment: body.segment,
+          status: "succeeded"
+        });
+      }
+      if (url.pathname === "/api/v2/operator/accounts/102/enroll" && route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as { segment: "external_commercial"; reason: string };
+        enrollPayloads.push({ actorId: "102", segment: body.segment, reason: body.reason });
+        unclassifiedGatewayUser = {
+          ...unclassifiedGatewayUser,
+          accountId: "acct-enrolled-102",
+          segment: body.segment,
+          segmentExplicit: true,
+          cloudAdoption: "cloud_activated",
+          tenantId: "tenant-102",
+          tenantName: "Enrolled Customer",
+          tenantStatus: "active",
+          walletBindingActive: true,
+          workspacePurchaseEnabled: true
+        };
+        return fulfill(route, {
+          operationId: "enroll-op-102",
+          accountId: "acct-enrolled-102",
+          actorId: "102",
+          tenantId: "tenant-102",
+          segment: body.segment,
+          cloudAdoption: "cloud_activated",
+          walletBindingActive: true,
+          status: "succeeded"
+        });
+      }
+      if (url.pathname === "/api/v2/admin/recharge-records" && route.request().method() === "GET") {
+        return fulfill(route, { items: [] });
+      }
+      if (url.pathname === "/api/v2/admin/tenants/tenant-102/suspend" && route.request().method() === "POST") {
+        suspendCalls.push("tenant-102");
+        unclassifiedGatewayUser = { ...unclassifiedGatewayUser, tenantStatus: "suspended" };
+        return fulfill(route, {
+          operationId: "op-suspend-102",
+          owner: "tenant",
+          kind: "tenant_suspend",
+          resourceId: "tenant-102",
+          status: "succeeded",
+          stage: "succeeded",
+          requestId: "req-suspend-102",
+          createdAt: fetchedAt,
+          updatedAt: fetchedAt
+        });
+      }
+      return fulfill(route, { error: `unexpected_route:${url.pathname}` }, 500);
+    });
+
+    await page.goto(`${demo.origin}/admin/overview`, { waitUntil: "domcontentloaded" });
+    await page.getByText("1 位有余额账号待分类", { exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("button", { name: "去分类", exact: true }).click();
+    await page.waitForFunction(() => window.location.pathname === "/admin/accounts" && window.location.search.includes("segment=unclassified"));
+
+    const unclassifiedTab = page.getByRole("tab", { name: /待分类/ });
+    assert.equal(await unclassifiedTab.getAttribute("aria-selected"), "true");
+    await accountRow(page, "big-test@example.com").getByText(/建议：测试账号（高余额/).waitFor({ state: "visible" });
+
+    // Batch classify the high-balance Gateway user into sandbox_test.
+    await accountRow(page, "big-test@example.com").getByRole("checkbox", { name: "选择 big-test@example.com" }).click();
+    await page.locator(".operator-accounts-batchbar .console-field")
+      .filter({ has: page.getByText("目标商业分组", { exact: true }) })
+      .locator(".console-select")
+      .getByRole("button")
+      .click();
+    await page.getByRole("option", { name: "测试与沙盒", exact: true }).click();
+    await page.getByLabel("批处理原因").fill("confirm test wallet");
+    await page.getByRole("button", { name: "批量确认分类（1）", exact: true }).click();
+    await page.getByRole("dialog", { name: "批量归类 1 位用户" }).getByRole("button", { name: "确认批量归类", exact: true }).click();
+    await page.getByText("当前没有待分类用户", { exact: true }).waitFor({ state: "visible" });
+
+    // Switch to 内部与测试 tab, enroll the Gateway user, then verify Wallet & Lifecycle tabs.
+    await page.getByRole("tab", { name: /内部与测试/ }).click();
+    const inspector = await openInspector(page, "big-test@example.com");
+    await inspector.getByRole("button", { name: "纳管为 Cloud 客户", exact: true }).click();
+    await inspector.locator(".inspector-enroll-box .console-field")
+      .filter({ has: page.getByText("纳管目标分组", { exact: true }) })
+      .locator(".console-select")
+      .getByRole("button")
+      .click();
+    await page.getByRole("option", { name: "OPL Cloud 客户", exact: true }).click();
+    await inspector.getByLabel("纳管原因").fill("upgrade customer");
+    await inspector.getByRole("button", { name: "确认纳管", exact: true }).click();
+
+    await page.getByRole("tab", { name: /OPL Cloud 客户/ }).click();
+    const enrolledInspector = await openInspector(page, "big-test@example.com");
+    await enrolledInspector.getByRole("tab", { name: "余额与账本", exact: true }).click();
+    await enrolledInspector.getByText("tenant-102", { exact: true }).first().waitFor({ state: "visible" });
+
+    await enrolledInspector.getByRole("tab", { name: "生命周期", exact: true }).click();
+    await enrolledInspector.getByRole("button", { name: "停用个人租户", exact: true }).click();
+    const suspendDialog = page.getByRole("dialog", { name: "停用个人租户" });
+    await suspendDialog.getByLabel("原因").fill("risk hold");
+    await suspendDialog.getByRole("button", { name: "确认停用", exact: true }).click();
+    await enrolledInspector.getByRole("button", { name: "恢复个人租户", exact: true }).waitFor({ state: "visible" });
+
+    assert.equal(batchPayloads.length, 1);
+    assert.deepEqual(batchPayloads[0], { actorIds: ["102"], segment: "sandbox_test", reason: "confirm test wallet" });
+    assert.deepEqual(enrollPayloads, [{ actorId: "102", segment: "external_commercial", reason: "upgrade customer" }]);
+    assert.deepEqual(suspendCalls, ["tenant-102"]);
   } finally {
     await browser.close();
     await demo.close();

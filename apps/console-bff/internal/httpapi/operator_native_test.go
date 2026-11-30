@@ -31,6 +31,9 @@ type operatorNativeTenantClient struct {
 }
 
 func (c *operatorNativeTenantClient) ListOperatorAccounts(ctx context.Context, request *api.ListOperatorAccountsRpcRequest, _ ...grpc.CallOption) (*api.OperatorGatewayAccountPage, error) {
+	if request.GetSegment() != "external_commercial" {
+		return nil, status.Error(codes.InvalidArgument, "overview must request commercial accounts")
+	}
 	if c.err != nil {
 		return nil, c.err
 	}
@@ -142,9 +145,13 @@ func TestOperatorOverviewComposesTheOwnersAnswers(t *testing.T) {
 	server := operatorNativeServer(identity)
 	server.tenant = &operatorNativeTenantClient{page: &api.OperatorGatewayAccountPage{
 		Total: 2, Page: 1, PageSize: operatorNativeAccountPageSize,
+		Summary: &api.OperatorAccountSegmentSummary{
+			TotalGatewayUsers: 20, ExternalCommercialCount: 2, UnclassifiedCount: 7,
+			UnclassifiedWithBalanceCount: 3, InternalStaffCount: 6, SandboxTestCount: 5,
+		},
 		Items: []*api.OperatorGatewayAccount{
-			{ActorId: "42", Status: "active", WalletAvailable: true, WalletUsdMicros: 5000000, KeyCountAvailable: true, KeyCount: 3, UsageAvailable: true, TodayActualCostUsdMicros: 100, TotalActualCostUsdMicros: 900},
-			{ActorId: "43", Status: "disabled", WalletAvailable: true, WalletUsdMicros: 1000000, KeyCountAvailable: true, KeyCount: 1, UsageAvailable: true, TodayActualCostUsdMicros: 50, TotalActualCostUsdMicros: 700},
+			{ActorId: "42", Segment: "external_commercial", Status: "active", WalletAvailable: true, WalletUsdMicros: 5000000, KeyCountAvailable: true, KeyCount: 3, UsageAvailable: true, TodayActualCostUsdMicros: 100, TotalActualCostUsdMicros: 900},
+			{ActorId: "43", Segment: "external_commercial", Status: "disabled", WalletAvailable: true, WalletUsdMicros: 1000000, KeyCountAvailable: true, KeyCount: 1, UsageAvailable: true, TodayActualCostUsdMicros: 50, TotalActualCostUsdMicros: 700},
 		},
 	}}
 	ownerWorkspaces := make([]*api.OperatorWorkspace, 0, 37)
@@ -165,6 +172,11 @@ func TestOperatorOverviewComposesTheOwnersAnswers(t *testing.T) {
 	accountFacts := accounts["data"].(map[string]any)
 	if accountFacts["total"] != float64(2) || accountFacts["active"] != float64(1) || accountFacts["disabled"] != float64(1) {
 		t.Fatalf("account facts=%v", accountFacts)
+	}
+	if accountFacts["scope"] != "external_commercial" || accountFacts["totalGatewayUsers"] != float64(20) ||
+		accountFacts["unclassifiedCount"] != float64(7) || accountFacts["unclassifiedWithBalanceCount"] != float64(3) ||
+		accountFacts["internalAndTestCount"] != float64(11) {
+		t.Fatalf("commercial scope or directory summary missing: %v", accountFacts)
 	}
 	wallet := data["wallet"].(map[string]any)
 	if wallet["source"] != "gateway" || wallet["available"] != true {
@@ -221,8 +233,8 @@ func TestOperatorOverviewNeverPublishesAPartialWalletTotal(t *testing.T) {
 	server.tenant = &operatorNativeTenantClient{page: &api.OperatorGatewayAccountPage{
 		Total: 2, Page: 1, PageSize: operatorNativeAccountPageSize,
 		Items: []*api.OperatorGatewayAccount{
-			{ActorId: "42", Status: "active", WalletAvailable: true, WalletUsdMicros: 5000000},
-			{ActorId: "43", Status: "active", WalletAvailable: false},
+			{ActorId: "42", Segment: "external_commercial", Status: "active", WalletAvailable: true, WalletUsdMicros: 5000000},
+			{ActorId: "43", Segment: "external_commercial", Status: "active", WalletAvailable: false},
 		},
 	}}
 	server.workspace = &operatorNativeWorkspaceClient{page: operatorNativeWorkspacePage(0, nil)}

@@ -86,7 +86,7 @@ func activationRequest(body string) *http.Request {
 	return request
 }
 
-const activationBody = `{"email":"customer@example.com","password":"CorrectHorseBatteryStaple!","name":"Customer One","admission":"full_cloud_customer"}`
+const activationBody = `{"email":"customer@example.com","password":"CorrectHorseBatteryStaple!","name":"Customer One","admission":"full_cloud_customer","segment":"external_commercial"}`
 
 // activationSucceededCommand is the owner's terminal answer for one finished
 // account-opening command: the opened account, its operation and the purchase
@@ -147,7 +147,7 @@ func TestOperatorActivationPublishesTheOwnerOperation(t *testing.T) {
 	}
 	body := tenant.provision.GetBody()
 	if body.GetEmail() != "customer@example.com" || body.GetPassword() != "CorrectHorseBatteryStaple!" ||
-		body.GetName() != "Customer One" || body.GetAdmission() != api.ProvisionAccountRequestAdmissionEnum_PROVISION_ACCOUNT_REQUEST_ADMISSION_ENUM_FULL_CLOUD_CUSTOMER {
+		body.GetName() != "Customer One" || body.GetSegment() != "external_commercial" || body.GetAdmission() != api.ProvisionAccountRequestAdmissionEnum_PROVISION_ACCOUNT_REQUEST_ADMISSION_ENUM_FULL_CLOUD_CUSTOMER {
 		t.Fatalf("owner command body=%+v", body)
 	}
 

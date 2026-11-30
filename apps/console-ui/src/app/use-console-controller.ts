@@ -55,7 +55,7 @@ const emptyRemote = <T,>(): RemoteState<T> => ({ value: null, loading: false, er
 
 const routePrefetchReads: Readonly<Record<string, readonly string[]>> = {
   "/admin/overview": ["/api/v2/operator/overview", "/api/v2/operator/announcements?page=1&pageSize=20"],
-  "/admin/accounts": ["/api/v2/operator/accounts?page=1&pageSize=20", "/api/v2/operator/software-packages"],
+  "/admin/accounts": ["/api/v2/operator/accounts?page=1&pageSize=20&segment=external_commercial", "/api/v2/operator/software-packages"],
   "/admin/resources": ["/api/v2/operator/workspaces?page=1&pageSize=20"],
   "/admin/system": ["/api/v2/operator/health"],
   "/console/overview": ["/api/v2/workspaces?limit=100", "/api/v2/wallet", "/api/v2/announcements?page=1&pageSize=3", "/api/v2/account/entitlements", "/api/v2/tenant/transactions?limit=5", "/api/v2/tenant/transactions/trend"],
@@ -151,7 +151,7 @@ function mutationError(error: unknown) {
 }
 
 export function useConsoleController() {
-  const { path, route, navigate } = useConsoleRouter();
+  const { path, search, route, navigate } = useConsoleRouter();
   const currentRouteRef = useRef<ConsoleRoute | null>(route);
   currentRouteRef.current = route;
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -560,7 +560,7 @@ export function useConsoleController() {
     void run().catch((error: unknown) => {
       if (generation === requestGeneration.current) flash(friendlyError(error), "danger");
     });
-  }, [path]);
+  }, [path, search]);
 
   const prefetchRoute = async (targetPath: string) => {
     const target = parseConsoleRoute(targetPath);

@@ -889,6 +889,29 @@ export interface OperatorServiceEntitlementDTO {
   updatedAt?: string;
 }
 
+export type OperatorAccountSegment = "external_commercial" | "internal_staff" | "sandbox_test" | "unclassified";
+
+export type OperatorAccountSegmentFilter =
+  | "all"
+  | "external_commercial"
+  | "unclassified"
+  | "internal_and_test"
+  | "internal_staff"
+  | "sandbox_test";
+
+export type EnrollableAccountSegment = Exclude<OperatorAccountSegment, "unclassified">;
+
+export type OperatorAccountCloudAdoption = "cloud_activated" | "gateway_only_unactivated";
+
+export interface OperatorAccountSegmentSummaryDTO {
+  externalCommercialCount: number;
+  unclassifiedCount: number;
+  internalStaffCount: number;
+  sandboxTestCount: number;
+  unclassifiedWithBalanceCount: number;
+  totalGatewayUsers: number;
+}
+
 export interface OperatorAccount {
   accountId: string;
   actorId?: string;
@@ -898,12 +921,21 @@ export interface OperatorAccount {
   email: string;
   status: "active" | "disabled";
   tenantId?: string;
+  tenantStatus?: string;
+  tenantName?: string;
   walletBindingActive?: boolean;
   workspacePurchaseEnabled: boolean;
+  workspacePurchaseExplicit?: boolean;
   serviceEntitlements?: OperatorServiceEntitlementDTO[];
   platformAdminEnabled?: boolean;
   isBootstrapAdmin?: boolean;
   linkRelayEnabled?: boolean;
+  linkRelayExplicit?: boolean;
+  segment?: OperatorAccountSegment;
+  segmentExplicit?: boolean;
+  billingGroup?: string;
+  classificationNotes?: string;
+  cloudAdoption?: OperatorAccountCloudAdoption;
   packageEntitlements?: OperatorPackageEntitlementDTO[];
 }
 
@@ -935,6 +967,7 @@ export interface OperatorAccountPageDTO {
   total: number;
   page: number;
   pageSize: number;
+  summary?: OperatorAccountSegmentSummaryDTO;
 }
 
 export interface ProvisionAccountRequest {
@@ -942,6 +975,56 @@ export interface ProvisionAccountRequest {
   password: string;
   name?: string;
   admission?: "full_cloud_customer" | "gateway_only";
+  segment?: OperatorAccountSegment;
+}
+
+export interface SetAccountClassificationRequest {
+  confirmationAccountId: string;
+  segment: OperatorAccountSegment;
+  billingGroup?: string;
+  notes?: string;
+  reason: string;
+}
+
+export interface AccountClassificationCommandDTO extends OperationStatusDTO {
+  accountId: string;
+  segment: OperatorAccountSegment;
+  billingGroup: string;
+  notes: string;
+  workspacePurchaseEnabled: boolean;
+  linkRelayEnabled: boolean;
+}
+
+export interface BatchSetAccountClassificationsRequest {
+  actorIds: string[];
+  segment: OperatorAccountSegment;
+  billingGroup?: string;
+  reason: string;
+}
+
+export interface BatchAccountClassificationCommandDTO extends OperationStatusDTO {
+  segment: OperatorAccountSegment;
+  updatedCount: number;
+}
+
+export interface EnrollGatewayAccountRequest {
+  confirmationAccountId: string;
+  segment: EnrollableAccountSegment;
+  name?: string;
+  billingGroup?: string;
+  notes?: string;
+  reason: string;
+}
+
+export interface EnrollGatewayAccountCommandDTO extends OperationStatusDTO {
+  accountId: string;
+  actorId: string;
+  tenantId: string;
+  segment: EnrollableAccountSegment;
+  cloudAdoption: OperatorAccountCloudAdoption;
+  walletBindingActive: boolean;
+  workspacePurchaseEnabled: boolean;
+  linkRelayEnabled: boolean;
 }
 
 export interface OperatorAccountCommandDTO extends OperationStatusDTO {
@@ -1181,8 +1264,19 @@ export interface AnnouncementScheduleRequest {
   endsAt?: string;
 }
 
+export interface OperatorOverviewAccountsDTO {
+  total: number;
+  active: number;
+  disabled: number;
+  scope?: string;
+  totalGatewayUsers?: number;
+  unclassifiedCount?: number;
+  unclassifiedWithBalanceCount?: number;
+  internalAndTestCount?: number;
+}
+
 export interface OperatorOverviewDTO {
-  accounts: SourceEnvelope<{ total: number; active: number; disabled: number }>;
+  accounts: SourceEnvelope<OperatorOverviewAccountsDTO>;
   wallet: SourceEnvelope<MoneyDTO>;
   keys: SourceEnvelope<{ total: number }>;
   usage: SourceEnvelope<OperatorUsageCostDTO>;

@@ -179,7 +179,9 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 	}
 	catalog, err := identity.ParseServiceCatalogJSON(`{
 		"netfleet_cloud": {"default_origin":"https://netfleet.example.test","audience":"opl-netfleet-cloud","admission_mode":"active_gateway_default_with_overrides","default_limits":{"max_sites":10}},
-		"link_relay": {"default_origin":"https://link.example.test","audience":"opl-link-relay","admission_mode":"allowlist_only"}
+		"link_relay": {"default_origin":"https://link.example.test","audience":"opl-link-relay","admission_mode":"allowlist_only"},
+		"standard_service": {"default_origin":"https://standard.example.test","audience":"opl-standard","admission_mode":"commercial_customer_default_with_overrides"},
+		"restricted_service": {"default_origin":"https://restricted.example.test","audience":"opl-restricted","admission_mode":"allowlist_only"}
 	}`)
 	if err != nil {
 		t.Fatal(err)
@@ -305,7 +307,7 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 	listCall.AuthorizationContextId = *issueContext(api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORACCOUNTS,
 		api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM)
 	listResp, err := client.ListServiceEntitlements(ctx, &api.ListServiceEntitlementsRpcRequest{Context: listCall, ActorIds: []string{"201"}})
-	if err != nil || len(listResp.GetItems()) != 2 {
+	if err != nil || len(listResp.GetItems()) != 4 {
 		t.Fatalf("ListServiceEntitlements failed: resp=%+v err=%v", listResp, err)
 	}
 	listCall.AuthorizationContextId = *issueContext(api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTTENANTS,
@@ -330,7 +332,7 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 	callerResp, err := client.ListCallerServiceEntitlements(ctx, &api.ListCallerServiceEntitlementsRpcRequest{
 		Context: &api.CallContext{ActorId: "201", SessionId: proto.String(custSession), RequestId: "req-caller-se"},
 	})
-	if err != nil || len(callerResp.GetItems()) != 2 {
+	if err != nil || len(callerResp.GetItems()) != 4 {
 		t.Fatalf("ListCallerServiceEntitlements failed: resp=%+v err=%v", callerResp, err)
 	}
 	bySvc := map[string]*api.ServiceEntitlementReadback{}
@@ -482,6 +484,77 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 	}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("expected bootstrap admin link_relay protection via SetServiceEntitlement, got err=%v", err)
 	}
+	// The operator list, customer list and grant issuance must all enforce the
+	// same segment and override semantics for companion services.
+	assertAdmission := func(serviceID string, want bool) {
+		t.Helper()
+		grant, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+			BearerToken: "gw-customer@example.test",
+			Body:        &api.ServiceGrantRequest{Service: serviceID},
+		})
+		if (want && (err != nil || !grant.GetEnabled())) || (!want && status.Code(err) != codes.PermissionDenied) {
+			t.Fatalf("%s grant enabled=%v err=%v want enabled=%v", serviceID, grant.GetEnabled(), err, want)
+		}
+		operatorCall := proto.Clone(listCall).(*api.CallContext)
+		operatorCall.AuthorizationContextId = *issueContext(api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORACCOUNTS,
+			api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM)
+		operatorList, err := client.ListServiceEntitlements(ctx, &api.ListServiceEntitlementsRpcRequest{Context: operatorCall, ActorIds: []string{"201"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		customerList, err := client.ListCallerServiceEntitlements(ctx, &api.ListCallerServiceEntitlementsRpcRequest{
+			Context: &api.CallContext{ActorId: "201", SessionId: proto.String(custSession), RequestId: "read-commercial-admission"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, list := range []*api.ServiceEntitlementList{operatorList, customerList} {
+			found := false
+			for _, item := range list.GetItems() {
+				if item.GetServiceId() == serviceID {
+					found = true
+					if item.GetEffectiveEnabled() != want {
+						t.Fatalf("%s readback=%v want enabled=%v", serviceID, item, want)
+					}
+				}
+			}
+			if !found {
+				t.Fatalf("%s missing from entitlement list", serviceID)
+			}
+		}
+	}
+	assertAdmission("standard_service", false)
+	if _, err := client.SetAccountClassification(ctx, &api.SetAccountClassificationRpcRequest{
+		Context: &api.CallContext{
+			ActorId: "103", SessionId: proto.String(adminSession),
+			Scope:     &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}},
+			RequestId: "req-classify-commercial", IdempotencyKey: "idem-classify-commercial",
+		},
+		TargetActorId: "201",
+		Body:          &api.SetAccountClassificationRequest{ConfirmationAccountId: "201", Segment: "external_commercial", Reason: "test paid admission"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	assertAdmission("standard_service", true)
+	assertAdmission("restricted_service", false)
+	if _, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+		BearerToken: "gw-admin@example.test",
+		Body:        &api.ServiceGrantRequest{Service: "restricted_service"},
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("unlisted bootstrap admin grant=%v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO tenant.service_entitlements(actor_id,service_id,enabled,reason,updated_by)
+		VALUES ('201','standard_service',false,'explicit review','103')`); err != nil {
+		t.Fatal(err)
+	}
+	assertAdmission("standard_service", false)
+	if _, err := db.ExecContext(ctx, `
+		UPDATE tenant.service_entitlements SET enabled=true,expires_at=now()-interval '1 minute'
+		WHERE actor_id='201' AND service_id='standard_service'`); err != nil {
+		t.Fatal(err)
+	}
+	assertAdmission("standard_service", false)
 	_ = bffToken
 }
 

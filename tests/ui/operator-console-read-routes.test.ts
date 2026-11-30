@@ -49,6 +49,7 @@ test("operator console reads resolve to the Cloud BFF", async () => {
   await getOperatorOverview();
   await getOperatorAccountsPage(2, 20);
   await getOperatorAccountsPage(1, 20, undefined, "alice");
+  await getOperatorAccountsPage(1, 20, undefined, "", "unclassified");
   await getOperatorWorkspaces(1, 20);
   await getOperatorWorkspace("ws/1");
   await getOperatorAnnouncements(1, 20);
@@ -58,6 +59,7 @@ test("operator console reads resolve to the Cloud BFF", async () => {
     "/api/v2/operator/overview",
     "/api/v2/operator/accounts?page=2&pageSize=20",
     "/api/v2/operator/accounts?page=1&pageSize=20&search=alice",
+    "/api/v2/operator/accounts?page=1&pageSize=20&segment=unclassified",
     "/api/v2/operator/workspaces?page=1&pageSize=20",
     "/api/v2/operator/workspaces/ws%2F1",
     "/api/v2/operator/announcements?page=1&pageSize=20",
@@ -462,4 +464,98 @@ test("operator navigation consumes one matching prefetch and revalidates on the 
   await prefetchConsoleRead(path, signal);
   clearConsoleReadPrefetches();
   assert.equal((await getOperatorHealth()).fetchedAt, "4");
+});
+
+test("operator account classification, batch triage, and Gateway enroll commands hit BFF routes with confirmationAccountId", async () => {
+  const calls: Array<{ url: string; method: string; body: unknown }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method || "GET";
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+    calls.push({ url, method, body });
+    if (url.endsWith("/classification")) {
+      return new Response(JSON.stringify({
+        operationId: "cls-1",
+        accountId: "45",
+        actorId: "45",
+        segment: "internal_staff",
+        billingGroup: "ops",
+        status: "succeeded"
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (url.endsWith("/classifications/batch")) {
+      return new Response(JSON.stringify({
+        operationId: "cls-batch-1",
+        updatedCount: 2,
+        skippedCount: 0,
+        updatedAccountIds: ["45", "46"],
+        segment: "sandbox_test",
+        status: "succeeded"
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({
+      operationId: "enroll-1",
+      accountId: "acct-45",
+      actorId: "45",
+      tenantId: "tenant-45",
+      segment: "external_commercial",
+      cloudAdoption: "cloud_activated",
+      walletBindingActive: true,
+      status: "succeeded"
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+
+  await operatorApi.setOperatorAccountClassification("45", {
+    segment: "internal_staff",
+    billingGroup: "ops",
+    notes: "team member",
+    reason: "verify internal group"
+  }, "csrf", "idem-1");
+
+  await operatorApi.batchSetOperatorAccountClassifications({
+    actorIds: ["45", "46"],
+    segment: "sandbox_test",
+    billingGroup: "qa",
+    reason: "bulk sandbox cleanup"
+  }, "csrf", "idem-2");
+
+  await operatorApi.enrollOperatorGatewayAccount("45", {
+    segment: "external_commercial",
+    name: "VIP Customer",
+    reason: "onboard customer"
+  }, "csrf", "idem-3");
+
+  assert.deepEqual(calls, [
+    {
+      url: "/api/v2/operator/accounts/45/classification",
+      method: "PUT",
+      body: {
+        segment: "internal_staff",
+        billingGroup: "ops",
+        notes: "team member",
+        reason: "verify internal group",
+        confirmationAccountId: "45"
+      }
+    },
+    {
+      url: "/api/v2/operator/accounts/classifications/batch",
+      method: "POST",
+      body: {
+        actorIds: ["45", "46"],
+        segment: "sandbox_test",
+        billingGroup: "qa",
+        reason: "bulk sandbox cleanup"
+      }
+    },
+    {
+      url: "/api/v2/operator/accounts/45/enroll",
+      method: "POST",
+      body: {
+        segment: "external_commercial",
+        name: "VIP Customer",
+        reason: "onboard customer",
+        confirmationAccountId: "45"
+      }
+    }
+  ]);
 });

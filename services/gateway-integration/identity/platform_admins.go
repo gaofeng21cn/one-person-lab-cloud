@@ -99,11 +99,23 @@ func (s *Service) requirePlatformAdminCall(
 	kind api.AuthorizationResourceKind,
 	resourceID string,
 ) error {
+	_, err := s.authorizePlatformAdminCall(ctx, c, audience, action, kind, resourceID)
+	return err
+}
+
+func (s *Service) authorizePlatformAdminCall(
+	ctx context.Context,
+	c *api.CallContext,
+	audience api.OwnerEnum,
+	action api.AuthorizationActionEnum,
+	kind api.AuthorizationResourceKind,
+	resourceID string,
+) (string, error) {
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
-		return err
+		return "", err
 	}
 	if c == nil || c.GetScope().GetPlatform() == nil || strings.TrimSpace(c.GetActorId()) == "" || c.GetSessionId() == "" || strings.TrimSpace(c.GetRequestId()) == "" {
-		return denied()
+		return "", denied()
 	}
 	resource := &api.AuthorizationResource{Kind: kind}
 	if resourceID != "" {
@@ -125,12 +137,12 @@ func (s *Service) requirePlatformAdminCall(
 	}
 	decision, err := s.AuthorizeAction(ctx, authReq)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if decision.GetResult() != api.AuthorizationResult_AUTHORIZATION_RESULT_ALLOWED {
-		return status.Error(codes.PermissionDenied, "platform administrator authorization required")
+		return "", status.Error(codes.PermissionDenied, "platform administrator authorization required")
 	}
-	return nil
+	return decision.GetAuthorizationContextId(), nil
 }
 
 // SetPlatformAdmin grants or revokes delegated platform administrator access in
@@ -271,7 +283,7 @@ func (s *Service) SetPlatformAdmin(ctx context.Context, r *api.SetPlatformAdminR
 			return auditErr
 		}
 		proto.Merge(out, &api.PlatformAdminCommand{
-			OperationId:          "platform-admin-" + hash(c.GetIdempotencyKey()+":"+targetActorID)[:18],
+			OperationId:          "platform-admin-" + hash(c.GetIdempotencyKey() + ":" + targetActorID)[:18],
 			AccountId:            targetActorID,
 			Status:               "succeeded",
 			PlatformAdminEnabled: enabled,

@@ -644,8 +644,8 @@ test("Gateway overview displays real zero OPL account totals separately from una
     });
     await login(page, demo.origin);
     await page.goto(`${demo.origin}/admin/overview`, { waitUntil: "domcontentloaded" });
-    const balance = page.locator(".metric-row article").filter({ hasText: "汇总余额" });
-    await balance.getByText("OPL 账户 · Gateway 权威余额", { exact: true }).waitFor();
+    const balance = page.locator(".metric-row article").filter({ hasText: "对外付费客户余额池" });
+    await balance.getByText("仅统计 1 位对外商业客户 · 不含内部/测试账户", { exact: true }).waitFor();
     assert.match(await balance.locator("strong").innerText(), /0/);
     assert.doesNotMatch(await balance.innerText(), /暂不可用/);
     failBalance = true;
