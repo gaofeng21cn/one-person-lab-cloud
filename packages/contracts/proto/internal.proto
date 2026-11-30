@@ -3313,6 +3313,7 @@ message ApplicationExecutionPlacement {
  int32 gpu_count = 15;
  string network_isolation_mode = 16;
  repeated string pod_security_group_ids = 17;
+ string egress_eip_attributes = 18;
 }
 message SecretBindingCommand { CallContext context = 1; string workspace_id = 2; string runtime_instance_id = 3; string key_binding_id = 4; string secret_delivery_reference = 5; string target_slot = 6; string fingerprint = 7; }
 message SecretBindingReadback { string secret_binding_id = 1; string runtime_instance_id = 2; string fingerprint = 3; Observation outcome = 4; string receipt_id = 5; string version = 6; }

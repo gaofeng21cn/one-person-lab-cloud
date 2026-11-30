@@ -3,6 +3,7 @@ package module
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	buildservice "opl-cloud/services/build/internal/build"
 	"opl-cloud/services/build/migrations"
 	"opl-cloud/services/internal/ownerservice"
+	"opl-cloud/services/internal/tkeapply"
 )
 
 // Run executes the Build owner module until ctx is canceled.
@@ -75,6 +77,14 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 			AllowHTTP:         env.Env("NODE_ENV") != "production",
 			InsecureHTTPHosts: buildservice.ParseInsecureHTTPHosts(env.Env("OPL_BUILD_INSECURE_HTTP_HOSTS")),
 		}
+		var ephemeral *tkeapply.EphemeralBuildKit
+		if raw := env.Env("OPL_BUILD_EPHEMERAL_CONFIG_JSON"); raw != "" {
+			ephemeral, err = tkeapply.NewEphemeralBuildKit(raw)
+			if err != nil {
+				return fmt.Errorf("OPL_BUILD_EPHEMERAL_CONFIG_JSON: %w", err)
+			}
+			runner.StartEphemeralBuilder = ephemeral.Start
+		}
 		if err := runner.Validate(); err != nil {
 			return err
 		}
@@ -97,6 +107,12 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 		if err := service.Register(server); err != nil {
 			return err
 		}
+		if ephemeral != nil {
+			if err := sweepEphemeralBuilders(runCtx, ephemeral); err != nil {
+				return fmt.Errorf("initial ephemeral BuildKit cleanup: %w", err)
+			}
+			go runEphemeralBuilderSweep(runCtx, ephemeral)
+		}
 		go service.Run(runCtx)
 		return nil
 	})
@@ -105,6 +121,27 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 	}
 	defer bootstrap.Close()
 	return ownerservice.ServeContext(runCtx, bootstrap.Server)
+}
+
+func sweepEphemeralBuilders(ctx context.Context, ephemeral *tkeapply.EphemeralBuildKit) error {
+	sweepCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	return ephemeral.Sweep(sweepCtx, 45*time.Minute)
+}
+
+func runEphemeralBuilderSweep(ctx context.Context, ephemeral *tkeapply.EphemeralBuildKit) {
+	ticker := time.NewTicker(10 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := sweepEphemeralBuilders(ctx, ephemeral); err != nil && ctx.Err() == nil {
+				slog.Error("ephemeral BuildKit sweep failed", "error", err)
+			}
+		}
+	}
 }
 
 func dialPeer(config ownerservice.Config, getenv func(string) string, tls owneridentity.TLSConfig, target owneridentity.Owner, address string) (*grpc.ClientConn, error) {

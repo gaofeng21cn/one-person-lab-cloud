@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -32,8 +34,9 @@ import (
 // immutable inputs, never a database handle or Cloud credentials. The builder's
 // credential file may access only the approved registries and output namespace.
 type Runner struct {
-	Builder        string
-	RegistryPrefix string
+	Builder               string
+	StartEphemeralBuilder func(context.Context, string) (string, func(context.Context) error, error)
+	RegistryPrefix        string
 	// StorageURL is the object namespace base, not the site origin. It already
 	// carries the /objects prefix the Capability data plane serves, so a read
 	// appends only the digest.
@@ -66,7 +69,7 @@ var pathPattern = regexp.MustCompile(`^/[A-Za-z0-9._/-]+$`)
 
 func digest(b []byte) string { s := sha256.Sum256(b); return "sha256:" + hex.EncodeToString(s[:]) }
 func (r *Runner) Validate() error {
-	if r.Builder == "" || !repositoryPattern.MatchString(r.RegistryPrefix) || r.StorageURL == "" || r.WorkDir == "" || r.DockerConfig == "" || r.MaxPackageBytes <= 0 || r.MaxExpandedBytes <= 0 || r.MaxFiles <= 0 || r.Timeout <= 0 {
+	if (r.Builder == "" && r.StartEphemeralBuilder == nil) || !repositoryPattern.MatchString(r.RegistryPrefix) || r.StorageURL == "" || r.WorkDir == "" || r.DockerConfig == "" || r.MaxPackageBytes <= 0 || r.MaxExpandedBytes <= 0 || r.MaxFiles <= 0 || r.Timeout <= 0 {
 		return errors.New("isolated builder, registry, storage, credential directory and explicit worker limits are required")
 	}
 	u, err := url.Parse(r.StorageURL)
@@ -637,16 +640,52 @@ func (r *Runner) Execute(ctx context.Context, jobID, repository string, in *api.
 	if err != nil || string(df) != string(FixedDockerfile(in)) {
 		return ExecuteResult{Err: errors.New("approved recipe is not the fixed Package/WebUI composition recipe")}
 	}
-	p, _ := platform(in.RuntimeArtifact.Platform)
-	args := []string{"buildx", "build", "--builder", r.Builder, "--network=none", "--provenance=false", "--sbom=false", "--progress=rawjson", "--platform", p, "--build-context", "runtime=docker-image://" + in.RuntimeArtifact.Repository + "@" + in.RuntimeArtifact.Digest, "--build-context", "webui=docker-image://" + in.WebuiArtifact.Repository + "@" + in.WebuiArtifact.Digest, "--build-context", "agent_package=" + packageDir, "--tag", repository + ":" + jobID, "--push", recipeDir}
 	bounded, cancel := context.WithTimeout(ctx, r.Timeout)
 	defer cancel()
-	cmd := exec.CommandContext(bounded, "docker", args...)
 	pathEnv := r.PathEnv
 	if pathEnv == "" {
 		pathEnv = os.Getenv("PATH")
 	}
-	cmd.Env = []string{"PATH=" + pathEnv, "HOME=" + dir, "DOCKER_CONFIG=" + r.DockerConfig, "BUILDX_NO_DEFAULT_ATTESTATIONS=1"}
+	dockerConfig, builder := r.DockerConfig, r.Builder
+	if r.StartEphemeralBuilder != nil {
+		dockerConfig = filepath.Join(dir, "docker-config")
+		if err := copyBuildDockerConfig(r.DockerConfig, dockerConfig); err != nil {
+			return ExecuteResult{Err: errors.New("could not isolate the BuildKit credential directory")}
+		}
+		if err := bounded.Err(); err != nil {
+			return ExecuteResult{Err: err}
+		}
+		endpoint, cleanup, err := r.StartEphemeralBuilder(bounded, jobID)
+		if err != nil {
+			slog.Error("ephemeral BuildKit provisioning failed", "error", err)
+			return ExecuteResult{Err: errors.New("ephemeral BuildKit provisioning failed")}
+		}
+		// Both cleanup paths run even when the Build worker has been canceled.
+		defer func() {
+			if err := cleanup(ctx); err != nil {
+				slog.Error("ephemeral BuildKit cleanup failed", "error", err)
+			}
+		}()
+		builder = filepath.Base(dir)
+		env := buildDockerEnv(pathEnv, dir, dockerConfig)
+		defer func() {
+			rmCtx, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer done()
+			rm := exec.CommandContext(rmCtx, "docker", "buildx", "rm", builder)
+			rm.Env = env
+			// The isolated, temporary config is removed even if buildx rm fails.
+			_ = rm.Run()
+		}()
+		create := exec.CommandContext(bounded, "docker", "buildx", "create", "--name", builder, "--driver", "remote", endpoint)
+		create.Env = env
+		if err := create.Run(); err != nil {
+			return ExecuteResult{Err: errors.New("ephemeral BuildKit builder could not be registered")}
+		}
+	}
+	p, _ := platform(in.RuntimeArtifact.Platform)
+	args := []string{"buildx", "build", "--builder", builder, "--network=none", "--provenance=false", "--sbom=false", "--progress=rawjson", "--platform", p, "--build-context", "runtime=docker-image://" + in.RuntimeArtifact.Repository + "@" + in.RuntimeArtifact.Digest, "--build-context", "webui=docker-image://" + in.WebuiArtifact.Repository + "@" + in.WebuiArtifact.Digest, "--build-context", "agent_package=" + packageDir, "--tag", repository + ":" + jobID, "--push", recipeDir}
+	cmd := exec.CommandContext(bounded, "docker", args...)
+	cmd.Env = buildDockerEnv(pathEnv, dir, dockerConfig)
 	writer := &progressWriter{log: log}
 	cmd.Stdout = writer
 	cmd.Stderr = writer
@@ -671,6 +710,59 @@ func (r *Runner) Execute(ctx context.Context, jobID, repository string, in *api.
 		return ExecuteResult{Started: true, Err: ErrBuildRejected}
 	}
 	return ExecuteResult{Started: true, Err: errors.New("registry exporter result unknown")}
+}
+
+func buildDockerEnv(pathEnv, dir, dockerConfig string) []string {
+	return []string{"PATH=" + pathEnv, "HOME=" + dir, "DOCKER_CONFIG=" + dockerConfig, "BUILDX_NO_DEFAULT_ATTESTATIONS=1"}
+}
+
+func copyBuildDockerConfig(source, destination string) error {
+	// Installations may mount the config as a Kubernetes Secret, where
+	// config.json is a symlink. Resolve it by reading the file.
+	if err := os.Mkdir(destination, 0700); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(source)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		// Buildx stores instance state here. Secret-volume bookkeeping is
+		// also local to the source mount.
+		if entry.Name() == "buildx" || strings.HasPrefix(entry.Name(), "..") {
+			continue
+		}
+		name := entry.Name()
+		if err := copyBuildDockerConfigEntry(filepath.Join(source, name), filepath.Join(destination, name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func copyBuildDockerConfigEntry(source, destination string) error {
+	return filepath.WalkDir(source, func(file string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		relative, err := filepath.Rel(source, file)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(destination, relative)
+		if entry.IsDir() {
+			return os.Mkdir(target, 0700)
+		}
+		info, err := os.Stat(file)
+		if err != nil || !info.Mode().IsRegular() {
+			return errors.New("invalid Docker configuration file")
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, 0600)
+	})
 }
 
 var ErrBuildRejected = errors.New("BuildKit rejected the build and registry confirms no output")

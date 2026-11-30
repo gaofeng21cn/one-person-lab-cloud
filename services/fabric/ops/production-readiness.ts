@@ -115,6 +115,25 @@ function validServerlessPackage(plan: unknown, multiZone: boolean): plan is Reco
     (plan.gpuCount === undefined || plan.gpuCount === 0) && (plan.gpuVramGiB === undefined || plan.gpuVramGiB === 0);
 }
 
+function validEgressEIPAttributes(raw: unknown): boolean {
+  if (raw === undefined || raw === "") return true;
+  if (typeof raw !== "string") return false;
+  try {
+    let bandwidthToken: string | undefined;
+    const attributes: unknown = JSON.parse(raw, (key, value, context?: { source?: string }) => {
+      if (key === "InternetMaxBandwidthOut") bandwidthToken = context?.source;
+      return value;
+    });
+    return record(attributes) && Object.keys(attributes).length === 2 &&
+      attributes.InternetChargeType === "TRAFFIC_POSTPAID_BY_HOUR" &&
+      typeof attributes.InternetMaxBandwidthOut === "number" &&
+      /^\d+$/.test(bandwidthToken ?? "") &&
+      attributes.InternetMaxBandwidthOut >= 1 && attributes.InternetMaxBandwidthOut <= 200;
+  } catch {
+    return false;
+  }
+}
+
 function hasValidServerlessProviderProfile(env: RuntimeEnv): boolean {
   const raw = env.OPL_FABRIC_TENCENT_TKE_SERVERLESS_PROFILE_JSON;
   if (typeof raw !== "string" || !isTencentRegion(env.TENCENTCLOUD_REGION)) return false;
@@ -151,6 +170,8 @@ function hasValidServerlessProviderProfile(env: RuntimeEnv): boolean {
       (profile.targets.length > 1 && (typeof target.kubeconfigRef !== "string" || !target.kubeconfigRef.trim())) ||
       !Array.isArray(target.zones) || target.zones.length === 0 ||
       !Array.isArray(target.packages) || target.packages.length === 0) return false;
+    const egressKey = Object.keys(target).findLast((key) => key.toLowerCase() === "egresseipattributes");
+    if (egressKey !== undefined && !validEgressEIPAttributes(target[egressKey])) return false;
     const region = target.region;
     const scope = [target.clusterId, target.namespace].join("/");
     if (clusterNamespaces.has(scope) || !target.zones.every((zone) => isTencentZoneInRegion(zone, region)) ||

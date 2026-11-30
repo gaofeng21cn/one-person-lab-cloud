@@ -3,6 +3,14 @@ package build
 import (
 	"archive/tar"
 	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -133,4 +141,136 @@ func TestDestinationRepositoryRejectsInvalidInstallationPrefix(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestExecuteProvisioningFollowsValidationAndCleansUp(t *testing.T) {
+	for _, scenario := range []string{"invalid snapshot", "package digest mismatch", "invalid zip", "unapproved recipe", "static", "remote create failure", "remote build"} {
+		t.Run(scenario, func(t *testing.T) {
+			jobID := "build_" + strings.Repeat("1", 32)
+			rt, webui := gapContracts(t)
+			in := gapSnapshot(t, rt, webui)
+			pkg := packageZIP(t, zipEntry{"src/payload", "validated bytes", 0644})
+			if scenario == "invalid zip" {
+				pkg = []byte("invalid ZIP")
+			}
+			d := digest(pkg)
+			in.PackageObject = &api.SourceObjectReference{StorageObjectId: d, VersionId: d, Sha256: d, SizeBytes: int64(len(pkg))}
+			dockerfile := string(FixedDockerfile(in))
+			if scenario == "unapproved recipe" {
+				dockerfile += "RUN unwanted\n"
+			}
+			recipe := archiveEntry(t, "Dockerfile", tar.TypeReg, dockerfile)
+			rt.BuildRecipe.Recipe.Digest = digest(recipe)
+			in.SnapshotDigest = digest(BuildInputDigestBytes(in))
+			if scenario == "invalid snapshot" {
+				in.SnapshotDigest = "invalid"
+			}
+			if scenario == "package digest mismatch" {
+				pkg = append(pkg, 'x')
+			}
+			runner := gapRunner()
+			runner.Builder = "static-builder"
+			runner.Timeout = time.Second * 10
+			runner.StorageURL = "https://package.example/objects"
+			runner.RegistryPrefix = "registry.example/test"
+			runner.WorkDir = t.TempDir()
+			runner.DockerConfig = t.TempDir()
+			runner.PathEnv = t.TempDir()
+			t.Setenv("PATH", runner.PathEnv)
+			runner.HTTP = &http.Client{Transport: runnerHTTPFixture(func(req *http.Request) (*http.Response, error) {
+				code, data := http.StatusOK, pkg
+				switch {
+				case strings.Contains(req.URL.Path, "/blobs/"):
+					data = recipe
+				case strings.Contains(req.URL.Path, "/manifests/"):
+					code, data = http.StatusNotFound, nil
+				}
+				return &http.Response{StatusCode: code, Body: io.NopCloser(bytes.NewReader(data)), Header: make(http.Header)}, nil
+			})}
+			config := filepath.Join(runner.DockerConfig, "config.json")
+			if err := os.WriteFile(config, []byte("{}"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(filepath.Join(runner.DockerConfig, "buildx"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			commands := filepath.Join(t.TempDir(), "commands")
+			script := "#!/bin/sh\n" + fmt.Sprintf("printf '%%s|%%s\\n' \"$*\" \"$DOCKER_CONFIG\" >> '%s'\n", commands) +
+				"test -f \"$DOCKER_CONFIG/config.json\" || exit 81\n" +
+				"if [ \"$2\" = create ]; then\n" +
+				"  test ! -d \"$DOCKER_CONFIG/buildx\" || exit 82\n" +
+				"fi\n"
+			if scenario == "remote create failure" {
+				script += "test \"$2\" != create || exit 83\n"
+			}
+			script += "test \"$2\" != build\n"
+			if err := os.WriteFile(filepath.Join(runner.PathEnv, "docker"), []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			starts, cleanups := 0, 0
+			if scenario != "static" {
+				runner.StartEphemeralBuilder = func(_ context.Context, job string) (string, func(context.Context) error, error) {
+					starts++
+					if job != jobID {
+						t.Fatalf("provisioned job %s", job)
+					}
+					return "tcp://192.0.2.10:1234", func(context.Context) error {
+						cleanups++
+						return nil
+					}, nil
+				}
+			}
+			if err := runner.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			result := runner.Execute(t.Context(), jobID, "registry.example/test/output", in, func(string) {})
+			log, logErr := os.ReadFile(commands)
+			if result.Err == nil {
+				t.Fatal("fixture must fail or reject the build")
+			}
+			switch scenario {
+			case "invalid snapshot", "package digest mismatch", "invalid zip", "unapproved recipe":
+				if result.Started || starts != 0 || cleanups != 0 || !os.IsNotExist(logErr) {
+					t.Fatalf("invalid input started a builder: %+v start=%d cleanup=%d commands=%s", result, starts, cleanups, log)
+				}
+				return
+			case "static":
+				if !result.Started || !errors.Is(result.Err, ErrBuildRejected) || logErr != nil || starts != 0 ||
+					!strings.Contains(string(log), "buildx build --builder static-builder --network=none") ||
+					!strings.HasSuffix(string(log), "|"+runner.DockerConfig+"\n") {
+					t.Fatalf("static build result %+v commands %s", result, log)
+				}
+				return
+			}
+			if logErr != nil || starts != 1 || cleanups != 1 {
+				t.Fatalf("remote build did not provision and clean up exactly once: %+v start=%d cleanup=%d", result, starts, cleanups)
+			}
+			lines := strings.Split(strings.TrimSpace(string(log)), "\n")
+			first, isolatedConfig, ok := strings.Cut(lines[0], "|")
+			builder := filepath.Base(filepath.Dir(isolatedConfig))
+			if !ok || isolatedConfig == runner.DockerConfig || filepath.Base(isolatedConfig) != "docker-config" ||
+				first != "buildx create --name "+builder+" --driver remote tcp://192.0.2.10:1234" ||
+				lines[len(lines)-1] != "buildx rm "+builder+"|"+isolatedConfig {
+				t.Fatalf("unexpected remote builder commands: %s", log)
+			}
+			if scenario == "remote create failure" {
+				if result.Started || len(lines) != 2 {
+					t.Fatalf("failed registration ran an exporter: %+v commands %s", result, log)
+				}
+			} else if !result.Started || !errors.Is(result.Err, ErrBuildRejected) || len(lines) != 3 ||
+				!strings.Contains(lines[1], "buildx build --builder "+builder+" --network=none") ||
+				!strings.Contains(lines[1], "--push") || !strings.HasSuffix(lines[1], "|"+isolatedConfig) {
+				t.Fatalf("remote export result %+v commands %s", result, log)
+			}
+			if _, err := os.Stat(isolatedConfig); !os.IsNotExist(err) {
+				t.Fatalf("per-build Docker config remains: %v", err)
+			}
+		})
+	}
+}
+
+type runnerHTTPFixture func(*http.Request) (*http.Response, error)
+
+func (fixture runnerHTTPFixture) RoundTrip(req *http.Request) (*http.Response, error) {
+	return fixture(req)
 }

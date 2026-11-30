@@ -470,6 +470,11 @@ chronological snapshots.
     `test:source` (`1817/1817`), `test:ownership`, `test:browser:workspace-lifecycle` (`58/58`), and
     `validate:product-boundary`. Live `opl-instance-medopl` TKE Serverless qualification and prepaid CVM
     NodePool retirement remain open Instance obligations in [roadmap.md](roadmap.md).
+- **Super Node EIP and BuildKit**. Cloud projects optional traffic-billed EIP
+  attributes from the Fabric target into Serve's Super Node Pods. Archive Jobs
+  use their existing regional COS route. Build supports ephemeral Super Node
+  builders alongside the static mode. Target-cluster EIP reclamation and BuildKit
+  qualification are tracked in [the roadmap](roadmap.md).
 - **Fail-Closed Serve Data-Plane Entitlement Gate & Native Admin Wallet Backend**:
   `services/serve/internal/delivery/access.go` enforces the Workspace access
   entitlement verdict fail-closed (admitting only `permitted`, returning `403` on

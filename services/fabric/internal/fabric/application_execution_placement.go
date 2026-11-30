@@ -44,6 +44,6 @@ func (p ServerlessPlacement) ApplicationPlacement(pvc string, zones []string) *a
 		AvailabilityZones: slices.Clone(zones), CpuType: cpuType, CpuMillicores: p.Package.CPU * 1000,
 		MemoryMiB: p.Package.MemoryGB * 1024, GpuType: p.Package.GPUType, GpuCount: p.Package.GPUCount,
 		NetworkIsolationMode: p.Target.NetworkIsolationMode, PodSecurityGroupIds: slices.Clone(p.Target.PodSecurityGroupIDs),
-		StoragePvcName: pvc,
+		StoragePvcName: pvc, EgressEipAttributes: p.Target.EgressEIPAttributes,
 	}
 }

@@ -35,4 +35,5 @@ type Placement struct {
 	GPUCount             int32
 	NetworkIsolationMode string
 	PodSecurityGroupIDs  []string
+	EgressEIPAttributes  string
 }

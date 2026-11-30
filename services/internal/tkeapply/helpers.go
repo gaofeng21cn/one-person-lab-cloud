@@ -107,6 +107,9 @@ func workspaceNodeTolerations(packageID string) []*applycorev1.TolerationApplyCo
 	}
 }
 
+var workspacePrivateIPv4 = []string{"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16"}
+var workspacePrivateIPv6 = []string{"::1/128", "fc00::/7", "fe80::/10"}
+
 func workspaceEgressRules() []*applynetworkingv1.NetworkPolicyEgressRuleApplyConfiguration {
 	return []*applynetworkingv1.NetworkPolicyEgressRuleApplyConfiguration{
 		applynetworkingv1.NetworkPolicyEgressRule().
@@ -124,7 +127,7 @@ func workspaceEgressRules() []*applynetworkingv1.NetworkPolicyEgressRuleApplyCon
 				applynetworkingv1.NetworkPolicyPeer().
 					WithIPBlock(applynetworkingv1.IPBlock().
 						WithCIDR("0.0.0.0/0").
-						WithExcept("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16")),
+						WithExcept(workspacePrivateIPv4...)),
 			).
 			WithPorts(
 				applynetworkingv1.NetworkPolicyPort().WithProtocol(corev1.ProtocolTCP).WithPort(intstr.FromInt32(443)),
@@ -134,7 +137,7 @@ func workspaceEgressRules() []*applynetworkingv1.NetworkPolicyEgressRuleApplyCon
 				applynetworkingv1.NetworkPolicyPeer().
 					WithIPBlock(applynetworkingv1.IPBlock().
 						WithCIDR("::/0").
-						WithExcept("::1/128", "fc00::/7", "fe80::/10")),
+						WithExcept(workspacePrivateIPv6...)),
 			).
 			WithPorts(
 				applynetworkingv1.NetworkPolicyPort().WithProtocol(corev1.ProtocolTCP).WithPort(intstr.FromInt32(443)),

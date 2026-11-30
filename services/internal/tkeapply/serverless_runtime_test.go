@@ -20,10 +20,11 @@ func TestServerlessDeploymentPreservesApplicationContract(t *testing.T) {
 		name        string
 		cpu, memory int32
 		gpu         string
+		eip         string
 		count       int32
 	}{
 		{name: "Air", cpu: 2000, memory: 4096},
-		{name: "Pro", cpu: 8000, memory: 16384},
+		{name: "Pro", cpu: 8000, memory: 16384, eip: `{"InternetChargeType":"TRAFFIC_POSTPAID_BY_HOUR","InternetMaxBandwidthOut":50}`},
 		{name: "A10", cpu: 12000, memory: 45056, gpu: "1*A10*GNV4", count: 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -45,7 +46,7 @@ func TestServerlessDeploymentPreservesApplicationContract(t *testing.T) {
 				t.Fatal(err)
 			}
 			placement := Placement{WorkspaceID: input.WorkspaceID, StoragePVCName: "pvc-1", ExecutionSubstrate: SuperNodeSubstrate,
-				CPUType: "AMD", CPUMillicores: tt.cpu, MemoryMiB: tt.memory, GPUType: tt.gpu, GPUCount: tt.count,
+				CPUType: "AMD", CPUMillicores: tt.cpu, MemoryMiB: tt.memory, GPUType: tt.gpu, GPUCount: tt.count, EgressEIPAttributes: tt.eip,
 				AvailabilityZones: []string{"zone-a", "zone-b"}, NetworkIsolationMode: "pod_security_group", PodSecurityGroupIDs: []string{"sg-one", "sg-two"}}
 			installation := testInstallation(map[string]string{"app": "serve"})
 			main := contracts.WorkspaceApplicationRuntimeComponents(input.Revision)[0]
@@ -64,6 +65,12 @@ func TestServerlessDeploymentPreservesApplicationContract(t *testing.T) {
 				t.Fatalf("node selector=%v tolerations=%v", pod.Spec.NodeSelector, pod.Spec.Tolerations)
 			}
 			const prefix = "eks.tke.cloud.tencent.com/"
+			if eip, present := pod.Annotations[prefix+"eip-attributes"]; eip != tt.eip || present != (tt.eip != "") {
+				t.Fatalf("EIP annotation = %q, present = %v", eip, present)
+			}
+			if _, present := pod.Annotations[prefix+"eip-claim-delete-policy"]; present {
+				t.Fatal("Pod must use automatic EIP reclamation")
+			}
 			if pod.Annotations[prefix+"cpu-type"] != "amd" || pod.Annotations[prefix+"zones"] != "zone-a,zone-b" ||
 				pod.Annotations[prefix+"security-group-id"] != "sg-one,sg-two" || pod.Annotations[prefix+"gpu-type"] != tt.gpu ||
 				(tt.count > 0 && pod.Annotations[prefix+"gpu-count"] != "1") {

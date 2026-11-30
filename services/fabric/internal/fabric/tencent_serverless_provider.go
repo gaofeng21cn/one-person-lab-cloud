@@ -38,6 +38,25 @@ type TencentServerlessTarget struct {
 	COSBucket, COSRegion, COSPrefix                                      string
 	KubeconfigRef                                                        string
 	Packages                                                             []TencentServerlessPackage
+	EgressEIPAttributes                                                  string `json:"egressEipAttributes,omitempty"`
+}
+
+func (target *TencentServerlessTarget) UnmarshalJSON(data []byte) error {
+	type targetFields TencentServerlessTarget
+	fields := struct {
+		*targetFields
+		EgressEIPAttributes json.RawMessage `json:"egressEipAttributes"`
+	}{targetFields: (*targetFields)(target)}
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	if fields.EgressEIPAttributes == nil {
+		return nil
+	}
+	if fields.EgressEIPAttributes[0] != '"' {
+		return ErrProviderPlanInvalid
+	}
+	return json.Unmarshal(fields.EgressEIPAttributes, &target.EgressEIPAttributes)
 }
 
 type TencentServerlessPackage struct {
@@ -54,7 +73,13 @@ func ParseTencentServerlessProfile(raw string) (TencentServerlessProfile, error)
 	}
 	targets := map[string]bool{}
 	namespaces := map[[2]string]bool{}
-	for _, target := range profile.Targets {
+	for i := range profile.Targets {
+		target := &profile.Targets[i]
+		attributes, err := tkeapply.NormalizeEgressEIPAttributes(target.EgressEIPAttributes)
+		if err != nil {
+			return profile, ErrProviderPlanInvalid
+		}
+		target.EgressEIPAttributes = attributes
 		scope := [2]string{target.ClusterID, target.Namespace}
 		if !serverlessSegment.MatchString(target.ID) || targets[target.ID] || namespaces[scope] || target.Region == "" || target.ClusterID == "" || target.Namespace == "" ||
 			target.StorageClass == "" || len(target.Zones) == 0 || !uniqueServerlessSegments(target.Zones) || len(target.Packages) == 0 ||

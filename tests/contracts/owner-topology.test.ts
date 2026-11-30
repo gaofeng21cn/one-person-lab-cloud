@@ -1717,8 +1717,10 @@ test("the excluded privileged build executor is an external builder, not a proce
     const runner = await readFile("services/build/internal/build/runner.go", "utf8");
     assert.match(runner, /exec\.CommandContext\(bounded, "docker", args\.\.\.\)/,
       "the Build owner must reach the builder through an external docker client");
-    assert.match(runner, /"--builder", r\.Builder/,
-      "the Build owner must name the installation's builder, not start one");
+    assert.match(runner, /"--builder", builder/,
+      "the Docker client must explicitly select the static or ephemeral builder");
+    assert.ok(member.optionalEnv.includes("OPL_BUILD_EPHEMERAL_CONFIG_JSON"),
+      "the installation may configure the external ephemeral builder");
     const dockerfile = await readFile(dockerfilePath, "utf8");
     assert.ok(dockerfile.includes("docker-buildx"), "the product image ships the build client");
     assert.ok(!/moby\/buildkit|buildkitd/.test(dockerfile),

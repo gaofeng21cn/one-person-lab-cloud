@@ -128,6 +128,7 @@
     "OPL_LEDGER_ADDR"
    ],
    "optionalEnv": [
+    "OPL_BUILD_EPHEMERAL_CONFIG_JSON",
     "OPL_BUILD_INSECURE_HTTP_HOSTS"
    ],
    "externalEnv": [],
@@ -136,7 +137,7 @@
     "BuildCoordination"
    ],
    "notes": [
-    "Runs the admitted BuildKit build; OPL_BUILD_BUILDER and OPL_BUILD_WORKDIR are installation facts for the build host."
+    "Runs admitted builds through a static BuildKit builder or an installation-configured ephemeral TKE builder."
    ],
    "transportPrincipal": "build",
    "daemonArgs": []
@@ -586,12 +587,12 @@
     "relatedMember": "build",
     "outsideUnit": {
      "reason": "notStartedInsideThisUnit",
-     "reachedThrough": "the docker client this unit runs against the installation's isolated BuildKit builder",
+     "reachedThrough": "the Docker client using a static builder or OPL_BUILD_EPHEMERAL_CONFIG_JSON for an isolated Super Node Pod",
      "boundaryEnv": "OPL_BUILD_BUILDER"
     },
     "distinction": "The build owner service is a member of this unit; the privileged BuildKit builder it invokes is not. The unit ships the build client, not the builder.",
     "evidence": [
-     "services/build/internal/build/runner.go:640 builds the docker buildx command for the installation's builder and services/build/internal/build/runner.go:643 runs that client as an external executable",
+     "services/build/internal/build/runner.go invokes docker buildx against the installation's static or ephemeral builder",
      "Dockerfile:79 ships the docker client and Dockerfile:84 ships its buildx plugin; neither ships a BuildKit daemon"
     ]
    },

@@ -878,6 +878,9 @@ func SuperNodeAnnotations(placement Placement) map[string]string {
 	if placement.NetworkIsolationMode == "pod_security_group" && len(placement.PodSecurityGroupIDs) > 0 {
 		annotations[prefix+"security-group-id"] = strings.Join(placement.PodSecurityGroupIDs, ",")
 	}
+	if placement.EgressEIPAttributes != "" {
+		annotations[prefix+"eip-attributes"] = placement.EgressEIPAttributes
+	}
 	return annotations
 }
 
