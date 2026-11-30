@@ -1,6 +1,8 @@
 import { Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { parseRuntimeAdmission, type AdminRuntimeVersion, type RuntimeAdmissionDraft, type RuntimeStatusChange } from "../api/admin-runtime-api.ts";
+import { useMobileViewport } from "../app/use-mobile-viewport.ts";
+import "./admin-directory-tables.css";
 import { useAdminRuntimeController } from "../app/use-admin-runtime-controller.ts";
 import { Alert, Badge, Button, Field, Modal, SegmentedControl, requestConfirm } from "../components/ui/index.ts";
 import { formatDate } from "../console-model.ts";
@@ -12,6 +14,7 @@ const runtimeFilters: { value: RuntimeFilter; label: string }[] = [
 ];
 
 export function AdminRuntimeManager({ csrfToken, refreshNonce }: { csrfToken: string; refreshNonce: number }) {
+  const isMobile = useMobileViewport();
   const controller = useAdminRuntimeController(csrfToken, refreshNonce);
   const [filter, setFilter] = useState<RuntimeFilter>("approved");
   const versions = controller.versions?.filter((version) => filter === "all" || version.status === "approved");
@@ -69,8 +72,8 @@ export function AdminRuntimeManager({ csrfToken, refreshNonce }: { csrfToken: st
     {controller.managementResult.success ? <div role="status"><Alert color="success" title="目录已更新" description={controller.managementResult.success} /></div> : null}
     {controller.confirmed ? <div role="status"><Alert color="success" description={`已从 Runtime Control 目录确认新版本：${controller.confirmed.name} / ${controller.confirmed.versionLabel}（${controller.confirmed.id}）。`} title="新版本已准入" /></div> : null}
     {controller.loading && !controller.versions ? <div className="source-loading" role="status"><span className="spinner" />正在读取 Runtime 版本…</div> : null}
-    {versions ? versions.length ? <>
-      <div className="table-wrap runtime-versions-desktop"><table className="ops-table">
+    {versions ? versions.length ? !isMobile ? (
+      <div className="table-wrap runtime-versions-desktop" role="region" aria-label="Runtime 版本列表" tabIndex={0}><table className="ops-table">
         <thead><tr><th>Runtime</th><th>准入状态</th><th>默认构建</th><th>不可变版本</th><th>操作</th></tr></thead>
         <tbody>{versions.map(version => <tr key={version.id}>
           <td><strong>{version.name}</strong><small>{version.versionLabel}</small></td>
@@ -85,9 +88,10 @@ export function AdminRuntimeManager({ csrfToken, refreshNonce }: { csrfToken: st
             <div><dt>契约 digest</dt><dd className="mono-wrap">{version.publisherContractDigest}</dd></div>
             <div><dt>创建时间</dt><dd>{formatDate(version.createdAt, true)}</dd></div>
           </dl></details></td>
-          <td className="table-actions">{actions(version)}</td>
+          <td><div className="runtime-row-actions">{actions(version)}</div></td>
         </tr>)}</tbody>
       </table></div>
+    ) : (
       <div className="runtime-versions-mobile">
         {versions.map((version) => (
           <article className="operator-object-card" key={version.id}>
@@ -114,7 +118,7 @@ export function AdminRuntimeManager({ csrfToken, refreshNonce }: { csrfToken: st
           </article>
         ))}
       </div>
-    </> : <div className="empty-panel">{filter === "approved" && controller.versions?.length ? "暂无已批准版本，可切换至全部查看。" : "Runtime Control 目录暂无版本，可点击右上角准入新版本。"}</div> : null}
+    ) : <div className="empty-panel">{filter === "approved" && controller.versions?.length ? "暂无已批准版本，可切换至全部查看。" : "Runtime Control 目录暂无版本，可点击右上角准入新版本。"}</div> : null}
     <Modal onClose={() => { if (!controller.busy) setAdmitOpen(false); }} open={admitOpen} title="准入新 Runtime 版本">
       <div className="runtime-admit-modal">
         <p>填写新版本身份及已有准入材料；完整契约由 Runtime Control 校验。</p>

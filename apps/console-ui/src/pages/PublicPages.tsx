@@ -91,7 +91,7 @@ export function PublicHome({ controller }: { controller: ConsoleController }) {
                 <ReceiptText aria-hidden size={18} />
                 <strong>统一余额与账单</strong>
               </div>
-              <p className="access-feature-row__desc">同一账户余额覆盖工作空间月费与 API 实际消费，扣款趋势与结算凭证清晰可查。</p>
+              <p className="access-feature-row__desc">查看可用余额、网关余额变动与 API 消费明细。已开通工作空间的账户还可查看订阅与续费。</p>
             </li>
           </ul>
         </section>
@@ -144,7 +144,7 @@ export function LoginPage({ controller }: { controller: ConsoleController }) {
             </li>
             <li>
               <strong>余额与消费台账</strong>
-              <small>工作空间订阅续费、扣款趋势与收支流水清晰可查</small>
+              <small>查看余额变动、API 消费与已开通的工作空间订阅</small>
             </li>
           </ul>
         </div>

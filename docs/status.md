@@ -342,7 +342,11 @@ chronological snapshots.
 - **Console UI Modernization, BFF Concurrency & Interaction Hardening (`apps/console-ui` / `apps/console-bff`)**:
   Core P0/P1 Console UX, BFF hot-path fan-out, and design-token hygiene items
   are landed and covered by source/unit/browser checks:
-  - Remaining customer and operator controls are aligned with design-system
+  - Operator Workspace lists show the native owner and a compact Fabric
+    observation; placement, version and individual facts are available in the
+    inspector. Receipt lists reserve space for evidence summaries, and Runtime
+    versions have one set of management actions per viewport.
+  - Customer and operator controls are aligned with design-system
     primitives (`NativeDefaultAppUpgrade`, `AdminRuntimeManager`,
     `CustomerPages`, `AdminPages`, `DesktopCapabilitiesPage`,
     `WorkspaceLaunchPage`, `WorkspaceTransactionsPanel`, `KeysPanel`,

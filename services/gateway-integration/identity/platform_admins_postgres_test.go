@@ -127,6 +127,11 @@ func newPlatformAdminSystem(t *testing.T, bootstrapAdmins []string, directoryUse
 				return
 			}
 			q := r.URL.Query()
+			if q.Get("include_subscriptions") != "false" {
+				t.Errorf("admin directory list must skip unrelated subscriptions, got include_subscriptions=%q", q.Get("include_subscriptions"))
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
 			page, _ := strconv.Atoi(q.Get("page"))
 			pageSize, _ := strconv.Atoi(q.Get("page_size"))
 			search := strings.ToLower(strings.TrimSpace(q.Get("search")))

@@ -123,7 +123,17 @@ func TestOperatorWorkspacesComposeNativeOwnersOverAuthenticatedWire(t *testing.T
 					if mode == "unavailable" {
 						return nil, status.Error(codes.Unavailable, "Fabric failed")
 					}
-					read := &api.ResourceReadback{WorkspaceId: expectedID, ResourceSetId: expectedSet, ResourceVersion: "fabric-v1", Outcome: api.Observation_OBSERVATION_CONFIRMED, ObservedAt: item.Workspace.UpdatedAt, Resources: []*api.ResourceFact{{Id: "compute-1", Kind: "compute", State: "confirmed", OpaqueProviderReference: "provider-1"}}}
+					read := &api.ResourceReadback{WorkspaceId: expectedID, ResourceSetId: expectedSet, ResourceVersion: "fabric-v1", Outcome: api.Observation_OBSERVATION_CONFIRMED, ObservedAt: item.Workspace.UpdatedAt, Resources: []*api.ResourceFact{{Id: "compute-1", Kind: "compute", State: "confirmed", OpaqueProviderReference: "provider-1", ReceiptId: "receipt-1"}}}
+					if mode == "available" {
+						read.ApplicationPlacement = &api.ApplicationExecutionPlacement{
+							Region:             "ap-guangzhou",
+							AvailabilityZones:  []string{"ap-guangzhou-6"},
+							ExecutionSubstrate: "tke-serverless",
+							ComputePackageId:   "pkg-4c8g",
+							CpuMillicores:      4000,
+							MemoryMiB:          8192,
+						}
+					}
 					if mode == "deletion-pending" || mode == "deletion-unknown" {
 						state := "not_dispatched"
 						if mode == "deletion-unknown" {
@@ -295,8 +305,32 @@ func TestOperatorWorkspacesComposeNativeOwnersOverAuthenticatedWire(t *testing.T
 						t.Fatalf("deletion fact was invented or rewritten: %v", secret)
 					}
 				}
-				if data["tenant"].(map[string]any)["data"].(map[string]any)["id"] != "native-tenant" || data["ownerAccount"].(map[string]any)["available"] != false {
-					t.Fatal("Tenant was confused with retained Account")
+				if data["tenant"].(map[string]any)["data"].(map[string]any)["id"] != "native-tenant" {
+					t.Fatal("missing native tenant identity")
+				}
+				for _, retiredField := range []string{"ownerAccount", "ownerUser", "receipt", "workspaceKeyUsage"} {
+					if _, exists := data[retiredField]; exists {
+						t.Fatalf("retired legacy placeholder %s must not be emitted", retiredField)
+					}
+				}
+				for _, res := range data["resources"].([]any) {
+					rm := res.(map[string]any)
+					for _, retiredResField := range []string{"ownerAccount", "ownerUser", "packageOrSpec", "zone", "createdAt", "expiresAt"} {
+						if _, exists := rm[retiredResField]; exists {
+							t.Fatalf("retired resource placeholder %s must not be emitted", retiredResField)
+						}
+					}
+					for _, requiredResField := range []string{"status", "providerId", "operationRef", "receiptRef", "lastReadAt"} {
+						if _, exists := rm[requiredResField]; !exists {
+							t.Fatalf("missing required resource fact %s", requiredResField)
+						}
+					}
+				}
+				if mode == "available" {
+					placement := read["data"].(map[string]any)["placement"].(map[string]any)
+					if placement["region"] != "ap-guangzhou" || placement["executionSubstrate"] != "tke-serverless" || placement["computePackageId"] != "pkg-4c8g" {
+						t.Fatalf("unexpected Fabric placement projection: %v", placement)
+					}
 				}
 			}
 			if retainedCalls.Load() != 0 {

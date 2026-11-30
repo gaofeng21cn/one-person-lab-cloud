@@ -85,6 +85,7 @@ var ErrGatewayAccountConflict = errors.New("gateway account is ambiguous")
 
 // gatewayUserPageSize is the page size the Gateway account list is read with.
 const gatewayUserPageSize = 100
+
 type Gateway struct {
 	base   string
 	client *http.Client
@@ -794,10 +795,11 @@ func (g *Gateway) DirectoryUsers(ctx context.Context, page, pageSize int, search
 		return GatewayDirectoryUserPage{}, err
 	}
 	values := url.Values{
-		"page":       {strconv.Itoa(page)},
-		"page_size":  {strconv.Itoa(pageSize)},
-		"sort_by":    {"id"},
-		"sort_order": {"asc"},
+		"page":                  {strconv.Itoa(page)},
+		"page_size":             {strconv.Itoa(pageSize)},
+		"sort_by":               {"id"},
+		"sort_order":            {"asc"},
+		"include_subscriptions": {"false"},
 	}
 	if trimmedSearch != "" {
 		values.Set("search", trimmedSearch)
@@ -978,7 +980,7 @@ func (g *Gateway) DirectoryUserKeyCount(ctx context.Context, userID int64) (int3
 		return 0, err
 	}
 	var data struct {
-		Total int `json:"total"`
+		Total *int64 `json:"total"`
 	}
 	if err := g.request(ctx, "/api/v1/admin/users/"+strconv.FormatInt(userID, 10)+"/api-keys?page=1&page_size=1", token, nil, &data); err != nil {
 		if status.Code(err) == codes.Unauthenticated {
@@ -986,10 +988,10 @@ func (g *Gateway) DirectoryUserKeyCount(ctx context.Context, userID int64) (int3
 		}
 		return 0, err
 	}
-	if data.Total < 0 || data.Total > math.MaxInt32 {
+	if data.Total == nil || *data.Total < 0 || *data.Total > math.MaxInt32 {
 		return 0, status.Error(codes.Unavailable, "invalid Gateway user key count")
 	}
-	return int32(data.Total), nil
+	return int32(*data.Total), nil
 }
 
 func floorJSONUSDMicros(raw json.RawMessage) (int64, error) {

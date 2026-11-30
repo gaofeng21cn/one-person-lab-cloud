@@ -4,6 +4,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { getAdminReceipt, getAdminReceipts, getAdminWalletAdjustments } from "../api/console-read-api.ts";
 import type { AdminReceiptDTO, AdminWalletOperationDTO } from "../api/dtos.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
+import { useMobileViewport } from "../app/use-mobile-viewport.ts";
+import "./admin-directory-tables.css";
 import { formatCount, formatDate, formatUsdMicros } from "../console-model.ts";
 import { Alert, Badge, Button, Field, Tabs, type TabItem } from "../components/ui/index.ts";
 
@@ -81,6 +83,7 @@ function friendlyErrorMessage(error: unknown, fallback: string): string {
 }
 
 export function AdminReceiptsPage({ controller }: { controller: ConsoleController }) {
+  const isMobile = useMobileViewport();
   const [activeTab, setActiveTab] = useState<ReceiptsTab>("receipts");
 
   const [receiptItems, setReceiptItems] = useState<AdminReceiptDTO[]>([]);
@@ -311,65 +314,75 @@ export function AdminReceiptsPage({ controller }: { controller: ConsoleControlle
             <div className="empty-panel">当前筛选条件下暂无回执记录。</div>
           ) : filteredReceipts.length > 0 ? (
             <>
-              <div className="table-wrap operator-receipt-table">
-                <table className="ops-table">
-                  <thead>
-                    <tr>
-                      <th>回执编号 / 类型</th>
-                      <th>权威 Owner</th>
-                      <th>结论</th>
-                      <th>证据摘要</th>
-                      <th>记录时间</th>
-                      <th>操作</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredReceipts.map((item) => {
-                      const outcome = receiptOutcomeMeta(item.outcome);
-                      return (
-                        <tr key={item.id}>
-                          <td>
+              {!isMobile ? (
+                <div className="table-wrap operator-receipt-table" aria-label="系统回执记录" role="region" tabIndex={0}>
+                  <table className="ops-table">
+                    <colgroup>
+                      <col />
+                      <col style={{ width: "12%" }} />
+                      <col style={{ width: "max(80px, 10%)" }} />
+                      <col style={{ width: "30%" }} />
+                      <col style={{ width: "14%" }} />
+                      <col style={{ width: "max(80px, 10%)" }} />
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th>回执编号 / 类型</th>
+                        <th>权威 Owner</th>
+                        <th>结论</th>
+                        <th>证据摘要</th>
+                        <th>记录时间</th>
+                        <th>操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredReceipts.map((item) => {
+                        const outcome = receiptOutcomeMeta(item.outcome);
+                        return (
+                          <tr key={item.id}>
+                            <td>
+                              <strong>{receiptKindLabels[item.kind] || item.kind}</strong>
+                              <small className="receipt-id mono-wrap" title={item.id}>{item.id}</small>
+                            </td>
+                            <td><code>{item.owner}</code></td>
+                            <td><Badge color={outcome.tone}>{outcome.label}</Badge></td>
+                            <td className="receipt-summary-cell"><span className="receipt-summary-preview" title={item.evidenceSummary}>{item.evidenceSummary || "—"}</span></td>
+                            <td>{formatDate(item.createdAt, true)}</td>
+                            <td>
+                              <Button aria-label="查看详情" onClick={() => openReceiptDrawer(item)} size="sm" variant="ghost">详情</Button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="operator-receipt-mobile-list">
+                  {filteredReceipts.map((item) => {
+                    const outcome = receiptOutcomeMeta(item.outcome);
+                    return (
+                      <article className="operator-object-card" key={item.id}>
+                        <header className="operator-object-card__header">
+                          <span>
                             <strong>{receiptKindLabels[item.kind] || item.kind}</strong>
-                            <small className="mono-wrap">{item.id}</small>
-                          </td>
-                          <td><code>{item.owner}</code></td>
-                          <td><Badge color={outcome.tone}>{outcome.label}</Badge></td>
-                          <td className="receipt-summary-cell">{item.evidenceSummary || "-"}</td>
-                          <td>{formatDate(item.createdAt, true)}</td>
-                          <td className="table-actions">
-                            <Button onClick={() => openReceiptDrawer(item)} size="sm" variant="outline">查看详情</Button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="operator-receipt-mobile-list">
-                {filteredReceipts.map((item) => {
-                  const outcome = receiptOutcomeMeta(item.outcome);
-                  return (
-                    <article className="operator-object-card" key={item.id}>
-                      <header className="operator-object-card__header">
-                        <span>
-                          <strong>{receiptKindLabels[item.kind] || item.kind}</strong>
-                          <small className="mono-wrap">{item.id}</small>
-                        </span>
-                        <Badge color={outcome.tone}>{outcome.label}</Badge>
-                      </header>
-                      <dl className="operator-object-card__facts">
-                        <div><dt>权威 Owner</dt><dd><code>{item.owner}</code></dd></div>
-                        <div><dt>时间</dt><dd>{formatDate(item.createdAt, true)}</dd></div>
-                        <div className="operator-object-card__wide"><dt>证据摘要</dt><dd>{item.evidenceSummary || "-"}</dd></div>
-                      </dl>
-                      <div className="operator-card-actions">
-                        <Button onClick={() => openReceiptDrawer(item)} size="sm" variant="outline">查看详情</Button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+                            <small className="receipt-id mono-wrap" title={item.id}>{item.id}</small>
+                          </span>
+                          <Badge color={outcome.tone}>{outcome.label}</Badge>
+                        </header>
+                        <dl className="operator-object-card__facts">
+                          <div><dt>权威 Owner</dt><dd><code>{item.owner}</code></dd></div>
+                          <div><dt>时间</dt><dd>{formatDate(item.createdAt, true)}</dd></div>
+                          <div className="operator-object-card__wide"><dt>证据摘要</dt><dd className="receipt-summary-preview">{item.evidenceSummary || "—"}</dd></div>
+                        </dl>
+                        <div className="operator-card-actions">
+                          <Button aria-label="查看详情" onClick={() => openReceiptDrawer(item)} size="sm" variant="ghost">详情</Button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
 
               <div className="receipts-cursor-bar">
                 <Button
@@ -449,64 +462,74 @@ export function AdminReceiptsPage({ controller }: { controller: ConsoleControlle
             <div className="empty-panel">当前条件下暂无余额调账流水记录。</div>
           ) : adjustmentItems.length > 0 ? (
             <>
-              <div className="table-wrap operator-receipt-table">
-                <table className="ops-table">
-                  <thead>
-                    <tr>
-                      <th>操作编号 / 类型</th>
-                      <th>金额</th>
-                      <th>状态</th>
-                      <th>关联回执 / 说明</th>
-                      <th>操作人</th>
-                      <th>时间</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {adjustmentItems.map((op) => {
-                      const statusMeta = walletOpStatuses[op.status] || { label: op.status, tone: "secondary" as const };
-                      return (
-                        <tr key={op.id}>
-                          <td>
-                            <strong>{walletOpKinds[op.kind] || op.kind}</strong>
+              {!isMobile ? (
+                <div className="table-wrap operator-receipt-table" aria-label="调账流水记录" role="region" tabIndex={0}>
+                  <table className="ops-table">
+                    <colgroup>
+                      <col />
+                      <col style={{ width: "12%" }} />
+                      <col style={{ width: "max(80px, 10%)" }} />
+                      <col style={{ width: "28%" }} />
+                      <col style={{ width: "12%" }} />
+                      <col style={{ width: "14%" }} />
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th>操作编号 / 类型</th>
+                        <th>金额</th>
+                        <th>状态</th>
+                        <th>关联回执 / 说明</th>
+                        <th>操作人</th>
+                        <th>时间</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {adjustmentItems.map((op) => {
+                        const statusMeta = walletOpStatuses[op.status] || { label: op.status, tone: "secondary" as const };
+                        return (
+                          <tr key={op.id}>
+                            <td>
+                              <strong>{walletOpKinds[op.kind] || op.kind}</strong>
+                              <small className="mono-wrap">{op.id}</small>
+                            </td>
+                            <td className="mono-num">{formatUsdMicros(op.amountUSDMicros)}</td>
+                            <td><Badge color={statusMeta.tone}>{statusMeta.label}</Badge></td>
+                            <td>
+                              <span>{op.reason || "-"}</span>
+                              {op.receiptId ? <small className="mono-wrap">{op.receiptId}</small> : null}
+                            </td>
+                            <td><code>{op.actorId || "-"}</code></td>
+                            <td>{formatDate(op.createdAt, true)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="operator-receipt-mobile-list">
+                  {adjustmentItems.map((op) => {
+                    const statusMeta = walletOpStatuses[op.status] || { label: op.status, tone: "secondary" as const };
+                    return (
+                      <article className="operator-object-card" key={op.id}>
+                        <header className="operator-object-card__header">
+                          <span>
+                            <strong>{walletOpKinds[op.kind] || op.kind} · {formatUsdMicros(op.amountUSDMicros)}</strong>
                             <small className="mono-wrap">{op.id}</small>
-                          </td>
-                          <td className="mono-num">{formatUsdMicros(op.amountUSDMicros)}</td>
-                          <td><Badge color={statusMeta.tone}>{statusMeta.label}</Badge></td>
-                          <td>
-                            <span>{op.reason || "-"}</span>
-                            {op.receiptId ? <small className="mono-wrap">{op.receiptId}</small> : null}
-                          </td>
-                          <td><code>{op.actorId || "-"}</code></td>
-                          <td>{formatDate(op.createdAt, true)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="operator-receipt-mobile-list">
-                {adjustmentItems.map((op) => {
-                  const statusMeta = walletOpStatuses[op.status] || { label: op.status, tone: "secondary" as const };
-                  return (
-                    <article className="operator-object-card" key={op.id}>
-                      <header className="operator-object-card__header">
-                        <span>
-                          <strong>{walletOpKinds[op.kind] || op.kind} · {formatUsdMicros(op.amountUSDMicros)}</strong>
-                          <small className="mono-wrap">{op.id}</small>
-                        </span>
-                        <Badge color={statusMeta.tone}>{statusMeta.label}</Badge>
-                      </header>
-                      <dl className="operator-object-card__facts">
-                        <div><dt>操作人</dt><dd><code>{op.actorId || "-"}</code></dd></div>
-                        <div><dt>时间</dt><dd>{formatDate(op.createdAt, true)}</dd></div>
-                        {op.reason ? <div className="operator-object-card__wide"><dt>说明</dt><dd>{op.reason}</dd></div> : null}
-                        {op.receiptId ? <div className="operator-object-card__wide"><dt>关联回执</dt><dd className="mono-wrap">{op.receiptId}</dd></div> : null}
-                      </dl>
-                    </article>
-                  );
-                })}
-              </div>
+                          </span>
+                          <Badge color={statusMeta.tone}>{statusMeta.label}</Badge>
+                        </header>
+                        <dl className="operator-object-card__facts">
+                          <div><dt>操作人</dt><dd><code>{op.actorId || "-"}</code></dd></div>
+                          <div><dt>时间</dt><dd>{formatDate(op.createdAt, true)}</dd></div>
+                          {op.reason ? <div className="operator-object-card__wide"><dt>说明</dt><dd>{op.reason}</dd></div> : null}
+                          {op.receiptId ? <div className="operator-object-card__wide"><dt>关联回执</dt><dd className="mono-wrap">{op.receiptId}</dd></div> : null}
+                        </dl>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
 
               <div className="receipts-cursor-bar">
                 <Button
@@ -542,7 +565,7 @@ export function AdminReceiptsPage({ controller }: { controller: ConsoleControlle
       {drawerOpen && detailRecord ? (
         <>
           <div className="unifi-drawer-backdrop" onClick={() => setDrawerOpen(false)} />
-          <aside aria-label="回执详情" className="unifi-drawer" data-slide="A-RCP-02" role="dialog">
+          <aside aria-label="回执详情" className="unifi-drawer receipt-drawer" data-slide="A-RCP-02" role="dialog">
             <header className="unifi-drawer__header">
               <div>
                 <h3>回执详情</h3>

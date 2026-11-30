@@ -50,6 +50,10 @@ and preserve focus.
 - Keep operational surfaces professional, coherent and efficient for repeated
   work. Visual quality is evaluated in the context of the current product and
   viewport, not by conformance to a historical palette or screenshot.
+- Use the shared neutral canvas, flat bordered panels, compact headings and
+  tabular numerals across Console views. In operator lists, show the Workspace
+  lifecycle and a short Fabric observation side by side. Keep observation
+  versions, timestamps and individual resource evidence accessible in details.
 - Use a clear responsive hierarchy. All supported actions and critical facts
   must remain reachable on desktop and mobile.
 - Make loading, empty, unavailable, partial-failure and permission states

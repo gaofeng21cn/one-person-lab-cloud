@@ -29,6 +29,7 @@ import {
 import { formatWorkspaceTransactionAmount } from "../app/workspace-experience-model.ts";
 import type { TenantTransactionTrend } from "../api/workspace-transactions-api.ts";
 import type { AnnouncementDTO, SourceEnvelope, WorkspaceSettlementTrend } from "../api/dtos.ts";
+import "./customer-readouts.css";
 import { GatewayUsagePage } from "../components/gateway-usage/GatewayUsagePage.tsx";
 import { KeysPanel } from "../components/keys/KeysPanel.tsx";
 import { useWorkspaceSubscriptionPlans } from "../app/use-workspace-subscription-plans.ts";
@@ -391,6 +392,8 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
           </SourceState>
         </section>
 
+        {!hasTenant ? <DesktopCapabilitiesSummaryCard controller={controller} /> : null}
+
         {hasTenant ? (
           <>
             <section className="panel overview-trend" aria-label="账户扣款趋势">
@@ -444,6 +447,13 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
               )}
             </section>
           </>
+        ) : billing.historicalBillingRetired ? (
+          <section className="panel overview-billing-history">
+            <div className="panel-title">
+              <div><h2>历史账单不再提供</h2><span>可在费用页查看当前余额和网关余额变动。</span></div>
+              <Button onClick={() => controller.navigate("/console/billing")} size="sm" variant="ghost">查看余额历史<ArrowRight aria-hidden size={15} /></Button>
+            </div>
+          </section>
         ) : (
           <>
             <section className="panel overview-trend" aria-label="工作空间净扣款趋势">
@@ -457,10 +467,10 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
                 error={controller.billing.trend.error}
                 errorDescription="暂时无法确认工作空间扣款与退款，请稍后重试。"
                 loading={controller.billing.trend.loading}
-                notice={controller.billing.trendNoLegacyAccount || controller.billing.historicalBillingRetired}
-                noticeDescription={controller.billing.historicalBillingRetired ? "旧版个人账单已停止提供。API 用量与余额仍可正常查看。" : "当前账号没有旧版个人工作空间扣款记录，API 用量与余额可正常查看。"}
+                notice={controller.billing.trendNoLegacyAccount}
+                noticeDescription="当前账号没有旧版个人工作空间扣款记录，API 用量与余额可正常查看。"
                 noticeKind="info"
-                noticeTitle={controller.billing.historicalBillingRetired ? "工作空间扣款记录不再提供" : "无历史工作空间扣款记录"}
+                noticeTitle="无历史工作空间扣款记录"
                 onRetry={() => void controller.billing.refresh()}
                 source={controller.billing.trend.value}
                 unavailableDescription="暂时无法从钱包资金记录确认工作空间扣款与退款，请稍后重试。"
@@ -478,10 +488,10 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
                 error={controller.billing.receipts.error}
                 errorDescription="暂时无法读取费用记录，请稍后重试。"
                 loading={controller.billing.receipts.loading}
-                notice={controller.billing.receiptsNoLegacyAccount || controller.billing.historicalBillingRetired}
-                noticeDescription={controller.billing.historicalBillingRetired ? "旧版个人账单已停止提供。" : "当前账号没有旧版个人费用记录。"}
+                notice={controller.billing.receiptsNoLegacyAccount}
+                noticeDescription="当前账号没有旧版个人费用记录。"
                 noticeKind="info"
-                noticeTitle={controller.billing.historicalBillingRetired ? "历史账单不再提供" : "无历史费用记录"}
+                noticeTitle="无历史费用记录"
                 onRetry={() => void controller.billing.refresh()}
                 source={controller.billing.receipts.value}
                 unavailableDescription="暂时无法读取费用记录，请稍后重试。"
@@ -514,8 +524,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
             {() => <AnnouncementRows announcements={announcements} controller={announcementController} compact />}
           </SourceState>
         </section>
-
-        <DesktopCapabilitiesSummaryCard controller={controller} />
+        {hasTenant ? <DesktopCapabilitiesSummaryCard controller={controller} /> : null}
       </div>
     </section>
   );
@@ -578,17 +587,10 @@ function BillingPage({ controller }: { controller: ConsoleController }) {
   const workspacesRestricted = workspaceRead.access === "not_enabled" || workspacesForbidden;
 
   if (!hasTenant) {
-    const gwHistory = sourceData(gatewayAccountRead?.balanceHistory?.value);
+    const history = gatewayAccountRead.balanceHistory;
     const activeGatewayView = hasLegacyArchive && billing.view === "receipts" ? "receipts" : "terms";
     return (
       <section className="billing-page">
-        <p>当前账号主要使用 OPL Gateway（API 与本地能力），余额与 API 消费明细始终可用。<PageLink controller={controller} path="/console/api/usage">查看 API 用量</PageLink></p>
-        {billing.historicalBillingRetired ? (
-          <div className="source-notice" data-notice-kind="info" role="status">
-            <h3>历史账单不再提供</h3>
-            <p>旧版个人账单已停止提供。API 消费明细可在 OPL Gateway 中查看。</p>
-          </div>
-        ) : null}
         {hasLegacyArchive ? (
           <SegmentedControl
             ariaLabel="费用视图"
@@ -603,17 +605,20 @@ function BillingPage({ controller }: { controller: ConsoleController }) {
               <div><WalletCards aria-hidden size={19} /><span>可用余额</span><strong>{gatewayWallet ? formatUsdMicros(gatewayWallet.usdMicros) : "暂不可用"}</strong></div>
               <div><Button onClick={() => controller.navigate("/console/api")} size="sm" variant="outline">前往 OPL Gateway</Button></div>
             </section>
-            <section className="panel billing-surface" data-slide="C-BIL-01">
-              <div className="source-notice" data-notice-kind="permission" role="status">
-                <h3>工作空间订阅尚未开通</h3>
-                <p>当前账号尚未开通工作空间白名单，暂无订阅与续费信息；API 用量与余额仍可正常使用。</p>
-              </div>
-            </section>
             {gatewayAccountRead ? (
               <section className="panel billing-surface" data-slide="C-BIL-02">
-                <div className="panel-title"><h2>网关余额历史</h2></div>
-                {gwHistory ? (
-                  <>
+                <div className="panel-title"><h2>网关余额历史</h2><PageLink controller={controller} path="/console/api/usage">查看 API 用量</PageLink></div>
+                <SourceState
+                  empty={history.value?.available && history.value.data.items.length === 0}
+                  emptyTitle="暂无网关余额变动"
+                  error={history.error}
+                  errorDescription="暂时无法读取网关余额历史，请稍后重试。"
+                  loading={history.loading}
+                  onRetry={() => void gatewayAccountRead.refresh()}
+                  source={history.value}
+                  unavailableTitle="网关余额历史暂不可用"
+                >
+                  {(gwHistory) => <>
                     {isMobile ? (
                       <div className="api-balance-mobile">
                         {gwHistory.items.map((item, index) => (
@@ -634,10 +639,8 @@ function BillingPage({ controller }: { controller: ConsoleController }) {
                       </div>
                     )}
                     <Pagination current={gwHistory.page} label="余额历史分页" onChange={(page) => void gatewayAccountRead.changeBalancePage(page)} pages={gwHistory.pages} />
-                  </>
-                ) : (
-                  <p className="workspace-launch-note">当前暂无网关余额历史，可前往 <PageLink controller={controller} path="/console/api">OPL Gateway</PageLink> 查看密钥与实时用量。</p>
-                )}
+                  </>}
+                </SourceState>
               </section>
             ) : null}
           </>
@@ -652,6 +655,14 @@ function BillingPage({ controller }: { controller: ConsoleController }) {
             {billing.selectedReceiptId ? <ReceiptDetail controller={billing} workspaceName={workspaceName(receipt?.workspaceId)} /> : null}
           </>
         )}
+        {activeGatewayView === "terms" || billing.historicalBillingRetired ? <section aria-label="订阅与历史账单" className="billing-account-notes" data-slide="C-BIL-01">
+          {activeGatewayView === "terms" ? (
+            <p><strong>工作空间订阅尚未开通</strong><span>如需开通，请联系管理员。</span></p>
+          ) : null}
+          {billing.historicalBillingRetired ? (
+            <p><strong>历史账单不再提供</strong><span>旧版个人账单已停止提供。API 消费明细可在 OPL Gateway 中查看。</span></p>
+          ) : null}
+        </section> : null}
       </section>
     );
   }

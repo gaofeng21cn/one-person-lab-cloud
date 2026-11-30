@@ -27,8 +27,13 @@ export function customerSafeMessage(payload: unknown = {}, fallback = "request_f
   return raw;
 }
 
-async function responsePayload(response: Response): Promise<unknown> {
-  return response.json().catch(() => null);
+async function responsePayload(response: Response, signal?: AbortSignal): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    signal?.throwIfAborted();
+    return null;
+  }
 }
 
 function throwApiError(payload: unknown, status: number): never {
@@ -107,10 +112,12 @@ export async function getJson<T>(path: string, { signal }: { signal?: AbortSigna
 }
 
 async function fetchJson<T>(path: string, signal?: AbortSignal, priority?: RequestPriority): Promise<T> {
-  const timeout = AbortSignal.timeout(10_000);
+  // The operator directory scans every page for its segment totals before enriching the selected accounts.
+  const accountDirectory = path.split("?", 1)[0] === "/api/v2/operator/accounts";
+  const timeout = AbortSignal.timeout(accountDirectory ? 20_000 : 10_000);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const response = await fetch(consoleApiPath(path), { signal: requestSignal, priority });
-  const payload = await responsePayload(response);
+  const payload = await responsePayload(response, requestSignal);
   if (!response.ok || asObject(payload).ok === false) throwApiError(payload, response.status);
   return payload as T;
 }

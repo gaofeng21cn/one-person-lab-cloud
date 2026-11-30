@@ -53,7 +53,13 @@ const reasonLabels: Record<string, string> = {
   workspace_billing_manual_review: "Workspace 计费结果待核对",
   workspace_billing_period_expired: "Workspace 权益已到期",
   workspace_image_id: "Workspace 运行镜像尚未确认与安装默认一致",
-  cloud_image_id: "Cloud 服务镜像未通过发布目标校验"
+  cloud_image_id: "Cloud 服务镜像未通过发布目标校验",
+  request_timeout: "读取超时",
+  request_cancelled: "请求已取消",
+  fabric_read_unavailable: "Fabric 资源读回暂不可用",
+  resource_set_not_assigned: "尚未分配资源集",
+  owner_unconfigured: "对应服务未配置",
+  owner_unavailable: "对应服务暂不可用"
 };
 
 export function observationReason(reasonCode?: string): string {

@@ -259,21 +259,20 @@ function operatorAccount(accountId, status, overrides = {}) {
 }
 
 function operatorWorkspaceFor(currentWorkspace) {
-  const ownerAccount = source({ id: currentWorkspace.ownerAccountId });
-  const ownerUser = source({ id: currentWorkspace.ownerUserId, email: "pilot@example.com" });
-  const workspaceSource = source(currentWorkspace);
-  const resource = {
-    ownerAccount, ownerUser, workspace: source({ id: currentWorkspace.id, name: currentWorkspace.name }),
-    resourceType: source("compute", "fabric"), packageOrSpec: source("SA5.MEDIUM4", "fabric"),
-    providerId: source("ins-fixture", "fabric"), zone: source("ap-guangzhou-6", "fabric"),
-    status: source("running", "fabric"), createdAt: source(currentWorkspace.createdAt, "fabric"),
-    expiresAt: source(currentWorkspace.paidThrough, "fabric"), lastReadAt: source(NOW, "fabric"),
-    operationRef: source("workspace-launch:fixture"), receiptRef: source("receipt-fixture", "ledger")
-  };
   return {
-    workspace: workspaceSource, ownerAccount, ownerUser, resources: [resource],
-    receipt: source({ receiptId: "receipt-fixture" }, "ledger"),
-    workspaceKeyUsage: source({ keyId: currentWorkspace.workspaceApiKeyId, todayActualCostUsdMicros: 10_000, totalActualCostUsdMicros: 25_000 }, "gateway")
+    workspace: source(currentWorkspace, "workspace"),
+    tenant: source({ id: "tenant-fixture" }, "workspace"),
+    createdBy: source({ id: currentWorkspace.ownerUserId }, "workspace"),
+    resourcesReadback: source({
+      resourceSetId: "set-" + currentWorkspace.id, workspaceId: currentWorkspace.id, outcome: "confirmed",
+      absenceConfirmed: false, observedAt: NOW, resourceVersion: "fixture"
+    }, "fabric"),
+    resources: [{
+      workspace: source({ id: currentWorkspace.id, name: currentWorkspace.name }, "workspace"),
+      resourceType: source("compute", "fabric"), providerId: source("ins-fixture", "fabric"),
+      status: source("running", "fabric"), lastReadAt: source(NOW, "fabric"),
+      operationRef: source("workspace-launch:fixture", "workspace"), receiptRef: source("receipt-fixture", "fabric")
+    }]
   };
 }
 
@@ -1828,8 +1827,8 @@ export async function runConsoleBrowserQa({
       assertOperatorPageReads(state, operatorReadStart, ["/api/v2/operator/workspaces"]);
       operatorReadStart = state.operatorPageReads.length;
       await page.getByRole("button", { name: "查看资源", exact: true }).first().click();
-      await waitForText(page, name === "desktop" ? "provider ID" : "服务商编号");
-      await waitForText(page, name === "desktop" ? "最近 provider 读回" : "最近读回时间");
+      await waitForText(page, "服务商编号");
+      await waitForText(page, "最近读回时间");
       assertOperatorPageReads(state, operatorReadStart, ["/api/v2/operator/workspaces/ws-1"]);
       await page.evaluate(() => {
         window.scrollTo({ top: 0 });

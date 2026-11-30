@@ -161,7 +161,7 @@ segment-scoped financial indicators:
      readback, report the card as `unavailable` (never partial sum as full
      total).
 2. **对外客户 API 实际消费 (`External Customer API Spend`)**:
-   - Today and cumulative actual USD cost summed strictly over
+   - Actual USD cost today and over the Gateway dashboard’s 30-day window, summed across
      `segment = 'external_commercial'`.
 3. **待分类预警 (`Unclassified Accounts Notice`)**:
    - Surface a non-blocking triage badge/banner when `unclassified` accounts

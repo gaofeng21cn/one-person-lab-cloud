@@ -12,7 +12,7 @@ import {
   Trash2,
   X
 } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import {
   issueAgentCredential,
@@ -21,6 +21,7 @@ import {
   type AgentCredentialMetadataDTO,
   type IssuedAgentCredentialDTO
 } from "../api/account-entitlements-api.ts";
+import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { Alert, Badge, Button, Field, requestConfirm } from "../components/ui/index.ts";
 import { formatDate } from "../console-model.ts";
@@ -72,6 +73,47 @@ function presentAudience(audience?: string): string {
   if (!audience) return "只读本地接入凭据";
   if (audience.includes("read")) return "只读本地接入凭据";
   return audience;
+}
+
+type CapabilityField<T> = { label: string; render: (item: T) => ReactNode };
+
+function CapabilityRecords<T>({ label, items, rowKey, identity, fields }: {
+  label: string;
+  items: T[];
+  rowKey: (item: T) => string;
+  identity: CapabilityField<T>;
+  fields: CapabilityField<T>[];
+}) {
+  const mobile = useMobileViewport();
+  if (mobile) {
+    return (
+      <ul aria-label={label} className="capability-records">
+        {items.map((item) => (
+          <li key={rowKey(item)}>
+            <div className="capability-record-title">{identity.render(item)}</div>
+            <dl>
+              {fields.map((field) => <div key={field.label}><dt>{field.label}</dt><dd>{field.render(item)}</dd></div>)}
+            </dl>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return (
+    <div aria-label={label} className="table-wrap" role="region" tabIndex={0}>
+      <table aria-label={label}>
+        <thead><tr><th scope="col">{identity.label}</th>{fields.map((field) => <th key={field.label} scope="col">{field.label}</th>)}</tr></thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={rowKey(item)}>
+              <th scope="row">{identity.render(item)}</th>
+              {fields.map((field) => <td key={field.label}>{field.render(item)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleController }) {
@@ -215,7 +257,7 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
         />
       ) : null}
 
-      <div className="overview-grid">
+      <div className="desktop-capabilities-stack">
         <section className="panel" aria-label="远程桌面中继">
           <div className="panel-title">
             <div>
@@ -262,29 +304,25 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
           ) : entitlements.services.items.length === 0 ? (
             <p className="workspace-launch-note">当前实例暂未配置额外配套云服务。</p>
           ) : (
-            <div className="table-wrap">
-              <table>
-                <thead><tr><th>服务</th><th>状态</th><th>角色</th><th>服务入口</th><th>有效期 / 配额</th></tr></thead>
-                <tbody>
-                  {entitlements.services.items.map((svc) => (
-                    <tr key={svc.serviceId}>
-                      <td><strong>{presentServiceName(svc.serviceId)}</strong></td>
-                      <td>
-                        <Badge color={svc.effectiveEnabled ? "success" : svc.enabled ? "warning" : "secondary"}>
-                          {svc.effectiveEnabled ? "已生效" : svc.enabled ? "待激活（需网关启用）" : "未开通"}
-                        </Badge>
-                      </td>
-                      <td>{presentServiceRole(svc.role)}</td>
-                      <td>{svc.origin ? <code>{svc.origin}</code> : "—"}</td>
-                      <td>
-                        {svc.expiresAt ? `至 ${formatDate(svc.expiresAt)}` : "长期有效"}
-                        {presentServiceLimits(svc.limits) ? ` · ${presentServiceLimits(svc.limits)}` : ""}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <CapabilityRecords
+              label="配套服务权限明细"
+              items={entitlements.services.items}
+              rowKey={(svc) => svc.serviceId}
+              identity={{ label: "服务", render: (svc) => <strong>{presentServiceName(svc.serviceId)}</strong> }}
+              fields={[
+                { label: "状态", render: (svc) => (
+                  <Badge color={svc.effectiveEnabled ? "success" : svc.enabled ? "warning" : "secondary"}>
+                    {svc.effectiveEnabled ? "已生效" : svc.enabled ? "待激活（需网关启用）" : "未开通"}
+                  </Badge>
+                ) },
+                { label: "角色", render: (svc) => presentServiceRole(svc.role) },
+                { label: "服务入口", render: (svc) => svc.origin ? <code>{svc.origin}</code> : "—" },
+                { label: "有效期 / 配额", render: (svc) => [
+                  svc.expiresAt ? `至 ${formatDate(svc.expiresAt)}` : "长期有效",
+                  presentServiceLimits(svc.limits)
+                ].filter(Boolean).join(" · ") }
+              ]}
+            />
           )}
         </section>
 
@@ -305,38 +343,30 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
             <p className="workspace-launch-note">当前账号暂无已授权的受限软件包；如需使用 occ 等受限工具包，请联系管理员授予白名单。</p>
           ) : (
             <>
-              <div className="table-wrap">
-                <table>
-                  <thead><tr><th>软件包</th><th>状态</th><th>版本 / 大小</th><th>SHA-256 校验</th></tr></thead>
-                  <tbody>
-                    {entitlements.softwarePackages.items.map((pkg) => (
-                      <tr key={pkg.packageId}>
-                        <td>
-                          <strong>{pkg.displayName || pkg.packageId}</strong>
-                          {pkg.summary ? <div><small>{pkg.summary}</small></div> : null}
-                        </td>
-                        <td>
-                          <Badge color={pkg.enabled ? "success" : "secondary"}>{pkg.enabled ? "已授权" : "未授权"}</Badge>
-                        </td>
-                        <td>
-                          {pkg.catalogAvailable ? `${pkg.version || "—"} · ${formatBytes(pkg.sizeBytes)}` : "目录待配置"}
-                          {pkg.expiresAt ? <div><small>至 {formatDate(pkg.expiresAt)}</small></div> : null}
-                        </td>
-                        <td>
-                          {pkg.sha256 ? (
-                            <div className="api-endpoint-row">
-                              <code>{pkg.sha256.slice(0, 12)}…</code>
-                              <Button aria-label={`复制 ${pkg.packageId} 校验值`} onClick={() => void controller.copyText(pkg.sha256, "校验摘要已复制")} size="sm" variant="ghost">
-                                <Copy aria-hidden size={14} />
-                              </Button>
-                            </div>
-                          ) : "—"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <CapabilityRecords
+                label="软件包明细"
+                items={entitlements.softwarePackages.items}
+                rowKey={(pkg) => pkg.packageId}
+                identity={{ label: "软件包", render: (pkg) => <>
+                  <strong>{pkg.displayName || pkg.packageId}</strong>
+                  {pkg.summary ? <div><small>{pkg.summary}</small></div> : null}
+                </> }}
+                fields={[
+                  { label: "状态", render: (pkg) => <Badge color={pkg.enabled ? "success" : "secondary"}>{pkg.enabled ? "已授权" : "未授权"}</Badge> },
+                  { label: "版本 / 大小", render: (pkg) => <>
+                    {pkg.catalogAvailable ? `${pkg.version || "—"} · ${formatBytes(pkg.sizeBytes)}` : "目录待配置"}
+                    {pkg.expiresAt ? <div><small>至 {formatDate(pkg.expiresAt)}</small></div> : null}
+                  </> },
+                  { label: "SHA-256 校验", render: (pkg) => pkg.sha256 ? (
+                    <div className="api-endpoint-row">
+                      <code>{pkg.sha256.slice(0, 12)}…</code>
+                      <Button aria-label={`复制 ${pkg.packageId} 校验值`} onClick={() => void controller.copyText(pkg.sha256, "校验摘要已复制")} size="sm" variant="ghost">
+                        <Copy aria-hidden size={14} />
+                      </Button>
+                    </div>
+                  ) : "—" }
+                ]}
+              />
               <p className="workspace-launch-note">已授权软件可在 OPL App 客户端同步下载，或在终端使用个人 API 密钥拉取并验证 SHA-256。</p>
             </>
           )}
@@ -389,38 +419,31 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
           ) : credentials.items.length === 0 ? (
             <p className="workspace-launch-note">暂无本地连接凭据，可在上方填写名称直接签发。</p>
           ) : (
-            <div className="table-wrap">
-              <table>
-                <thead><tr><th>连接名称</th><th>状态</th><th>签发 / 过期时间</th><th>操作</th></tr></thead>
-                <tbody>
-                  {credentials.items.map((item) => {
-                    const expired = !item.revokedAt && Date.parse(item.expiresAt) <= Date.now();
-                    const active = !item.revokedAt && !expired;
-                    return (
-                      <tr key={item.id}>
-                        <td><strong>{item.label}</strong><div><small>{presentAudience(item.audience)}</small></div></td>
-                        <td>
-                          <Badge color={active ? "success" : "secondary"}>
-                            {item.revokedAt ? "已撤销" : expired ? "已过期" : "有效"}
-                          </Badge>
-                        </td>
-                        <td>
-                          <div><small>签发：{formatDate(item.issuedAt, true)}</small></div>
-                          <div><small>过期：{formatDate(item.expiresAt, true)}</small></div>
-                        </td>
-                        <td>
-                          {active ? (
-                            <Button busy={revokingId === item.id} color="danger" disabled={Boolean(revokingId)} onClick={() => void handleRevoke(item)} size="sm" variant="outline">
-                              <Trash2 aria-hidden size={14} />撤销
-                            </Button>
-                          ) : <span className="desktop-status-muted">{item.revokedAt ? "已撤销" : "已过期"}</span>}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <CapabilityRecords
+              label="本地连接凭据列表"
+              items={credentials.items.map((item) => ({
+                ...item,
+                active: !item.revokedAt && Date.parse(item.expiresAt) > Date.now()
+              }))}
+              rowKey={(item) => item.id}
+              identity={{ label: "连接名称", render: (item) => <>
+                <strong>{item.label}</strong><div><small>{presentAudience(item.audience)}</small></div>
+              </> }}
+              fields={[
+                { label: "状态", render: (item) => <Badge color={item.active ? "success" : "secondary"}>
+                  {item.revokedAt ? "已撤销" : item.active ? "有效" : "已过期"}
+                </Badge> },
+                { label: "签发 / 过期时间", render: (item) => <>
+                  <div><small>签发：{formatDate(item.issuedAt, true)}</small></div>
+                  <div><small>过期：{formatDate(item.expiresAt, true)}</small></div>
+                </> },
+                { label: "操作", render: (item) => item.active ? (
+                  <Button busy={revokingId === item.id} color="danger" disabled={Boolean(revokingId)} onClick={() => void handleRevoke(item)} size="sm" variant="outline">
+                    <Trash2 aria-hidden size={14} />撤销
+                  </Button>
+                ) : "—" }
+              ]}
+            />
           )}
         </section>
       </div>

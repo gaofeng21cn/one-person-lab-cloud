@@ -26,6 +26,7 @@ import {
   segmentTone
 } from "../app/operator-account-controller-model.ts";
 import type { AdminConsoleRoute } from "../app/console-router.ts";
+import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import {
   adminWalletAdjustmentBody,
@@ -34,6 +35,7 @@ import {
   type AdminWalletAdjustmentKind
 } from "../app/admin-wallet-controller-model.ts";
 import {
+  formatDailyUsdPrice,
   presentWorkspaceApplicationAvailability,
   presentWorkspaceLifecycle,
   presentWorkspaceResourceReadiness
@@ -63,6 +65,8 @@ import { AdminRuntimeManager } from "./AdminRuntimeManager.tsx";
 import { AdminTenantPage } from "./AdminTenantPage.tsx";
 import { OperatorRuntimeObservations } from "./OperatorRuntimeObservations.tsx";
 import { observationLabel, observationReason } from "./operator-observation-presentation.ts";
+
+import "./operator-resources.css";
 
 type SystemDomainTab = "health" | "runtime" | "announcements";
 
@@ -123,7 +127,7 @@ function statusTone(status?: string): BadgeTone {
 }
 
 function resourceKindLabel(kind?: string) {
-  return ({ compute: "计算资源", storage: "存储", attachment: "挂载", runtime: "运行环境", execution: "运行资源" } as Record<string, string>)[kind || ""] || kind || "资源类型暂不可用";
+  return ({ compute: "计算资源", storage: "存储", attachment: "挂载", runtime: "运行环境", execution: "运行资源", network: "网络", workspace_runtime: "运行环境", gateway_secret_binding: "密钥绑定", storage_attachment: "存储挂载" } as Record<string, string>)[kind || ""] || kind || "资源类型暂不可用";
 }
 
 function walletOperationKindLabel(kind: string) {
@@ -146,8 +150,7 @@ function walletOperationStatusLabel(status: string) {
 }
 
 function resourcesUnavailable(item: OperatorWorkspaceDTO): boolean {
-  return item.resourcesReadback?.available === false
-    || item.workspace.source === "workspace" && !item.resourcesReadback;
+  return !item.resourcesReadback?.available;
 }
 
 function WorkspaceOwnerFacts({ item }: { item: OperatorWorkspaceDTO }) {
@@ -161,24 +164,13 @@ function WorkspaceOwnerFacts({ item }: { item: OperatorWorkspaceDTO }) {
   </div>)}</>;
 }
 
-function EmptyResourceFacts({ item }: { item: OperatorWorkspaceDTO }) {
-  const readback = item.resourcesReadback;
-  if (readback?.available) {
-    if (readback.data.absenceConfirmed) return null;
-    return <span>{readback.data.outcome === "unknown" ? "资源事实尚未核验" : "Fabric 未返回资源事实"}</span>;
-  }
-  return <span>暂无资源观测</span>;
-}
-
 function OwnershipSources({ item }: { item: OperatorWorkspaceDTO }) {
-  const cloudOwned = item.workspace.source === "workspace";
-  if (!cloudOwned) {
-    return <span className="ops-owner"><SourceValue source={item.ownerAccount}>{(data) => data.id}</SourceValue><small><SourceValue source={item.ownerUser}>{(data) => data.email}</SourceValue></small></span>;
-  }
-  return <span className="ops-owner">
-    <span><strong>Tenant</strong> <SourceOwner source={item.tenant} /><SourceValue source={item.tenant}>{(data) => data.id}</SourceValue></span>
-    <small><strong>创建者</strong> <SourceOwner source={item.createdBy} /><SourceValue source={item.createdBy}>{(data) => data.id}</SourceValue></small>
-  </span>;
+  const owner = sourceData(item.tenant)?.id;
+  const creator = sourceData(item.createdBy)?.id;
+  return <div className="workspace-cell-stack">
+    <span className="workspace-identifier" title={owner}>{owner || "归属未知"}</span>
+    {creator ? <small className="workspace-identifier" title={creator}>创建者 <span>{creator}</span></small> : null}
+  </div>;
 }
 
 function SourceBadge({ source }: { source: SourceEnvelope<unknown> | null | undefined }) {
@@ -237,7 +229,7 @@ function SourceTable({ rows }: { rows: Array<{ label: string; source: SourceEnve
             <td><strong>{label}</strong><small>{source.source}</small></td>
             <td><SourceBadge source={source} /></td>
             <td>{source.fetchedAt ? formatDate(source.fetchedAt, true) : "暂不可用"}</td>
-            <td>{source.sourceUpdatedAt ? formatDate(source.sourceUpdatedAt, true) : "-"}</td>
+            <td>{source.sourceUpdatedAt ? formatDate(source.sourceUpdatedAt, true) : source.available ? "未提供时间" : "—"}</td>
           </tr>
         ))}</tbody>
       </table>
@@ -530,7 +522,7 @@ function OperatorAccountMobileCard({ account, selected, onInspect }: {
       <dl className="operator-object-card__facts operator-account-mobile-facts">
         <div className="operator-object-card__wide"><dt>已开放能力</dt><dd><AccountCapabilityTags account={account} /></dd></div>
         <div><dt>可用余额</dt><dd><AccountFact source={account.wallet}>{(wallet) => <strong>{formatUsdMicros(wallet.usdMicros)}</strong>}</AccountFact></dd></div>
-        <div><dt>累计 API 消费</dt><dd><AccountFact source={account.usage}>{(usage) => <strong>{formatUsdMicros(usage.totalActualCostUsdMicros)}</strong>}</AccountFact></dd></div>
+        <div title="Gateway 的累计实际消费统计范围为近 30 天。"><dt>近 30 天 API 消费</dt><dd><AccountFact source={account.usage}>{(usage) => <strong>{formatUsdMicros(usage.totalActualCostUsdMicros)}</strong>}</AccountFact></dd></div>
       </dl>
       <div className="operator-card-actions">
         <Button
@@ -868,6 +860,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
           <div className="panel-title operator-accounts-panel-title">
             <div className="operator-accounts-title"><h2>用户与权限</h2></div>
             <div className="operator-accounts-panel-actions">
+              {accountController.accounts.loading && accountController.accounts.value ? <small role="status" aria-busy="true">正在读取账户…</small> : null}
               <Button aria-label="刷新账户列表" disabled={accountController.accounts.loading} onClick={() => void accountController.refresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={14} />刷新</Button>
               <Button disabled={accountController.relaySeedBusy || accountController.accounts.loading} onClick={() => void accountController.seedActiveLinkRelayEntitlements()} size="sm" variant="outline"><ShieldCheck aria-hidden size={14} />{accountController.relaySeedBusy ? "补录中…" : "补录存量 Relay 白名单"}</Button>
               <Button color="primary" onClick={() => setDialog("provision")}><Plus aria-hidden size={16} />开通用户</Button>
@@ -897,7 +890,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
             })}
           </div>
 
-          <SourceState empty={accounts.length === 0 && !accountController.searchQuery} emptyTitle={accountController.segment === "unclassified" ? "当前没有待分类用户" : "当前分组暂无用户"} error={accountController.accounts.error} loading={accountController.accounts.loading} onRetry={() => void accountController.refresh()} showReasonCode source={accountController.accounts.value} unavailableTitle="账户数据暂不可用">
+          <SourceState empty={accounts.length === 0 && !accountController.searchQuery} emptyTitle={accountController.segment === "unclassified" ? "当前没有待分类用户" : "当前分组暂无用户"} error={accountController.accounts.error} loading={accountController.accounts.loading} onRetry={() => void accountController.refresh()} showReasonCode unavailableDescription={accountController.accounts.error || undefined} source={accountController.accounts.value} unavailableTitle="账户数据暂不可用">
             {(data) => {
               const items = data.items;
               const activeCount = items.filter((item) => item.status === "active").length;
@@ -1107,7 +1100,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                         <td>
                           <span className="account-balance-merged">
                             <AccountFact source={account.wallet}>{(wallet) => <strong>{formatUsdMicros(wallet.usdMicros)}</strong>}</AccountFact>
-                            <AccountFact source={account.usage}>{(usage) => <small>累计 {formatUsdMicros(usage.totalActualCostUsdMicros)} · 今日 {formatUsdMicros(usage.todayActualCostUsdMicros)}</small>}</AccountFact>
+                            <AccountFact source={account.usage}>{(usage) => <small title="Gateway 的累计实际消费统计范围为近 30 天。">近 30 天 {formatUsdMicros(usage.totalActualCostUsdMicros)} · 今日 {formatUsdMicros(usage.todayActualCostUsdMicros)}</small>}</AccountFact>
                           </span>
                         </td>
                         <td>
@@ -1164,177 +1157,156 @@ function RetiredBillingPage({ controller }: { controller: ConsoleController }) {
   </section>;
 }
 
-function ResourceObservation({ resource, showReadTime = false }: { resource: OperatorResourceDTO; showReadTime?: boolean }) {
-  const reason = sourceData(resource.providerErrorCode);
-  return <div className="operator-resource-observation">
-    <SourceOwner source={resource.status} />
-    <SourceValue source={resource.status}>{fabricObservationLabel}</SourceValue>
-    {resource.status.available && reason ? <small>{observationReason(reason)}</small> : null}
-    {showReadTime ? <small>读取时间：{resource.lastReadAt.available ? formatDate(resource.lastReadAt.data, true) : "暂不可用"}</small> : null}
-  </div>;
-}
-
 function SourceOwner({ source }: { source: SourceEnvelope<unknown> | undefined }) {
   return source ? <small>来源：{source.source}</small> : null;
-}
-
-function ResourceReadback({ item }: { item: OperatorWorkspaceDTO }) {
-  const readback = item.resourcesReadback;
-  if (!readback) {
-    return item.workspace.source === "workspace"
-      ? <div className="source-value source-value--unavailable">资源读回暂不可用：Workspace 响应缺少资源读回</div>
-      : null;
-  }
-  if (readback.available === false) {
-    return <div className="source-value source-value--unavailable"><strong>资源读回暂不可用：{observationReason(readback.reasonCode)}</strong><SourceOwner source={readback} /></div>;
-  }
-  return <div className="source-value operator-resources-readback">
-    <SourceOwner source={readback} />
-    <span>Fabric 观测：{fabricObservationLabel(readback.data.outcome)}</span>
-    <small>资源版本：{readback.data.resourceVersion || "暂不可用"}</small>
-    <small>观测时间：{readback.data.observedAt ? formatDate(readback.data.observedAt, true) : "暂不可用"}</small>
-    {readback.data.absenceConfirmed ? <strong>Fabric 已确认资源不存在</strong> : null}
-  </div>;
 }
 
 function fabricObservationLabel(state: string) {
   return ({ confirmed: "已确认", rejected: "已拒绝", not_dispatched: "尚未下发" } as Record<string, string>)[state] || observationLabel(state);
 }
 
-function WorkspaceResourceObservations({ item }: { item: OperatorWorkspaceDTO }) {
-  const unavailable = resourcesUnavailable(item);
-  return <div className="operator-workspace-observations">
-    <ResourceReadback item={item} />
-    {!unavailable ? item.resources.length ? item.resources.map((resource, index) => <div key={index}>
-      <strong>{resource.resourceType.available ? resourceKindLabel(resource.resourceType.data) : "资源类型暂不可用"}</strong>
-      <ResourceObservation resource={resource} showReadTime />
-    </div>) : <EmptyResourceFacts item={item} /> : null}
+function FabricReadbackWarning({ item }: { item: OperatorWorkspaceDTO }) {
+  const readback = item.resourcesReadback;
+  return <div className="workspace-cell-stack">
+    <strong>资源读回暂不可用</strong>
+    <small>{readback?.available === false ? observationReason(readback.reasonCode) : "Workspace 响应缺少资源读回"}</small>
+    <SourceOwner source={readback} />
   </div>;
 }
 
-function ResourceRow({ resource }: { resource: OperatorResourceDTO }) {
-  return (
-    <tr className="resource-detail-row">
-      <td colSpan={13}>
-        <div className="resource-detail-card">
-          <div className="resource-detail-card__head">
-            <span className="resource-detail-card__identity">
-              <SourceValue source={resource.workspace}>{(data) => <strong>{data.name || data.id}</strong>}</SourceValue>
-              <small>
-                <SourceValue source={resource.ownerUser}>{(data) => data.email}</SourceValue>
-                <span> · </span>
-                <SourceValue source={resource.ownerAccount}>{(data) => data.id}</SourceValue>
-              </small>
-            </span>
-            <span className="resource-detail-card__type">
-              <SourceValue source={resource.resourceType}>{(data) => resourceKindLabel(data)}</SourceValue>
-              <SourceValue source={resource.packageOrSpec}>{(data) => data}</SourceValue>
-            </span>
-            <ResourceObservation resource={resource} showReadTime />
-          </div>
-          <dl className="resource-detail-card__facts">
-            <div><dt>服务商编号</dt><dd><SourceValue source={resource.providerId}>{(data) => data}</SourceValue></dd></div>
-            <div><dt>可用区</dt><dd><SourceValue source={resource.zone}>{(data) => data}</SourceValue></dd></div>
-            <div><dt>创建时间</dt><dd><SourceValue source={resource.createdAt}>{(data) => formatDate(data, true)}</SourceValue></dd></div>
-            <div><dt>到期时间</dt><dd><SourceValue source={resource.expiresAt}>{(data) => formatDate(data, true)}</SourceValue></dd></div>
-            <div><dt>操作引用</dt><dd><SourceValue source={resource.operationRef}>{(data) => data}</SourceValue></dd></div>
-            <div><dt>回执引用</dt><dd><SourceValue source={resource.receiptRef}>{(data) => data}</SourceValue></dd></div>
-          </dl>
-        </div>
-      </td>
-    </tr>
-  );
+function WorkspaceFabricSummary({ item }: { item: OperatorWorkspaceDTO }) {
+  if (resourcesUnavailable(item)) return <FabricReadbackWarning item={item} />;
+  const readback = sourceData(item.resourcesReadback);
+  const counts = new Map<string, number>();
+  for (const resource of item.resources) {
+    const label = resource.status.available ? fabricObservationLabel(resource.status.data) : "状态未知";
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  const summary = [...counts].map(([label, count]) => count + " 项" + label).join(" · ");
+  const emptyLabel = readback?.outcome === "unknown" ? "资源事实尚未核验" : "Fabric 未返回资源事实";
+  return <div className="workspace-cell-stack">
+    {readback ? <strong>Fabric 观测：{fabricObservationLabel(readback.outcome)}</strong> : null}
+    <span>{readback?.absenceConfirmed ? "Fabric 已确认资源不存在" : summary || emptyLabel}</span>
+    {readback ? <small>来源：{item.resourcesReadback?.source} · {readback.observedAt ? formatDate(readback.observedAt, true) : "时间未知"}</small> : null}
+  </div>;
 }
 
-function OperatorResourceMobileCard({ resource }: { resource: OperatorResourceDTO }) {
-  const workspace = sourceData(resource.workspace);
-  return (
-    <article className="operator-object-card operator-resource-mobile-card">
-      <header className="operator-object-card__header">
-        <span><strong>{workspace?.name || workspace?.id || "Workspace 暂不可用"}</strong><small>{workspace?.id || "身份暂不可用"}</small></span>
-        <ResourceObservation resource={resource} />
-      </header>
-      <dl className="operator-object-card__facts">
-        <div><dt>资源类型</dt><dd><SourceValue source={resource.resourceType}>{(data) => resourceKindLabel(data)}</SourceValue></dd></div>
-        <div><dt>套餐 / 规格</dt><dd><SourceValue source={resource.packageOrSpec}>{(data) => data}</SourceValue></dd></div>
-        <div className="operator-object-card__wide"><dt>服务商编号</dt><dd><SourceValue source={resource.providerId}>{(data) => data}</SourceValue></dd></div>
-        <div><dt>归属账户</dt><dd><SourceValue source={resource.ownerAccount}>{(data) => data.id}</SourceValue></dd></div>
-        <div><dt>归属用户</dt><dd><SourceValue source={resource.ownerUser}>{(data) => data.email}</SourceValue></dd></div>
-        <div><dt>可用区</dt><dd><SourceValue source={resource.zone}>{(data) => data}</SourceValue></dd></div>
-        <div><dt>创建时间</dt><dd><SourceValue source={resource.createdAt}>{(data) => formatDate(data, true)}</SourceValue></dd></div>
-        <div><dt>到期时间</dt><dd><SourceValue source={resource.expiresAt}>{(data) => formatDate(data, true)}</SourceValue></dd></div>
-        <div><dt>最近读回时间</dt><dd><SourceValue source={resource.lastReadAt}>{(data) => formatDate(data, true)}</SourceValue></dd></div>
-        <div><dt>操作引用</dt><dd><SourceValue source={resource.operationRef}>{(data) => data}</SourceValue></dd></div>
-        <div className="operator-object-card__wide"><dt>回执引用</dt><dd><SourceValue source={resource.receiptRef}>{(data) => data}</SourceValue></dd></div>
-      </dl>
-    </article>
-  );
+function ResourceReadback({ item }: { item: OperatorWorkspaceDTO }) {
+  if (resourcesUnavailable(item)) return <FabricReadbackWarning item={item} />;
+  const data = sourceData(item.resourcesReadback);
+  if (!data) return null;
+  const placement = data.placement;
+  const spec = [placement?.computePackageId, placement?.cpuMillicores && placement.cpuMillicores + " mCPU", placement?.memoryMiB && placement.memoryMiB + " MiB", placement?.gpuType, placement?.gpuCount && placement.gpuCount + " GPU"].filter(Boolean).join(" · ");
+  return <section className="workspace-observation">
+    <h3>Fabric 观测：{fabricObservationLabel(data.outcome)}</h3>
+    <dl className="workspace-observation-grid">
+      <div><dt>来源</dt><dd>{item.resourcesReadback?.source}</dd></div>
+      <div><dt>观测时间</dt><dd>{data.observedAt ? formatDate(data.observedAt, true) : "时间未知"}</dd></div>
+      <div><dt>资源版本</dt><dd>{data.resourceVersion}</dd></div>
+      {placement?.region ? <div><dt>区域</dt><dd>{placement.region}</dd></div> : null}
+      {placement?.availabilityZones?.length ? <div><dt>可用区</dt><dd>{placement.availabilityZones.join("、")}</dd></div> : null}
+      {placement?.executionSubstrate ? <div><dt>执行环境</dt><dd>{placement.executionSubstrate}</dd></div> : null}
+      {spec ? <div><dt>计算规格</dt><dd>{spec}</dd></div> : null}
+    </dl>
+    {data.absenceConfirmed ? <strong>Fabric 已确认资源不存在</strong> : null}
+  </section>;
 }
 
-function ResourceDetail({ controller, onClose }: { controller: OperatorResourceReadController; onClose?: () => void }) {
+function ResourceCard({ resource }: { resource: OperatorResourceDTO }) {
+  const errorCode = sourceData(resource.providerErrorCode);
+  return <article className="workspace-resource-card">
+    <header>
+      <strong>{resourceKindLabel(sourceData(resource.resourceType) ?? undefined)}</strong>
+      <SourceValue source={resource.status}>{fabricObservationLabel}</SourceValue>
+    </header>
+    {errorCode ? <small>{observationReason(errorCode)}</small> : null}
+    <dl className="workspace-observation-grid">
+      <div><dt>服务商编号</dt><dd>{sourceData(resource.providerId) || "—"}</dd></div>
+      <div><dt>最近读回时间</dt><dd>{resource.lastReadAt.available ? formatDate(resource.lastReadAt.data, true) : "时间未知"}</dd></div>
+      {resource.operationRef.available ? <div><dt>操作引用</dt><dd>{resource.operationRef.data}</dd></div> : null}
+      {resource.receiptRef.available ? <div><dt>回执引用</dt><dd>{resource.receiptRef.data}</dd></div> : null}
+    </dl>
+  </article>;
+}
+
+function WorkspacePlan({ workspace }: { workspace: WorkspaceDTO | null }) {
+  const plan = workspace?.tierCode || [workspace?.computePlanId, workspace?.storagePlanId].filter(Boolean).join(" / ") || workspace?.packageId?.toUpperCase();
+  const rate = workspace?.dailyUSDMicros ? "日封顶 " + formatDailyUsdPrice(workspace.dailyUSDMicros)
+    : workspace?.totalUsdMicros !== undefined ? formatUsdMicros(workspace.totalUsdMicros) + " / 月" : "";
+  return <div className="workspace-cell-stack">
+    <span>{plan || "—"}</span>
+    {rate ? <small>{rate}</small> : null}
+    {workspace?.paidThrough ? <small>至 {formatDate(workspace.paidThrough)}</small> : null}
+  </div>;
+}
+
+function ResourceDetail({ controller, onClose }: { controller: OperatorResourceReadController; onClose: () => void }) {
   const selected = controller.selectedWorkspaceId;
-  return (
-    <section className="unifi-drawer__panel" data-slide="A-RES-02">
-      <div className="panel-title">
-        <div><h2>资源详情</h2>{selected ? <span>{selected}</span> : null}</div>
-        {onClose ? <Button aria-label="关闭资源详情" onClick={onClose} size="sm" uniform variant="ghost"><X aria-hidden size={16} /></Button> : null}
-      </div>
-      {!selected ? (
-        <div className="empty-panel">请选择 Workspace 查看资源详情。</div>
-      ) : (
-        <SourceState error={controller.detail.error} loading={controller.detail.loading} onRetry={() => void controller.refreshWorkspace(selected)} showReasonCode source={controller.detail.value} unavailableTitle="资源详情暂不可用">
-          {(detail) => <>
-            <dl className="data-list">
-              <div><dt>归属</dt><dd><OwnershipSources item={detail} /></dd></div>
-              {detail.workspace.source === "workspace" ? <>
-                <div><dt>Account 映射</dt><dd><SourceValue source={detail.ownerAccount}>{(data) => data.id}</SourceValue></dd></div>
-                <div><dt>User 映射</dt><dd><SourceValue source={detail.ownerUser}>{(data) => `${data.email} · ${data.id}`}</SourceValue></dd></div>
-              </> : null}
-              <div><dt>Workspace</dt><dd><SourceValue source={detail.workspace}>{(data) => `${data.name || data.id} · ${data.id}`}</SourceValue></dd></div>
-              <WorkspaceOwnerFacts item={detail} />
-              <div><dt>Ledger Receipt</dt><dd><SourceValue source={detail.receipt}>{(data) => data.receiptId}</SourceValue></dd></div>
-              <div><dt>Workspace Key 累计实际费用</dt><dd><SourceValue source={detail.workspaceKeyUsage}>{(data) => `${formatUsdMicros(data.totalActualCostUsdMicros)} · ${data.keyId}`}</SourceValue></dd></div>
-            </dl>
-            <ResourceReadback item={detail} />
-            {resourcesUnavailable(detail) ? null
-              : detail.resources.length ? <>
-                <div aria-label="Workspace 底层资源列表" className="table-wrap operator-resource-detail-table" role="region" tabIndex={0}><table className="ops-table resource-detail-cards"><thead><tr className="sr-only"><th>归属账户</th><th>归属用户</th><th>Workspace</th><th>资源类型</th><th>套餐 / 规格</th><th>provider ID</th><th>Zone</th><th>实时状态</th><th>创建时间</th><th>到期时间</th><th>最近 provider 读回</th><th>operation reference</th><th>Receipt reference</th></tr></thead><tbody>{detail.resources.map((resource, index) => <ResourceRow key={`${index}-${resource.providerId.source}-${resource.operationRef.source}`} resource={resource} />)}</tbody></table></div>
-                <div className="operator-resource-mobile-list">{detail.resources.map((resource, index) => <OperatorResourceMobileCard key={`${index}-${resource.providerId.source}-${resource.operationRef.source}`} resource={resource} />)}</div>
-              </> : <div className="empty-panel"><EmptyResourceFacts item={detail} /></div>}
-          </>}
-        </SourceState>
-      )}
-    </section>
-  );
+  return <section className="unifi-drawer__panel" data-slide="A-RES-02">
+    <div className="panel-title">
+      <div><h2>资源详情</h2></div>
+      <Button aria-label="关闭资源详情" onClick={onClose} size="sm" uniform variant="ghost"><X aria-hidden size={16} /></Button>
+    </div>
+    <SourceState error={controller.detail.error} loading={controller.detail.loading} onRetry={() => void controller.refreshWorkspace(selected)} showReasonCode source={controller.detail.value} unavailableTitle="资源详情暂不可用">
+      {(detail) => {
+        const workspace = sourceData(detail.workspace);
+        const readback = sourceData(detail.resourcesReadback);
+        return <>
+          <dl className="data-list">
+            <div><dt>Workspace</dt><dd><SourceValue source={detail.workspace}>{(value) => [value.name, value.id].filter(Boolean).join(" · ")}</SourceValue></dd></div>
+            <div><dt>归属</dt><dd><OwnershipSources item={detail} /></dd></div>
+            <WorkspaceOwnerFacts item={detail} />
+            <div><dt>规格 / 周期</dt><dd><WorkspacePlan workspace={workspace} /></dd></div>
+            {workspace?.url ? <div><dt>访问入口</dt><dd><a href={workspace.url} rel="noreferrer" target="_blank">打开 Workspace <ExternalLink aria-hidden size={12} /></a></dd></div> : null}
+          </dl>
+          <ResourceReadback item={detail} />
+          {!resourcesUnavailable(detail) && detail.resources.length > 0 ? <section aria-label="Workspace 底层资源列表" className="workspace-resource-details">
+            <h3>底层资源 · {detail.resources.length}</h3>
+            {detail.resources.map((resource, index) => <ResourceCard key={index} resource={resource} />)}
+          </section> : null}
+          {!resourcesUnavailable(detail) && detail.resources.length === 0 && !readback?.absenceConfirmed
+            ? <p>{readback?.outcome === "unknown" ? "资源事实尚未核验" : "Fabric 未返回资源事实"}</p> : null}
+        </>;
+      }}
+    </SourceState>
+  </section>;
 }
 
-function OperatorWorkspaceMobileCard({ item, onSelectWorkspace }: { item: OperatorWorkspaceDTO; onSelectWorkspace: (workspaceId: string) => void }) {
+function WorkspaceRegisterItem({ item, mobile, selected, onSelect }: {
+  item: OperatorWorkspaceDTO; mobile: boolean; selected: boolean; onSelect: (id: string) => void;
+}) {
   const workspace = sourceData(item.workspace);
-  const id = workspace?.id || "";
-  return (
-    <article className="operator-object-card operator-workspace-mobile-card">
-      <header className="operator-object-card__header">
-        <span><strong>{workspace?.name || id || "Workspace 暂不可用"}</strong><small>{id || "身份暂不可用"}</small></span>
-        <SourceValue source={item.workspace}>{(value) => presentWorkspaceLifecycle(value.state).label}</SourceValue>
-      </header>
-      <dl className="operator-object-card__facts">
-        <div className="operator-object-card__wide"><dt>归属</dt><dd><OwnershipSources item={item} /></dd></div>
-        <div><dt>套餐 / 月费</dt><dd><SourceValue source={item.workspace}>{(value) => `${value.packageId?.toUpperCase() || "暂不可用"} · ${value.totalUsdMicros === undefined ? "暂不可用" : formatUsdMicros(value.totalUsdMicros)}`}</SourceValue></dd></div>
-        <div><dt>权益截止</dt><dd><SourceValue source={item.workspace}>{(value) => value.paidThrough ? formatDate(value.paidThrough) : "暂不可用"}</SourceValue></dd></div>
-        <WorkspaceOwnerFacts item={item} />
-        <div className="operator-object-card__wide"><dt>Fabric 观测</dt><dd><WorkspaceResourceObservations item={item} /></dd></div>
-        <div className="operator-object-card__wide"><dt>Key 累计实际费用</dt><dd><SourceValue source={item.workspaceKeyUsage}>{(value) => formatUsdMicros(value.totalActualCostUsdMicros)}</SourceValue></dd></div>
-      </dl>
-      <div className="operator-card-actions">
-        {workspace?.url ? <a className="operator-object-link" href={workspace.url} rel="noreferrer" target="_blank">打开 Workspace<ExternalLink aria-hidden size={14} /></a> : <span className="account-read-only">URL 暂不可用</span>}
-        <Button disabled={!id} onClick={() => id && onSelectWorkspace(id)} size="sm" variant="outline">查看资源</Button>
-      </div>
-    </article>
-  );
+  const id = workspace?.id;
+  const name = workspace?.name || id || "Workspace 暂不可用";
+  const identity = <div className="workspace-cell-stack">
+    <strong className="workspace-identifier" title={name}>{name}</strong>
+    {id ? <small className="workspace-identifier" title={id}>{id}</small> : null}
+    {workspace?.url ? <a href={workspace.url} onClick={(event) => event.stopPropagation()} rel="noreferrer" target="_blank">打开 <ExternalLink aria-hidden size={12} /></a> : null}
+  </div>;
+  const status = <div className="workspace-cell-stack">
+    <Badge color={statusTone(workspace?.state)}>{presentWorkspaceLifecycle(workspace?.state).label}</Badge>
+    <small>资源 {presentWorkspaceResourceReadiness(workspace?.resourceReadiness)} · 应用 {presentWorkspaceApplicationAvailability(workspace?.applicationAvailability)}</small>
+    <SourceOwner source={item.workspace} />
+  </div>;
+  const details = <Button aria-label="查看资源" disabled={!id} onClick={(event) => { event.stopPropagation(); if (id) onSelect(id); }} size="sm" variant="ghost"><span className="workspace-details-label">详情</span><ChevronRight aria-hidden size={14} /></Button>;
+  if (mobile) return <article className="operator-object-card operator-workspace-mobile-card" data-state={workspace?.state}>
+    <header className="operator-object-card__header">{identity}{details}</header>
+    <dl className="operator-object-card__facts">
+      <div><dt>归属</dt><dd><OwnershipSources item={item} /></dd></div>
+      <div><dt>规格 / 周期</dt><dd><WorkspacePlan workspace={workspace} /></dd></div>
+      <div><dt>Workspace 状态</dt><dd>{status}</dd></div>
+      <div><dt>Fabric 观测</dt><dd><WorkspaceFabricSummary item={item} /></dd></div>
+    </dl>
+  </article>;
+  return <tr className={selected ? "is-selected" : undefined} data-state={workspace?.state || ""} onClick={() => id && onSelect(id)}>
+    <td>{identity}</td><td><OwnershipSources item={item} /></td><td><WorkspacePlan workspace={workspace} /></td>
+    <td>{status}</td><td><WorkspaceFabricSummary item={item} /></td><td>{details}</td>
+  </tr>;
 }
 
 function ResourcesPage({ controller }: { controller: OperatorResourceReadController }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const mobile = useMobileViewport();
   const workspaces = sourceData(controller.workspaces.value)?.items || [];
 
   useEffect(() => {
@@ -1360,15 +1332,20 @@ function ResourcesPage({ controller }: { controller: OperatorResourceReadControl
         <section className="panel">
           <div className="panel-title"><div><h2>Workspace 资源列表</h2></div><span>当前页资源状态</span></div>
           <SourceState empty={workspaces.length === 0} emptyTitle="暂无 Workspace" error={controller.workspaces.error} loading={controller.workspaces.loading} onRetry={() => void controller.refresh()} showReasonCode source={controller.workspaces.value} unavailableTitle="Workspace 资源暂不可用">
-            {(data) => <>
-              <div aria-label="Workspace 资源列表" className="table-wrap operator-workspace-table" role="region" tabIndex={0}><table className="ops-table"><thead><tr><th>Workspace</th><th>归属</th><th>套餐 / 月费</th><th>权益截止</th><th>Workspace 状态</th><th>Fabric 观测 / 读取时间</th><th>入口</th><th>Key 累计费用</th><th>操作</th></tr></thead><tbody>{data.items.map((item, index) => {
-                const workspace = sourceData(item.workspace);
-                const id = workspace?.id || "";
-                const state = sourceData(item.workspace)?.state;
-                return <tr key={id || index} data-state={state || ""}><td><SourceValue source={item.workspace}>{(value) => `${value.name || value.id} · ${value.id}`}</SourceValue></td><td><OwnershipSources item={item} /></td><td><SourceValue source={item.workspace}>{(value) => `${value.packageId?.toUpperCase() || "暂不可用"} · ${value.totalUsdMicros === undefined ? "暂不可用" : formatUsdMicros(value.totalUsdMicros)}`}</SourceValue></td><td><SourceValue source={item.workspace}>{(value) => value.paidThrough ? formatDate(value.paidThrough) : "暂不可用"}</SourceValue></td><td><dl className="operator-workspace-owner-facts"><WorkspaceOwnerFacts item={item} /></dl></td><td><WorkspaceResourceObservations item={item} /></td><td>{workspace?.url ? <a href={workspace.url} rel="noreferrer" target="_blank">打开<ExternalLink aria-hidden size={14} /></a> : "暂不可用"}</td><td><SourceValue source={item.workspaceKeyUsage}>{(value) => formatUsdMicros(value.totalActualCostUsdMicros)}</SourceValue></td><td><Button disabled={!id} onClick={() => id && openResourceDrawer(id)} size="sm" variant="outline">查看资源</Button></td></tr>;
-              })}</tbody></table></div>
-              <div className="operator-workspace-mobile-list">{data.items.map((item, index) => <OperatorWorkspaceMobileCard item={item} key={sourceData(item.workspace)?.id || index} onSelectWorkspace={openResourceDrawer} />)}</div>
-            </>}
+            {(data) => {
+              const records = data.items.map((item, index) => {
+                const id = sourceData(item.workspace)?.id;
+                return <WorkspaceRegisterItem key={id || index} item={item} mobile={mobile} selected={drawerOpen && controller.selectedWorkspaceId === id} onSelect={openResourceDrawer} />;
+              });
+              if (mobile) return <div className="workspace-register-cards">{records}</div>;
+              return <div aria-label="Workspace 资源列表" className="table-wrap operator-workspace-table workspace-register" role="region" tabIndex={0}>
+                <table className="ops-table">
+                  <colgroup><col className="workspace-col-id" /><col className="workspace-col-owner" /><col className="workspace-col-plan" /><col className="workspace-col-status" /><col /><col className="workspace-col-action" /></colgroup>
+                  <thead><tr><th scope="col">Workspace</th><th scope="col">归属</th><th scope="col">规格 / 周期</th><th scope="col">Workspace 状态</th><th scope="col">Fabric 观测</th><th scope="col">操作</th></tr></thead>
+                  <tbody>{records}</tbody>
+                </table>
+              </div>;
+            }}
           </SourceState>
           <Pagination current={controller.page} label="Workspace 分页" onChange={(page) => void controller.changePage(page)} pages={controller.pages} />
         </section>
@@ -1409,9 +1386,11 @@ function HealthDiagnostics({ service, serviceKey }: { service: SourceEnvelope<Re
   return <span>{service.data.ready === true ? "服务就绪" : "服务就绪检查未通过"}</span>;
 }
 
-function healthObservedAt(service: SourceEnvelope<ReadinessFact>, key: string): string | undefined {
-  if (!service.available) return undefined;
-  return key === "runtime" ? (service.data as OperatorRuntimeHealthDTO).observedAt : service.sourceUpdatedAt || service.data.generatedAt || service.data.updatedAt;
+function healthObservationTime(service: SourceEnvelope<ReadinessFact>, key: string) {
+  if (!service.available) return "—";
+  const timestamp = key === "runtime" ? (service.data as OperatorRuntimeHealthDTO).observedAt : service.sourceUpdatedAt || service.data.generatedAt || service.data.updatedAt;
+  if (timestamp) return formatDate(timestamp, true);
+  return service.data.ready === true ? "实时探活" : "未提供时间";
 }
 
 function OperatorHealthMobileCard({ controller, name, service, serviceKey, onRuntimeDetails, icon: Icon }: {
@@ -1430,7 +1409,7 @@ function OperatorHealthMobileCard({ controller, name, service, serviceKey, onRun
         <Badge color={state.tone}>{state.label}</Badge>
       </header>
       <dl className="operator-object-card__facts">
-        <div><dt>来源观测时间</dt><dd>{formatDate(healthObservedAt(service, serviceKey), true)}</dd></div>
+        <div><dt>来源观测时间</dt><dd>{healthObservationTime(service, serviceKey)}</dd></div>
         <div><dt>Console 读回时间</dt><dd>{service.fetchedAt ? formatDate(service.fetchedAt, true) : "暂不可用"}</dd></div>
         <div className="operator-object-card__wide"><dt>诊断</dt><dd><HealthDiagnostics service={service} serviceKey={serviceKey} /></dd></div>
       </dl>
@@ -1494,7 +1473,7 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
                         <HealthDiagnostics service={service} serviceKey={key} />
                       </div>
                       <div className="health-card__meta">
-                        <small>来源观测：{formatDate(healthObservedAt(service, key), true)}</small>
+                        <small>来源观测：{healthObservationTime(service, key)}</small>
                         <small>Console 读回：{service.fetchedAt ? formatDate(service.fetchedAt, true) : "暂不可用"}</small>
                       </div>
                       <div className="operator-card-actions">

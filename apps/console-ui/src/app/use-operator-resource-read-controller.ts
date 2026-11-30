@@ -34,7 +34,7 @@ interface OperatorResourceReadDependencies {
   active: boolean;
   currentSession: () => AuthSession | null;
   friendlyError: (error: unknown) => string;
-  unavailableSource: <T>(source: string) => SourceEnvelope<T>;
+  unavailableSource: <T>(source: string, error?: unknown) => SourceEnvelope<T>;
 }
 
 export type OperatorResourceReadCapability = OperatorResourceReadController;
@@ -273,7 +273,7 @@ export function useOperatorResourceReadController({
       commitProjection(
         kind,
         scope,
-        unavailableSource<ProjectionValueMap[K]>(fallbackSource) as ProjectionSourceMap[K],
+        unavailableSource<ProjectionValueMap[K]>(fallbackSource, error) as ProjectionSourceMap[K],
         friendlyError(error)
       );
       return null;

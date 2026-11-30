@@ -1,0 +1,44 @@
+.operator-receipt-table .ops-table,
+.runtime-versions-desktop .ops-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.operator-receipt-table .ops-table :is(th, td),
+.runtime-versions-desktop .ops-table :is(th, td) {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.operator-receipt-table .ops-table .receipt-id,
+.operator-receipt-mobile-list .receipt-id {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.receipt-summary-preview {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.receipt-drawer .unifi-drawer__header > div,
+.receipt-drawer .unifi-drawer__header small,
+.receipt-drawer .data-list :is(dd, code),
+.runtime-versions-desktop .data-list dd,
+.runtime-versions-mobile .data-list dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.runtime-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}

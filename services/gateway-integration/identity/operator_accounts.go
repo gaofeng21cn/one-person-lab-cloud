@@ -21,7 +21,8 @@ const (
 	operatorAccountsMaxPageSize       = 50
 	operatorAccountsMaxSearchRunes    = 100
 	operatorAccountsEnrichConcurrency = 10
-	operatorAccountsEnrichReadTimeout = 8 * time.Second
+	operatorAccountsUsageReadTimeout  = 9 * time.Second
+	operatorAccountsEnrichReadTimeout = 9500 * time.Millisecond
 )
 
 // ListOperatorAccounts reads all OPL Gateway users directly from the Sub2API
@@ -327,18 +328,22 @@ func (s *Service) enrichGatewayDirectoryUsers(ctx context.Context, userIDs []int
 	enrichCtx, cancel := context.WithTimeout(ctx, operatorAccountsEnrichReadTimeout)
 	defer cancel()
 
-	var usageMap map[int64]GatewayBatchUserUsage
+	usageMap := make(map[int64]GatewayBatchUserUsage, len(userIDs))
 	keyCounts := make(map[int64]int32, len(userIDs))
 	var keyMu sync.Mutex
 	var wg sync.WaitGroup
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		if stats, err := s.Gateway.DirectoryBatchUsersUsage(enrichCtx, userIDs); err == nil {
-			usageMap = stats
-		}
-	}()
+	if len(userIDs) > 0 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			usageCtx, usageCancel := context.WithTimeout(enrichCtx, operatorAccountsUsageReadTimeout)
+			defer usageCancel()
+			if stats, err := s.Gateway.DirectoryBatchUsersUsage(usageCtx, userIDs); err == nil {
+				usageMap = stats
+			}
+		}()
+	}
 
 	gate := make(chan struct{}, operatorAccountsEnrichConcurrency)
 	for _, userID := range userIDs {

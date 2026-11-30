@@ -769,17 +769,15 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint,
   return (
     <section className="keys-panel panel" data-slide="C-API-03 C-API-04 C-API-05" ref={panelRef}>
       <header className="keys-panel__header panel-title">
-        <div className="keys-panel__title">
-          <h2>API 密钥</h2>
-          <div className="keys-endpoint">
-            <span>API 地址</span>
-            {endpoint ? <code>{endpoint}</code> : <span>暂不可用</span>}
-            <Tooltip compact content="复制 API 地址">
-              <Button aria-label="复制 API 地址" disabled={!endpoint} onClick={() => void copyText(endpoint, "API 地址已复制")} size="sm" uniform variant="ghost">
-                <Copy aria-hidden="true" size={16} />
-              </Button>
-            </Tooltip>
-          </div>
+        <h2>API 密钥</h2>
+        <div className="keys-endpoint">
+          <span>API 地址</span>
+          {endpoint ? <code title={endpoint}>{endpoint}</code> : <span>暂不可用</span>}
+          <Tooltip compact content="复制 API 地址">
+            <Button aria-label="复制 API 地址" disabled={!endpoint} onClick={() => void copyText(endpoint, "API 地址已复制")} size="sm" uniform variant="ghost">
+              <Copy aria-hidden="true" size={16} />
+            </Button>
+          </Tooltip>
         </div>
         <div className="keys-panel__header-actions">
           <Tooltip compact content="刷新 API 密钥">
