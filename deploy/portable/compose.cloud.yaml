@@ -71,11 +71,10 @@ services:
     image: ${OPL_CLOUD_IMAGE:?Set OPL_CLOUD_IMAGE to the product image digest}
     restart: unless-stopped
     init: true
-    # The product image's own application user. The owner processes never need
-    # the root identity: the image declares this user, the object store and the
-    # build and fabric volumes belong to it, and the PKI the installation
-    # generates is readable by it.
-    user: opl
+    # Local-Docker mode drives host /var/run/docker.sock, 0700 host roots, and
+    # quotactl_fd (requiring UID 0 for effective CAP_SYS_ADMIN); production TKE
+    # runs this image non-root (USER opl) via render-tke-manifest.ts.
+    user: root
     cap_add:
       - SYS_ADMIN
     networks:
