@@ -2152,6 +2152,7 @@ message ListOperatorAccountsRpcRequest {
  int32 page = 2;
  int32 page_size = 3;
  string search = 4;
+ string segment = 5;
 }
 
 message OperatorGatewayPlatformUsage {
@@ -2188,6 +2189,24 @@ message OperatorGatewayAccount {
  repeated OperatorPackageEntitlement package_entitlements = 17;
  optional string tenant_id = 18;
  bool wallet_binding_active = 19;
+ string segment = 20;
+ string billing_group = 21;
+ string classification_notes = 22;
+ string cloud_adoption = 23;
+ bool segment_explicit = 24;
+ optional string tenant_status = 25;
+ optional string tenant_name = 26;
+ bool workspace_purchase_explicit = 27;
+ bool link_relay_explicit = 28;
+}
+
+message OperatorAccountSegmentSummary {
+ int64 external_commercial_count = 1;
+ int64 unclassified_count = 2;
+ int64 internal_staff_count = 3;
+ int64 sandbox_test_count = 4;
+ int64 unclassified_with_balance_count = 5;
+ int64 total_gateway_users = 6;
 }
 
 message OperatorGatewayAccountPage {
@@ -2195,6 +2214,79 @@ message OperatorGatewayAccountPage {
  int64 total = 2;
  int32 page = 3;
  int32 page_size = 4;
+ OperatorAccountSegmentSummary summary = 5;
+}
+
+message SetAccountClassificationRequest {
+ string confirmation_account_id = 1;
+ string segment = 2;
+ optional string billing_group = 3;
+ optional string notes = 4;
+ string reason = 5;
+}
+
+message SetAccountClassificationRpcRequest {
+ CallContext context = 1;
+ string target_actor_id = 2;
+ SetAccountClassificationRequest body = 3;
+}
+
+message AccountClassificationCommand {
+ string operation_id = 1;
+ string account_id = 2;
+ string status = 3;
+ string segment = 4;
+ string billing_group = 5;
+ string notes = 6;
+ bool workspace_purchase_enabled = 7;
+ bool link_relay_enabled = 8;
+}
+
+message BatchSetAccountClassificationsRequest {
+ repeated string actor_ids = 1;
+ string segment = 2;
+ optional string billing_group = 3;
+ string reason = 4;
+}
+
+message BatchSetAccountClassificationsRpcRequest {
+ CallContext context = 1;
+ BatchSetAccountClassificationsRequest body = 2;
+}
+
+message BatchAccountClassificationCommand {
+ string operation_id = 1;
+ string status = 2;
+ string segment = 3;
+ int32 updated_count = 4;
+}
+
+message EnrollGatewayAccountRequest {
+ string confirmation_account_id = 1;
+ string segment = 2;
+ optional string name = 3;
+ optional string billing_group = 4;
+ optional string notes = 5;
+ string reason = 6;
+}
+
+message EnrollGatewayAccountRpcRequest {
+ CallContext context = 1;
+ string target_actor_id = 2;
+ EnrollGatewayAccountRequest body = 3;
+}
+
+message EnrollGatewayAccountCommand {
+ string operation_id = 1;
+ string account_id = 2;
+ string actor_id = 3;
+ string tenant_id = 4;
+ string status = 5;
+ string segment = 6;
+ string cloud_adoption = 7;
+ bool wallet_binding_active = 8;
+ bool workspace_purchase_enabled = 9;
+ bool link_relay_enabled = 10;
 }
 
 // An announcement is one platform-wide publication every authenticated Cloud
@@ -2362,6 +2454,7 @@ message ProvisionAccountRequest {
  string password = 2;
  optional string name = 3;
  optional ProvisionAccountRequestAdmissionEnum admission = 4;
+ optional string segment = 5;
 }
 
 enum ProvisionAccountRequestAdmissionEnum {
@@ -2680,6 +2773,9 @@ service TenantProductService {
  rpc SetServiceEntitlement(SetServiceEntitlementRpcRequest) returns (ServiceEntitlementCommand);
  rpc ListServiceEntitlements(ListServiceEntitlementsRpcRequest) returns (ServiceEntitlementList);
  rpc ListOperatorAccounts(ListOperatorAccountsRpcRequest) returns (OperatorGatewayAccountPage);
+ rpc SetAccountClassification(SetAccountClassificationRpcRequest) returns (AccountClassificationCommand);
+ rpc BatchSetAccountClassifications(BatchSetAccountClassificationsRpcRequest) returns (BatchAccountClassificationCommand);
+ rpc EnrollGatewayAccount(EnrollGatewayAccountRpcRequest) returns (EnrollGatewayAccountCommand);
  rpc SetPlatformAdmin(SetPlatformAdminRpcRequest) returns (PlatformAdminCommand);
  rpc SetLinkRelayEntitlement(SetLinkRelayEntitlementRpcRequest) returns (LinkRelayEntitlementCommand);
  rpc SeedActiveGatewayLinkRelayEntitlements(SeedActiveGatewayLinkRelayEntitlementsRpcRequest) returns (SeedLinkRelayEntitlementsCommand);
@@ -3971,6 +4067,9 @@ AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES = 153;
  AUTHORIZATION_ACTION_ENUM_RESUMEACCEPTEDRESOURCES = 200;
  AUTHORIZATION_ACTION_ENUM_REFUNDRENEWALFAILURE = 201;
  AUTHORIZATION_ACTION_ENUM_REVIVEWORKSPACE = 202;
+ AUTHORIZATION_ACTION_ENUM_SETACCOUNTCLASSIFICATION = 203;
+ AUTHORIZATION_ACTION_ENUM_BATCHSETACCOUNTCLASSIFICATIONS = 204;
+ AUTHORIZATION_ACTION_ENUM_ENROLLGATEWAYACCOUNT = 205;
 }
 
 enum ServiceIdentityEnum {

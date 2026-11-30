@@ -1,6 +1,5 @@
 import {
   Activity,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
@@ -11,25 +10,26 @@ import {
   Search,
   Server,
   ShieldCheck,
-  ShieldOff,
   WalletCards,
   X
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import type { OperatorAnnouncementController, OperatorResourceReadController } from "../app/console-controller-types.ts";
 import {
   activePackageEntitlementIds,
-  isOperatorBootstrapAdmin,
+  cloudAdoptionLabel,
+  heuristicClassificationSuggestion,
   isOperatorPlatformAdmin,
-  packageEntitlementIdPattern
+  operatorSegmentFilterOptions,
+  segmentLabel,
+  segmentTone
 } from "../app/operator-account-controller-model.ts";
 import type { AdminConsoleRoute } from "../app/console-router.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import {
   adminWalletAdjustmentBody,
   adminWalletAdjustmentOutcome,
-  adminWalletRecordOutcome,
   usdAmountToMicros,
   type AdminWalletAdjustmentKind
 } from "../app/admin-wallet-controller-model.ts";
@@ -41,7 +41,9 @@ import {
 import type {
   AnnouncementDTO,
   AnnouncementDraftRequest,
+  EnrollableAccountSegment,
   OperatorAccountDTO,
+  OperatorAccountSegment,
   OperatorHealthDTO,
   OperatorFabricHealthDTO,
   OperatorRuntimeHealthDTO,
@@ -51,8 +53,9 @@ import type {
   SourceEnvelope,
   WorkspaceDTO
 } from "../api/dtos.ts";
+import { AccountFact, AdminAccountInspector, WalletOperationReadback } from "../components/admin/AdminAccountInspector.tsx";
 import { SourceState } from "../components/source/SourceState.tsx";
-import { Alert, Badge, Button, Field, Modal, SegmentedControl } from "../components/ui/index.ts";
+import { Badge, Button, Checkbox, Field, Modal, SegmentedControl, Select } from "../components/ui/index.ts";
 
 import { formatCount, formatDate, formatUsdMicros } from "../console-model.ts";
 import { AdminRuntimeManager } from "./AdminRuntimeManager.tsx";
@@ -324,22 +327,36 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
     ? healthServices.filter(({ key }) => healthStatus(healthSource.data[key]).label === "正常").length
     : 0;
   const healthRatio = Math.max(12, Math.round((healthyDomainCount / healthServices.length) * 100));
-  const attentionPath = health.label !== "正常" ? "/admin/system" : "";
+  const accountsTotal = overview?.accounts.available ? overview.accounts.data.total : null;
+  const accountsActive = overview?.accounts.available ? overview.accounts.data.active : null;
+  const accountsDisabled = overview?.accounts.available ? overview.accounts.data.disabled : null;
+  const unclassifiedCount = overview?.accounts.available ? (overview.accounts.data.unclassifiedCount ?? 0) : 0;
+  const unclassifiedWithBalance = overview?.accounts.available ? (overview.accounts.data.unclassifiedWithBalanceCount ?? 0) : 0;
+  const healthOk = health.label === "正常";
+  const attentionPath = !healthOk ? "/admin/system" : unclassifiedCount > 0 ? "/admin/accounts?segment=unclassified" : "";
   const rows = overview ? [
-    { label: "计费账户", source: overview.accounts },
-    { label: "OPL 账户 Gateway 汇总余额", source: overview.wallet },
+    { label: "OPL Cloud 客户", source: overview.accounts },
+    { label: "对外付费客户余额池", source: overview.wallet },
     { label: "OPL 账户 Gateway Key", source: overview.keys },
-    { label: "OPL 账户 Gateway API 用量", source: overview.usage },
+    { label: "对外客户 API 实际消费", source: overview.usage },
     { label: "Workspace", source: overview.workspaces },
     { label: "Fabric 资源", source: overview.resources },
     { label: "系统健康", source: overview.health }
   ] : [];
-  const accountsTotal = overview?.accounts.available ? overview.accounts.data.total : null;
-  const accountsActive = overview?.accounts.available ? overview.accounts.data.active : null;
-  const accountsDisabled = overview?.accounts.available ? overview.accounts.data.disabled : null;
-  const healthOk = health.label === "正常";
   const attentionItems = [
     !healthOk ? { key: "health", tone: "danger", title: `系统健康：${health.label}`, description: "四个服务域按最差真实状态汇总。", actionLabel: "看详情", path: "/admin/system" } : null,
+    unclassifiedCount > 0
+      ? {
+          key: "unclassified",
+          tone: "warning",
+          title: unclassifiedWithBalance > 0
+            ? `${formatCount(unclassifiedWithBalance)} 位有余额账号待分类`
+            : `${formatCount(unclassifiedCount)} 位 Gateway 账号待分类`,
+          description: "待分类与内部/测试账号不计入对外付费汇总，请核对归属商业客户、内部团队或测试账号。",
+          actionLabel: "去分类",
+          path: "/admin/accounts?segment=unclassified"
+        }
+      : null,
     rows.some(({ source }) => source.status === "unavailable") ? { key: "sources", tone: "warning", title: "部分权威来源暂不可用", description: "相关值未显示为零，避免误读。", actionLabel: "", path: "" } : null
   ].filter(Boolean) as Array<{ key: string; tone: "warning" | "danger"; title: string; description: string; actionLabel: string; path: string }>;
 
@@ -348,7 +365,13 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
       <section className="account-band">
         <div className="account-band-copy"><h2>运营总览</h2></div>
         <div className="band-metrics operator-metrics">
-          <Metric label="计费账户" note={accountsTotal === null ? "来源暂不可用" : `正常 ${formatCount(accountsActive ?? 0)} · 停用 ${formatCount(accountsDisabled ?? 0)}`} value={accountsTotal === null ? "暂不可用" : formatCount(accountsTotal)} />
+          <Metric
+            label="OPL Cloud 客户"
+            note={accountsTotal === null
+              ? "来源暂不可用"
+              : `正常 ${formatCount(accountsActive ?? 0)} · 停用 ${formatCount(accountsDisabled ?? 0)}${unclassifiedCount > 0 ? ` · 待分类 ${formatCount(unclassifiedCount)}` : ""}`}
+            value={accountsTotal === null ? "暂不可用" : formatCount(accountsTotal)}
+          />
           <Metric label="Workspace" note="Workspace owner" value={overview?.workspaces.available ? formatCount(overview.workspaces.data.total) : "暂不可用"} />
           <Metric label="资源" note="Fabric 聚合" value={overview?.resources.available ? formatCount(overview.resources.data.total) : "暂不可用"} />
         </div>
@@ -358,9 +381,9 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
         {(data) => (
           <>
             <section className="metric-row">
-              <article className="metric-card--sky"><WalletCards aria-hidden size={20} /><span>汇总余额<strong>{data.wallet.available ? formatUsdMicros(data.wallet.data.usdMicros) : "暂不可用"}</strong><small>OPL 账户 · Gateway 权威余额</small>{data.wallet.status === "unavailable" ? <small>{observationReason(data.wallet.reasonCode)}</small> : null}</span></article>
+              <article className="metric-card--sky"><WalletCards aria-hidden size={20} /><span>对外付费客户余额池<strong>{data.wallet.available ? formatUsdMicros(data.wallet.data.usdMicros) : "暂不可用"}</strong><small>{accountsTotal !== null ? `仅统计 ${formatCount(accountsTotal)} 位对外商业客户 · 不含内部/测试账户` : "仅统计对外商业客户 · 不含内部/测试账户"}</small>{data.wallet.status === "unavailable" ? <small>{observationReason(data.wallet.reasonCode)}</small> : null}</span></article>
               <article><Server aria-hidden size={20} /><span>Key 总数<strong>{data.keys.available ? formatCount(data.keys.data.total) : "暂不可用"}</strong><small>OPL 账户 · Gateway Key 汇总</small>{data.keys.status === "unavailable" ? <small>{observationReason(data.keys.reasonCode)}</small> : null}</span></article>
-              <article><CircleDollarSign aria-hidden size={20} /><span>累计 API 实际费用<strong>{data.usage.available ? formatUsdMicros(data.usage.data.totalActualCostUsdMicros) : "暂不可用"}</strong><small>OPL 账户 · {data.usage.available ? `今日 ${formatUsdMicros(data.usage.data.todayActualCostUsdMicros)}` : data.usage.status === "unavailable" ? observationReason(data.usage.reasonCode) : "暂不可用"}</small></span></article>
+              <article><CircleDollarSign aria-hidden size={20} /><span>对外客户 API 实际消费<strong>{data.usage.available ? formatUsdMicros(data.usage.data.totalActualCostUsdMicros) : "暂不可用"}</strong><small>对外商业客户 · {data.usage.available ? `今日 ${formatUsdMicros(data.usage.data.todayActualCostUsdMicros)}` : data.usage.status === "unavailable" ? observationReason(data.usage.reasonCode) : "暂不可用"}</small></span></article>
               <article className={healthOk ? "metric-ok" : "metric-warn"}><Activity aria-hidden size={20} /><span>总体健康<strong>{health.label}</strong><small>四个服务域的最差真实状态</small><span className="metric-gauge" aria-hidden="true"><span className={`metric-gauge__fill ${healthOk ? "is-ok" : "is-warn"}`} style={{ width: `${healthOk ? 100 : healthRatio}%` }} /></span></span></article>
             </section>
 
@@ -419,42 +442,6 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
 
 type AccountDialog = "provision" | "wallet" | "";
 
-function AccountSourceSummary({ account }: { account: OperatorAccountDTO }) {
-  const sources = [
-    { label: "身份", source: account.gatewayIdentity },
-    { label: "余额", source: account.wallet },
-    { label: "Key", source: account.keyCount },
-    { label: "API", source: account.usage },
-    { label: "历史 CP Workspace", source: account.workspaceCount }
-  ];
-  return <div className="account-source-summary">{sources.map(({ label, source }) => <div className="account-source-summary__item" key={label}><span>{label}</span><SourceBadge source={source} /><small>{source.source} · {formatDate(source.fetchedAt, true)}</small></div>)}</div>;
-}
-
-function AccountFact<T>({ source, children }: { source: SourceEnvelope<T>; children: (data: T) => ReactNode }) {
-  if (!source.available) return <span className="account-fact-unavailable">暂不可用</span>;
-  return children(source.data);
-}
-
-function serviceEntitlementMeta(serviceId: string): { title: string; subtitle: string } {
-  switch (serviceId) {
-    case "netfleet_cloud":
-      return {
-        title: "OPL NetFleet Cloud",
-        subtitle: "多站点网络监视与加密订阅同步控制面，支持 OPL Gateway 账号免地址自动纳管。"
-      };
-    case "link_relay":
-      return {
-        title: "OPL Link Relay（服务目录 Grant）",
-        subtitle: "伴生服务目录发现与 Ed25519 短期 Grant 令牌准入控制。"
-      };
-    default:
-      return {
-        title: serviceId,
-        subtitle: "受 CloudIdentity 统一准入控制的伴生服务。"
-      };
-  }
-}
-
 function AccountCapabilityTags({ account }: { account: OperatorAccountDTO }) {
   const activePackages = activePackageEntitlementIds(account);
   const visiblePackages = activePackages.slice(0, 2);
@@ -492,6 +479,7 @@ function OperatorAccountMobileCard({ account, selected, onInspect }: {
   onInspect: (account: OperatorAccountDTO) => void;
 }) {
   const isAdmin = isOperatorPlatformAdmin(account);
+  const suggestion = heuristicClassificationSuggestion(account);
   return (
     <article
       className={`operator-object-card operator-account-mobile-card ${selected ? "is-selected" : ""}`}
@@ -502,6 +490,11 @@ function OperatorAccountMobileCard({ account, selected, onInspect }: {
           <strong>{account.email}</strong>
           <small className="account-identity-meta">
             {isAdmin ? <span className="account-role-pill account-role-pill--admin">管理员</span> : null}
+            <Badge color={segmentTone(account.segment)}>{segmentLabel(account.segment)}</Badge>
+            {account.cloudAdoption === "gateway_only_unactivated" ? (
+              <Badge color="secondary">{cloudAdoptionLabel(account.cloudAdoption)}</Badge>
+            ) : null}
+            {suggestion ? <span className="account-heuristic-tag">{suggestion.badge}</span> : null}
             <code className="account-subject-chip">#{account.sub2apiUserId}</code>
           </small>
         </span>
@@ -581,7 +574,13 @@ function ProvisionAccountReceipt({ controller, email, account }: {
 }
 
 function ProvisionAccountModal({ controller, onClose, open }: { controller: ConsoleController; onClose: () => void; open: boolean }) {
-  const [form, setForm] = useState({ email: "", password: "", name: "", admission: "full_cloud_customer" as "full_cloud_customer" | "gateway_only" });
+  const [form, setForm] = useState({
+    email: "",
+    password: "",
+    name: "",
+    admission: "full_cloud_customer" as "full_cloud_customer" | "gateway_only",
+    segment: "external_commercial" as EnrollableAccountSegment
+  });
   const [submittedEmail, setSubmittedEmail] = useState("");
   const [account, setAccount] = useState<OperatorAccountDTO | null>(null);
   const updateForm = (field: keyof typeof form, value: string) => setForm((current) => ({ ...current, [field]: value }));
@@ -590,7 +589,13 @@ function ProvisionAccountModal({ controller, onClose, open }: { controller: Cons
     if (!form.email.trim() || !form.password) return;
     const email = form.email.trim();
     controller.operatorAccounts.setProvisionOperation(null);
-    const operation = await controller.operatorAccounts.provision({ email, password: form.password, admission: form.admission, ...(form.name.trim() ? { name: form.name.trim() } : {}) });
+    const operation = await controller.operatorAccounts.provision({
+      email,
+      password: form.password,
+      admission: form.admission,
+      ...(form.segment !== "external_commercial" ? { segment: form.segment } : {}),
+      ...(form.name.trim() ? { name: form.name.trim() } : {})
+    });
     if (operation) {
       setSubmittedEmail(email);
       setAccount(operation.account);
@@ -598,7 +603,7 @@ function ProvisionAccountModal({ controller, onClose, open }: { controller: Cons
     }
   };
   const close = () => {
-    setForm({ email: "", password: "", name: "", admission: "full_cloud_customer" });
+    setForm({ email: "", password: "", name: "", admission: "full_cloud_customer", segment: "external_commercial" });
     setSubmittedEmail("");
     setAccount(null);
     controller.operatorAccounts.setProvisionOperation(null);
@@ -608,7 +613,7 @@ function ProvisionAccountModal({ controller, onClose, open }: { controller: Cons
   return (
     <Modal
       className="modal"
-      description="将创建 Account、Console User、Sub2API 身份及一对一映射；产品范围由本次准入选择决定。"
+      description="将创建 Account、Console User、Sub2API 身份及一对一映射；产品范围与商业分组决定默认开放的能力。"
       footer={receipt
         ? <Button onClick={close} variant="outline">完成</Button>
         : <><Button disabled={controller.operatorAccounts.provisionBusy} onClick={close} variant="outline">取消</Button><Button busy={controller.operatorAccounts.provisionBusy} color="primary" form="provision-account-form" type="submit">开通用户</Button></>}
@@ -623,6 +628,19 @@ function ProvisionAccountModal({ controller, onClose, open }: { controller: Cons
           <Field autoComplete="email" autoFocus label="登录邮箱" onChange={(event) => updateForm("email", event.currentTarget.value)} required type="email" value={form.email} />
           <Field autoComplete="new-password" label="初始密码" onChange={(event) => updateForm("password", event.currentTarget.value)} required type="password" value={form.password} />
           <Field label="姓名" onChange={(event) => updateForm("name", event.currentTarget.value)} optional value={form.name} />
+          <div className="provision-admission-field">
+            <Select
+              label="商业运营分组"
+              onChange={(value) => updateForm("segment", value as EnrollableAccountSegment)}
+              options={[
+                { value: "external_commercial", label: "OPL Cloud 客户（计入商业汇总 · 默认全自助权益）" },
+                { value: "internal_staff", label: "内部团队（不计入商业汇总 · 默认仅 Gateway）" },
+                { value: "sandbox_test", label: "测试与沙盒（不计入商业汇总 · 默认仅 Gateway）" }
+              ]}
+              value={form.segment}
+            />
+            <small className="provision-segment-hint">内部团队与测试账号默认仅开放 Gateway API，可按需在详情抽屉手动开放额外服务权限。</small>
+          </div>
           <div className="provision-admission-field">
             <span>产品范围</span>
             <SegmentedControl
@@ -643,507 +661,6 @@ function ProvisionAccountModal({ controller, onClose, open }: { controller: Cons
 }
 
 type PermissionFilter = "all" | "eligible" | "relay" | "restricted" | "admin" | "disabled";
-
-function AccountInspectorDrawer({ account, controller, onClose, onOpenWallet }: {
-  account: OperatorAccountDTO | null;
-  controller: ConsoleController;
-  onClose: () => void;
-  onOpenWallet: (account: OperatorAccountDTO) => void;
-}) {
-  const [customPackageId, setCustomPackageId] = useState("");
-  const [packageTouched, setPackageTouched] = useState(false);
-  const packageErrorId = useId();
-  const drawerRef = useRef<HTMLElement>(null);
-  const returnFocusRef = useRef<HTMLElement | null>(null);
-  const activeAccountId = account?.accountId || "";
-
-  useEffect(() => {
-    setCustomPackageId("");
-    setPackageTouched(false);
-  }, [activeAccountId]);
-
-  useEffect(() => {
-    if (!activeAccountId) return;
-    const focused = document.activeElement;
-    if (focused instanceof HTMLElement && !drawerRef.current?.contains(focused)) {
-      returnFocusRef.current = focused;
-    }
-    drawerRef.current?.focus();
-    return () => {
-      const target = returnFocusRef.current;
-      returnFocusRef.current = null;
-      if (target?.isConnected && target.getClientRects().length) target.focus();
-    };
-  }, [activeAccountId]);
-
-  useEffect(() => {
-    if (!account) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (document.querySelector('[role="dialog"]')) return;
-      event.preventDefault();
-      onClose();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [account, onClose]);
-
-  if (!account) return null;
-  const isAdmin = isOperatorPlatformAdmin(account);
-  const bootstrapAdmin = isOperatorBootstrapAdmin(account);
-  const selfAccount = Boolean(
-    controller.session && (
-      (account.sub2apiUserId && account.sub2apiUserId === controller.session.user.id)
-      || account.email.toLowerCase() === controller.session.user.email.toLowerCase()
-    )
-  );
-  const hasLegacyMapping = Boolean(account.consoleUserId) || (Boolean(account.accountId) && account.accountId !== account.sub2apiUserId);
-  const busy = controller.operatorAccounts.busyAccountIds.includes(account.accountId);
-  const active = account.status === "active";
-
-  return (
-    <>
-      <div aria-hidden="true" className="account-inspector-scrim" onClick={onClose} />
-      <aside aria-label="用户详情与权限" className="account-inspector-drawer" data-slide="A-ACC-03" ref={drawerRef} tabIndex={-1}>
-        <header className="account-inspector-drawer__header">
-          <div className="account-inspector-drawer__identity">
-            <span aria-hidden="true" className={`account-avatar account-avatar--lg ${isAdmin ? "account-avatar--admin" : ""}`}>
-              {(account.email[0] || "?").toUpperCase()}
-            </span>
-            <div className="account-inspector-drawer__title">
-              <strong>{account.email}</strong>
-              <span className="account-identity-meta">
-                <span className={`account-role-pill ${isAdmin ? "account-role-pill--admin" : ""}`}>{bootstrapAdmin ? "引导根管理员" : isAdmin ? "管理员" : "普通用户"}</span>
-                <code className="account-subject-chip">Sub2API #{account.sub2apiUserId}</code>
-                <Badge color={statusTone(account.status)}>
-                  <span aria-hidden="true" className={`ss-dot ${active ? "ss-dot--ok" : "ss-dot--bad"}`} />
-                  {statusLabel(account.status)}
-                </Badge>
-              </span>
-            </div>
-          </div>
-          <Button aria-label="关闭详情" color="secondary" onClick={onClose} size="sm" uniform variant="ghost">
-            <X aria-hidden size={18} />
-          </Button>
-        </header>
-
-        <div className="account-inspector-drawer__body">
-          <section className="inspector-section">
-            <div className="inspector-section__head">
-              <h3>能力与权限</h3>
-              <small>按 OPL Gateway 主体配置产品权限白名单</small>
-            </div>
-
-            <div className="inspector-capability-row">
-              <div className="inspector-capability-row__copy">
-                <strong>平台角色</strong>
-                <small>{bootstrapAdmin ? "引导根管理员（环境配置固定，不可撤销）。" : isAdmin ? "委派平台管理员：拥有普通 Gateway 账户能力与平台管理界面权限。" : "普通 OPL Gateway 用户，可按需叠加平台管理角色。"}</small>
-              </div>
-              <div className="inspector-capability-row__control">
-                <span className={`account-role-pill ${isAdmin ? "account-role-pill--admin" : ""}`}>{bootstrapAdmin ? "引导根管理员" : isAdmin ? "管理员" : "普通用户"}</span>
-                {bootstrapAdmin
-                  ? <span className="account-read-only">根管理员不可撤销</span>
-                  : isAdmin && selfAccount
-                    ? <span className="account-read-only">不可撤销当前登录账户</span>
-                    : active
-                      ? <Button
-                          className="account-permission-toggle"
-                          color={isAdmin ? "danger" : "secondary"}
-                          disabled={busy}
-                          onClick={() => void controller.operatorAccounts.setPlatformAdmin(account.accountId, !isAdmin)}
-                          size="sm"
-                          variant="outline"
-                        >
-                          {isAdmin ? <ShieldOff aria-hidden size={14} /> : <ShieldCheck aria-hidden size={14} />}
-                          {isAdmin ? "撤销管理员" : "授予管理员"}
-                        </Button>
-                      : <span className="account-read-only">账户已停用</span>}
-              </div>
-            </div>
-
-            <div className="inspector-capability-row">
-              <div className="inspector-capability-row__copy">
-                <strong>OPL Gateway</strong>
-                <small>API 密钥、模型用量与账户余额随 Gateway 主体默认可用。</small>
-              </div>
-              <Badge color="success">
-                <span aria-hidden="true" className="ss-dot ss-dot--ok" />
-                已开通
-              </Badge>
-            </div>
-
-            <div className="inspector-capability-row">
-              <div className="inspector-capability-row__copy">
-                <strong>Workspace 新购资格</strong>
-                <small>控制是否可新购云端 Workspace；已有工作空间不受撤销影响。</small>
-              </div>
-              <div className="inspector-capability-row__control">
-                <Badge color={account.workspacePurchaseEnabled ? "success" : "secondary"}>
-                  <span aria-hidden="true" className={`ss-dot ${account.workspacePurchaseEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                  {account.workspacePurchaseEnabled ? "可新购 Workspace" : "不可新购 Workspace"}
-                </Badge>
-                {bootstrapAdmin
-                  ? <span className="account-read-only">默认拥有平台权限</span>
-                  : active
-                    ? <Button
-                        className="account-permission-toggle"
-                        color={account.workspacePurchaseEnabled ? "danger" : "primary"}
-                        disabled={busy}
-                        onClick={() => void controller.operatorAccounts.setWorkspacePurchaseEligibility(account.accountId, !account.workspacePurchaseEnabled)}
-                        size="sm"
-                        variant="outline"
-                      >
-                        {account.workspacePurchaseEnabled ? <ShieldOff aria-hidden size={14} /> : <ShieldCheck aria-hidden size={14} />}
-                        {account.workspacePurchaseEnabled ? "撤销新购" : "授予新购"}
-                      </Button>
-                    : <span className="account-read-only">账户已停用</span>}
-              </div>
-            </div>
-
-            <div className="inspector-capability-row">
-              <div className="inspector-capability-row__copy">
-                <strong>OPL Link Relay 转发准入</strong>
-                <small>控制该 Gateway 主体是否可注册设备与接入 Link 跨网转发控制面。</small>
-              </div>
-              <div className="inspector-capability-row__control">
-                <Badge color={account.linkRelayEnabled ? "success" : "secondary"}>
-                  <span aria-hidden="true" className={`ss-dot ${account.linkRelayEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                  {account.linkRelayEnabled ? "已允许转发" : "未允许转发"}
-                </Badge>
-                {bootstrapAdmin && account.linkRelayEnabled
-                  ? <span className="account-read-only">默认拥有平台权限</span>
-                  : active
-                    ? <Button
-                        className="account-permission-toggle"
-                        color={account.linkRelayEnabled ? "danger" : "primary"}
-                        disabled={busy}
-                        onClick={() => void controller.operatorAccounts.setLinkRelayEntitlement(account.accountId, !account.linkRelayEnabled)}
-                        size="sm"
-                        variant="outline"
-                      >
-                        {account.linkRelayEnabled ? <ShieldOff aria-hidden size={14} /> : <ShieldCheck aria-hidden size={14} />}
-                        {account.linkRelayEnabled ? "撤销 Relay" : "授予 Relay"}
-                      </Button>
-                    : <span className="account-read-only">账户已停用</span>}
-              </div>
-            </div>
-
-            {(account.serviceEntitlements ?? []).filter((item) => item.serviceId !== "link_relay").map((item) => {
-              const meta = serviceEntitlementMeta(item.serviceId);
-              const statusText = item.effectiveEnabled
-                ? (item.hasExplicitOverride ? "已开通" : "默认开通")
-                : "已停用";
-              return (
-                <div className="inspector-capability-row" key={item.serviceId}>
-                  <div className="inspector-capability-row__copy">
-                    <strong>{meta.title}</strong>
-                    <small>{meta.subtitle}</small>
-                  </div>
-                  <div className="inspector-capability-row__control">
-                    <Badge color={item.effectiveEnabled ? "success" : "secondary"}>
-                      <span aria-hidden="true" className={`ss-dot ${item.effectiveEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                      {statusText}
-                    </Badge>
-                    {active ? (
-                      <Button
-                        className="account-permission-toggle"
-                        color={item.effectiveEnabled ? "danger" : "primary"}
-                        disabled={busy}
-                        onClick={() => void controller.operatorAccounts.setServiceEntitlement(account.accountId, item.serviceId, !item.effectiveEnabled)}
-                        size="sm"
-                        variant="outline"
-                      >
-                        {item.effectiveEnabled ? <ShieldOff aria-hidden size={14} /> : <ShieldCheck aria-hidden size={14} />}
-                        {item.effectiveEnabled ? "停用" : "开通"}
-                      </Button>
-                    ) : <span className="account-read-only">账户已停用</span>}
-                  </div>
-                </div>
-              );
-            })}
-
-            {!(account.serviceEntitlements && account.serviceEntitlements.some((item) => item.serviceId !== "link_relay")) && (
-              <p className="inspector-roadmap-note">
-                当前实例尚未配置伴生服务目录；接入 Service Catalog 后将自动在此展示与控制各服务准入。
-              </p>
-            )}
-
-            {(() => {
-              const catalogState = controller.operatorAccounts.softwarePackages;
-              const catalogUnavailable = catalogState.value?.available === false;
-              const catalogError = catalogState.error || (catalogUnavailable ? "软件包目录暂不可用，可先查看已授权项或手动输入包 ID。" : "");
-              const catalogItems = catalogState.value?.available ? catalogState.value.data.items : [];
-              const entitlementByPackage = new Map((account.packageEntitlements || []).map((entry) => [entry.packageId, entry]));
-              const packageRows: Array<{
-                packageId: string;
-                displayName: string;
-                summary: string;
-                version: string;
-                expiresAt: string;
-                entitled: boolean;
-                expired: boolean;
-              }> = [];
-              const seenPackages = new Set<string>();
-              const nowMs = Date.now();
-              const isEntryActive = (enabled?: boolean, expiresAt?: string) => {
-                if (!enabled) return false;
-                if (!expiresAt) return true;
-                const ms = Date.parse(expiresAt);
-                return Number.isFinite(ms) && ms > nowMs;
-              };
-              const isEntryExpired = (enabled?: boolean, expiresAt?: string) => {
-                if (!enabled || !expiresAt) return false;
-                const ms = Date.parse(expiresAt);
-                return !Number.isFinite(ms) || ms <= nowMs;
-              };
-              for (const item of catalogItems) {
-                seenPackages.add(item.packageId);
-                const entry = entitlementByPackage.get(item.packageId);
-                packageRows.push({
-                  packageId: item.packageId,
-                  displayName: item.displayName || item.packageId,
-                  summary: item.summary || "",
-                  version: item.version ? `v${item.version}` : "",
-                  expiresAt: entry?.expiresAt || "",
-                  entitled: isEntryActive(entry?.enabled, entry?.expiresAt),
-                  expired: isEntryExpired(entry?.enabled, entry?.expiresAt)
-                });
-              }
-              for (const entry of account.packageEntitlements || []) {
-                if (seenPackages.has(entry.packageId)) continue;
-                seenPackages.add(entry.packageId);
-                packageRows.push({
-                  packageId: entry.packageId,
-                  displayName: entry.packageId,
-                  summary: "已按软件包 ID 单独授权（实例目录暂无说明）",
-                  version: "",
-                  expiresAt: entry.expiresAt || "",
-                  entitled: isEntryActive(entry.enabled, entry.expiresAt),
-                  expired: isEntryExpired(entry.enabled, entry.expiresAt)
-                });
-              }
-              const trimmedCustomPackage = customPackageId.trim().toLowerCase();
-              const validCustomPackage = packageEntitlementIdPattern.test(trimmedCustomPackage);
-              const packageInvalid = packageTouched && trimmedCustomPackage.length > 0 && !validCustomPackage;
-              const submitCustomPackage = (event: FormEvent) => {
-                event.preventDefault();
-                setPackageTouched(true);
-                if (!validCustomPackage || !active || busy) return;
-                void controller.operatorAccounts.setPackageEntitlement(account.accountId, trimmedCustomPackage, true)
-                  .then((ok) => {
-                    if (ok) {
-                      setCustomPackageId("");
-                      setPackageTouched(false);
-                    }
-                  });
-              };
-              return (
-                <div className="inspector-package-panel">
-                  <div className="inspector-capability-row">
-                    <div className="inspector-capability-row__copy">
-                      <strong>私有软件白名单</strong>
-                      <small>控制软件中心仅授权包（如 occ）的可见性与 SHA-256 签名归档下载准入。</small>
-                    </div>
-                    <Badge color={packageRows.some((row) => row.entitled) ? "info" : "secondary"}>
-                      {`已授权 ${packageRows.filter((row) => row.entitled).length} 项`}
-                    </Badge>
-                  </div>
-                  {catalogError ? <Alert color="warning" description={catalogError} title="软件目录暂不可用" /> : null}
-                  {packageRows.length > 0 ? (
-                    <ul className="inspector-package-list">
-                      {packageRows.map((pkg) => (
-                        <li className="inspector-package-item" data-package-id={pkg.packageId} key={pkg.packageId}>
-                          <div className="inspector-package-item__meta">
-                            <span className="inspector-package-item__title">
-                              <strong>{pkg.displayName}</strong>
-                              {pkg.displayName !== pkg.packageId ? <code className="account-subject-chip">{pkg.packageId}</code> : null}
-                              {pkg.version ? <small className="inspector-package-item__version">{pkg.version}</small> : null}
-                            </span>
-                            {pkg.summary ? <small className="inspector-package-item__summary">{pkg.summary}</small> : null}
-                            {pkg.expiresAt ? <small className="inspector-package-item__summary">到期：{formatDate(pkg.expiresAt, true)}</small> : null}
-                          </div>
-                          <div className="inspector-package-item__control">
-                            <Badge color={pkg.entitled ? "success" : pkg.expired ? "warning" : "secondary"}>
-                              <span aria-hidden="true" className={`ss-dot ${pkg.entitled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                              {pkg.entitled ? "已授权" : pkg.expired ? "已过期" : "未授权"}
-                            </Badge>
-                            {active ? (
-                              <Button
-                                aria-label={`${pkg.entitled ? "撤销" : "授予"} ${pkg.packageId}`}
-                                className="account-permission-toggle"
-                                color={pkg.entitled ? "danger" : "primary"}
-                                disabled={busy}
-                                onClick={() => void controller.operatorAccounts.setPackageEntitlement(account.accountId, pkg.packageId, !pkg.entitled)}
-                                size="sm"
-                                variant="outline"
-                              >
-                                {pkg.entitled ? <ShieldOff aria-hidden size={14} /> : <ShieldCheck aria-hidden size={14} />}
-                                {pkg.entitled ? "撤销" : "授予"}
-                              </Button>
-                            ) : <span className="account-read-only">账户已停用</span>}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="inspector-package-empty">
-                      {catalogState.loading ? "正在读取实例软件包目录…" : "当前实例暂未预设受限软件目录；可直接在下方输入软件包 ID 授予白名单。"}
-                    </p>
-                  )}
-                  {active ? (
-                    <>
-                      <form className="inspector-package-custom" onSubmit={submitCustomPackage}>
-                        <input
-                          aria-describedby={packageInvalid ? packageErrorId : undefined}
-                          aria-invalid={packageInvalid || undefined}
-                          aria-label="自定义受限软件包 ID"
-                          className="inspector-package-custom__input"
-                          onBlur={() => setPackageTouched(true)}
-                          onChange={(event) => {
-                            setCustomPackageId(event.currentTarget.value);
-                            if (packageTouched && packageEntitlementIdPattern.test(event.currentTarget.value.trim().toLowerCase())) {
-                              setPackageTouched(false);
-                            }
-                          }}
-                          placeholder="输入受限包 ID（如 occ）"
-                          value={customPackageId}
-                        />
-                        <Button
-                          color="secondary"
-                          disabled={busy || !trimmedCustomPackage}
-                          size="sm"
-                          type="submit"
-                          variant="outline"
-                        >
-                          <Plus aria-hidden size={14} />
-                          授予软件
-                        </Button>
-                      </form>
-                      {packageInvalid ? (
-                        <p className="inspector-package-custom__error" id={packageErrorId} role="status">
-                          软件包 ID 仅支持小写字母、数字、点、短横线或下划线
-                        </p>
-                      ) : null}
-                    </>
-                  ) : null}
-                </div>
-              );
-            })()}
-          </section>
-
-          <section className="inspector-section">
-            <div className="inspector-section__head">
-              <h3>账户概览与操作</h3>
-            </div>
-            <div className="account-detail-metrics">
-              <div><span>钱包余额</span><strong><AccountFact source={account.wallet}>{(data) => formatUsdMicros(data.usdMicros)}</AccountFact></strong></div>
-              <div><span>今日 API 费用</span><strong><AccountFact source={account.usage}>{(data) => formatUsdMicros(data.todayActualCostUsdMicros)}</AccountFact></strong></div>
-              <div><span>累计 API 费用</span><strong><AccountFact source={account.usage}>{(data) => formatUsdMicros(data.totalActualCostUsdMicros)}</AccountFact></strong></div>
-              <div><span>Key / 历史 Workspace</span><strong><AccountFact source={account.keyCount}>{formatCount}</AccountFact> / <AccountFact source={account.workspaceCount}>{formatCount}</AccountFact></strong></div>
-            </div>
-            {(() => {
-              const canAdjustWallet = Boolean(account.tenantId?.trim() && account.walletBindingActive);
-              return (
-                <>
-                  <div className="inspector-actions-bar">
-                    <Button disabled={!canAdjustWallet} onClick={() => onOpenWallet(account)} size="sm" variant="outline">
-                      <WalletCards aria-hidden size={14} />
-                      余额操作
-                    </Button>
-                  </div>
-                  {!canAdjustWallet ? (
-                    <p className="account-read-only">该账户尚未绑定工作空间租户钱包，开通云工作空间并完成租户钱包绑定后可调整余额。</p>
-                  ) : null}
-                </>
-              );
-            })()}
-          </section>
-
-          <details className="inspector-tech-details">
-            <summary>
-              <span>技术映射与来源读回</span>
-              <ChevronDown aria-hidden size={15} />
-            </summary>
-            <div className="inspector-tech-details__content">
-              {hasLegacyMapping ? (
-                <section className="data-section"><h4>Control Plane 映射</h4><dl className="data-list">
-                  <div><dt>Account</dt><dd>{account.accountId}</dd></div>
-                  {account.consoleUserId ? <div><dt>Console User</dt><dd>{account.consoleUserId}</dd></div> : null}
-                  <div><dt>Sub2API User 记录</dt><dd>{account.sub2apiUserId}</dd></div>
-                  <div><dt>角色</dt><dd>{account.role}</dd></div>
-                </dl></section>
-              ) : (
-                <section className="data-section"><h4>OPL Gateway 主体映射</h4><dl className="data-list">
-                  <div><dt>Gateway Subject ID</dt><dd>{account.sub2apiUserId}</dd></div>
-                  <div><dt>平台角色</dt><dd>{bootstrapAdmin ? "引导根管理员" : isAdmin ? "委派管理员" : "普通用户"}</dd></div>
-                  <div><dt>租户 ID</dt><dd>{account.tenantId || "未绑定"}</dd></div>
-                  <div><dt>钱包绑定状态</dt><dd>{account.walletBindingActive ? "已绑定" : "未绑定"}</dd></div>
-                  <div><dt>来源</dt><dd>{account.gatewayIdentity.source}</dd></div>
-                </dl></section>
-              )}
-              <section className="data-section"><h4>Gateway 与 Workspace 权威读回</h4><dl className="data-list">
-                <div><dt>Sub2API 实时映射</dt><dd><SourceValue source={account.gatewayIdentity}>{(data) => `${data.userId} · ${data.email} · ${data.status}`}</SourceValue></dd></div>
-                <div><dt>钱包余额</dt><dd><SourceValue source={account.wallet}>{(data) => `${formatUsdMicros(data.usdMicros)} · ${data.status}`}</SourceValue></dd></div>
-                <div><dt>Key 汇总</dt><dd><SourceValue source={account.keyCount}>{formatCount}</SourceValue></dd></div>
-                <div><dt>API Usage</dt><dd><SourceValue source={account.usage}>{(data) => `今日 ${formatUsdMicros(data.todayActualCostUsdMicros)} · 累计 ${formatUsdMicros(data.totalActualCostUsdMicros)}`}</SourceValue></dd></div>
-                <div><dt>历史 CP Workspace 汇总</dt><dd><SourceValue source={account.workspaceCount}>{formatCount}</SourceValue></dd></div>
-              </dl></section>
-              <section className="data-section account-source-detail"><h4>来源状态与读回时间</h4><AccountSourceSummary account={account} /></section>
-            </div>
-          </details>
-        </div>
-      </aside>
-    </>
-  );
-}
-
-function WalletOperationReadback({ controller, tenantId }: { controller: ConsoleController; tenantId: string }) {
-  const wallet = controller.adminWallet;
-  const operation = wallet.operation && (!tenantId || wallet.operation.resourceId === tenantId) ? wallet.operation : null;
-  if (!operation) return null;
-  const outcome = adminWalletAdjustmentOutcome(operation);
-  const settled = outcome === "succeeded" || outcome === "failed";
-  const record = wallet.record;
-  const bannerTitle = outcome === "succeeded"
-    ? "操作完成"
-    : outcome === "failed"
-      ? "余额操作被拒绝"
-      : outcome === "needs_attention"
-        ? "余额结果待所有者核对"
-        : "余额操作已提交，等待所有者确认";
-  const facts = [
-    { label: "操作 ID", value: operation.operationId },
-    { label: "租户 ID", value: operation.resourceId || tenantId || "—" },
-    { label: "状态", value: operation.status },
-    { label: "阶段", value: operation.stage || "—" },
-    { label: "错误码", value: operation.errorCode || "—" },
-    { label: "回执金额", value: record ? formatUsdMicros(record.amountUSDMicros) : "—" },
-    { label: "原因", value: record?.reason || "—" },
-    { label: "记录状态", value: record ? walletOperationStatusLabel(adminWalletRecordOutcome(record)) : "—" }
-  ];
-  return (
-    <section className="wallet-adjustment-readback">
-      <div className="wallet-readback-banner" data-status={operation.status}>
-        <div className="wallet-readback-banner__main">
-          <strong>{bannerTitle}</strong>
-          <small>操作 ID {operation.operationId} · 当前状态：{statusLabel(operation.status)}</small>
-        </div>
-        {settled ? null : (
-          <div className="table-actions">
-            <Button onClick={() => void wallet.refresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={14} />刷新</Button>
-            <Button busy={wallet.busy} color="primary" onClick={() => void wallet.reverify()} size="sm" variant="outline">重新核验</Button>
-          </div>
-        )}
-      </div>
-      <details className="wallet-readback-facts" open={!settled}>
-        <summary>操作详情与证据引用</summary>
-        <dl className="wallet-readback-grid">
-          {facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}
-        </dl>
-      </details>
-    </section>
-  );
-}
 
 function WalletAdjustmentModal({ account, controller, onClose }: { account: OperatorAccountDTO | null; controller: ConsoleController; onClose: () => void }) {
   const [form, setForm] = useState<{ kind: AdminWalletAdjustmentKind; amountUsd: string; reason: string; originalChargeOperationId: string }>({
@@ -1253,10 +770,21 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
   const [walletAccountId, setWalletAccountId] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [permissionFilter, setPermissionFilter] = useState<PermissionFilter>("all");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [batchSegment, setBatchSegment] = useState<OperatorAccountSegment>("internal_staff");
+  const [batchBillingGroup, setBatchBillingGroup] = useState("");
+  const [batchReason, setBatchReason] = useState("");
   const accountController = controller.operatorAccounts;
-  const accounts = sourceData(accountController.accounts.value)?.items || [];
+  const pageData = sourceData(accountController.accounts.value);
+  const accounts = pageData?.items || [];
+  const summary = pageData?.summary;
   const inspectedAccount = accounts.find((account) => account.accountId === inspectedAccountId) || null;
   const walletAccount = accounts.find((account) => account.accountId === walletAccountId) || null;
+
+  useEffect(() => {
+    setSelectedIds((prev) => prev.filter((id) => accounts.some((account) => account.accountId === id)));
+  }, [accounts]);
+
   const openInspector = (account: OperatorAccountDTO) => {
     setInspectedAccountId(account.accountId);
   };
@@ -1271,6 +799,44 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
       void accountController.searchAccounts("");
     }
   };
+  const toggleSelected = (accountId: string, checked: boolean) => {
+    setSelectedIds((current) => (
+      checked
+        ? (current.includes(accountId) ? current : [...current, accountId])
+        : current.filter((id) => id !== accountId)
+    ));
+  };
+  const submitBatchClassification = async (event: FormEvent) => {
+    event.preventDefault();
+    if (selectedIds.length === 0 || !batchReason.trim() || accountController.batchBusy) return;
+    const ok = await accountController.batchSetAccountClassifications(selectedIds, {
+      segment: batchSegment,
+      ...(batchBillingGroup.trim() ? { billingGroup: batchBillingGroup.trim() } : {}),
+      reason: batchReason.trim()
+    });
+    if (ok) {
+      setSelectedIds([]);
+      setBatchReason("");
+      setBatchBillingGroup("");
+    }
+  };
+
+  const segmentCountFor = (id: string): number | undefined => {
+    if (!summary) return undefined;
+    switch (id) {
+      case "external_commercial":
+        return summary.externalCommercialCount;
+      case "unclassified":
+        return summary.unclassifiedCount;
+      case "internal_and_test":
+        return summary.internalStaffCount + summary.sandboxTestCount;
+      case "all":
+        return summary.totalGatewayUsers;
+      default:
+        return undefined;
+    }
+  };
+
   return (
     <>
       <div className={`accounts-master-detail ${inspectedAccount ? "has-inspector" : ""}`}>
@@ -1283,184 +849,279 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
               <Button color="primary" onClick={() => setDialog("provision")}><Plus aria-hidden size={16} />开通用户</Button>
             </div>
           </div>
-      <SourceState empty={accounts.length === 0 && !accountController.searchQuery} emptyTitle="暂无用户" error={accountController.accounts.error} loading={accountController.accounts.loading} onRetry={() => void accountController.refresh()} source={accountController.accounts.value} unavailableTitle="账户数据暂不可用">
-        {(data) => {
-          const items = data.items;
-          const activeCount = items.filter((item) => item.status === "active").length;
-          const disabledCount = items.filter((item) => item.status !== "active").length;
-          const eligibleCount = items.filter((item) => item.workspacePurchaseEnabled).length;
-          const relayCount = items.filter((item) => Boolean(item.linkRelayEnabled)).length;
-          const restrictedCount = items.filter((item) => !item.workspacePurchaseEnabled && !item.linkRelayEnabled && activePackageEntitlementIds(item).length === 0 && item.status === "active" && !isOperatorPlatformAdmin(item)).length;
-          const adminCount = items.filter(isOperatorPlatformAdmin).length;
-          const normalizedQuery = searchQuery.trim().toLowerCase();
-          const filterOptions: Array<{ id: PermissionFilter; label: string; count: number }> = [
-            { id: "all", label: "全部", count: items.length },
-            { id: "eligible", label: "已开放 Workspace", count: eligibleCount },
-            { id: "relay" as const, label: "Link Relay", count: relayCount },
-            { id: "restricted", label: "仅 Gateway", count: restrictedCount },
-            { id: "admin", label: "管理员", count: adminCount },
-            { id: "disabled", label: "已停用", count: disabledCount }
-          ];
-          const filteredItems = items.filter((item) => {
-            if (permissionFilter === "eligible" && !item.workspacePurchaseEnabled) return false;
-            if (permissionFilter === "relay" && !item.linkRelayEnabled) return false;
-            if (permissionFilter === "restricted" && (item.workspacePurchaseEnabled || Boolean(item.linkRelayEnabled) || activePackageEntitlementIds(item).length > 0 || item.status !== "active" || isOperatorPlatformAdmin(item))) return false;
-            if (permissionFilter === "admin" && !isOperatorPlatformAdmin(item)) return false;
-            if (permissionFilter === "disabled" && item.status === "active") return false;
-            if (!normalizedQuery) return true;
-            return [item.email, item.accountId, item.consoleUserId, item.sub2apiUserId]
-              .some((value) => String(value || "").toLowerCase().includes(normalizedQuery));
-          });
 
-          return <>
-            <div className="operator-accounts-summary">
-              <div className="operator-accounts-summary__cell">
-                <span className="operator-accounts-summary__label">用户总数</span>
-                <strong className="operator-accounts-summary__value">{formatCount(data.total)}</strong>
-                <span className="ss-telemetry-note">当前页 {formatCount(items.length)} 位</span>
-              </div>
-              <div className="operator-accounts-summary__cell">
-                <span className="operator-accounts-summary__label">活跃状态</span>
-                <strong className="operator-accounts-summary__value">{formatCount(activeCount)} / {formatCount(items.length)}</strong>
-                <span className="ss-telemetry-note"><span aria-hidden="true" className="ss-dot ss-dot--ok" />正常 · 停用 {formatCount(disabledCount)}</span>
-              </div>
-              <div className="operator-accounts-summary__cell">
-                <span className="operator-accounts-summary__label">Workspace 白名单</span>
-                <strong className="operator-accounts-summary__value">{formatCount(eligibleCount)} / {formatCount(items.length)}</strong>
-                <span className="ss-telemetry-note"><span aria-hidden="true" className="ss-dot ss-dot--ok" />`Relay ${formatCount(relayCount)} 位`</span>
-              </div>
-              <div className="operator-accounts-summary__cell">
-                <span className="operator-accounts-summary__label">平台管理员</span>
-                <strong className="operator-accounts-summary__value">{formatCount(adminCount)} / {formatCount(items.length)}</strong>
-                <span className="ss-telemetry-note"><span aria-hidden="true" className="ss-dot ss-dot--sky" />普通用户能力 + 管理权限</span>
-              </div>
-            </div>
-
-            {items.length > 0 || accountController.searchQuery ? (
-              <div className="operator-accounts-toolbar">
-                <form
-                  className="operator-accounts-search"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void accountController.searchAccounts(searchQuery);
+          <div aria-label="商业运营分组" className="operator-accounts-segments" role="tablist">
+            {operatorSegmentFilterOptions.map((option) => {
+              const count = segmentCountFor(option.id);
+              const active = accountController.segment === option.id;
+              return (
+                <button
+                  aria-selected={active}
+                  className={`operator-accounts-segment-tab ${active ? "is-active" : ""}`}
+                  key={option.id}
+                  onClick={() => {
+                    setSelectedIds([]);
+                    void accountController.changeSegment(option.id);
                   }}
+                  role="tab"
+                  type="button"
                 >
-                  <Search aria-hidden size={15} />
-                  <input
-                    aria-label="筛选当前页用户"
-                    onChange={(event) => {
-                      const next = event.currentTarget.value;
-                      setSearchQuery(next);
-                      if (!next && accountController.searchQuery) void accountController.searchAccounts("");
-                    }}
-                    placeholder="搜索邮箱或 Gateway ID（回车查全库）…"
-                    type="search"
-                    value={searchQuery}
-                  />
-                  {searchQuery ? (
-                    <button
-                      aria-label="清除搜索"
-                      className="operator-accounts-search__clear"
-                      onClick={() => {
-                        setSearchQuery("");
-                        if (accountController.searchQuery) void accountController.searchAccounts("");
-                      }}
-                      type="button"
-                    >
-                      <X aria-hidden size={14} />
-                    </button>
-                  ) : null}
-                  <Button className="operator-accounts-search__submit" size="sm" type="submit" variant="outline">搜索</Button>
-                </form>
-                <div aria-label="按权限与状态筛选" className="ss-filter-bar" role="group">
-                  {filterOptions.map((option) => (
-                    <button
-                      aria-pressed={permissionFilter === option.id}
-                      className="ss-filter-chip"
-                      key={option.id}
-                      onClick={() => setPermissionFilter(option.id)}
-                      type="button"
-                    >
-                      <span>{option.label}</span>
-                      <span className="ss-filter-chip__count">{formatCount(option.count)}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
+                  <span>{option.label}</span>
+                  {typeof count === "number" ? <span className="ss-filter-chip__count">{formatCount(count)}</span> : null}
+                </button>
+              );
+            })}
+          </div>
 
-            {filteredItems.length === 0 ? (
-              <div className="operator-accounts-filter-empty">
-                <span>{accountController.searchQuery ? "全量用户检索无匹配结果" : "当前页没有匹配筛选条件的用户"}</span>
-                <Button onClick={resetFilters} size="sm" variant="outline">重置筛选</Button>
-              </div>
-            ) : <>
-              <div aria-label="用户与权限列表" className="table-wrap operator-account-table" role="region" tabIndex={0}><table className="ops-table"><thead><tr><th>用户</th><th>已开放能力</th><th>余额与消费</th><th>状态</th><th>操作</th></tr></thead><tbody>{filteredItems.map((account) => {
-                const isAdmin = isOperatorPlatformAdmin(account);
-                const selected = inspectedAccount?.accountId === account.accountId;
-                const active = account.status === "active";
-                return (
-                  <tr
-                    className={selected ? "is-selected" : undefined}
-                    data-state={account.status}
-                    key={account.accountId}
-                    onClick={() => openInspector(account)}
-                  >
-                    <td>
-                      <span className="operator-account-identity">
-                        <span className={`account-avatar ${isAdmin ? "account-avatar--admin" : ""}`} aria-hidden="true">{(account.email[0] || "?").toUpperCase()}</span>
-                        <span className="operator-account-identity__text">
-                          <strong>{account.email}</strong>
-                          <small className="account-identity-meta">
-                            {isAdmin ? <span className="account-role-pill account-role-pill--admin">管理员</span> : null}
-                            <code className="account-subject-chip">#{account.sub2apiUserId}</code>
-                          </small>
-                        </span>
-                      </span>
-                    </td>
-                    <td><AccountCapabilityTags account={account} /></td>
-                    <td>
-                      <span className="account-balance-merged">
-                        <AccountFact source={account.wallet}>{(wallet) => <strong>{formatUsdMicros(wallet.usdMicros)}</strong>}</AccountFact>
-                        <AccountFact source={account.usage}>{(usage) => <small>累计 {formatUsdMicros(usage.totalActualCostUsdMicros)} · 今日 {formatUsdMicros(usage.todayActualCostUsdMicros)}</small>}</AccountFact>
-                      </span>
-                    </td>
-                    <td>
-                      <span className="account-status-stack">
-                        <Badge color={statusTone(account.status)}>
-                          <span aria-hidden="true" className={`ss-dot ${active ? "ss-dot--ok" : "ss-dot--bad"}`} />
-                          {statusLabel(account.status)}
-                        </Badge>
-                      </span>
-                    </td>
-                    <td className="table-actions">
-                      <Button
-                        aria-label={`查看 ${account.email} 详情与权限`}
-                        onClick={(event) => { event.stopPropagation(); openInspector(account); }}
-                        size="sm"
-                        variant="ghost"
+          <SourceState empty={accounts.length === 0 && !accountController.searchQuery} emptyTitle={accountController.segment === "unclassified" ? "当前没有待分类用户" : "当前分组暂无用户"} error={accountController.accounts.error} loading={accountController.accounts.loading} onRetry={() => void accountController.refresh()} source={accountController.accounts.value} unavailableTitle="账户数据暂不可用">
+            {(data) => {
+              const items = data.items;
+              const activeCount = items.filter((item) => item.status === "active").length;
+              const disabledCount = items.filter((item) => item.status !== "active").length;
+              const eligibleCount = items.filter((item) => item.workspacePurchaseEnabled).length;
+              const relayCount = items.filter((item) => Boolean(item.linkRelayEnabled)).length;
+              const restrictedCount = items.filter((item) => !item.workspacePurchaseEnabled && !item.linkRelayEnabled && activePackageEntitlementIds(item).length === 0 && item.status === "active" && !isOperatorPlatformAdmin(item)).length;
+              const adminCount = items.filter(isOperatorPlatformAdmin).length;
+              const normalizedQuery = searchQuery.trim().toLowerCase();
+              const filterOptions: Array<{ id: PermissionFilter; label: string; count: number }> = [
+                { id: "all", label: "全部", count: items.length },
+                { id: "eligible", label: "已开放 Workspace", count: eligibleCount },
+                { id: "relay" as const, label: "Link Relay", count: relayCount },
+                { id: "restricted", label: "仅 Gateway", count: restrictedCount },
+                { id: "admin", label: "管理员", count: adminCount },
+                { id: "disabled", label: "已停用", count: disabledCount }
+              ];
+              const filteredItems = items.filter((item) => {
+                if (permissionFilter === "eligible" && !item.workspacePurchaseEnabled) return false;
+                if (permissionFilter === "relay" && !item.linkRelayEnabled) return false;
+                if (permissionFilter === "restricted" && (item.workspacePurchaseEnabled || Boolean(item.linkRelayEnabled) || activePackageEntitlementIds(item).length > 0 || item.status !== "active" || isOperatorPlatformAdmin(item))) return false;
+                if (permissionFilter === "admin" && !isOperatorPlatformAdmin(item)) return false;
+                if (permissionFilter === "disabled" && item.status === "active") return false;
+                if (!normalizedQuery) return true;
+                return [item.email, item.accountId, item.consoleUserId, item.sub2apiUserId]
+                  .some((value) => String(value || "").toLowerCase().includes(normalizedQuery));
+              });
+              const selectableIds = filteredItems.map((item) => item.accountId);
+              const allVisibleSelected = selectableIds.length > 0 && selectableIds.every((id) => selectedIds.includes(id));
+              const showBatchControls = accountController.segment === "unclassified" || selectedIds.length > 0;
+
+              return <>
+                <div className="operator-accounts-summary">
+                  <div className="operator-accounts-summary__cell">
+                    <span className="operator-accounts-summary__label">当前筛选总数</span>
+                    <strong className="operator-accounts-summary__value">{formatCount(data.total)}</strong>
+                    <span className="ss-telemetry-note">全站 Gateway {formatCount(data.summary?.totalGatewayUsers ?? data.total)} 位 · 本页 {formatCount(items.length)}</span>
+                  </div>
+                  <div className="operator-accounts-summary__cell">
+                    <span className="operator-accounts-summary__label">活跃状态</span>
+                    <strong className="operator-accounts-summary__value">{formatCount(activeCount)} / {formatCount(items.length)}</strong>
+                    <span className="ss-telemetry-note"><span aria-hidden="true" className="ss-dot ss-dot--ok" />正常 · 停用 {formatCount(disabledCount)}</span>
+                  </div>
+                  <div className="operator-accounts-summary__cell">
+                    <span className="operator-accounts-summary__label">Workspace 白名单</span>
+                    <strong className="operator-accounts-summary__value">{formatCount(eligibleCount)} / {formatCount(items.length)}</strong>
+                    <span className="ss-telemetry-note"><span aria-hidden="true" className="ss-dot ss-dot--ok" />Relay {formatCount(relayCount)} 位</span>
+                  </div>
+                  <div className="operator-accounts-summary__cell">
+                    <span className="operator-accounts-summary__label">待分类 / 平台管理员</span>
+                    <strong className="operator-accounts-summary__value">{formatCount(data.summary?.unclassifiedCount ?? 0)} / {formatCount(adminCount)}</strong>
+                    <span className="ss-telemetry-note"><span aria-hidden="true" className="ss-dot ss-dot--sky" />有余额待分类 {formatCount(data.summary?.unclassifiedWithBalanceCount ?? 0)} 位</span>
+                  </div>
+                </div>
+
+                {showBatchControls ? (
+                  <form className="operator-accounts-batchbar" onSubmit={submitBatchClassification}>
+                    <div className="operator-accounts-batchbar__head">
+                      <Checkbox
+                        checked={allVisibleSelected}
+                        label={`全选当前筛选 (${formatCount(filteredItems.length)})`}
+                        onChange={(checked) => setSelectedIds(checked ? selectableIds : [])}
+                      />
+                      <span className="ss-telemetry-note">已选 {formatCount(selectedIds.length)} 位</span>
+                    </div>
+                    {selectedIds.length > 0 ? (
+                      <div className="operator-accounts-batchbar__controls">
+                        <Select
+                          label="目标商业分组"
+                          onChange={(value) => setBatchSegment(value as OperatorAccountSegment)}
+                          options={[
+                            { value: "external_commercial", label: "OPL Cloud 客户" },
+                            { value: "internal_staff", label: "内部团队" },
+                            { value: "sandbox_test", label: "测试与沙盒" }
+                          ]}
+                          value={batchSegment}
+                        />
+                        <Field
+                          label="客户 / 团队标签"
+                          maxLength={64}
+                          onChange={(event) => setBatchBillingGroup(event.currentTarget.value)}
+                          optional
+                          placeholder="例如：内部研发"
+                          value={batchBillingGroup}
+                        />
+                        <Field
+                          label="批处理原因"
+                          maxLength={200}
+                          onChange={(event) => setBatchReason(event.currentTarget.value)}
+                          placeholder="例如：核对存量高余额账号"
+                          required
+                          value={batchReason}
+                        />
+                        <div className="table-actions">
+                          <Button busy={accountController.batchBusy} color="primary" disabled={accountController.batchBusy || !batchReason.trim()} size="sm" type="submit">
+                            批量确认分类（{formatCount(selectedIds.length)}）
+                          </Button>
+                          <Button onClick={() => setSelectedIds([])} size="sm" variant="ghost" type="button">
+                            清空选择
+                          </Button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </form>
+                ) : null}
+
+                {items.length > 0 || accountController.searchQuery ? (
+                  <div className="operator-accounts-toolbar">
+                    <form
+                      className="operator-accounts-search"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void accountController.searchAccounts(searchQuery);
+                      }}
+                    >
+                      <Search aria-hidden size={15} />
+                      <input
+                        aria-label="筛选当前页用户"
+                        onChange={(event) => {
+                          const next = event.currentTarget.value;
+                          setSearchQuery(next);
+                          if (!next && accountController.searchQuery) void accountController.searchAccounts("");
+                        }}
+                        placeholder="搜索邮箱或 Gateway ID（回车查全库）…"
+                        type="search"
+                        value={searchQuery}
+                      />
+                      {searchQuery ? (
+                        <button
+                          aria-label="清除搜索"
+                          className="operator-accounts-search__clear"
+                          onClick={() => {
+                            setSearchQuery("");
+                            if (accountController.searchQuery) void accountController.searchAccounts("");
+                          }}
+                          type="button"
+                        >
+                          <X aria-hidden size={14} />
+                        </button>
+                      ) : null}
+                      <Button className="operator-accounts-search__submit" size="sm" type="submit" variant="outline">搜索</Button>
+                    </form>
+                    <div aria-label="按权限与状态筛选" className="ss-filter-bar" role="group">
+                      {filterOptions.map((option) => (
+                        <button
+                          aria-pressed={permissionFilter === option.id}
+                          className="ss-filter-chip"
+                          key={option.id}
+                          onClick={() => setPermissionFilter(option.id)}
+                          type="button"
+                        >
+                          <span>{option.label}</span>
+                          <span className="ss-filter-chip__count">{formatCount(option.count)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {filteredItems.length === 0 ? (
+                  <div className="operator-accounts-filter-empty">
+                    <span>{accountController.searchQuery ? "全量用户检索无匹配结果" : "当前页没有匹配筛选条件的用户"}</span>
+                    <Button onClick={resetFilters} size="sm" variant="outline">重置筛选</Button>
+                  </div>
+                ) : <>
+                  <div aria-label="用户与权限列表" className="table-wrap operator-account-table" role="region" tabIndex={0}><table className="ops-table"><thead><tr><th>用户</th><th>已开放能力</th><th>余额与消费</th><th>状态</th><th>操作</th></tr></thead><tbody>{filteredItems.map((account) => {
+                    const isAdmin = isOperatorPlatformAdmin(account);
+                    const selected = inspectedAccount?.accountId === account.accountId;
+                    const checked = selectedIds.includes(account.accountId);
+                    const active = account.status === "active";
+                    const suggestion = heuristicClassificationSuggestion(account);
+                    const showCheckbox = accountController.segment === "unclassified" || account.segment === "unclassified" || !account.segment;
+                    return (
+                      <tr
+                        className={selected ? "is-selected" : undefined}
+                        data-state={account.status}
+                        key={account.accountId}
+                        onClick={() => openInspector(account)}
                       >
-                        详情<ChevronRight aria-hidden size={14} />
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}</tbody></table></div>
-              <div className="operator-account-mobile-list">{filteredItems.map((account) => (
-                <OperatorAccountMobileCard
-                  account={account}
-                  key={account.accountId}
-                  onInspect={openInspector}
-                  selected={inspectedAccount?.accountId === account.accountId}
-                />
-              ))}</div>
-            </>}
-          </>;
-        }}
-      </SourceState>
+                        <td>
+                          <span className="operator-account-identity">
+                            {showCheckbox ? (
+                              <span className="account-select-box" onClick={(event) => event.stopPropagation()}>
+                                <Checkbox
+                                  checked={checked}
+                                  label={<span className="sr-only">选择 {account.email}</span>}
+                                  onChange={(nextChecked) => toggleSelected(account.accountId, nextChecked)}
+                                />
+                              </span>
+                            ) : null}
+                            <span className={`account-avatar ${isAdmin ? "account-avatar--admin" : ""}`} aria-hidden="true">{(account.email[0] || "?").toUpperCase()}</span>
+                            <span className="operator-account-identity__text">
+                              <strong>{account.email}</strong>
+                              <small className="account-identity-meta">
+                                {isAdmin ? <span className="account-role-pill account-role-pill--admin">管理员</span> : null}
+                                <Badge color={segmentTone(account.segment)}>{segmentLabel(account.segment)}</Badge>
+                                {account.cloudAdoption === "gateway_only_unactivated" ? (
+                                  <Badge color="secondary">{cloudAdoptionLabel(account.cloudAdoption)}</Badge>
+                                ) : null}
+                                {suggestion ? <span className="account-heuristic-tag">{suggestion.badge}</span> : null}
+                                <code className="account-subject-chip">#{account.sub2apiUserId}</code>
+                              </small>
+                            </span>
+                          </span>
+                        </td>
+                        <td><AccountCapabilityTags account={account} /></td>
+                        <td>
+                          <span className="account-balance-merged">
+                            <AccountFact source={account.wallet}>{(wallet) => <strong>{formatUsdMicros(wallet.usdMicros)}</strong>}</AccountFact>
+                            <AccountFact source={account.usage}>{(usage) => <small>累计 {formatUsdMicros(usage.totalActualCostUsdMicros)} · 今日 {formatUsdMicros(usage.todayActualCostUsdMicros)}</small>}</AccountFact>
+                          </span>
+                        </td>
+                        <td>
+                          <span className="account-status-stack">
+                            <Badge color={statusTone(account.status)}>
+                              <span aria-hidden="true" className={`ss-dot ${active ? "ss-dot--ok" : "ss-dot--bad"}`} />
+                              {statusLabel(account.status)}
+                            </Badge>
+                          </span>
+                        </td>
+                        <td className="table-actions">
+                          <Button
+                            aria-label={`查看 ${account.email} 详情与权限`}
+                            onClick={(event) => { event.stopPropagation(); openInspector(account); }}
+                            size="sm"
+                            variant="ghost"
+                          >
+                            详情<ChevronRight aria-hidden size={14} />
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}</tbody></table></div>
+                  <div className="operator-account-mobile-list">{filteredItems.map((account) => (
+                    <OperatorAccountMobileCard
+                      account={account}
+                      key={account.accountId}
+                      onInspect={openInspector}
+                      selected={inspectedAccount?.accountId === account.accountId}
+                    />
+                  ))}</div>
+                </>}
+              </>;
+            }}
+          </SourceState>
           <Pagination current={accountController.page} label="账号分页" onChange={(page) => void accountController.changePage(page)} pages={accountController.pages} />
         </section>
-        <AccountInspectorDrawer account={inspectedAccount} controller={controller} onClose={() => setInspectedAccountId("")} onOpenWallet={openWallet} />
+        <AdminAccountInspector account={inspectedAccount} controller={controller} onClose={() => setInspectedAccountId("")} onOpenWallet={openWallet} />
       </div>
       <ProvisionAccountModal controller={controller} onClose={() => setDialog("")} open={dialog === "provision"} />
       <WalletAdjustmentModal account={dialog === "wallet" ? walletAccount : null} controller={controller} onClose={() => { setDialog(""); setWalletAccountId(""); }} />

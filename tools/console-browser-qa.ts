@@ -238,9 +238,18 @@ function operatorAccount(accountId, status, overrides = {}) {
   const disabled = status === "disabled";
   const userId = overrides.sub2apiUserId || (disabled ? "11" : "9");
   const email = overrides.email || (disabled ? "stopped@example.com" : "pilot@example.com");
+  const segment = overrides.segment ?? "external_commercial";
   return {
     accountId, consoleUserId: overrides.consoleUserId || (disabled ? "user-stopped" : "user-customer"), role: "owner", sub2apiUserId: userId, email, status,
-    workspacePurchaseEnabled: overrides.workspacePurchaseEnabled ?? !disabled,
+    workspacePurchaseEnabled: overrides.workspacePurchaseEnabled ?? (!disabled && segment === "external_commercial"),
+    workspacePurchaseExplicit: overrides.workspacePurchaseExplicit ?? false,
+    linkRelayEnabled: overrides.linkRelayEnabled ?? (!disabled && segment === "external_commercial"),
+    linkRelayExplicit: overrides.linkRelayExplicit ?? false,
+    segment,
+    segmentExplicit: overrides.segmentExplicit ?? true,
+    billingGroup: overrides.billingGroup ?? "",
+    classificationNotes: overrides.classificationNotes ?? "",
+    cloudAdoption: overrides.cloudAdoption ?? "cloud_activated",
     gatewayIdentity: source({ userId, email, status }, "sub2api"),
     wallet: source({ userId, currency: "USD", usdMicros: disabled ? "0" : "50000000", status: "active" }, "sub2api"),
     keyCount: source(disabled ? 0 : 2, "sub2api"),
@@ -789,8 +798,21 @@ export async function apiFixture(route, state, session = state) {
 
   // The operator surfaces the Console reads.
   if (path === "/api/v2/operator/overview" && method === "GET") {
+    const commercial = state.operatorAccounts.filter((item) => (item.segment || "external_commercial") === "external_commercial");
+    const unclassified = state.operatorAccounts.filter((item) => item.segment === "unclassified");
+    const unclassifiedWithBalanceCount = unclassified.filter((item) => item.wallet?.available && Number(item.wallet.data.usdMicros) > 0).length;
+    const internalAndTestCount = state.operatorAccounts.filter((item) => item.segment === "internal_staff" || item.segment === "sandbox_test").length;
     return fulfillJson(route, source({
-      accounts: source({ total: state.operatorAccounts.length, active: state.operatorAccounts.length, disabled: 0 }),
+      accounts: source({
+        total: commercial.length,
+        active: commercial.filter((item) => item.status === "active").length,
+        disabled: commercial.filter((item) => item.status !== "active").length,
+        scope: "external_commercial",
+        totalGatewayUsers: state.operatorAccounts.length,
+        unclassifiedCount: unclassified.length,
+        unclassifiedWithBalanceCount,
+        internalAndTestCount
+      }),
       wallet: source({ currency: "USD", usdMicros: "50000000" }, "gateway"),
       keys: source({ total: state.keys.length }),
       usage: source({ todayActualCostUsdMicros: 10_000, totalActualCostUsdMicros: 25_000 }),
@@ -802,15 +824,40 @@ export async function apiFixture(route, state, session = state) {
   }
   if (path === "/api/v2/operator/accounts" && method === "GET") {
     const { page, pageSize } = parseFixturePagination(url);
-    const items = state.operatorAccounts.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize);
-    return fulfillJson(route, source({ items, total: state.operatorAccounts.length, page, pageSize }));
+    const segment = url.searchParams.get("segment") || "";
+    const search = (url.searchParams.get("search") || "").trim().toLowerCase();
+    const summary = {
+      externalCommercialCount: state.operatorAccounts.filter((item) => (item.segment || "external_commercial") === "external_commercial").length,
+      unclassifiedCount: state.operatorAccounts.filter((item) => item.segment === "unclassified").length,
+      internalStaffCount: state.operatorAccounts.filter((item) => item.segment === "internal_staff").length,
+      sandboxTestCount: state.operatorAccounts.filter((item) => item.segment === "sandbox_test").length,
+      unclassifiedWithBalanceCount: state.operatorAccounts.filter((item) => item.segment === "unclassified" && item.wallet?.available && Number(item.wallet.data.usdMicros) > 0).length,
+      totalGatewayUsers: state.operatorAccounts.length
+    };
+    const matched = state.operatorAccounts.filter((item) => {
+      const itemSegment = item.segment || "external_commercial";
+      if (segment === "external_commercial" && itemSegment !== "external_commercial") return false;
+      if (segment === "unclassified" && itemSegment !== "unclassified") return false;
+      if (segment === "internal_and_test" && itemSegment !== "internal_staff" && itemSegment !== "sandbox_test") return false;
+      if (segment === "internal_staff" && itemSegment !== "internal_staff") return false;
+      if (segment === "sandbox_test" && itemSegment !== "sandbox_test") return false;
+      if (search && ![item.email, item.accountId, item.sub2apiUserId].some((v) => String(v || "").toLowerCase().includes(search))) return false;
+      return true;
+    });
+    const items = matched.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize);
+    return fulfillJson(route, source({ items, total: matched.length, page, pageSize, summary }));
   }
   if (path === "/api/v2/operator/accounts" && method === "POST") {
     const idempotencyKey = request.headers()["idempotency-key"] || "";
     if (!idempotencyKey) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
     const input = request.postDataJSON();
     const accountId = `acct-${state.operatorAccounts.length + 1}`;
-    const account = operatorAccount(accountId, "active", { email: input.email });
+    const segment = input.segment || (input.admission === "gateway_only" ? "unclassified" : "external_commercial");
+    const account = operatorAccount(accountId, "active", {
+      email: input.email,
+      segment,
+      cloudAdoption: input.admission === "gateway_only" ? "gateway_only_unactivated" : "cloud_activated"
+    });
     state.operatorAccounts.push(account);
     state.operatorDisableWrites.add(`operator-provision:${idempotencyKey}`);
     return fulfillJson(route, {
@@ -822,6 +869,74 @@ export async function apiFixture(route, state, session = state) {
       status: "succeeded",
       stage: "succeeded"
     }, 202);
+  }
+  const accountClassMatch = path.match(/^\/api\/v2\/operator\/accounts\/([^/]+)\/classification$/);
+  if (accountClassMatch && method === "PUT") {
+    const actorId = decodeURIComponent(accountClassMatch[1]);
+    const input = request.postDataJSON();
+    const target = state.operatorAccounts.find((item) => item.sub2apiUserId === actorId || item.accountId === actorId);
+    if (!target) return fulfillJson(route, { error: "account_not_found" }, 404);
+    target.segment = input.segment;
+    target.segmentExplicit = true;
+    target.billingGroup = input.billingGroup || "";
+    target.classificationNotes = input.notes || "";
+    if (!target.workspacePurchaseExplicit) target.workspacePurchaseEnabled = input.segment === "external_commercial";
+    if (!target.linkRelayExplicit) target.linkRelayEnabled = input.segment === "external_commercial";
+    return fulfillJson(route, {
+      operationId: `classification-${actorId}`,
+      accountId: target.accountId,
+      actorId: target.sub2apiUserId,
+      segment: target.segment,
+      billingGroup: target.billingGroup,
+      status: "succeeded"
+    });
+  }
+  if (path === "/api/v2/operator/accounts/classifications/batch" && method === "POST") {
+    const input = request.postDataJSON();
+    const updatedAccountIds: string[] = [];
+    for (const actorId of input.actorIds || []) {
+      const target = state.operatorAccounts.find((item) => item.sub2apiUserId === actorId || item.accountId === actorId);
+      if (target) {
+        target.segment = input.segment;
+        target.segmentExplicit = true;
+        target.billingGroup = input.billingGroup || "";
+        if (!target.workspacePurchaseExplicit) target.workspacePurchaseEnabled = input.segment === "external_commercial";
+        if (!target.linkRelayExplicit) target.linkRelayEnabled = input.segment === "external_commercial";
+        updatedAccountIds.push(target.accountId);
+      }
+    }
+    return fulfillJson(route, {
+      operationId: "batch-classification-fixture",
+      updatedCount: updatedAccountIds.length,
+      skippedCount: 0,
+      updatedAccountIds,
+      segment: input.segment,
+      status: "succeeded"
+    });
+  }
+  const accountEnrollMatch = path.match(/^\/api\/v2\/operator\/accounts\/([^/]+)\/enroll$/);
+  if (accountEnrollMatch && method === "POST") {
+    const actorId = decodeURIComponent(accountEnrollMatch[1]);
+    const input = request.postDataJSON();
+    const target = state.operatorAccounts.find((item) => item.sub2apiUserId === actorId || item.accountId === actorId);
+    if (!target) return fulfillJson(route, { error: "account_not_found" }, 404);
+    target.segment = input.segment;
+    target.segmentExplicit = true;
+    target.cloudAdoption = "cloud_activated";
+    target.tenantId = target.tenantId || `tenant-${target.sub2apiUserId}`;
+    target.tenantStatus = "active";
+    target.walletBindingActive = true;
+    if (!target.workspacePurchaseExplicit) target.workspacePurchaseEnabled = input.segment === "external_commercial";
+    return fulfillJson(route, {
+      operationId: `enroll-${actorId}`,
+      accountId: target.accountId,
+      actorId: target.sub2apiUserId,
+      tenantId: target.tenantId,
+      segment: target.segment,
+      cloudAdoption: "cloud_activated",
+      walletBindingActive: true,
+      status: "succeeded"
+    });
   }
   if (path === "/api/v2/operator/workspaces" && method === "GET") {
     if (state.sourceState === "unavailable") {
@@ -1085,7 +1200,7 @@ async function captureFixtureScreenshot(page, screenshotDir, screen, viewportNam
 
 const OPERATOR_SPECULATIVE_READS = new Set([
   "/api/v2/operator/overview",
-  "/api/v2/operator/accounts?page=1&pageSize=20",
+  "/api/v2/operator/accounts?page=1&pageSize=20&segment=external_commercial",
   "/api/v2/operator/software-packages",
   "/api/v2/operator/workspaces?page=1&pageSize=20",
   "/api/v2/operator/announcements?page=1&pageSize=20",

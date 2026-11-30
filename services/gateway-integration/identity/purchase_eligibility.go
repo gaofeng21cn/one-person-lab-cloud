@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -25,7 +24,8 @@ func (s *Service) readActorPurchaseEligibility(ctx context.Context, actorID stri
 	var enabled bool
 	err := s.DB.QueryRowContext(ctx, `SELECT workspace_purchase_enabled FROM tenant.workspace_purchase_eligibility WHERE actor_id=$1`, actorID).Scan(&enabled)
 	if errors.Is(err, sql.ErrNoRows) {
-		return s.isPlatformAdmin(ctx, actorID)
+		segment, _, admin, err := s.readActorClassificationDefaults(ctx, s.DB, actorID)
+		return effectiveBundleEntitlement(false, false, admin, segment), err
 	}
 	if err != nil {
 		return false, persistence(err)
@@ -35,8 +35,7 @@ func (s *Service) readActorPurchaseEligibility(ctx context.Context, actorID stri
 
 // ReadWorkspacePurchaseEligibility answers Workspace's new-purchase admission
 // check directly from the canonical CloudIdentity owner. The live session is
-// the only identity selector; an inactive subject or missing policy row for a
-// non-admin fails closed.
+// the only identity selector; explicit policy overrides segment defaults.
 func (s *Service) ReadWorkspacePurchaseEligibility(ctx context.Context, r *api.ReadWorkspacePurchaseEligibilityRequest) (*api.WorkspacePurchaseEligibilityReadback, error) {
 	if err := peer(ctx, owneridentity.Workspace.Service()); err != nil {
 		return nil, err
@@ -160,7 +159,7 @@ func (s *Service) SetWorkspacePurchaseEligibility(ctx context.Context, r *api.Se
 			return auditErr
 		}
 		proto.Merge(out, &api.WorkspacePurchaseEligibilityCommand{
-			OperationId:              "workspace-purchase-eligibility-" + hash(c.GetIdempotencyKey()+":"+targetActorID)[:18],
+			OperationId:              "workspace-purchase-eligibility-" + hash(c.GetIdempotencyKey() + ":" + targetActorID)[:18],
 			AccountId:                targetActorID,
 			Status:                   "succeeded",
 			WorkspacePurchaseEnabled: enabled,
@@ -212,8 +211,6 @@ func (s *Service) ListWorkspacePurchaseEligibility(ctx context.Context, r *api.L
 	}
 	seen := make(map[string]bool, len(rawIDs))
 	unique := make([]string, 0, len(rawIDs))
-	args := make([]any, 0, len(rawIDs))
-	placeholders := make([]string, 0, len(rawIDs))
 	for _, raw := range rawIDs {
 		id := strings.TrimSpace(raw)
 		if id == "" || id != raw {
@@ -222,26 +219,15 @@ func (s *Service) ListWorkspacePurchaseEligibility(ctx context.Context, r *api.L
 		if !seen[id] {
 			seen[id] = true
 			unique = append(unique, id)
-			args = append(args, id)
-			placeholders = append(placeholders, fmt.Sprintf("$%d", len(args)))
 		}
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT actor_id,workspace_purchase_enabled FROM tenant.workspace_purchase_eligibility WHERE actor_id IN (`+strings.Join(placeholders, ",")+`)`, args...)
+	stored, err := s.queryPurchaseEligibilityMap(ctx, unique)
 	if err != nil {
-		return nil, persistence(err)
+		return nil, err
 	}
-	defer rows.Close()
-	stored := make(map[string]bool, len(unique))
-	for rows.Next() {
-		var actorID string
-		var enabled bool
-		if scanErr := rows.Scan(&actorID, &enabled); scanErr != nil {
-			return nil, persistence(scanErr)
-		}
-		stored[actorID] = enabled
-	}
-	if err := rows.Err(); err != nil {
-		return nil, persistence(err)
+	classifications, err := s.queryAccountClassificationMap(ctx, unique)
+	if err != nil {
+		return nil, err
 	}
 	adminStates, err := s.platformAdminStates(ctx, unique)
 	if err != nil {
@@ -250,9 +236,8 @@ func (s *Service) ListWorkspacePurchaseEligibility(ctx context.Context, r *api.L
 	items := make([]*api.WorkspacePurchaseEligibilityReadback, 0, len(unique))
 	for _, actorID := range unique {
 		enabled, found := stored[actorID]
-		if !found {
-			enabled = adminStates[actorID]
-		}
+		segment, _ := resolveEffectiveSegment(classifications[actorID], adminStates[actorID])
+		enabled = effectiveBundleEntitlement(enabled, found, adminStates[actorID], segment)
 		items = append(items, &api.WorkspacePurchaseEligibilityReadback{
 			ActorId:                  actorID,
 			AccountId:                actorID,

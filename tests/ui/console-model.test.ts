@@ -10,6 +10,11 @@ import {
   formatUsdMicros,
   hasSufficientWorkspaceLaunchBalance
 } from "../../apps/console-ui/src/console-model.ts";
+import {
+  heuristicClassificationSuggestion,
+  parseOperatorSegmentFilter,
+  segmentLabel
+} from "../../apps/console-ui/src/app/operator-account-controller-model.ts";
 
 const staticConsoleRoutes = [
   ["/", "public.home", "public", "OPL Cloud", false, null],
@@ -149,4 +154,32 @@ test("formatters preserve exact money and unavailable facts", () => {
 
 test("Retired billing keeps a bookmarked route without a menu entry", () => {
   assert.equal(adminMenu.some(({ path }) => String(path) === "/admin/billing"), false);
+  assert.equal(adminMenu.some(({ path }) => String(path) === "/admin/tenants"), false);
+});
+
+test("Operator segment filter parser and classification heuristics classify Gateway accounts accurately", () => {
+  assert.equal(parseOperatorSegmentFilter(null), "external_commercial");
+  assert.equal(parseOperatorSegmentFilter("unclassified"), "unclassified");
+  assert.equal(parseOperatorSegmentFilter("internal_and_test"), "internal_and_test");
+  assert.equal(parseOperatorSegmentFilter("invalid_segment"), "external_commercial");
+
+  assert.equal(segmentLabel("external_commercial"), "OPL Cloud 客户");
+  assert.equal(segmentLabel("internal_staff"), "内部团队");
+  assert.equal(segmentLabel("sandbox_test"), "测试与沙盒");
+  assert.equal(segmentLabel("unclassified"), "待分类");
+
+  const internalHint = heuristicClassificationSuggestion({
+    email: "ops@onepersonlab.com",
+    segment: "unclassified",
+    wallet: { source: "sub2api", status: "available", available: true, fetchedAt: "2026-11-30T00:00:00Z", data: { userId: "1", currency: "USD", usdMicros: "0", status: "active" } }
+  });
+  assert.equal(internalHint?.segment, "internal_staff");
+
+  const highBalanceHint = heuristicClassificationSuggestion({
+    email: "someone@gmail.com",
+    segment: "unclassified",
+    wallet: { source: "sub2api", status: "available", available: true, fetchedAt: "2026-11-30T00:00:00Z", data: { userId: "2", currency: "USD", usdMicros: "5000000000", status: "active" } }
+  });
+  assert.equal(highBalanceHint?.segment, "sandbox_test");
+  assert.match(highBalanceHint?.badge ?? "", /高余额/);
 });

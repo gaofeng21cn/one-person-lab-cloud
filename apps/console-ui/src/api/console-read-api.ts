@@ -34,10 +34,17 @@ import type {
   OperatorPlatformAdminCommandDTO,
   OperatorProvisionAccountCommandDTO,
   OperatorAccountPageDTO,
+  OperatorAccountSegmentFilter,
   OperatorSeedLinkRelayEntitlementsCommandDTO,
   OperatorSoftwarePackageCatalogDTO,
   OperatorServiceEntitlementCommandDTO,
   OperatorWorkspacePurchaseEligibilityCommandDTO,
+  SetAccountClassificationRequest,
+  AccountClassificationCommandDTO,
+  BatchSetAccountClassificationsRequest,
+  BatchAccountClassificationCommandDTO,
+  EnrollGatewayAccountRequest,
+  EnrollGatewayAccountCommandDTO,
   OperatorAnnouncementPageDTO,
   OperatorHealthDTO,
   OperatorOverviewDTO,
@@ -462,6 +469,18 @@ export function operatorPackageEntitlementRoute(targetId: string): string {
   return `/api/v2/operator/accounts/${encodeURIComponent(targetId)}/package-entitlements`;
 }
 
+export function operatorAccountClassificationRoute(targetId: string): string {
+  return `/api/v2/operator/accounts/${encodeURIComponent(targetId)}/classification`;
+}
+
+export function operatorBatchAccountClassificationRoute(): string {
+  return "/api/v2/operator/accounts/classifications/batch";
+}
+
+export function operatorAccountEnrollRoute(targetId: string): string {
+  return `/api/v2/operator/accounts/${encodeURIComponent(targetId)}/enroll`;
+}
+
 export function getOperatorAccounts(): Promise<SourceEnvelope<OperatorAccountsData>> {
   return sourceGet<OperatorAccountsData>(`${OPERATOR_READ_ROUTE}/accounts`);
 }
@@ -470,10 +489,17 @@ export function getOperatorOverview(signal?: AbortSignal): Promise<SourceEnvelop
   return sourceGet<OperatorOverviewDTO>(`${OPERATOR_READ_ROUTE}/overview`, signal);
 }
 
-export function getOperatorAccountsPage(page = 1, pageSize = 20, signal?: AbortSignal, search?: string): Promise<SourceEnvelope<OperatorAccountPageDTO>> {
+export function getOperatorAccountsPage(
+  page = 1,
+  pageSize = 20,
+  signal?: AbortSignal,
+  search?: string,
+  segment?: OperatorAccountSegmentFilter
+): Promise<SourceEnvelope<OperatorAccountPageDTO>> {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   const trimmedSearch = search?.trim();
   if (trimmedSearch) params.set("search", trimmedSearch);
+  if (segment) params.set("segment", segment);
   return sourceGet<OperatorAccountPageDTO>(`${OPERATOR_READ_ROUTE}/accounts?${params}`, signal);
 }
 
@@ -568,6 +594,47 @@ export function getOperatorSoftwarePackages(signal?: AbortSignal): Promise<Sourc
 
 export function setOperatorPackageEntitlement(accountId: string, packageId: string, enabled: boolean, reason: string, csrfToken: string, idempotencyKey: string): Promise<OperatorPackageEntitlementCommandDTO> {
   return postJson<unknown>(operatorPackageEntitlementRoute(accountId), { confirmationAccountId: accountId, packageId, enabled, reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorPackageEntitlementCommandDTO>);
+}
+
+export function setOperatorAccountClassification(
+  accountId: string,
+  input: Omit<SetAccountClassificationRequest, "confirmationAccountId">,
+  csrfToken: string,
+  idempotencyKey: string
+): Promise<AccountClassificationCommandDTO> {
+  return putJson<unknown>(
+    operatorAccountClassificationRoute(accountId),
+    { ...input, confirmationAccountId: accountId },
+    csrfToken,
+    idempotencyKey
+  ).then(decodeDto<AccountClassificationCommandDTO>);
+}
+
+export function batchSetOperatorAccountClassifications(
+  input: BatchSetAccountClassificationsRequest,
+  csrfToken: string,
+  idempotencyKey: string
+): Promise<BatchAccountClassificationCommandDTO> {
+  return postJson<unknown>(
+    operatorBatchAccountClassificationRoute(),
+    input,
+    csrfToken,
+    idempotencyKey
+  ).then(decodeDto<BatchAccountClassificationCommandDTO>);
+}
+
+export function enrollOperatorGatewayAccount(
+  accountId: string,
+  input: Omit<EnrollGatewayAccountRequest, "confirmationAccountId">,
+  csrfToken: string,
+  idempotencyKey: string
+): Promise<EnrollGatewayAccountCommandDTO> {
+  return postJson<unknown>(
+    operatorAccountEnrollRoute(accountId),
+    { ...input, confirmationAccountId: accountId },
+    csrfToken,
+    idempotencyKey
+  ).then(decodeDto<EnrollGatewayAccountCommandDTO>);
 }
 
 export function resolveBillingReview(_resourceType: string, _resourceId: string, _input: BillingReviewResolutionRequest, _csrfToken: string, _idempotencyKey: string): Promise<OperationStatusDTO> {

@@ -54,6 +54,9 @@ const (
 	TenantProductService_SetServiceEntitlement_FullMethodName                  = "/opl.cloud.api.TenantProductService/SetServiceEntitlement"
 	TenantProductService_ListServiceEntitlements_FullMethodName                = "/opl.cloud.api.TenantProductService/ListServiceEntitlements"
 	TenantProductService_ListOperatorAccounts_FullMethodName                   = "/opl.cloud.api.TenantProductService/ListOperatorAccounts"
+	TenantProductService_SetAccountClassification_FullMethodName               = "/opl.cloud.api.TenantProductService/SetAccountClassification"
+	TenantProductService_BatchSetAccountClassifications_FullMethodName         = "/opl.cloud.api.TenantProductService/BatchSetAccountClassifications"
+	TenantProductService_EnrollGatewayAccount_FullMethodName                   = "/opl.cloud.api.TenantProductService/EnrollGatewayAccount"
 	TenantProductService_SetPlatformAdmin_FullMethodName                       = "/opl.cloud.api.TenantProductService/SetPlatformAdmin"
 	TenantProductService_SetLinkRelayEntitlement_FullMethodName                = "/opl.cloud.api.TenantProductService/SetLinkRelayEntitlement"
 	TenantProductService_SeedActiveGatewayLinkRelayEntitlements_FullMethodName = "/opl.cloud.api.TenantProductService/SeedActiveGatewayLinkRelayEntitlements"
@@ -107,6 +110,9 @@ type TenantProductServiceClient interface {
 	SetServiceEntitlement(ctx context.Context, in *SetServiceEntitlementRpcRequest, opts ...grpc.CallOption) (*ServiceEntitlementCommand, error)
 	ListServiceEntitlements(ctx context.Context, in *ListServiceEntitlementsRpcRequest, opts ...grpc.CallOption) (*ServiceEntitlementList, error)
 	ListOperatorAccounts(ctx context.Context, in *ListOperatorAccountsRpcRequest, opts ...grpc.CallOption) (*OperatorGatewayAccountPage, error)
+	SetAccountClassification(ctx context.Context, in *SetAccountClassificationRpcRequest, opts ...grpc.CallOption) (*AccountClassificationCommand, error)
+	BatchSetAccountClassifications(ctx context.Context, in *BatchSetAccountClassificationsRpcRequest, opts ...grpc.CallOption) (*BatchAccountClassificationCommand, error)
+	EnrollGatewayAccount(ctx context.Context, in *EnrollGatewayAccountRpcRequest, opts ...grpc.CallOption) (*EnrollGatewayAccountCommand, error)
 	SetPlatformAdmin(ctx context.Context, in *SetPlatformAdminRpcRequest, opts ...grpc.CallOption) (*PlatformAdminCommand, error)
 	SetLinkRelayEntitlement(ctx context.Context, in *SetLinkRelayEntitlementRpcRequest, opts ...grpc.CallOption) (*LinkRelayEntitlementCommand, error)
 	SeedActiveGatewayLinkRelayEntitlements(ctx context.Context, in *SeedActiveGatewayLinkRelayEntitlementsRpcRequest, opts ...grpc.CallOption) (*SeedLinkRelayEntitlementsCommand, error)
@@ -470,6 +476,36 @@ func (c *tenantProductServiceClient) ListOperatorAccounts(ctx context.Context, i
 	return out, nil
 }
 
+func (c *tenantProductServiceClient) SetAccountClassification(ctx context.Context, in *SetAccountClassificationRpcRequest, opts ...grpc.CallOption) (*AccountClassificationCommand, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AccountClassificationCommand)
+	err := c.cc.Invoke(ctx, TenantProductService_SetAccountClassification_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) BatchSetAccountClassifications(ctx context.Context, in *BatchSetAccountClassificationsRpcRequest, opts ...grpc.CallOption) (*BatchAccountClassificationCommand, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BatchAccountClassificationCommand)
+	err := c.cc.Invoke(ctx, TenantProductService_BatchSetAccountClassifications_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) EnrollGatewayAccount(ctx context.Context, in *EnrollGatewayAccountRpcRequest, opts ...grpc.CallOption) (*EnrollGatewayAccountCommand, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EnrollGatewayAccountCommand)
+	err := c.cc.Invoke(ctx, TenantProductService_EnrollGatewayAccount_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *tenantProductServiceClient) SetPlatformAdmin(ctx context.Context, in *SetPlatformAdminRpcRequest, opts ...grpc.CallOption) (*PlatformAdminCommand, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PlatformAdminCommand)
@@ -638,6 +674,9 @@ type TenantProductServiceServer interface {
 	SetServiceEntitlement(context.Context, *SetServiceEntitlementRpcRequest) (*ServiceEntitlementCommand, error)
 	ListServiceEntitlements(context.Context, *ListServiceEntitlementsRpcRequest) (*ServiceEntitlementList, error)
 	ListOperatorAccounts(context.Context, *ListOperatorAccountsRpcRequest) (*OperatorGatewayAccountPage, error)
+	SetAccountClassification(context.Context, *SetAccountClassificationRpcRequest) (*AccountClassificationCommand, error)
+	BatchSetAccountClassifications(context.Context, *BatchSetAccountClassificationsRpcRequest) (*BatchAccountClassificationCommand, error)
+	EnrollGatewayAccount(context.Context, *EnrollGatewayAccountRpcRequest) (*EnrollGatewayAccountCommand, error)
 	SetPlatformAdmin(context.Context, *SetPlatformAdminRpcRequest) (*PlatformAdminCommand, error)
 	SetLinkRelayEntitlement(context.Context, *SetLinkRelayEntitlementRpcRequest) (*LinkRelayEntitlementCommand, error)
 	SeedActiveGatewayLinkRelayEntitlements(context.Context, *SeedActiveGatewayLinkRelayEntitlementsRpcRequest) (*SeedLinkRelayEntitlementsCommand, error)
@@ -762,6 +801,15 @@ func (UnimplementedTenantProductServiceServer) ListServiceEntitlements(context.C
 }
 func (UnimplementedTenantProductServiceServer) ListOperatorAccounts(context.Context, *ListOperatorAccountsRpcRequest) (*OperatorGatewayAccountPage, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListOperatorAccounts not implemented")
+}
+func (UnimplementedTenantProductServiceServer) SetAccountClassification(context.Context, *SetAccountClassificationRpcRequest) (*AccountClassificationCommand, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetAccountClassification not implemented")
+}
+func (UnimplementedTenantProductServiceServer) BatchSetAccountClassifications(context.Context, *BatchSetAccountClassificationsRpcRequest) (*BatchAccountClassificationCommand, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method BatchSetAccountClassifications not implemented")
+}
+func (UnimplementedTenantProductServiceServer) EnrollGatewayAccount(context.Context, *EnrollGatewayAccountRpcRequest) (*EnrollGatewayAccountCommand, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method EnrollGatewayAccount not implemented")
 }
 func (UnimplementedTenantProductServiceServer) SetPlatformAdmin(context.Context, *SetPlatformAdminRpcRequest) (*PlatformAdminCommand, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetPlatformAdmin not implemented")
@@ -1435,6 +1483,60 @@ func _TenantProductService_ListOperatorAccounts_Handler(srv interface{}, ctx con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TenantProductService_SetAccountClassification_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetAccountClassificationRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).SetAccountClassification(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_SetAccountClassification_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).SetAccountClassification(ctx, req.(*SetAccountClassificationRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_BatchSetAccountClassifications_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BatchSetAccountClassificationsRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).BatchSetAccountClassifications(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_BatchSetAccountClassifications_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).BatchSetAccountClassifications(ctx, req.(*BatchSetAccountClassificationsRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_EnrollGatewayAccount_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EnrollGatewayAccountRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).EnrollGatewayAccount(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_EnrollGatewayAccount_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).EnrollGatewayAccount(ctx, req.(*EnrollGatewayAccountRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _TenantProductService_SetPlatformAdmin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SetPlatformAdminRpcRequest)
 	if err := dec(in); err != nil {
@@ -1811,6 +1913,18 @@ var TenantProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListOperatorAccounts",
 			Handler:    _TenantProductService_ListOperatorAccounts_Handler,
+		},
+		{
+			MethodName: "SetAccountClassification",
+			Handler:    _TenantProductService_SetAccountClassification_Handler,
+		},
+		{
+			MethodName: "BatchSetAccountClassifications",
+			Handler:    _TenantProductService_BatchSetAccountClassifications_Handler,
+		},
+		{
+			MethodName: "EnrollGatewayAccount",
+			Handler:    _TenantProductService_EnrollGatewayAccount_Handler,
 		},
 		{
 			MethodName: "SetPlatformAdmin",

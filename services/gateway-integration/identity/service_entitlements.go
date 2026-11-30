@@ -31,12 +31,13 @@ import (
 )
 
 const (
-	serviceGrantDefaultTTL          = 120 * time.Second
-	maxServiceEntitlementReasonRune = 200
-	maxServiceEntitlementBatchSize  = 100
-	LinkRelayServiceID              = "link_relay"
-	AdmissionAllowlistOnly          = "allowlist_only"
-	AdmissionActiveGatewayDefault   = "active_gateway_default_with_overrides"
+	serviceGrantDefaultTTL                          = 120 * time.Second
+	maxServiceEntitlementReasonRune                 = 200
+	maxServiceEntitlementBatchSize                  = 100
+	LinkRelayServiceID                              = "link_relay"
+	AdmissionAllowlistOnly                          = "allowlist_only"
+	AdmissionActiveGatewayDefault                   = "active_gateway_default_with_overrides"
+	AdmissionCommercialCustomerDefaultWithOverrides = "commercial_customer_default_with_overrides"
 )
 
 var (
@@ -121,7 +122,7 @@ func ParseServiceCatalogJSON(raw string) (map[string]ServiceCatalogEntry, error)
 			return nil, fmt.Errorf("service %q requires a valid audience", serviceID)
 		}
 		switch entry.AdmissionMode {
-		case AdmissionAllowlistOnly, AdmissionActiveGatewayDefault:
+		case AdmissionAllowlistOnly, AdmissionActiveGatewayDefault, AdmissionCommercialCustomerDefaultWithOverrides:
 		default:
 			return nil, fmt.Errorf("service %q has unsupported admission_mode %q", serviceID, entry.AdmissionMode)
 		}
@@ -133,6 +134,11 @@ func ParseServiceCatalogJSON(raw string) (map[string]ServiceCatalogEntry, error)
 		catalog[serviceID] = entry
 	}
 	return catalog, nil
+}
+
+func defaultServiceAdmission(mode, segment string) bool {
+	return mode == AdmissionActiveGatewayDefault ||
+		(mode == AdmissionCommercialCustomerDefaultWithOverrides && segment == segmentExternalCommercial)
 }
 
 func parseEd25519PrivateKey(raw string) (ed25519.PrivateKey, error) {
@@ -516,7 +522,15 @@ func (s *Service) IssueServiceGrant(ctx context.Context, r *api.IssueServiceGran
 	} else {
 		switch {
 		case errors.Is(scanErr, sql.ErrNoRows):
-			if entry.AdmissionMode != AdmissionActiveGatewayDefault {
+			var segment string
+			if entry.AdmissionMode == AdmissionCommercialCustomerDefaultWithOverrides {
+				var err error
+				segment, _, err = s.readActorEffectiveSegment(ctx, actorID)
+				if err != nil {
+					return nil, err
+				}
+			}
+			if !defaultServiceAdmission(entry.AdmissionMode, segment) {
 				return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
 			}
 		case scanErr != nil:
@@ -685,7 +699,11 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 		case scanErr == nil:
 			prevExists = true
 		case errors.Is(scanErr, sql.ErrNoRows):
-			prevEnabled = entry.AdmissionMode == AdmissionActiveGatewayDefault
+			segment, _, _, err := s.readActorClassificationDefaults(ctx, tx, targetActorID)
+			if err != nil {
+				return err
+			}
+			prevEnabled = defaultServiceAdmission(entry.AdmissionMode, segment)
 			prevRole = "user"
 		default:
 			return persistence(scanErr)
@@ -698,11 +716,11 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 				prevEnabled = lrEnabled
 			case errors.Is(lrErr, sql.ErrNoRows):
 				if !prevExists {
-					isAdmin, adminErr := s.isPlatformAdmin(ctx, targetActorID)
-					if adminErr != nil {
-						return adminErr
+					segment, _, isAdmin, err := s.readActorClassificationDefaults(ctx, tx, targetActorID)
+					if err != nil {
+						return err
 					}
-					prevEnabled = isAdmin
+					prevEnabled = effectiveBundleEntitlement(false, false, isAdmin, segment)
 				}
 			default:
 				return persistence(lrErr)
@@ -944,14 +962,17 @@ func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []stri
 		return nil, persistence(err)
 	}
 
+	classifications, err := s.queryAccountClassificationMap(ctx, unique)
+	if err != nil {
+		return nil, err
+	}
+	admins, err := s.platformAdminStates(ctx, unique)
+	if err != nil {
+		return nil, err
+	}
 	var linkRelayRows map[string]linkRelayEntitlementRow
-	var linkRelayAdmins map[string]bool
 	if _, hasLinkRelay := s.serviceCatalog[LinkRelayServiceID]; hasLinkRelay {
 		linkRelayRows, err = s.linkRelayEntitlementRows(ctx, unique)
-		if err != nil {
-			return nil, err
-		}
-		linkRelayAdmins, err = s.platformAdminStates(ctx, unique)
 		if err != nil {
 			return nil, err
 		}
@@ -961,15 +982,13 @@ func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []stri
 	serviceIDs := s.sortedCatalogServiceIDs()
 	items := make([]*api.ServiceEntitlementReadback, 0, len(unique)*len(serviceIDs))
 	for _, actorID := range unique {
+		segment, _ := resolveEffectiveSegment(classifications[actorID], admins[actorID])
 		for _, serviceID := range serviceIDs {
 			entry := s.serviceCatalog[serviceID]
 			row, found := stored[actorID+":"+serviceID]
 			if serviceID == LinkRelayServiceID {
 				lrRow, hasExplicit := linkRelayRows[actorID]
-				enabled := lrRow.enabled
-				if !hasExplicit {
-					enabled = linkRelayAdmins[actorID]
-				}
+				enabled := effectiveBundleEntitlement(lrRow.enabled, hasExplicit, admins[actorID], segment)
 				origin := entry.DefaultOrigin
 				role := "user"
 				mergedLimits := cloneAndMergeLimits(entry.DefaultLimits, nil)
@@ -1014,7 +1033,7 @@ func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []stri
 				continue
 			}
 			if !found {
-				defaultEnabled := entry.AdmissionMode == AdmissionActiveGatewayDefault
+				defaultEnabled := defaultServiceAdmission(entry.AdmissionMode, segment)
 				limitsStruct, structErr := limitsToStruct(entry.DefaultLimits)
 				if structErr != nil {
 					return nil, status.Error(codes.Internal, "failed to encode default service limits")

@@ -15,7 +15,7 @@ import (
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
 
-func (s *Server) readOperatorAccounts(w http.ResponseWriter, r *http.Request, ctx context.Context, caller Caller, page, pageSize int, search string) {
+func (s *Server) readOperatorAccounts(w http.ResponseWriter, r *http.Request, ctx context.Context, caller Caller, page, pageSize int, search, segment string) {
 	if s.tenant == nil {
 		writeOwnerCallFailure(w, r, status.Error(codes.Unavailable, "Tenant owner is not configured"))
 		return
@@ -40,6 +40,7 @@ func (s *Server) readOperatorAccounts(w http.ResponseWriter, r *http.Request, ct
 		Page:     int32(page),
 		PageSize: int32(pageSize),
 		Search:   search,
+		Segment:  segment,
 	})
 	if err != nil {
 		writeOwnerCallFailure(w, r, err)
@@ -136,42 +137,66 @@ func (s *Server) readOperatorAccounts(w http.ResponseWriter, r *http.Request, ct
 		}
 
 		accountPayload := map[string]any{
-			"accountId":                actorID,
-			"actorId":                  actorID,
-			"consoleUserId":            "",
-			"role":                     role,
-			"sub2apiUserId":            actorID,
-			"email":                    entry.GetEmail(),
-			"status":                   entry.GetStatus(),
-			"workspacePurchaseEnabled": entry.GetWorkspacePurchaseEnabled(),
-			"platformAdminEnabled":     entry.GetPlatformAdminEnabled(),
-			"isBootstrapAdmin":         entry.GetIsBootstrapAdmin(),
-			"linkRelayEnabled":         entry.GetLinkRelayEnabled(),
-			"walletBindingActive":      entry.GetWalletBindingActive(),
-			"packageEntitlements":      entitlements,
+			"accountId":                 actorID,
+			"actorId":                   actorID,
+			"consoleUserId":             "",
+			"role":                      role,
+			"sub2apiUserId":             actorID,
+			"email":                     entry.GetEmail(),
+			"status":                    entry.GetStatus(),
+			"workspacePurchaseEnabled":  entry.GetWorkspacePurchaseEnabled(),
+			"platformAdminEnabled":      entry.GetPlatformAdminEnabled(),
+			"isBootstrapAdmin":          entry.GetIsBootstrapAdmin(),
+			"linkRelayEnabled":          entry.GetLinkRelayEnabled(),
+			"segment":                   entry.GetSegment(),
+			"segmentExplicit":           entry.GetSegmentExplicit(),
+			"billingGroup":              entry.GetBillingGroup(),
+			"classificationNotes":       entry.GetClassificationNotes(),
+			"cloudAdoption":             entry.GetCloudAdoption(),
+			"workspacePurchaseExplicit": entry.GetWorkspacePurchaseExplicit(),
+			"linkRelayExplicit":         entry.GetLinkRelayExplicit(),
+			"walletBindingActive":       entry.GetWalletBindingActive(),
+			"packageEntitlements":       entitlements,
 			"serviceEntitlements": func() []map[string]any {
 				if entries := serviceEntitlementsByActor[actorID]; entries != nil {
 					return entries
 				}
 				return []map[string]any{}
 			}(),
-			"gatewayIdentity":          gatewayIdentity,
-			"wallet":                   wallet,
-			"keyCount":                 keyCount,
-			"usage":                    usage,
-			"workspaceCount":           operatorSource("workspace", nil, "workspace_count_not_read", ""),
+			"gatewayIdentity": gatewayIdentity,
+			"wallet":          wallet,
+			"keyCount":        keyCount,
+			"usage":           usage,
+			"workspaceCount":  operatorSource("workspace", nil, "workspace_count_not_read", ""),
 		}
 		if entry.GetTenantId() != "" {
 			accountPayload["tenantId"] = entry.GetTenantId()
 		}
+		if entry.TenantStatus != nil {
+			accountPayload["tenantStatus"] = entry.GetTenantStatus()
+		}
+		if entry.TenantName != nil {
+			accountPayload["tenantName"] = entry.GetTenantName()
+		}
 		items = append(items, accountPayload)
 	}
-	envelope := operatorSource("tenant+sub2api", map[string]any{
+	payload := map[string]any{
 		"items":    items,
 		"total":    resp.Total,
 		"page":     page,
 		"pageSize": pageSize,
-	}, "", "")
+	}
+	if summary := resp.GetSummary(); summary != nil {
+		payload["summary"] = map[string]int64{
+			"externalCommercialCount":      summary.GetExternalCommercialCount(),
+			"unclassifiedCount":            summary.GetUnclassifiedCount(),
+			"internalStaffCount":           summary.GetInternalStaffCount(),
+			"sandboxTestCount":             summary.GetSandboxTestCount(),
+			"unclassifiedWithBalanceCount": summary.GetUnclassifiedWithBalanceCount(),
+			"totalGatewayUsers":            summary.GetTotalGatewayUsers(),
+		}
+	}
+	envelope := operatorSource("tenant+sub2api", payload, "", "")
 	if len(items) == 0 {
 		envelope["status"] = "empty"
 	}
