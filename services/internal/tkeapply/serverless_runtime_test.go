@@ -68,6 +68,9 @@ func TestServerlessDeploymentPreservesApplicationContract(t *testing.T) {
 			if eip, present := pod.Annotations[prefix+"eip-attributes"]; eip != tt.eip || present != (tt.eip != "") {
 				t.Fatalf("EIP annotation = %q, present = %v", eip, present)
 			}
+				if pod.Annotations[prefix+"eks-id"] != "true" {
+					t.Fatalf("Pod eks-id annotation = %q", pod.Annotations[prefix+"eks-id"])
+				}
 			if _, present := pod.Annotations[prefix+"eip-claim-delete-policy"]; present {
 				t.Fatal("Pod must use automatic EIP reclamation")
 			}

@@ -708,7 +708,9 @@ func BuildComponentDeployment(
 		if component.Role == contracts.WorkspaceApplicationComponentDependency {
 			placement.GPUType, placement.GPUCount = "", 0
 		}
-		template.WithAnnotations(SuperNodeAnnotations(placement))
+		podAnnotations := SuperNodeAnnotations(placement)
+		podAnnotations["eks.tke.cloud.tencent.com/eks-id"] = "true"
+		template.WithAnnotations(podAnnotations)
 	} else {
 		podSpec.WithNodeSelector(map[string]string{"kubernetes.io/hostname": placement.ComputeNodeName}).
 			WithTolerations(workspaceNodeTolerations(placement.ComputePackageID)...)
