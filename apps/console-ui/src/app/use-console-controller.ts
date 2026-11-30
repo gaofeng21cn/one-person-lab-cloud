@@ -578,29 +578,6 @@ export function useConsoleController() {
     await Promise.all(eligibleReads.map((read) => prefetchConsoleRead(read, branch.signal)));
   };
 
-  const surface = route?.surface;
-  const coreTab = Boolean(route && (routePrefetchReads[route.path] || route.path === "/console" || route.path === "/admin"));
-  useEffect(() => {
-    if (!coreTab || !session || authStatus !== "ready" || (surface !== "admin" && surface !== "customer")) return;
-    const targets = Object.keys(routePrefetchReads).filter((target) => parseConsoleRoute(target)?.surface === surface);
-    let cancelled = false;
-    let cancelNext: (() => void) | undefined;
-    const scheduleNext = () => {
-      const next = targets.shift();
-      if (!next || cancelled) return;
-      const run = () => { if (!cancelled) void prefetchRoute(next).then(scheduleNext); };
-      if (typeof window.requestIdleCallback === "function") {
-        const id = window.requestIdleCallback(run);
-        cancelNext = () => window.cancelIdleCallback(id);
-      } else {
-        const id = window.setTimeout(run, 100);
-        cancelNext = () => window.clearTimeout(id);
-      }
-    };
-    scheduleNext();
-    return () => { cancelled = true; cancelNext?.(); };
-  }, [session, authStatus, surface, coreTab]);
-
   useEffect(() => () => {
     invalidateLoginAttempt();
     logoutAttemptGeneration.current += 1;

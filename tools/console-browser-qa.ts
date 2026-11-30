@@ -1444,7 +1444,6 @@ export async function runConsoleBrowserQa({
     browser = await browserFactory();
     for (const [name, viewport] of Object.entries(VIEWPORTS)) {
       const context = await browser.newContext({ viewport, permissions: ["clipboard-read", "clipboard-write"] });
-      await context.addInitScript(() => { window.requestIdleCallback = () => 0; });
       const page = await context.newPage();
       await installFixturePage(page, state, server.origin);
 

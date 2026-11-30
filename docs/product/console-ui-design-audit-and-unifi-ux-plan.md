@@ -112,7 +112,7 @@ instant SWR navigation**.
 - **Phase A — Debug & Performance Track (Immediate Execution)**:
   - Fix `/admin/accounts` 403 `ListServiceEntitlements` authorization context mismatch.
   - Retire dead `/admin/billing` reconciliation nav entry & 5th `controlPlane` health slot; add real concurrent `Ledger` & `Fabric` health/resource aggregation in `operator_native.go`.
-  - Remove route-change shell unmount, add SWR + hover/idle route prefetch + scroll-to-top + unified topbar refresh; parallelize BFF `operator_workspaces` and `operator_native` loops.
+  - Remove route-change shell unmount, add SWR + hover/focus route prefetch + scroll-to-top + unified topbar refresh; parallelize BFF `operator_workspaces` and `operator_native` loops.
   - Expose `PUT /api/v2/admin/catalog/runtime-versions/{versionId}/status` and upgrade `AdminRuntimeManager` sorting, filtering, default-policy, and status actions.
   - Fix the 4 high-impact UI bugs (`WorkspaceTransactionsPanel` bar chart, `<dl><dl>` nesting, mobile `.topbar-actions` hiding buttons, duplicate account drawer close `X`).
 - **Phase B — User Commercial Segmentation & Tenant Convergence (Decisions Q1–Q4 Approved)**:
