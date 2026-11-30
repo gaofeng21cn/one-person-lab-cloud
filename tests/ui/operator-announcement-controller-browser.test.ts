@@ -126,23 +126,20 @@ test("Operator Announcement route renders its own page without the overview proj
       assert.equal(overviewRequests, 0);
 
       if (viewport.width >= 1000) {
-        await page.locator(".side-nav").getByRole("link", { name: "公告管理", exact: true }).waitFor({ state: "visible" });
+        await page.locator(".side-nav").getByRole("link", { name: "系统状态", exact: true }).waitFor({ state: "visible" });
         assert.equal(
-          await page.locator(".side-nav").getByRole("link", { name: "公告管理", exact: true }).getAttribute("aria-current"),
+          await page.locator(".side-nav").getByRole("link", { name: "系统状态", exact: true }).getAttribute("aria-current"),
           "page"
         );
       } else {
         // The fixed tab bar must render every admin task on one row: a wrapped
         // bar grows past the space the shell reserves and covers the page's
-        // last actions. The bar carries one column per admin destination except
-        // the announcement destination the admin surface keeps off it.
+        // last actions.
         const mobileLinks = page.locator(".mobile-bottom-nav a");
-        const adminMobileTasks = adminMenu.filter((item) => item.id !== "admin.announcements");
-        assert.equal(await mobileLinks.count(), adminMobileTasks.length, "the admin surface exposes one mobile task per admin destination except announcements");
+        assert.equal(await mobileLinks.count(), adminMenu.length, "the admin surface exposes one mobile task per admin destination");
         const mobileRows = await mobileLinks.evaluateAll((links) =>
           [...new Set(links.map((link) => Math.round(link.getBoundingClientRect().y)))]);
         assert.equal(mobileRows.length, 1, `mobile navigation must render one row: ${JSON.stringify(mobileRows)}`);
-        assert.equal(await page.locator(".mobile-bottom-nav").getByRole("link", { name: "公告管理", exact: true }).count(), 0);
         assert.equal(await page.evaluate(() => document.body.scrollWidth <= document.body.clientWidth), true);
       }
 
@@ -386,7 +383,7 @@ test("Operator Announcement session reset holds the stale claim until settlement
     await page.getByLabel("密码").fill(CONSOLE_DEMO_CREDENTIALS.admin.password);
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.waitForURL(/\/console\/overview$/);
-    await page.locator(".side-nav").getByRole("link", { name: "运维概览", exact: true }).click();
+    await page.getByRole("link", { name: "平台管理", exact: true }).click();
     await page.waitForURL(/\/admin\/overview$/);
     await page.getByRole("heading", { level: 2, name: "公告管理", exact: true }).waitFor({ state: "visible" });
     await page.getByRole("button", { name: "发布公告", exact: true }).first().click();

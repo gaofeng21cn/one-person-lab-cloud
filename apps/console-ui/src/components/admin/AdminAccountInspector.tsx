@@ -32,7 +32,7 @@ import {
   segmentTone
 } from "../../app/operator-account-controller-model.ts";
 import type { ConsoleController } from "../../app/use-console-controller.ts";
-import { Alert, Badge, Button, Field, SegmentedControl, Select } from "../ui/index.ts";
+import { Alert, Badge, Button, Field, SegmentedControl, Select, Switch } from "../ui/index.ts";
 import { formatCount, formatDate, formatUsdMicros } from "../../console-model.ts";
 
 type BadgeTone = "danger" | "info" | "secondary" | "success" | "warning";
@@ -550,25 +550,31 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                     <small>控制是否可新购云端 Workspace（当前策略：{workspaceDefaultCopy}）。已有工作空间不受撤销影响。</small>
                   </div>
                   <div className="inspector-capability-row__control">
-                    <Badge color={account.workspacePurchaseEnabled ? "success" : "secondary"}>
-                      <span aria-hidden="true" className={`ss-dot ${account.workspacePurchaseEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                      {account.workspacePurchaseEnabled ? "可新购 Workspace" : "不可新购 Workspace"}
-                    </Badge>
-                    {bootstrapAdmin
-                      ? <span className="account-read-only">默认拥有平台权限</span>
-                      : active
-                        ? <Button
-                            className="account-permission-toggle"
-                            color={account.workspacePurchaseEnabled ? "danger" : "primary"}
-                            disabled={busy}
-                            onClick={() => void controller.operatorAccounts.setWorkspacePurchaseEligibility(account.accountId, !account.workspacePurchaseEnabled)}
-                            size="sm"
-                            variant="outline"
-                          >
-                            {account.workspacePurchaseEnabled ? <ShieldOff aria-hidden size={14} /> : <ShieldCheck aria-hidden size={14} />}
-                            {account.workspacePurchaseEnabled ? "撤销新购" : "授予新购"}
-                          </Button>
-                        : <span className="account-read-only">账户已停用</span>}
+                    {bootstrapAdmin ? (
+                      <>
+                        <Badge color={account.workspacePurchaseEnabled ? "success" : "secondary"}>
+                          <span aria-hidden="true" className={`ss-dot ${account.workspacePurchaseEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
+                          {account.workspacePurchaseEnabled ? "可新购 Workspace" : "不可新购 Workspace"}
+                        </Badge>
+                        <span className="account-read-only">默认拥有平台权限</span>
+                      </>
+                    ) : active ? (
+                      <Switch
+                        ariaLabel="云端 Workspace 新购权限"
+                        busy={busy}
+                        checked={account.workspacePurchaseEnabled}
+                        label={account.workspacePurchaseEnabled ? "已允许新购" : "不可新购"}
+                        onChange={(next) => void controller.operatorAccounts.setWorkspacePurchaseEligibility(account.accountId, next)}
+                      />
+                    ) : (
+                      <>
+                        <Badge color={account.workspacePurchaseEnabled ? "success" : "secondary"}>
+                          <span aria-hidden="true" className={`ss-dot ${account.workspacePurchaseEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
+                          {account.workspacePurchaseEnabled ? "可新购 Workspace" : "不可新购 Workspace"}
+                        </Badge>
+                        <span className="account-read-only">账户已停用</span>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -578,25 +584,31 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                     <small>控制该 Gateway 主体是否可接入 Link 跨网转发控制面（当前策略：{linkRelayDefaultCopy}）。</small>
                   </div>
                   <div className="inspector-capability-row__control">
-                    <Badge color={account.linkRelayEnabled ? "success" : "secondary"}>
-                      <span aria-hidden="true" className={`ss-dot ${account.linkRelayEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                      {account.linkRelayEnabled ? "已允许转发" : "未允许转发"}
-                    </Badge>
-                    {bootstrapAdmin && account.linkRelayEnabled
-                      ? <span className="account-read-only">默认拥有平台权限</span>
-                      : active
-                        ? <Button
-                            className="account-permission-toggle"
-                            color={account.linkRelayEnabled ? "danger" : "primary"}
-                            disabled={busy}
-                            onClick={() => void controller.operatorAccounts.setLinkRelayEntitlement(account.accountId, !account.linkRelayEnabled)}
-                            size="sm"
-                            variant="outline"
-                          >
-                            {account.linkRelayEnabled ? <ShieldOff aria-hidden size={14} /> : <ShieldCheck aria-hidden size={14} />}
-                            {account.linkRelayEnabled ? "撤销 Relay" : "授予 Relay"}
-                          </Button>
-                        : <span className="account-read-only">账户已停用</span>}
+                    {bootstrapAdmin && account.linkRelayEnabled ? (
+                      <>
+                        <Badge color="success">
+                          <span aria-hidden="true" className="ss-dot ss-dot--ok" />
+                          已允许转发
+                        </Badge>
+                        <span className="account-read-only">默认拥有平台权限</span>
+                      </>
+                    ) : active ? (
+                      <Switch
+                        ariaLabel="OPL Link Relay 转发准入"
+                        busy={busy}
+                        checked={account.linkRelayEnabled}
+                        label={account.linkRelayEnabled ? "已允许转发" : "未允许转发"}
+                        onChange={(next) => void controller.operatorAccounts.setLinkRelayEntitlement(account.accountId, next)}
+                      />
+                    ) : (
+                      <>
+                        <Badge color={account.linkRelayEnabled ? "success" : "secondary"}>
+                          <span aria-hidden="true" className={`ss-dot ${account.linkRelayEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
+                          {account.linkRelayEnabled ? "已允许转发" : "未允许转发"}
+                        </Badge>
+                        <span className="account-read-only">账户已停用</span>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -617,23 +629,23 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                         <small>{meta.subtitle} · 策略：{modeHint}</small>
                       </div>
                       <div className="inspector-capability-row__control">
-                        <Badge color={item.effectiveEnabled ? "success" : "secondary"}>
-                          <span aria-hidden="true" className={`ss-dot ${item.effectiveEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                          {statusText}
-                        </Badge>
                         {active ? (
-                          <Button
-                            className="account-permission-toggle"
-                            color={item.effectiveEnabled ? "danger" : "primary"}
-                            disabled={busy}
-                            onClick={() => void controller.operatorAccounts.setServiceEntitlement(account.accountId, item.serviceId, !item.effectiveEnabled)}
-                            size="sm"
-                            variant="outline"
-                          >
-                            {item.effectiveEnabled ? <ShieldOff aria-hidden size={14} /> : <ShieldCheck aria-hidden size={14} />}
-                            {item.effectiveEnabled ? "停用" : "开通"}
-                          </Button>
-                        ) : <span className="account-read-only">账户已停用</span>}
+                          <Switch
+                            ariaLabel={`${meta.title}准入`}
+                            busy={busy}
+                            checked={item.effectiveEnabled}
+                            label={statusText}
+                            onChange={(next) => void controller.operatorAccounts.setServiceEntitlement(account.accountId, item.serviceId, next)}
+                          />
+                        ) : (
+                          <>
+                            <Badge color={item.effectiveEnabled ? "success" : "secondary"}>
+                              <span aria-hidden="true" className={`ss-dot ${item.effectiveEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
+                              {statusText}
+                            </Badge>
+                            <span className="account-read-only">账户已停用</span>
+                          </>
+                        )}
                       </div>
                     </div>
                   );
@@ -767,24 +779,23 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                                 {pkg.expiresAt ? <small className="inspector-package-item__summary">到期：{formatDate(pkg.expiresAt, true)}</small> : null}
                               </div>
                               <div className="inspector-package-item__control">
-                                <Badge color={pkg.entitled ? "success" : pkg.expired ? "warning" : "secondary"}>
-                                  <span aria-hidden="true" className={`ss-dot ${pkg.entitled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                                  {pkg.entitled ? "已授权" : pkg.expired ? "已过期" : "未授权"}
-                                </Badge>
                                 {active ? (
-                                  <Button
-                                    aria-label={`${pkg.entitled ? "撤销" : "授予"} ${pkg.packageId}`}
-                                    className="account-permission-toggle"
-                                    color={pkg.entitled ? "danger" : "primary"}
-                                    disabled={busy}
-                                    onClick={() => void controller.operatorAccounts.setPackageEntitlement(account.accountId, pkg.packageId, !pkg.entitled)}
-                                    size="sm"
-                                    variant="outline"
-                                  >
-                                    {pkg.entitled ? <ShieldOff aria-hidden size={14} /> : <ShieldCheck aria-hidden size={14} />}
-                                    {pkg.entitled ? "撤销" : "授予"}
-                                  </Button>
-                                ) : <span className="account-read-only">账户已停用</span>}
+                                  <Switch
+                                    ariaLabel={`${pkg.packageId} 软件包准入`}
+                                    busy={busy}
+                                    checked={pkg.entitled}
+                                    label={pkg.entitled ? "已授权" : pkg.expired ? "已过期" : "未授权"}
+                                    onChange={(next) => void controller.operatorAccounts.setPackageEntitlement(account.accountId, pkg.packageId, next)}
+                                  />
+                                ) : (
+                                  <>
+                                    <Badge color={pkg.entitled ? "success" : pkg.expired ? "warning" : "secondary"}>
+                                      <span aria-hidden="true" className={`ss-dot ${pkg.entitled ? "ss-dot--ok" : "ss-dot--muted"}`} />
+                                      {pkg.entitled ? "已授权" : pkg.expired ? "已过期" : "未授权"}
+                                    </Badge>
+                                    <span className="account-read-only">账户已停用</span>
+                                  </>
+                                )}
                               </div>
                             </li>
                           ))}

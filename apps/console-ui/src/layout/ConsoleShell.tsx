@@ -86,9 +86,7 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
   const unreadAnnouncementCount = !adminSurface && controller.customerAnnouncements.announcements.value?.available
     ? controller.customerAnnouncements.announcements.value.data.items.filter((item) => !item.read).length
     : 0;
-  const mobileItems = adminSurface
-    ? adminMenu.filter((item) => item.id !== "admin.announcements")
-    : customerMenu;
+  const mobileItems = adminSurface ? adminMenu : customerMenu;
   const openAccount = () => {
     const focused = document.activeElement;
     accountReturnFocusRef.current = focused instanceof HTMLElement && !(sidebarOpen && sidebarRef.current?.contains(focused))
@@ -168,23 +166,42 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
           </Tooltip>
         </div>
 
-        <nav className="side-nav">
-          {controller.session?.isOperator ? <div className="nav-section-label">控制台</div> : null}
-          {customerMenu.map((item) => (
-            <NavigationLink
-              controller={controller}
-              item={item}
-              key={item.path}
-              muted={deEmphasizeWorkspaces && (item.id === "customer.workspaces" || item.id === "customer.agents")}
-            />
-          ))}
+        {controller.session?.isOperator ? (
+          <nav aria-label="工作模式切换" className="surface-mode-switcher">
+            <a
+              aria-current={!adminSurface ? "true" : undefined}
+              className={!adminSurface ? "active" : ""}
+              href="/console/overview"
+              onClick={(event) => { event.preventDefault(); controller.navigate("/console/overview"); }}
+              onFocus={() => void controller.prefetchRoute("/console/overview")}
+              onMouseEnter={() => void controller.prefetchRoute("/console/overview")}
+            >
+              个人工作台
+            </a>
+            <a
+              aria-current={adminSurface ? "true" : undefined}
+              className={adminSurface ? "active" : ""}
+              href="/admin/overview"
+              onClick={(event) => { event.preventDefault(); controller.navigate("/admin/overview"); }}
+              onFocus={() => void controller.prefetchRoute("/admin/overview")}
+              onMouseEnter={() => void controller.prefetchRoute("/admin/overview")}
+            >
+              平台管理
+            </a>
+          </nav>
+        ) : null}
 
-          {controller.session?.isOperator ? (
-            <div className="operator-nav">
-              <div className="nav-section-label">平台管理</div>
-              {adminMenu.map((item) => <NavigationLink controller={controller} item={item} key={item.path} />)}
-            </div>
-          ) : null}
+        <nav className="side-nav">
+          {adminSurface && controller.session?.isOperator
+            ? adminMenu.map((item) => <NavigationLink controller={controller} item={item} key={item.path} />)
+            : customerMenu.map((item) => (
+                <NavigationLink
+                  controller={controller}
+                  item={item}
+                  key={item.path}
+                  muted={deEmphasizeWorkspaces && (item.id === "customer.workspaces" || item.id === "customer.agents")}
+                />
+              ))}
         </nav>
 
         <div className="sidebar-account">

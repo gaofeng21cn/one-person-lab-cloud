@@ -106,11 +106,11 @@ function WorkspaceOwnerDetailPage({ controller }: { controller: WorkspaceDetailC
           <section className="panel workspace-technical-panel"><details className="workspace-technical-details"><summary><span>技术详情</span><ChevronDown aria-hidden size={16} /></summary><div className="workspace-technical-details__body">
             <dl className="data-list">
               <div><dt>工作空间编号</dt><dd><code>{detail.id}</code></dd></div>
-              <div><dt>lifecycle status</dt><dd><code>{detail.state}</code></dd></div>
-              <div><dt>delivery model</dt><dd><code>{detail.deliveryModel || "-"}</code></dd></div>
-              <div><dt>resource readiness</dt><dd><code>{detail.resourceReadiness || "-"}</code></dd></div>
-              <div><dt>application availability</dt><dd><code>{detail.applicationAvailability || "-"}</code></dd></div>
-              <div><dt>access URL</dt><dd>{accessUrl ? <a href={accessUrl} rel="noreferrer" target="_blank"><code>{accessUrl}</code><ExternalLink aria-hidden size={14} /></a> : "-"}</dd></div>
+              <div><dt>运行状态</dt><dd><code>{detail.state}</code></dd></div>
+              <div><dt>交付模式</dt><dd><code>{detail.deliveryModel || "-"}</code></dd></div>
+              <div><dt>资源就绪</dt><dd><code>{detail.resourceReadiness || "-"}</code></dd></div>
+              <div><dt>应用可用</dt><dd><code>{detail.applicationAvailability || "-"}</code></dd></div>
+              <div><dt>访问地址</dt><dd>{accessUrl ? <a href={accessUrl} rel="noreferrer" target="_blank"><code>{accessUrl}</code><ExternalLink aria-hidden size={14} /></a> : "-"}</dd></div>
             </dl>
             <div className="workspace-delivery-details" data-agent-delivery>
               <h3>交付状态</h3>

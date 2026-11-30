@@ -34,8 +34,9 @@ const staticConsoleRoutes = [
   ["/admin/accounts", "admin.accounts", "admin", "用户与权限", true, "admin.accounts"],
   ["/admin/billing", "admin.billing", "admin", "计费复核", true, null],
   ["/admin/resources", "admin.resources", "admin", "资源状态", true, "admin.resources"],
+  ["/admin/receipts", "admin.receipts", "admin", "流水与回执", true, "admin.receipts"],
   ["/admin/system", "admin.system", "admin", "系统状态", true, "admin.system"],
-  ["/admin/announcements", "admin.announcements", "admin", "公告管理", true, "admin.announcements"]
+  ["/admin/announcements", "admin.announcements", "admin", "公告管理", true, "admin.system"]
 ] as const;
 
 test("Console route owner describes every static product route", () => {

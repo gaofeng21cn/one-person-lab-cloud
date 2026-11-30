@@ -57,6 +57,7 @@ const routePrefetchReads: Readonly<Record<string, readonly string[]>> = {
   "/admin/overview": ["/api/v2/operator/overview", "/api/v2/operator/announcements?page=1&pageSize=20"],
   "/admin/accounts": ["/api/v2/operator/accounts?page=1&pageSize=20&segment=external_commercial", "/api/v2/operator/software-packages"],
   "/admin/resources": ["/api/v2/operator/workspaces?page=1&pageSize=20"],
+  "/admin/receipts": ["/api/v2/admin/receipts?limit=30"],
   "/admin/system": ["/api/v2/operator/health"],
   "/console/overview": ["/api/v2/workspaces?limit=100", "/api/v2/wallet", "/api/v2/announcements?page=1&pageSize=3", "/api/v2/account/entitlements", "/api/v2/tenant/transactions?limit=5", "/api/v2/tenant/transactions/trend"],
   "/console/workspaces": ["/api/v2/workspaces?limit=100"],
@@ -502,6 +503,8 @@ export function useConsoleController() {
         return;
       case "admin.resources":
         await operatorResourceReadCapability.load();
+        return;
+      case "admin.receipts":
         return;
       case "admin.system":
         await loadOperatorHealth(generation, activeSession);

@@ -40,6 +40,40 @@ function formatBytes(sizeBytes?: number): string {
   return `${(sizeBytes / (1024 * 1024)).toFixed(2)} MiB`;
 }
 
+function presentServiceRole(role?: string): string {
+  switch ((role || "").toLowerCase()) {
+    case "user":
+    case "":
+      return "普通用户";
+    case "admin":
+    case "operator":
+      return "管理员";
+    default:
+      return role || "普通用户";
+  }
+}
+
+function presentServiceLimits(limits?: Record<string, unknown>): string {
+  if (!limits || Object.keys(limits).length === 0) return "";
+  const labelMap: Record<string, string> = {
+    maxDevices: "设备上限",
+    max_devices: "设备上限",
+    maxPeers: "节点上限",
+    max_peers: "节点上限",
+    concurrency: "并发上限",
+    quota: "配额"
+  };
+  return Object.entries(limits)
+    .map(([k, v]) => `${labelMap[k] || k}：${String(v)}`)
+    .join("，");
+}
+
+function presentAudience(audience?: string): string {
+  if (!audience) return "只读本地接入凭据";
+  if (audience.includes("read")) return "只读本地接入凭据";
+  return audience;
+}
+
 export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleController }) {
   const entState = controller.accountEntitlements;
   const entitlements = entState.value;
@@ -240,11 +274,11 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
                           {svc.effectiveEnabled ? "已生效" : svc.enabled ? "待激活（需网关启用）" : "未开通"}
                         </Badge>
                       </td>
-                      <td>{svc.role || "user"}</td>
+                      <td>{presentServiceRole(svc.role)}</td>
                       <td>{svc.origin ? <code>{svc.origin}</code> : "—"}</td>
                       <td>
                         {svc.expiresAt ? `至 ${formatDate(svc.expiresAt)}` : "长期有效"}
-                        {svc.limits && Object.keys(svc.limits).length > 0 ? ` · ${Object.entries(svc.limits).map(([k, v]) => `${k}: ${String(v)}`).join("，")}` : ""}
+                        {presentServiceLimits(svc.limits) ? ` · ${presentServiceLimits(svc.limits)}` : ""}
                       </td>
                     </tr>
                   ))}
@@ -314,12 +348,12 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
               <h2><KeyRound aria-hidden size={18} /> 本地连接与凭据（OPL App / Codex MCP）</h2>
               <span>签发限时只读凭据，让本地 OPL App 或 Codex MCP 查看方案、工作空间、报价与进度</span>
             </div>
-            <a className="button-link" href="/api/v2/agent/connections" rel="noopener noreferrer" target="_blank">
+            <a className="console-link-button" href="/api/v2/agent/connections" rel="noopener noreferrer" target="_blank">
               独立连接页 <ExternalLink aria-hidden size={14} />
             </a>
           </div>
 
-          <form className="inspector-package-custom" onSubmit={handleIssue}>
+          <form className="desktop-credential-form" onSubmit={handleIssue}>
             <Field
               label="连接名称"
               maxLength={128}
@@ -364,7 +398,7 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
                     const active = !item.revokedAt && !expired;
                     return (
                       <tr key={item.id}>
-                        <td><strong>{item.label}</strong><div><small>{item.audience}</small></div></td>
+                        <td><strong>{item.label}</strong><div><small>{presentAudience(item.audience)}</small></div></td>
                         <td>
                           <Badge color={active ? "success" : "secondary"}>
                             {item.revokedAt ? "已撤销" : expired ? "已过期" : "有效"}
@@ -379,7 +413,7 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
                             <Button busy={revokingId === item.id} color="danger" disabled={Boolean(revokingId)} onClick={() => void handleRevoke(item)} size="sm" variant="outline">
                               <Trash2 aria-hidden size={14} />撤销
                             </Button>
-                          ) : <span className="account-read-only">{item.revokedAt ? "已撤销" : "已过期"}</span>}
+                          ) : <span className="desktop-status-muted">{item.revokedAt ? "已撤销" : "已过期"}</span>}
                         </td>
                       </tr>
                     );

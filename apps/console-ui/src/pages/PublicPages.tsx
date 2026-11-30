@@ -46,58 +46,52 @@ export function PublicHome({ controller }: { controller: ConsoleController }) {
       </header>
 
       <main className="access-main">
-        <div className="access-hero-grid">
-          <section aria-labelledby="home-heading" className="access-hero">
-            <div className="access-identity">
-              <img alt="" src="/opl-app-icon.png" />
-              <h1 id="home-heading">OPL Cloud</h1>
-            </div>
-            <p className="access-tagline">让 <span className="nowrap-brand">One Person Lab</span> 在云端持续运行</p>
-            <p className="access-lede">管理在线工作空间、统一治理 AI API 密钥与用量，随时掌握账户余额与账单明细。</p>
-            <div className="access-actions">
-              <Button color="primary" onClick={() => controller.navigate("/login")} size="lg">登录 OPL Cloud<ArrowRight aria-hidden size={16} /></Button>
-              <span className="access-note">面向已开通账户开放使用</span>
-            </div>
-          </section>
+        <section aria-labelledby="home-heading" className="access-hero">
+          <h1 className="access-hero__title" id="home-heading">
+            让 <span className="nowrap-brand">One Person Lab</span> 在云端持续运行
+          </h1>
+          <p className="access-lede">统一管理 AI API 密钥与实际用量、云端工作空间及账户余额明细。</p>
+          <div className="access-actions">
+            <Button color="primary" onClick={() => controller.navigate("/login")} size="lg">
+              登录 OPL Cloud<ArrowRight aria-hidden size={16} />
+            </Button>
+          </div>
+        </section>
 
-          <figure className="access-showcase">
-            <img alt="OPL Cloud 把本地项目、在线工作空间、AI 接入与账单连接为一条工作链" decoding="async" height={853} src="/opl-cloud-overview.jpg" width={1280} />
-            <figcaption className="access-showcase__caption">工作空间 · OPL Gateway · 账户余额与账单</figcaption>
-          </figure>
-        </div>
+        <figure className="access-showcase">
+          <img
+            alt="OPL Cloud 把本地项目、在线工作空间、AI 接入与账单连接为一条工作链"
+            decoding="async"
+            height={853}
+            src="/opl-cloud-overview.jpg"
+            width={1280}
+          />
+          <figcaption className="access-showcase__caption">工作空间 · OPL Gateway · 账户余额与账单</figcaption>
+        </figure>
 
         <section aria-labelledby="home-capabilities-heading" className="access-features-section">
           <h2 id="home-capabilities-heading">核心能力</h2>
           <ul aria-label="产品能力" className="access-features">
-            <li>
-              <div className="access-features__head">
-                <span className="access-features__icon access-features__icon--sky" aria-hidden="true"><KeyRound size={18} /></span>
-                <span className="access-features__tag">AI Gateway</span>
-              </div>
-              <div className="access-features__body">
+            <li className="access-feature-row">
+              <div className="access-feature-row__title">
+                <KeyRound aria-hidden size={18} />
                 <strong>OPL Gateway 与 AI API</strong>
-                <span>统一签发和管理 API 密钥，实时掌握本月实际消费与请求明细。</span>
               </div>
+              <p className="access-feature-row__desc">统一签发和管理 API 密钥，实时掌握本月实际消费、速率配额与调用明细。</p>
             </li>
-            <li>
-              <div className="access-features__head">
-                <span className="access-features__icon access-features__icon--emerald" aria-hidden="true"><Cloud size={18} /></span>
-                <span className="access-features__tag">Workspace</span>
-              </div>
-              <div className="access-features__body">
+            <li className="access-feature-row">
+              <div className="access-feature-row__title">
+                <Cloud aria-hidden size={18} />
                 <strong>在线工作空间</strong>
-                <span>创建、启停并访问云端工作空间，内置默认应用或自定义智能体运行环境。</span>
               </div>
+              <p className="access-feature-row__desc">按需创建、启停并访问云端工作空间，支持一键连接智能体运行环境与桌面端工具。</p>
             </li>
-            <li>
-              <div className="access-features__head">
-                <span className="access-features__icon" aria-hidden="true"><ReceiptText size={18} /></span>
-                <span className="access-features__tag">Billing</span>
+            <li className="access-feature-row">
+              <div className="access-feature-row__title">
+                <ReceiptText aria-hidden size={18} />
+                <strong>统一余额与账单</strong>
               </div>
-              <div className="access-features__body">
-                <strong>余额与账单</strong>
-                <span>同一账户余额覆盖工作空间月费与 API 消费，消费明细清晰可查。</span>
-              </div>
+              <p className="access-feature-row__desc">同一账户余额覆盖工作空间月费与 API 实际消费，扣款趋势与结算凭证清晰可查。</p>
             </li>
           </ul>
         </section>
@@ -106,7 +100,7 @@ export function PublicHome({ controller }: { controller: ConsoleController }) {
       <footer className="public-footer">
         <div className="public-footer__inner">
           <span><strong>OPL Cloud</strong> · 云端工作空间与 AI API 统一控制台</span>
-          <span>如需开通账户，请联系平台管理员</span>
+          <span>面向已开通账户开放使用，如需开通请联系平台管理员</span>
         </div>
       </footer>
     </div>
@@ -139,55 +133,20 @@ export function LoginPage({ controller }: { controller: ConsoleController }) {
             <p>一个统一控制台，连接 OPL Gateway API 接入、在线工作空间管理与账单结算。</p>
           </div>
 
-          <div className="login-metrics-pair" aria-hidden="true">
-            <div className="login-metric-card">
-              <div className="login-metric-card__head">
-                <span>OPL GATEWAY</span>
-                <span className="login-led login-led--ok" />
-              </div>
-              <strong>API 密钥与用量</strong>
-              <small>OpenAI 兼容接入 · 实时统计</small>
-            </div>
-            <div className="login-metric-card">
-              <div className="login-metric-card__head">
-                <span>WORKSPACES</span>
-                <span className="login-led login-led--sky" />
-              </div>
-              <strong>云端运行环境</strong>
-              <small>按账户权限交付与管理</small>
-            </div>
-          </div>
-
-          <div className="login-ledger">
-            <div className="login-ledger__head">
-              <span>平台模块</span>
-              <span className="login-ledger__pill"><span aria-hidden="true" className="access-dot" />OPL Cloud</span>
-            </div>
-            <div className="login-ledger__row">
-              <span className="login-ledger__icon login-ledger__icon--sky" aria-hidden="true"><KeyRound size={15} /></span>
-              <span className="login-ledger__text">
-                <strong>OPL Gateway 与 AI API</strong>
-                <small>查看可用余额、管理 API 密钥与调用用量</small>
-              </span>
-              <span className="login-ledger__badge">API</span>
-            </div>
-            <div className="login-ledger__row">
-              <span className="login-ledger__icon login-ledger__icon--emerald" aria-hidden="true"><Cloud size={15} /></span>
-              <span className="login-ledger__text">
-                <strong>在线工作空间</strong>
-                <small>云端交付、模型配置与运行入口管理</small>
-              </span>
-              <span className="login-ledger__badge">Workspace</span>
-            </div>
-            <div className="login-ledger__row">
-              <span className="login-ledger__icon" aria-hidden="true"><ReceiptText size={15} /></span>
-              <span className="login-ledger__text">
-                <strong>余额与账单记录</strong>
-                <small>工作空间订阅、扣款趋势与账单明细</small>
-              </span>
-              <span className="login-ledger__badge">Billing</span>
-            </div>
-          </div>
+          <ul className="login-capabilities">
+            <li>
+              <strong>OPL Gateway 与 AI API</strong>
+              <small>查看可用余额、管理 API 密钥与调用消费明细</small>
+            </li>
+            <li>
+              <strong>在线工作空间</strong>
+              <small>云端按需交付、模型配置与运行入口统一管理</small>
+            </li>
+            <li>
+              <strong>余额与消费台账</strong>
+              <small>工作空间订阅续费、扣款趋势与收支流水清晰可查</small>
+            </li>
+          </ul>
         </div>
 
         <footer className="login-showcase__foot">OPL Cloud · 云端工作空间与 AI API 控制台</footer>
@@ -281,7 +240,6 @@ export function SessionRecovery({ controller }: { controller: ConsoleController 
         <span className={`status-card__icon ${failed ? "status-card__icon--danger" : ""}`} aria-hidden="true">
           {failed ? <AlertCircle size={22} /> : <span className="spinner" />}
         </span>
-        <span className="status-card__code">{failed ? "AUTH · ERROR" : "AUTH · VERIFYING"}</span>
         <h1>{failed ? "无法恢复登录" : "正在恢复登录"}</h1>
         <p>{failed ? controller.authError || "身份服务暂不可用。" : "正在确认当前登录状态…"}</p>
         {failed ? <Button color="primary" onClick={() => controller.navigate("/login")}>重新登录</Button> : null}
@@ -298,7 +256,6 @@ export function LogoutRecovery({ controller }: { controller: ConsoleController }
         <span className={`status-card__icon ${unconfirmed ? "status-card__icon--warning" : ""}`} aria-hidden="true">
           {unconfirmed ? <AlertCircle size={22} /> : <span className="spinner" />}
         </span>
-        <span className="status-card__code">{unconfirmed ? "SESSION · PENDING" : "SESSION · CLOSING"}</span>
         <h1>{unconfirmed ? "退出未确认" : "正在安全退出"}</h1>
         <p>{unconfirmed ? controller.authError : "正在确认退出登录…"}</p>
         {unconfirmed ? <Button color="primary" onClick={() => void controller.signOut()}><RefreshCw aria-hidden size={16} />重试退出</Button> : null}
@@ -312,7 +269,6 @@ export function ForbiddenPage({ controller }: { controller: ConsoleController })
     <main className="message-page">
       <section className="status-card">
         <span className="status-card__icon" aria-hidden="true"><LockKeyhole size={22} /></span>
-        <span className="status-card__code">403 · FORBIDDEN</span>
         <h1>无权访问</h1>
         <p>当前账户没有管理权限。</p>
         <Button color="primary" onClick={() => controller.navigate("/console/overview")}>返回概览</Button>
@@ -326,7 +282,6 @@ export function NotFoundPage({ controller }: { controller: ConsoleController }) 
     <main className="message-page">
       <section className="status-card">
         <span className="status-card__icon" aria-hidden="true"><Cloud size={22} /></span>
-        <span className="status-card__code">404 · NOT FOUND</span>
         <h1>页面不存在</h1>
         <p>你访问的页面不存在或暂未开放。</p>
         <Button color="primary" onClick={() => controller.navigate(controller.session ? "/console/overview" : "/")}>返回</Button>

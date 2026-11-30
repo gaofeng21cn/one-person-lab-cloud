@@ -1383,6 +1383,43 @@ export interface OperatorHealthDTO {
   ledger: SourceEnvelope<ReadinessFact>;
 }
 
+export type AdminReceiptKind =
+  | "source_check"
+  | "candidate"
+  | "qualification"
+  | "deployment"
+  | "rollback"
+  | "release"
+  | "provider_action"
+  | "wallet_action"
+  | "plan_change"
+  | "supplemental_charge"
+  | "plan_change_failure_compensation"
+  | "supplemental_deletion_refund"
+  | "next_period_plan_settlement"
+  | "local_no_charge"
+  | "gateway_wallet_adjustment";
+
+export type AdminReceiptOutcome = "confirmed" | "rejected" | "unknown";
+
+export interface AdminReceiptDTO {
+  id: string;
+  kind: AdminReceiptKind | string;
+  owner: string;
+  sourceSha?: string;
+  artifactDigest?: string;
+  operationId?: string;
+  workflowRunId?: string;
+  outcome: AdminReceiptOutcome;
+  evidenceSummary: string;
+  createdAt: string;
+}
+
+export interface AdminReceiptPageDTO {
+  items: AdminReceiptDTO[];
+  nextCursor?: string;
+}
+
 export function decodeDto<T>(value: unknown): T {
   if (!value || typeof value !== "object") throw new Error("invalid_dto");
   return value as T;

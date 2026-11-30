@@ -83,7 +83,7 @@ async function assertOverviewHierarchy(page: Page, viewport: typeof viewports[nu
   const overview = page.locator(".overview-page");
   const summary = overview.getByRole("region", { name: "账户关键指标", exact: true });
   const workspace = overview.locator(".overview-workspaces");
-  const trend = overview.getByRole("region", { name: "工作空间净扣款趋势", exact: true });
+  const trend = overview.locator(".overview-trend");
   const receipts = overview.locator(".overview-receipts");
   const announcements = overview.locator(".overview-announcements");
   const primaryAction = workspace.getByRole("button", { name: /工作空间|重试读取工作空间/ }).last();
@@ -275,7 +275,7 @@ test("customer task pages use customer language and expose task fields", { timeo
       await page.getByText("本月请求次数", { exact: true }).waitFor({ state: "visible" });
       await page.getByText("工作空间", { exact: true }).filter({ visible: true }).first().waitFor({ state: "visible" });
       await page.getByRole("button", { name: /工作空间|重试读取工作空间/ }).first().waitFor({ state: "visible" });
-      await page.getByRole("heading", { name: "个人历史费用", exact: true }).waitFor({ state: "visible" });
+      await page.getByRole("heading", { name: "最近账户流水", exact: true }).waitFor({ state: "visible" });
       await page.getByRole("heading", { name: "消息", exact: true }).waitFor({ state: "visible" });
       await assertOverviewHierarchy(page, viewport);
       await assertCustomerLanguage(page, `${viewport.name}: overview`);
@@ -376,7 +376,7 @@ test("customer task pages use customer language and expose task fields", { timeo
       await keyTechnicalDetails.getByText("11", { exact: true }).waitFor({ state: "visible" });
       await keyTechnicalDetails.getByText("openai", { exact: true }).waitFor({ state: "visible" });
       await keyTechnicalDetails.getByText("101", { exact: true }).waitFor({ state: "visible" });
-      const concurrencyFact = keyTechnicalDetails.locator(".data-list > div").filter({ hasText: "current concurrency" });
+      const concurrencyFact = keyTechnicalDetails.locator(".data-list > div").filter({ hasText: "当前并发" });
       await concurrencyFact.locator("dd").getByText("0", { exact: true }).waitFor({ state: "visible" });
       await assertNoHorizontalOverflow(page, `${viewport.name}: API key technical details`);
 

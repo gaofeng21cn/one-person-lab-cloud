@@ -55,13 +55,22 @@ import type {
 } from "../api/dtos.ts";
 import { AccountFact, AdminAccountInspector, WalletOperationReadback } from "../components/admin/AdminAccountInspector.tsx";
 import { SourceState } from "../components/source/SourceState.tsx";
-import { Badge, Button, Checkbox, Field, Modal, SegmentedControl, Select } from "../components/ui/index.ts";
+import { Badge, Button, Checkbox, Field, Modal, SegmentedControl, Select, Tabs, type TabItem } from "../components/ui/index.ts";
 
 import { formatCount, formatDate, formatUsdMicros } from "../console-model.ts";
+import { AdminReceiptsPage } from "./AdminReceiptsPage.tsx";
 import { AdminRuntimeManager } from "./AdminRuntimeManager.tsx";
 import { AdminTenantPage } from "./AdminTenantPage.tsx";
 import { OperatorRuntimeObservations } from "./OperatorRuntimeObservations.tsx";
 import { observationLabel, observationReason } from "./operator-observation-presentation.ts";
+
+type SystemDomainTab = "health" | "runtime" | "announcements";
+
+const systemDomainTabs: ReadonlyArray<TabItem<SystemDomainTab>> = [
+  { id: "health", label: "服务健康" },
+  { id: "runtime", label: "Agent 构建 Runtime 目录" },
+  { id: "announcements", label: "平台公告" }
+];
 
 type BadgeTone = "danger" | "info" | "secondary" | "success" | "warning";
 
@@ -377,7 +386,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
         </div>
       </section>
 
-      <SourceState error={controller.sources.operatorOverview.error} loading={controller.sources.operatorOverview.loading} onRetry={() => void controller.refreshCurrentPage()} source={overviewSource} unavailableTitle="运营概览暂不可用">
+      <SourceState error={controller.sources.operatorOverview.error} loading={controller.sources.operatorOverview.loading} onRetry={() => void controller.refreshCurrentPage()} showReasonCode source={overviewSource} unavailableTitle="运营概览暂不可用">
         {(data) => (
           <>
             <section className="metric-row">
@@ -408,7 +417,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
 
       <section className="panel" data-slide="A-OV-02">
         <div className="panel-title"><div><h2>公告管理</h2></div><div className="table-actions"><Button onClick={() => controller.navigate("/admin/announcements")} size="sm" variant="outline">管理全部公告</Button><Button color="primary" onClick={() => setDraftOpen(true)} size="sm"><Plus aria-hidden size={16} />{announcementCreateLabel}</Button></div></div>
-        <SourceState empty={announcements.length === 0} emptyTitle="暂无公告" error={announcementController.announcements.error} loading={announcementController.announcements.loading} onRetry={() => void announcementController.refresh()} source={announcementController.announcements.value} unavailableTitle="公告暂不可用">
+        <SourceState empty={announcements.length === 0} emptyTitle="暂无公告" error={announcementController.announcements.error} loading={announcementController.announcements.loading} onRetry={() => void announcementController.refresh()} showReasonCode source={announcementController.announcements.value} unavailableTitle="公告暂不可用">
           {() => <AnnouncementList announcements={announcements} controller={announcementController} />}
         </SourceState>
       </section>
@@ -423,6 +432,21 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
   const announcements = sourceData(announcementController.announcements.value)?.items || [];
   return (
     <section className="admin-dashboard" data-slide="A-ANN-01">
+      <section className="account-band">
+        <div className="account-band-copy">
+          <h2>系统状态与公告</h2>
+          <p>统一管理服务探活、Agent 构建 Runtime 准入目录与全平台公告发布。</p>
+        </div>
+      </section>
+      <Tabs
+        ariaLabel="系统状态分类"
+        items={systemDomainTabs}
+        onChange={(next) => {
+          if (next === "announcements") return;
+          controller.navigate(next === "runtime" ? "/admin/system?tab=runtime" : "/admin/system");
+        }}
+        value="announcements"
+      />
       <section className="panel">
         <div className="panel-title">
           <div><h2>公告管理</h2><span>{announcements.length ? `${announcements.length} 条` : ""}</span></div>
@@ -431,7 +455,7 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
             <Button color="primary" onClick={() => setDraftOpen(true)} size="sm"><Plus aria-hidden size={16} />{announcementCreateLabel}</Button>
           </div>
         </div>
-        <SourceState empty={announcements.length === 0} emptyTitle="暂无公告" error={announcementController.announcements.error} loading={announcementController.announcements.loading} onRetry={() => void announcementController.refresh()} source={announcementController.announcements.value} unavailableTitle="公告暂不可用">
+        <SourceState empty={announcements.length === 0} emptyTitle="暂无公告" error={announcementController.announcements.error} loading={announcementController.announcements.loading} onRetry={() => void announcementController.refresh()} showReasonCode source={announcementController.announcements.value} unavailableTitle="公告暂不可用">
           {() => <AnnouncementList announcements={announcements} controller={announcementController} />}
         </SourceState>
       </section>
@@ -873,7 +897,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
             })}
           </div>
 
-          <SourceState empty={accounts.length === 0 && !accountController.searchQuery} emptyTitle={accountController.segment === "unclassified" ? "当前没有待分类用户" : "当前分组暂无用户"} error={accountController.accounts.error} loading={accountController.accounts.loading} onRetry={() => void accountController.refresh()} source={accountController.accounts.value} unavailableTitle="账户数据暂不可用">
+          <SourceState empty={accounts.length === 0 && !accountController.searchQuery} emptyTitle={accountController.segment === "unclassified" ? "当前没有待分类用户" : "当前分组暂无用户"} error={accountController.accounts.error} loading={accountController.accounts.loading} onRetry={() => void accountController.refresh()} showReasonCode source={accountController.accounts.value} unavailableTitle="账户数据暂不可用">
             {(data) => {
               const items = data.items;
               const activeCount = items.filter((item) => item.status === "active").length;
@@ -997,7 +1021,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                           setSearchQuery(next);
                           if (!next && accountController.searchQuery) void accountController.searchAccounts("");
                         }}
-                        placeholder="搜索邮箱或 Gateway ID（回车查全库）…"
+                        placeholder="搜索邮箱或 Gateway ID"
                         type="search"
                         value={searchQuery}
                       />
@@ -1131,8 +1155,12 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
 
 function RetiredBillingPage({ controller }: { controller: ConsoleController }) {
   return <section className="panel">
-    <div className="panel-title"><h2>计费复核已下线</h2></div>
-    <Button onClick={() => controller.navigate("/admin/overview")} variant="outline">返回运维概览</Button>
+    <div className="panel-title"><div><h2>计费复核已下线</h2><span>原有人工复核队列已收归只读账本回执与调账流水审计</span></div></div>
+    <p className="workspace-launch-note">如需排查历史扣款、退款或调账记录，请前往「流水与回执」查看不可变账本回执。</p>
+    <div className="retired-billing-actions">
+      <Button color="primary" onClick={() => controller.navigate("/admin/receipts")}>前往流水与回执</Button>
+      <Button onClick={() => controller.navigate("/admin/overview")} variant="outline">返回运维概览</Button>
+    </div>
   </section>;
 }
 
@@ -1192,7 +1220,11 @@ function ResourceRow({ resource }: { resource: OperatorResourceDTO }) {
           <div className="resource-detail-card__head">
             <span className="resource-detail-card__identity">
               <SourceValue source={resource.workspace}>{(data) => <strong>{data.name || data.id}</strong>}</SourceValue>
-              <small><SourceValue source={resource.ownerUser}>{(data) => data.email}</SourceValue> · <SourceValue source={resource.ownerAccount}>{(data) => data.id}</SourceValue></small>
+              <small>
+                <SourceValue source={resource.ownerUser}>{(data) => data.email}</SourceValue>
+                <span> · </span>
+                <SourceValue source={resource.ownerAccount}>{(data) => data.id}</SourceValue>
+              </small>
             </span>
             <span className="resource-detail-card__type">
               <SourceValue source={resource.resourceType}>{(data) => resourceKindLabel(data)}</SourceValue>
@@ -1239,38 +1271,44 @@ function OperatorResourceMobileCard({ resource }: { resource: OperatorResourceDT
   );
 }
 
-function ResourceDetail({ controller }: { controller: OperatorResourceReadController }) {
+function ResourceDetail({ controller, onClose }: { controller: OperatorResourceReadController; onClose?: () => void }) {
   const selected = controller.selectedWorkspaceId;
-  if (!selected) return <section className="panel" data-slide="A-RES-02"><div className="panel-title"><div><h2>资源详情</h2></div></div><div className="empty-panel">请选择 Workspace 查看资源详情。</div></section>;
   return (
-    <section className="panel" data-slide="A-RES-02">
-      <div className="panel-title"><div><h2>资源详情</h2></div><span>{selected}</span></div>
-      <SourceState error={controller.detail.error} loading={controller.detail.loading} onRetry={() => void controller.refreshWorkspace(selected)} source={controller.detail.value} unavailableTitle="资源详情暂不可用">
-        {(detail) => <>
-          <dl className="data-list">
-            <div><dt>归属</dt><dd><OwnershipSources item={detail} /></dd></div>
-            {detail.workspace.source === "workspace" ? <>
-              <div><dt>Account 映射</dt><dd><SourceValue source={detail.ownerAccount}>{(data) => data.id}</SourceValue></dd></div>
-              <div><dt>User 映射</dt><dd><SourceValue source={detail.ownerUser}>{(data) => `${data.email} · ${data.id}`}</SourceValue></dd></div>
-            </> : null}
-            <div><dt>Workspace</dt><dd><SourceValue source={detail.workspace}>{(data) => `${data.name || data.id} · ${data.id}`}</SourceValue></dd></div>
-            <WorkspaceOwnerFacts item={detail} />
-            <div><dt>Ledger Receipt</dt><dd><SourceValue source={detail.receipt}>{(data) => data.receiptId}</SourceValue></dd></div>
-            <div><dt>Workspace Key 累计实际费用</dt><dd><SourceValue source={detail.workspaceKeyUsage}>{(data) => `${formatUsdMicros(data.totalActualCostUsdMicros)} · ${data.keyId}`}</SourceValue></dd></div>
-          </dl>
-          <ResourceReadback item={detail} />
-          {resourcesUnavailable(detail) ? null
-            : detail.resources.length ? <>
-              <div aria-label="Workspace 底层资源列表" className="table-wrap operator-resource-detail-table" role="region" tabIndex={0}><table className="ops-table resource-detail-cards"><thead><tr className="sr-only"><th>归属账户</th><th>归属用户</th><th>Workspace</th><th>资源类型</th><th>套餐 / 规格</th><th>provider ID</th><th>Zone</th><th>实时状态</th><th>创建时间</th><th>到期时间</th><th>最近 provider 读回</th><th>operation reference</th><th>Receipt reference</th></tr></thead><tbody>{detail.resources.map((resource, index) => <ResourceRow key={`${index}-${resource.providerId.source}-${resource.operationRef.source}`} resource={resource} />)}</tbody></table></div>
-              <div className="operator-resource-mobile-list">{detail.resources.map((resource, index) => <OperatorResourceMobileCard key={`${index}-${resource.providerId.source}-${resource.operationRef.source}`} resource={resource} />)}</div>
-            </> : <div className="empty-panel"><EmptyResourceFacts item={detail} /></div>}
-        </>}
-      </SourceState>
+    <section className="unifi-drawer__panel" data-slide="A-RES-02">
+      <div className="panel-title">
+        <div><h2>资源详情</h2>{selected ? <span>{selected}</span> : null}</div>
+        {onClose ? <Button aria-label="关闭资源详情" onClick={onClose} size="sm" uniform variant="ghost"><X aria-hidden size={16} /></Button> : null}
+      </div>
+      {!selected ? (
+        <div className="empty-panel">请选择 Workspace 查看资源详情。</div>
+      ) : (
+        <SourceState error={controller.detail.error} loading={controller.detail.loading} onRetry={() => void controller.refreshWorkspace(selected)} showReasonCode source={controller.detail.value} unavailableTitle="资源详情暂不可用">
+          {(detail) => <>
+            <dl className="data-list">
+              <div><dt>归属</dt><dd><OwnershipSources item={detail} /></dd></div>
+              {detail.workspace.source === "workspace" ? <>
+                <div><dt>Account 映射</dt><dd><SourceValue source={detail.ownerAccount}>{(data) => data.id}</SourceValue></dd></div>
+                <div><dt>User 映射</dt><dd><SourceValue source={detail.ownerUser}>{(data) => `${data.email} · ${data.id}`}</SourceValue></dd></div>
+              </> : null}
+              <div><dt>Workspace</dt><dd><SourceValue source={detail.workspace}>{(data) => `${data.name || data.id} · ${data.id}`}</SourceValue></dd></div>
+              <WorkspaceOwnerFacts item={detail} />
+              <div><dt>Ledger Receipt</dt><dd><SourceValue source={detail.receipt}>{(data) => data.receiptId}</SourceValue></dd></div>
+              <div><dt>Workspace Key 累计实际费用</dt><dd><SourceValue source={detail.workspaceKeyUsage}>{(data) => `${formatUsdMicros(data.totalActualCostUsdMicros)} · ${data.keyId}`}</SourceValue></dd></div>
+            </dl>
+            <ResourceReadback item={detail} />
+            {resourcesUnavailable(detail) ? null
+              : detail.resources.length ? <>
+                <div aria-label="Workspace 底层资源列表" className="table-wrap operator-resource-detail-table" role="region" tabIndex={0}><table className="ops-table resource-detail-cards"><thead><tr className="sr-only"><th>归属账户</th><th>归属用户</th><th>Workspace</th><th>资源类型</th><th>套餐 / 规格</th><th>provider ID</th><th>Zone</th><th>实时状态</th><th>创建时间</th><th>到期时间</th><th>最近 provider 读回</th><th>operation reference</th><th>Receipt reference</th></tr></thead><tbody>{detail.resources.map((resource, index) => <ResourceRow key={`${index}-${resource.providerId.source}-${resource.operationRef.source}`} resource={resource} />)}</tbody></table></div>
+                <div className="operator-resource-mobile-list">{detail.resources.map((resource, index) => <OperatorResourceMobileCard key={`${index}-${resource.providerId.source}-${resource.operationRef.source}`} resource={resource} />)}</div>
+              </> : <div className="empty-panel"><EmptyResourceFacts item={detail} /></div>}
+          </>}
+        </SourceState>
+      )}
     </section>
   );
 }
 
-function OperatorWorkspaceMobileCard({ controller, item }: { controller: OperatorResourceReadController; item: OperatorWorkspaceDTO }) {
+function OperatorWorkspaceMobileCard({ item, onSelectWorkspace }: { item: OperatorWorkspaceDTO; onSelectWorkspace: (workspaceId: string) => void }) {
   const workspace = sourceData(item.workspace);
   const id = workspace?.id || "";
   return (
@@ -1289,32 +1327,60 @@ function OperatorWorkspaceMobileCard({ controller, item }: { controller: Operato
       </dl>
       <div className="operator-card-actions">
         {workspace?.url ? <a className="operator-object-link" href={workspace.url} rel="noreferrer" target="_blank">打开 Workspace<ExternalLink aria-hidden size={14} /></a> : <span className="account-read-only">URL 暂不可用</span>}
-        <Button disabled={!id} onClick={() => id && void controller.selectWorkspace(id)} size="sm" variant="outline">查看资源</Button>
+        <Button disabled={!id} onClick={() => id && onSelectWorkspace(id)} size="sm" variant="outline">查看资源</Button>
       </div>
     </article>
   );
 }
 
 function ResourcesPage({ controller }: { controller: OperatorResourceReadController }) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const workspaces = sourceData(controller.workspaces.value)?.items || [];
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setDrawerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
+
+  const openResourceDrawer = (id: string) => {
+    setDrawerOpen(true);
+    void controller.selectWorkspace(id);
+  };
+
   return (
     <section className="admin-dashboard" data-slide="A-RES-01 A-RES-02">
-      <section className="panel">
-        <div className="panel-title"><div><h2>Workspace 资源列表</h2></div><span>当前页资源状态</span></div>
-        <SourceState empty={workspaces.length === 0} emptyTitle="暂无 Workspace" error={controller.workspaces.error} loading={controller.workspaces.loading} onRetry={() => void controller.refresh()} source={controller.workspaces.value} unavailableTitle="Workspace 资源暂不可用">
-          {(data) => <>
-            <div aria-label="Workspace 资源列表" className="table-wrap operator-workspace-table" role="region" tabIndex={0}><table className="ops-table"><thead><tr><th>Workspace</th><th>归属</th><th>套餐 / 月费</th><th>权益截止</th><th>Workspace 状态</th><th>Fabric 观测 / 读取时间</th><th>入口</th><th>Key 累计费用</th><th>操作</th></tr></thead><tbody>{data.items.map((item, index) => {
-              const workspace = sourceData(item.workspace);
-              const id = workspace?.id || "";
-              const state = sourceData(item.workspace)?.state;
-              return <tr key={id || index} data-state={state || ""}><td><SourceValue source={item.workspace}>{(value) => `${value.name || value.id} · ${value.id}`}</SourceValue></td><td><OwnershipSources item={item} /></td><td><SourceValue source={item.workspace}>{(value) => `${value.packageId?.toUpperCase() || "暂不可用"} · ${value.totalUsdMicros === undefined ? "暂不可用" : formatUsdMicros(value.totalUsdMicros)}`}</SourceValue></td><td><SourceValue source={item.workspace}>{(value) => value.paidThrough ? formatDate(value.paidThrough) : "暂不可用"}</SourceValue></td><td><dl className="operator-workspace-owner-facts"><WorkspaceOwnerFacts item={item} /></dl></td><td><WorkspaceResourceObservations item={item} /></td><td>{workspace?.url ? <a href={workspace.url} rel="noreferrer" target="_blank">打开<ExternalLink aria-hidden size={14} /></a> : "暂不可用"}</td><td><SourceValue source={item.workspaceKeyUsage}>{(value) => formatUsdMicros(value.totalActualCostUsdMicros)}</SourceValue></td><td><Button disabled={!id} onClick={() => id && void controller.selectWorkspace(id)} size="sm" variant="outline">查看资源</Button></td></tr>;
-            })}</tbody></table></div>
-            <div className="operator-workspace-mobile-list">{data.items.map((item, index) => <OperatorWorkspaceMobileCard controller={controller} item={item} key={sourceData(item.workspace)?.id || index} />)}</div>
-          </>}
-        </SourceState>
-        <Pagination current={controller.page} label="Workspace 分页" onChange={(page) => void controller.changePage(page)} pages={controller.pages} />
-      </section>
-      <ResourceDetail controller={controller} />
+      <div className={`resources-master-detail ${drawerOpen ? "has-inspector" : ""}`}>
+        <section className="panel">
+          <div className="panel-title"><div><h2>Workspace 资源列表</h2></div><span>当前页资源状态</span></div>
+          <SourceState empty={workspaces.length === 0} emptyTitle="暂无 Workspace" error={controller.workspaces.error} loading={controller.workspaces.loading} onRetry={() => void controller.refresh()} showReasonCode source={controller.workspaces.value} unavailableTitle="Workspace 资源暂不可用">
+            {(data) => <>
+              <div aria-label="Workspace 资源列表" className="table-wrap operator-workspace-table" role="region" tabIndex={0}><table className="ops-table"><thead><tr><th>Workspace</th><th>归属</th><th>套餐 / 月费</th><th>权益截止</th><th>Workspace 状态</th><th>Fabric 观测 / 读取时间</th><th>入口</th><th>Key 累计费用</th><th>操作</th></tr></thead><tbody>{data.items.map((item, index) => {
+                const workspace = sourceData(item.workspace);
+                const id = workspace?.id || "";
+                const state = sourceData(item.workspace)?.state;
+                return <tr key={id || index} data-state={state || ""}><td><SourceValue source={item.workspace}>{(value) => `${value.name || value.id} · ${value.id}`}</SourceValue></td><td><OwnershipSources item={item} /></td><td><SourceValue source={item.workspace}>{(value) => `${value.packageId?.toUpperCase() || "暂不可用"} · ${value.totalUsdMicros === undefined ? "暂不可用" : formatUsdMicros(value.totalUsdMicros)}`}</SourceValue></td><td><SourceValue source={item.workspace}>{(value) => value.paidThrough ? formatDate(value.paidThrough) : "暂不可用"}</SourceValue></td><td><dl className="operator-workspace-owner-facts"><WorkspaceOwnerFacts item={item} /></dl></td><td><WorkspaceResourceObservations item={item} /></td><td>{workspace?.url ? <a href={workspace.url} rel="noreferrer" target="_blank">打开<ExternalLink aria-hidden size={14} /></a> : "暂不可用"}</td><td><SourceValue source={item.workspaceKeyUsage}>{(value) => formatUsdMicros(value.totalActualCostUsdMicros)}</SourceValue></td><td><Button disabled={!id} onClick={() => id && openResourceDrawer(id)} size="sm" variant="outline">查看资源</Button></td></tr>;
+              })}</tbody></table></div>
+              <div className="operator-workspace-mobile-list">{data.items.map((item, index) => <OperatorWorkspaceMobileCard item={item} key={sourceData(item.workspace)?.id || index} onSelectWorkspace={openResourceDrawer} />)}</div>
+            </>}
+          </SourceState>
+          <Pagination current={controller.page} label="Workspace 分页" onChange={(page) => void controller.changePage(page)} pages={controller.pages} />
+        </section>
+        {drawerOpen ? (
+          <>
+            <div className="account-inspector-scrim" onClick={() => setDrawerOpen(false)} />
+            <aside aria-label="资源详情" className="account-inspector-drawer resource-inspector-drawer" data-slide="A-RES-02" role="dialog">
+              <ResourceDetail controller={controller} onClose={() => setDrawerOpen(false)} />
+            </aside>
+          </>
+        ) : null}
+      </div>
     </section>
   );
 }
@@ -1374,49 +1440,79 @@ function OperatorHealthMobileCard({ controller, name, service, serviceKey, onRun
 }
 
 function SystemPage({ controller }: { controller: ConsoleController }) {
+  const [activeTab, setActiveTab] = useState<SystemDomainTab>(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "runtime"
+      ? "runtime"
+      : "health"
+  );
   const [runtimeDetailsOpen, setRuntimeDetailsOpen] = useState(false);
   const healthSource = controller.sources.operatorHealth.value;
   const summary = overallHealth(healthSource);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (new URLSearchParams(window.location.search).get("tab") === "runtime") {
+      setActiveTab("runtime");
+    }
+  }, [controller.route?.path]);
+
   return (
     <section className="admin-dashboard" data-slide="A-SYS-01">
       <section className="account-band">
         <div className="account-band-copy"><h2>系统状态</h2></div>
         <div className="band-metrics"><Metric label="总体状态" note="按最差真实状态" value={summary.label} /><Metric label="服务域" note="服务探活" value={String(healthServices.length)} /><Metric label="Console 读回" note="最近读取" value={healthSource?.fetchedAt ? formatDate(healthSource.fetchedAt, true) : "暂不可用"} /></div>
       </section>
-      <section className="panel">
-        <div className="panel-title"><div className="panel-title__inline"><h2>服务健康</h2><Badge color={summary.tone}><span aria-hidden="true" className={`ss-dot ${summary.tone === "success" ? "ss-dot--ok" : summary.tone === "danger" ? "ss-dot--bad" : "ss-dot--warn"}`} />{summary.label}</Badge></div><Button onClick={() => void controller.refreshCurrentPage()} size="sm" variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button></div>
-        <SourceState error={controller.sources.operatorHealth.error} loading={controller.sources.operatorHealth.loading} onRetry={() => void controller.refreshCurrentPage()} source={healthSource} unavailableTitle="系统状态暂不可用">
-          {(health) => <>
-            <div className="operator-health-table">
-              <table className="ops-table health-cards">
-                <thead><tr className="sr-only"><th>服务</th><th>状态</th><th>来源观测时间</th><th>Console 读回时间</th><th>诊断</th><th>操作</th></tr></thead><tbody>{healthServices.map(({ key, name, icon: Icon }) => {
-              const service = health[key];
-              const state = healthStatus(service);
-              const stateKey = state.tone === "success" ? "active" : state.tone === "danger" ? "disabled" : "manual_review";
-              return <tr key={key} data-state={stateKey} className="health-card-row"><td colSpan={6}>
-                <div className="health-card">
-                  <span className={`health-card__icon health-card__icon--${state.tone}`} aria-hidden="true"><Icon size={20} /></span>
-                  <div className="health-card__main">
-                    <div className="health-card__head"><strong>{name}</strong><Badge color={state.tone}>{state.label}</Badge></div>
-                    <HealthDiagnostics service={service} serviceKey={key} />
-                  </div>
-                  <div className="health-card__meta">
-                    <small>来源观测：{formatDate(healthObservedAt(service, key), true)}</small>
-                    <small>Console 读回：{service.fetchedAt ? formatDate(service.fetchedAt, true) : "暂不可用"}</small>
-                  </div>
-                  <div className="operator-card-actions">
-                    {key === "runtime" ? <Button onClick={() => setRuntimeDetailsOpen(true)} size="sm" variant="outline">查看 Runtime 明细</Button> : null}
-                    <Button aria-label={`刷新 ${name}`} onClick={() => void controller.refreshCurrentPage()} size="sm" variant="outline"><RefreshCw aria-hidden size={15} />刷新</Button>
-                  </div>
-                </div>
-              </td></tr>;
-            })}</tbody></table></div>
-            <div className="operator-health-mobile-list">{healthServices.map(({ key, name, icon }) => <OperatorHealthMobileCard controller={controller} icon={icon} key={key} name={name} onRuntimeDetails={() => setRuntimeDetailsOpen(true)} service={health[key]} serviceKey={key} />)}</div>
-          </>}
-        </SourceState>
-      </section>
-      {controller.session?.isOperator ? <AdminRuntimeManager key={`${controller.session.user.id}:${controller.session.csrfToken}`} csrfToken={controller.session.csrfToken} refreshNonce={controller.refreshNonce} /> : null}
-      {runtimeDetailsOpen && controller.session ? <OperatorRuntimeObservations key={`${controller.session.user.id}:${controller.session.csrfToken}`} onClose={() => setRuntimeDetailsOpen(false)} refreshKey={controller.refreshNonce} sessionIdentity={`${controller.session.user.id}:${controller.session.csrfToken}`} /> : null}
+      <Tabs
+        ariaLabel="系统状态分类"
+        items={systemDomainTabs}
+        onChange={(next) => {
+          if (next === "announcements") {
+            controller.navigate("/admin/announcements");
+            return;
+          }
+          setActiveTab(next);
+        }}
+        value={activeTab}
+      />
+      {activeTab === "health" ? (
+        <>
+          <section className="panel">
+            <div className="panel-title"><div className="panel-title__inline"><h2>服务健康</h2><Badge color={summary.tone}><span aria-hidden="true" className={`ss-dot ${summary.tone === "success" ? "ss-dot--ok" : summary.tone === "danger" ? "ss-dot--bad" : "ss-dot--warn"}`} />{summary.label}</Badge></div><Button onClick={() => void controller.refreshCurrentPage()} size="sm" variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button></div>
+            <SourceState error={controller.sources.operatorHealth.error} loading={controller.sources.operatorHealth.loading} onRetry={() => void controller.refreshCurrentPage()} showReasonCode source={healthSource} unavailableTitle="系统状态暂不可用">
+              {(health) => <>
+                <div className="operator-health-table">
+                  <table className="ops-table health-cards">
+                    <thead><tr className="sr-only"><th>服务</th><th>状态</th><th>来源观测时间</th><th>Console 读回时间</th><th>诊断</th><th>操作</th></tr></thead><tbody>{healthServices.map(({ key, name, icon: Icon }) => {
+                  const service = health[key];
+                  const state = healthStatus(service);
+                  const stateKey = state.tone === "success" ? "active" : state.tone === "danger" ? "disabled" : "manual_review";
+                  return <tr key={key} data-state={stateKey} className="health-card-row"><td colSpan={6}>
+                    <div className="health-card">
+                      <span className={`health-card__icon health-card__icon--${state.tone}`} aria-hidden="true"><Icon size={20} /></span>
+                      <div className="health-card__main">
+                        <div className="health-card__head"><strong>{name}</strong><Badge color={state.tone}>{state.label}</Badge></div>
+                        <HealthDiagnostics service={service} serviceKey={key} />
+                      </div>
+                      <div className="health-card__meta">
+                        <small>来源观测：{formatDate(healthObservedAt(service, key), true)}</small>
+                        <small>Console 读回：{service.fetchedAt ? formatDate(service.fetchedAt, true) : "暂不可用"}</small>
+                      </div>
+                      <div className="operator-card-actions">
+                        {key === "runtime" ? <Button onClick={() => setRuntimeDetailsOpen(true)} size="sm" variant="outline">查看 Runtime 明细</Button> : null}
+                        <Button aria-label={`刷新 ${name}`} onClick={() => void controller.refreshCurrentPage()} size="sm" variant="outline"><RefreshCw aria-hidden size={15} />刷新</Button>
+                      </div>
+                    </div>
+                  </td></tr>;
+                })}</tbody></table></div>
+                <div className="operator-health-mobile-list">{healthServices.map(({ key, name, icon }) => <OperatorHealthMobileCard controller={controller} icon={icon} key={key} name={name} onRuntimeDetails={() => setRuntimeDetailsOpen(true)} service={health[key]} serviceKey={key} />)}</div>
+              </>}
+            </SourceState>
+          </section>
+          {runtimeDetailsOpen && controller.session ? <OperatorRuntimeObservations key={`${controller.session.user.id}:${controller.session.csrfToken}`} onClose={() => setRuntimeDetailsOpen(false)} refreshKey={controller.refreshNonce} sessionIdentity={`${controller.session.user.id}:${controller.session.csrfToken}`} /> : null}
+        </>
+      ) : (
+        controller.session?.isOperator ? <AdminRuntimeManager key={`${controller.session.user.id}:${controller.session.csrfToken}`} csrfToken={controller.session.csrfToken} refreshNonce={controller.refreshNonce} /> : null
+      )}
     </section>
   );
 }
@@ -1431,6 +1527,8 @@ export function AdminPages({ controller, route }: { controller: ConsoleControlle
       return <RetiredBillingPage controller={controller} />;
     case "admin.resources":
       return <ResourcesPage controller={controller.operatorResourceRead} />;
+    case "admin.receipts":
+      return <AdminReceiptsPage controller={controller} />;
     case "admin.system":
       return <SystemPage controller={controller} />;
     case "admin.announcements":

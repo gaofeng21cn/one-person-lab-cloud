@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { Plus } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
 import { parseRuntimeAdmission, type AdminRuntimeVersion, type RuntimeAdmissionDraft, type RuntimeStatusChange } from "../api/admin-runtime-api.ts";
 import { useAdminRuntimeController } from "../app/use-admin-runtime-controller.ts";
-import { Alert, Badge, Button, Field, SegmentedControl, requestConfirm } from "../components/ui/index.ts";
+import { Alert, Badge, Button, Field, Modal, SegmentedControl, requestConfirm } from "../components/ui/index.ts";
 import { formatDate } from "../console-model.ts";
 
 type RuntimeFilter = "approved" | "all";
@@ -35,6 +36,14 @@ export function AdminRuntimeManager({ csrfToken, refreshNonce }: { csrfToken: st
   };
   const [draft, setDraft] = useState<RuntimeAdmissionDraft>({ name: "", versionLabel: "", publisherNamespaceId: "", admissionReceiptId: "", publisherContractJson: "" });
   const [formError, setFormError] = useState("");
+  const [admitOpen, setAdmitOpen] = useState(false);
+  const confirmedId = controller.confirmed?.id || "";
+  useEffect(() => {
+    if (!confirmedId) return;
+    setAdmitOpen(false);
+    setDraft({ name: "", versionLabel: "", publisherNamespaceId: "", admissionReceiptId: "", publisherContractJson: "" });
+    setFormError("");
+  }, [confirmedId]);
   const update = (key: keyof RuntimeAdmissionDraft, value: string) => setDraft(current => ({ ...current, [key]: value }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -46,12 +55,19 @@ export function AdminRuntimeManager({ csrfToken, refreshNonce }: { csrfToken: st
   };
 
   return <section className="panel" aria-label="Agent 构建 Runtime 目录">
-    <div className="panel-title"><div><h2>Agent 构建 Runtime 目录</h2></div><Button busy={controller.loading} disabled={controller.busy} onClick={() => void controller.refresh()} size="sm" variant="outline">刷新版本目录</Button></div>
+    <div className="panel-title">
+      <div><h2>Agent 构建 Runtime 目录</h2></div>
+      <div className="table-actions">
+        <Button busy={controller.loading} disabled={controller.busy} onClick={() => void controller.refresh()} size="sm" variant="outline">刷新版本目录</Button>
+        <Button color="primary" disabled={controller.busy} onClick={() => setAdmitOpen(true)} size="sm"><Plus aria-hidden size={15} />准入新 Runtime 版本</Button>
+      </div>
+    </div>
     <p>这里管理自定义智能体镜像构建获准使用的基础 Runtime 镜像。正在运行的服务版本由各服务单独报告。</p>
     {controller.readError ? <Alert color="danger" description={`目录读取失败：${controller.readError}`} title="Runtime 目录暂不可用" /> : null}
     <SegmentedControl<RuntimeFilter> ariaLabel="Runtime 版本筛选" options={runtimeFilters} value={filter} onChange={setFilter} />
     {controller.managementResult.error ? <Alert color="danger" title="目录操作未确认" description={controller.managementResult.error} /> : null}
     {controller.managementResult.success ? <div role="status"><Alert color="success" title="目录已更新" description={controller.managementResult.success} /></div> : null}
+    {controller.confirmed ? <div role="status"><Alert color="success" description={`已从 Runtime Control 目录确认新版本：${controller.confirmed.name} / ${controller.confirmed.versionLabel}（${controller.confirmed.id}）。`} title="新版本已准入" /></div> : null}
     {controller.loading && !controller.versions ? <div className="source-loading" role="status"><span className="spinner" />正在读取 Runtime 版本…</div> : null}
     {versions ? versions.length ? <>
       <div className="table-wrap runtime-versions-desktop"><table className="ops-table">
@@ -98,26 +114,29 @@ export function AdminRuntimeManager({ csrfToken, refreshNonce }: { csrfToken: st
           </article>
         ))}
       </div>
-    </> : <div className="empty-panel">{filter === "approved" && controller.versions?.length ? "暂无已批准版本，可切换至全部查看。" : "Runtime Control 目录暂无版本，可在下方准入新版本。"}</div> : null}
-    <details>
-      <summary>准入新 Runtime 版本</summary>
-      <p>填写新版本身份及已有准入材料；完整契约由 Runtime Control 校验。</p>
-      <form onSubmit={submit}>
-        <fieldset disabled={controller.busy || controller.pending}>
-          <Field label="Runtime 名称" value={draft.name} onChange={event => update("name", event.target.value)} required />
-          <Field label="版本标签" value={draft.versionLabel} onChange={event => update("versionLabel", event.target.value)} required />
-          <details><summary>工程准入参数</summary>
-            <Field label="发布者命名空间 ID" value={draft.publisherNamespaceId} onChange={event => update("publisherNamespaceId", event.target.value)} />
-            <Field label="准入回执 ID" value={draft.admissionReceiptId} onChange={event => update("admissionReceiptId", event.target.value)} />
-            <Field label="Runtime 发布契约 JSON" description="粘贴完整 RuntimePublisherContract，保留发布者提供的 image、ABI、访问和数据契约。" multiline rows={12} value={draft.publisherContractJson} onChange={event => update("publisherContractJson", event.target.value)} />
-          </details>
-          <Button type="submit" color="primary" busy={controller.busy}>提交新版本准入</Button>
-        </fieldset>
-      </form>
-      {formError ? <Alert color="danger" description={formError} title="表单校验未通过" /> : null}
-      {controller.commandError ? <Alert color="danger" description={controller.commandError} title="准入请求未确认" /> : null}
-      {controller.pending && !controller.busy ? <Alert actions={<Button onClick={() => void controller.retry()} size="sm" variant="outline">重试本次准入与读回</Button>} color="warning" description="准入结果尚未确认。保留本次材料重试，避免重复准入。" title="准入结果待确认" /> : null}
-      {controller.confirmed ? <div role="status"><Alert color="success" description={`已从 Runtime Control 目录确认新版本：${controller.confirmed.name} / ${controller.confirmed.versionLabel}（${controller.confirmed.id}）。`} title="新版本已准入" /></div> : null}
-    </details>
+    </> : <div className="empty-panel">{filter === "approved" && controller.versions?.length ? "暂无已批准版本，可切换至全部查看。" : "Runtime Control 目录暂无版本，可点击右上角准入新版本。"}</div> : null}
+    <Modal onClose={() => { if (!controller.busy) setAdmitOpen(false); }} open={admitOpen} title="准入新 Runtime 版本">
+      <div className="runtime-admit-modal">
+        <p>填写新版本身份及已有准入材料；完整契约由 Runtime Control 校验。</p>
+        <form onSubmit={submit}>
+          <fieldset disabled={controller.busy || controller.pending}>
+            <Field label="Runtime 名称" value={draft.name} onChange={event => update("name", event.target.value)} required />
+            <Field label="版本标签" value={draft.versionLabel} onChange={event => update("versionLabel", event.target.value)} required />
+            <details><summary>工程准入参数</summary>
+              <Field label="发布者命名空间 ID" value={draft.publisherNamespaceId} onChange={event => update("publisherNamespaceId", event.target.value)} />
+              <Field label="准入回执 ID" value={draft.admissionReceiptId} onChange={event => update("admissionReceiptId", event.target.value)} />
+              <Field label="Runtime 发布契约 JSON" description="粘贴完整 RuntimePublisherContract，保留发布者提供的 image、ABI、访问和数据契约。" multiline rows={12} value={draft.publisherContractJson} onChange={event => update("publisherContractJson", event.target.value)} />
+            </details>
+            <div className="runtime-admit-modal__actions">
+              <Button disabled={controller.busy} onClick={() => setAdmitOpen(false)} type="button" variant="outline">取消</Button>
+              <Button type="submit" color="primary" busy={controller.busy}>提交新版本准入</Button>
+            </div>
+          </fieldset>
+        </form>
+        {formError ? <Alert color="danger" description={formError} title="表单校验未通过" /> : null}
+        {controller.commandError ? <Alert color="danger" description={controller.commandError} title="准入请求未确认" /> : null}
+        {controller.pending && !controller.busy ? <Alert actions={<Button onClick={() => void controller.retry()} size="sm" variant="outline">重试本次准入与读回</Button>} color="warning" description="准入结果尚未确认。保留本次材料重试，避免重复准入。" title="准入结果待确认" /> : null}
+      </div>
+    </Modal>
   </section>;
 }

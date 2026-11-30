@@ -252,7 +252,7 @@ test("Operator Account suppresses a pending command completion after route exit"
     await login(page, demo.origin);
     await openAccounts(page, demo.origin);
     const inspector = await openInspector(page, active.email);
-    await inspector.getByRole("button", { name: "撤销新购", exact: true }).click();
+    await inspector.getByRole("switch", { name: "云端 Workspace 新购权限", exact: true }).click();
     await page.getByRole("dialog", { name: "撤销工作空间购买资格" }).getByRole("button", { name: "确认撤销", exact: true }).click();
     await commandHeld.promise;
     await page.locator(".side-nav").getByRole("link", { name: "运维概览", exact: true }).click();
@@ -381,7 +381,7 @@ test("Operator Account keeps a pending provision claimed when its Modal closes a
     releaseFirstRequest.resolve();
     await firstRequestSettled.promise;
     await page.waitForFunction(() => {
-      const modal = document.querySelector<HTMLElement>("[role='dialog']");
+      const modal = document.querySelector<HTMLElement>("dialog[open], [role='dialog']");
       const button = [...(modal?.querySelectorAll<HTMLButtonElement>("button") || [])]
         .find((candidate) => candidate.textContent?.trim() === "开通用户");
       return Boolean(button && !button.disabled);
@@ -433,7 +433,7 @@ test("Operator Account eligibility retains its key across command and readback m
     await login(page, demo.origin);
     await openAccounts(page, demo.origin);
     const inspector = await openInspector(page, eligible.email);
-    const revoke = inspector.getByRole("button", { name: "撤销新购", exact: true });
+    const revoke = inspector.getByRole("switch", { name: "云端 Workspace 新购权限", exact: true });
     const confirmRevoke = async () => {
       await revoke.click();
       await page.getByRole("dialog", { name: "撤销工作空间购买资格" }).getByRole("button", { name: "确认撤销", exact: true }).click();
@@ -494,7 +494,7 @@ test("Operator Account session reset discards a stale eligibility intent", { tim
     await login(page, demo.origin);
     await openAccounts(page, demo.origin);
     const firstInspector = await openInspector(page, ineligible.email);
-    await firstInspector.getByRole("button", { name: "授予新购", exact: true }).click();
+    await firstInspector.getByRole("switch", { name: "云端 Workspace 新购权限", exact: true }).click();
     await page.getByRole("dialog", { name: "授予工作空间购买资格" }).getByRole("button", { name: "确认授予", exact: true }).click();
     await page.getByText(unknownWriteMessage, { exact: true }).waitFor({ state: "visible" });
 
@@ -503,7 +503,7 @@ test("Operator Account session reset discards a stale eligibility intent", { tim
     await login(page, demo.origin);
     await openAccounts(page, demo.origin);
     const secondInspector = await openInspector(page, ineligible.email);
-    await secondInspector.getByRole("button", { name: "授予新购", exact: true }).click();
+    await secondInspector.getByRole("switch", { name: "云端 Workspace 新购权限", exact: true }).click();
     await page.getByRole("dialog", { name: "授予工作空间购买资格" }).getByRole("button", { name: "确认授予", exact: true }).click();
     await page.getByText("已授予 Workspace 新购资格", { exact: true }).waitFor({ state: "visible" });
 
@@ -592,7 +592,7 @@ test("Cloud operator pages expose reads, activation and purchase eligibility wit
         const walletButton = inspector.getByRole("button", { name: "余额操作", exact: true });
         await walletButton.waitFor({ state: "visible" });
         assert.equal(await walletButton.isDisabled(), true, "unbound Cloud demo account must keep wallet button disabled");
-        await inspector.getByRole("button", { name: "撤销新购", exact: true }).click();
+        await inspector.getByRole("switch", { name: "云端 Workspace 新购权限", exact: true }).click();
         await page.getByRole("button", { name: "确认撤销", exact: true }).click();
         await page.getByText("已撤销 Workspace 新购资格", { exact: true }).waitFor();
       }
@@ -852,25 +852,25 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
     await page.getByRole("dialog", { name: "授予平台管理员角色" }).getByRole("button", { name: "确认授予", exact: true }).click();
     await page.getByText("已授予平台管理员权限", { exact: true }).waitFor({ state: "visible" });
     await gwInspector.getByRole("button", { name: "撤销管理员", exact: true }).waitFor({ state: "visible" });
-    await gwInspector.getByRole("button", { name: "授予新购", exact: true }).waitFor({ state: "visible" });
+    assert.equal(await gwInspector.getByRole("switch", { name: "云端 Workspace 新购权限", exact: true }).isChecked(), false);
 
     // Grant & revoke Link Relay entitlement from the Inspector Drawer.
-    await gwInspector.getByRole("button", { name: "授予 Relay", exact: true }).click();
+    await gwInspector.getByRole("switch", { name: "OPL Link Relay 转发准入", exact: true }).click();
     await page.getByRole("dialog", { name: "授予 OPL Link Relay 转发准入" }).getByRole("button", { name: "确认授予", exact: true }).click();
     await page.getByText("已授予 OPL Link Relay 转发准入", { exact: true }).waitFor({ state: "visible" });
-    await gwInspector.getByRole("button", { name: "撤销 Relay", exact: true }).waitFor({ state: "visible" });
+    assert.equal(await gwInspector.getByRole("switch", { name: "OPL Link Relay 转发准入", exact: true }).isChecked(), true);
 
-    await gwInspector.getByRole("button", { name: "撤销 Relay", exact: true }).click();
+    await gwInspector.getByRole("switch", { name: "OPL Link Relay 转发准入", exact: true }).click();
     await page.getByRole("dialog", { name: "撤销 OPL Link Relay 转发准入" }).getByRole("button", { name: "确认撤销", exact: true }).click();
     await page.getByText("已撤销 OPL Link Relay 转发准入", { exact: true }).waitFor({ state: "visible" });
 
     // Obsolete software-whitelist placeholder note is gone, while companion service catalog fallback and private software whitelist controls are live.
     assert.equal(await gwInspector.getByText("私有软件（如 occ）白名单接入后，将统一在此管理。", { exact: true }).count(), 0);
     await gwInspector.getByText("私有软件白名单", { exact: true }).waitFor({ state: "visible" });
-    await gwInspector.getByRole("button", { name: "授予 occ", exact: true }).click();
+    await gwInspector.getByRole("switch", { name: "occ 软件包准入", exact: true }).click();
     await page.getByRole("dialog", { name: "授予软件「occ」白名单" }).getByRole("button", { name: "确认授予", exact: true }).click();
     await page.getByText("已授予 occ 准入", { exact: true }).waitFor({ state: "visible" });
-    await gwInspector.getByRole("button", { name: "撤销 occ", exact: true }).waitFor({ state: "visible" });
+    assert.equal(await gwInspector.getByRole("switch", { name: "occ 软件包准入", exact: true }).isChecked(), true);
     await accountRow(page, gatewayUser.email).getByText("occ", { exact: true }).waitFor({ state: "visible" });
 
     const customPackageInput = gwInspector.getByRole("textbox", { name: "自定义受限软件包 ID" });
@@ -887,12 +887,12 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
     await gwInspector.getByRole("button", { name: "授予软件", exact: true }).click();
     await page.getByRole("dialog", { name: "授予软件「custom-pack」白名单" }).getByRole("button", { name: "确认授予", exact: true }).click();
     await page.getByText("已授予 custom-pack 准入", { exact: true }).waitFor({ state: "visible" });
-    await gwInspector.getByRole("button", { name: "撤销 custom-pack", exact: true }).waitFor({ state: "visible" });
+    assert.equal(await gwInspector.getByRole("switch", { name: "custom-pack 软件包准入", exact: true }).isChecked(), true);
 
-    await gwInspector.getByRole("button", { name: "撤销 occ", exact: true }).click();
+    await gwInspector.getByRole("switch", { name: "occ 软件包准入", exact: true }).click();
     await page.getByRole("dialog", { name: "撤销软件「occ」白名单" }).getByRole("button", { name: "确认撤销", exact: true }).click();
     await page.getByText("已撤销 occ 准入", { exact: true }).waitFor({ state: "visible" });
-    await gwInspector.getByRole("button", { name: "授予 occ", exact: true }).waitFor({ state: "visible" });
+    assert.equal(await gwInspector.getByRole("switch", { name: "occ 软件包准入", exact: true }).isChecked(), false);
 
     // Backfill active Gateway users into Link Relay allowlist and filter via Link Relay chip.
     await page.getByRole("button", { name: "补录存量 Relay 白名单", exact: true }).click();
