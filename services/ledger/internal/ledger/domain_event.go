@@ -126,6 +126,7 @@ var walletObservationPurposes = map[string]bool{
 	"base_period": true, "upgrade_supplement": true, "base_period_delete": true,
 	"upgrade_failure_full": true, "supplement_delete_unused": true,
 	"next_period_plan_failure_full": true, "recharge": true,
+	"serverless_ceiling": true, "serverless_stop_refund": true,
 }
 
 // walletObservedEvidence records the Gateway's own wallet observation as
@@ -140,7 +141,7 @@ func walletObservedEvidence(event *api.EventEnvelope, p *api.WalletOperationObse
 		return "", "", ErrInvalidReceiptInput
 	}
 	switch p.Kind {
-	case "charge", "refund":
+	case "charge", "refund", "stop_refund":
 	default:
 		return "", "", ErrInvalidReceiptInput
 	}

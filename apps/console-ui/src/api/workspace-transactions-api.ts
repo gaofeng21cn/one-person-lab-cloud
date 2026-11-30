@@ -24,7 +24,7 @@ export interface TenantTransactionPage {
   nextCursor?: string;
 }
 
-const VALID_WALLET_KINDS = new Set(["charge", "refund", "recharge", "debit", "business_refund"]);
+const VALID_WALLET_KINDS = new Set(["charge", "refund", "recharge", "debit", "business_refund", "stop_refund"]);
 const VALID_WALLET_STATUSES = new Set(["requested", "confirmed", "rejected", "unknown"]);
 const OPTIONAL_TX_STRING_FIELDS = [
   "purpose",

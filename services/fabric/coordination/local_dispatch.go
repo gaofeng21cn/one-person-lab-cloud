@@ -37,7 +37,11 @@ func (d *localDispatcher) resolvePlanSKUs(_ string, vcpus, memoryMiB, capacityGi
 // DeleteResource releases one kind of the accepted resource set through the same
 // internal Fabric service and provider the HTTP runtime routes use.
 func (d *localDispatcher) DeleteResource(ctx context.Context, in ResourceDeletionIntent, kind string) (ResourceDeletionFact, error) {
-	return deleteResourceFromOwnSurface(ctx, d.service, in, kind)
+	fact, err := deleteResourceFromOwnSurface(ctx, d.service, in, kind)
+	if err == nil && fact.State == DeletionStateAbsent && kind == DeletionKindStorage && len(in.Archives) > 0 {
+		err = d.provider.DeleteLocalArchives(in.TenantID, in.WorkspaceID, in.Archives)
+	}
+	return fact, err
 }
 
 // RenewResource refuses a prepaid renewal. The local Docker provider owns no

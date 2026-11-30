@@ -1,6 +1,11 @@
 package fabric
 
-import api "opl-cloud/packages/contracts/go/api"
+import (
+	"slices"
+
+	api "opl-cloud/packages/contracts/go/api"
+	"opl-cloud/services/internal/tkeapply"
+)
 
 // ApplicationExecutionPlacement projects one confirmed resource readback into the
 // infrastructure placement a Workspace application workload is scheduled onto:
@@ -27,4 +32,18 @@ func ApplicationExecutionPlacement(compute ComputeAllocation, volume StorageVolu
 		return nil
 	}
 	return placement
+}
+
+func (p ServerlessPlacement) ApplicationPlacement(pvc string, zones []string) *api.ApplicationExecutionPlacement {
+	cpuType := p.Package.CPUType
+	if cpuType == "" && p.Package.GPUCount == 0 {
+		cpuType = "amd"
+	}
+	return &api.ApplicationExecutionPlacement{
+		ExecutionSubstrate: tkeapply.SuperNodeSubstrate, FabricTargetId: p.Target.ID, Region: p.Target.Region,
+		AvailabilityZones: slices.Clone(zones), CpuType: cpuType, CpuMillicores: p.Package.CPU * 1000,
+		MemoryMiB: p.Package.MemoryGB * 1024, GpuType: p.Package.GPUType, GpuCount: p.Package.GPUCount,
+		NetworkIsolationMode: p.Target.NetworkIsolationMode, PodSecurityGroupIds: slices.Clone(p.Target.PodSecurityGroupIDs),
+		StoragePvcName: pvc,
+	}
 }

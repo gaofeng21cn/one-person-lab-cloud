@@ -80,8 +80,8 @@ func New(db *sql.DB, auth *ownerservice.Authorizer, profile Profile) (*Service, 
 	if strings.TrimSpace(profile.Provider) == "" || strings.TrimSpace(profile.Region) == "" {
 		return nil, fmt.Errorf("resource catalog provider and region profile are required")
 	}
-	if profile.BillingMode != "PREPAID_MONTHLY" && profile.BillingMode != "LOCAL_NO_CHARGE" {
-		return nil, fmt.Errorf("resource catalog billing mode must be PREPAID_MONTHLY or LOCAL_NO_CHARGE")
+	if profile.BillingMode != "PREPAID_MONTHLY" && profile.BillingMode != "LOCAL_NO_CHARGE" && profile.BillingMode != "SERVERLESS_CEILING" {
+		return nil, fmt.Errorf("resource catalog billing mode must be PREPAID_MONTHLY, LOCAL_NO_CHARGE or SERVERLESS_CEILING")
 	}
 	if strings.TrimSpace(profile.ProviderCapabilityVersion) == "" {
 		return nil, fmt.Errorf("resource catalog provider capability version is required")

@@ -1,0 +1,186 @@
+package fabric
+
+import (
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"slices"
+
+	cbs "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cbs/v20170312"
+	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
+	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/profile"
+	tke "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/tke/v20180525"
+	vpc "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc/v20170312"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"opl-cloud/services/internal/tkeapply"
+)
+
+func serverlessDigest(value string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(value)))[:24]
+}
+
+func (p *TencentServerlessProvider) credential() (*common.Credential, error) {
+	id, key := p.env("TENCENTCLOUD_SECRET_ID"), p.env("TENCENTCLOUD_SECRET_KEY")
+	if id == "" || key == "" {
+		return nil, ErrServerlessUnavailable
+	}
+	return common.NewTokenCredential(id, key, p.env("TENCENTCLOUD_TOKEN")), nil
+}
+
+type serverlessDisk struct {
+	Size uint64
+	Zone string
+}
+
+func (p *TencentServerlessProvider) readServerlessDisk(ctx context.Context, region, id string) (*serverlessDisk, error) {
+	credential, err := p.credential()
+	if err != nil {
+		return nil, err
+	}
+	client, err := cbs.NewClient(credential, region, profile.NewClientProfile())
+	if err != nil {
+		return nil, err
+	}
+	req := cbs.NewDescribeDisksRequest()
+	req.DiskIds = common.StringPtrs([]string{id})
+	reply, err := client.DescribeDisksWithContext(ctx, req)
+	if err != nil || reply == nil || reply.Response == nil || reply.Response.TotalCount == nil {
+		return nil, ErrServerlessUnavailable
+	}
+	if len(reply.Response.DiskSet) == 0 && *reply.Response.TotalCount == 0 {
+		return nil, nil
+	}
+	if len(reply.Response.DiskSet) != 1 || *reply.Response.TotalCount != 1 {
+		return nil, ErrLaunchStageBindingConflict
+	}
+	disk := reply.Response.DiskSet[0]
+	if disk == nil || ptrVal(disk.DiskId) != id || ptrVal(disk.DiskType) != serverlessDiskType ||
+		ptrVal(disk.DiskChargeType) != serverlessCharge || disk.Placement == nil || disk.Placement.Zone == nil || disk.DiskSize == nil {
+		return nil, ErrLaunchStageBindingConflict
+	}
+	return &serverlessDisk{Size: *disk.DiskSize, Zone: *disk.Placement.Zone}, nil
+}
+
+func ptrVal[T any](ptr *T) T {
+	if ptr == nil {
+		var zero T
+		return zero
+	}
+	return *ptr
+}
+
+func (p *TencentServerlessProvider) tencentCapacity(ctx context.Context, placement ServerlessPlacement) ([]string, error) {
+	credential, err := p.credential()
+	if err != nil {
+		return nil, err
+	}
+	target := placement.Target
+	tkeClient, err := tke.NewClient(credential, target.Region, profile.NewClientProfile())
+	if err != nil {
+		return nil, err
+	}
+	switch target.NetworkIsolationMode {
+	case "enp":
+		name := firstNonEmptyFabric(p.env("OPL_FABRIC_TENCENT_ENP_ADDON_NAME"), "tke-eni-network-policy")
+		req := tke.NewDescribeAddonRequest()
+		req.ClusterId, req.AddonName = &target.ClusterID, &name
+		out, err := tkeClient.DescribeAddonWithContext(ctx, req)
+		if err != nil || out == nil || out.Response == nil || !slices.ContainsFunc(out.Response.Addons, func(addon *tke.Addon) bool {
+			return addon != nil && ptrVal(addon.AddonName) == name && ptrVal(addon.Phase) == "Succeeded"
+		}) {
+			return nil, ErrServerlessUnavailable
+		}
+	case "pod_security_group":
+		client, err := vpc.NewClient(credential, target.Region, profile.NewClientProfile())
+		if err != nil {
+			return nil, err
+		}
+		req := vpc.NewDescribeSecurityGroupsRequest()
+		req.SecurityGroupIds = common.StringPtrs(target.PodSecurityGroupIDs)
+		out, err := client.DescribeSecurityGroupsWithContext(ctx, req)
+		if err != nil || out == nil || out.Response == nil {
+			return nil, ErrServerlessUnavailable
+		}
+		for _, id := range target.PodSecurityGroupIDs {
+			if !slices.ContainsFunc(out.Response.SecurityGroupSet, func(group *vpc.SecurityGroup) bool {
+				return group != nil && ptrVal(group.SecurityGroupId) == id
+			}) {
+				return nil, ErrServerlessUnavailable
+			}
+		}
+	default:
+		return nil, ErrProviderPlanInvalid
+	}
+
+	client, err := p.cluster(target)
+	if err != nil {
+		return nil, err
+	}
+	nodes, err := client.CoreV1().Nodes().List(ctx, metav1.ListOptions{LabelSelector: "node.kubernetes.io/instance-type=eklet"})
+	if err != nil {
+		return nil, err
+	}
+	cbsClient, err := cbs.NewClient(credential, target.Region, profile.NewClientProfile())
+	if err != nil {
+		return nil, err
+	}
+	req := cbs.NewDescribeDiskConfigQuotaRequest()
+	req.InquiryType, req.DiskChargeType, req.DiskUsage = common.StringPtr("INQUIRY_CBS_CONFIG"), common.StringPtr(serverlessCharge), common.StringPtr("DATA_DISK")
+	req.DiskTypes, req.Zones = common.StringPtrs([]string{serverlessDiskType}), common.StringPtrs(target.Zones)
+	configs, err := cbsClient.DescribeDiskConfigQuotaWithContext(ctx, req)
+	if err != nil || configs == nil || configs.Response == nil {
+		return nil, ErrServerlessUnavailable
+	}
+	var ready []string
+	for _, zone := range target.Zones {
+		pkg := placement.Package
+		if !slices.ContainsFunc(configs.Response.DiskConfigSet, func(config *cbs.DiskConfig) bool {
+			return config != nil && ptrVal(config.Available) && ptrVal(config.Zone) == zone &&
+				ptrVal(config.DiskType) == serverlessDiskType && ptrVal(config.DiskChargeType) == serverlessCharge &&
+				uint64(pkg.StorageSizeGB) >= ptrVal(config.MinDiskSize) && uint64(pkg.StorageSizeGB) <= ptrVal(config.MaxDiskSize)
+		}) || !slices.ContainsFunc(nodes.Items, func(node corev1.Node) bool {
+			return !node.Spec.Unschedulable && node.Labels[corev1.LabelTopologyZone] == zone &&
+				slices.ContainsFunc(node.Status.Conditions, func(condition corev1.NodeCondition) bool {
+					return condition.Type == corev1.NodeReady && condition.Status == corev1.ConditionTrue
+				})
+		}) {
+			continue
+		}
+		image := firstNonEmptyFabric(p.env("OPL_CLOUD_IMAGE"), p.env("OPL_WORKSPACE_IMAGE"))
+		if image == "" {
+			return nil, ErrServerlessUnavailable
+		}
+		cpuType := pkg.CPUType
+		if cpuType == "" && pkg.GPUCount == 0 {
+			cpuType = "amd"
+		}
+		spec := tkeapply.Placement{CPUType: cpuType, GPUType: pkg.GPUType, GPUCount: pkg.GPUCount,
+			AvailabilityZones: []string{zone}, NetworkIsolationMode: target.NetworkIsolationMode, PodSecurityGroupIDs: target.PodSecurityGroupIDs}
+		resources := corev1.ResourceList{
+			corev1.ResourceCPU:    *resource.NewQuantity(int64(pkg.CPU), resource.DecimalSI),
+			corev1.ResourceMemory: *resource.NewQuantity(int64(pkg.MemoryGB)<<30, resource.BinarySI),
+		}
+		if pkg.GPUCount > 0 {
+			resources["nvidia.com/gpu"] = *resource.NewQuantity(int64(pkg.GPUCount), resource.DecimalSI)
+		}
+		pod := &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{GenerateName: "opl-capacity-", Annotations: tkeapply.SuperNodeAnnotations(spec)},
+			Spec: corev1.PodSpec{
+				AutomountServiceAccountToken: common.BoolPtr(false),
+				NodeSelector:                 map[string]string{"node.kubernetes.io/instance-type": "eklet", corev1.LabelTopologyZone: zone},
+				Tolerations:                  []corev1.Toleration{{Key: "eks.tke.cloud.tencent.com/eklet", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoSchedule}},
+				Containers:                   []corev1.Container{{Name: "capacity", Image: image, Resources: corev1.ResourceRequirements{Requests: resources, Limits: resources}}},
+			},
+		}
+		if _, err := client.CoreV1().Pods(target.Namespace).Create(ctx, pod, metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}}); err == nil {
+			ready = append(ready, zone)
+		}
+	}
+	return ready, nil
+}
+
+func (p *TencentServerlessProvider) MonthlyPreflight(context.Context, MonthlyPreflightInput) (MonthlyPreflight, error) {
+	return MonthlyPreflight{}, ErrProviderPlanUnavailable
+}

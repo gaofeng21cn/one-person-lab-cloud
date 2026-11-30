@@ -691,7 +691,13 @@ func commitDeliveryRoute(ctx context.Context, tx *sql.Tx, r *api.RuntimeDeployCo
 		return err
 	}
 	if binding.TargetDeployment.Valid && binding.TargetDeployment.String == r.GetDeploymentId() {
-		return nil
+		drain, err := deliveryDrainID(ctx, tx, r.GetWorkspaceId())
+		if err != nil {
+			return err
+		}
+		if drain == "" {
+			return nil
+		}
 	}
 	var operationID string
 	if err = tx.QueryRowContext(ctx, `SELECT operation_id FROM serve.agent_deployments WHERE id=$1`, r.GetDeploymentId()).Scan(&operationID); err != nil {

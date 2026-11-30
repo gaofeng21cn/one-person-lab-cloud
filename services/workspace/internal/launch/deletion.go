@@ -236,6 +236,9 @@ func (s *Service) DeleteWorkspace(ctx context.Context, r *api.DeleteWorkspaceRpc
 		return nil, status.Error(codes.FailedPrecondition, "the Workspace is already deleted")
 	}
 	name, version = currentName, currentVersion
+	if err = refuseServerlessConflict(ctx, tx, workspaceID, false); err != nil {
+		return nil, err
+	}
 	if err = s.handlePlanChangesOnDeletionTx(ctx, tx, workspaceID); err != nil {
 		return nil, err
 	}

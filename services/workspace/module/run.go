@@ -14,6 +14,10 @@ import (
 	"opl-cloud/services/workspace/migrations"
 )
 
+// ServerlessInstanceAuthorizationEnv carries the installation's opaque reference
+// for Workspace-funded TKE serverless resource actions.
+const ServerlessInstanceAuthorizationEnv = "OPL_WORKSPACE_SERVERLESS_INSTANCE_AUTHORIZATION_REFERENCE"
+
 // Run executes the Workspace owner module until ctx is canceled.
 func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 	config, err := ownerservice.LoadConfig(env.Env, ownerservice.OwnerWorkspace, ":8184")
@@ -63,6 +67,7 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 		}
 		service.CatalogProduct = api.NewResourceCatalogProductServiceClient(catalogConn)
 		service.FabricPlanTransition = api.NewFabricPlanTransitionReadbackClient(fabricConn)
+		service.ServerlessInstanceAuthorizationReference = strings.TrimSpace(env.Env(ServerlessInstanceAuthorizationEnv))
 		service.PurchaseEligibility, err = launch.NewCloudIdentityPurchaseEligibilityReader(identityClient)
 		if err != nil {
 			return err

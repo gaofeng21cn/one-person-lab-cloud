@@ -114,10 +114,14 @@ func (s *Service) RenewWorkspace(ctx context.Context, r *api.RenewWorkspaceRpcRe
 	if q.GetWorkspaceId() != workspaceID {
 		return nil, status.Error(codes.FailedPrecondition, "the renewal quote is bound to another workspace")
 	}
-	// Only a prepaid monthly resource set owns a provider period to extend. A
-	// zero-charge Workspace never expires and has nothing to renew.
-	if quote.GetResourcePlan().GetBillingMode() != "PREPAID_MONTHLY" {
-		return nil, status.Error(codes.FailedPrecondition, "only a prepaid monthly workspace can be renewed")
+	mode := quote.GetResourcePlan().GetBillingMode()
+	if mode != "PREPAID_MONTHLY" && mode != serverlessCeiling {
+		return nil, status.Error(codes.FailedPrecondition, "only a paid Workspace can be renewed")
+	}
+	if mode == serverlessCeiling {
+		if _, _, _, err = serverlessTerms(quote); err != nil {
+			return nil, err
+		}
 	}
 	// The owner's own confirmed facts decide whether a renewal may be charged at
 	// all, before the offer is consumed and before any money moves.
@@ -126,8 +130,25 @@ func (s *Service) RenewWorkspace(ctx context.Context, r *api.RenewWorkspaceRpcRe
 		return nil, err
 	}
 	var lockedEnd time.Time
-	if err = tx.QueryRowContext(ctx, `SELECT current_period_end FROM workspace.subscriptions WHERE id=$1 FOR UPDATE`, st.SubscriptionID).Scan(&lockedEnd); err != nil {
+	var lockedMode, lockedState string
+	var snapshot []byte
+	if err = tx.QueryRowContext(ctx, `SELECT s.current_period_end,COALESCE(s.billing_mode,'PREPAID_MONTHLY'),w.status,
+		COALESCE(s.accepted_quote_snapshot,'{}'::jsonb) FROM workspace.workspaces w
+		JOIN workspace.subscriptions s ON s.workspace_id=w.id WHERE w.id=$1 AND s.id=$2 FOR UPDATE OF w,s`,
+		workspaceID, st.SubscriptionID).Scan(&lockedEnd, &lockedMode, &lockedState, &snapshot); err != nil {
 		return nil, dbError(err)
+	}
+	if lockedMode != mode || lockedState != "active" || !lockedEnd.After(s.lifecycleNow()) {
+		return nil, status.Error(codes.FailedPrecondition, "Workspace renewal no longer matches its confirmed paid term")
+	}
+	if mode == serverlessCeiling {
+		current := &api.QuoteAcceptance{}
+		if protojson.Unmarshal(snapshot, current) != nil || !sameServerlessPlacement(current.GetResourcePlan(), quote.GetResourcePlan()) {
+			return nil, status.Error(codes.FailedPrecondition, "serverless renewal must continue the current placement")
+		}
+		if err = refuseServerlessConflict(ctx, tx, workspaceID, true); err != nil {
+			return nil, err
+		}
 	}
 	if err = s.validateRenewalPlanChangeState(ctx, tx, workspaceID, st.SubscriptionID, lockedEnd, q); err != nil {
 		return nil, err
@@ -294,6 +315,10 @@ func (s *Service) resumeRenewal(ctx context.Context, operationID string) error {
 		}
 		allowedActions := renewalContinuationActions
 		request := &api.AcceptedOperationGrantRequest{AuthorizationContextId: a.AuthorizationContextID, OwnerCommitEvidence: e, AllowedActions: allowedActions}
+		if offer.GetResourcePlan().GetBillingMode() == serverlessCeiling {
+			request.AllowedActions = append(append([]api.AuthorizationActionEnum(nil), renewalContinuationActions...),
+				api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_PREFLIGHTFABRICCAPACITY)
+		}
 		if a.AutoRenewal {
 			allowedActions = autoRenewalContinuationActions
 			request.AllowedActions = allowedActions
@@ -405,14 +430,21 @@ func (s *Service) resumeRenewal(ctx context.Context, operationID string) error {
 	if result.RenewalRejectionReference != "" {
 		return s.refundRejectedRenewal(ctx, op, token, accepted, &result)
 	}
+	serverless := accepted.GetResourcePlan().GetBillingMode() == serverlessCeiling
 	st, err := s.requireRenewableTerm(ctx, op.TenantID, op.ResourceID)
+	if serverless && len(result.WalletDebitCommand) != 0 && len(result.Acceptance) != 0 && err != nil && st.expiredTerm(s.lifecycleNow()) &&
+		st.TenantID == op.TenantID && st.Status == "active" && st.ResourceSetID != "" {
+		// A dispatched debit is a durable obligation. The expiry sweep leaves
+		// this operation's resource set in place while its payment is reconciled.
+		err = nil
+	}
 	if err != nil {
 		return s.failedRenewal(ctx, op, token, "renewable_term", "resource_preflight", result, err)
 	}
 	// The renewed period continues the confirmed paid-through: the customer keeps
 	// the days it already paid for and receives a full month on top of them.
 	anchor := st.PeriodEnd.Time.UTC()
-	if !anchor.After(s.lifecycleNow()) {
+	if !anchor.After(s.lifecycleNow()) && (!serverless || len(result.WalletDebitCommand) == 0) {
 		return s.failedRenewal(ctx, op, token, "renewable_term", "resource_preflight", result, status.Error(codes.FailedPrecondition, "the paid term of this workspace has ended; the renewal is refused before any charge"))
 	}
 	// A second renewal of the same paid month would charge the customer twice
@@ -424,7 +456,7 @@ func (s *Service) resumeRenewal(ctx context.Context, operationID string) error {
 	if err = s.validateRenewalPlanChangeState(ctx, s.Store.DB(), op.ResourceID, st.SubscriptionID, anchor, accepted.GetQuote()); err != nil {
 		return s.failedRenewal(ctx, op, token, "renewable_term", "resource_preflight", result, err)
 	}
-	request := &api.ResourceReadbackRequest{Context: continuation(op, result.GrantID, "read_resources"), ResourceSetId: st.ResourceSetID}
+	request := &api.ResourceReadbackRequest{Context: continuation(op, result.GrantID, "read_resources"), ResourceSetId: st.ResourceSetID, WorkspaceId: op.ResourceID}
 	if err = s.beginStep(ctx, op, token, "read_resources", 2, "fabric", "resource_preflight", request); err != nil {
 		return err
 	}
@@ -449,6 +481,11 @@ func (s *Service) resumeRenewal(ctx context.Context, operationID string) error {
 		return s.checkpoint(ctx, op, token, "read_resources", "resource_preflight", "awaiting_confirmation", "unknown", st.ResourceSetID, "DEPENDENCY_UNAVAILABLE", result)
 	}
 	result.ResourceSetID = st.ResourceSetID
+	if serverless {
+		if err = s.serverlessPreflight(ctx, op, token, accepted, st.ResourceSetID, "renew", &result); err != nil {
+			return err
+		}
+	}
 	// The charge is the customer's money, so it happens exactly once for this
 	// obligation and only after the renewal is known to be deliverable.
 	receiptID, fundingRefused, err := s.fundingEvidence(ctx, op, token, accepted, &result)
@@ -462,6 +499,11 @@ func (s *Service) resumeRenewal(ctx context.Context, operationID string) error {
 	}
 	if receiptID == "" {
 		return nil
+	}
+	if serverless {
+		// The on-demand resource set has no prepaid provider end date. Its
+		// confirmed placement continues while Workspace extends entitlement.
+		return s.activateRenewedPeriod(ctx, op, token, accepted, &result, anchor)
 	}
 	renewalRequest := &api.RenewResourcesCommand{
 		Context:                  continuation(op, result.GrantID, "renew_resources"),
@@ -659,7 +701,17 @@ func (s *Service) activateRenewedPeriod(ctx context.Context, op ownerstore.Opera
 		return err
 	}
 	quote, charge, receipt := accepted.GetQuote(), funding.GetWalletOperation(), funding.GetReceipt()
-	if quote.GetPeriodMonths() <= 0 || quote.GetPricePolicyVersionId() == "" || quote.GetTotalUsdMicros() <= 0 {
+	mode := accepted.GetResourcePlan().GetBillingMode()
+	monthly := quote.GetTotalUsdMicros()
+	var days, daily any
+	if mode == serverlessCeiling {
+		d, rate, reference, err := serverlessTerms(accepted)
+		if err != nil {
+			return err
+		}
+		days, daily, monthly = d, rate, reference
+	}
+	if (quote.GetPeriodMonths() <= 0 && mode != serverlessCeiling) || quote.GetPricePolicyVersionId() == "" || quote.GetTotalUsdMicros() <= 0 {
 		return status.Error(codes.DataLoss, "the accepted renewal quote cannot define a confirmed paid period")
 	}
 	snapshot, err := protojson.Marshal(accepted)
@@ -694,7 +746,7 @@ func (s *Service) activateRenewedPeriod(ctx context.Context, op ownerstore.Opera
 	if !currentEnd.UTC().Equal(anchor) {
 		return status.Error(codes.FailedPrecondition, "another renewal already advanced this subscription")
 	}
-	periodStart, periodEnd := anchor, anchor.AddDate(0, int(quote.GetPeriodMonths()), 0)
+	periodStart, periodEnd := anchor, periodEndForQuote(anchor, quote, mode == serverlessCeiling)
 	// The confirmed period is append-only history. A replay with the same
 	// original identities inserts nothing, and the readback below still has to
 	// equal this renewal's exact charge receipt.
@@ -717,10 +769,10 @@ func (s *Service) activateRenewedPeriod(ctx context.Context, op ownerstore.Opera
 		current_period_start=$2, current_period_end=$3, last_charge_wallet_operation_id=$4,
 		accepted_quote_id=$5, accepted_quote_snapshot=$6, current_price_policy_version_id=$7,
 		current_monthly_usd_micros=$8, billing_anchor_day=$9, period_months=$10,
-		version=version+1, updated_at=now()
+		period_days=$12,daily_usd_micros=$13,billing_mode=NULLIF($14,''),version=version+1, updated_at=now()
 		WHERE id=$1 AND workspace_id=$11`, subscriptionID, periodStart, periodEnd, charge.GetId(),
-		quote.GetId(), snapshot, quote.GetPricePolicyVersionId(), quote.GetTotalUsdMicros(),
-		int(periodStart.Day()), quote.GetPeriodMonths(), op.ResourceID)
+		quote.GetId(), snapshot, quote.GetPricePolicyVersionId(), monthly,
+		int(periodStart.Day()), quote.GetPeriodMonths(), op.ResourceID, days, daily, mode)
 	if err != nil {
 		return dbError(err)
 	}
@@ -728,6 +780,11 @@ func (s *Service) activateRenewedPeriod(ctx context.Context, op ownerstore.Opera
 		return dbError(err)
 	} else if changed != 1 {
 		return status.Error(codes.Aborted, "the subscription this renewal advances is not the one it continues")
+	}
+	if mode == serverlessCeiling {
+		if err = updateServerlessWorkspaceTerms(ctx, tx, op.ResourceID, accepted, result.FabricTargetID); err != nil {
+			return err
+		}
 	}
 	completed, err := tx.ExecContext(ctx, `UPDATE workspace.operations SET result=$3,status='succeeded',stage='succeeded',observation_result='confirmed',error_code=NULL,updated_at=now(),completed_at=now()
 		WHERE id=$1 AND worker_lease_token=$2 AND worker_lease_until>now() AND status NOT IN ('succeeded','failed','cancelled')`, op.ID, token, raw)
@@ -860,7 +917,7 @@ func (s *Service) sweepAutoRenewals(ctx context.Context) error {
 	}
 	type dueAutoRenewal struct {
 		workspaceID, tenantID, computePlanID, storagePlanID string
-		subscriptionID, consentID, authContextID, actorID    string
+		subscriptionID, consentID, authContextID, actorID   string
 		periodMonths                                        int32
 		periodEnd, consentCommittedAt                       time.Time
 	}

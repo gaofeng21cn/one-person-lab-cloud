@@ -35,7 +35,7 @@ type Service struct {
 	Catalog      api.CatalogCoordinationClient
 	CatalogPlans api.ResourceCatalogProductServiceClient
 	Ledger       api.LedgerCoordinationClient
-	Dispatcher   ResourceDispatcher
+	Dispatcher   resourceProvisionDispatcher
 }
 
 func New(db *sql.DB, authorize AuthorizeFunc, catalog api.CatalogCoordinationClient) (*Service, error) {
@@ -82,6 +82,21 @@ func (s *Service) authorizeWorkspace(ctx context.Context, call *api.CallContext,
 	return s.Authorize(ctx, call, action, &api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, Id: &workspace}, ownerservice.ResourceScope{TenantID: tenant})
 }
 
+func validPlanBilling(p *api.ResourcePlanSnapshot) bool {
+	switch p.GetBillingMode() {
+	case billingServerlessCeiling:
+		return p.GetProvider() == providerTencentTKEServerless && p.GetPeriodDays() > 0 && p.GetPrepaidMonths() >= 0
+	case billingLocalNoCharge:
+		// "local" is a historical intent label. Its persisted command can
+		// still be replayed, while dispatch requires the exact "local-docker" provider.
+		return (p.GetProvider() == providerLocalDocker || p.GetProvider() == "local") && p.GetPrepaidMonths() > 0
+	case billingPrepaidMonthly:
+		return p.GetProvider() != providerTencentTKEServerless && p.GetPrepaidMonths() > 0
+	default:
+		return false
+	}
+}
+
 func validateCommand(r *api.EnsureResourcesCommand) error {
 	if r == nil || strings.TrimSpace(r.GetWorkspaceId()) == "" || strings.TrimSpace(r.GetObligationId()) == "" || strings.TrimSpace(r.GetContext().GetIdempotencyKey()) == "" {
 		return status.Error(codes.InvalidArgument, "workspace, obligation and idempotency key are required")
@@ -90,10 +105,11 @@ func validateCommand(r *api.EnsureResourcesCommand) error {
 	if a == nil || a.GetAcceptanceId() == "" || a.GetSnapshotDigest() == "" || a.GetQuote().GetId() == "" || a.GetQuote().GetStatus() != api.QuoteStatusEnum_QUOTE_STATUS_ENUM_ACCEPTED || a.GetQuote().GetPurpose() != api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_DEPLOY || a.GetObligationId() != r.GetObligationId() || a.GetWorkspaceId() != r.GetWorkspaceId() || p == nil || !proto.Equal(p, a.GetResourcePlan()) {
 		return status.Error(codes.InvalidArgument, "accepted deployment quote, workspace, obligation and exact resource plan are required")
 	}
-	if p.GetComputePlanId() == "" || p.GetStoragePlanId() == "" || p.GetProviderProfileId() == "" || p.GetProviderComputeSkuId() == "" || p.GetProviderStorageSkuId() == "" || p.GetProvider() == "" || p.GetRegion() == "" || p.GetProviderCapabilityVersion() == "" || p.GetVcpus() <= 0 || p.GetMemoryMib() <= 0 || p.GetCapacityGib() <= 0 || p.GetPrepaidMonths() <= 0 || (p.GetBillingMode() != "PREPAID_MONTHLY" && p.GetBillingMode() != "LOCAL_NO_CHARGE") {
+	if p.GetComputePlanId() == "" || p.GetStoragePlanId() == "" || p.GetProviderProfileId() == "" || p.GetProviderComputeSkuId() == "" || p.GetProviderStorageSkuId() == "" || p.GetProvider() == "" || p.GetRegion() == "" || p.GetProviderCapabilityVersion() == "" || p.GetVcpus() <= 0 || p.GetMemoryMib() <= 0 || p.GetCapacityGib() <= 0 || !validPlanBilling(p) {
 		return status.Error(codes.InvalidArgument, "approved provider resource plan is incomplete")
 	}
-	if p.GetComputePlanId() != a.GetQuote().GetComputePlanId() || p.GetStoragePlanId() != a.GetQuote().GetStoragePlanId() || p.GetPrepaidMonths() != a.GetQuote().GetPeriodMonths() {
+	if p.GetComputePlanId() != a.GetQuote().GetComputePlanId() || p.GetStoragePlanId() != a.GetQuote().GetStoragePlanId() || (p.GetBillingMode() == billingServerlessCeiling && p.GetPeriodDays() != a.GetQuote().GetPeriodDays()) ||
+		(p.GetBillingMode() != billingServerlessCeiling && p.GetPrepaidMonths() != a.GetQuote().GetPeriodMonths()) {
 		return status.Error(codes.InvalidArgument, "resource plan differs from accepted quote")
 	}
 	return nil

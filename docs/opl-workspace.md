@@ -23,7 +23,7 @@ runtime implementation, access and data design.
 | OPL Workspace | One independently addressable, account-owned application environment |
 | Current Agent | The single Agent OCI currently delivered to this Workspace; Serve owns the delivery/current-Agent record |
 | Application deployment | An application-specific deployment operation; for the Agent path, Serve owns its canonical delivery state |
-| Workspace Storage | Bundled persistent data hidden behind at most three all-in-one tiers (Lite `2C4G`, Pro `8C16G`, profile-enabled AI GPU); temporary process state is declared separately |
+| Workspace Storage | Bundled persistent data hidden behind three all-in-one tiers (`Air 轻享版` `2C4G + 30 GiB`, `Pro 专业版` `8C16G + 100 GiB`, and profile-enabled `Ultra 智算版` GPU `+ 100 GiB`); temporary process state is declared separately |
 | Workspace Lifecycle States | `Running` (7×24 online by default) -> `Stopped (Hot Retained)` (compute off, fast restart) -> `Archived (Cold Protected)` (SHA-256 verified COS archive, downloadable/restorable) |
 
 One user account may own zero or more independent OPL Workspaces. The product
@@ -72,9 +72,10 @@ and [invariants](invariants.md#serverless-prepayment-and-data-custody)),
 running Workspaces remain 7×24 always-on by default (no HTTP-idle auto-sleep,
 protecting long-running Agent tasks). Owners can invoke `StopWorkspace` anytime
 to halt compute billing immediately, settle consumed whole days, refund unused
-whole days to Sub2API, and keep data hot for rapid `StartWorkspace` before
-automated SHA-256 verified COS archival (`Archive`/`Restore` and backup download)
-protects data at low cold-storage cost.
+whole days to Sub2API, and keep data hot (`24-hour` hot retention) for rapid
+`StartWorkspace` before automated SHA-256 verified COS archival (`90-day` cold
+retention via `Archive`/`Restore` and backup download) protects data at low
+cold-storage cost.
 
 A provisioned Workspace may have no Agent. Default App uses its approved Runtime
 Release without a synthetic Package, BuildJob or CapabilityVersion, as captured in

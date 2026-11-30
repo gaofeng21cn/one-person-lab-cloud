@@ -1,8 +1,10 @@
 import { decodeWorkspaceImageReleaseCatalog } from "../../packages/contracts/workspace-image-release.ts";
-
-const PROVIDERS = {
-  TENCENT_TKE: "tencent-tke"
-};
+import {
+  looksLikeServerlessWorkspaceDomain,
+  PROVIDERS,
+  REQUIRED_TKE_SERVERLESS_ENV,
+  serverlessProductionChecks,
+} from "../../services/fabric/ops/production-readiness.ts";
 const REQUIRED_COMMON_ENV = [
   "OPL_RUNTIME_PROVIDER",
   "DATABASE_URL",
@@ -52,32 +54,44 @@ const FORBIDDEN_VERIFICATION_MUTATION_ENV = [
   "OPL_VERIFY_ALLOW_PROVIDER_WRITE"
 ];
 
-const PROVIDER_CONFIG = {
-  [PROVIDERS.TENCENT_TKE]: {
+const PROVIDER_CONFIG = new Map<string, { requiredEnv: string[]; secretEnv: string[] }>([
+  [PROVIDERS.TENCENT_TKE, {
     requiredEnv: REQUIRED_TKE_ENV,
     secretEnv: SECRET_TKE_ENV
-  }
-};
+  }],
+  [PROVIDERS.TENCENT_TKE_SERVERLESS, {
+    requiredEnv: REQUIRED_TKE_SERVERLESS_ENV,
+    secretEnv: [...SECRET_TKE_ENV, "TENCENTCLOUD_SECRET_ID", "TENCENTCLOUD_SECRET_KEY"]
+  }]
+]);
 
-function check(id, ok, message) {
+type ManifestEntry = string | { value?: string; secretRef?: string };
+type ManifestValues = Record<string, string | undefined>;
+
+function check(id: string, ok: boolean, message: string) {
   return { id, ok, message };
 }
 
-function valueOf(entry) {
+function valueOf(entry: ManifestEntry | undefined) {
   if (entry && typeof entry === "object" && "value" in entry) return entry.value;
   if (typeof entry === "string") return entry;
   return "";
 }
 
-function hasSecretRef(entry) {
+function hasSecretRef(entry: ManifestEntry | undefined) {
   return Boolean(entry && typeof entry === "object" && entry.secretRef);
 }
 
-function normalizeRegistry(registry) {
+function hasServerlessSecretRef(entry: ManifestEntry | undefined) {
+  return Boolean(entry && typeof entry === "object" && typeof entry.secretRef === "string" &&
+    entry.secretRef.trim() && !Object.hasOwn(entry, "value"));
+}
+
+function normalizeRegistry(registry: string | undefined) {
   return String(registry || "").replace(/^https?:\/\//, "").replace(/\/$/, "");
 }
 
-function looksLikeRegistryImage({ image, registry }) {
+function looksLikeRegistryImage({ image, registry }: { image?: string; registry?: string }) {
   const normalizedRegistry = normalizeRegistry(registry);
   const match = String(image || "").match(/^([^@]+)@sha256:[0-9a-f]{64}$/);
   const repository = match?.[1] || "";
@@ -88,11 +102,11 @@ function looksLikeRegistryImage({ image, registry }) {
   );
 }
 
-function looksLikeProductionDomain(domain) {
+function looksLikeProductionDomain(domain: string | undefined) {
   return Boolean(domain && domain.includes(".") && !domain.includes("localhost") && !domain.startsWith("127."));
 }
 
-function hasValidWorkspaceImageReleases(values) {
+function hasValidWorkspaceImageReleases(values: ManifestValues) {
   const catalog = decodeWorkspaceImageReleaseCatalog(
     String(values.OPL_WORKSPACE_IMAGE_RELEASES_JSON || ""),
     String(values.OPL_WORKSPACE_IMAGE || "")
@@ -100,7 +114,7 @@ function hasValidWorkspaceImageReleases(values) {
   return Boolean(catalog && catalog.releases.every((release) => looksLikeRegistryImage({ image: release.image, registry: values.TENCENT_TCR_REGISTRY })));
 }
 
-function hasDedicatedNodePoolIdentity(values) {
+function hasDedicatedNodePoolIdentity(values: ManifestValues) {
   const systemPool = String(values.OPL_SYSTEM_COMPUTE_NODE_POOL_ID || "").trim();
   const machineType = String(values.OPL_SYSTEM_COMPUTE_MACHINE_TYPE || "").trim();
   const cvmId = String(values.OPL_SYSTEM_COMPUTE_CVM_ID || "").trim();
@@ -113,7 +127,7 @@ function hasDedicatedNodePoolIdentity(values) {
     cvmIdentityValid;
 }
 
-function hasValidTencentProviderProfile(raw, systemPoolID) {
+function hasValidTencentProviderProfile(raw: string | undefined, systemPoolID: string | undefined) {
   let profile;
   try {
     profile = JSON.parse(String(raw || ""));
@@ -146,43 +160,51 @@ function hasValidTencentProviderProfile(raw, systemPoolID) {
   return availableCount > 0;
 }
 
-export function productionManifestRequiredEnv() {
+export function productionManifestRequiredEnv(provider: string = PROVIDERS.TENCENT_TKE) {
   return [...new Set([
     ...REQUIRED_COMMON_ENV,
-    ...REQUIRED_TKE_ENV
+    ...(PROVIDER_CONFIG.get(provider)?.requiredEnv ?? [])
   ])];
 }
 
-export function validateProductionManifest({ env = {} } = {}) {
+export function validateProductionManifest({ env = {} }: { env?: Record<string, ManifestEntry> } = {}) {
   const values = Object.fromEntries(Object.entries(env).map(([key, entry]) => [key, valueOf(entry)]));
   const provider = values.OPL_RUNTIME_PROVIDER || "";
   const fabricProvider = String(values.OPL_FABRIC_PROVIDER || "").trim();
-  const providerConfig = PROVIDER_CONFIG[provider] || { requiredEnv: [], secretEnv: [] };
-  const requiredEnv = [
-    ...REQUIRED_COMMON_ENV,
-    ...providerConfig.requiredEnv
-  ];
+  const providerConfig = PROVIDER_CONFIG.get(provider);
+  const serverless = provider === PROVIDERS.TENCENT_TKE_SERVERLESS;
+  const requiredEnv = productionManifestRequiredEnv(provider);
   const secretEnv = [
     ...SECRET_COMMON_ENV,
-    ...providerConfig.secretEnv
+    ...(providerConfig?.secretEnv ?? [])
   ];
+  const secretRefPresent = serverless ? hasServerlessSecretRef : hasSecretRef;
   const systemMachineType = String(values.OPL_SYSTEM_COMPUTE_MACHINE_TYPE || "").trim();
   const missingEnv = requiredEnv.filter((key) => {
     if (key === "OPL_SYSTEM_COMPUTE_CVM_ID" && (systemMachineType === "Native" || systemMachineType === "CXM")) {
       return !Object.hasOwn(env, key);
     }
-    return !env[key] || (!hasSecretRef(env[key]) && !String(valueOf(env[key])).trim());
+    if (serverless && !secretEnv.includes(key)) return typeof values[key] !== "string" || !values[key].trim();
+    return !env[key] || (!secretRefPresent(env[key]) && !String(valueOf(env[key])).trim());
   });
-  const inlineSecretEnv = secretEnv.filter((key) => env[key] && !hasSecretRef(env[key]));
-  const hasVerificationMutationAuthority = FORBIDDEN_VERIFICATION_MUTATION_ENV.some((key) => Object.hasOwn(env, key));
+  const inlineSecretEnv = secretEnv.filter((key) => serverless
+    ? Object.hasOwn(env, key) && !secretRefPresent(env[key])
+    : env[key] && !secretRefPresent(env[key]));
+  const hasVerificationMutationAuthority = serverless
+    ? Object.keys(env).some((key) => key.startsWith("OPL_VERIFY_"))
+    : FORBIDDEN_VERIFICATION_MUTATION_ENV.some((key) => Object.hasOwn(env, key));
   const checks = [
     check("required_env", missingEnv.length === 0, "Every production launch variable must be declared"),
     check("secret_refs", inlineSecretEnv.length === 0, "Sensitive production values must use secretRef"),
-    check("runtime_provider", provider === PROVIDERS.TENCENT_TKE, "OPL_RUNTIME_PROVIDER must be tencent-tke"),
+    check("runtime_provider", Boolean(providerConfig), "OPL_RUNTIME_PROVIDER must be tencent-tke or tencent-tke-serverless"),
     check("provider_consistency", !fabricProvider || fabricProvider === provider, "OPL_FABRIC_PROVIDER must match OPL_RUNTIME_PROVIDER when both are supplied"),
-    check("tencent_provider_profile", hasValidTencentProviderProfile(values.OPL_FABRIC_TENCENT_TKE_PROVIDER_PROFILE_JSON, values.OPL_SYSTEM_COMPUTE_NODE_POOL_ID), "Tencent Provider Profile must contain executable package and NodePool bindings"),
+    ...(serverless ? serverlessProductionChecks(values) : [
+      check("tencent_provider_profile", hasValidTencentProviderProfile(values.OPL_FABRIC_TENCENT_TKE_PROVIDER_PROFILE_JSON, values.OPL_SYSTEM_COMPUTE_NODE_POOL_ID), "Tencent Provider Profile must contain executable package and NodePool bindings")
+    ]),
     check("verification_mutation_authority", !hasVerificationMutationAuthority, "Ordinary production manifests must not carry real-verification approvals or write flags"),
-    check("system_compute_identity", hasDedicatedNodePoolIdentity(values), "System compute identity must be explicit and valid"),
+    ...(serverless ? [
+      check("live_mutation_guard", values.RUN_TENCENT_CREATE_RELEASE_EXECUTION === "1", "TKE Serverless requires explicit live-mutation opt-in")
+    ] : [check("system_compute_identity", hasDedicatedNodePoolIdentity(values), "System compute identity must be explicit and valid")]),
     check(
       "registry_images",
       looksLikeRegistryImage({ image: values.OPL_CLOUD_IMAGE, registry: values.TENCENT_TCR_REGISTRY }) &&
@@ -190,7 +212,7 @@ export function validateProductionManifest({ env = {} } = {}) {
       "OPL_CLOUD_IMAGE and OPL_WORKSPACE_IMAGE must use TCR repository@sha256 references"
     ),
     check("workspace_image_releases", hasValidWorkspaceImageReleases(values), "Workspace image releases must be unique immutable TCR references and include OPL_WORKSPACE_IMAGE"),
-    check("workspace_domain", looksLikeProductionDomain(values.OPL_WORKSPACE_DOMAIN), "OPL_WORKSPACE_DOMAIN must be a production wildcard domain")
+    check("workspace_domain", serverless ? looksLikeServerlessWorkspaceDomain(values.OPL_WORKSPACE_DOMAIN) : looksLikeProductionDomain(values.OPL_WORKSPACE_DOMAIN), "OPL_WORKSPACE_DOMAIN must be a production wildcard domain")
   ];
   const failedChecks = checks.filter((item) => !item.ok).map((item) => item.id);
 

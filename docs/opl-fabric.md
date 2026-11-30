@@ -75,7 +75,13 @@ Transitional `tencent-tke` (prepaid CVM NodePool + prepaid CBS) retires once
 
 An OPL Cloud instance selects an approved primary provider profile through
 `OPL_FABRIC_PROVIDER` (startup refuses an unset value) while every Workspace
-persists its exact provider binding. Generic Kubernetes outside TKE Super Node
+persists its exact provider, target cluster, and region bindings. TKE Super
+Nodes execute inside their parent TKE cluster's VPC and region: Phase 1 rolls
+out `Air` (`2C 4G`) and `Pro` (`8C 16G`) on the existing Silicon Valley primary
+cluster, while preserving `fabric_target_id` / `region` routing extensibility
+for deferred on-demand `Ultra` GPU targets (dynamic Tencent Guangzhou
+`A10*GNV4` cluster activation/teardown or future overseas `RTX 4090 / L40S`
+serverless GPU providers). Generic Kubernetes outside TKE Super Node
 or local Docker remains a future extension. All adapters serve the same
 provider-neutral Fabric port, keeping provider mutations and authoritative
 readback inside the selected adapter. Beyond Launch/PlanChange/Delete, the
@@ -168,7 +174,7 @@ resource issues to Fabric or Console policy as applicable.
 
 | Resource type | User-facing examples | Owner |
 | --- | --- | --- |
-| Compute | Local Docker, TKE Super Node CPU (AMD) & GPU (T4/A10 + vGPU slices), SSH/HPC, managed worker | OPL Compute / resource provider |
+| Compute | Local Docker, TKE Super Node CPU (AMD) & full-card >=24 GiB GPU (e.g. `A10*GNV4` or future overseas `RTX 4090 / L40S`), SSH/HPC, managed worker | OPL Compute / resource provider |
 | Storage | Workspace volume (local quota / pay-as-you-go `CLOUD_BSSD`), private COS cold archive, institutional storage ref | Storage owner + Fabric binding |
 | Connect-backed access | Literature source, database, public/internal tool or device integration | OPL Connect contract + selected backend/source owner |
 | Environment | Python/R, CUDA, document tooling, runtime profile | OPL Environments |

@@ -101,6 +101,9 @@ func (s *Service) createResizeQuote(ctx context.Context, r *api.CreateQuoteRpcRe
 		if err != nil {
 			return err
 		}
+		if resolution.Price.DailyUsdMicros != nil || request.PeriodDays != nil {
+			return status.Error(codes.InvalidArgument, "resize requires a monthly plan and period")
+		}
 		targetLines, targetMonthly, err := pricedLineItems(resolution.Price)
 		if err != nil {
 			return err

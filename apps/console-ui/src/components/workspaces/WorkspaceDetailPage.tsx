@@ -10,6 +10,7 @@ import {
 import { presentWorkspaceDelete } from "../../app/workspace-delete-controller-model.ts";
 import { Alert, Badge, Button, SegmentedControl } from "../ui/index.ts";
 import { AgentDeliveryPanel } from "./AgentDeliveryPanel.tsx";
+import { WorkspaceServerlessLifecyclePanel } from "./WorkspaceServerlessLifecyclePanel.tsx";
 import { WorkspaceSubscriptionPanel } from "./WorkspaceSubscriptionPanel.tsx";
 import { WorkspaceTransactionsPanel } from "./WorkspaceTransactionsPanel.tsx";
 import { WorkspaceApplicationCredentialsPanel } from "./WorkspaceApplicationCredentialsPanel.tsx";
@@ -75,7 +76,19 @@ function WorkspaceOwnerDetailPage({ controller }: { controller: WorkspaceDetailC
   if (workspaceSource.data === null) return <section className="workspace-detail-page"><div className="empty-panel"><AlertCircle /><h2>工作空间不存在</h2><p>该工作空间不存在或当前账号无权访问。</p><Button onClick={() => controller.navigate("/console/workspaces")} variant="outline">返回列表</Button></div></section>;
   const detail = workspaceSource.data;
   const lifecycle = presentWorkspaceLifecycle(detail.state);
-  const accessUrl = detail.url && /^https?:\/\//.test(detail.url) ? detail.url : null;
+  const accessRunnable = detail.state === "active" || detail.state === "running";
+  const accessUrl = accessRunnable && detail.url && /^https?:\/\//.test(detail.url) ? detail.url : null;
+  const accessSubtitle = detail.state === "stopped_hot"
+    ? "已关机节省费用，热保留期内可一键开机。"
+    : detail.state === "archiving"
+      ? "正在加密校验归档数据，请稍后刷新查看。"
+      : detail.state === "archived_cold"
+        ? "已转入 90 天冷归档保护，可下载备份或恢复并开机。"
+        : detail.state === "restoring"
+          ? "正在从冷归档恢复数据并开机，完成后即可访问。"
+          : accessUrl
+            ? "已就绪，可直接打开。"
+            : "入口准备中，请稍后刷新。";
   const selectTab = (next: OwnerDetailTab) => {
     setActiveTab(next);
     const url = new URL(window.location.href);
@@ -87,7 +100,7 @@ function WorkspaceOwnerDetailPage({ controller }: { controller: WorkspaceDetailC
     <section className="workspace-detail-page" data-slide="C-WS-05">
       <Button onClick={() => controller.navigate("/console/workspaces")} size="sm" variant="ghost"><ChevronLeft aria-hidden size={16} />工作空间列表</Button>
       <div className="workspace-detail-content">
-        <section className="panel workspace-identity-panel"><div className="workspace-heading"><div><h2>{detail.name || "未命名工作空间"}</h2><div className={`workspace-availability workspace-availability--${lifecycle.known ? lifecycle.kind : "pending"}`}><strong>{lifecycle.label}</strong><span>{accessUrl ? "已就绪，可直接打开。" : "入口准备中，请稍后刷新。"}</span></div></div><div className="workspace-entry-actions"><Button color="primary" disabled={!accessUrl} onClick={() => accessUrl && window.open(accessUrl, "_blank", "noopener,noreferrer")}>打开工作空间<ExternalLink aria-hidden size={16} /></Button><Button onClick={() => controller.navigate(`/console/workspaces/${encodeURIComponent(detail.id)}/models`)} variant="outline">模型配置</Button><Button onClick={() => void controller.refreshCurrentPage()} variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button></div></div><dl className="workspace-primary-facts"><div><dt>交付模式</dt><dd>{presentWorkspaceDeliveryModel(detail.deliveryModel)}</dd></div><div><dt>资源就绪</dt><dd>{presentWorkspaceResourceReadiness(detail.resourceReadiness)}</dd></div><div><dt>应用可用</dt><dd>{presentWorkspaceApplicationAvailability(detail.applicationAvailability)}</dd></div><div><dt>权益截止</dt><dd>{formatDate(detail.paidThrough)}</dd></div></dl></section>
+        <section className="panel workspace-identity-panel"><div className="workspace-heading"><div><h2>{detail.name || "未命名工作空间"}</h2><div className={`workspace-availability workspace-availability--${lifecycle.known ? lifecycle.kind : "pending"}`}><strong>{lifecycle.label}</strong><span>{accessSubtitle}</span></div></div><div className="workspace-entry-actions"><Button color="primary" disabled={!accessUrl} onClick={() => accessUrl && window.open(accessUrl, "_blank", "noopener,noreferrer")}>打开工作空间<ExternalLink aria-hidden size={16} /></Button><Button onClick={() => controller.navigate(`/console/workspaces/${encodeURIComponent(detail.id)}/models`)} variant="outline">模型配置</Button><Button onClick={() => void controller.refreshCurrentPage()} variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button></div></div><dl className="workspace-primary-facts"><div><dt>交付模式</dt><dd>{presentWorkspaceDeliveryModel(detail.deliveryModel)}</dd></div><div><dt>资源就绪</dt><dd>{presentWorkspaceResourceReadiness(detail.resourceReadiness)}</dd></div><div><dt>应用可用</dt><dd>{presentWorkspaceApplicationAvailability(detail.applicationAvailability)}</dd></div><div><dt>权益截止</dt><dd>{formatDate(detail.paidThrough)}</dd></div></dl></section>
         <div className="workspace-detail-tabs">
           <SegmentedControl<OwnerDetailTab>
             ariaLabel="工作空间详情分类"
@@ -101,12 +114,20 @@ function WorkspaceOwnerDetailPage({ controller }: { controller: WorkspaceDetailC
           />
         </div>
         {activeTab === "overview" ? <>
+          <WorkspaceServerlessLifecyclePanel onRefresh={controller.refreshCurrentPage} onWorkspaceChanged={controller.refreshCurrentPage} session={controller.session} workspace={detail} />
           <WorkspaceApplicationCredentialsPanel session={controller.session} workspaceId={detail.id} />
           {controller.session && detail.state === "active" ? <NativeDefaultAppUpgrade actorId={controller.session.user.id} csrfToken={controller.session.csrfToken} onUpgraded={controller.refreshCurrentPage} workspaceId={detail.id} /> : null}
           <section className="panel workspace-technical-panel"><details className="workspace-technical-details"><summary><span>技术详情</span><ChevronDown aria-hidden size={16} /></summary><div className="workspace-technical-details__body">
             <dl className="data-list">
               <div><dt>工作空间编号</dt><dd><code>{detail.id}</code></dd></div>
               <div><dt>lifecycle status</dt><dd><code>{detail.state}</code></dd></div>
+              {detail.billingMode ? <div><dt>billing mode</dt><dd><code>{detail.billingMode}</code></dd></div> : null}
+              {detail.tierCode ? <div><dt>tier code</dt><dd><code>{detail.tierCode}</code></dd></div> : null}
+              {detail.region ? <div><dt>region</dt><dd><code>{detail.region}</code></dd></div> : null}
+              {detail.hotRetentionUntil ? <div><dt>hot retention until</dt><dd><code>{detail.hotRetentionUntil}</code></dd></div> : null}
+              {detail.coldRetentionUntil ? <div><dt>cold retention until</dt><dd><code>{detail.coldRetentionUntil}</code></dd></div> : null}
+              {detail.archiveSizeBytes ? <div><dt>archive size bytes</dt><dd><code>{detail.archiveSizeBytes}</code></dd></div> : null}
+              {detail.archiveSha256 ? <div><dt>archive sha256</dt><dd><code>{detail.archiveSha256}</code></dd></div> : null}
               <div><dt>delivery model</dt><dd><code>{detail.deliveryModel || "-"}</code></dd></div>
               <div><dt>resource readiness</dt><dd><code>{detail.resourceReadiness || "-"}</code></dd></div>
               <div><dt>application availability</dt><dd><code>{detail.applicationAvailability || "-"}</code></dd></div>

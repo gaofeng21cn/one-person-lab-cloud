@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	api "opl-cloud/packages/contracts/go/api"
@@ -66,6 +68,35 @@ func (s *Service) resume(ctx context.Context, r *api.EnsureResourcesCommand, ope
 	}
 	if err = s.authorizeWorkspace(ctx, r.GetContext(), r.GetWorkspaceId(), intent.TenantID, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_PROVISIONACCEPTEDRESOURCES); err != nil {
 		return nil, err
+	}
+	if plan.GetProvider() == providerTencentTKEServerless {
+		if err = lockTenantCapacity(ctx, tx, intent.TenantID); err != nil {
+			return nil, err
+		}
+		if err = s.checkTenantCapacity(ctx, tx, intent.TenantID, intent.WorkspaceID); err != nil {
+			return nil, err
+		}
+		var frozenTarget string
+		if err = tx.QueryRowContext(ctx, `SELECT COALESCE(fabric_target_id,'') FROM fabric.resource_sets WHERE id=$1`, intent.ResourceSetID).Scan(&frozenTarget); err != nil {
+			return nil, persistenceError(err)
+		}
+		intent.Plan = proto.Clone(plan).(*api.ResourcePlanSnapshot)
+		if frozenTarget != "" {
+			intent.Plan.FabricTargetId = &frozenTarget
+		}
+		dispatch, enabled := s.Dispatcher.(resourceLifecycleDispatcher)
+		if !enabled {
+			return nil, status.Error(codes.FailedPrecondition, "serverless capacity provider not configured")
+		}
+		preflight, e := dispatch.PreflightCapacity(ctx, CapacityPreflightIntent{TenantID: intent.TenantID, WorkspaceID: intent.WorkspaceID, Plan: intent.Plan})
+		if e != nil {
+			return current, nil
+		}
+		intent.Plan.FabricTargetId = &preflight.TargetID
+		intent.CapacityZones = preflight.Zones
+		if _, err = tx.ExecContext(ctx, `UPDATE fabric.resource_sets SET fabric_target_id=$2 WHERE id=$1`, intent.ResourceSetID, preflight.TargetID); err != nil {
+			return nil, persistenceError(err)
+		}
 	}
 	result, dispatchErr := s.Dispatcher.EnsureResources(ctx, intent)
 	if dispatchErr != nil {
@@ -247,6 +278,12 @@ func (s *Service) dispatchFundingEvidence(ctx context.Context, r *api.EnsureReso
 		default:
 			return nil, false
 		}
+	case providerTencentTKEServerless:
+		if !validPlanBilling(plan) || r.GetQuoteAcceptance().GetQuote().GetTotalUsdMicros() <= 0 || r.GetInstanceAuthorizationReference() == "" {
+			return nil, false
+		}
+		return s.serverlessChargeEvidence(ctx, r.GetContext(), r.GetWorkspaceId(), r.GetObligationId(), r.GetConfirmedChargeReceiptId(),
+			r.GetQuoteAcceptance(), plan.GetPeriodDays())
 	case providerTencentTKE:
 		// Strict prepaid monthly purchase only. The confirmed charge reference is
 		// not trusted on its own: Fabric re-reads the exact confirmed wallet charge
@@ -330,7 +367,11 @@ func (s *Service) readLocalNoChargeEvidence(ctx context.Context, r *api.EnsureRe
 // provider evidence for the resource set.
 func readResourceResult(ctx context.Context, tx *sql.Tx, setID string) (*ResourceResult, error) {
 	var data []byte
-	if err := tx.QueryRowContext(ctx, `SELECT result FROM fabric.operations WHERE resource_id=$1 AND kind IN ('resource_provision','resource_resize') AND status='succeeded' AND observation_result='confirmed' ORDER BY completed_at DESC, id DESC LIMIT 1`, setID).Scan(&data); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT result FROM (
+		SELECT result, completed_at AS confirmed_at, id FROM fabric.operations WHERE resource_id=$1 AND kind IN ('resource_provision','resource_resize') AND status='succeeded' AND observation_result='confirmed'
+		UNION ALL
+		SELECT approved_input->'resources', updated_at, id FROM fabric.resource_actions WHERE resource_set_id=$1 AND action IN ('start','restore') AND observation_result='confirmed'
+	) AS history ORDER BY confirmed_at DESC, id DESC LIMIT 1`, setID).Scan(&data); err != nil {
 		return nil, err
 	}
 	var result ResourceResult

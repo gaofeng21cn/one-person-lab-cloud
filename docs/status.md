@@ -426,6 +426,50 @@ chronological snapshots.
   PG16 `-race` owner suites, BFF HTTP unit suites, and Playwright browser
   acceptance pass; live Tencent/TKE paid upgrade/downgrade qualification remains
   open in [roadmap.md](roadmap.md).
+- **Serverless Pure-Container Lifecycle, Whole-Day Stop-Refund & COS Cold Archive (Wave 3 / Stages 6.1–6.5 Cloud Code-Complete; Pending Instance Qualification)**:
+  - **Contracts, Schemas & 3-Tier Catalog (Stage 6.1)**: `packages/contracts/proto/internal.proto`,
+    `docs/spec/target/03_api_contract_complete.yaml`, `packages/contracts/go/serverless_settlement.go`
+    (`ServerlessStopRefundMicros`), and the owner migrations (`0006_serverless_tiers_and_daily_pricing.sql`,
+    `0005_serverless_stop_refund.sql`, `0003_serverless_lifecycle_and_archive.sql`,
+    `0006_reversible_delivery_drain.sql`, `0005_serverless_lifecycle_and_custody.sql`)
+    define the bundled tiers (`air-2c4g-30g` `$2/day`, `pro-8c16g-100g` `$6/day`, profile-gated
+    `ultra-gpu-100g` `$40/day`), `7d`/`30d` integer daily ceiling periods (`SERVERLESS_CEILING`),
+    Workspace states (`stopped_hot`, `archiving`, `archived_cold`, `restoring`),
+    `{Stop,Start,Archive,Restore}Workspace` + `GetArchiveDownloadLink`, Gateway `stop_refund`,
+    and Ledger `workspace.stop_refund.v1` / `workspace.archive_confirmed.v1` receipts.
+  - **Fabric `tencent-tke-serverless` Adapter (Stage 6.2)**: `services/fabric/internal/fabric/tencent_serverless_*.go`,
+    `services/fabric/coordination/{serverless_lifecycle,tencent_serverless_dispatch,local_lifecycle_dispatch}.go`,
+    and `services/internal/tkeapply/{placement,workspace_pods}.go` implement Super Node AMD/GPU
+    scheduling, read-only `PreflightCapacity` (separating deterministic `ErrServerlessCapacityRejected`
+    from transient `ErrServerlessUnavailable`), pay-as-you-go `CLOUD_BSSD` immediate deletion,
+    `StopResources` (`pod_absent` readback), `ArchiveResources` (COS `tar.zst` SHA-256/`HEAD`
+    confirmation before disk release), `RestoreResources`, presigned `GetArchiveDownloadUrl`, and
+    replayable `OBSERVATION_REJECTED` readbacks on terminal `StartResources`/`RestoreResources` refusals.
+  - **Workspace, Serve, Gateway, Ledger & BFF Coordination (Stage 6.3)**: `services/serve/internal/delivery/delivery_lifecycle.go`
+    provides reversible route fencing (`DrainDelivery`/`RestoreDelivery`);
+    `services/workspace/internal/launch/{serverless,serverless_effects,serverless_sweep,serverless_terms}.go`
+    orchestrates `{Stop,Start,Archive,Restore}Workspace` + `GetArchiveDownloadLink`, exact whole-day refund
+    settlement, pre-derived `ARCHIVEWORKSPACE` authorization contexts for `24h` hot-retention / period-end
+    automated COS archiving (`retentionSweep`), `needs_attention` fencing on `90d` cold-archive expiration
+    (`expire_workspace_archive` — blocking download/restore for explicit closeout instead of silent deletion),
+    and `OBSERVATION_REJECTED` payment refund + `'restoring' -> 'archived_cold'` recovery;
+    `apps/console-bff/internal/httpapi/workspace.go` publishes `/api/v2/workspaces/{workspaceId}/{stop,start,archive,restore,archive-download-link}`;
+    `services/gateway-integration/identity/authorization.go` enforces `stop_refund` cumulative caps and
+    `GETARCHIVEDOWNLOADLINK` -> `GETFABRICARCHIVEDOWNLOADURL` and `ARCHIVEWORKSPACE` continuations.
+  - **Console UI & Stage 6.5 Cloud Tooling (Stages 6.4–6.5 Cloud-Side)**: `apps/console-ui` ships three-tier
+    serverless launch with `7 天封顶 / 30 天封顶` selection, `WorkspaceServerlessLifecyclePanel`,
+    `adminOperationKinds` vocabulary parity, `ui-ssot-guard` copy checks, and Playwright browser tests;
+    Stage 6.5 adds `deploy/portable/compose.fabric-tencent-tke-serverless.yaml`,
+    `services/fabric/ops/production-readiness.ts` / `tools/ops/production-manifest.ts` readiness validators,
+    non-spending `tools/workspace-qualification-tencent-tke-serverless.ts`, and
+    `tools/workspace-prepaid-retirement-census.ts`.
+  - **Verification Scope**: Locally verified via Go `-race` non-PG suites, disposable PostgreSQL 16
+    migrations and owner coordination suites (all packages pass except the 4 pre-existing baseline failures
+    in `services/serve/internal/delivery` unrelated to `delivery_lifecycle_postgres_test.go`),
+    `verify:generated-contracts`, `verify:openapi`, Console UI `typecheck`/`lint`/`vite build`,
+    `test:source` (`1817/1817`), `test:ownership`, `test:browser:workspace-lifecycle` (`58/58`), and
+    `validate:product-boundary`. Live `opl-instance-medopl` TKE Serverless qualification and prepaid CVM
+    NodePool retirement remain open Instance obligations in [roadmap.md](roadmap.md).
 - **Fail-Closed Serve Data-Plane Entitlement Gate & Native Admin Wallet Backend**:
   `services/serve/internal/delivery/access.go` enforces the Workspace access
   entitlement verdict fail-closed (admitting only `permitted`, returning `403` on
@@ -450,5 +494,8 @@ chronological snapshots.
   execution on Tencent/TKE, J0 READY qualification bound to the latest
   Candidate, end-to-end custom Agent Package build-to-serve production delivery,
   live Tencent/TKE paid PlanChange (D17), automatic renewal, and Workspace revival
-  (`ReviveWorkspace`) qualification, and installed qualification of the
-  application deployment driver (tracked in [roadmap.md](roadmap.md)).
+  (`ReviveWorkspace`) qualification, live `opl-instance-medopl` protected
+  `tencent-tke-serverless` qualification (`pilot-ready` / `production-proven`)
+  and post-census legacy prepaid `tencent-tke` CVM NodePool & CBS recycle-bin
+  retirement, and installed qualification of the application deployment driver
+  (tracked in [roadmap.md](roadmap.md)).

@@ -70,6 +70,8 @@ export interface AgentWorkspaceLaunchController extends WorkspaceLaunchControlle
   setAgentCapabilityVersionId: (value: string) => void;
   agentComputePlanId: string;
   agentStoragePlanId: string;
+  agentPeriodDays: number | undefined;
+  setAgentPeriodDays: (periodDays: number) => void;
   setAgentWorkspaceOffer: (computePlanId: string, storagePlanId: string) => void;
   agentModelSelections: Record<string, string>;
   setAgentModelSelection: (slot: string, modelId: string) => void;
@@ -151,6 +153,7 @@ export function useWorkspaceLaunchController({
   const [agentCapabilityVersionId, setAgentCapabilityVersionIdState] = useState("");
   const [agentComputePlanId, setAgentComputePlanIdState] = useState("");
   const [agentStoragePlanId, setAgentStoragePlanIdState] = useState("");
+  const [agentPeriodDays, setAgentPeriodDaysState] = useState<number | undefined>(undefined);
   const [agentModelSelections, setAgentModelSelections] = useState<Record<string, string>>({});
   const [agentQuote, setAgentQuote] = useState<WorkspaceQuoteDTO | null>(null);
   const [agentOperation, setAgentOperation] = useState<WorkspaceOwnerOperationDTO | null>(null);
@@ -188,6 +191,7 @@ export function useWorkspaceLaunchController({
     setAgentCapabilityVersionIdState("");
     setAgentComputePlanIdState("");
     setAgentStoragePlanIdState("");
+    setAgentPeriodDaysState(undefined);
     setAgentModelSelections({});
     setAgentQuote(null);
     setAgentOperation(null);
@@ -251,9 +255,18 @@ export function useWorkspaceLaunchController({
         // Preserve only an exact owner-published pair, never two independent defaults.
         const selected = available.find((p) => p.id === agentComputePlanId && p.workspaceOffers?.some((o) => o.storagePlanId === agentStoragePlanId));
         const first = available.find((p) => p.workspaceOffers?.length);
+        const activePlan = selected ?? first;
+        const activeOffer = activePlan?.workspaceOffers?.find((o) => o.storagePlanId === (selected ? agentStoragePlanId : first?.workspaceOffers?.[0].storagePlanId))
+          ?? activePlan?.workspaceOffers?.[0];
         if (!selected) {
           setAgentComputePlanIdState(first?.id ?? "");
           setAgentStoragePlanIdState(first?.workspaceOffers?.[0].storagePlanId ?? "");
+        }
+        if (activePlan?.billingMode === "serverless_ceiling" && activeOffer?.allowedPeriodDays?.length) {
+          const allowed = activeOffer.allowedPeriodDays;
+          setAgentPeriodDaysState((prev) => (prev !== undefined && allowed.includes(prev) ? prev : (allowed.includes(30) ? 30 : allowed[allowed.length - 1])));
+        } else {
+          setAgentPeriodDaysState(undefined);
         }
       }).catch((error) => {
         if (!current()) return;
@@ -360,9 +373,24 @@ export function useWorkspaceLaunchController({
   const setAgentRuntimeVersionId = (value: string) => { setAgentRuntimeVersionIdState(value); invalidateQuote(); };
   const setAgentCapabilityVersionId = (value: string) => { setAgentCapabilityVersionIdState(value); invalidateQuote(); };
   const setAgentWorkspaceOffer = (computePlanId: string, storagePlanId: string) => {
-    if (!agentComputePlans.some((p) => p.id === computePlanId && p.workspaceOffers?.some((o) => o.storagePlanId === storagePlanId))) return;
+    const plan = agentComputePlans.find((p) => p.id === computePlanId);
+    const offer = plan?.workspaceOffers?.find((o) => o.storagePlanId === storagePlanId);
+    if (!plan || !offer) return;
     setAgentComputePlanIdState(computePlanId);
     setAgentStoragePlanIdState(storagePlanId);
+    if (plan.billingMode === "serverless_ceiling" && offer.allowedPeriodDays?.length) {
+      const allowed = offer.allowedPeriodDays;
+      setAgentPeriodDaysState((prev) => (prev !== undefined && allowed.includes(prev) ? prev : (allowed.includes(30) ? 30 : allowed[allowed.length - 1])));
+    } else {
+      setAgentPeriodDaysState(undefined);
+    }
+    invalidateQuote();
+  };
+  const setAgentPeriodDays = (periodDays: number) => {
+    const plan = agentComputePlans.find((p) => p.id === agentComputePlanId);
+    const offer = plan?.workspaceOffers?.find((o) => o.storagePlanId === agentStoragePlanId);
+    if (plan?.billingMode !== "serverless_ceiling" || !offer?.allowedPeriodDays?.includes(periodDays)) return;
+    setAgentPeriodDaysState(periodDays);
     invalidateQuote();
   };
   const setAgentModelSelection = (slot: string, modelId: string) => { setAgentModelSelections((current) => ({ ...current, [slot]: modelId })); invalidateQuote(); };
@@ -408,7 +436,10 @@ export function useWorkspaceLaunchController({
       : { kind: "agent" as const, capabilityVersionId: selectedCapability!.id };
     void createWorkspaceQuote({
       purpose: "deploy", applicationSelection, computePlanId: agentComputePlanId,
-      storagePlanId: agentStoragePlanId, modelSelections, periodMonths: 1
+      storagePlanId: agentStoragePlanId, modelSelections, periodMonths: 1,
+      ...(selectedOffer && agentComputePlans.find((p) => p.id === agentComputePlanId)?.billingMode === "serverless_ceiling" && agentPeriodDays !== undefined
+        ? { periodDays: agentPeriodDays }
+        : {})
     }, session.csrfToken, `workspace-quote:${crypto.randomUUID()}`).then((quote) => {
       if (!stillCurrent() || requestedRevision !== quoteRevision.current) return;
       setAgentQuote(quote);
@@ -533,6 +564,8 @@ export function useWorkspaceLaunchController({
     setAgentCapabilityVersionId,
     agentComputePlanId,
     agentStoragePlanId,
+    agentPeriodDays,
+    setAgentPeriodDays,
     setAgentWorkspaceOffer,
     agentModelSelections,
     setAgentModelSelection,

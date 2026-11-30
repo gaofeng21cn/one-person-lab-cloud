@@ -87,7 +87,7 @@ func (s *Service) PutManagedSecret(ctx context.Context, r *api.ManagedSecretComm
 		return nil, err
 	}
 	stored, err := s.Dispatcher.PutManagedSecret(ctx, PutManagedSecretIntent{
-		TenantID: tenant, AccountID: resourceResult.Binding.GetAccountId(), WorkspaceID: workspace, WorkspaceAPIKeyID: r.GetWorkspaceApiKeyId(),
+		TenantID: tenant, AccountID: resourceResult.Binding.GetAccountId(), FabricTargetID: resourceResult.Placement.GetFabricTargetId(), WorkspaceID: workspace, WorkspaceAPIKeyID: r.GetWorkspaceApiKeyId(),
 		SecretRef: r.GetSecretDeliveryReference(), Fingerprint: r.GetFingerprint(), GatewayAPIKey: r.GetGatewayApiKey(),
 		IdempotencyKey: idempotencyKey,
 	})

@@ -161,7 +161,8 @@ function tenantTxKindLabel(kind: string): string {
     refund: "工作空间退款",
     recharge: "管理员充值",
     debit: "余额扣减",
-    business_refund: "业务退款"
+    business_refund: "业务退款",
+    stop_refund: "停机剩余整天退费"
   } as Record<string, string>)[kind] || kind;
 }
 

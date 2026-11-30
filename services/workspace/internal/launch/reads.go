@@ -17,7 +17,9 @@ import (
 )
 
 const workspaceColumns = `w.id,w.tenant_id,w.name,w.status,w.compute_plan_id,w.storage_plan_id,w.created_at,w.updated_at,w.version,w.model_configuration_version,
-	COALESCE(o.accepted_input,'{}'::jsonb),COALESCE(o.result,'{}'::jsonb),s.current_period_end`
+	COALESCE(o.accepted_input,'{}'::jsonb),COALESCE(o.result,'{}'::jsonb),s.current_period_end,
+    w.billing_mode,w.tier_code,w.fabric_target_id,w.region,w.stopped_at,w.hot_retention_until,
+    w.archived_at,w.cold_retention_until,w.archive_size_bytes,w.archive_sha256,w.daily_usd_micros,w.current_period_days`
 const workspaceJoin = ` FROM workspace.workspaces w LEFT JOIN workspace.operations o ON o.id=w.active_operation_id
 	LEFT JOIN workspace.subscriptions s ON s.workspace_id=w.id`
 
@@ -28,14 +30,42 @@ func scanWorkspace(row rowScanner) (*api.Workspace, string, error) {
 	var tenant, state string
 	var created, updated time.Time
 	var input, result []byte
-	var periodEnd sql.NullTime
-	if err := row.Scan(&w.Id, &tenant, &w.Name, &state, &w.ComputePlanId, &w.StoragePlanId, &created, &updated, &w.Version, &w.ModelConfigurationVersion, &input, &result, &periodEnd); err != nil {
+	var periodEnd, stopped, hotUntil, archived, coldUntil sql.NullTime
+	var mode, tier, target, region, archiveSHA sql.NullString
+	var archiveSize, daily sql.NullInt64
+	var days sql.NullInt32
+	if err := row.Scan(&w.Id, &tenant, &w.Name, &state, &w.ComputePlanId, &w.StoragePlanId, &created, &updated, &w.Version, &w.ModelConfigurationVersion, &input, &result, &periodEnd, &mode, &tier, &target, &region, &stopped, &hotUntil,
+		&archived, &coldUntil, &archiveSize, &archiveSHA, &daily, &days); err != nil {
 		return nil, "", dbError(err)
 	}
 	// The accepted period is this owner's own confirmed subscription projection;
 	// a Workspace whose obligation has no confirmed period yet reports none.
 	if periodEnd.Valid {
 		w.CurrentPeriodEnd = timestamppb.New(periodEnd.Time.UTC())
+	}
+	if mode.Valid {
+		billing := api.WorkspaceBillingModeEnum(api.WorkspaceBillingModeEnum_value["WORKSPACE_BILLING_MODE_ENUM_"+mode.String])
+		if billing == 0 {
+			return nil, "", status.Error(codes.DataLoss, "stored Workspace billing mode is invalid")
+		}
+		w.BillingMode = &billing
+	}
+	w.TierCode, w.FabricTargetId, w.Region, w.ArchiveSha256 = nullableString(tier), nullableString(target), nullableString(region), nullableString(archiveSHA)
+	for source, dest := range map[*sql.NullTime]**timestamppb.Timestamp{
+		&stopped: &w.StoppedAt, &hotUntil: &w.HotRetentionUntil, &archived: &w.ArchivedAt, &coldUntil: &w.ColdRetentionUntil,
+	} {
+		if source.Valid {
+			*dest = timestamppb.New(source.Time.UTC())
+		}
+	}
+	if archiveSize.Valid {
+		w.ArchiveSizeBytes = proto.Int64(archiveSize.Int64)
+	}
+	if daily.Valid {
+		w.DailyUsdMicros = proto.Int64(daily.Int64)
+	}
+	if days.Valid {
+		w.CurrentPeriodDays = proto.Int32(days.Int32)
 	}
 	v, ok := api.WorkspaceStatusEnum_value["WORKSPACE_STATUS_ENUM_"+strings.ToUpper(state)]
 	if !ok || v == 0 {
@@ -82,9 +112,14 @@ func scanWorkspace(row rowScanner) (*api.Workspace, string, error) {
 		}
 		w.ResourceReadiness = resourceReadiness(readback)
 	}
-	if state == "failed" || state == "deleted" || state == "suspended" {
+	switch state {
+	case "stopped_hot", "archiving", "archived_cold", "restoring":
 		w.ApplicationAvailability = api.WorkspaceApplicationAvailabilityEnum_WORKSPACE_APPLICATION_AVAILABILITY_ENUM_UNAVAILABLE
-	} else if state != "provisioning" {
+		w.ResourceReadiness = api.WorkspaceResourceReadinessEnum_WORKSPACE_RESOURCE_READINESS_ENUM_UNAVAILABLE
+	case "failed", "deleted", "suspended":
+		w.ApplicationAvailability = api.WorkspaceApplicationAvailabilityEnum_WORKSPACE_APPLICATION_AVAILABILITY_ENUM_UNAVAILABLE
+	case "provisioning":
+	default:
 		w.ApplicationAvailability = api.WorkspaceApplicationAvailabilityEnum_WORKSPACE_APPLICATION_AVAILABILITY_ENUM_UNKNOWN
 	}
 	// An accepted quote alone confers no paid period, and this owner never

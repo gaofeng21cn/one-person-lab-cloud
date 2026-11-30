@@ -9,11 +9,19 @@ import { formatDate } from "../../console-model.ts";
 import { Alert, Button } from "../ui/index.ts";
 
 const statusLabels = { requested: "等待确认", confirmed: "已确认", rejected: "已拒绝", unknown: "结果未确认" };
-const kindLabels = { charge: "扣款", refund: "退款", recharge: "充值" };
+const kindLabels: Record<string, string> = {
+  charge: "扣款",
+  refund: "退款",
+  recharge: "充值",
+  debit: "扣减",
+  business_refund: "业务退款",
+  stop_refund: "停机剩余整天退费"
+};
 const purposeLabels: Record<string, string> = {
   base_period: "订阅周期", upgrade_supplement: "升级补差", base_period_delete: "删除退款",
   upgrade_failure_full: "升级失败退款", supplement_delete_unused: "未用补差退款",
-  next_period_plan_failure_full: "下周期变更失败退款", recharge: "充值"
+  next_period_plan_failure_full: "下周期变更失败退款", recharge: "充值",
+  serverless_ceiling: "按日封顶预付", serverless_stop_refund: "关机退回剩余整天"
 };
 
 type ReadState = { session: AuthSession | null; workspaceId: string; cursor: string; revision: number; page?: WorkspaceTransactionPage; error?: string };

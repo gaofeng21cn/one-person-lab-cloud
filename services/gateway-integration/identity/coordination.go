@@ -88,20 +88,48 @@ func (s *Service) Debit(ctx context.Context, r *api.WalletDebitCommand) (*api.Wa
 	})
 }
 
-// Refund reverses one confirmed charge for a confirmed deletion or a confirmed
-// provider rejection on renewal. A refund names the original charge and its
-// entitlement, and is never issued for an unknown original outcome.
+// Refund reverses a confirmed charge against one Workspace-owned entitlement.
 func (s *Service) Refund(ctx context.Context, r *api.WalletRefundCommand) (*api.WalletOperation, error) {
-	deletionReceipt := strings.TrimSpace(r.GetConfirmedDeletionReceiptId())
-	renewalRejectionRef := strings.TrimSpace(r.GetConfirmedRenewalRejectionReference())
-	if strings.TrimSpace(r.GetOriginalWalletOperationId()) == "" || strings.TrimSpace(r.GetRefundPolicyVersionId()) == "" || (deletionReceipt == "") == (renewalRejectionRef == "") {
-		return nil, status.Error(codes.InvalidArgument, "original charge, refund policy and exactly one confirmed deletion receipt or renewal rejection reference are required")
+	req, err := workspaceRefundRequest(r)
+	if err != nil {
+		return nil, err
 	}
-	return s.walletAction(ctx, walletActionRequest{
+	return s.walletAction(ctx, req)
+}
+
+func workspaceRefundRequest(r *api.WalletRefundCommand) (walletActionRequest, error) {
+	deletion := strings.TrimSpace(r.GetConfirmedDeletionReceiptId())
+	rejection := strings.TrimSpace(r.GetConfirmedRenewalRejectionReference())
+	stop := strings.TrimSpace(r.GetConfirmedStopActionReference())
+	count := 0
+	for _, ref := range []string{deletion, rejection, stop} {
+		if ref != "" {
+			count++
+		}
+	}
+	if strings.TrimSpace(r.GetOriginalWalletOperationId()) == "" || strings.TrimSpace(r.GetRefundPolicyVersionId()) == "" || count != 1 {
+		return walletActionRequest{}, status.Error(codes.InvalidArgument, "original charge, refund policy and exactly one confirmed deletion, renewal rejection or stop reference are required")
+	}
+	req := walletActionRequest{
 		call: r.GetContext(), kind: "refund", workspaceID: r.GetWorkspaceId(), amount: r.GetAmountUsdMicros(),
 		currency: "USD", businessKey: walletBusinessKey(r.GetContext()), original: r.GetOriginalWalletOperationId(),
-		entitlement: r.GetRefundPolicyVersionId(), deletionReceipt: deletionReceipt, renewalRejectionRef: renewalRejectionRef,
-	})
+		entitlement: r.GetRefundPolicyVersionId(), deletionReceipt: deletion, renewalRejectionRef: rejection,
+	}
+	if stop != "" {
+		period := strings.TrimSpace(r.GetSubscriptionPeriodId())
+		if period == "" {
+			return walletActionRequest{}, status.Error(codes.InvalidArgument, "stop refund requires a subscription period")
+		}
+		req.kind, req.purpose, req.entitlement = "stop_refund", "serverless_stop_refund", stop
+		req.stopRefund = &stopRefundEntitlement{period, r.GetRefundPolicyVersionId(), stop}
+	}
+	return req, nil
+}
+
+type stopRefundEntitlement struct {
+	SubscriptionPeriodID         string `json:"subscriptionPeriodId"`
+	RefundPolicyVersionID        string `json:"refundPolicyVersionId"`
+	ConfirmedStopActionReference string `json:"confirmedStopActionReference"`
 }
 
 // ReadWalletAction returns the owner's recorded answer for one wallet operation.
@@ -178,6 +206,8 @@ func (s *Service) ReadWalletAction(ctx context.Context, r *api.WalletReadbackReq
 type walletActionRequest struct {
 	call                *api.CallContext
 	kind                string
+	purpose             string
+	stopRefund          *stopRefundEntitlement
 	workspaceID         string
 	amount              int64
 	currency            string
@@ -236,7 +266,7 @@ func (s *Service) walletAction(ctx context.Context, req walletActionRequest) (*a
 	}
 	var binding WalletBinding
 	var err error
-	if req.kind == "refund" {
+	if req.kind == "refund" || req.kind == "stop_refund" {
 		original, readErr := s.GatewayStore.ReadWalletOperation(ctx, req.original)
 		if readErr == ErrGatewayWalletUnknown || (readErr == nil && (original.TenantID != tenantID || original.WorkspaceID != req.workspaceID)) {
 			return nil, status.Error(codes.FailedPrecondition, "refund does not identify the original charge")
@@ -254,18 +284,27 @@ func (s *Service) walletAction(ctx context.Context, req walletActionRequest) (*a
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "Gateway wallet binding unavailable")
 	}
+	var entitlementSnapshot []byte
+	if req.stopRefund != nil {
+		entitlementSnapshot, err = json.Marshal(req.stopRefund)
+		if err != nil {
+			return nil, status.Error(codes.Internal, "encode stop refund entitlement")
+		}
+	}
 	fingerprint := walletRequestFingerprint(req)
 	record, existing, err := s.GatewayStore.ReserveWalletOperation(ctx, WalletRecord{
-		ID:                   "wallet-op-" + shortDigest(req.businessKey),
-		TenantID:             tenantID,
-		WorkspaceID:          req.workspaceID,
-		WalletBindingID:      binding.ID,
-		Kind:                 req.kind,
-		AmountUSDMicros:      req.amount,
-		OriginalOperationID:  req.original,
-		BusinessKey:          req.businessKey,
-		RequestFingerprint:   fingerprint,
-		RefundEntitlementRef: req.entitlement,
+		ID:                        "wallet-op-" + shortDigest(req.businessKey),
+		TenantID:                  tenantID,
+		WorkspaceID:               req.workspaceID,
+		WalletBindingID:           binding.ID,
+		Kind:                      req.kind,
+		AmountUSDMicros:           req.amount,
+		OriginalOperationID:       req.original,
+		BusinessKey:               req.businessKey,
+		RequestFingerprint:        fingerprint,
+		RefundEntitlementRef:      req.entitlement,
+		Purpose:                   req.purpose,
+		RefundEntitlementSnapshot: entitlementSnapshot,
 	})
 	if err == ErrGatewayWalletConflict {
 		return nil, status.Error(codes.FailedPrecondition, "wallet command differs from its original execution")
@@ -301,7 +340,7 @@ func (s *Service) walletAction(ctx context.Context, req walletActionRequest) (*a
 		return nil, status.Error(codes.FailedPrecondition, "the tenant wallet binding subject is invalid")
 	}
 	operation := "subtract"
-	if req.kind == "refund" {
+	if req.kind == "refund" || req.kind == "stop_refund" {
 		operation = "add"
 	}
 	externalCode := gatewayAdjustmentCode(record.BusinessKey)
@@ -821,7 +860,9 @@ func (s *Service) authorizeWalletBinding(ctx context.Context, call *api.CallCont
 
 func (s *Service) authorizeWalletWrite(ctx context.Context, call *api.CallContext, kind, renewalRejectionRef, tenantID, workspaceID string) error {
 	action := api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CHARGEACCEPTEDOBLIGATION
-	if kind == "refund" {
+	if kind == "stop_refund" {
+		action = api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDSTOPPEDWORKSPACE
+	} else if kind == "refund" {
 		if renewalRejectionRef != "" {
 			action = api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDRENEWALFAILURE
 		} else {
@@ -904,6 +945,9 @@ func walletRequestFingerprint(req walletActionRequest) string {
 	parts := []string{req.kind, req.workspaceID, req.businessKey, req.original, req.entitlement, req.deletionReceipt}
 	if req.renewalRejectionRef != "" {
 		parts = append(parts, req.renewalRejectionRef)
+	}
+	if req.stopRefund != nil {
+		parts = append(parts, req.stopRefund.SubscriptionPeriodID, req.stopRefund.RefundPolicyVersionID)
 	}
 	return shortDigest(strings.Join(parts, "\x00") + "|" + itoa(req.amount))
 }
