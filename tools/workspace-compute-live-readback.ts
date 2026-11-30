@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { candidateInstallationIdentity, validateCloudCandidateReceipt } from "./cloud-candidate-receipt.ts";
+import { candidateInstallationIdentity, CLOUD_REPOSITORY, validateCloudCandidateReceipt } from "./cloud-candidate-receipt.ts";
 import { projectComputeReadbackError } from "./workspace-fabric-dispatch-error-readback.ts";
 import {
   workspaceComputeBindingSql, decodeWorkspaceComputeBinding,
@@ -313,7 +313,7 @@ export function validateWorkspaceComputeLiveReadbackReceipt(value: unknown): Wor
   provenance(r.provenance);
   const c = exact(r.candidate, ["candidateReceiptDigest", "cloudImageDigest", "cloudImageRef", "cloudImageRevision", "cloudRuntimeChildDigest", "productSha", "productTree"]);
   if (![c.candidateReceiptDigest, c.cloudImageDigest, c.cloudRuntimeChildDigest].every(digest) || !SHA.test(String(c.productSha)) || !SHA.test(String(c.productTree)) ||
-      c.cloudImageRevision !== c.productSha || c.cloudImageRef !== `ghcr.io/gaofeng21cn/one-person-lab-cloud@${c.cloudImageDigest}`) fail();
+      c.cloudImageRevision !== c.productSha || c.cloudImageRef !== `ghcr.io/${CLOUD_REPOSITORY}@${c.cloudImageDigest}`) fail();
   if (r.installation !== null) {
     const i = exact(r.installation, ["podUidDigest", "deploymentUidDigest", "replicaSetUidDigest", "imageIndexDigest", "platformDigest", "runtimeDigest"]);
     if (!Object.values(i).every(digest) || i.imageIndexDigest !== c.cloudImageDigest || i.platformDigest !== c.cloudRuntimeChildDigest ||

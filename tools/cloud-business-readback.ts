@@ -5,9 +5,8 @@ import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { pathToFileURL } from "node:url";
 import { Readable } from "node:stream";
-import { candidateInstallationIdentity, canonicalJson } from "./cloud-candidate-receipt.ts";
+import { candidateInstallationIdentity, CLOUD_REPOSITORY, canonicalJson } from "./cloud-candidate-receipt.ts";
 
-const CLOUD = "gaofeng21cn/one-person-lab-cloud";
 const INSTANCE = "gaofeng21cn/opl-instance-medopl";
 const WORKFLOW = ".github/workflows/cloud-business-readback.yml";
 const SHA = /^[a-f0-9]{40}$/;
@@ -105,8 +104,8 @@ export function validateCloudBusinessReadbackReceipt(value: unknown): CloudBusin
     !date(r.startedAt) || !date(r.completedAt) || Date.parse(r.completedAt) < Date.parse(r.startedAt) ||
     !SHA.test(c.productSha) || !SHA.test(c.productTree) || c.cloudImageRevision !== c.productSha ||
     !DIGEST.test(c.receiptDigest) || !DIGEST.test(c.cloudImageDigest) || !DIGEST.test(c.cloudRuntimeChildDigest) ||
-    c.cloudImageRef !== `ghcr.io/${CLOUD}@${c.cloudImageDigest}` || !DIGEST.test(i.receiptDigest) ||
-    i.repository !== INSTANCE || p.repository !== CLOUD || p.workflowPath !== WORKFLOW ||
+    c.cloudImageRef !== `ghcr.io/${CLOUD_REPOSITORY}@${c.cloudImageDigest}` || !DIGEST.test(i.receiptDigest) ||
+    i.repository !== INSTANCE || p.repository !== CLOUD_REPOSITORY || p.workflowPath !== WORKFLOW ||
     [i,p].some(a => !SHA.test(a.authoritySha) || typeof a.runId !== "string" || !ID.test(a.runId) || typeof a.runAttempt !== "string" || !ID.test(a.runAttempt)) ||
     !["gaofeng21cn", "RenDeHuang"].includes(p.actor) || p.triggeringActor !== p.actor ||
     CHECKS.some(k => typeof checks[k] !== "boolean")) fail();
@@ -121,7 +120,7 @@ export function validateCloudBusinessReadbackBinding(input: {
   let receipt: CloudBusinessReadbackReceipt;
   try { receipt = validateCloudBusinessReadbackReceipt(JSON.parse(input.receiptText)); } catch { fail(); }
   const installation = installationIdentity(input.candidate, input.installationText, input.installationRun);
-  const run = authority(input.run, CLOUD, WORKFLOW, true), raw = obj(input.run);
+  const run = authority(input.run, CLOUD_REPOSITORY, WORKFLOW, true), raw = obj(input.run);
   if (receipt.status !== "customer_reads_verified" || canonicalJson(receipt.candidate) !== canonicalJson(identity(input.candidate)) ||
     canonicalJson(receipt.installation) !== canonicalJson(installation) ||
     Object.entries(run).some(([k,v]) => obj(receipt.producer)[k] !== v) ||
