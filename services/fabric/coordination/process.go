@@ -15,12 +15,12 @@ import (
 // Start configures the target gRPC surface in the existing Fabric process.
 // Its database is explicitly separate from the legacy operation-store setting;
 // absence disables this surface without changing the legacy HTTP lifecycle.
-func Start(ctx context.Context, getenv func(string) string, dispatcher ResourceDispatcher) (*ownerservice.Bootstrap, error) {
+func Start(ctx context.Context, getenv func(string) string, dispatcher resourceProvisionDispatcher) (*ownerservice.Bootstrap, error) {
 	return StartWithEnv(ctx, ownerservice.ModuleEnv{Getenv: getenv}, dispatcher)
 }
 
 // StartWithEnv configures the target gRPC surface with isolated module transport and env.
-func StartWithEnv(ctx context.Context, env ownerservice.ModuleEnv, dispatcher ResourceDispatcher) (*ownerservice.Bootstrap, error) {
+func StartWithEnv(ctx context.Context, env ownerservice.ModuleEnv, dispatcher resourceProvisionDispatcher) (*ownerservice.Bootstrap, error) {
 	getenv := env.Env
 	if strings.TrimSpace(getenv("OPL_FABRIC_DATABASE_URL")) == "" {
 		return nil, nil

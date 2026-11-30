@@ -205,6 +205,13 @@ func projectPublicReceipt(id, receiptType, rowStatus, jobID, artifactID, payload
 func projectTypedCoordinationReceipt(id, receiptType, rowStatus string, stored receiptPayload, createdAt time.Time) *api.Receipt {
 	var embedded *api.Receipt
 	switch receiptType {
+	case StopRefundReceiptType, ArchiveConfirmedReceiptType:
+		if evidence, err := decodeServerlessEvidence(stored); err == nil {
+			var receipt api.Receipt
+			if protojson.Unmarshal(evidence.Receipt, &receipt) == nil {
+				embedded = &receipt
+			}
+		}
 	case LocalNoChargeReceiptType:
 		if raw, err := json.Marshal(stored.InputRefs["localNoCharge"]); err == nil {
 			var ev api.LocalNoChargeReceiptEvidence
@@ -294,6 +301,10 @@ func projectDomainEventReceipt(id, rowStatus, jobID, artifactID string, event *a
 
 func mapReceiptTypeToKind(receiptType string) api.ReceiptKindEnum {
 	switch receiptType {
+	case StopRefundReceiptType:
+		return api.ReceiptKindEnum_RECEIPT_KIND_ENUM_WORKSPACE_STOP_REFUND
+	case ArchiveConfirmedReceiptType:
+		return api.ReceiptKindEnum_RECEIPT_KIND_ENUM_WORKSPACE_ARCHIVE_CONFIRMED
 	case GatewayWalletAdjustmentReceiptType:
 		return api.ReceiptKindEnum_RECEIPT_KIND_ENUM_GATEWAY_WALLET_ADJUSTMENT
 	case LocalNoChargeReceiptType:

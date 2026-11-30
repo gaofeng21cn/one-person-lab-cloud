@@ -82,7 +82,10 @@ export async function listAvailableComputePlans(storagePlanId?: string): Promise
         || !Number.isInteger(offer.storageCapacityGiB) || offer.storageCapacityGiB <= 0
         || typeof offer.pricePolicyVersionId !== "string" || !offer.pricePolicyVersionId.trim()
         || typeof offer.monthlyUSDMicros !== "string" || !/^(0|[1-9]\d*)$/.test(offer.monthlyUSDMicros)
-        || BigInt(offer.monthlyUSDMicros) > 9223372036854775807n || seen.has(offer.storagePlanId)) throw new Error("invalid_workspace_offer");
+        || BigInt(offer.monthlyUSDMicros) > 9223372036854775807n
+        || (offer.dailyUSDMicros !== undefined && (typeof offer.dailyUSDMicros !== "string" || !/^(0|[1-9]\d*)$/.test(offer.dailyUSDMicros) || BigInt(offer.dailyUSDMicros) > 9223372036854775807n))
+        || (offer.allowedPeriodDays !== undefined && (!Array.isArray(offer.allowedPeriodDays) || offer.allowedPeriodDays.length === 0 || offer.allowedPeriodDays.some((d) => !Number.isInteger(d) || d < 1 || d > 31)))
+        || seen.has(offer.storagePlanId)) throw new Error("invalid_workspace_offer");
       seen.add(offer.storagePlanId);
     }
   }
@@ -129,10 +132,13 @@ export async function createWorkspaceQuote(
   const selectionMatches = input.applicationSelection.kind === "agent"
     ? value.capabilityVersionId === input.applicationSelection.capabilityVersionId && value.runtimeVersionId === undefined
     : value.runtimeVersionId === input.applicationSelection.runtimeVersionId && value.capabilityVersionId === undefined;
+  const periodMatches = input.periodDays !== undefined
+    ? value.periodDays === input.periodDays && (value.periodMonths === 1 || value.periodMonths === 0)
+    : value.periodMonths === 1;
   if (!value.id || value.purpose !== "deploy" || value.status !== "offered"
     || !selectionMatches
     || value.computePlanId !== input.computePlanId || value.storagePlanId !== input.storagePlanId
-    || value.periodMonths !== 1 || !Array.isArray(value.modelSelections)
+    || !periodMatches || !Array.isArray(value.modelSelections)
     || value.modelSelections.length !== input.modelSelections.length
     || typeof value.totalUSDMicros !== "string" || !/^(0|[1-9]\d*)$/.test(value.totalUSDMicros)
     || !value.expiresAt || !value.periodStart || !value.periodEnd
@@ -297,7 +303,19 @@ export function projectCustomerWorkspace(workspace: WorkspaceOwnerDTO): Workspac
     ...(workspace.currentPeriodEnd ? { paidThrough: workspace.currentPeriodEnd } : {}),
     ...(workspace.deliveryModel ? { deliveryModel: workspace.deliveryModel } : {}),
     ...(workspace.resourceReadiness ? { resourceReadiness: workspace.resourceReadiness } : {}),
-    ...(workspace.applicationAvailability ? { applicationAvailability: workspace.applicationAvailability } : {})
+    ...(workspace.applicationAvailability ? { applicationAvailability: workspace.applicationAvailability } : {}),
+    ...(workspace.billingMode ? { billingMode: workspace.billingMode } : {}),
+    ...(workspace.tierCode ? { tierCode: workspace.tierCode } : {}),
+    ...(workspace.fabricTargetId ? { fabricTargetId: workspace.fabricTargetId } : {}),
+    ...(workspace.region ? { region: workspace.region } : {}),
+    ...(workspace.stoppedAt ? { stoppedAt: workspace.stoppedAt } : {}),
+    ...(workspace.hotRetentionUntil ? { hotRetentionUntil: workspace.hotRetentionUntil } : {}),
+    ...(workspace.archivedAt ? { archivedAt: workspace.archivedAt } : {}),
+    ...(workspace.coldRetentionUntil ? { coldRetentionUntil: workspace.coldRetentionUntil } : {}),
+    ...(workspace.archiveSizeBytes ? { archiveSizeBytes: workspace.archiveSizeBytes } : {}),
+    ...(workspace.archiveSha256 ? { archiveSha256: workspace.archiveSha256 } : {}),
+    ...(workspace.dailyUSDMicros ? { dailyUSDMicros: workspace.dailyUSDMicros } : {}),
+    ...(workspace.currentPeriodDays !== undefined ? { currentPeriodDays: workspace.currentPeriodDays } : {})
   };
 }
 

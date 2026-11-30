@@ -115,7 +115,12 @@ func (p *Executor) SetWorkspaceApplicationRuntimeLifecycle(ctx context.Context, 
 			if desired == "running" && !workspaceApplicationDependenciesReady(input, componentName, resources) {
 				continue
 			}
-			if err := p.scaleDeployment(ctx, name, replicas, protectedresource.Target{}); err != nil {
+			scale := p.scaleDeployment
+			if deployment.Spec.Template.Spec.NodeSelector["node.kubernetes.io/instance-type"] == "eklet" &&
+				deployment.Spec.Template.Spec.NodeSelector["kubernetes.io/hostname"] == "" {
+				scale = p.Client.ScaleDeployment
+			}
+			if err := scale(ctx, name, replicas, protectedresource.Target{}); err != nil {
 				return WorkspaceApplicationRuntimeLifecycleResult{}, err
 			}
 		}

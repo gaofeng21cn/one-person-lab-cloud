@@ -31,23 +31,24 @@ func TestInProcStarterProjectsStrictlyIsolatedModuleEnvironments(t *testing.T) {
 	}
 
 	installation := map[string]string{
-		"OPL_GRPC_CERT_DIR":                pkiDir,
-		"OPL_GRPC_CA_FILE":                 filepath.Join(pkiDir, "ca.crt"),
-		"OPL_BIND_ADDRESS":                 "127.0.0.1",
-		"DATABASE_URL":                     "postgres://legacy-shared",
-		"OPL_INTERNAL_SERVICE_TOKEN":       "global-internal-token-unused",
-		"OPL_GATEWAY_DATABASE_URL":         "postgres://gateway-secret",
-		"OPL_CAPABILITY_DATABASE_URL":      "postgres://capability-secret",
-		"OPL_BUILD_DATABASE_URL":           "postgres://build-secret",
-		"OPL_RUNTIME_CONTROL_DATABASE_URL": "postgres://runtime-secret",
-		"OPL_WORKSPACE_DATABASE_URL":       "postgres://workspace-secret",
-		"OPL_RESOURCE_CATALOG_DATABASE_URL": "postgres://catalog-secret",
-		"OPL_SERVE_DATABASE_URL":           "postgres://serve-secret",
-		"OPL_FABRIC_DATABASE_URL":          "postgres://fabric-secret",
-		"OPL_LEDGER_DATABASE_URL":          "postgres://ledger-secret",
-		"OPL_CONTROL_PLANE_DATABASE_URL":   "postgres://cp-secret",
-		"TENCENTCLOUD_SECRET_KEY":          "secret-tencent-key",
-		"UNRELATED_PARENT_SECRET":          "should-never-leak",
+		"OPL_GRPC_CERT_DIR":                                pkiDir,
+		"OPL_GRPC_CA_FILE":                                 filepath.Join(pkiDir, "ca.crt"),
+		"OPL_BIND_ADDRESS":                                 "127.0.0.1",
+		"DATABASE_URL":                                     "postgres://legacy-shared",
+		"OPL_INTERNAL_SERVICE_TOKEN":                       "global-internal-token-unused",
+		"OPL_GATEWAY_DATABASE_URL":                         "postgres://gateway-secret",
+		"OPL_CAPABILITY_DATABASE_URL":                      "postgres://capability-secret",
+		"OPL_BUILD_DATABASE_URL":                           "postgres://build-secret",
+		"OPL_RUNTIME_CONTROL_DATABASE_URL":                 "postgres://runtime-secret",
+		"OPL_WORKSPACE_SERVERLESS_INSTANCE_AUTHORIZATION_REFERENCE": "workspace-instance-reference",
+		"OPL_WORKSPACE_DATABASE_URL":                       "postgres://workspace-secret",
+		"OPL_RESOURCE_CATALOG_DATABASE_URL":                "postgres://catalog-secret",
+		"OPL_SERVE_DATABASE_URL":                           "postgres://serve-secret",
+		"OPL_FABRIC_DATABASE_URL":                          "postgres://fabric-secret",
+		"OPL_LEDGER_DATABASE_URL":                          "postgres://ledger-secret",
+		"OPL_CONTROL_PLANE_DATABASE_URL":                   "postgres://cp-secret",
+		"TENCENTCLOUD_SECRET_KEY":                          "secret-tencent-key",
+		"UNRELATED_PARENT_SECRET":                          "should-never-leak",
 	}
 	for _, process := range topology.Processes {
 		principal := strings.ToUpper(strings.ReplaceAll(process.TransportPrincipal, "-", "_"))
@@ -118,6 +119,10 @@ func TestInProcStarterProjectsStrictlyIsolatedModuleEnvironments(t *testing.T) {
 		if _, leaked := env.Lookup("UNRELATED_PARENT_SECRET"); leaked {
 			t.Fatalf("%s received undeclared parent secret", process.Service)
 		}
+		reference, present := env.Lookup("OPL_WORKSPACE_SERVERLESS_INSTANCE_AUTHORIZATION_REFERENCE")
+		if (process.Service == "workspace" && reference != "workspace-instance-reference") || (process.Service != "workspace" && present) {
+			t.Fatalf("%s received incorrect serverless Instance reference projection", process.Service)
+		}
 		if process.Service != "fabric" {
 			if _, leaked := env.Lookup("TENCENTCLOUD_SECRET_KEY"); leaked {
 				t.Fatalf("%s received Fabric cloud secret", process.Service)
@@ -164,7 +169,12 @@ func TestInProcStarterLifecycleFailureAndReverseShutdown(t *testing.T) {
 		starter := &InProcStarter{
 			Modules: map[string]ModuleRunner{},
 			Environ: func() []string { return []string{"OPL_GRPC_INSECURE_LOCAL=1"} },
-			Getenv:  func(k string) string { if k == "OPL_GRPC_INSECURE_LOCAL" { return "1" }; return "" },
+			Getenv: func(k string) string {
+				if k == "OPL_GRPC_INSECURE_LOCAL" {
+					return "1"
+				}
+				return ""
+			},
 		}
 		_, err := starter.Start(context.Background(), plan.Steps[0].Process)
 		if err == nil || !strings.Contains(err.Error(), plan.Steps[0].Service()) {
@@ -186,9 +196,14 @@ func TestInProcStarterLifecycleFailureAndReverseShutdown(t *testing.T) {
 			}
 		}
 		composer := Composer{
-			Plan:            plan,
-			Checker:         &fakeReadiness{attempts: map[string]int{}, rule: func(owner string, _ int) bool { return owner != failingOwner }},
-			Starter:         &InProcStarter{Modules: modules, Environ: func() []string { return []string{"OPL_GRPC_INSECURE_LOCAL=1"} }, Getenv: func(k string) string { if k == "OPL_GRPC_INSECURE_LOCAL" { return "1" }; return "" }},
+			Plan:    plan,
+			Checker: &fakeReadiness{attempts: map[string]int{}, rule: func(owner string, _ int) bool { return owner != failingOwner }},
+			Starter: &InProcStarter{Modules: modules, Environ: func() []string { return []string{"OPL_GRPC_INSECURE_LOCAL=1"} }, Getenv: func(k string) string {
+				if k == "OPL_GRPC_INSECURE_LOCAL" {
+					return "1"
+				}
+				return ""
+			}},
 			Timeout:         time.Second,
 			Interval:        time.Millisecond,
 			ShutdownTimeout: 100 * time.Millisecond,
@@ -220,9 +235,14 @@ func TestInProcStarterLifecycleFailureAndReverseShutdown(t *testing.T) {
 			}
 		}
 		composer := Composer{
-			Plan:            plan,
-			Checker:         &fakeReadiness{attempts: map[string]int{}, rule: func(string, int) bool { return true }},
-			Starter:         &InProcStarter{Modules: modules, Environ: func() []string { return []string{"OPL_GRPC_INSECURE_LOCAL=1"} }, Getenv: func(k string) string { if k == "OPL_GRPC_INSECURE_LOCAL" { return "1" }; return "" }},
+			Plan:    plan,
+			Checker: &fakeReadiness{attempts: map[string]int{}, rule: func(string, int) bool { return true }},
+			Starter: &InProcStarter{Modules: modules, Environ: func() []string { return []string{"OPL_GRPC_INSECURE_LOCAL=1"} }, Getenv: func(k string) string {
+				if k == "OPL_GRPC_INSECURE_LOCAL" {
+					return "1"
+				}
+				return ""
+			}},
 			Timeout:         time.Second,
 			Interval:        time.Millisecond,
 			ShutdownTimeout: 500 * time.Millisecond,

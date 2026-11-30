@@ -73,6 +73,41 @@ func (s *Server) registerWorkspaceRoutes(mux *http.ServeMux, workspace api.Works
 			}
 			return workspace.ReviveWorkspace(r.Context(), &api.ReviveWorkspaceRpcRequest{Context: call, WorkspaceId: r.PathValue("workspaceId"), Body: body.(*api.ApplyQuoteRequest)})
 		})
+	s.publisherRoute(mux, "POST /api/v2/workspaces/{workspaceId}/stop", owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_STOPWORKSPACE, kind, "workspaceId", func() proto.Message { return &api.StopWorkspaceRequest{} },
+		func(r *http.Request, call *api.CallContext, body proto.Message) (proto.Message, error) {
+			if err := require(); err != nil {
+				return nil, err
+			}
+			return workspace.StopWorkspace(r.Context(), &api.StopWorkspaceRpcRequest{Context: call, WorkspaceId: r.PathValue("workspaceId"), Body: body.(*api.StopWorkspaceRequest)})
+		})
+	s.publisherRoute(mux, "POST /api/v2/workspaces/{workspaceId}/start", owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_STARTWORKSPACE, kind, "workspaceId", func() proto.Message { return &api.ApplyQuoteRequest{} },
+		func(r *http.Request, call *api.CallContext, body proto.Message) (proto.Message, error) {
+			if err := require(); err != nil {
+				return nil, err
+			}
+			return workspace.StartWorkspace(r.Context(), &api.StartWorkspaceRpcRequest{Context: call, WorkspaceId: r.PathValue("workspaceId"), Body: body.(*api.ApplyQuoteRequest)})
+		})
+	s.publisherRoute(mux, "POST /api/v2/workspaces/{workspaceId}/archive", owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ARCHIVEWORKSPACE, kind, "workspaceId", func() proto.Message { return &api.ArchiveWorkspaceRequest{} },
+		func(r *http.Request, call *api.CallContext, body proto.Message) (proto.Message, error) {
+			if err := require(); err != nil {
+				return nil, err
+			}
+			return workspace.ArchiveWorkspace(r.Context(), &api.ArchiveWorkspaceRpcRequest{Context: call, WorkspaceId: r.PathValue("workspaceId"), Body: body.(*api.ArchiveWorkspaceRequest)})
+		})
+	s.publisherRoute(mux, "POST /api/v2/workspaces/{workspaceId}/restore", owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESTOREWORKSPACE, kind, "workspaceId", func() proto.Message { return &api.ApplyQuoteRequest{} },
+		func(r *http.Request, call *api.CallContext, body proto.Message) (proto.Message, error) {
+			if err := require(); err != nil {
+				return nil, err
+			}
+			return workspace.RestoreWorkspace(r.Context(), &api.RestoreWorkspaceRpcRequest{Context: call, WorkspaceId: r.PathValue("workspaceId"), Body: body.(*api.ApplyQuoteRequest)})
+		})
+	s.publisherRoute(mux, "GET /api/v2/workspaces/{workspaceId}/archive-download-link", owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETARCHIVEDOWNLOADLINK, kind, "workspaceId", nil,
+		func(r *http.Request, call *api.CallContext, _ proto.Message) (proto.Message, error) {
+			if err := require(); err != nil {
+				return nil, err
+			}
+			return workspace.GetArchiveDownloadLink(r.Context(), &api.GetArchiveDownloadLinkRpcRequest{Context: call, WorkspaceId: r.PathValue("workspaceId")})
+		})
 	s.publisherRoute(mux, "PUT /api/v2/workspaces/{workspaceId}/subscription/renewal", owneridentity.Workspace, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATERENEWALSETTINGS, kind, "workspaceId", func() proto.Message { return &api.UpdateRenewalSettingsRequest{} },
 		func(r *http.Request, call *api.CallContext, body proto.Message) (proto.Message, error) {
 			if err := require(); err != nil {

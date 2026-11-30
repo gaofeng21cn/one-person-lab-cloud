@@ -86,6 +86,15 @@ func (s *Server) composeOperatorWorkspaceApplication(ctx context.Context, caller
 }
 
 func (s *Server) composeWorkspaceApplicationReadback(ctx context.Context, caller Caller, workspace *api.Workspace, reads workspaceApplicationReads) (*api.Workspace, error) {
+	switch workspace.GetStatus() {
+	case api.WorkspaceStatusEnum_WORKSPACE_STATUS_ENUM_STOPPED_HOT,
+		api.WorkspaceStatusEnum_WORKSPACE_STATUS_ENUM_ARCHIVING,
+		api.WorkspaceStatusEnum_WORKSPACE_STATUS_ENUM_ARCHIVED_COLD,
+		api.WorkspaceStatusEnum_WORKSPACE_STATUS_ENUM_RESTORING:
+		workspace.ApplicationAvailability = api.WorkspaceApplicationAvailabilityEnum_WORKSPACE_APPLICATION_AVAILABILITY_ENUM_UNAVAILABLE
+		workspace.AccessUrl = nil
+		return workspace, nil
+	}
 	workspaceID := workspace.GetId()
 	// Only Serve can confirm the derived application fields.
 	workspace.ApplicationAvailability = api.WorkspaceApplicationAvailabilityEnum_WORKSPACE_APPLICATION_AVAILABILITY_ENUM_UNKNOWN

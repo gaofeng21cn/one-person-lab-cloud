@@ -43,17 +43,19 @@ func (s *Service) GetSubscription(ctx context.Context, r *api.GetSubscriptionRpc
 	var start, end, created time.Time
 	var state, provenance, renewalMode string
 	var quoteID, legacyID, changeID, consentID, priceID sql.NullString
-	var monthly sql.NullInt64
+	var monthly, daily sql.NullInt64
+	var days sql.NullInt32
+	var billingMode sql.NullString
 	var quoted, legacy []byte
 	err := s.Store.DB().QueryRowContext(ctx, `SELECT s.id,s.current_period_start,s.current_period_end,s.period_months,
         s.created_at,s.provenance,s.renewal_mode,s.renewal_settings_version,s.version,
         s.accepted_quote_id,s.legacy_purchase_id,s.active_change_operation_id,s.renewal_consent_id,
         s.current_price_policy_version_id,s.current_monthly_usd_micros,
-        s.accepted_quote_snapshot,s.legacy_obligation_snapshot,w.status
+        s.accepted_quote_snapshot,s.legacy_obligation_snapshot,w.status,s.period_days,s.daily_usd_micros,s.billing_mode
         FROM workspace.subscriptions s JOIN workspace.workspaces w ON w.id=s.workspace_id
         WHERE s.workspace_id=$1 AND w.tenant_id=$2`, workspaceID, tenant).Scan(
 		&out.Id, &start, &end, &out.PeriodMonths, &created, &provenance, &renewalMode, &out.RenewalSettingsVersion, &out.Version,
-		&quoteID, &legacyID, &changeID, &consentID, &priceID, &monthly, &quoted, &legacy, &state)
+		&quoteID, &legacyID, &changeID, &consentID, &priceID, &monthly, &quoted, &legacy, &state, &days, &daily, &billingMode)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, status.Error(codes.NotFound, "the Workspace has no subscription")
 	}
@@ -65,8 +67,21 @@ func (s *Service) GetSubscription(ctx context.Context, r *api.GetSubscriptionRpc
 		return nil, status.Error(codes.DataLoss, "stored Workspace subscription is invalid")
 	}
 	if strings.TrimSpace(out.Id) == "" || out.CurrentPeriodStart.CheckValid() != nil || out.CurrentPeriodEnd.CheckValid() != nil ||
-		out.CreatedAt.CheckValid() != nil || !end.After(start) || out.PeriodMonths < 1 || out.Version < 0 || out.RenewalSettingsVersion < 0 {
+		out.CreatedAt.CheckValid() != nil || !end.After(start) || (out.PeriodMonths < 1 && billingMode.String != serverlessCeiling) || out.Version < 0 || out.RenewalSettingsVersion < 0 {
 		return invalid()
+	}
+	if billingMode.Valid {
+		mode := api.SubscriptionBillingModeEnum(api.SubscriptionBillingModeEnum_value["SUBSCRIPTION_BILLING_MODE_ENUM_"+billingMode.String])
+		if mode == 0 {
+			return invalid()
+		}
+		out.BillingMode = &mode
+	}
+	if days.Valid {
+		out.PeriodDays = proto.Int32(days.Int32)
+	}
+	if daily.Valid {
+		out.DailyUsdMicros = proto.Int64(daily.Int64)
 	}
 	for _, value := range []sql.NullString{quoteID, legacyID, changeID, consentID, priceID} {
 		if value.Valid && strings.TrimSpace(value.String) == "" {

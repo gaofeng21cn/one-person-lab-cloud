@@ -189,7 +189,9 @@
     "OPL_SERVE_ADDR",
     "OPL_SERVE_TOKEN"
    ],
-   "optionalEnv": [],
+   "optionalEnv": [
+    "OPL_WORKSPACE_SERVERLESS_INSTANCE_AUTHORIZATION_REFERENCE"
+   ],
    "externalEnv": [],
    "registers": [
     "WorkspaceProductService",
@@ -452,6 +454,11 @@
     "OPL_LEDGER_TOKEN",
     "OPL_RESOURCE_CATALOG_ADDR",
     "OPL_RESOURCE_CATALOG_TOKEN"
+   ],
+   "optionalEnv": [
+    "OPL_FABRIC_TENCENT_ARCHIVE_COS_SECRET_NAME",
+    "OPL_FABRIC_TENCENT_ENP_ADDON_NAME",
+    "TENCENTCLOUD_TOKEN"
    ],
    "registers": [
     "FabricCoordination",
@@ -1253,6 +1260,14 @@
     "target": "tenant",
     "addressEnv": "OPL_GATEWAY_ADDR",
     "tokenEnv": "OPL_GATEWAY_TOKEN",
+    "activation": "configured",
+    "configuredAddressSemantics": "trimmed-nonempty"
+   },
+   {
+    "caller": "ledger",
+    "target": "fabric",
+    "addressEnv": "OPL_FABRIC_ADDR",
+    "tokenEnv": "OPL_FABRIC_TOKEN",
     "activation": "configured",
     "configuredAddressSemantics": "trimmed-nonempty"
    },

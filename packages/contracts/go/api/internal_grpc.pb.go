@@ -4127,6 +4127,11 @@ const (
 	WorkspaceProductService_ListPlanChanges_FullMethodName                       = "/opl.cloud.api.WorkspaceProductService/ListPlanChanges"
 	WorkspaceProductService_GetPlanChange_FullMethodName                         = "/opl.cloud.api.WorkspaceProductService/GetPlanChange"
 	WorkspaceProductService_CancelPlanChange_FullMethodName                      = "/opl.cloud.api.WorkspaceProductService/CancelPlanChange"
+	WorkspaceProductService_StopWorkspace_FullMethodName                         = "/opl.cloud.api.WorkspaceProductService/StopWorkspace"
+	WorkspaceProductService_StartWorkspace_FullMethodName                        = "/opl.cloud.api.WorkspaceProductService/StartWorkspace"
+	WorkspaceProductService_ArchiveWorkspace_FullMethodName                      = "/opl.cloud.api.WorkspaceProductService/ArchiveWorkspace"
+	WorkspaceProductService_RestoreWorkspace_FullMethodName                      = "/opl.cloud.api.WorkspaceProductService/RestoreWorkspace"
+	WorkspaceProductService_GetArchiveDownloadLink_FullMethodName                = "/opl.cloud.api.WorkspaceProductService/GetArchiveDownloadLink"
 )
 
 // WorkspaceProductServiceClient is the client API for WorkspaceProductService service.
@@ -4155,6 +4160,11 @@ type WorkspaceProductServiceClient interface {
 	ListPlanChanges(ctx context.Context, in *ListPlanChangesRpcRequest, opts ...grpc.CallOption) (*PlanChangePage, error)
 	GetPlanChange(ctx context.Context, in *GetPlanChangeRpcRequest, opts ...grpc.CallOption) (*PlanChange, error)
 	CancelPlanChange(ctx context.Context, in *CancelPlanChangeRpcRequest, opts ...grpc.CallOption) (*Operation, error)
+	StopWorkspace(ctx context.Context, in *StopWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error)
+	StartWorkspace(ctx context.Context, in *StartWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error)
+	ArchiveWorkspace(ctx context.Context, in *ArchiveWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error)
+	RestoreWorkspace(ctx context.Context, in *RestoreWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error)
+	GetArchiveDownloadLink(ctx context.Context, in *GetArchiveDownloadLinkRpcRequest, opts ...grpc.CallOption) (*WorkspaceArchiveDownloadLink, error)
 }
 
 type workspaceProductServiceClient struct {
@@ -4385,6 +4395,56 @@ func (c *workspaceProductServiceClient) CancelPlanChange(ctx context.Context, in
 	return out, nil
 }
 
+func (c *workspaceProductServiceClient) StopWorkspace(ctx context.Context, in *StopWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Operation)
+	err := c.cc.Invoke(ctx, WorkspaceProductService_StopWorkspace_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *workspaceProductServiceClient) StartWorkspace(ctx context.Context, in *StartWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Operation)
+	err := c.cc.Invoke(ctx, WorkspaceProductService_StartWorkspace_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *workspaceProductServiceClient) ArchiveWorkspace(ctx context.Context, in *ArchiveWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Operation)
+	err := c.cc.Invoke(ctx, WorkspaceProductService_ArchiveWorkspace_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *workspaceProductServiceClient) RestoreWorkspace(ctx context.Context, in *RestoreWorkspaceRpcRequest, opts ...grpc.CallOption) (*Operation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Operation)
+	err := c.cc.Invoke(ctx, WorkspaceProductService_RestoreWorkspace_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *workspaceProductServiceClient) GetArchiveDownloadLink(ctx context.Context, in *GetArchiveDownloadLinkRpcRequest, opts ...grpc.CallOption) (*WorkspaceArchiveDownloadLink, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WorkspaceArchiveDownloadLink)
+	err := c.cc.Invoke(ctx, WorkspaceProductService_GetArchiveDownloadLink_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // WorkspaceProductServiceServer is the server API for WorkspaceProductService service.
 // All implementations must embed UnimplementedWorkspaceProductServiceServer
 // for forward compatibility.
@@ -4411,6 +4471,11 @@ type WorkspaceProductServiceServer interface {
 	ListPlanChanges(context.Context, *ListPlanChangesRpcRequest) (*PlanChangePage, error)
 	GetPlanChange(context.Context, *GetPlanChangeRpcRequest) (*PlanChange, error)
 	CancelPlanChange(context.Context, *CancelPlanChangeRpcRequest) (*Operation, error)
+	StopWorkspace(context.Context, *StopWorkspaceRpcRequest) (*Operation, error)
+	StartWorkspace(context.Context, *StartWorkspaceRpcRequest) (*Operation, error)
+	ArchiveWorkspace(context.Context, *ArchiveWorkspaceRpcRequest) (*Operation, error)
+	RestoreWorkspace(context.Context, *RestoreWorkspaceRpcRequest) (*Operation, error)
+	GetArchiveDownloadLink(context.Context, *GetArchiveDownloadLinkRpcRequest) (*WorkspaceArchiveDownloadLink, error)
 	mustEmbedUnimplementedWorkspaceProductServiceServer()
 }
 
@@ -4486,6 +4551,21 @@ func (UnimplementedWorkspaceProductServiceServer) GetPlanChange(context.Context,
 }
 func (UnimplementedWorkspaceProductServiceServer) CancelPlanChange(context.Context, *CancelPlanChangeRpcRequest) (*Operation, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CancelPlanChange not implemented")
+}
+func (UnimplementedWorkspaceProductServiceServer) StopWorkspace(context.Context, *StopWorkspaceRpcRequest) (*Operation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StopWorkspace not implemented")
+}
+func (UnimplementedWorkspaceProductServiceServer) StartWorkspace(context.Context, *StartWorkspaceRpcRequest) (*Operation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StartWorkspace not implemented")
+}
+func (UnimplementedWorkspaceProductServiceServer) ArchiveWorkspace(context.Context, *ArchiveWorkspaceRpcRequest) (*Operation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ArchiveWorkspace not implemented")
+}
+func (UnimplementedWorkspaceProductServiceServer) RestoreWorkspace(context.Context, *RestoreWorkspaceRpcRequest) (*Operation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RestoreWorkspace not implemented")
+}
+func (UnimplementedWorkspaceProductServiceServer) GetArchiveDownloadLink(context.Context, *GetArchiveDownloadLinkRpcRequest) (*WorkspaceArchiveDownloadLink, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetArchiveDownloadLink not implemented")
 }
 func (UnimplementedWorkspaceProductServiceServer) mustEmbedUnimplementedWorkspaceProductServiceServer() {
 }
@@ -4905,6 +4985,96 @@ func _WorkspaceProductService_CancelPlanChange_Handler(srv interface{}, ctx cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _WorkspaceProductService_StopWorkspace_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StopWorkspaceRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkspaceProductServiceServer).StopWorkspace(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: WorkspaceProductService_StopWorkspace_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkspaceProductServiceServer).StopWorkspace(ctx, req.(*StopWorkspaceRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _WorkspaceProductService_StartWorkspace_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartWorkspaceRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkspaceProductServiceServer).StartWorkspace(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: WorkspaceProductService_StartWorkspace_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkspaceProductServiceServer).StartWorkspace(ctx, req.(*StartWorkspaceRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _WorkspaceProductService_ArchiveWorkspace_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ArchiveWorkspaceRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkspaceProductServiceServer).ArchiveWorkspace(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: WorkspaceProductService_ArchiveWorkspace_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkspaceProductServiceServer).ArchiveWorkspace(ctx, req.(*ArchiveWorkspaceRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _WorkspaceProductService_RestoreWorkspace_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RestoreWorkspaceRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkspaceProductServiceServer).RestoreWorkspace(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: WorkspaceProductService_RestoreWorkspace_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkspaceProductServiceServer).RestoreWorkspace(ctx, req.(*RestoreWorkspaceRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _WorkspaceProductService_GetArchiveDownloadLink_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetArchiveDownloadLinkRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkspaceProductServiceServer).GetArchiveDownloadLink(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: WorkspaceProductService_GetArchiveDownloadLink_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkspaceProductServiceServer).GetArchiveDownloadLink(ctx, req.(*GetArchiveDownloadLinkRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // WorkspaceProductService_ServiceDesc is the grpc.ServiceDesc for WorkspaceProductService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -4999,6 +5169,26 @@ var WorkspaceProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CancelPlanChange",
 			Handler:    _WorkspaceProductService_CancelPlanChange_Handler,
+		},
+		{
+			MethodName: "StopWorkspace",
+			Handler:    _WorkspaceProductService_StopWorkspace_Handler,
+		},
+		{
+			MethodName: "StartWorkspace",
+			Handler:    _WorkspaceProductService_StartWorkspace_Handler,
+		},
+		{
+			MethodName: "ArchiveWorkspace",
+			Handler:    _WorkspaceProductService_ArchiveWorkspace_Handler,
+		},
+		{
+			MethodName: "RestoreWorkspace",
+			Handler:    _WorkspaceProductService_RestoreWorkspace_Handler,
+		},
+		{
+			MethodName: "GetArchiveDownloadLink",
+			Handler:    _WorkspaceProductService_GetArchiveDownloadLink_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -8515,17 +8705,23 @@ var GatewayCoordination_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	FabricCoordination_AdmitResources_FullMethodName   = "/opl.cloud.api.FabricCoordination/AdmitResources"
-	FabricCoordination_EnsureResources_FullMethodName  = "/opl.cloud.api.FabricCoordination/EnsureResources"
-	FabricCoordination_ResizeResources_FullMethodName  = "/opl.cloud.api.FabricCoordination/ResizeResources"
-	FabricCoordination_RenewResources_FullMethodName   = "/opl.cloud.api.FabricCoordination/RenewResources"
-	FabricCoordination_SuspendResources_FullMethodName = "/opl.cloud.api.FabricCoordination/SuspendResources"
-	FabricCoordination_ResumeResources_FullMethodName  = "/opl.cloud.api.FabricCoordination/ResumeResources"
-	FabricCoordination_DeleteResources_FullMethodName  = "/opl.cloud.api.FabricCoordination/DeleteResources"
-	FabricCoordination_ReadResources_FullMethodName    = "/opl.cloud.api.FabricCoordination/ReadResources"
-	FabricCoordination_BindSecret_FullMethodName       = "/opl.cloud.api.FabricCoordination/BindSecret"
-	FabricCoordination_RebindSecret_FullMethodName     = "/opl.cloud.api.FabricCoordination/RebindSecret"
-	FabricCoordination_PutManagedSecret_FullMethodName = "/opl.cloud.api.FabricCoordination/PutManagedSecret"
+	FabricCoordination_AdmitResources_FullMethodName        = "/opl.cloud.api.FabricCoordination/AdmitResources"
+	FabricCoordination_EnsureResources_FullMethodName       = "/opl.cloud.api.FabricCoordination/EnsureResources"
+	FabricCoordination_ResizeResources_FullMethodName       = "/opl.cloud.api.FabricCoordination/ResizeResources"
+	FabricCoordination_RenewResources_FullMethodName        = "/opl.cloud.api.FabricCoordination/RenewResources"
+	FabricCoordination_SuspendResources_FullMethodName      = "/opl.cloud.api.FabricCoordination/SuspendResources"
+	FabricCoordination_ResumeResources_FullMethodName       = "/opl.cloud.api.FabricCoordination/ResumeResources"
+	FabricCoordination_DeleteResources_FullMethodName       = "/opl.cloud.api.FabricCoordination/DeleteResources"
+	FabricCoordination_ReadResources_FullMethodName         = "/opl.cloud.api.FabricCoordination/ReadResources"
+	FabricCoordination_BindSecret_FullMethodName            = "/opl.cloud.api.FabricCoordination/BindSecret"
+	FabricCoordination_RebindSecret_FullMethodName          = "/opl.cloud.api.FabricCoordination/RebindSecret"
+	FabricCoordination_PutManagedSecret_FullMethodName      = "/opl.cloud.api.FabricCoordination/PutManagedSecret"
+	FabricCoordination_PreflightCapacity_FullMethodName     = "/opl.cloud.api.FabricCoordination/PreflightCapacity"
+	FabricCoordination_StopResources_FullMethodName         = "/opl.cloud.api.FabricCoordination/StopResources"
+	FabricCoordination_StartResources_FullMethodName        = "/opl.cloud.api.FabricCoordination/StartResources"
+	FabricCoordination_ArchiveResources_FullMethodName      = "/opl.cloud.api.FabricCoordination/ArchiveResources"
+	FabricCoordination_RestoreResources_FullMethodName      = "/opl.cloud.api.FabricCoordination/RestoreResources"
+	FabricCoordination_GetArchiveDownloadUrl_FullMethodName = "/opl.cloud.api.FabricCoordination/GetArchiveDownloadUrl"
 )
 
 // FabricCoordinationClient is the client API for FabricCoordination service.
@@ -8543,6 +8739,12 @@ type FabricCoordinationClient interface {
 	BindSecret(ctx context.Context, in *SecretBindingCommand, opts ...grpc.CallOption) (*SecretBindingReadback, error)
 	RebindSecret(ctx context.Context, in *SecretBindingRebindCommand, opts ...grpc.CallOption) (*SecretBindingRebindReadback, error)
 	PutManagedSecret(ctx context.Context, in *ManagedSecretCommand, opts ...grpc.CallOption) (*ManagedSecretReadback, error)
+	PreflightCapacity(ctx context.Context, in *PreflightCapacityRequest, opts ...grpc.CallOption) (*PreflightCapacityResponse, error)
+	StopResources(ctx context.Context, in *StopResourcesCommand, opts ...grpc.CallOption) (*ResourceReadback, error)
+	StartResources(ctx context.Context, in *StartResourcesCommand, opts ...grpc.CallOption) (*ResourceReadback, error)
+	ArchiveResources(ctx context.Context, in *ArchiveResourcesCommand, opts ...grpc.CallOption) (*ResourceReadback, error)
+	RestoreResources(ctx context.Context, in *RestoreResourcesCommand, opts ...grpc.CallOption) (*ResourceReadback, error)
+	GetArchiveDownloadUrl(ctx context.Context, in *GetArchiveDownloadUrlRequest, opts ...grpc.CallOption) (*ArchiveDownloadUrlReadback, error)
 }
 
 type fabricCoordinationClient struct {
@@ -8663,6 +8865,66 @@ func (c *fabricCoordinationClient) PutManagedSecret(ctx context.Context, in *Man
 	return out, nil
 }
 
+func (c *fabricCoordinationClient) PreflightCapacity(ctx context.Context, in *PreflightCapacityRequest, opts ...grpc.CallOption) (*PreflightCapacityResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PreflightCapacityResponse)
+	err := c.cc.Invoke(ctx, FabricCoordination_PreflightCapacity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *fabricCoordinationClient) StopResources(ctx context.Context, in *StopResourcesCommand, opts ...grpc.CallOption) (*ResourceReadback, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResourceReadback)
+	err := c.cc.Invoke(ctx, FabricCoordination_StopResources_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *fabricCoordinationClient) StartResources(ctx context.Context, in *StartResourcesCommand, opts ...grpc.CallOption) (*ResourceReadback, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResourceReadback)
+	err := c.cc.Invoke(ctx, FabricCoordination_StartResources_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *fabricCoordinationClient) ArchiveResources(ctx context.Context, in *ArchiveResourcesCommand, opts ...grpc.CallOption) (*ResourceReadback, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResourceReadback)
+	err := c.cc.Invoke(ctx, FabricCoordination_ArchiveResources_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *fabricCoordinationClient) RestoreResources(ctx context.Context, in *RestoreResourcesCommand, opts ...grpc.CallOption) (*ResourceReadback, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResourceReadback)
+	err := c.cc.Invoke(ctx, FabricCoordination_RestoreResources_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *fabricCoordinationClient) GetArchiveDownloadUrl(ctx context.Context, in *GetArchiveDownloadUrlRequest, opts ...grpc.CallOption) (*ArchiveDownloadUrlReadback, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ArchiveDownloadUrlReadback)
+	err := c.cc.Invoke(ctx, FabricCoordination_GetArchiveDownloadUrl_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // FabricCoordinationServer is the server API for FabricCoordination service.
 // All implementations must embed UnimplementedFabricCoordinationServer
 // for forward compatibility.
@@ -8678,6 +8940,12 @@ type FabricCoordinationServer interface {
 	BindSecret(context.Context, *SecretBindingCommand) (*SecretBindingReadback, error)
 	RebindSecret(context.Context, *SecretBindingRebindCommand) (*SecretBindingRebindReadback, error)
 	PutManagedSecret(context.Context, *ManagedSecretCommand) (*ManagedSecretReadback, error)
+	PreflightCapacity(context.Context, *PreflightCapacityRequest) (*PreflightCapacityResponse, error)
+	StopResources(context.Context, *StopResourcesCommand) (*ResourceReadback, error)
+	StartResources(context.Context, *StartResourcesCommand) (*ResourceReadback, error)
+	ArchiveResources(context.Context, *ArchiveResourcesCommand) (*ResourceReadback, error)
+	RestoreResources(context.Context, *RestoreResourcesCommand) (*ResourceReadback, error)
+	GetArchiveDownloadUrl(context.Context, *GetArchiveDownloadUrlRequest) (*ArchiveDownloadUrlReadback, error)
 	mustEmbedUnimplementedFabricCoordinationServer()
 }
 
@@ -8720,6 +8988,24 @@ func (UnimplementedFabricCoordinationServer) RebindSecret(context.Context, *Secr
 }
 func (UnimplementedFabricCoordinationServer) PutManagedSecret(context.Context, *ManagedSecretCommand) (*ManagedSecretReadback, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method PutManagedSecret not implemented")
+}
+func (UnimplementedFabricCoordinationServer) PreflightCapacity(context.Context, *PreflightCapacityRequest) (*PreflightCapacityResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PreflightCapacity not implemented")
+}
+func (UnimplementedFabricCoordinationServer) StopResources(context.Context, *StopResourcesCommand) (*ResourceReadback, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StopResources not implemented")
+}
+func (UnimplementedFabricCoordinationServer) StartResources(context.Context, *StartResourcesCommand) (*ResourceReadback, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StartResources not implemented")
+}
+func (UnimplementedFabricCoordinationServer) ArchiveResources(context.Context, *ArchiveResourcesCommand) (*ResourceReadback, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ArchiveResources not implemented")
+}
+func (UnimplementedFabricCoordinationServer) RestoreResources(context.Context, *RestoreResourcesCommand) (*ResourceReadback, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RestoreResources not implemented")
+}
+func (UnimplementedFabricCoordinationServer) GetArchiveDownloadUrl(context.Context, *GetArchiveDownloadUrlRequest) (*ArchiveDownloadUrlReadback, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetArchiveDownloadUrl not implemented")
 }
 func (UnimplementedFabricCoordinationServer) mustEmbedUnimplementedFabricCoordinationServer() {}
 func (UnimplementedFabricCoordinationServer) testEmbeddedByValue()                            {}
@@ -8940,6 +9226,114 @@ func _FabricCoordination_PutManagedSecret_Handler(srv interface{}, ctx context.C
 	return interceptor(ctx, in, info, handler)
 }
 
+func _FabricCoordination_PreflightCapacity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PreflightCapacityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FabricCoordinationServer).PreflightCapacity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FabricCoordination_PreflightCapacity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FabricCoordinationServer).PreflightCapacity(ctx, req.(*PreflightCapacityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FabricCoordination_StopResources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StopResourcesCommand)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FabricCoordinationServer).StopResources(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FabricCoordination_StopResources_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FabricCoordinationServer).StopResources(ctx, req.(*StopResourcesCommand))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FabricCoordination_StartResources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartResourcesCommand)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FabricCoordinationServer).StartResources(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FabricCoordination_StartResources_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FabricCoordinationServer).StartResources(ctx, req.(*StartResourcesCommand))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FabricCoordination_ArchiveResources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ArchiveResourcesCommand)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FabricCoordinationServer).ArchiveResources(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FabricCoordination_ArchiveResources_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FabricCoordinationServer).ArchiveResources(ctx, req.(*ArchiveResourcesCommand))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FabricCoordination_RestoreResources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RestoreResourcesCommand)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FabricCoordinationServer).RestoreResources(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FabricCoordination_RestoreResources_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FabricCoordinationServer).RestoreResources(ctx, req.(*RestoreResourcesCommand))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FabricCoordination_GetArchiveDownloadUrl_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetArchiveDownloadUrlRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FabricCoordinationServer).GetArchiveDownloadUrl(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FabricCoordination_GetArchiveDownloadUrl_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FabricCoordinationServer).GetArchiveDownloadUrl(ctx, req.(*GetArchiveDownloadUrlRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // FabricCoordination_ServiceDesc is the grpc.ServiceDesc for FabricCoordination service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -8991,17 +9385,43 @@ var FabricCoordination_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "PutManagedSecret",
 			Handler:    _FabricCoordination_PutManagedSecret_Handler,
 		},
+		{
+			MethodName: "PreflightCapacity",
+			Handler:    _FabricCoordination_PreflightCapacity_Handler,
+		},
+		{
+			MethodName: "StopResources",
+			Handler:    _FabricCoordination_StopResources_Handler,
+		},
+		{
+			MethodName: "StartResources",
+			Handler:    _FabricCoordination_StartResources_Handler,
+		},
+		{
+			MethodName: "ArchiveResources",
+			Handler:    _FabricCoordination_ArchiveResources_Handler,
+		},
+		{
+			MethodName: "RestoreResources",
+			Handler:    _FabricCoordination_RestoreResources_Handler,
+		},
+		{
+			MethodName: "GetArchiveDownloadUrl",
+			Handler:    _FabricCoordination_GetArchiveDownloadUrl_Handler,
+		},
 	},
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "internal.proto",
 }
 
 const (
-	ServeAgentCoordination_Reserve_FullMethodName      = "/opl.cloud.api.ServeAgentCoordination/Reserve"
-	ServeAgentCoordination_Deploy_FullMethodName       = "/opl.cloud.api.ServeAgentCoordination/Deploy"
-	ServeAgentCoordination_ReloadModels_FullMethodName = "/opl.cloud.api.ServeAgentCoordination/ReloadModels"
-	ServeAgentCoordination_ReadRuntime_FullMethodName  = "/opl.cloud.api.ServeAgentCoordination/ReadRuntime"
-	ServeAgentCoordination_Retire_FullMethodName       = "/opl.cloud.api.ServeAgentCoordination/Retire"
+	ServeAgentCoordination_Reserve_FullMethodName         = "/opl.cloud.api.ServeAgentCoordination/Reserve"
+	ServeAgentCoordination_Deploy_FullMethodName          = "/opl.cloud.api.ServeAgentCoordination/Deploy"
+	ServeAgentCoordination_ReloadModels_FullMethodName    = "/opl.cloud.api.ServeAgentCoordination/ReloadModels"
+	ServeAgentCoordination_ReadRuntime_FullMethodName     = "/opl.cloud.api.ServeAgentCoordination/ReadRuntime"
+	ServeAgentCoordination_Retire_FullMethodName          = "/opl.cloud.api.ServeAgentCoordination/Retire"
+	ServeAgentCoordination_DrainDelivery_FullMethodName   = "/opl.cloud.api.ServeAgentCoordination/DrainDelivery"
+	ServeAgentCoordination_RestoreDelivery_FullMethodName = "/opl.cloud.api.ServeAgentCoordination/RestoreDelivery"
 )
 
 // ServeAgentCoordinationClient is the client API for ServeAgentCoordination service.
@@ -9013,6 +9433,8 @@ type ServeAgentCoordinationClient interface {
 	ReloadModels(ctx context.Context, in *RuntimeReloadCommand, opts ...grpc.CallOption) (*Operation, error)
 	ReadRuntime(ctx context.Context, in *RuntimeReadbackRequest, opts ...grpc.CallOption) (*RuntimeReadback, error)
 	Retire(ctx context.Context, in *RuntimeStopCommand, opts ...grpc.CallOption) (*Operation, error)
+	DrainDelivery(ctx context.Context, in *DrainDeliveryCommand, opts ...grpc.CallOption) (*DeliveryDrainReadback, error)
+	RestoreDelivery(ctx context.Context, in *RestoreDeliveryCommand, opts ...grpc.CallOption) (*DeliveryRestoreReadback, error)
 }
 
 type serveAgentCoordinationClient struct {
@@ -9073,6 +9495,26 @@ func (c *serveAgentCoordinationClient) Retire(ctx context.Context, in *RuntimeSt
 	return out, nil
 }
 
+func (c *serveAgentCoordinationClient) DrainDelivery(ctx context.Context, in *DrainDeliveryCommand, opts ...grpc.CallOption) (*DeliveryDrainReadback, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeliveryDrainReadback)
+	err := c.cc.Invoke(ctx, ServeAgentCoordination_DrainDelivery_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *serveAgentCoordinationClient) RestoreDelivery(ctx context.Context, in *RestoreDeliveryCommand, opts ...grpc.CallOption) (*DeliveryRestoreReadback, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeliveryRestoreReadback)
+	err := c.cc.Invoke(ctx, ServeAgentCoordination_RestoreDelivery_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ServeAgentCoordinationServer is the server API for ServeAgentCoordination service.
 // All implementations must embed UnimplementedServeAgentCoordinationServer
 // for forward compatibility.
@@ -9082,6 +9524,8 @@ type ServeAgentCoordinationServer interface {
 	ReloadModels(context.Context, *RuntimeReloadCommand) (*Operation, error)
 	ReadRuntime(context.Context, *RuntimeReadbackRequest) (*RuntimeReadback, error)
 	Retire(context.Context, *RuntimeStopCommand) (*Operation, error)
+	DrainDelivery(context.Context, *DrainDeliveryCommand) (*DeliveryDrainReadback, error)
+	RestoreDelivery(context.Context, *RestoreDeliveryCommand) (*DeliveryRestoreReadback, error)
 	mustEmbedUnimplementedServeAgentCoordinationServer()
 }
 
@@ -9106,6 +9550,12 @@ func (UnimplementedServeAgentCoordinationServer) ReadRuntime(context.Context, *R
 }
 func (UnimplementedServeAgentCoordinationServer) Retire(context.Context, *RuntimeStopCommand) (*Operation, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Retire not implemented")
+}
+func (UnimplementedServeAgentCoordinationServer) DrainDelivery(context.Context, *DrainDeliveryCommand) (*DeliveryDrainReadback, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DrainDelivery not implemented")
+}
+func (UnimplementedServeAgentCoordinationServer) RestoreDelivery(context.Context, *RestoreDeliveryCommand) (*DeliveryRestoreReadback, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RestoreDelivery not implemented")
 }
 func (UnimplementedServeAgentCoordinationServer) mustEmbedUnimplementedServeAgentCoordinationServer() {
 }
@@ -9219,6 +9669,42 @@ func _ServeAgentCoordination_Retire_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ServeAgentCoordination_DrainDelivery_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DrainDeliveryCommand)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ServeAgentCoordinationServer).DrainDelivery(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ServeAgentCoordination_DrainDelivery_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ServeAgentCoordinationServer).DrainDelivery(ctx, req.(*DrainDeliveryCommand))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ServeAgentCoordination_RestoreDelivery_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RestoreDeliveryCommand)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ServeAgentCoordinationServer).RestoreDelivery(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ServeAgentCoordination_RestoreDelivery_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ServeAgentCoordinationServer).RestoreDelivery(ctx, req.(*RestoreDeliveryCommand))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ServeAgentCoordination_ServiceDesc is the grpc.ServiceDesc for ServeAgentCoordination service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -9245,6 +9731,14 @@ var ServeAgentCoordination_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Retire",
 			Handler:    _ServeAgentCoordination_Retire_Handler,
+		},
+		{
+			MethodName: "DrainDelivery",
+			Handler:    _ServeAgentCoordination_DrainDelivery_Handler,
+		},
+		{
+			MethodName: "RestoreDelivery",
+			Handler:    _ServeAgentCoordination_RestoreDelivery_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

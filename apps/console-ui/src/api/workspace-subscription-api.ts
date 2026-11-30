@@ -21,7 +21,7 @@ export async function getWorkspaceSubscription(workspaceId: string, signal?: Abo
   if (!value || typeof value !== "object" || Array.isArray(value)) throw invalid();
   const subscription = value as Record<string, unknown>;
   const ids = ["id", "workspaceId", "acceptedQuoteId", "legacyPurchaseId", "renewalOperationId", "renewalConsentId", "refundPolicyVersionId", "retentionPolicyVersionId", "currentPricePolicyVersionId"];
-  const fields = [...ids, "currentPeriodStart", "currentPeriodEnd", "periodMonths", "status", "createdAt", "renewalMode", "renewalSettingsVersion", "version", "provenance", "refundTerms", "retentionTerms", "currentMonthlyUSDMicros"];
+  const fields = [...ids, "currentPeriodStart", "currentPeriodEnd", "periodMonths", "status", "createdAt", "renewalMode", "renewalSettingsVersion", "version", "provenance", "refundTerms", "retentionTerms", "currentMonthlyUSDMicros", "periodDays", "dailyUSDMicros", "billingMode"];
   if (Object.keys(subscription).some((field) => !fields.includes(field)) || subscription.workspaceId !== workspaceId) throw invalid();
   for (const field of ["id", "workspaceId", "currentPeriodStart", "currentPeriodEnd", "createdAt", "status", "renewalMode", "provenance"]) {
     if (typeof subscription[field] !== "string" || !subscription[field].trim()) throw invalid();
@@ -44,6 +44,9 @@ export async function getWorkspaceSubscription(workspaceId: string, signal?: Abo
   const price = subscription.currentMonthlyUSDMicros;
   const policy = subscription.currentPricePolicyVersionId;
   if ((price !== undefined && !nonnegativeInt64(price)) || (price === undefined) !== (policy === undefined)) throw invalid();
+  if (subscription.periodDays !== undefined && (!Number.isInteger(subscription.periodDays) || (subscription.periodDays as number) < 1 || (subscription.periodDays as number) > 31)) throw invalid();
+  if (subscription.dailyUSDMicros !== undefined && !nonnegativeInt64(subscription.dailyUSDMicros)) throw invalid();
+  if (subscription.billingMode !== undefined && !["prepaid_monthly", "local_no_charge", "serverless_ceiling"].includes(subscription.billingMode as string)) throw invalid();
   if (subscription.provenance === "quoted") {
     if (price === undefined || subscription.legacyPurchaseId !== undefined
       || ["acceptedQuoteId", "refundPolicyVersionId", "retentionPolicyVersionId", "refundTerms", "retentionTerms"].some((field) => subscription[field] === undefined)) throw invalid();

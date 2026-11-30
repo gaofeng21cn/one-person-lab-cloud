@@ -14,6 +14,7 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	applyappsv1 "k8s.io/client-go/applyconfigurations/apps/v1"
 	applycorev1 "k8s.io/client-go/applyconfigurations/core/v1"
 	applynetworkingv1 "k8s.io/client-go/applyconfigurations/networking/v1"
@@ -31,6 +32,7 @@ const ssaFieldManager = "opl-cloud-tkeapply"
 type ResourceRef struct {
 	Kind string
 	Name string
+	UID  types.UID
 }
 
 // ComponentApplyItem pairs one admitted component's Service and Deployment
@@ -162,6 +164,16 @@ func (c *clientGoCluster) client() (kubernetes.Interface, error) {
 	return c.clientset, nil
 }
 
+// NewKubernetesClient uses the same installation credentials as the workload
+// executor for Fabric operations that own Jobs and persistent claims.
+func NewKubernetesClient(kubeconfigRef string) (kubernetes.Interface, error) {
+	cfg, err := buildRESTConfig(kubeconfigRef)
+	if err != nil {
+		return nil, err
+	}
+	return kubernetes.NewForConfig(cfg)
+}
+
 func buildRESTConfig(kubeconfigRef string) (*rest.Config, error) {
 	if kubeconfigRef != "" {
 		return clientcmd.BuildConfigFromFlags("", kubeconfigRef)
@@ -241,8 +253,11 @@ func (c *clientGoCluster) DeleteResources(ctx context.Context, refs []ResourceRe
 		return err
 	}
 	policy := metav1.DeletePropagationBackground
-	opts := metav1.DeleteOptions{PropagationPolicy: &policy}
 	for _, ref := range refs {
+		opts := metav1.DeleteOptions{PropagationPolicy: &policy}
+		if ref.UID != "" {
+			opts.Preconditions = &metav1.Preconditions{UID: &ref.UID}
+		}
 		var delErr error
 		switch strings.ToLower(ref.Kind) {
 		case "deployment":

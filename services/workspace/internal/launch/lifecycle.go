@@ -832,6 +832,9 @@ func (s *Service) checkpointLifecycle(ctx context.Context, op ownerstore.Operati
 func (s *Service) sweepWorkspaceLifecycle(ctx context.Context) error {
 	now := s.lifecycleNow()
 	var failures []error
+	if err := s.sweepServerlessRetention(ctx, now); err != nil {
+		failures = append(failures, err)
+	}
 	if err := s.suspendExpiredWorkspaces(ctx, now); err != nil {
 		failures = append(failures, err)
 	}
@@ -867,7 +870,7 @@ func (s *Service) providerReconcileDue(now time.Time) bool {
 func (s *Service) suspendExpiredWorkspaces(ctx context.Context, now time.Time) error {
 	rows, err := s.Store.DB().QueryContext(ctx, `SELECT w.id FROM workspace.workspaces w
 		JOIN workspace.subscriptions s ON s.workspace_id=w.id
-		WHERE w.status='active' AND s.current_period_end <= $1
+		WHERE w.status='active' AND s.current_period_end <= $1 AND w.billing_mode IS DISTINCT FROM 'SERVERLESS_CEILING'
 		AND EXISTS (SELECT 1 FROM workspace.operations l WHERE l.resource_id=w.id AND l.kind='create_workspace' AND l.status='succeeded')
 		AND NOT EXISTS (SELECT 1 FROM workspace.operations o WHERE o.resource_id=w.id AND o.kind IN ('suspend_workspace','resume_workspace')
 			AND o.status IN ('accepted','running','awaiting_confirmation'))

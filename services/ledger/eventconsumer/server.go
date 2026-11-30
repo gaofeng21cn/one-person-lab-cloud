@@ -30,6 +30,7 @@ type Server struct {
 	// against. A Local-only deployment leaves it unset and a WALLET_ACTION append
 	// fails closed instead of trusting submitted evidence.
 	Gateway api.GatewayCoordinationClient
+	Fabric  api.FabricCoordinationClient
 }
 
 func New(db *sql.DB) (*Server, error) {

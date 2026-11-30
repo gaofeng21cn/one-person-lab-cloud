@@ -155,7 +155,15 @@ func (s *Service) RebindSecret(ctx context.Context, r *api.SecretBindingRebindCo
 	}
 	// The provider confirms the exact new approved-store Secret. A binding is never
 	// written from a caller claim alone, and the raw key is never read into Fabric.
-	bound, err := s.Dispatcher.BindSecret(ctx, SecretBindIntent{TenantID: tenant, WorkspaceID: r.GetWorkspaceId(), RuntimeInstanceID: r.GetRuntimeInstanceId(), SecretRef: r.GetSecretDeliveryReference(), Fingerprint: r.GetFingerprint(), TargetSlot: purpose})
+	var accountID, targetID string
+	if s.Dispatcher.Provider() == providerTencentTKEServerless {
+		result, readErr := readResourceResult(ctx, tx, setID)
+		if readErr != nil {
+			return nil, persistenceError(readErr)
+		}
+		accountID, targetID = result.Binding.GetAccountId(), result.Placement.GetFabricTargetId()
+	}
+	bound, err := s.Dispatcher.BindSecret(ctx, SecretBindIntent{TenantID: tenant, AccountID: accountID, FabricTargetID: targetID, WorkspaceID: r.GetWorkspaceId(), RuntimeInstanceID: r.GetRuntimeInstanceId(), SecretRef: r.GetSecretDeliveryReference(), Fingerprint: r.GetFingerprint(), TargetSlot: purpose})
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "the approved Secret store could not confirm the replacement binding")
 	}

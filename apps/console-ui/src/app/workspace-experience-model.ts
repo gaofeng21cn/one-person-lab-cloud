@@ -1,4 +1,5 @@
 import type {
+  ComputePlanDTO,
   WorkspaceCurrentApplicationDTO,
   WorkspaceApplicationInstallationDTO,
   WorkspaceDTO,
@@ -8,7 +9,7 @@ import type {
   WorkspaceRenewalReadDTO,
   WorkspaceRuntimeDTO
 } from "../api/dtos.ts";
-import { formatUsdMicros } from "../console-model.ts";
+import { formatDate, formatUsdMicros } from "../console-model.ts";
 
 export type WorkspaceExperienceTone = "info" | "success" | "warning" | "danger";
 
@@ -312,6 +313,8 @@ export function presentWorkspaceRuntime(runtime: WorkspaceRuntimeDTO, expectedAp
 // needs_attention. Both sets are current owner values, so both are named.
 type KnownWorkspaceLifecycle =
   | "active"
+  | "archived_cold"
+  | "archiving"
   | "creating"
   | "data_deleted"
   | "deleted"
@@ -321,7 +324,9 @@ type KnownWorkspaceLifecycle =
   | "needs_attention"
   | "pending"
   | "provisioning"
+  | "restoring"
   | "running"
+  | "stopped_hot"
   | "suspended"
   | "updating";
 
@@ -426,6 +431,14 @@ export function presentWorkspaceLifecycle(
   switch (state) {
     case "active":
       return { known: true, kind: "active", label: "已激活" };
+    case "stopped_hot":
+      return { known: true, kind: "stopped_hot", label: "已关机・数据热保留" };
+    case "archiving":
+      return { known: true, kind: "archiving", label: "数据归档中" };
+    case "archived_cold":
+      return { known: true, kind: "archived_cold", label: "已归档・冷存保护" };
+    case "restoring":
+      return { known: true, kind: "restoring", label: "正在恢复数据并开机" };
     case "creating":
       return { known: true, kind: "creating", label: "开通中" };
     case "data_deleted":
@@ -588,4 +601,142 @@ export function formatWorkspaceTransactionAmount(micros: string): string {
   const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value / 1_000_000n);
   const fraction = String(value % 1_000_000n).padStart(6, "0").replace(/0+$/, "").padEnd(2, "0");
   return `$${whole}.${fraction}`;
+}
+
+export function formatDailyUsdPrice(dailyUSDMicros: string): string {
+  if (!/^(0|[1-9]\d{0,18})$/.test(dailyUSDMicros) || BigInt(dailyUSDMicros) > 9223372036854775807n) return "-";
+  const value = BigInt(dailyUSDMicros);
+  const dollars = value / USD_MICROS_PER_DOLLAR;
+  const remainder = value % USD_MICROS_PER_DOLLAR;
+  const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(dollars);
+  if (remainder === 0n) return `$${whole} / 天`;
+  const fraction = String(remainder).padStart(6, "0").replace(/0+$/, "").padEnd(2, "0");
+  return `$${whole}.${fraction} / 天`;
+}
+
+export function computeServerlessCeilingMicros(dailyUSDMicros: string, periodDays: number): string | null {
+  if (!/^(0|[1-9]\d{0,18})$/.test(dailyUSDMicros) || !Number.isInteger(periodDays) || periodDays < 1 || periodDays > 31) {
+    return null;
+  }
+  const total = BigInt(dailyUSDMicros) * BigInt(periodDays);
+  return total <= 9223372036854775807n ? total.toString() : null;
+}
+
+export interface WholeDayStopRefundPreview {
+  usedDays: number;
+  refundedDays: number;
+  periodDays: number;
+  refundUsdMicros: string;
+}
+
+// Match packages/contracts/go/serverless_settlement.go byte-for-byte with
+// integer ceiling elapsed days and one single final floor division.
+export function previewWholeDayStopRefund(input: {
+  ceilingUsdMicros: string;
+  periodDays: number;
+  periodStartIso: string;
+  nowMs?: number;
+}): WholeDayStopRefundPreview | null {
+  if (!/^(0|[1-9]\d{0,18})$/.test(input.ceilingUsdMicros)
+    || !Number.isInteger(input.periodDays) || input.periodDays < 1 || input.periodDays > 31) {
+    return null;
+  }
+  const startMs = Date.parse(input.periodStartIso);
+  if (!Number.isFinite(startMs)) return null;
+  const nowMs = input.nowMs ?? Date.now();
+  if (!Number.isFinite(nowMs)) return null;
+  const ceiling = BigInt(input.ceilingUsdMicros);
+  if (ceiling > 9223372036854775807n) return null;
+
+  const dayMs = 86_400_000n;
+  const elapsedMs = BigInt(Math.max(0, Math.trunc(nowMs) - Math.trunc(startMs)));
+  let elapsedDays = elapsedMs / dayMs;
+  if (elapsedMs % dayMs !== 0n) elapsedDays += 1n;
+  if (elapsedDays < 1n) elapsedDays = 1n;
+  const periodN = BigInt(input.periodDays);
+  const usedDays = Number(elapsedDays > periodN ? periodN : elapsedDays);
+  const refundedDays = input.periodDays - usedDays;
+  const refundUsdMicros = ((ceiling * BigInt(refundedDays)) / periodN).toString();
+  return {
+    usedDays,
+    refundedDays,
+    periodDays: input.periodDays,
+    refundUsdMicros
+  };
+}
+
+export function presentServerlessTierMeta(
+  plan: Pick<ComputePlanDTO, "id" | "tierCode" | "name" | "vcpus" | "memoryMiB" | "gpuType" | "gpuCount" | "gpuVramGiB">
+): { badge: string; title: string; subtitle: string } {
+  const code = (plan.tierCode || plan.id || "").toLowerCase();
+  const hasGpu = Number.isInteger(plan.gpuCount) && (plan.gpuCount ?? 0) > 0;
+  const gpuSpec = hasGpu
+    ? `独享整卡加速（${plan.gpuVramGiB ? `${plan.gpuVramGiB} GiB 显存` : "AI 科研专用"}）`
+    : `${plan.vcpus} 核 CPU · ${plan.memoryMiB / 1024} GiB 内存`;
+  if (code.includes("air")) {
+    return { badge: "Air", title: plan.name || "Air 轻享版", subtitle: `${gpuSpec}，轻量办公与常规 Agent 常驻` };
+  }
+  if (code.includes("ultra") || hasGpu) {
+    return { badge: "Ultra", title: plan.name || "Ultra 智算版", subtitle: `${gpuSpec} · ${plan.vcpus} 核 ${plan.memoryMiB / 1024} GiB 内存` };
+  }
+  if (code.includes("pro")) {
+    return { badge: "Pro", title: plan.name || "Pro 专业版", subtitle: `${gpuSpec}，高并发多工具任务与研发主力` };
+  }
+  return { badge: "套餐", title: plan.name, subtitle: gpuSpec };
+}
+
+export function formatArchiveSizeBytes(bytes?: string | number): string {
+  if (bytes === undefined || bytes === null || bytes === "") return "-";
+  const value = typeof bytes === "number"
+    ? (Number.isFinite(bytes) && bytes >= 0 ? BigInt(Math.trunc(bytes)) : null)
+    : (/^(0|[1-9]\d{0,18})$/.test(bytes) ? BigInt(bytes) : null);
+  if (value === null) return "-";
+  if (value < 1024n) return `${value.toString()} B`;
+  if (value < 1024n * 1024n) return `${(Number(value) / 1024).toFixed(1)} KB`;
+  if (value < 1024n * 1024n * 1024n) return `${(Number(value) / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(Number(value) / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+export function presentServerlessCustodyBanner(
+  workspace: Pick<WorkspaceDTO, "state" | "billingMode" | "stoppedAt" | "hotRetentionUntil" | "archivedAt" | "coldRetentionUntil" | "archiveSizeBytes">
+): { tone: WorkspaceExperienceTone; title: string; description: string } | null {
+  if (workspace.state === "stopped_hot") {
+    const hotDeadline = workspace.hotRetentionUntil ? `热保留至 ${formatDate(workspace.hotRetentionUntil, true)}` : "关机后默认热保留 24 小时";
+    return {
+      tone: "info",
+      title: "已关机・数据热保留",
+      description: `已停止计费；${hotDeadline}，期间可一键秒级开机，超时将自动加密压缩转入 90 天冷归档。`
+    };
+  }
+  if (workspace.state === "archiving") {
+    return {
+      tone: "warning",
+      title: "数据归档中",
+      description: "正在校验并生成数据冷归档包。归档校验完成前，原有存储卷与工作区数据不会被提前释放。"
+    };
+  }
+  if (workspace.state === "archived_cold") {
+    const coldDeadline = workspace.coldRetentionUntil ? `冷存保护至 ${formatDate(workspace.coldRetentionUntil)}` : "冷存保护 90 天";
+    const sizeText = workspace.archiveSizeBytes ? `（归档包大小 ${formatArchiveSizeBytes(workspace.archiveSizeBytes)}）` : "";
+    return {
+      tone: "info",
+      title: "已归档・冷存保护",
+      description: `数据已完整备份至私有归档${sizeText}，当前零算力零热盘费用；${coldDeadline}，可随时恢复开机或下载压缩备份。`
+    };
+  }
+  if (workspace.state === "restoring") {
+    return {
+      tone: "warning",
+      title: "正在恢复数据并开机",
+      description: "系统正在校验归档完整性并恢复全部文件与运行环境，完成后即可直接打开访问。"
+    };
+  }
+  if (workspace.billingMode === "serverless_ceiling" && (workspace.state === "active" || workspace.state === "running")) {
+    return {
+      tone: "success",
+      title: "7×24 持续运行（不自动休眠）",
+      description: "已预付当前周期封顶费用，长时间智能体任务不会因无访问而中断；随时手动关机省钱，剩余整天费用将原路退回账户余额。"
+    };
+  }
+  return null;
 }

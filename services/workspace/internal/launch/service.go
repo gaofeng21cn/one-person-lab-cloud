@@ -31,17 +31,18 @@ type Service struct {
 	api.UnimplementedWorkspaceAccessReadbackServer
 	api.UnimplementedTenantWorkspaceCoordinationServer
 	api.UnimplementedWorkspaceAuthorizationReadbackServer
-	Store                *ownerstore.Store
-	Auth                 *ownerservice.Authorizer
-	Catalog              api.CatalogCoordinationClient
-	CatalogProduct       api.ResourceCatalogProductServiceClient
-	Fabric               api.FabricCoordinationClient
-	FabricPlanTransition api.FabricPlanTransitionReadbackClient
-	PurchaseEligibility  PurchaseEligibilityReader
-	Identity             api.CloudIdentityAuthorizationClient
-	Ledger               api.LedgerCoordinationClient
-	LedgerPlanChange     api.LedgerPlanChangeEvidenceClient
-	Capability           api.CapabilityProductServiceClient
+	Store                                    *ownerstore.Store
+	ServerlessInstanceAuthorizationReference string
+	Auth                                     *ownerservice.Authorizer
+	Catalog                                  api.CatalogCoordinationClient
+	CatalogProduct                           api.ResourceCatalogProductServiceClient
+	Fabric                                   api.FabricCoordinationClient
+	FabricPlanTransition                     api.FabricPlanTransitionReadbackClient
+	PurchaseEligibility                      PurchaseEligibilityReader
+	Identity                                 api.CloudIdentityAuthorizationClient
+	Ledger                                   api.LedgerCoordinationClient
+	LedgerPlanChange                         api.LedgerPlanChangeEvidenceClient
+	Capability                               api.CapabilityProductServiceClient
 	// RuntimeReleases is the Runtime Control read surface. A default OPL App order
 	// resolves its immutable artifact from the approved Runtime Release instead of
 	// a CapabilityVersion.
@@ -116,21 +117,34 @@ func (s *Service) authorize(ctx context.Context, c *api.CallContext, a api.Autho
 // acceptedOrder is immutable user intent. Transport session secrets are never
 // persisted; recovery uses the bounded grant issued for this exact commit.
 type acceptedOrder struct {
-	Request                json.RawMessage `json:"request,omitempty"`
-	Quote                  json.RawMessage `json:"quote,omitempty"`
-	AuthorizationContextID string          `json:"authorizationContextId"`
-	InputDigest            string          `json:"inputDigest"`
-	AutoRenewal            bool            `json:"autoRenewal,omitempty"`
-	ConsentAcceptedAt      string          `json:"consentAcceptedAt,omitempty"`
-	RenewalConsentID       string          `json:"renewalConsentId,omitempty"`
-	SubscriptionID         string          `json:"subscriptionId,omitempty"`
-	SubscriptionPeriodID   string          `json:"subscriptionPeriodId,omitempty"`
-	ComputePlanID          string          `json:"computePlanId,omitempty"`
-	StoragePlanID          string          `json:"storagePlanId,omitempty"`
-	PeriodMonths           int32           `json:"periodMonths,omitempty"`
-	TargetPeriodStart      string          `json:"targetPeriodStart,omitempty"`
+	Serverless                     *serverlessOrder `json:"serverless,omitempty"`
+	Request                        json.RawMessage  `json:"request,omitempty"`
+	Quote                          json.RawMessage  `json:"quote,omitempty"`
+	AuthorizationContextID         string           `json:"authorizationContextId"`
+	InputDigest                    string           `json:"inputDigest"`
+	InstanceAuthorizationReference         string           `json:"instanceAuthorizationReference,omitempty"`
+	RetentionArchiveAuthorizationContextID string           `json:"retentionArchiveAuthorizationContextId,omitempty"`
+	RetentionArchiveAcceptedAt             string           `json:"retentionArchiveAcceptedAt,omitempty"`
+	RetentionSweep                         bool             `json:"retentionSweep,omitempty"`
+	AutoRenewal                            bool             `json:"autoRenewal,omitempty"`
+	ConsentAcceptedAt                      string           `json:"consentAcceptedAt,omitempty"`
+	RenewalConsentID                       string           `json:"renewalConsentId,omitempty"`
+	SubscriptionID                         string           `json:"subscriptionId,omitempty"`
+	SubscriptionPeriodID                   string           `json:"subscriptionPeriodId,omitempty"`
+	ComputePlanID                          string           `json:"computePlanId,omitempty"`
+	StoragePlanID                          string           `json:"storagePlanId,omitempty"`
+	PeriodMonths                           int32            `json:"periodMonths,omitempty"`
+	TargetPeriodStart                      string           `json:"targetPeriodStart,omitempty"`
 }
 type orderResult struct {
+	CapacityConfirmed  bool            `json:"capacityConfirmed,omitempty"`
+	FabricTargetID     string          `json:"fabricTargetId,omitempty"`
+	ServerlessStop     json.RawMessage `json:"serverlessStop,omitempty"`
+	ServerlessArchive  json.RawMessage `json:"serverlessArchive,omitempty"`
+	ServerlessVersion  string          `json:"serverlessVersion,omitempty"`
+	ServerlessKeyDone  bool            `json:"serverlessKeyDone,omitempty"`
+	RetentionArchiving bool            `json:"retentionArchiving,omitempty"`
+
 	GrantID             string          `json:"grantId,omitempty"`
 	Acceptance          json.RawMessage `json:"acceptance,omitempty"`
 	FabricOperationID   string          `json:"fabricOperationId,omitempty"`
@@ -236,8 +250,18 @@ func (s *Service) CreateWorkspace(ctx context.Context, r *api.CreateWorkspaceRpc
 		return nil, err
 	}
 	q := quote.GetQuote()
-	if q.GetId() != b.QuoteId || q.Purpose != api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_DEPLOY || q.Status != api.QuoteStatusEnum_QUOTE_STATUS_ENUM_OFFERED || q.ExpiresAt == nil || !q.ExpiresAt.AsTime().After(time.Now()) || quote.ResourcePlan == nil {
+	if q.GetId() != b.QuoteId || q.GetPurpose() != api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_DEPLOY || q.GetStatus() != api.QuoteStatusEnum_QUOTE_STATUS_ENUM_OFFERED || q.GetExpiresAt() == nil || !q.GetExpiresAt().AsTime().After(time.Now()) || quote.ResourcePlan == nil {
 		return nil, status.Error(codes.FailedPrecondition, "an unexpired deploy quote with a frozen resource plan is required")
+	}
+	var instanceReference string
+	if quote.GetResourcePlan().GetBillingMode() == serverlessCeiling {
+		instanceReference = s.ServerlessInstanceAuthorizationReference
+		if instanceReference == "" {
+			return nil, status.Error(codes.FailedPrecondition, "serverless Instance authorization reference is unavailable")
+		}
+		if _, _, _, err := serverlessTerms(quote); err != nil {
+			return nil, err
+		}
 	}
 	// A deploy quote freezes exactly one application source. The default OPL App
 	// names a Runtime Release, a built Agent names a CapabilityVersion; a quote that
@@ -263,11 +287,18 @@ func (s *Service) CreateWorkspace(ctx context.Context, r *api.CreateWorkspaceRpc
 		return nil, err
 	}
 	wid, oid := id("workspace_"), id("op_")
+	var retentionArchiveCtxID, retentionArchiveAcceptedAt string
+	if quote.GetResourcePlan().GetBillingMode() == serverlessCeiling {
+		retentionArchiveCtxID, retentionArchiveAcceptedAt, err = s.deriveRetentionArchive(ctx, c, decision, wid)
+		if err != nil {
+			return nil, err
+		}
+	}
 	material, _ := json.Marshal(struct {
 		Request json.RawMessage `json:"request"`
 		Quote   json.RawMessage `json:"quote"`
 	}{wire(b), wire(quote)})
-	accepted := acceptedOrder{Request: wire(b), Quote: wire(quote), AuthorizationContextID: decision.GetAuthorizationContextId(), InputDigest: "sha256:" + ownerstore.HashRequestBody(material)}
+	accepted := acceptedOrder{Request: wire(b), Quote: wire(quote), InstanceAuthorizationReference: instanceReference, AuthorizationContextID: decision.GetAuthorizationContextId(), RetentionArchiveAuthorizationContextID: retentionArchiveCtxID, RetentionArchiveAcceptedAt: retentionArchiveAcceptedAt, InputDigest: "sha256:" + ownerstore.HashRequestBody(material)}
 	raw, _ := json.Marshal(accepted)
 	op, err := s.Store.CreateOperation(ctx, tx, ownerstore.OperationInput{ID: oid, TenantID: tid, ActorID: c.ActorId, Kind: "create_workspace", ResourceID: wid, Stage: "quote_binding", RequestID: c.RequestId, AcceptedInput: raw})
 	if err != nil {
@@ -278,7 +309,7 @@ func (s *Service) CreateWorkspace(ctx context.Context, r *api.CreateWorkspaceRpc
 	if err = tx.QueryRowContext(ctx, `UPDATE workspace.operations SET created_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=$1 RETURNING created_at,updated_at`, oid).Scan(&op.CreatedAt, &op.UpdatedAt); err != nil {
 		return nil, dbError(err)
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO workspace.workspaces(id,tenant_id,name,status,compute_plan_id,storage_plan_id,active_operation_id,created_by,version) VALUES($1,$2,$3,'provisioning',$4,$5,$6,$7,1)`, wid, tid, b.Name, q.ComputePlanId, q.StoragePlanId, oid, c.ActorId); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO workspace.workspaces(id,tenant_id,name,status,compute_plan_id,storage_plan_id,active_operation_id,created_by,version,billing_mode) VALUES($1,$2,$3,'provisioning',$4,$5,$6,$7,1,NULLIF($8,''))`, wid, tid, b.Name, q.ComputePlanId, q.StoragePlanId, oid, c.ActorId, quote.GetResourcePlan().GetBillingMode()); err != nil {
 		return nil, dbError(err)
 	}
 	idem.ResourceID = wid
@@ -317,7 +348,7 @@ func operation(o ownerstore.Operation) (*api.Operation, error) {
 	if !ok || state == 0 {
 		return nil, status.Error(codes.Internal, "stored Workspace operation status is invalid")
 	}
-	out := &api.Operation{OperationId: o.ID, Owner: api.OperationOwnerEnum_OPERATION_OWNER_ENUM_WORKSPACE, Kind: api.OperationKindEnum_OPERATION_KIND_ENUM_CREATE_WORKSPACE, ResourceId: o.ResourceID, Status: api.OperationStatusEnum(state), Stage: api.OperationStageEnum(stage), RequestId: o.RequestID, CreatedAt: timestamppb.New(o.CreatedAt), UpdatedAt: timestamppb.New(o.UpdatedAt)}
+	out := &api.Operation{OperationId: o.ID, Owner: api.OperationOwnerEnum_OPERATION_OWNER_ENUM_WORKSPACE, Kind: api.OperationKindEnum(api.OperationKindEnum_value["OPERATION_KIND_ENUM_"+strings.ToUpper(o.Kind)]), ResourceId: o.ResourceID, Status: api.OperationStatusEnum(state), Stage: api.OperationStageEnum(stage), RequestId: o.RequestID, CreatedAt: timestamppb.New(o.CreatedAt), UpdatedAt: timestamppb.New(o.UpdatedAt)}
 	if o.Observation != "" {
 		observation, ok := api.OperationObservationResultEnum_value["OPERATION_OBSERVATION_RESULT_ENUM_"+strings.ToUpper(o.Observation)]
 		if !ok || observation == 0 {
@@ -362,6 +393,9 @@ func (s *Service) ReadOwnerCommit(ctx context.Context, r *api.ReadOwnerCommitReq
 	if op.Kind == applyScheduledPlanChangeKind {
 		return scheduledPlanChangeEvidence(op)
 	}
+	if _, ok := serverlessOperations[op.Kind]; ok {
+		return serverlessEvidence(op)
+	}
 	if op.Kind != "create_workspace" {
 		return nil, status.Error(codes.FailedPrecondition, "Workspace commit identity mismatch")
 	}
@@ -375,6 +409,9 @@ func evidence(op ownerstore.Operation) (*api.OwnerCommitEvidence, error) {
 	}
 	if op.Kind == revivalKind {
 		return revivalEvidence(op)
+	}
+	if _, ok := serverlessOperations[op.Kind]; ok {
+		return serverlessEvidence(op)
 	}
 	a, _, err := decodeOrder(op)
 	if err != nil {

@@ -106,8 +106,10 @@ const (
 	AuthorizationActionAdoptWorkspace                         AuthorizationAction = "adoptWorkspace"
 	AuthorizationActionAppendPlanChangeEvidence               AuthorizationAction = "appendPlanChangeEvidence"
 	AuthorizationActionAppendReceipt                          AuthorizationAction = "appendReceipt"
+	AuthorizationActionArchiveFabricResources                 AuthorizationAction = "archiveFabricResources"
 	AuthorizationActionArchiveNamespace                       AuthorizationAction = "archiveNamespace"
 	AuthorizationActionArchivePackage                         AuthorizationAction = "archivePackage"
+	AuthorizationActionArchiveWorkspace                       AuthorizationAction = "archiveWorkspace"
 	AuthorizationActionBatchSetAccountClassifications         AuthorizationAction = "batchSetAccountClassifications"
 	AuthorizationActionBindManagedSecret                      AuthorizationAction = "bindManagedSecret"
 	AuthorizationActionBindReference                          AuthorizationAction = "bindReference"
@@ -143,14 +145,17 @@ const (
 	AuthorizationActionDeleteTenantWorkspaces                 AuthorizationAction = "deleteTenantWorkspaces"
 	AuthorizationActionDeleteWorkspace                        AuthorizationAction = "deleteWorkspace"
 	AuthorizationActionDownloadSoftwarePackage                AuthorizationAction = "downloadSoftwarePackage"
+	AuthorizationActionDrainServeDelivery                     AuthorizationAction = "drainServeDelivery"
 	AuthorizationActionEnrollGatewayAccount                   AuthorizationAction = "enrollGatewayAccount"
 	AuthorizationActionExecuteScheduledPlanChange             AuthorizationAction = "executeScheduledPlanChange"
 	AuthorizationActionFenceRouteEpoch                        AuthorizationAction = "fenceRouteEpoch"
 	AuthorizationActionGetAdminTenant                         AuthorizationAction = "getAdminTenant"
+	AuthorizationActionGetArchiveDownloadLink                 AuthorizationAction = "getArchiveDownloadLink"
 	AuthorizationActionGetBuild                               AuthorizationAction = "getBuild"
 	AuthorizationActionGetBuildRuntimePolicy                  AuthorizationAction = "getBuildRuntimePolicy"
 	AuthorizationActionGetCapabilityVersion                   AuthorizationAction = "getCapabilityVersion"
 	AuthorizationActionGetDeployment                          AuthorizationAction = "getDeployment"
+	AuthorizationActionGetFabricArchiveDownloadUrl            AuthorizationAction = "getFabricArchiveDownloadUrl"
 	AuthorizationActionGetLinkRelayEntitlement                AuthorizationAction = "getLinkRelayEntitlement"
 	AuthorizationActionGetLoginContext                        AuthorizationAction = "getLoginContext"
 	AuthorizationActionGetOperation                           AuthorizationAction = "getOperation"
@@ -230,6 +235,7 @@ const (
 	AuthorizationActionMarkAnnouncementRead                   AuthorizationAction = "markAnnouncementRead"
 	AuthorizationActionObserveResources                       AuthorizationAction = "observeResources"
 	AuthorizationActionObserveRoute                           AuthorizationAction = "observeRoute"
+	AuthorizationActionPreflightFabricCapacity                AuthorizationAction = "preflightFabricCapacity"
 	AuthorizationActionProvisionAcceptedResources             AuthorizationAction = "provisionAcceptedResources"
 	AuthorizationActionProvisionOperatorAccount               AuthorizationAction = "provisionOperatorAccount"
 	AuthorizationActionPublishAnnouncement                    AuthorizationAction = "publishAnnouncement"
@@ -253,6 +259,7 @@ const (
 	AuthorizationActionRefundConfirmedDeletion                AuthorizationAction = "refundConfirmedDeletion"
 	AuthorizationActionRefundPlanChangeCompensation           AuthorizationAction = "refundPlanChangeCompensation"
 	AuthorizationActionRefundRenewalFailure                   AuthorizationAction = "refundRenewalFailure"
+	AuthorizationActionRefundStoppedWorkspace                 AuthorizationAction = "refundStoppedWorkspace"
 	AuthorizationActionRefundSupplementOnDeletion             AuthorizationAction = "refundSupplementOnDeletion"
 	AuthorizationActionRegisterRuntimeVersion                 AuthorizationAction = "registerRuntimeVersion"
 	AuthorizationActionRegisterWebuiVersion                   AuthorizationAction = "registerWebuiVersion"
@@ -266,7 +273,10 @@ const (
 	AuthorizationActionResolveBuildInput                      AuthorizationAction = "resolveBuildInput"
 	AuthorizationActionResolvePublisherContract               AuthorizationAction = "resolvePublisherContract"
 	AuthorizationActionRestoreAfterResourceChange             AuthorizationAction = "restoreAfterResourceChange"
+	AuthorizationActionRestoreFabricResources                 AuthorizationAction = "restoreFabricResources"
+	AuthorizationActionRestoreServeDelivery                   AuthorizationAction = "restoreServeDelivery"
 	AuthorizationActionRestoreTenant                          AuthorizationAction = "restoreTenant"
+	AuthorizationActionRestoreWorkspace                       AuthorizationAction = "restoreWorkspace"
 	AuthorizationActionResumeAcceptedResources                AuthorizationAction = "resumeAcceptedResources"
 	AuthorizationActionResumeTenantWorkspaces                 AuthorizationAction = "resumeTenantWorkspaces"
 	AuthorizationActionRetireRuntime                          AuthorizationAction = "retireRuntime"
@@ -293,6 +303,10 @@ const (
 	AuthorizationActionSetStoragePlanAvailability             AuthorizationAction = "setStoragePlanAvailability"
 	AuthorizationActionSetWebuiVersionStatus                  AuthorizationAction = "setWebuiVersionStatus"
 	AuthorizationActionSetWorkspacePurchaseEligibility        AuthorizationAction = "setWorkspacePurchaseEligibility"
+	AuthorizationActionStartFabricResources                   AuthorizationAction = "startFabricResources"
+	AuthorizationActionStartWorkspace                         AuthorizationAction = "startWorkspace"
+	AuthorizationActionStopFabricResources                    AuthorizationAction = "stopFabricResources"
+	AuthorizationActionStopWorkspace                          AuthorizationAction = "stopWorkspace"
 	AuthorizationActionSuspendAcceptedResources               AuthorizationAction = "suspendAcceptedResources"
 	AuthorizationActionSuspendTenant                          AuthorizationAction = "suspendTenant"
 	AuthorizationActionSuspendTenantWorkspaces                AuthorizationAction = "suspendTenantWorkspaces"
@@ -323,9 +337,13 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionAppendReceipt:
 		return true
+	case AuthorizationActionArchiveFabricResources:
+		return true
 	case AuthorizationActionArchiveNamespace:
 		return true
 	case AuthorizationActionArchivePackage:
+		return true
+	case AuthorizationActionArchiveWorkspace:
 		return true
 	case AuthorizationActionBatchSetAccountClassifications:
 		return true
@@ -397,6 +415,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionDownloadSoftwarePackage:
 		return true
+	case AuthorizationActionDrainServeDelivery:
+		return true
 	case AuthorizationActionEnrollGatewayAccount:
 		return true
 	case AuthorizationActionExecuteScheduledPlanChange:
@@ -405,6 +425,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionGetAdminTenant:
 		return true
+	case AuthorizationActionGetArchiveDownloadLink:
+		return true
 	case AuthorizationActionGetBuild:
 		return true
 	case AuthorizationActionGetBuildRuntimePolicy:
@@ -412,6 +434,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionGetCapabilityVersion:
 		return true
 	case AuthorizationActionGetDeployment:
+		return true
+	case AuthorizationActionGetFabricArchiveDownloadUrl:
 		return true
 	case AuthorizationActionGetLinkRelayEntitlement:
 		return true
@@ -571,6 +595,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionObserveRoute:
 		return true
+	case AuthorizationActionPreflightFabricCapacity:
+		return true
 	case AuthorizationActionProvisionAcceptedResources:
 		return true
 	case AuthorizationActionProvisionOperatorAccount:
@@ -617,6 +643,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionRefundRenewalFailure:
 		return true
+	case AuthorizationActionRefundStoppedWorkspace:
+		return true
 	case AuthorizationActionRefundSupplementOnDeletion:
 		return true
 	case AuthorizationActionRegisterRuntimeVersion:
@@ -643,7 +671,13 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionRestoreAfterResourceChange:
 		return true
+	case AuthorizationActionRestoreFabricResources:
+		return true
+	case AuthorizationActionRestoreServeDelivery:
+		return true
 	case AuthorizationActionRestoreTenant:
+		return true
+	case AuthorizationActionRestoreWorkspace:
 		return true
 	case AuthorizationActionResumeAcceptedResources:
 		return true
@@ -696,6 +730,14 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionSetWebuiVersionStatus:
 		return true
 	case AuthorizationActionSetWorkspacePurchaseEligibility:
+		return true
+	case AuthorizationActionStartFabricResources:
+		return true
+	case AuthorizationActionStartWorkspace:
+		return true
+	case AuthorizationActionStopFabricResources:
+		return true
+	case AuthorizationActionStopWorkspace:
 		return true
 	case AuthorizationActionSuspendAcceptedResources:
 		return true
@@ -939,8 +981,9 @@ func (e ComputePlanAvailability) Valid() bool {
 
 // Defines values for ComputePlanBillingMode.
 const (
-	ComputePlanBillingModeLocalNoCharge  ComputePlanBillingMode = "local_no_charge"
-	ComputePlanBillingModePrepaidMonthly ComputePlanBillingMode = "prepaid_monthly"
+	ComputePlanBillingModeLocalNoCharge     ComputePlanBillingMode = "local_no_charge"
+	ComputePlanBillingModePrepaidMonthly    ComputePlanBillingMode = "prepaid_monthly"
+	ComputePlanBillingModeServerlessCeiling ComputePlanBillingMode = "serverless_ceiling"
 )
 
 // Valid indicates whether the value is a known member of the ComputePlanBillingMode enum.
@@ -950,20 +993,7 @@ func (e ComputePlanBillingMode) Valid() bool {
 		return true
 	case ComputePlanBillingModePrepaidMonthly:
 		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CreatePricePolicyRequestPeriodMonths.
-const (
-	CreatePricePolicyRequestPeriodMonthsN1 CreatePricePolicyRequestPeriodMonths = 1
-)
-
-// Valid indicates whether the value is a known member of the CreatePricePolicyRequestPeriodMonths enum.
-func (e CreatePricePolicyRequestPeriodMonths) Valid() bool {
-	switch e {
-	case CreatePricePolicyRequestPeriodMonthsN1:
+	case ComputePlanBillingModeServerlessCeiling:
 		return true
 	default:
 		return false
@@ -1005,13 +1035,16 @@ func (e CreatePublisherNamespaceRequestKind) Valid() bool {
 
 // Defines values for CreateRefundPolicyRequestAlgorithm.
 const (
-	CreateRefundPolicyRequestAlgorithmWorkspaceDeleteRefundV1 CreateRefundPolicyRequestAlgorithm = "workspace-delete-refund-v1"
+	CreateRefundPolicyRequestAlgorithmWorkspaceDeleteRefundV1         CreateRefundPolicyRequestAlgorithm = "workspace-delete-refund-v1"
+	CreateRefundPolicyRequestAlgorithmWorkspaceServerlessStopRefundV1 CreateRefundPolicyRequestAlgorithm = "workspace-serverless-stop-refund-v1"
 )
 
 // Valid indicates whether the value is a known member of the CreateRefundPolicyRequestAlgorithm enum.
 func (e CreateRefundPolicyRequestAlgorithm) Valid() bool {
 	switch e {
 	case CreateRefundPolicyRequestAlgorithmWorkspaceDeleteRefundV1:
+		return true
+	case CreateRefundPolicyRequestAlgorithmWorkspaceServerlessStopRefundV1:
 		return true
 	default:
 		return false
@@ -1883,6 +1916,7 @@ func (e OperationStatus) Valid() bool {
 const (
 	OperationKindAdoptWorkspace           OperationKind = "adopt_workspace"
 	OperationKindApplyScheduledPlanChange OperationKind = "apply_scheduled_plan_change"
+	OperationKindArchiveWorkspace         OperationKind = "archive_workspace"
 	OperationKindBindTenantWallet         OperationKind = "bind_tenant_wallet"
 	OperationKindBuild                    OperationKind = "build"
 	OperationKindCancelPlanChange         OperationKind = "cancel_plan_change"
@@ -1907,12 +1941,15 @@ const (
 	OperationKindResourceResume           OperationKind = "resource_resume"
 	OperationKindResourceSuspend          OperationKind = "resource_suspend"
 	OperationKindRestoreTenant            OperationKind = "restore_tenant"
+	OperationKindRestoreWorkspace         OperationKind = "restore_workspace"
 	OperationKindReviveWorkspace          OperationKind = "revive_workspace"
 	OperationKindRevokeKey                OperationKind = "revoke_key"
 	OperationKindRollbackWorkspace        OperationKind = "rollback_workspace"
 	OperationKindRuntimeDeploy            OperationKind = "runtime_deploy"
 	OperationKindRuntimeReload            OperationKind = "runtime_reload"
 	OperationKindRuntimeRetire            OperationKind = "runtime_retire"
+	OperationKindStartWorkspace           OperationKind = "start_workspace"
+	OperationKindStopWorkspace            OperationKind = "stop_workspace"
 	OperationKindSuspendTenant            OperationKind = "suspend_tenant"
 	OperationKindUpdateModels             OperationKind = "update_models"
 	OperationKindUpdateRenewalSettings    OperationKind = "update_renewal_settings"
@@ -1926,6 +1963,8 @@ func (e OperationKind) Valid() bool {
 	case OperationKindAdoptWorkspace:
 		return true
 	case OperationKindApplyScheduledPlanChange:
+		return true
+	case OperationKindArchiveWorkspace:
 		return true
 	case OperationKindBindTenantWallet:
 		return true
@@ -1975,6 +2014,8 @@ func (e OperationKind) Valid() bool {
 		return true
 	case OperationKindRestoreTenant:
 		return true
+	case OperationKindRestoreWorkspace:
+		return true
 	case OperationKindReviveWorkspace:
 		return true
 	case OperationKindRevokeKey:
@@ -1986,6 +2027,10 @@ func (e OperationKind) Valid() bool {
 	case OperationKindRuntimeReload:
 		return true
 	case OperationKindRuntimeRetire:
+		return true
+	case OperationKindStartWorkspace:
+		return true
+	case OperationKindStopWorkspace:
 		return true
 	case OperationKindSuspendTenant:
 		return true
@@ -2049,6 +2094,7 @@ const (
 	OperationStageActivation             OperationStage = "activation"
 	OperationStageActualResourceEvidence OperationStage = "actual_resource_evidence"
 	OperationStageAdmission              OperationStage = "admission"
+	OperationStageArchivingResources     OperationStage = "archiving_resources"
 	OperationStageAssetCustody           OperationStage = "asset_custody"
 	OperationStageAttachment             OperationStage = "attachment"
 	OperationStageAttachmentDeletion     OperationStage = "attachment_deletion"
@@ -2064,6 +2110,7 @@ const (
 	OperationStageCoverageCalculation    OperationStage = "coverage_calculation"
 	OperationStageDebit                  OperationStage = "debit"
 	OperationStageDeletionEvidence       OperationStage = "deletion_evidence"
+	OperationStageDrainingDelivery       OperationStage = "draining_delivery"
 	OperationStageFailureFence           OperationStage = "failure_fence"
 	OperationStageGrantRevocation        OperationStage = "grant_revocation"
 	OperationStageIdentityVerification   OperationStage = "identity_verification"
@@ -2090,10 +2137,13 @@ const (
 	OperationStageReferenceCheck         OperationStage = "reference_check"
 	OperationStageRefund                 OperationStage = "refund"
 	OperationStageRefundOriginalCharge   OperationStage = "refund_original_charge"
+	OperationStageRefundingUnusedDays    OperationStage = "refunding_unused_days"
 	OperationStageRegistering            OperationStage = "registering"
 	OperationStageReload                 OperationStage = "reload"
 	OperationStageResourcePreflight      OperationStage = "resource_preflight"
 	OperationStageRestoreWindowCheck     OperationStage = "restore_window_check"
+	OperationStageRestoringDelivery      OperationStage = "restoring_delivery"
+	OperationStageRestoringResources     OperationStage = "restoring_resources"
 	OperationStageRetirement             OperationStage = "retirement"
 	OperationStageRuntime                OperationStage = "runtime"
 	OperationStageRuntimeDeletion        OperationStage = "runtime_deletion"
@@ -2102,6 +2152,8 @@ const (
 	OperationStageSecretUnbinding        OperationStage = "secret_unbinding"
 	OperationStageSnapshotImport         OperationStage = "snapshot_import"
 	OperationStageSourceVerification     OperationStage = "source_verification"
+	OperationStageStartingResources      OperationStage = "starting_resources"
+	OperationStageStoppingResources      OperationStage = "stopping_resources"
 	OperationStageStorage                OperationStage = "storage"
 	OperationStageStorageDeletion        OperationStage = "storage_deletion"
 	OperationStageSucceeded              OperationStage = "succeeded"
@@ -2133,6 +2185,8 @@ func (e OperationStage) Valid() bool {
 		return true
 	case OperationStageAdmission:
 		return true
+	case OperationStageArchivingResources:
+		return true
 	case OperationStageAssetCustody:
 		return true
 	case OperationStageAttachment:
@@ -2162,6 +2216,8 @@ func (e OperationStage) Valid() bool {
 	case OperationStageDebit:
 		return true
 	case OperationStageDeletionEvidence:
+		return true
+	case OperationStageDrainingDelivery:
 		return true
 	case OperationStageFailureFence:
 		return true
@@ -2215,6 +2271,8 @@ func (e OperationStage) Valid() bool {
 		return true
 	case OperationStageRefundOriginalCharge:
 		return true
+	case OperationStageRefundingUnusedDays:
+		return true
 	case OperationStageRegistering:
 		return true
 	case OperationStageReload:
@@ -2222,6 +2280,10 @@ func (e OperationStage) Valid() bool {
 	case OperationStageResourcePreflight:
 		return true
 	case OperationStageRestoreWindowCheck:
+		return true
+	case OperationStageRestoringDelivery:
+		return true
+	case OperationStageRestoringResources:
 		return true
 	case OperationStageRetirement:
 		return true
@@ -2238,6 +2300,10 @@ func (e OperationStage) Valid() bool {
 	case OperationStageSnapshotImport:
 		return true
 	case OperationStageSourceVerification:
+		return true
+	case OperationStageStartingResources:
+		return true
+	case OperationStageStoppingResources:
 		return true
 	case OperationStageStorage:
 		return true
@@ -3103,21 +3169,6 @@ func (e PricePolicyVersionCurrency) Valid() bool {
 	}
 }
 
-// Defines values for PricePolicyVersionPeriodMonths.
-const (
-	PricePolicyVersionPeriodMonthsN1 PricePolicyVersionPeriodMonths = 1
-)
-
-// Valid indicates whether the value is a known member of the PricePolicyVersionPeriodMonths enum.
-func (e PricePolicyVersionPeriodMonths) Valid() bool {
-	switch e {
-	case PricePolicyVersionPeriodMonthsN1:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for PricePolicyVersionPlanChangePolicyVersion.
 const (
 	PricePolicyVersionPlanChangePolicyVersionWorkspacePlanChangeV1 PricePolicyVersionPlanChangePolicyVersion = "workspace-plan-change-v1"
@@ -3226,27 +3277,14 @@ func (e QualificationStatus) Valid() bool {
 	}
 }
 
-// Defines values for QuotePeriodMonths.
-const (
-	QuotePeriodMonthsN1 QuotePeriodMonths = 1
-)
-
-// Valid indicates whether the value is a known member of the QuotePeriodMonths enum.
-func (e QuotePeriodMonths) Valid() bool {
-	switch e {
-	case QuotePeriodMonthsN1:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for QuotePurpose.
 const (
-	QuotePurposeDeploy QuotePurpose = "deploy"
-	QuotePurposeRenew  QuotePurpose = "renew"
-	QuotePurposeResize QuotePurpose = "resize"
-	QuotePurposeRevive QuotePurpose = "revive"
+	QuotePurposeDeploy  QuotePurpose = "deploy"
+	QuotePurposeRenew   QuotePurpose = "renew"
+	QuotePurposeResize  QuotePurpose = "resize"
+	QuotePurposeRestore QuotePurpose = "restore"
+	QuotePurposeRevive  QuotePurpose = "revive"
+	QuotePurposeStart   QuotePurpose = "start"
 )
 
 // Valid indicates whether the value is a known member of the QuotePurpose enum.
@@ -3258,7 +3296,11 @@ func (e QuotePurpose) Valid() bool {
 		return true
 	case QuotePurposeResize:
 		return true
+	case QuotePurposeRestore:
+		return true
 	case QuotePurposeRevive:
+		return true
+	case QuotePurposeStart:
 		return true
 	default:
 		return false
@@ -3328,27 +3370,14 @@ func (e QuoteLineKind) Valid() bool {
 	}
 }
 
-// Defines values for QuoteRequestPeriodMonths.
-const (
-	QuoteRequestPeriodMonthsN1 QuoteRequestPeriodMonths = 1
-)
-
-// Valid indicates whether the value is a known member of the QuoteRequestPeriodMonths enum.
-func (e QuoteRequestPeriodMonths) Valid() bool {
-	switch e {
-	case QuoteRequestPeriodMonthsN1:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for QuoteRequestPurpose.
 const (
-	QuoteRequestPurposeDeploy QuoteRequestPurpose = "deploy"
-	QuoteRequestPurposeRenew  QuoteRequestPurpose = "renew"
-	QuoteRequestPurposeResize QuoteRequestPurpose = "resize"
-	QuoteRequestPurposeRevive QuoteRequestPurpose = "revive"
+	QuoteRequestPurposeDeploy  QuoteRequestPurpose = "deploy"
+	QuoteRequestPurposeRenew   QuoteRequestPurpose = "renew"
+	QuoteRequestPurposeResize  QuoteRequestPurpose = "resize"
+	QuoteRequestPurposeRestore QuoteRequestPurpose = "restore"
+	QuoteRequestPurposeRevive  QuoteRequestPurpose = "revive"
+	QuoteRequestPurposeStart   QuoteRequestPurpose = "start"
 )
 
 // Valid indicates whether the value is a known member of the QuoteRequestPurpose enum.
@@ -3360,7 +3389,11 @@ func (e QuoteRequestPurpose) Valid() bool {
 		return true
 	case QuoteRequestPurposeResize:
 		return true
+	case QuoteRequestPurposeRestore:
+		return true
 	case QuoteRequestPurposeRevive:
+		return true
+	case QuoteRequestPurposeStart:
 		return true
 	default:
 		return false
@@ -3384,6 +3417,8 @@ const (
 	ReceiptKindSupplementalCharge            ReceiptKind = "supplemental_charge"
 	ReceiptKindSupplementalDeletionRefund    ReceiptKind = "supplemental_deletion_refund"
 	ReceiptKindWalletAction                  ReceiptKind = "wallet_action"
+	ReceiptKindWorkspaceArchiveConfirmed     ReceiptKind = "workspace_archive_confirmed"
+	ReceiptKindWorkspaceStopRefund           ReceiptKind = "workspace_stop_refund"
 )
 
 // Valid indicates whether the value is a known member of the ReceiptKind enum.
@@ -3418,6 +3453,10 @@ func (e ReceiptKind) Valid() bool {
 	case ReceiptKindSupplementalDeletionRefund:
 		return true
 	case ReceiptKindWalletAction:
+		return true
+	case ReceiptKindWorkspaceArchiveConfirmed:
+		return true
+	case ReceiptKindWorkspaceStopRefund:
 		return true
 	default:
 		return false
@@ -3462,13 +3501,16 @@ func (e RecipeArtifactMediaType) Valid() bool {
 
 // Defines values for RefundPolicyVersionAlgorithm.
 const (
-	RefundPolicyVersionAlgorithmWorkspaceDeleteRefundV1 RefundPolicyVersionAlgorithm = "workspace-delete-refund-v1"
+	RefundPolicyVersionAlgorithmWorkspaceDeleteRefundV1         RefundPolicyVersionAlgorithm = "workspace-delete-refund-v1"
+	RefundPolicyVersionAlgorithmWorkspaceServerlessStopRefundV1 RefundPolicyVersionAlgorithm = "workspace-serverless-stop-refund-v1"
 )
 
 // Valid indicates whether the value is a known member of the RefundPolicyVersionAlgorithm enum.
 func (e RefundPolicyVersionAlgorithm) Valid() bool {
 	switch e {
 	case RefundPolicyVersionAlgorithmWorkspaceDeleteRefundV1:
+		return true
+	case RefundPolicyVersionAlgorithmWorkspaceServerlessStopRefundV1:
 		return true
 	default:
 		return false
@@ -3484,21 +3526,6 @@ const (
 func (e RenewalPolicyEffectiveStart) Valid() bool {
 	switch e {
 	case PreviousPaidThrough:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for RenewalPolicyMonths.
-const (
-	RenewalPolicyMonthsN1 RenewalPolicyMonths = 1
-)
-
-// Valid indicates whether the value is a known member of the RenewalPolicyMonths enum.
-func (e RenewalPolicyMonths) Valid() bool {
-	switch e {
-	case RenewalPolicyMonthsN1:
 		return true
 	default:
 		return false
@@ -3537,13 +3564,16 @@ func (e RenewalPolicyUsesAcceptedPriceSnapshot) Valid() bool {
 
 // Defines values for RenewalPolicyVersion.
 const (
-	RenewalPolicyv1 RenewalPolicyVersion = "renewal-policy/v1"
+	RenewalPolicyv1           RenewalPolicyVersion = "renewal-policy/v1"
+	ServerlessCeilingPolicyv1 RenewalPolicyVersion = "serverless-ceiling-policy/v1"
 )
 
 // Valid indicates whether the value is a known member of the RenewalPolicyVersion enum.
 func (e RenewalPolicyVersion) Valid() bool {
 	switch e {
 	case RenewalPolicyv1:
+		return true
+	case ServerlessCeilingPolicyv1:
 		return true
 	default:
 		return false
@@ -3723,8 +3753,9 @@ func (e StoragePlanAvailability) Valid() bool {
 
 // Defines values for StoragePlanBillingMode.
 const (
-	StoragePlanBillingModeLocalNoCharge  StoragePlanBillingMode = "local_no_charge"
-	StoragePlanBillingModePrepaidMonthly StoragePlanBillingMode = "prepaid_monthly"
+	StoragePlanBillingModeLocalNoCharge     StoragePlanBillingMode = "local_no_charge"
+	StoragePlanBillingModePrepaidMonthly    StoragePlanBillingMode = "prepaid_monthly"
+	StoragePlanBillingModeServerlessCeiling StoragePlanBillingMode = "serverless_ceiling"
 )
 
 // Valid indicates whether the value is a known member of the StoragePlanBillingMode enum.
@@ -3733,6 +3764,29 @@ func (e StoragePlanBillingMode) Valid() bool {
 	case StoragePlanBillingModeLocalNoCharge:
 		return true
 	case StoragePlanBillingModePrepaidMonthly:
+		return true
+	case StoragePlanBillingModeServerlessCeiling:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubscriptionBillingMode.
+const (
+	SubscriptionBillingModeLocalNoCharge     SubscriptionBillingMode = "local_no_charge"
+	SubscriptionBillingModePrepaidMonthly    SubscriptionBillingMode = "prepaid_monthly"
+	SubscriptionBillingModeServerlessCeiling SubscriptionBillingMode = "serverless_ceiling"
+)
+
+// Valid indicates whether the value is a known member of the SubscriptionBillingMode enum.
+func (e SubscriptionBillingMode) Valid() bool {
+	switch e {
+	case SubscriptionBillingModeLocalNoCharge:
+		return true
+	case SubscriptionBillingModePrepaidMonthly:
+		return true
+	case SubscriptionBillingModeServerlessCeiling:
 		return true
 	default:
 		return false
@@ -4415,6 +4469,7 @@ const (
 	WalletOperationKindDebit          WalletOperationKind = "debit"
 	WalletOperationKindRecharge       WalletOperationKind = "recharge"
 	WalletOperationKindRefund         WalletOperationKind = "refund"
+	WalletOperationKindStopRefund     WalletOperationKind = "stop_refund"
 )
 
 // Valid indicates whether the value is a known member of the WalletOperationKind enum.
@@ -4430,6 +4485,8 @@ func (e WalletOperationKind) Valid() bool {
 		return true
 	case WalletOperationKindRefund:
 		return true
+	case WalletOperationKindStopRefund:
+		return true
 	default:
 		return false
 	}
@@ -4441,6 +4498,8 @@ const (
 	WalletOperationPurposeBasePeriodDelete          WalletOperationPurpose = "base_period_delete"
 	WalletOperationPurposeNextPeriodPlanFailureFull WalletOperationPurpose = "next_period_plan_failure_full"
 	WalletOperationPurposeRecharge                  WalletOperationPurpose = "recharge"
+	WalletOperationPurposeServerlessCeiling         WalletOperationPurpose = "serverless_ceiling"
+	WalletOperationPurposeServerlessStopRefund      WalletOperationPurpose = "serverless_stop_refund"
 	WalletOperationPurposeSupplementDeleteUnused    WalletOperationPurpose = "supplement_delete_unused"
 	WalletOperationPurposeUpgradeFailureFull        WalletOperationPurpose = "upgrade_failure_full"
 	WalletOperationPurposeUpgradeSupplement         WalletOperationPurpose = "upgrade_supplement"
@@ -4456,6 +4515,10 @@ func (e WalletOperationPurpose) Valid() bool {
 	case WalletOperationPurposeNextPeriodPlanFailureFull:
 		return true
 	case WalletOperationPurposeRecharge:
+		return true
+	case WalletOperationPurposeServerlessCeiling:
+		return true
+	case WalletOperationPurposeServerlessStopRefund:
 		return true
 	case WalletOperationPurposeSupplementDeleteUnused:
 		return true
@@ -4627,6 +4690,27 @@ func (e WorkspaceApplicationAvailability) Valid() bool {
 	}
 }
 
+// Defines values for WorkspaceBillingMode.
+const (
+	WorkspaceBillingModeLocalNoCharge     WorkspaceBillingMode = "local_no_charge"
+	WorkspaceBillingModePrepaidMonthly    WorkspaceBillingMode = "prepaid_monthly"
+	WorkspaceBillingModeServerlessCeiling WorkspaceBillingMode = "serverless_ceiling"
+)
+
+// Valid indicates whether the value is a known member of the WorkspaceBillingMode enum.
+func (e WorkspaceBillingMode) Valid() bool {
+	switch e {
+	case WorkspaceBillingModeLocalNoCharge:
+		return true
+	case WorkspaceBillingModePrepaidMonthly:
+		return true
+	case WorkspaceBillingModeServerlessCeiling:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkspaceDeliveryModel.
 const (
 	AgentSaas           WorkspaceDeliveryModel = "agent_saas"
@@ -4675,11 +4759,15 @@ func (e WorkspaceResourceReadiness) Valid() bool {
 // Defines values for WorkspaceStatus.
 const (
 	WorkspaceStatusActive         WorkspaceStatus = "active"
+	WorkspaceStatusArchivedCold   WorkspaceStatus = "archived_cold"
+	WorkspaceStatusArchiving      WorkspaceStatus = "archiving"
 	WorkspaceStatusDeleted        WorkspaceStatus = "deleted"
 	WorkspaceStatusDeleting       WorkspaceStatus = "deleting"
 	WorkspaceStatusFailed         WorkspaceStatus = "failed"
 	WorkspaceStatusNeedsAttention WorkspaceStatus = "needs_attention"
 	WorkspaceStatusProvisioning   WorkspaceStatus = "provisioning"
+	WorkspaceStatusRestoring      WorkspaceStatus = "restoring"
+	WorkspaceStatusStoppedHot     WorkspaceStatus = "stopped_hot"
 	WorkspaceStatusSuspended      WorkspaceStatus = "suspended"
 	WorkspaceStatusUpdating       WorkspaceStatus = "updating"
 )
@@ -4688,6 +4776,10 @@ const (
 func (e WorkspaceStatus) Valid() bool {
 	switch e {
 	case WorkspaceStatusActive:
+		return true
+	case WorkspaceStatusArchivedCold:
+		return true
+	case WorkspaceStatusArchiving:
 		return true
 	case WorkspaceStatusDeleted:
 		return true
@@ -4698,6 +4790,10 @@ func (e WorkspaceStatus) Valid() bool {
 	case WorkspaceStatusNeedsAttention:
 		return true
 	case WorkspaceStatusProvisioning:
+		return true
+	case WorkspaceStatusRestoring:
+		return true
+	case WorkspaceStatusStoppedHot:
 		return true
 	case WorkspaceStatusSuspended:
 		return true
@@ -5321,6 +5417,11 @@ type ApplyQuoteRequest struct {
 	QuoteId OpaqueId `json:"quoteId"`
 }
 
+// ArchiveWorkspaceRequest defines model for ArchiveWorkspaceRequest.
+type ArchiveWorkspaceRequest struct {
+	Reason *string `json:"reason,omitempty"`
+}
+
 // ArtifactReference 可定位不可变OCI image身份；读取manifest必须精确匹配三个字段，不用latest或静默跨平台。
 type ArtifactReference struct {
 	Digest   string        `json:"digest"`
@@ -5632,9 +5733,13 @@ type CompleteUploadRequest struct {
 
 // ComputePlan  仅查询指定另一侧planId且存在唯一有效组合价时返回monthlyPriceUSDMicros/pricePolicyVersionId；否则省略，UI展示“选择完整套餐后报价”，不猜最低价。
 type ComputePlan struct {
-	Availability ComputePlanAvailability `json:"availability"`
-	BillingMode  ComputePlanBillingMode  `json:"billingMode"`
-	CreatedAt    time.Time               `json:"createdAt"`
+	Availability   ComputePlanAvailability `json:"availability"`
+	BillingMode    ComputePlanBillingMode  `json:"billingMode"`
+	CreatedAt      time.Time               `json:"createdAt"`
+	FabricTargetId *string                 `json:"fabricTargetId,omitempty"`
+	GpuCount       *int32                  `json:"gpuCount,omitempty"`
+	GpuType        *string                 `json:"gpuType,omitempty"`
+	GpuVramGiB     *int32                  `json:"gpuVramGiB,omitempty"`
 
 	// Id 不透明string；新旧ID原样保留，不假定UUID。
 	Id        OpaqueId `json:"id"`
@@ -5647,6 +5752,8 @@ type ComputePlan struct {
 	// PricePolicyVersionId 不透明string；新旧ID原样保留，不假定UUID。
 	PricePolicyVersionId      *OpaqueId             `json:"pricePolicyVersionId,omitempty"`
 	ProviderCapabilityVersion string                `json:"providerCapabilityVersion"`
+	Region                    *string               `json:"region,omitempty"`
+	TierCode                  *string               `json:"tierCode,omitempty"`
 	ValidFrom                 time.Time             `json:"validFrom"`
 	ValidUntil                *time.Time            `json:"validUntil,omitempty"`
 	Vcpus                     int32                 `json:"vcpus"`
@@ -5681,15 +5788,20 @@ type CreateBuildRequest struct {
 
 // CreateComputePlanRequest defines model for CreateComputePlanRequest.
 type CreateComputePlanRequest struct {
-	MemoryMiB                 int32  `json:"memoryMiB"`
-	Name                      string `json:"name"`
-	ProviderCapabilityVersion string `json:"providerCapabilityVersion"`
+	FabricTargetId            *string `json:"fabricTargetId,omitempty"`
+	GpuCount                  *int32  `json:"gpuCount,omitempty"`
+	GpuType                   *string `json:"gpuType,omitempty"`
+	GpuVramGiB                *int32  `json:"gpuVramGiB,omitempty"`
+	MemoryMiB                 int32   `json:"memoryMiB"`
+	Name                      string  `json:"name"`
+	ProviderCapabilityVersion string  `json:"providerCapabilityVersion"`
 
 	// ProviderProfileId 不透明string；新旧ID原样保留，不假定UUID。
 	ProviderProfileId OpaqueId `json:"providerProfileId"`
 
 	// ProviderSkuId 不透明string；新旧ID原样保留，不假定UUID。
 	ProviderSkuId OpaqueId   `json:"providerSkuId"`
+	TierCode      *string    `json:"tierCode,omitempty"`
 	ValidFrom     time.Time  `json:"validFrom"`
 	ValidUntil    *time.Time `json:"validUntil,omitempty"`
 	Vcpus         int32      `json:"vcpus"`
@@ -5734,12 +5846,17 @@ type CreatePersonalGatewayKeyRequest struct {
 
 // CreatePricePolicyRequest  精确绑定computePlanId/storagePlanId组合；同pair+validFrom唯一；取validFrom<=now最大的版本后检查该版本validUntil，若过期则POLICY_UNCONFIGURED且不回落旧版，不以最新价格覆盖旧报价。先创建资源计划再创建价格，未定价不能报价。 固定已批准D17政策；旧基础退款policy和历史义务保持原样。
 type CreatePricePolicyRequest struct {
+	AllowedPeriodDays *[]int32 `json:"allowedPeriodDays,omitempty"`
+
 	// ComputeMonthlyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
 	ComputeMonthlyUSDMicros USDMicros `json:"computeMonthlyUSDMicros"`
 
 	// ComputePlanId 不透明string；新旧ID原样保留，不假定UUID。
-	ComputePlanId           OpaqueId                                        `json:"computePlanId"`
-	PeriodMonths            CreatePricePolicyRequestPeriodMonths            `json:"periodMonths"`
+	ComputePlanId OpaqueId `json:"computePlanId"`
+
+	// DailyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	DailyUSDMicros          *USDMicros                                      `json:"dailyUSDMicros,omitempty"`
+	PeriodMonths            int32                                           `json:"periodMonths"`
 	PlanChangePolicyVersion CreatePricePolicyRequestPlanChangePolicyVersion `json:"planChangePolicyVersion"`
 
 	// ProductMonthlyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
@@ -5757,9 +5874,6 @@ type CreatePricePolicyRequest struct {
 	ValidUntil    *time.Time `json:"validUntil,omitempty"`
 	VersionLabel  string     `json:"versionLabel"`
 }
-
-// CreatePricePolicyRequestPeriodMonths defines model for CreatePricePolicyRequest.PeriodMonths.
-type CreatePricePolicyRequestPeriodMonths int
 
 // CreatePricePolicyRequestPlanChangePolicyVersion defines model for CreatePricePolicyRequest.PlanChangePolicyVersion.
 type CreatePricePolicyRequestPlanChangePolicyVersion string
@@ -5798,14 +5912,17 @@ type CreateRefundPolicyRequestAlgorithm string
 
 // CreateRetentionPolicyRequest 固定Package/Build历史retain、Workspace数据在确认删除后销毁、Tenant 15天身份恢复；不引入自动90天清理。
 type CreateRetentionPolicyRequest struct {
-	CustomerTerms string `json:"customerTerms"`
-	VersionLabel  string `json:"versionLabel"`
+	ColdRetentionDays *int32 `json:"coldRetentionDays,omitempty"`
+	CustomerTerms     string `json:"customerTerms"`
+	HotRetentionHours *int32 `json:"hotRetentionHours,omitempty"`
+	VersionLabel      string `json:"versionLabel"`
 }
 
 // CreateStoragePlanRequest defines model for CreateStoragePlanRequest.
 type CreateStoragePlanRequest struct {
-	CapacityGiB int32  `json:"capacityGiB"`
-	Name        string `json:"name"`
+	CapacityGiB    int32   `json:"capacityGiB"`
+	FabricTargetId *string `json:"fabricTargetId,omitempty"`
+	Name           string  `json:"name"`
 
 	// ProviderProfileId 不透明string；新旧ID原样保留，不假定UUID。
 	ProviderProfileId OpaqueId `json:"providerProfileId"`
@@ -7587,6 +7704,8 @@ type PlatformAdminCommand struct {
 
 // PricePolicyVersion 不可变Cloud套餐价格，不含Gateway模型价；无默认金额。 精确绑定computePlanId/storagePlanId组合；同pair+validFrom唯一；取validFrom<=now最大的版本后检查该版本validUntil，若过期则POLICY_UNCONFIGURED且不回落旧版，不以最新价格覆盖旧报价。先创建资源计划再创建价格，未定价不能报价。 固定已批准D17政策；旧基础退款policy和历史义务保持原样。
 type PricePolicyVersion struct {
+	AllowedPeriodDays *[]int32 `json:"allowedPeriodDays,omitempty"`
+
 	// ComputeMonthlyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
 	ComputeMonthlyUSDMicros USDMicros `json:"computeMonthlyUSDMicros"`
 
@@ -7595,9 +7714,12 @@ type PricePolicyVersion struct {
 	CreatedAt     time.Time                  `json:"createdAt"`
 	Currency      PricePolicyVersionCurrency `json:"currency"`
 
+	// DailyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	DailyUSDMicros *USDMicros `json:"dailyUSDMicros,omitempty"`
+
 	// Id 不透明string；新旧ID原样保留，不假定UUID。
-	Id           OpaqueId                       `json:"id"`
-	PeriodMonths PricePolicyVersionPeriodMonths `json:"periodMonths"`
+	Id           OpaqueId `json:"id"`
+	PeriodMonths int32    `json:"periodMonths"`
 
 	// PlanChangePolicy D17已由用户批准，13_plan_change_policy.md为产品语义Owner。固定政策，不接受配置任意公式、pending/draft或旧未决占位；金额算法/数值向量见contracts/plan-change-policy.json。
 	PlanChangePolicy        PlanChangePolicy                          `json:"planChangePolicy"`
@@ -7621,9 +7743,6 @@ type PricePolicyVersion struct {
 
 // PricePolicyVersionCurrency defines model for PricePolicyVersion.Currency.
 type PricePolicyVersionCurrency string
-
-// PricePolicyVersionPeriodMonths defines model for PricePolicyVersion.PeriodMonths.
-type PricePolicyVersionPeriodMonths int
 
 // PricePolicyVersionPlanChangePolicyVersion defines model for PricePolicyVersion.PlanChangePolicyVersion.
 type PricePolicyVersionPlanChangePolicyVersion string
@@ -7748,20 +7867,26 @@ type QualificationPage struct {
 type Quote struct {
 	// CapabilityVersionId 不透明string；新旧ID原样保留，不假定UUID。
 	CapabilityVersionId *OpaqueId `json:"capabilityVersionId,omitempty"`
+	ColdRetentionDays   *int32    `json:"coldRetentionDays,omitempty"`
 
 	// ComputePlanId 不透明string；新旧ID原样保留，不假定UUID。
-	ComputePlanId        OpaqueId  `json:"computePlanId"`
-	CreatedAt            time.Time `json:"createdAt"`
-	ExpectedInterruption string    `json:"expectedInterruption"`
-	ExpiresAt            time.Time `json:"expiresAt"`
+	ComputePlanId OpaqueId  `json:"computePlanId"`
+	CreatedAt     time.Time `json:"createdAt"`
+
+	// DailyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	DailyUSDMicros       *USDMicros `json:"dailyUSDMicros,omitempty"`
+	ExpectedInterruption string     `json:"expectedInterruption"`
+	ExpiresAt            time.Time  `json:"expiresAt"`
+	HotRetentionHours    *int32     `json:"hotRetentionHours,omitempty"`
 
 	// Id 不透明string；新旧ID原样保留，不假定UUID。
-	Id              OpaqueId          `json:"id"`
-	LineItems       []QuoteLine       `json:"lineItems"`
-	ModelSelections []ModelSelection  `json:"modelSelections"`
-	PeriodEnd       time.Time         `json:"periodEnd"`
-	PeriodMonths    QuotePeriodMonths `json:"periodMonths"`
-	PeriodStart     time.Time         `json:"periodStart"`
+	Id              OpaqueId         `json:"id"`
+	LineItems       []QuoteLine      `json:"lineItems"`
+	ModelSelections []ModelSelection `json:"modelSelections"`
+	PeriodDays      *int32           `json:"periodDays,omitempty"`
+	PeriodEnd       time.Time        `json:"periodEnd"`
+	PeriodMonths    int32            `json:"periodMonths"`
+	PeriodStart     time.Time        `json:"periodStart"`
 
 	// PlanChangeCalculation Catalog唯一计算Owner；source价格来自当前已成功生效且客户接受的订阅快照，不用最新目录覆写Pold。upgrade plannedEffectiveAt=T只是立即执行意图，appliedAt需实际读回；downgrade plannedEffectiveAt=E且charge=0。 原S/E时间戳不改写；计算使用其UTC UnixMilli()，T由服务器按毫秒生成。nextPeriod边界由Workspace当前billingAnchorDay/nextBillingMonth提供，Catalog不自选月份长度。 executionPlan引用在报价前由Fabric批准并冻结；可能原地调整，也可能目标pool claim+迁移计算绑定并保留CBS。执行失败不静默切另一策略；客户E/数据/Key义务不因Compute ID变化而改变。 canonical毫秒来自原Owner native时间的UnixMilli及源金融snapshot原bytes，不能从PostgreSQL已舍入timestamptz重算。原quoteAt/periodStart/End只保留原时刻用于展示/溯源，数学以三个Milliseconds字段为准。
 	PlanChangeCalculation *PlanChangeCalculation `json:"planChangeCalculation,omitempty"`
@@ -7799,9 +7924,6 @@ type Quote struct {
 	WorkspaceId *OpaqueId `json:"workspaceId,omitempty"`
 	union       json.RawMessage
 }
-
-// QuotePeriodMonths defines model for Quote.PeriodMonths.
-type QuotePeriodMonths int
 
 // QuotePurpose defines model for Quote.Purpose.
 type QuotePurpose string
@@ -7898,7 +8020,7 @@ type QuoteLine1 struct {
 	Kind any `json:"kind,omitempty"`
 }
 
-// QuoteRequest deploy无workspaceId；resize必须当前有效已付Workspace、无其他未完成PlanChange、target为批准可比较transition；renew服务端读取唯一scheduledPlanChange并按其已接受目标价生成下一期款项，不允许客户隐藏计划或先扣旧价。scheduledPlanChangeId仅renew可提供且必须匹配服务端唯一计划。客户端永不提交价格/T/计算比例。
+// QuoteRequest deploy无workspaceId；resize必须当前有效已付Workspace、无其他未完成PlanChange、target为批准可比较transition；renew服务端读取唯一scheduledPlanChange并按其已接受目标价生成下一期款项，不允许客户隐藏计划或先扣旧价。scheduledPlanChangeId仅renew可提供且必须匹配服务端唯一计划。start/restore须绑定workspaceId且不可提供scheduledPlanChangeId。客户端永不提交价格/T/计算比例。
 type QuoteRequest struct {
 	// ApplicationSelection 明确且不可变的应用来源选择。opl_app必须且只能带runtimeVersionId（默认OPL App的获准Runtime Release）；agent必须且只能带capabilityVersionId（已构建Agent）。kind为判别器；同时给出两个id、缺少kind或kind与id不符必须被拒绝。绝不隐式默认。
 	ApplicationSelection *WorkspaceApplicationSelection `json:"applicationSelection,omitempty"`
@@ -7907,10 +8029,11 @@ type QuoteRequest struct {
 	CapabilityVersionId *OpaqueId `json:"capabilityVersionId,omitempty"`
 
 	// ComputePlanId 不透明string；新旧ID原样保留，不假定UUID。
-	ComputePlanId   OpaqueId                 `json:"computePlanId"`
-	ModelSelections []ModelSelection         `json:"modelSelections"`
-	PeriodMonths    QuoteRequestPeriodMonths `json:"periodMonths"`
-	Purpose         QuoteRequestPurpose      `json:"purpose"`
+	ComputePlanId   OpaqueId            `json:"computePlanId"`
+	ModelSelections []ModelSelection    `json:"modelSelections"`
+	PeriodDays      *int32              `json:"periodDays,omitempty"`
+	PeriodMonths    int32               `json:"periodMonths"`
+	Purpose         QuoteRequestPurpose `json:"purpose"`
 
 	// ScheduledPlanChangeId 不透明string；新旧ID原样保留，不假定UUID。
 	ScheduledPlanChangeId *OpaqueId `json:"scheduledPlanChangeId,omitempty"`
@@ -7922,9 +8045,6 @@ type QuoteRequest struct {
 	WorkspaceId *OpaqueId `json:"workspaceId,omitempty"`
 	union       json.RawMessage
 }
-
-// QuoteRequestPeriodMonths defines model for QuoteRequest.PeriodMonths.
-type QuoteRequestPeriodMonths int
 
 // QuoteRequestPurpose defines model for QuoteRequest.Purpose.
 type QuoteRequestPurpose string
@@ -8076,7 +8196,7 @@ type RegisterWebuiVersionRequest struct {
 // RenewalPolicy 手动与已明确授权自动续费共享同subscription+period业务幂等身份；新用户默认manual，继承旧automatic不得降级。具体新周期金额必须与有效授权政策和accepted quote相符，不在worker暗中涨价。 当前owner规则：以原paidThrough和billingAnchorDay计算nextBillingMonth；now>=renewedThrough拒绝RENEWAL_PERIOD_ELAPSED，不按恢复时间加整月、不替用户补买。Quote必须展示确切原起止和剩余可用窗口。
 type RenewalPolicy struct {
 	EffectiveStart            RenewalPolicyEffectiveStart            `json:"effectiveStart"`
-	Months                    RenewalPolicyMonths                    `json:"months"`
+	Months                    int32                                  `json:"months"`
 	Trigger                   RenewalPolicyTrigger                   `json:"trigger"`
 	UsesAcceptedPriceSnapshot RenewalPolicyUsesAcceptedPriceSnapshot `json:"usesAcceptedPriceSnapshot"`
 	Version                   RenewalPolicyVersion                   `json:"version"`
@@ -8084,9 +8204,6 @@ type RenewalPolicy struct {
 
 // RenewalPolicyEffectiveStart defines model for RenewalPolicy.EffectiveStart.
 type RenewalPolicyEffectiveStart string
-
-// RenewalPolicyMonths defines model for RenewalPolicy.Months.
-type RenewalPolicyMonths int
 
 // RenewalPolicyTrigger defines model for RenewalPolicy.Trigger.
 type RenewalPolicyTrigger string
@@ -8100,8 +8217,10 @@ type RenewalPolicyVersion string
 // RetentionPolicyVersion defines model for RetentionPolicyVersion.
 type RetentionPolicyVersion struct {
 	BuildHistoryDisposition RetentionPolicyVersionBuildHistoryDisposition `json:"buildHistoryDisposition"`
+	ColdRetentionDays       *int32                                        `json:"coldRetentionDays,omitempty"`
 	CreatedAt               time.Time                                     `json:"createdAt"`
 	CustomerTerms           string                                        `json:"customerTerms"`
+	HotRetentionHours       *int32                                        `json:"hotRetentionHours,omitempty"`
 
 	// Id 不透明string；新旧ID原样保留，不假定UUID。
 	Id                        OpaqueId                                        `json:"id"`
@@ -8380,12 +8499,18 @@ type SetWorkspacePurchaseEligibilityRequest struct {
 	Reason                string   `json:"reason"`
 }
 
+// StopWorkspaceRequest defines model for StopWorkspaceRequest.
+type StopWorkspaceRequest struct {
+	Reason *string `json:"reason,omitempty"`
+}
+
 // StoragePlan  仅查询指定另一侧planId且存在唯一有效组合价时返回monthlyPriceUSDMicros/pricePolicyVersionId；否则省略，UI展示“选择完整套餐后报价”，不猜最低价。
 type StoragePlan struct {
-	Availability StoragePlanAvailability `json:"availability"`
-	BillingMode  StoragePlanBillingMode  `json:"billingMode"`
-	CapacityGiB  int32                   `json:"capacityGiB"`
-	CreatedAt    time.Time               `json:"createdAt"`
+	Availability   StoragePlanAvailability `json:"availability"`
+	BillingMode    StoragePlanBillingMode  `json:"billingMode"`
+	CapacityGiB    int32                   `json:"capacityGiB"`
+	CreatedAt      time.Time               `json:"createdAt"`
+	FabricTargetId *string                 `json:"fabricTargetId,omitempty"`
 
 	// Id 不透明string；新旧ID原样保留，不假定UUID。
 	Id OpaqueId `json:"id"`
@@ -8396,6 +8521,7 @@ type StoragePlan struct {
 
 	// PricePolicyVersionId 不透明string；新旧ID原样保留，不假定UUID。
 	PricePolicyVersionId *OpaqueId  `json:"pricePolicyVersionId,omitempty"`
+	Region               *string    `json:"region,omitempty"`
 	ShrinkSupported      bool       `json:"shrinkSupported"`
 	ValidFrom            time.Time  `json:"validFrom"`
 	ValidUntil           *time.Time `json:"validUntil,omitempty"`
@@ -8418,8 +8544,9 @@ type StoragePlanPage struct {
 // Subscription 保留原订阅的manual/automatic事实；automatic必须精确原授权/同周期义务，不因迁移降为manual或重新授权。新订阅显式选择，默认manual不自动收费；到期无已确认付款停止。 version是周期/成功生效计划的业务CAS版本，独立于renewalSettingsVersion。currentPricePolicyVersionId/currentMonthlyUSDMicros只保存客户已接受且成功生效的当前价；连续升级以其为Pold。scheduled目标不提前改它。 legacy原价/政策证据不足时两current价格字段缺省，F11明确POLICY_UNCONFIGURED待Owner核实，不补0/不取最新价，不影响原资源只读访问。
 type Subscription struct {
 	// AcceptedQuoteId 不透明string；新旧ID原样保留，不假定UUID。
-	AcceptedQuoteId *OpaqueId `json:"acceptedQuoteId,omitempty"`
-	CreatedAt       time.Time `json:"createdAt"`
+	AcceptedQuoteId *OpaqueId                `json:"acceptedQuoteId,omitempty"`
+	BillingMode     *SubscriptionBillingMode `json:"billingMode,omitempty"`
+	CreatedAt       time.Time                `json:"createdAt"`
 
 	// CurrentMonthlyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
 	CurrentMonthlyUSDMicros *USDMicros `json:"currentMonthlyUSDMicros,omitempty"`
@@ -8429,11 +8556,15 @@ type Subscription struct {
 	// CurrentPricePolicyVersionId 不透明string；新旧ID原样保留，不假定UUID。
 	CurrentPricePolicyVersionId *OpaqueId `json:"currentPricePolicyVersionId,omitempty"`
 
+	// DailyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	DailyUSDMicros *USDMicros `json:"dailyUSDMicros,omitempty"`
+
 	// Id 不透明string；新旧ID原样保留，不假定UUID。
 	Id OpaqueId `json:"id"`
 
 	// LegacyPurchaseId 不透明string；新旧ID原样保留，不假定UUID。
 	LegacyPurchaseId *OpaqueId              `json:"legacyPurchaseId,omitempty"`
+	PeriodDays       *int32                 `json:"periodDays,omitempty"`
 	PeriodMonths     int32                  `json:"periodMonths"`
 	Provenance       SubscriptionProvenance `json:"provenance"`
 
@@ -8463,6 +8594,9 @@ type Subscription struct {
 	WorkspaceId OpaqueId `json:"workspaceId"`
 	union       json.RawMessage
 }
+
+// SubscriptionBillingMode defines model for Subscription.BillingMode.
+type SubscriptionBillingMode string
 
 // SubscriptionProvenance defines model for Subscription.Provenance.
 type SubscriptionProvenance string
@@ -9155,15 +9289,28 @@ type WebuiVersionPage struct {
 type Workspace struct {
 	AccessUrl               *string                          `json:"accessUrl,omitempty"`
 	ApplicationAvailability WorkspaceApplicationAvailability `json:"applicationAvailability"`
+	ArchiveSha256           *string                          `json:"archiveSha256,omitempty"`
+
+	// ArchiveSizeBytes 非负int64的JSON十进制字符串，范围0..9223372036854775807；无前导零，不经JavaScript Number转换。
+	ArchiveSizeBytes *NonnegativeInt64     `json:"archiveSizeBytes,omitempty"`
+	ArchivedAt       *time.Time            `json:"archivedAt,omitempty"`
+	BillingMode      *WorkspaceBillingMode `json:"billingMode,omitempty"`
 
 	// CapabilityVersionId 不透明string；新旧ID原样保留，不假定UUID。
-	CapabilityVersionId *OpaqueId `json:"capabilityVersionId,omitempty"`
+	CapabilityVersionId *OpaqueId  `json:"capabilityVersionId,omitempty"`
+	ColdRetentionUntil  *time.Time `json:"coldRetentionUntil,omitempty"`
 
 	// ComputePlanId 不透明string；新旧ID原样保留，不假定UUID。
-	ComputePlanId    OpaqueId               `json:"computePlanId"`
-	CreatedAt        time.Time              `json:"createdAt"`
-	CurrentPeriodEnd *time.Time             `json:"currentPeriodEnd,omitempty"`
-	DeliveryModel    WorkspaceDeliveryModel `json:"deliveryModel"`
+	ComputePlanId     OpaqueId   `json:"computePlanId"`
+	CreatedAt         time.Time  `json:"createdAt"`
+	CurrentPeriodDays *int32     `json:"currentPeriodDays,omitempty"`
+	CurrentPeriodEnd  *time.Time `json:"currentPeriodEnd,omitempty"`
+
+	// DailyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	DailyUSDMicros    *USDMicros             `json:"dailyUSDMicros,omitempty"`
+	DeliveryModel     WorkspaceDeliveryModel `json:"deliveryModel"`
+	FabricTargetId    *string                `json:"fabricTargetId,omitempty"`
+	HotRetentionUntil *time.Time             `json:"hotRetentionUntil,omitempty"`
 
 	// Id 不透明string；新旧ID原样保留，不假定UUID。
 	Id OpaqueId `json:"id"`
@@ -9171,14 +9318,17 @@ type Workspace struct {
 	// ModelConfigurationVersion 非负int64的JSON十进制字符串，范围0..9223372036854775807；无前导零，不经JavaScript Number转换。
 	ModelConfigurationVersion NonnegativeInt64           `json:"modelConfigurationVersion"`
 	Name                      string                     `json:"name"`
+	Region                    *string                    `json:"region,omitempty"`
 	ResourceReadiness         WorkspaceResourceReadiness `json:"resourceReadiness"`
 
 	// RuntimeVersionId 不透明string；新旧ID原样保留，不假定UUID。
 	RuntimeVersionId *OpaqueId       `json:"runtimeVersionId,omitempty"`
 	Status           WorkspaceStatus `json:"status"`
+	StoppedAt        *time.Time      `json:"stoppedAt,omitempty"`
 
 	// StoragePlanId 不透明string；新旧ID原样保留，不假定UUID。
 	StoragePlanId OpaqueId  `json:"storagePlanId"`
+	TierCode      *string   `json:"tierCode,omitempty"`
 	UpdatedAt     time.Time `json:"updatedAt"`
 
 	// Version 非负int64的JSON十进制字符串，范围0..9223372036854775807；无前导零，不经JavaScript Number转换。
@@ -9188,6 +9338,9 @@ type Workspace struct {
 
 // WorkspaceApplicationAvailability defines model for Workspace.ApplicationAvailability.
 type WorkspaceApplicationAvailability string
+
+// WorkspaceBillingMode defines model for Workspace.BillingMode.
+type WorkspaceBillingMode string
 
 // WorkspaceDeliveryModel defines model for Workspace.DeliveryModel.
 type WorkspaceDeliveryModel string
@@ -9438,6 +9591,19 @@ type WorkspaceApplicationSelection1 struct {
 	Kind any `json:"kind,omitempty"`
 }
 
+// WorkspaceArchiveDownloadLink defines model for WorkspaceArchiveDownloadLink.
+type WorkspaceArchiveDownloadLink struct {
+	ArchiveSha256 string `json:"archiveSha256"`
+
+	// ArchiveSizeBytes 非负int64的JSON十进制字符串，范围0..9223372036854775807；无前导零，不经JavaScript Number转换。
+	ArchiveSizeBytes NonnegativeInt64 `json:"archiveSizeBytes"`
+	DownloadUrl      string           `json:"downloadUrl"`
+	ExpiresAt        time.Time        `json:"expiresAt"`
+
+	// WorkspaceId 不透明string；新旧ID原样保留，不假定UUID。
+	WorkspaceId OpaqueId `json:"workspaceId"`
+}
+
 // WorkspaceDeletion defines model for WorkspaceDeletion.
 type WorkspaceDeletion struct {
 	DataDeletionStatus WorkspaceDeletionDataDeletionStatus `json:"dataDeletionStatus"`
@@ -9494,16 +9660,26 @@ type WorkspacePage struct {
 
 // WorkspacePlanOffer defines model for WorkspacePlanOffer.
 type WorkspacePlanOffer struct {
+	AllowedPeriodDays *[]int32 `json:"allowedPeriodDays,omitempty"`
+	ColdRetentionDays *int32   `json:"coldRetentionDays,omitempty"`
+
+	// DailyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	DailyUSDMicros    *USDMicros `json:"dailyUSDMicros,omitempty"`
+	FabricTargetId    *string    `json:"fabricTargetId,omitempty"`
+	HotRetentionHours *int32     `json:"hotRetentionHours,omitempty"`
+
 	// MonthlyUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
 	MonthlyUSDMicros USDMicros `json:"monthlyUSDMicros"`
 
 	// PricePolicyVersionId 不透明string；新旧ID原样保留，不假定UUID。
 	PricePolicyVersionId OpaqueId `json:"pricePolicyVersionId"`
+	Region               *string  `json:"region,omitempty"`
 	StorageCapacityGiB   int32    `json:"storageCapacityGiB"`
 	StorageName          string   `json:"storageName"`
 
 	// StoragePlanId 不透明string；新旧ID原样保留，不假定UUID。
 	StoragePlanId OpaqueId `json:"storagePlanId"`
+	TierCode      *string  `json:"tierCode,omitempty"`
 }
 
 // WorkspacePurchaseEligibilityCommand Canonical receipt for one Workspace purchase eligibility update.
@@ -10463,6 +10639,15 @@ type RevealWorkspaceApplicationCredentialsParams struct {
 	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
 }
 
+// ArchiveWorkspaceParams defines parameters for ArchiveWorkspace.
+type ArchiveWorkspaceParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
 // ListDeploymentsParams defines parameters for ListDeployments.
 type ListDeploymentsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -10511,6 +10696,15 @@ type ResizeWorkspaceParams struct {
 	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
 }
 
+// RestoreWorkspaceParams defines parameters for RestoreWorkspace.
+type RestoreWorkspaceParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
 // ReviveWorkspaceParams defines parameters for ReviveWorkspace.
 type ReviveWorkspaceParams struct {
 	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
@@ -10522,6 +10716,24 @@ type ReviveWorkspaceParams struct {
 
 // RollbackWorkspaceParams defines parameters for RollbackWorkspace.
 type RollbackWorkspaceParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// StartWorkspaceParams defines parameters for StartWorkspace.
+type StartWorkspaceParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// StopWorkspaceParams defines parameters for StopWorkspace.
+type StopWorkspaceParams struct {
 	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -10712,6 +10924,9 @@ type DeleteWorkspaceJSONRequestBody = DeleteWorkspaceRequest
 // AdoptWorkspaceJSONRequestBody defines body for AdoptWorkspace for application/json ContentType.
 type AdoptWorkspaceJSONRequestBody = AdoptWorkspaceRequest
 
+// ArchiveWorkspaceJSONRequestBody defines body for ArchiveWorkspace for application/json ContentType.
+type ArchiveWorkspaceJSONRequestBody = ArchiveWorkspaceRequest
+
 // UpdateWorkspaceModelsJSONRequestBody defines body for UpdateWorkspaceModels for application/json ContentType.
 type UpdateWorkspaceModelsJSONRequestBody = UpdateWorkspaceModelsRequest
 
@@ -10724,11 +10939,20 @@ type RenewWorkspaceJSONRequestBody = ApplyQuoteRequest
 // ResizeWorkspaceJSONRequestBody defines body for ResizeWorkspace for application/json ContentType.
 type ResizeWorkspaceJSONRequestBody = ApplyQuoteRequest
 
+// RestoreWorkspaceJSONRequestBody defines body for RestoreWorkspace for application/json ContentType.
+type RestoreWorkspaceJSONRequestBody = ApplyQuoteRequest
+
 // ReviveWorkspaceJSONRequestBody defines body for ReviveWorkspace for application/json ContentType.
 type ReviveWorkspaceJSONRequestBody = ApplyQuoteRequest
 
 // RollbackWorkspaceJSONRequestBody defines body for RollbackWorkspace for application/json ContentType.
 type RollbackWorkspaceJSONRequestBody = RollbackWorkspaceRequest
+
+// StartWorkspaceJSONRequestBody defines body for StartWorkspace for application/json ContentType.
+type StartWorkspaceJSONRequestBody = ApplyQuoteRequest
+
+// StopWorkspaceJSONRequestBody defines body for StopWorkspace for application/json ContentType.
+type StopWorkspaceJSONRequestBody = StopWorkspaceRequest
 
 // UpdateRenewalSettingsJSONRequestBody defines body for UpdateRenewalSettings for application/json ContentType.
 type UpdateRenewalSettingsJSONRequestBody = UpdateRenewalSettingsRequest
@@ -17005,7 +17229,7 @@ func (t *Quote) adoptUnion(previous, b json.RawMessage) {
 		}
 	}
 	if raw, found := object["periodMonths"]; found {
-		var old, next QuotePeriodMonths
+		var old, next int32
 		unchanged := runtime.JSONUnmarshal(held["periodMonths"], &old) == nil && reflect.DeepEqual(old, t.PeriodMonths)
 		current := reflect.ValueOf(t.PeriodMonths)
 		if (unchanged || !current.IsValid() || current.IsZero()) && runtime.JSONUnmarshal(raw, &next) == nil {
@@ -17462,6 +17686,13 @@ func (t Quote) MarshalJSON() ([]byte, error) {
 		}
 	}
 
+	if t.ColdRetentionDays != nil {
+		object["coldRetentionDays"], err = runtime.JSONMarshal(t.ColdRetentionDays)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'coldRetentionDays': %w", err)
+		}
+	}
+
 	object["computePlanId"], err = runtime.JSONMarshal(t.ComputePlanId)
 	if err != nil {
 		return nil, fmt.Errorf("error marshaling 'computePlanId': %w", err)
@@ -17472,6 +17703,13 @@ func (t Quote) MarshalJSON() ([]byte, error) {
 		return nil, fmt.Errorf("error marshaling 'createdAt': %w", err)
 	}
 
+	if t.DailyUSDMicros != nil {
+		object["dailyUSDMicros"], err = runtime.JSONMarshal(t.DailyUSDMicros)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'dailyUSDMicros': %w", err)
+		}
+	}
+
 	object["expectedInterruption"], err = runtime.JSONMarshal(t.ExpectedInterruption)
 	if err != nil {
 		return nil, fmt.Errorf("error marshaling 'expectedInterruption': %w", err)
@@ -17480,6 +17718,13 @@ func (t Quote) MarshalJSON() ([]byte, error) {
 	object["expiresAt"], err = runtime.JSONMarshal(t.ExpiresAt)
 	if err != nil {
 		return nil, fmt.Errorf("error marshaling 'expiresAt': %w", err)
+	}
+
+	if t.HotRetentionHours != nil {
+		object["hotRetentionHours"], err = runtime.JSONMarshal(t.HotRetentionHours)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'hotRetentionHours': %w", err)
+		}
 	}
 
 	object["id"], err = runtime.JSONMarshal(t.Id)
@@ -17498,6 +17743,13 @@ func (t Quote) MarshalJSON() ([]byte, error) {
 		object["modelSelections"], err = runtime.JSONMarshal(t.ModelSelections)
 		if err != nil {
 			return nil, fmt.Errorf("error marshaling 'modelSelections': %w", err)
+		}
+	}
+
+	if t.PeriodDays != nil {
+		object["periodDays"], err = runtime.JSONMarshal(t.PeriodDays)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'periodDays': %w", err)
 		}
 	}
 
@@ -17622,6 +17874,13 @@ func (t *Quote) UnmarshalJSON(b []byte) error {
 		}
 	}
 
+	if raw, found := object["coldRetentionDays"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.ColdRetentionDays)
+		if err != nil {
+			return fmt.Errorf("error reading 'coldRetentionDays': %w", err)
+		}
+	}
+
 	if raw, found := object["computePlanId"]; found {
 		err = runtime.JSONUnmarshal(raw, &t.ComputePlanId)
 		if err != nil {
@@ -17636,6 +17895,13 @@ func (t *Quote) UnmarshalJSON(b []byte) error {
 		}
 	}
 
+	if raw, found := object["dailyUSDMicros"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.DailyUSDMicros)
+		if err != nil {
+			return fmt.Errorf("error reading 'dailyUSDMicros': %w", err)
+		}
+	}
+
 	if raw, found := object["expectedInterruption"]; found {
 		err = runtime.JSONUnmarshal(raw, &t.ExpectedInterruption)
 		if err != nil {
@@ -17647,6 +17913,13 @@ func (t *Quote) UnmarshalJSON(b []byte) error {
 		err = runtime.JSONUnmarshal(raw, &t.ExpiresAt)
 		if err != nil {
 			return fmt.Errorf("error reading 'expiresAt': %w", err)
+		}
+	}
+
+	if raw, found := object["hotRetentionHours"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.HotRetentionHours)
+		if err != nil {
+			return fmt.Errorf("error reading 'hotRetentionHours': %w", err)
 		}
 	}
 
@@ -17668,6 +17941,13 @@ func (t *Quote) UnmarshalJSON(b []byte) error {
 		err = runtime.JSONUnmarshal(raw, &t.ModelSelections)
 		if err != nil {
 			return fmt.Errorf("error reading 'modelSelections': %w", err)
+		}
+	}
+
+	if raw, found := object["periodDays"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.PeriodDays)
+		if err != nil {
+			return fmt.Errorf("error reading 'periodDays': %w", err)
 		}
 	}
 
@@ -18030,7 +18310,7 @@ func (t *QuoteRequest) adoptUnion(previous, b json.RawMessage) {
 		}
 	}
 	if raw, found := object["periodMonths"]; found {
-		var old, next QuoteRequestPeriodMonths
+		var old, next int32
 		unchanged := runtime.JSONUnmarshal(held["periodMonths"], &old) == nil && reflect.DeepEqual(old, t.PeriodMonths)
 		current := reflect.ValueOf(t.PeriodMonths)
 		if (unchanged || !current.IsValid() || current.IsZero()) && runtime.JSONUnmarshal(raw, &next) == nil {
@@ -18264,6 +18544,13 @@ func (t QuoteRequest) MarshalJSON() ([]byte, error) {
 		}
 	}
 
+	if t.PeriodDays != nil {
+		object["periodDays"], err = runtime.JSONMarshal(t.PeriodDays)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'periodDays': %w", err)
+		}
+	}
+
 	object["periodMonths"], err = runtime.JSONMarshal(t.PeriodMonths)
 	if err != nil {
 		return nil, fmt.Errorf("error marshaling 'periodMonths': %w", err)
@@ -18332,6 +18619,13 @@ func (t *QuoteRequest) UnmarshalJSON(b []byte) error {
 		err = runtime.JSONUnmarshal(raw, &t.ModelSelections)
 		if err != nil {
 			return fmt.Errorf("error reading 'modelSelections': %w", err)
+		}
+	}
+
+	if raw, found := object["periodDays"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.PeriodDays)
+		if err != nil {
+			return fmt.Errorf("error reading 'periodDays': %w", err)
 		}
 	}
 
@@ -18766,6 +19060,13 @@ func (t Subscription) MarshalJSON() ([]byte, error) {
 		}
 	}
 
+	if t.BillingMode != nil {
+		object["billingMode"], err = runtime.JSONMarshal(t.BillingMode)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'billingMode': %w", err)
+		}
+	}
+
 	object["createdAt"], err = runtime.JSONMarshal(t.CreatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("error marshaling 'createdAt': %w", err)
@@ -18795,6 +19096,13 @@ func (t Subscription) MarshalJSON() ([]byte, error) {
 		}
 	}
 
+	if t.DailyUSDMicros != nil {
+		object["dailyUSDMicros"], err = runtime.JSONMarshal(t.DailyUSDMicros)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'dailyUSDMicros': %w", err)
+		}
+	}
+
 	object["id"], err = runtime.JSONMarshal(t.Id)
 	if err != nil {
 		return nil, fmt.Errorf("error marshaling 'id': %w", err)
@@ -18804,6 +19112,13 @@ func (t Subscription) MarshalJSON() ([]byte, error) {
 		object["legacyPurchaseId"], err = runtime.JSONMarshal(t.LegacyPurchaseId)
 		if err != nil {
 			return nil, fmt.Errorf("error marshaling 'legacyPurchaseId': %w", err)
+		}
+	}
+
+	if t.PeriodDays != nil {
+		object["periodDays"], err = runtime.JSONMarshal(t.PeriodDays)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'periodDays': %w", err)
 		}
 	}
 
@@ -18906,6 +19221,13 @@ func (t *Subscription) UnmarshalJSON(b []byte) error {
 		}
 	}
 
+	if raw, found := object["billingMode"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.BillingMode)
+		if err != nil {
+			return fmt.Errorf("error reading 'billingMode': %w", err)
+		}
+	}
+
 	if raw, found := object["createdAt"]; found {
 		err = runtime.JSONUnmarshal(raw, &t.CreatedAt)
 		if err != nil {
@@ -18941,6 +19263,13 @@ func (t *Subscription) UnmarshalJSON(b []byte) error {
 		}
 	}
 
+	if raw, found := object["dailyUSDMicros"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.DailyUSDMicros)
+		if err != nil {
+			return fmt.Errorf("error reading 'dailyUSDMicros': %w", err)
+		}
+	}
+
 	if raw, found := object["id"]; found {
 		err = runtime.JSONUnmarshal(raw, &t.Id)
 		if err != nil {
@@ -18952,6 +19281,13 @@ func (t *Subscription) UnmarshalJSON(b []byte) error {
 		err = runtime.JSONUnmarshal(raw, &t.LegacyPurchaseId)
 		if err != nil {
 			return fmt.Errorf("error reading 'legacyPurchaseId': %w", err)
+		}
+	}
+
+	if raw, found := object["periodDays"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.PeriodDays)
+		if err != nil {
+			return fmt.Errorf("error reading 'periodDays': %w", err)
 		}
 	}
 
@@ -20027,10 +20363,45 @@ func (t Workspace) MarshalJSON() ([]byte, error) {
 		return nil, fmt.Errorf("error marshaling 'applicationAvailability': %w", err)
 	}
 
+	if t.ArchiveSha256 != nil {
+		object["archiveSha256"], err = runtime.JSONMarshal(t.ArchiveSha256)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'archiveSha256': %w", err)
+		}
+	}
+
+	if t.ArchiveSizeBytes != nil {
+		object["archiveSizeBytes"], err = runtime.JSONMarshal(t.ArchiveSizeBytes)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'archiveSizeBytes': %w", err)
+		}
+	}
+
+	if t.ArchivedAt != nil {
+		object["archivedAt"], err = runtime.JSONMarshal(t.ArchivedAt)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'archivedAt': %w", err)
+		}
+	}
+
+	if t.BillingMode != nil {
+		object["billingMode"], err = runtime.JSONMarshal(t.BillingMode)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'billingMode': %w", err)
+		}
+	}
+
 	if t.CapabilityVersionId != nil {
 		object["capabilityVersionId"], err = runtime.JSONMarshal(t.CapabilityVersionId)
 		if err != nil {
 			return nil, fmt.Errorf("error marshaling 'capabilityVersionId': %w", err)
+		}
+	}
+
+	if t.ColdRetentionUntil != nil {
+		object["coldRetentionUntil"], err = runtime.JSONMarshal(t.ColdRetentionUntil)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'coldRetentionUntil': %w", err)
 		}
 	}
 
@@ -20044,6 +20415,13 @@ func (t Workspace) MarshalJSON() ([]byte, error) {
 		return nil, fmt.Errorf("error marshaling 'createdAt': %w", err)
 	}
 
+	if t.CurrentPeriodDays != nil {
+		object["currentPeriodDays"], err = runtime.JSONMarshal(t.CurrentPeriodDays)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'currentPeriodDays': %w", err)
+		}
+	}
+
 	if t.CurrentPeriodEnd != nil {
 		object["currentPeriodEnd"], err = runtime.JSONMarshal(t.CurrentPeriodEnd)
 		if err != nil {
@@ -20051,9 +20429,30 @@ func (t Workspace) MarshalJSON() ([]byte, error) {
 		}
 	}
 
+	if t.DailyUSDMicros != nil {
+		object["dailyUSDMicros"], err = runtime.JSONMarshal(t.DailyUSDMicros)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'dailyUSDMicros': %w", err)
+		}
+	}
+
 	object["deliveryModel"], err = runtime.JSONMarshal(t.DeliveryModel)
 	if err != nil {
 		return nil, fmt.Errorf("error marshaling 'deliveryModel': %w", err)
+	}
+
+	if t.FabricTargetId != nil {
+		object["fabricTargetId"], err = runtime.JSONMarshal(t.FabricTargetId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'fabricTargetId': %w", err)
+		}
+	}
+
+	if t.HotRetentionUntil != nil {
+		object["hotRetentionUntil"], err = runtime.JSONMarshal(t.HotRetentionUntil)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'hotRetentionUntil': %w", err)
+		}
 	}
 
 	object["id"], err = runtime.JSONMarshal(t.Id)
@@ -20069,6 +20468,13 @@ func (t Workspace) MarshalJSON() ([]byte, error) {
 	object["name"], err = runtime.JSONMarshal(t.Name)
 	if err != nil {
 		return nil, fmt.Errorf("error marshaling 'name': %w", err)
+	}
+
+	if t.Region != nil {
+		object["region"], err = runtime.JSONMarshal(t.Region)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'region': %w", err)
+		}
 	}
 
 	object["resourceReadiness"], err = runtime.JSONMarshal(t.ResourceReadiness)
@@ -20088,9 +20494,23 @@ func (t Workspace) MarshalJSON() ([]byte, error) {
 		return nil, fmt.Errorf("error marshaling 'status': %w", err)
 	}
 
+	if t.StoppedAt != nil {
+		object["stoppedAt"], err = runtime.JSONMarshal(t.StoppedAt)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'stoppedAt': %w", err)
+		}
+	}
+
 	object["storagePlanId"], err = runtime.JSONMarshal(t.StoragePlanId)
 	if err != nil {
 		return nil, fmt.Errorf("error marshaling 'storagePlanId': %w", err)
+	}
+
+	if t.TierCode != nil {
+		object["tierCode"], err = runtime.JSONMarshal(t.TierCode)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'tierCode': %w", err)
+		}
 	}
 
 	object["updatedAt"], err = runtime.JSONMarshal(t.UpdatedAt)
@@ -20132,10 +20552,45 @@ func (t *Workspace) UnmarshalJSON(b []byte) error {
 		}
 	}
 
+	if raw, found := object["archiveSha256"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.ArchiveSha256)
+		if err != nil {
+			return fmt.Errorf("error reading 'archiveSha256': %w", err)
+		}
+	}
+
+	if raw, found := object["archiveSizeBytes"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.ArchiveSizeBytes)
+		if err != nil {
+			return fmt.Errorf("error reading 'archiveSizeBytes': %w", err)
+		}
+	}
+
+	if raw, found := object["archivedAt"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.ArchivedAt)
+		if err != nil {
+			return fmt.Errorf("error reading 'archivedAt': %w", err)
+		}
+	}
+
+	if raw, found := object["billingMode"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.BillingMode)
+		if err != nil {
+			return fmt.Errorf("error reading 'billingMode': %w", err)
+		}
+	}
+
 	if raw, found := object["capabilityVersionId"]; found {
 		err = runtime.JSONUnmarshal(raw, &t.CapabilityVersionId)
 		if err != nil {
 			return fmt.Errorf("error reading 'capabilityVersionId': %w", err)
+		}
+	}
+
+	if raw, found := object["coldRetentionUntil"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.ColdRetentionUntil)
+		if err != nil {
+			return fmt.Errorf("error reading 'coldRetentionUntil': %w", err)
 		}
 	}
 
@@ -20153,6 +20608,13 @@ func (t *Workspace) UnmarshalJSON(b []byte) error {
 		}
 	}
 
+	if raw, found := object["currentPeriodDays"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.CurrentPeriodDays)
+		if err != nil {
+			return fmt.Errorf("error reading 'currentPeriodDays': %w", err)
+		}
+	}
+
 	if raw, found := object["currentPeriodEnd"]; found {
 		err = runtime.JSONUnmarshal(raw, &t.CurrentPeriodEnd)
 		if err != nil {
@@ -20160,10 +20622,31 @@ func (t *Workspace) UnmarshalJSON(b []byte) error {
 		}
 	}
 
+	if raw, found := object["dailyUSDMicros"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.DailyUSDMicros)
+		if err != nil {
+			return fmt.Errorf("error reading 'dailyUSDMicros': %w", err)
+		}
+	}
+
 	if raw, found := object["deliveryModel"]; found {
 		err = runtime.JSONUnmarshal(raw, &t.DeliveryModel)
 		if err != nil {
 			return fmt.Errorf("error reading 'deliveryModel': %w", err)
+		}
+	}
+
+	if raw, found := object["fabricTargetId"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.FabricTargetId)
+		if err != nil {
+			return fmt.Errorf("error reading 'fabricTargetId': %w", err)
+		}
+	}
+
+	if raw, found := object["hotRetentionUntil"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.HotRetentionUntil)
+		if err != nil {
+			return fmt.Errorf("error reading 'hotRetentionUntil': %w", err)
 		}
 	}
 
@@ -20188,6 +20671,13 @@ func (t *Workspace) UnmarshalJSON(b []byte) error {
 		}
 	}
 
+	if raw, found := object["region"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.Region)
+		if err != nil {
+			return fmt.Errorf("error reading 'region': %w", err)
+		}
+	}
+
 	if raw, found := object["resourceReadiness"]; found {
 		err = runtime.JSONUnmarshal(raw, &t.ResourceReadiness)
 		if err != nil {
@@ -20209,10 +20699,24 @@ func (t *Workspace) UnmarshalJSON(b []byte) error {
 		}
 	}
 
+	if raw, found := object["stoppedAt"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.StoppedAt)
+		if err != nil {
+			return fmt.Errorf("error reading 'stoppedAt': %w", err)
+		}
+	}
+
 	if raw, found := object["storagePlanId"]; found {
 		err = runtime.JSONUnmarshal(raw, &t.StoragePlanId)
 		if err != nil {
 			return fmt.Errorf("error reading 'storagePlanId': %w", err)
+		}
+	}
+
+	if raw, found := object["tierCode"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.TierCode)
+		if err != nil {
+			return fmt.Errorf("error reading 'tierCode': %w", err)
 		}
 	}
 

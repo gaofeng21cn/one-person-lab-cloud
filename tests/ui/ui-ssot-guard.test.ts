@@ -7,6 +7,7 @@ import { customerSafeMessage } from "../../apps/console-ui/src/api/console-api.t
 import {
   presentAgentStatus,
   presentWorkspaceApplicationAvailability,
+  presentWorkspaceLifecycle,
   presentWorkspaceResourceReadiness
 } from "../../apps/console-ui/src/app/workspace-experience-model.ts";
 
@@ -75,6 +76,8 @@ test("Customer copy SSOT: no internal manual jargon or fabricated ETA in custome
     "components/workspaces/WorkspaceDetailPage.tsx",
     "components/workspaces/WorkspaceModelsPage.tsx",
     "components/workspaces/WorkspaceLaunchPage.tsx",
+    "components/workspaces/WorkspaceServerlessLifecyclePanel.tsx",
+    "components/workspaces/WorkspaceSubscriptionPanel.tsx",
     "components/workspaces/WorkspaceApplicationCredentialsPanel.tsx",
     "app/use-console-controller.ts",
     "api/console-api.ts"
@@ -184,4 +187,36 @@ test("UI Primitive SSOT: zero native window.confirm or window.prompt calls in co
     [],
     `native window.confirm/prompt must be replaced by requestConfirm/requestPrompt Modal: ${violations.join(", ")}`
   );
+});
+
+test("Serverless Workspace UX copy omits internal infra terms and presents all lifecycle states in Chinese", () => {
+  const workspacePages = [
+    "components/workspaces/WorkspaceLaunchPage.tsx",
+    "components/workspaces/WorkspaceDetailPage.tsx",
+    "components/workspaces/WorkspaceListPage.tsx",
+    "components/workspaces/WorkspaceServerlessLifecyclePanel.tsx",
+    "components/workspaces/WorkspaceSubscriptionPanel.tsx",
+    "app/workspace-experience-model.ts"
+  ];
+  const forbiddenInfraTerms = [
+    /\bSuper Node\b/i,
+    /\bCLOUD_BSSD\b/i,
+    /\bNodePool\b/,
+    /\bKubernetes\b/i,
+    /\bPVC\b/,
+    /\btencent-tke\b/i
+  ];
+  const leaks: string[] = [];
+  for (const rel of workspacePages) {
+    const content = readFileSync(path.join(CONSOLE_UI_SRC, rel), "utf8");
+    for (const pattern of forbiddenInfraTerms) {
+      if (pattern.test(content)) leaks.push(`${rel}: ${pattern}`);
+    }
+  }
+  assert.deepEqual(leaks, [], `customer workspace UI leaked internal infra terms:\n${leaks.join("\n")}`);
+
+  assert.deepEqual(presentWorkspaceLifecycle("stopped_hot"), { known: true, kind: "stopped_hot", label: "已关机・数据热保留" });
+  assert.deepEqual(presentWorkspaceLifecycle("archiving"), { known: true, kind: "archiving", label: "数据归档中" });
+  assert.deepEqual(presentWorkspaceLifecycle("archived_cold"), { known: true, kind: "archived_cold", label: "已归档・冷存保护" });
+  assert.deepEqual(presentWorkspaceLifecycle("restoring"), { known: true, kind: "restoring", label: "正在恢复数据并开机" });
 });

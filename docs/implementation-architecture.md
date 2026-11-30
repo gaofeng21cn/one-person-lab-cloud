@@ -108,7 +108,20 @@ reads are forbidden.
   domains and install/rollback receipts; protected Cloud diagnostic scripts live
   in `tools/` (`workspace-fabric-dispatch-error-readback.ts`,
   `workspace-compute-live-readback.ts`, `workspace-compute-destroy-journal.ts`,
-  `workspace-compute-detach-reconciliation.ts`, `cloud-business-readback.ts`).
+  `workspace-compute-detach-reconciliation.ts`, `cloud-business-readback.ts`,
+  `workspace-qualification-tencent-tke-serverless.ts`,
+  `workspace-prepaid-retirement-census.ts`).
+- **Serverless Substrate & Custody Flow (`tencent-tke-serverless`)**: Workspaces under
+  `billing_mode = 'SERVERLESS_CEILING'` pair immutable Super Node placement (`fabric_target_id`,
+  `region`, all-in-one bundled tiers) with pay-as-you-go `CLOUD_BSSD` (immediate release) and
+  private tenant COS cold archives, while `PREPAID_MONTHLY` (`tencent-tke`) and `LOCAL_NO_CHARGE`
+  (`local-docker`) paths remain intact until zero-obligation retirement. `Workspace` reads optional
+  `OPL_WORKSPACE_SERVERLESS_INSTANCE_AUTHORIZATION_REFERENCE` (`deploy/portable/opl-cloud-owner-topology.json`,
+  `deploy/portable/compose.local-v2.yaml`), derives `ARCHIVEWORKSPACE` authorization contexts at launch/lifecycle
+  admission for `24h` hot-retention / period-end automated COS archiving (`sweepServerlessRetention`),
+  uses `deploy/portable/compose.fabric-tencent-tke-serverless.yaml` for Serverless Fabric runtime config,
+  and fences `90d` cold-archive expiration (`expire_workspace_archive` -> `needs_attention`) for explicit
+  customer/operator closeout rather than silent automated archive deletion.
 
 ## Owner Transition
 

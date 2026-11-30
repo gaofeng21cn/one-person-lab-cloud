@@ -106,7 +106,7 @@ func (s *Service) BindSecret(ctx context.Context, r *api.SecretBindingCommand) (
 		// path repairs that metadata after proving the same Secret bytes and
 		// fingerprint. No second Fabric binding is written.
 		bound, err := s.Dispatcher.BindSecret(ctx, SecretBindIntent{
-			TenantID: tenant, AccountID: resourceResult.Binding.GetAccountId(),
+			TenantID: tenant, AccountID: resourceResult.Binding.GetAccountId(), FabricTargetID: resourceResult.Placement.GetFabricTargetId(),
 			WorkspaceID: r.GetWorkspaceId(), RuntimeInstanceID: r.GetRuntimeInstanceId(),
 			SecretRef: r.GetSecretDeliveryReference(), Fingerprint: existingFingerprint, TargetSlot: purpose,
 		})
@@ -125,7 +125,7 @@ func (s *Service) BindSecret(ctx context.Context, r *api.SecretBindingCommand) (
 	}
 	// The provider confirms the exact stored Secret. A binding is never written from
 	// a caller claim alone, and the raw key is never read into Fabric.
-	bound, err := s.Dispatcher.BindSecret(ctx, SecretBindIntent{TenantID: tenant, AccountID: resourceResult.Binding.GetAccountId(), WorkspaceID: r.GetWorkspaceId(), RuntimeInstanceID: r.GetRuntimeInstanceId(), SecretRef: r.GetSecretDeliveryReference(), Fingerprint: r.GetFingerprint(), TargetSlot: purpose})
+	bound, err := s.Dispatcher.BindSecret(ctx, SecretBindIntent{TenantID: tenant, AccountID: resourceResult.Binding.GetAccountId(), FabricTargetID: resourceResult.Placement.GetFabricTargetId(), WorkspaceID: r.GetWorkspaceId(), RuntimeInstanceID: r.GetRuntimeInstanceId(), SecretRef: r.GetSecretDeliveryReference(), Fingerprint: r.GetFingerprint(), TargetSlot: purpose})
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "the approved Secret store could not confirm the binding")
 	}
@@ -176,7 +176,7 @@ func (s *Service) runtimeExecutionResource(ctx context.Context, tx *sql.Tx, work
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(approved_specification->>'billingMode','') FROM fabric.resource_sets WHERE id=$1`, setID).Scan(&billing); err != nil {
 		return "", "", persistenceError(err)
 	}
-	if billing != "PREPAID_MONTHLY" && billing != "LOCAL_NO_CHARGE" {
+	if billing != billingPrepaidMonthly && billing != billingLocalNoCharge && billing != billingServerlessCeiling {
 		return "", "", status.Error(codes.FailedPrecondition, "the Workspace resource set has no approved billing mode")
 	}
 	execID = "res_exec_" + shortDigest(setID)

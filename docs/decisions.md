@@ -387,20 +387,35 @@ Git log.
   bottlenecks, and prepaid CBS 7-day recycle-bin delays, dedicated prepaid CVM
   NodePools (`tencent-tke`) become transitional and retire once
   `tencent-tke-serverless` qualification and migration finish.
-- **At Most Three Bundled All-In-One Tiers (Zero Storage-Mounting UX)**: Expose
-  at most three customer-facing all-in-one Workspace tiers bundling compute and
-  persistent storage together (hiding cloud disks, PV/PVC bindings, and node
+- **Three Product-Grade Bundled All-In-One Tiers (Zero Storage-Mounting UX)**:
+  Expose exactly **three** customer-facing all-in-one Workspace tiers bundling
+  compute and persistent storage with simple integer daily pricing
+  (`ceiling = dailyRate * N`, hiding cloud disks, PV/PVC bindings, and node
   pools):
-  1. **Lite (`轻享版`)**: `2C 4G` AMD Super Node + bundled persistent storage
-     (baseline `30 GiB` `CLOUD_BSSD`);
-  2. **Pro (`专业版`)**: `8C 16G` AMD Super Node + bundled persistent storage
-     (baseline `100 GiB` `CLOUD_BSSD`);
-  3. **AI Research (`AI 科研版` — GPU)**: TKE Super Node GPU Pod (`T4` /
-     `1/2*T4` / `A10` per regional/instance catalog profile, honoring TKE's
-     mandatory GPU+CPU+Memory pairings such as `1*T4` with `8C 32G` or
-     `1/2*T4` with `8C 32G`) + bundled persistent storage (`100–200 GiB`
-     `CLOUD_BSSD`), gated by instance-profile enablement and multi-zone
+  1. **Air (`Air 轻享版`)**: `2C 4G` AMD Super Node + `30 GiB` bundled persistent
+     storage (reference Silicon Valley ceiling: `$2/day`, 30-day ceiling
+     `$60`);
+  2. **Pro (`Pro 专业版`)**: `8C 16G` AMD Super Node + `100 GiB` bundled
+     persistent storage (reference Silicon Valley ceiling: `$6/day`, 30-day
+     ceiling `$180`);
+  3. **Ultra (`Ultra 智算版` — single GPU tier)**: Full-card `>= 24 GiB` VRAM
+     GPU (e.g. Tencent Guangzhou `A10*GNV4 12C 44G` or future overseas
+     `RTX 4090 / L40S` serverless GPU) + `100 GiB` bundled persistent storage
+     (reference ceiling: `$40/day`, 7-day ceiling `$280` or 30-day ceiling
+     `$1,200`), gated by regional/instance-profile enablement and multi-zone
      capacity preflight before any debit.
+- **Phased Silicon Valley Rollout & On-Demand Multi-Target GPU Extensibility**:
+  Phase 1 deploys **Air** and **Pro** onto the existing primary Silicon Valley
+  (`na-siliconvalley`) TKE Serverless cluster (cheapest overseas AMD unit cost,
+  zero extra base-cluster overhead, no ICP filing, unrestricted international
+  network). Because Tencent Cloud overseas regions (Silicon Valley, Hong Kong,
+  Singapore) do not offer `A10` (`GNV4`/`PNV4`), offers and Workspaces reserve
+  explicit `fabric_target_id` / `region` bindings so **Ultra** stays cleanly
+  unblocked for either: (a) on-demand Tencent Guangzhou (`A10*GNV4`) TKE
+  Serverless activation spun up only when the first Ultra subscriber appears
+  and torn down when active Ultra count drops to zero, or (b) an overseas
+  `RTX 4090 / L40S` serverless GPU provider once third-party payment/billing
+  channels and its Fabric adapter are configured.
 - **No Default Auto-Sleep (Long-Running Agent Task Protection)**: Running
   Workspaces default to 7×24 always-on and never auto-sleep on HTTP idle
   because autonomous Agent tasks can run for hours without browser traffic. Any
@@ -411,12 +426,12 @@ Git log.
   guaranteeing zero platform financial loss even at 100% 7×24 utilization
   (never gambling on user idle rates). Each active period is prepaid upfront at
   its 100% 7×24 ceiling price (standard 30-day monthly ceiling for CPU tiers;
-  optional shorter ceiling blocks such as 7-day or 30-day for high-cost GPU
-  tiers under the identical formula) via one Sub2API debit. Customers may
-  manually invoke `StopWorkspace` (`关机省钱（保留数据）`) anytime: Fabric
-  immediately terminates the Super Node Pod (halting compute billing), Workspace
-  settles consumed whole days (rounded up, minimum 1 day) and refunds unused
-  whole days back to Sub2API immediately
+  optional 7-day or 30-day ceiling blocks for high-cost GPU tiers under the
+  identical formula) via one Sub2API debit. Customers may manually invoke
+  `StopWorkspace` (`关机省钱（保留数据）`) anytime: Fabric immediately terminates
+  the Super Node Pod (halting compute billing), Workspace settles consumed
+  whole days (rounded up, minimum 1 day) and refunds unused whole days back to
+  Sub2API immediately
   ([invariants](invariants.md#serverless-prepayment-and-data-custody)). Clicking
   `StartWorkspace` quotes and prepays a new ceiling period and reattaches the
   preserved persistent data.
@@ -425,16 +440,18 @@ Git log.
      `CLOUD_BSSD` volume;
   2. **Stopped — Hot Retained (`已关机・数据热保留`)**: Compute Pod scaled to 0
      (zero compute cost); `CLOUD_BSSD` remains intact for a bounded hot
-     retention window (default 7 days) allowing fast (~10s) `StartWorkspace`;
-  3. **Archived — Cold Protected (`已归档・冷存保护`)**: After the hot window
-     expires (or after an unpaid period expires), an automated Fabric archive
-     job streams a compressed `tar.zst` archive into private tenant-scoped
-     Tencent COS, verifies byte size and SHA-256 digest readback, and only then
-     releases `CLOUD_BSSD` immediately (no recycle-bin wait). Archived data stays
-     protected in COS for a bounded cold retention window (default 90 days),
-     supporting one-click pre-signed backup download or one-click
-     `RestoreWorkspace` (provision `CLOUD_BSSD` -> verified decompress -> start
-     Pod).
+     retention window (default `24 hours`, guaranteeing zero loss even on a
+     1-day stop-and-refund cycle for `100 GiB` volumes) allowing fast (~10s)
+     `StartWorkspace`;
+  3. **Archived — Cold Protected (`已归档・冷存保护`)**: After the `24h` hot
+     window expires (or after an unpaid period expires), an automated Fabric
+     archive job streams a compressed `tar.zst` archive into private
+     tenant-scoped Tencent COS, verifies byte size and SHA-256 digest readback,
+     and only then releases `CLOUD_BSSD` immediately (no recycle-bin wait).
+     Archived data stays protected in COS for a bounded cold retention window
+     (default 90 days), supporting one-click pre-signed backup download or
+     one-click `RestoreWorkspace` (provision `CLOUD_BSSD` -> verified decompress
+     -> start Pod).
 
 ## Ordinary Source Development And CI
 

@@ -33,6 +33,9 @@ func (s *Service) ResizeResources(ctx context.Context, r *api.ResizeResourcesCom
 	if err := ownerservice.ValidateCallContext(ctx, r.GetContext()); err != nil {
 		return nil, err
 	}
+	if r.GetTarget().GetProvider() == providerTencentTKEServerless || r.GetTarget().GetBillingMode() == billingServerlessCeiling {
+		return nil, status.Error(codes.FailedPrecondition, "serverless resource sets do not support prepaid resize")
+	}
 	if err := validateResizeResourcesCommand(r); err != nil {
 		return nil, err
 	}
@@ -69,6 +72,9 @@ func (s *Service) ResizeResources(ctx context.Context, r *api.ResizeResourcesCom
 
 	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "fabric:workspace:"+r.GetWorkspaceId()); err != nil {
 		return nil, persistenceError(err)
+	}
+	if err = refuseLifecycleInFlight(ctx, tx, r.GetResourceSetId(), ""); err != nil {
+		return nil, err
 	}
 	if err = refuseDeletedProvision(ctx, tx, r.GetWorkspaceId(), tenant); err != nil {
 		return nil, err

@@ -300,8 +300,8 @@ func (s *PostgresStore) ListReceipts(ctx context.Context, query ReceiptQuery) (R
 	// projection to compare a requested account against, so none is admitted
 	// here.
 	args := make([]any, 0, 16)
-	args = append(args, LocalNoChargeReceiptType, WalletActionReceiptType, ProviderActionReceiptType, PlanChangeReceiptType, PlanChangeRefundReceiptType)
-	conditions := []string{"receipt_type NOT IN ($1, $2, $3, $4, $5)"}
+	args = append(args, LocalNoChargeReceiptType, WalletActionReceiptType, ProviderActionReceiptType, PlanChangeReceiptType, PlanChangeRefundReceiptType, StopRefundReceiptType, ArchiveConfirmedReceiptType)
+	conditions := []string{"receipt_type NOT IN ($1, $2, $3, $4, $5, $6, $7)"}
 	addEq := func(column, value string) {
 		if value == "" {
 			return
@@ -539,7 +539,7 @@ func (s *PostgresStore) receipt(ctx context.Context, receiptID string) (Receipt,
 	// owner commit behind it would be served to any valid capability naming any
 	// account. The generic mutation path is deliberately not fenced the same way:
 	// retention and the data-subject privacy obligation must still reach the row.
-	if row.ReceiptType == LocalNoChargeReceiptType || row.ReceiptType == WalletActionReceiptType || row.ReceiptType == ProviderActionReceiptType || row.ReceiptType == PlanChangeReceiptType || row.ReceiptType == PlanChangeRefundReceiptType {
+	if row.ReceiptType == StopRefundReceiptType || row.ReceiptType == ArchiveConfirmedReceiptType || row.ReceiptType == LocalNoChargeReceiptType || row.ReceiptType == WalletActionReceiptType || row.ReceiptType == ProviderActionReceiptType || row.ReceiptType == PlanChangeReceiptType || row.ReceiptType == PlanChangeRefundReceiptType {
 		return Receipt{}, ErrReceiptNotFound
 	}
 	return receiptFromRow(row)

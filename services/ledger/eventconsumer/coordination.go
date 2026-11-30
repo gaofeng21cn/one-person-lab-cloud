@@ -54,6 +54,16 @@ var receiptKindAccessTable = map[api.ReceiptKindEnum]receiptKindAccess{
 		readers: []owneridentity.Service{owneridentity.Workspace.Service(), owneridentity.Fabric.Service()},
 		writer:  (*Server).appendProviderActionReceipt,
 	},
+	api.ReceiptKindEnum_RECEIPT_KIND_ENUM_WORKSPACE_STOP_REFUND: {
+		peer:    owneridentity.Workspace.Service(),
+		readers: []owneridentity.Service{owneridentity.Workspace.Service(), owneridentity.Tenant.Service()},
+		writer:  (*Server).appendServerlessReceipt,
+	},
+	api.ReceiptKindEnum_RECEIPT_KIND_ENUM_WORKSPACE_ARCHIVE_CONFIRMED: {
+		peer:    owneridentity.Workspace.Service(),
+		readers: []owneridentity.Service{owneridentity.Workspace.Service(), owneridentity.Fabric.Service()},
+		writer:  (*Server).appendServerlessReceipt,
+	},
 	api.ReceiptKindEnum_RECEIPT_KIND_ENUM_GATEWAY_WALLET_ADJUSTMENT: {
 		peer:    owneridentity.Tenant.Service(),
 		readers: []owneridentity.Service{owneridentity.Tenant.Service()},
@@ -318,6 +328,32 @@ func (s *Server) ReadReceiptByReference(ctx context.Context, r *api.GetReceiptBy
 		}
 		return evidence.Receipt, nil
 	case "workspace":
+		peer, ok := ownerservice.PeerOwner(ctx)
+		if !ok || (peer != owneridentity.Workspace.Service() && peer != owneridentity.Fabric.Service() && peer != owneridentity.Tenant.Service()) {
+			return nil, status.Error(codes.Unauthenticated, "verified Workspace receipt reader required")
+		}
+		if err := ownerservice.ValidateCallContext(ctx, r.GetContext()); err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(r.GetOwnerEvidenceReference()) == "" {
+			return nil, status.Error(codes.InvalidArgument, "original Workspace owner reference required")
+		}
+		for _, spec := range []struct {
+			receiptType string
+			kind        api.ReceiptKindEnum
+		}{
+			{ledger.StopRefundReceiptType, api.ReceiptKindEnum_RECEIPT_KIND_ENUM_WORKSPACE_STOP_REFUND},
+			{ledger.ArchiveConfirmedReceiptType, api.ReceiptKindEnum_RECEIPT_KIND_ENUM_WORKSPACE_ARCHIVE_CONFIRMED},
+		} {
+			if peerMayReadKind(peer, spec.kind) {
+				if receipt, err := s.readServerlessReceipt(ctx, r, spec.receiptType, spec.kind); status.Code(err) != codes.NotFound {
+					return receipt, err
+				}
+			}
+		}
+		if peer == owneridentity.Tenant.Service() {
+			return nil, receiptError(ledger.ErrReceiptNotFound)
+		}
 		// The three stored Workspace receipt types are disjoint: an obligation is
 		// funded exactly one way, and a provider action is a confirmed absence
 		// that funds nothing. The reference is read as a wallet action, then as
@@ -349,13 +385,6 @@ func (s *Server) ReadReceiptByReference(ctx context.Context, r *api.GetReceiptBy
 		}
 		if !errors.Is(storeErr, ledger.ErrReceiptNotFound) {
 			return nil, receiptError(storeErr)
-		}
-		peer, ok := ownerservice.PeerOwner(ctx)
-		if !ok || (peer != owneridentity.Workspace.Service() && peer != owneridentity.Fabric.Service()) {
-			return nil, status.Error(codes.Unauthenticated, "verified Workspace or Fabric peer required")
-		}
-		if err := ownerservice.ValidateCallContext(ctx, r.GetContext()); err != nil {
-			return nil, err
 		}
 		if pc, pcErr := s.store.ReadPlanChangeReceipt(ctx, r.GetOwnerEvidenceReference()); pcErr == nil {
 			if pc.CommittingActorID == "" {
@@ -502,7 +531,7 @@ func receiptError(err error) error {
 	}
 	switch {
 	case errors.Is(err, ledger.ErrInvalidReceiptInput):
-		return status.Error(codes.InvalidArgument, "invalid Local no-charge receipt evidence")
+		return status.Error(codes.InvalidArgument, "invalid coordination receipt evidence")
 	case errors.Is(err, ledger.ErrIdempotencyConflict):
 		return status.Error(codes.AlreadyExists, "original receipt or idempotency key has conflicting evidence")
 	case errors.Is(err, ledger.ErrReceiptNotFound):

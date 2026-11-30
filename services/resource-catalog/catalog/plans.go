@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"regexp"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -76,13 +78,14 @@ func nullOrZero(v sql.NullTime) time.Time {
 	return time.Time{}
 }
 
-const computePlanCols = `p.id,p.name,p.vcpus,p.memory_mib,p.status,p.billing_mode,p.provider_capability_version,p.valid_from,p.valid_until,p.created_at`
+const computePlanCols = `p.id,p.name,p.vcpus,p.memory_mib,p.status,p.billing_mode,p.provider_capability_version,p.valid_from,p.valid_until,p.created_at,p.tier_code,p.gpu_type,p.gpu_count,p.gpu_vram_gib,p.fabric_target_id,NULLIF(p.region,'')`
 
 // Plan-pair compatibility belongs to Catalog. Policy admission, offer reads
 // and quote snapshots use this predicate over compute alias p and storage alias s.
 const compatiblePlanPairSQL = `p.provider=s.provider
 	AND p.provider_profile_ref=s.provider_profile_ref
 	AND p.region=s.region
+ AND COALESCE(p.fabric_target_id,'')=COALESCE(s.fabric_target_id,'')
 	AND p.billing_mode=s.billing_mode
 	AND p.provider_capability_version=s.provider_capability_version`
 
@@ -93,7 +96,7 @@ func scanComputePlan(row rowScanner, now time.Time) (*api.ComputePlan, error) {
 		validFrom, createdAt time.Time
 		validUntil           sql.NullTime
 	)
-	if err := row.Scan(&plan.Id, &plan.Name, &plan.Vcpus, &plan.MemoryMiB, &st, &billing, &plan.ProviderCapabilityVersion, &validFrom, &validUntil, &createdAt); err != nil {
+	if err := row.Scan(&plan.Id, &plan.Name, &plan.Vcpus, &plan.MemoryMiB, &st, &billing, &plan.ProviderCapabilityVersion, &validFrom, &validUntil, &createdAt, &plan.TierCode, &plan.GpuType, &plan.GpuCount, &plan.GpuVramGiB, &plan.FabricTargetId, &plan.Region); err != nil {
 		return nil, err
 	}
 	raw, err := availability(st, validFrom, nullOrZero(validUntil), now)
@@ -128,16 +131,26 @@ func (s *Service) ListComputePlans(ctx context.Context, r *api.ListComputePlansR
 			ORDER BY valid_from DESC,id DESC LIMIT 1
 		) price ON price.valid_until IS NULL OR $4<price.valid_until
         LEFT JOIN LATERAL (
-          SELECT jsonb_agg(jsonb_build_object(
+          SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
             'storagePlanId',s.id,'storageName',s.name,'storageCapacityGiB',s.capacity_gib,
             'pricePolicyVersionId',v.id,
-            'monthlyUSDMicros',(v.compute_monthly_usd_micros::numeric+v.storage_monthly_usd_micros::numeric+v.product_monthly_usd_micros::numeric)::text
-          ) ORDER BY s.id) AS items
+            'monthlyUSDMicros',(v.compute_monthly_usd_micros::numeric+v.storage_monthly_usd_micros::numeric+v.product_monthly_usd_micros::numeric)::text,
+            'dailyUSDMicros',v.daily_usd_micros::text,'allowedPeriodDays',v.allowed_period_days,
+            'tierCode',p.tier_code,'fabricTargetId',p.fabric_target_id,
+            'region',CASE WHEN v.daily_usd_micros IS NOT NULL THEN NULLIF(p.region,'') END,
+            'hotRetentionHours',ret.hot_retention_hours,'coldRetentionDays',ret.cold_retention_days
+          )) ORDER BY s.id) AS items
           FROM (
             SELECT DISTINCT ON (storage_plan_id) * FROM resource_catalog.price_policy_versions
             WHERE compute_plan_id=p.id AND valid_from<=$4
             ORDER BY storage_plan_id,valid_from DESC,id DESC
           ) v JOIN resource_catalog.storage_plans s ON s.id=v.storage_plan_id
+          LEFT JOIN LATERAL (
+            SELECT retention_policy_version_id,valid_until FROM resource_catalog.refund_policy_versions
+            WHERE algorithm='workspace-serverless-stop-refund-v1' AND valid_from<=$4
+            ORDER BY valid_from DESC,id DESC LIMIT 1
+          ) refund ON v.daily_usd_micros IS NOT NULL AND (refund.valid_until IS NULL OR $4<refund.valid_until)
+          LEFT JOIN resource_catalog.retention_policy_versions ret ON ret.id=refund.retention_policy_version_id AND ret.valid_from<=$4
           WHERE (v.valid_until IS NULL OR $4<v.valid_until)
             AND p.status='approved' AND p.valid_from<=$4 AND (p.valid_until IS NULL OR $4<p.valid_until)
             AND s.status='approved' AND s.valid_from<=$4 AND (s.valid_until IS NULL OR $4<s.valid_until)
@@ -192,6 +205,9 @@ func (s *Service) CreateComputePlan(ctx context.Context, r *api.CreateComputePla
 	if b.GetValidUntil() != nil && (b.GetValidUntil().CheckValid() != nil || !b.GetValidUntil().AsTime().After(b.GetValidFrom().AsTime())) {
 		return nil, status.Error(codes.InvalidArgument, "validUntil must be after validFrom")
 	}
+	if err := validateComputeGPU(b); err != nil {
+		return nil, err
+	}
 	// The instance profile is the single authority for which provider capability
 	// version this catalog has been approved to price. The administrator confirms
 	// it; a request naming another capability is refused rather than stored.
@@ -204,6 +220,9 @@ func (s *Service) CreateComputePlan(ctx context.Context, r *api.CreateComputePla
 		out.Name = b.Name
 		out.Vcpus = b.Vcpus
 		out.MemoryMiB = b.MemoryMiB
+		out.TierCode, out.GpuType, out.GpuCount, out.GpuVramGiB = b.TierCode, b.GpuType, b.GpuCount, b.GpuVramGiB
+		out.FabricTargetId = b.FabricTargetId
+		out.Region = proto.String(s.Profile.Region)
 		out.ProviderCapabilityVersion = s.Profile.ProviderCapabilityVersion
 		out.Availability = computeAvailabilityEnum("available")
 		out.BillingMode = computeBillingEnum(s.Profile.BillingMode)
@@ -216,11 +235,24 @@ func (s *Service) CreateComputePlan(ctx context.Context, r *api.CreateComputePla
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO resource_catalog.compute_plans(id,name,version_label,provider,provider_profile_ref,region,status,billing_mode,valid_from,valid_until,published_by,created_at,updated_at,provider_capability_version,provider_specification,vcpus,memory_mib) VALUES($1,$2,$3,$4,$5,$6,'approved',$7,$8,$9,$10,now(),now(),$11,$12,$13,$14)`,
-			out.Id, out.Name, out.Id, s.Profile.Provider, b.ProviderProfileId, s.Profile.Region, s.Profile.BillingMode, b.ValidFrom.AsTime().UTC(), tsOrNil(b.ValidUntil), r.GetContext().GetActorId(), s.Profile.ProviderCapabilityVersion, spec, out.Vcpus, out.MemoryMiB)
+		_, err = tx.ExecContext(ctx, `INSERT INTO resource_catalog.compute_plans(id,name,version_label,provider,provider_profile_ref,region,status,billing_mode,valid_from,valid_until,published_by,created_at,updated_at,provider_capability_version,provider_specification,vcpus,memory_mib,tier_code,gpu_type,gpu_count,gpu_vram_gib,fabric_target_id) VALUES($1,$2,$3,$4,$5,$6,'approved',$7,$8,$9,$10,now(),now(),$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+			out.Id, out.Name, out.Id, s.Profile.Provider, b.ProviderProfileId, s.Profile.Region, s.Profile.BillingMode, b.ValidFrom.AsTime().UTC(), tsOrNil(b.ValidUntil), r.GetContext().GetActorId(), s.Profile.ProviderCapabilityVersion, spec, out.Vcpus, out.MemoryMiB, out.TierCode, out.GpuType, out.GpuCount, out.GpuVramGiB, out.FabricTargetId)
 		return dbError(err)
 	})
 	return out, err
+}
+
+var subCardGPU = regexp.MustCompile("(?i)(^|[^a-z0-9])t4([^a-z0-9]|$)|vgpu|fractional|sub[-_ ]?card|(^|[^a-z0-9])mig([^a-z0-9]|$)|[0-9]+g[._-][0-9]+gb|/")
+
+func validateComputeGPU(b *api.CreateComputePlanRequest) error {
+	if b.GpuType == nil && b.GpuCount == nil && b.GpuVramGiB == nil {
+		return nil
+	}
+	gpuType := strings.TrimSpace(b.GetGpuType())
+	if gpuType == "" || b.GetGpuCount() < 1 || b.GetGpuVramGiB() < 24 || subCardGPU.MatchString(gpuType) {
+		return status.Error(codes.InvalidArgument, "GPU compute plans require full cards with at least 24 GiB VRAM per GPU")
+	}
+	return nil
 }
 
 func (s *Service) SetComputePlanAvailability(ctx context.Context, r *api.SetComputePlanAvailabilityRpcRequest) (*api.ComputePlan, error) {
@@ -267,7 +299,7 @@ func requestedStatus(body *api.PlanAvailabilityRequest) (string, error) {
 	}
 }
 
-const storagePlanCols = `s.id,s.name,s.capacity_gib,s.status,s.billing_mode,s.shrink_supported,s.valid_from,s.valid_until,s.created_at`
+const storagePlanCols = `s.id,s.name,s.capacity_gib,s.status,s.billing_mode,s.shrink_supported,s.valid_from,s.valid_until,s.created_at,s.fabric_target_id,NULLIF(s.region,'')`
 
 func scanStoragePlan(row rowScanner, now time.Time) (*api.StoragePlan, error) {
 	var (
@@ -276,7 +308,7 @@ func scanStoragePlan(row rowScanner, now time.Time) (*api.StoragePlan, error) {
 		validFrom, createdAt time.Time
 		validUntil           sql.NullTime
 	)
-	if err := row.Scan(&plan.Id, &plan.Name, &plan.CapacityGiB, &st, &billing, &plan.ShrinkSupported, &validFrom, &validUntil, &createdAt); err != nil {
+	if err := row.Scan(&plan.Id, &plan.Name, &plan.CapacityGiB, &st, &billing, &plan.ShrinkSupported, &validFrom, &validUntil, &createdAt, &plan.FabricTargetId, &plan.Region); err != nil {
 		return nil, err
 	}
 	raw, err := availability(st, validFrom, nullOrZero(validUntil), now)
@@ -351,6 +383,8 @@ func (s *Service) CreateStoragePlan(ctx context.Context, r *api.CreateStoragePla
 		out.Name = b.Name
 		out.CapacityGiB = b.CapacityGiB
 		out.ShrinkSupported = b.ShrinkSupported
+		out.FabricTargetId = b.FabricTargetId
+		out.Region = proto.String(s.Profile.Region)
 		out.Availability = storageAvailabilityEnum("available")
 		out.BillingMode = storageBillingEnum(s.Profile.BillingMode)
 		out.ValidFrom = timestamppb.New(b.ValidFrom.AsTime().UTC())
@@ -368,8 +402,8 @@ func (s *Service) CreateStoragePlan(ctx context.Context, r *api.CreateStoragePla
 		if s.Profile.ProviderCapabilityVersion == "" {
 			return status.Error(codes.FailedPrecondition, "the instance profile declares no approved provider capability version")
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO resource_catalog.storage_plans(id,name,version_label,provider,provider_profile_ref,region,status,billing_mode,valid_from,valid_until,published_by,created_at,updated_at,provider_capability_version,provider_specification,capacity_gib,shrink_supported) VALUES($1,$2,$3,$4,$5,$6,'approved',$7,$8,$9,$10,now(),now(),$11,$12,$13,$14)`,
-			out.Id, out.Name, out.Id, s.Profile.Provider, b.ProviderProfileId, s.Profile.Region, s.Profile.BillingMode, b.ValidFrom.AsTime().UTC(), tsOrNil(b.ValidUntil), r.GetContext().GetActorId(), s.Profile.ProviderCapabilityVersion, spec, out.CapacityGiB, out.ShrinkSupported)
+		_, err = tx.ExecContext(ctx, `INSERT INTO resource_catalog.storage_plans(id,name,version_label,provider,provider_profile_ref,region,status,billing_mode,valid_from,valid_until,published_by,created_at,updated_at,provider_capability_version,provider_specification,capacity_gib,shrink_supported,fabric_target_id) VALUES($1,$2,$3,$4,$5,$6,'approved',$7,$8,$9,$10,now(),now(),$11,$12,$13,$14,$15)`,
+			out.Id, out.Name, out.Id, s.Profile.Provider, b.ProviderProfileId, s.Profile.Region, s.Profile.BillingMode, b.ValidFrom.AsTime().UTC(), tsOrNil(b.ValidUntil), r.GetContext().GetActorId(), s.Profile.ProviderCapabilityVersion, spec, out.CapacityGiB, out.ShrinkSupported, out.FabricTargetId)
 		return dbError(err)
 	})
 	return out, err

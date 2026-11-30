@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -37,18 +38,32 @@ func (p *Executor) EnsureWorkspaceApplicationRuntime(ctx context.Context, input 
 	if err := p.applyConfigError(); err != nil {
 		return contracts.WorkspaceApplicationRuntimeObservation{}, err
 	}
-	// The workload is scheduled onto the placement the resources owner confirmed:
-	// the exact node, the prepaid package that owns it and the prepaid storage
-	// claim. A placement without them cannot be executed at all, so it is refused as
-	// unconfirmed before any other comparison, and the application is never applied
-	// to a guessed target.
-	if placement.ComputeNodeName == "" || placement.ComputePackageID == "" || placement.StoragePVCName == "" {
+	superNode := placement.ExecutionSubstrate == SuperNodeSubstrate
+	if placement.StoragePVCName == "" ||
+		(superNode && (placement.CPUMillicores <= 0 || placement.MemoryMiB <= 0)) ||
+		(!superNode && (placement.ComputeNodeName == "" || placement.ComputePackageID == "")) {
 		return contracts.WorkspaceApplicationRuntimeObservation{}, ErrPlacementUnconfirmed
 	}
-	// A confirmed placement that does not name this delivery's own compute and
-	// prepaid storage describes another workload, which this executor may not touch.
-	if placement.ComputeID == "" || placement.StorageVolumeID == "" || input.WorkspaceID == "" || input.WorkspaceID != placement.WorkspaceID {
+	if (!superNode && (placement.ComputeID == "" || placement.StorageVolumeID == "")) ||
+		input.WorkspaceID == "" || input.WorkspaceID != placement.WorkspaceID {
 		return contracts.WorkspaceApplicationRuntimeObservation{}, fmt.Errorf("workspace_application_runtime_resource_mismatch")
+	}
+	if superNode {
+		// This execution carries no CVM or package target. Its Pod spec and
+		// namespace-bound configuration objects use the Super Node boundary.
+		if placement.ComputeNodeName != "" || placement.ComputePackageID != "" || placement.ComputeNodePoolID != "" ||
+			placement.ComputeMachineName != "" || placement.ComputeInstanceID != "" {
+			return contracts.WorkspaceApplicationRuntimeObservation{}, ErrPlacementUnconfirmed
+		}
+		if placement.AccountID != "" && placement.AccountID != input.AccountID ||
+			placement.ComputeID != "" && placement.ComputeID != input.ComputeID ||
+			placement.StorageVolumeID != "" && placement.StorageVolumeID != input.VolumeID {
+			return contracts.WorkspaceApplicationRuntimeObservation{}, ErrLaunchStageBindingConflict
+		}
+		placement.AccountID, placement.ComputeID, placement.StorageVolumeID = input.AccountID, input.ComputeID, input.VolumeID
+		executor := *p
+		executor.superNodeWorkload = true
+		p = &executor
 	}
 	if err := contracts.ValidateWorkspaceApplicationRevision(input.Revision); err != nil {
 		return contracts.WorkspaceApplicationRuntimeObservation{}, err
@@ -661,7 +676,11 @@ func BuildComponentDeployment(
 			envelope = dependency.Compute
 		}
 	}
-	if resources := workspaceApplicationComponentResourcesApply(envelope); resources != nil {
+	resources := workspaceApplicationComponentResourcesApply(envelope)
+	if placement.ExecutionSubstrate == SuperNodeSubstrate && component.Role != contracts.WorkspaceApplicationComponentDependency {
+		resources = superNodeResources(placement, envelope)
+	}
+	if resources != nil {
 		container.WithResources(resources)
 	}
 	if len(ports) > 0 {
@@ -679,9 +698,21 @@ func BuildComponentDeployment(
 		WithDNSPolicy(corev1.DNSClusterFirst).
 		WithSecurityContext(buildSecurityContextApply(input, component)).
 		WithImagePullSecrets(applycorev1.LocalObjectReference().WithName(installation.ImagePullSecretName)).
-		WithNodeSelector(map[string]string{"kubernetes.io/hostname": placement.ComputeNodeName}).
-		WithTolerations(workspaceNodeTolerations(placement.ComputePackageID)...).
 		WithContainers(container)
+	template := applycorev1.PodTemplateSpec().WithLabels(labels).WithSpec(podSpec)
+	if placement.ExecutionSubstrate == SuperNodeSubstrate {
+		podSpec.WithNodeSelector(map[string]string{"node.kubernetes.io/instance-type": "eklet"}).
+			WithTolerations(applycorev1.Toleration().WithKey("eks.tke.cloud.tencent.com/eklet").
+				WithOperator(corev1.TolerationOpExists).WithEffect(corev1.TaintEffectNoSchedule))
+		// Only the main component owns the purchased GPU.
+		if component.Role == contracts.WorkspaceApplicationComponentDependency {
+			placement.GPUType, placement.GPUCount = "", 0
+		}
+		template.WithAnnotations(SuperNodeAnnotations(placement))
+	} else {
+		podSpec.WithNodeSelector(map[string]string{"kubernetes.io/hostname": placement.ComputeNodeName}).
+			WithTolerations(workspaceNodeTolerations(placement.ComputePackageID)...)
+	}
 	if len(volumes) > 0 {
 		podSpec.WithVolumes(volumes...)
 	}
@@ -693,9 +724,7 @@ func BuildComponentDeployment(
 			WithReplicas(1).
 			WithStrategy(applyappsv1.DeploymentStrategy().WithType(appsv1.RecreateDeploymentStrategyType)).
 			WithSelector(applymetav1.LabelSelector().WithMatchLabels(selector)).
-			WithTemplate(applycorev1.PodTemplateSpec().
-				WithLabels(labels).
-				WithSpec(podSpec)))
+			WithTemplate(template))
 }
 
 // ComponentDeployment renders one component Deployment as a JSON-compatible map
@@ -827,4 +856,51 @@ func workspaceApplicationComponentResourcesApply(compute contracts.WorkspaceAppl
 		resources.WithLimits(limits)
 	}
 	return resources
+}
+
+// SuperNodeAnnotations describes the TKE scheduling and network constraints shared
+// by Workspace deployments and Fabric's volume maintenance Jobs.
+func SuperNodeAnnotations(placement Placement) map[string]string {
+	const prefix = "eks.tke.cloud.tencent.com/"
+	annotations := map[string]string{}
+	if strings.EqualFold(placement.CPUType, "amd") {
+		annotations[prefix+"cpu-type"] = "amd"
+	}
+	if placement.GPUType != "" {
+		annotations[prefix+"gpu-type"] = placement.GPUType
+		if placement.GPUCount > 0 {
+			annotations[prefix+"gpu-count"] = strconv.Itoa(int(placement.GPUCount))
+		}
+	}
+	if len(placement.AvailabilityZones) > 0 {
+		annotations[prefix+"zones"] = strings.Join(placement.AvailabilityZones, ",")
+	}
+	if placement.NetworkIsolationMode == "pod_security_group" && len(placement.PodSecurityGroupIDs) > 0 {
+		annotations[prefix+"security-group-id"] = strings.Join(placement.PodSecurityGroupIDs, ",")
+	}
+	return annotations
+}
+
+func superNodeResources(placement Placement, override contracts.WorkspaceApplicationCompute) *applycorev1.ResourceRequirementsApplyConfiguration {
+	cpu, memory := int64(placement.CPUMillicores), int64(placement.MemoryMiB)<<20
+	bound := func(value, cap int64) int64 {
+		if value <= 0 {
+			return cap
+		}
+		return min(value, cap)
+	}
+	cpuLimit, memoryLimit := bound(override.CPULimitMilli, cpu), bound(override.MemoryLimitBytes, memory)
+	requirements := func(cpu, memory int64) corev1.ResourceList {
+		values := corev1.ResourceList{
+			corev1.ResourceCPU:    *resource.NewMilliQuantity(cpu, resource.DecimalSI),
+			corev1.ResourceMemory: *resource.NewQuantity(memory, resource.BinarySI),
+		}
+		if placement.GPUCount > 0 {
+			values["nvidia.com/gpu"] = *resource.NewQuantity(int64(placement.GPUCount), resource.DecimalSI)
+		}
+		return values
+	}
+	return applycorev1.ResourceRequirements().
+		WithRequests(requirements(bound(override.CPURequestMilli, cpuLimit), bound(override.MemoryRequestBytes, memoryLimit))).
+		WithLimits(requirements(cpuLimit, memoryLimit))
 }

@@ -27,7 +27,7 @@ func (s *Server) ConfigureCoordination(config ownerservice.Config, getenv func(s
 		conns = append(conns, identityConn)
 	}
 	s.Authorizer = authorizer
-	for _, owner := range []owneridentity.Owner{owneridentity.ResourceCatalog, owneridentity.Workspace, owneridentity.Gateway} {
+	for _, owner := range []owneridentity.Owner{owneridentity.ResourceCatalog, owneridentity.Workspace, owneridentity.Gateway, owneridentity.Fabric} {
 		prefix := "OPL_" + strings.ToUpper(owner.String())
 		address := strings.TrimSpace(getenv(prefix + "_ADDR"))
 		if address == "" {
@@ -50,6 +50,8 @@ func (s *Server) ConfigureCoordination(config ownerservice.Config, getenv func(s
 		case owneridentity.Workspace:
 			s.Workspace = api.NewOwnerCommitReadbackClient(conn)
 			s.WorkspacePlanChange = api.NewWorkspacePlanChangeReadbackClient(conn)
+		case owneridentity.Fabric:
+			s.Fabric = api.NewFabricCoordinationClient(conn)
 		case owneridentity.Gateway:
 			s.Gateway = api.NewGatewayCoordinationClient(conn)
 		}

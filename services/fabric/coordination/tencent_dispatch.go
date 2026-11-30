@@ -25,6 +25,7 @@ type TencentResourceProvider interface {
 }
 
 type tencentDispatcher struct {
+	unsupportedResourceLifecycle
 	service  *fabric.Service
 	provider TencentResourceProvider
 }

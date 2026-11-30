@@ -9,6 +9,8 @@ package tkeapply
 // The executor never re-derives a node, a package or a claim name from a caller
 // claim, and it refuses to apply a workload for a placement the resources owner
 // has not confirmed.
+const SuperNodeSubstrate = "tke_super_node"
+
 type Placement struct {
 	AccountID       string
 	WorkspaceID     string
@@ -21,4 +23,16 @@ type Placement struct {
 	ComputeMachineName string
 	ComputeInstanceID  string
 	StoragePVCName     string
+
+	ExecutionSubstrate   string
+	FabricTargetID       string
+	Region               string
+	AvailabilityZones    []string
+	CPUType              string
+	CPUMillicores        int32
+	MemoryMiB            int32
+	GPUType              string
+	GPUCount             int32
+	NetworkIsolationMode string
+	PodSecurityGroupIDs  []string
 }
