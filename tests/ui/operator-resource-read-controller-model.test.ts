@@ -6,7 +6,6 @@ import type {
   OperatorWorkspaceDTO,
   OperatorWorkspacePageDTO,
   SourceEnvelope,
-  WorkspaceBillingReceiptDTO,
   WorkspaceDTO
 } from "../../apps/console-ui/src/api/dtos.ts";
 import {
@@ -59,39 +58,22 @@ const workspace: WorkspaceDTO = {
   name: "Alpha"
 };
 
-const receipt: WorkspaceBillingReceiptDTO = {
-  receiptId: "receipt-alpha",
-  workspaceId: workspace.id,
-  accountId: workspace.ownerAccountId,
-  status: "settled",
-  totalUsdMicros: 100,
-  currency: "USD",
-  createdAt: fetchedAt
-};
-
 const resource: OperatorResourceDTO = {
-  ownerAccount: source({ id: workspace.ownerAccountId }),
-  ownerUser: source({ id: workspace.ownerUserId, email: "alpha@example.com" }),
   workspace: source({ id: workspace.id, name: workspace.name }),
   resourceType: source("compute"),
-  packageOrSpec: source("basic"),
   providerId: source("provider-alpha"),
-  zone: source("zone-alpha"),
   status: source("running"),
-  createdAt: source(fetchedAt),
-  expiresAt: source(fetchedAt),
   lastReadAt: source(fetchedAt),
   operationRef: source("operation-alpha"),
-  receiptRef: source(receipt.receiptId)
+  receiptRef: source("receipt-alpha")
 };
 
 const detail: OperatorWorkspaceDTO = {
   workspace: source(workspace),
-  ownerAccount: source({ id: workspace.ownerAccountId }),
-  ownerUser: source({ id: workspace.ownerUserId, email: "alpha@example.com" }),
-  resources: [resource],
-  receipt: source(receipt),
-  workspaceKeyUsage: source({ keyId: "key-alpha", todayActualCostUsdMicros: 1, totalActualCostUsdMicros: 2 })
+  tenant: source({ id: "tenant-alpha" }),
+  createdBy: source({ id: "actor-alpha" }),
+  resourcesReadback: source({ resourceSetId: "set-alpha", workspaceId: workspace.id, outcome: "confirmed", resourceVersion: "current", absenceConfirmed: false }),
+  resources: [resource]
 };
 
 function page(pageNumber: number, pageSize = OPERATOR_RESOURCE_PAGE_SIZE): OperatorWorkspacePageDTO {

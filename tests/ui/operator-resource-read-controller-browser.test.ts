@@ -16,7 +16,6 @@ import type {
   OperatorWorkspaceDTO,
   OperatorWorkspacePageDTO,
   SourceEnvelope,
-  WorkspaceBillingReceiptDTO,
   WorkspaceDTO
 } from "../../apps/console-ui/src/api/dtos.ts";
 import {
@@ -77,68 +76,23 @@ function workspace(id: string, name: string, version = "current"): WorkspaceDTO 
   };
 }
 
-function receipt(value: WorkspaceDTO, version: string): WorkspaceBillingReceiptDTO {
-  return {
-    receiptId: `receipt-${value.id}-${version}`,
-    type: "billing.workspace_purchased.v1",
-    status: "settled",
-    workspaceId: value.id,
-    createdAt: fetchedAt,
-    priceVersion: "pilot-usd-2026-07-v1",
-    currency: "USD",
-    periodStart: fetchedAt,
-    paidThrough: "2026-09-27T00:00:00Z",
-    totalUsdMicros: 52_580_000,
-    components: {
-      compute: {
-        resourceType: "compute",
-        resourceId: `compute-${value.id}`,
-        chargeUsdMicros: 42_580_000
-      },
-      storage: {
-        resourceType: "storage",
-        resourceId: `storage-${value.id}`,
-        sizeGb: 10,
-        chargeUsdMicros: 10_000_000
-      }
-    }
-  };
-}
-
 function operatorWorkspace(id: string, name: string, version = "current"): OperatorWorkspaceDTO {
   const value = workspace(id, name, version);
-  const ownerAccount = source({ id: value.ownerAccountId }, "control-plane");
-  const ownerUser = source({
-    id: value.ownerUserId,
-    email: `${id}-${version}@example.com`
-  }, "control-plane");
-  const billingReceipt = receipt(value, version);
   const resource: OperatorResourceDTO = {
-    ownerAccount,
-    ownerUser,
-    workspace: source({ id: value.id, name: value.name }, "control-plane"),
+    workspace: source({ id, name: value.name }, "workspace"),
     resourceType: source("compute", "fabric"),
-    packageOrSpec: source(`spec-${version}`, "fabric"),
     providerId: source(`provider-${id}-${version}`, "fabric"),
-    zone: source("zone-fixture", "fabric"),
     status: source("running", "fabric"),
-    createdAt: source(fetchedAt, "fabric"),
-    expiresAt: source("2026-09-27T00:00:00Z", "fabric"),
     lastReadAt: source(fetchedAt, "fabric"),
-    operationRef: source(`operation-${id}-${version}`, "control-plane"),
-    receiptRef: source(billingReceipt.receiptId, "ledger")
+    operationRef: source(`operation-${id}-${version}`, "workspace"),
+    receiptRef: source(`receipt-${id}-${version}`, "fabric")
   };
   return {
-    workspace: source(value, "control-plane"),
-    ownerAccount,
-    ownerUser,
-    resources: [resource],
-    receipt: source(billingReceipt, "ledger"),
-    workspaceKeyUsage: source({
-      keyId: value.workspaceApiKeyId || "",
-      todayActualCostUsdMicros: 10_000,
-      totalActualCostUsdMicros: 25_000
-    }, "sub2api")
+    workspace: source(value, "workspace"),
+    tenant: source({ id: `tenant-${id}` }, "workspace"),
+    createdBy: source({ id: `actor-${id}` }, "workspace"),
+    resourcesReadback: source({ resourceSetId: `set-${id}`, workspaceId: id, outcome: "confirmed", absenceConfirmed: false, resourceVersion: version, observedAt: fetchedAt }, "fabric"),
+    resources: [resource]
   };
 }
 
@@ -257,11 +211,11 @@ test("Operator Resource Read rejects late detail after selecting another Workspa
       if (workspaceId === "workspace-alpha") {
         alphaDetailHeld.resolve();
         await releaseAlpha.promise;
-        await fulfill(route, source(alphaLate, "control-plane+fabric+ledger"));
+        await fulfill(route, source(alphaLate, "workspace+fabric+serve"));
         alphaDetailSettled.resolve();
         return;
       }
-      await fulfill(route, source(beta, "control-plane+fabric+ledger"));
+      await fulfill(route, source(beta, "workspace+fabric+serve"));
     });
 
     await login(page, demo.origin);
@@ -298,8 +252,8 @@ test("Operator Resource Read keeps a detail failure independent of the list", { 
       const pathname = new URL(route.request().url()).pathname;
       const workspaceId = decodeURIComponent(pathname.split("/")[5] || "");
       await fulfill(route, workspaceId === "workspace-alpha"
-        ? unavailable<OperatorWorkspaceDTO>("control-plane+fabric+ledger", "detail_unavailable")
-        : source(beta, "control-plane+fabric+ledger"));
+        ? unavailable<OperatorWorkspaceDTO>("workspace+fabric+serve", "detail_unavailable")
+        : source(beta, "workspace+fabric+serve"));
     });
 
     await login(page, demo.origin);
@@ -374,18 +328,18 @@ test("Operator Resource Read rejects late list and detail after route and Sessio
       if (sessionResetPending && workspaceId === "workspace-current") {
         sessionDetailHeld.resolve();
         await releaseSessionReads.promise;
-        await fulfill(route, source(sessionLate, "control-plane+fabric+ledger"));
+        await fulfill(route, source(sessionLate, "workspace+fabric+serve"));
         settleSessionRead();
         return;
       }
       if (workspaceId === "workspace-route-old") {
         routeDetailHeld.resolve();
         await releaseRouteReads.promise;
-        await fulfill(route, source(routeOld, "control-plane+fabric+ledger"));
+        await fulfill(route, source(routeOld, "workspace+fabric+serve"));
         settleRouteRead();
         return;
       }
-      await fulfill(route, source(current, "control-plane+fabric+ledger"));
+      await fulfill(route, source(current, "workspace+fabric+serve"));
     });
     await page.route("**/api/v2/auth/logout", async (route) => {
       logoutHeld.resolve();
@@ -474,44 +428,44 @@ test("Resource refresh updates an expanded Workspace and rejects its late respon
           await release.promise;
           const stale = alpha();
           stale.resources[0].providerId = source("late-previous-workspace", "fabric");
-          await fulfill(route, source(stale, "control-plane+fabric+ledger"));
+          await fulfill(route, source(stale, "workspace+fabric+serve"));
           settled.resolve();
           return;
         }
-        return fulfill(route, source(alpha(), "control-plane+fabric+ledger"));
+        return fulfill(route, source(alpha(), "workspace+fabric+serve"));
       }
-      return fulfill(route, source(beta, "control-plane+fabric+ledger"));
+      return fulfill(route, source(beta, "workspace+fabric+serve"));
     });
     await login(page, demo.origin);
     await openResources(page, demo.origin);
     await selectWorkspace(page, "workspace-refresh");
-    await page.locator(".operator-resource-detail-table").getByText("运行中", { exact: true }).waitFor();
+    await page.locator(".workspace-resource-details").getByText("运行中", { exact: true }).waitFor();
     version = 2;
     await page.getByRole("button", { name: "刷新", exact: true }).click();
-    await workspaceRow(page, "workspace-refresh").getByText("已停止", { exact: true }).waitFor();
-    await page.locator(".operator-resource-detail-table").getByText("已停止", { exact: true }).waitFor();
+    await workspaceRow(page, "workspace-refresh").getByText("1 项已停止", { exact: true }).waitFor();
+    await page.locator(".workspace-resource-details").getByText("已停止", { exact: true }).waitFor();
     assert.equal(alphaReads, 2);
     assert.match(await workspaceRow(page, "workspace-refresh").innerText(), /运行中/);
-    assert.match(await workspaceRow(page, "workspace-refresh").innerText(), /读取时间/);
+    assert.match(await workspaceRow(page, "workspace-refresh").innerText(), /来源：fabric/);
     version = 3;
     await page.getByRole("button", { name: "刷新", exact: true }).click();
     await workspaceRow(page, "workspace-refresh").getByText("数据已删除", { exact: true }).waitFor();
-    await page.locator(".operator-resource-detail-table").getByText("停止待销毁", { exact: true }).waitFor();
-    assert.match(await page.locator(".operator-resource-detail-table").innerText(), /CVM 仍存在，但已无 TKE 节点池 Machine 和集群实例关联/);
+    await page.locator(".workspace-resource-details").getByText("停止待销毁", { exact: true }).waitFor();
+    assert.match(await page.locator(".workspace-resource-details").innerText(), /CVM 仍存在，但已无 TKE 节点池 Machine 和集群实例关联/);
     assert.equal(alphaReads, 3);
     version = 4;
     await page.getByRole("button", { name: "刷新", exact: true }).click();
-    await page.locator(".operator-resource-detail-table").getByText("销毁中", { exact: true }).waitFor();
+    await page.locator(".workspace-resource-details").getByText("销毁中", { exact: true }).waitFor();
     assert.equal(alphaReads, 4);
     await page.getByRole("button", { name: "刷新", exact: true }).click();
     await held.promise;
     await selectWorkspace(page, "workspace-current");
-    await page.locator(".operator-resource-detail-table").getByText("provider-workspace-current-current", { exact: true }).waitFor();
+    await page.locator(".workspace-resource-details").getByText("provider-workspace-current-current", { exact: true }).waitFor();
     release.resolve();
     await settled.promise;
     await settle(page);
     assert.equal(await page.getByText("late-previous-workspace", { exact: true }).count(), 0);
-    assert.match(await page.locator(".operator-resource-detail-table").innerText(), /resource_identity_conflict/);
+    assert.match(await page.locator(".workspace-resource-details").innerText(), /resource_identity_conflict/);
     assert.deepEqual(writes, []);
   } finally {
     release.resolve();
@@ -583,6 +537,7 @@ test("System health renders four owners, Fabric read availability and read-only 
     await fabric.getByText("正常", { exact: true }).waitFor();
     assert.equal(await page.locator(".operator-health-table tbody tr").count(), 4);
     await fabric.getByText("已读回 1 个 Workspace 的资源记录", { exact: true }).waitFor();
+    await fabric.getByText("实时探活").waitFor();
     fabricAvailable = false;
     await fabric.getByRole("button", { name: "刷新 Fabric 资源服务", exact: true }).click();
     await fabric.getByText("暂不可用", { exact: true }).waitFor();
@@ -660,20 +615,13 @@ test("Gateway overview displays real zero OPL account totals separately from una
 });
 
 function cloudOperatorWorkspace(id: string): OperatorWorkspaceDTO {
-  const legacy = operatorWorkspace(id, "Native");
+  const item = operatorWorkspace(id, "Native");
   const { ownerAccountId: _account, ownerUserId: _user, ...business } = workspace(id, "Native");
-  const ownerAccount = unavailable<{ id: string }>("tenant", "retained_account_mapping_not_provided");
-  const ownerUser = unavailable<{ id: string; email: string }>("tenant", "user_profile_not_provided");
   return {
-    ...legacy,
+    ...item,
     workspace: source({ ...business, state: "active", resourceReadiness: "ready", applicationAvailability: "available" }, "workspace"),
-    tenant: source({ id: `tenant-${id}` }, "workspace"),
-    createdBy: source({ id: `actor-${id}` }, "workspace"),
-    ownerAccount, ownerUser,
-    resourcesReadback: source({ resourceSetId: `set-${id}`, workspaceId: id, outcome: "unknown", absenceConfirmed: false, resourceVersion: "resource-version-17", observedAt: fetchedAt }, "fabric"),
-    resources: legacy.resources.map((resource) => ({ ...resource, ownerAccount, ownerUser, workspace: source({ id }, "workspace"), status: source("unknown", "fabric") })),
-    receipt: unavailable("ledger", "receipt_not_read"),
-    workspaceKeyUsage: unavailable("gateway", "workspace_key_usage_not_read")
+    resourcesReadback: source({ resourceSetId: `set-${id}`, workspaceId: id, outcome: "unknown", absenceConfirmed: false, resourceVersion: "resource-version-17", observedAt: fetchedAt, placement: { region: "ap-guangzhou", availabilityZones: ["ap-guangzhou-6"], cpuMillicores: 1000 } }, "fabric"),
+    resources: item.resources.map((resource) => ({ ...resource, status: source("unknown", "fabric") }))
   };
 }
 
@@ -770,13 +718,15 @@ test("Cloud resource UI preserves owner facts, unavailable reasons and confirmed
     assert.match(await row.innerText(), /已就绪/);
     assert.match(await row.innerText(), /可用/);
     assert.match(await row.innerText(), /尚未核验/);
-    assert.match(await row.innerText(), /resource-version-17/);
-    assert.match(await row.innerText(), /观测时间/);
+    assert.doesNotMatch(await row.innerText(), /resource-version-17/);
     const refresh = () => page.getByRole("button", { name: "刷新测试资源", exact: true }).click();
     const detail = page.locator('section[data-slide="A-RES-02"]');
     const mobile = page.locator(".operator-workspace-mobile-card");
     await selectWorkspace(page, "ws-native");
     await detail.getByText("tenant-ws-native", { exact: true }).waitFor();
+    assert.match(await detail.innerText(), /resource-version-17/);
+    assert.match(await detail.innerText(), /观测时间/);
+    assert.match(await detail.innerText(), /ap-guangzhou-6/);
     const ownerCases = [
       { state: "provisioning", lifecycle: "开通中", readiness: "pending", resourceLabel: "处理中", availability: "pending", appLabel: "处理中" },
       { state: "active", lifecycle: "已激活", readiness: "ready", resourceLabel: "已就绪", availability: "available", appLabel: "可用" },
@@ -796,16 +746,21 @@ test("Cloud resource UI preserves owner facts, unavailable reasons and confirmed
       await refresh();
       for (const [width, height] of [[1280, 900], [390, 844]]) {
         await page.setViewportSize({ width, height });
-        for (const surface of [width === 1280 ? row : mobile, detail]) {
-          for (const [label, value] of [["业务状态", expected.lifecycle], ["资源就绪", expected.resourceLabel], ["应用可用", expected.appLabel]]) {
-            const fact = surface.locator("dt").filter({ hasText: new RegExp(`^${label}$`) }).locator("..");
-            await fact.getByText(value, { exact: true }).waitFor();
-            assert.match(await fact.innerText(), /来源：workspace/);
-          }
-          assert.match(await surface.innerText(), /Fabric 观测：尚未核验/);
+        const visibleRecord = width === 1280 ? row : mobile;
+        await visibleRecord.waitFor();
+        assert.equal(await (width === 1280 ? mobile : row).count(), 0);
+        await visibleRecord.getByText(expected.lifecycle, { exact: true }).waitFor();
+        const summary = await visibleRecord.innerText();
+        assert.ok(summary.includes(expected.lifecycle));
+        assert.ok(summary.includes(`资源 ${expected.resourceLabel} · 应用 ${expected.appLabel}`));
+        assert.equal(await visibleRecord.getAttribute("data-state"), expected.state, "Fabric unknown cannot replace Workspace owner facts");
+        for (const [label, value] of [["业务状态", expected.lifecycle], ["资源就绪", expected.resourceLabel], ["应用可用", expected.appLabel]]) {
+          const fact = detail.locator("dt").filter({ hasText: new RegExp(`^${label}$`) }).locator("..");
+          await fact.getByText(value, { exact: true }).waitFor();
+          assert.match(await fact.innerText(), /来源：workspace/);
         }
+        assert.match(await detail.innerText(), /Fabric 观测：尚未核验/);
       }
-      assert.equal(await row.getAttribute("data-state"), expected.state, "Fabric unknown cannot replace Workspace owner facts");
     }
     ownerWorkspace.state = "active";
     ownerWorkspace.resourceReadiness = "ready";
@@ -814,7 +769,7 @@ test("Cloud resource UI preserves owner facts, unavailable reasons and confirmed
     for (const [state, label] of [["confirmed", "已确认"], ["rejected", "已拒绝"], ["not_dispatched", "尚未下发"], ["absent", "已不存在"]]) {
       item.resources[0].status = source(state, "fabric");
       await refresh();
-      await row.getByText(label, { exact: true }).waitFor();
+      await row.getByText("1 项" + label, { exact: true }).waitFor();
       assert.equal(await row.getAttribute("data-state"), "active", "Fabric facts cannot replace Workspace business state");
     }
     item.resources = [];
@@ -825,10 +780,8 @@ test("Cloud resource UI preserves owner facts, unavailable reasons and confirmed
     await selectWorkspace(page, "ws-native");
     await detail.getByText(/fabric_read_unavailable/).waitFor();
     assert.doesNotMatch(await detail.innerText(), /暂无资源/);
-    assert.match(await detail.innerText(), /retained_account_mapping_not_provided/);
-    assert.match(await detail.innerText(), /user_profile_not_provided/);
     assert.match(await detail.innerText(), /tenant-ws-native/);
-    assert.equal(await detail.locator(".resource-detail-row").count(), 0);
+    assert.equal(await detail.locator(".workspace-resource-card").count(), 0);
     await page.setViewportSize({ width: 390, height: 844 });
     assert.match(await mobile.innerText(), /tenant-ws-native/);
     assert.match(await mobile.innerText(), /fabric_read_unavailable/);
@@ -837,15 +790,17 @@ test("Cloud resource UI preserves owner facts, unavailable reasons and confirmed
     await refresh();
     await detail.getByText(/resource_set_not_assigned/).waitFor();
     assert.match(await detail.innerText(), /来源：workspace/);
-    assert.doesNotMatch(await row.innerText(), /暂无资源/);
+    assert.doesNotMatch(await mobile.innerText(), /暂无资源/);
     item.resourcesReadback = source({ resourceSetId: "set-ws-native", workspaceId: "ws-native", outcome: "unknown", absenceConfirmed: false, resourceVersion: "resource-version-18" }, "fabric");
     await refresh();
     await detail.getByText("资源事实尚未核验", { exact: true }).waitFor();
-    assert.equal(await row.getByText("资源事实尚未核验", { exact: true }).count(), 1);
-    assert.equal(await mobile.getByText("资源事实尚未核验", { exact: true }).count(), 1);
-    for (const surface of [row, mobile, detail]) {
-      assert.doesNotMatch(await surface.innerText(), /Fabric 未返回资源事实|暂无资源/);
+    for (const [width, height] of [[390, 844], [1280, 900]]) {
+      await page.setViewportSize({ width, height });
+      const visibleRecord = width === 1280 ? row : mobile;
+      await visibleRecord.getByText("资源事实尚未核验", { exact: true }).waitFor();
+      assert.doesNotMatch(await visibleRecord.innerText(), /Fabric 未返回资源事实|暂无资源/);
     }
+    assert.doesNotMatch(await detail.innerText(), /Fabric 未返回资源事实|暂无资源/);
     assert.equal(await detail.getByText("Fabric 已确认资源不存在", { exact: true }).count(), 0);
     item.resourcesReadback = source({ ...item.resourcesReadback.data, outcome: "confirmed", absenceConfirmed: true }, "fabric");
     await refresh();
@@ -854,7 +809,7 @@ test("Cloud resource UI preserves owner facts, unavailable reasons and confirmed
     await refresh();
     await detail.getByText("资源详情暂不可用", { exact: true }).waitFor();
     await page.waitForFunction(() => JSON.parse(document.querySelector("#controller-state")!.textContent!).detail.value?.source === "workspace+fabric+serve");
-    assert.equal(await detail.locator(".resource-detail-row").count(), 0);
+    assert.equal(await detail.locator(".workspace-resource-card").count(), 0);
     listFailure = true;
     await refresh();
     await page.waitForFunction(() => JSON.parse(document.querySelector("#controller-state")!.textContent!).workspaces.value?.available === false);

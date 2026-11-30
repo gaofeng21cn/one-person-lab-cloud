@@ -81,6 +81,28 @@ test("local unavailable fallbacks keep a stable reason code and a real fetch tim
   assert.ok(Number.isFinite(Date.parse(fallback.fetchedAt)));
 });
 
+test("operator accounts distinguish a local read deadline from cancellation, including while reading the body", async (t) => {
+  const request = new AbortController();
+  const timeout = new DOMException("response body deadline", "TimeoutError");
+  t.mock.method(globalThis, "fetch", async () => ({
+    ok: true,
+    async json() {
+      request.abort(timeout);
+      throw new DOMException("body stopped", "AbortError");
+    }
+  } as Response));
+
+  await assert.rejects(readApi.getOperatorAccountsPage(1, 20, request.signal), (error) => {
+    assert.equal(error, timeout);
+    assert.equal(unavailableSource("tenant+sub2api", error).reasonCode, "request_timeout");
+    assert.match(friendlyError(error), /超时/);
+    return true;
+  });
+  const cancelled = new DOMException("navigation", "AbortError");
+  assert.equal(unavailableSource("tenant+sub2api", cancelled).reasonCode, "request_cancelled");
+  assert.match(friendlyError(cancelled), /已取消/);
+});
+
 test("monthly balance failures use the specific customer-facing balance message", () => {
   assert.equal(friendlyError("monthly_balance_insufficient"), "可用余额不足");
 });

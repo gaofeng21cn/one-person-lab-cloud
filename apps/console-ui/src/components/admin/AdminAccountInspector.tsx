@@ -853,7 +853,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                 <div className="account-detail-metrics">
                   <div><span>钱包余额</span><strong><AccountFact source={account.wallet}>{(data) => formatUsdMicros(data.usdMicros)}</AccountFact></strong></div>
                   <div><span>今日 API 费用</span><strong><AccountFact source={account.usage}>{(data) => formatUsdMicros(data.todayActualCostUsdMicros)}</AccountFact></strong></div>
-                  <div><span>累计 API 费用</span><strong><AccountFact source={account.usage}>{(data) => formatUsdMicros(data.totalActualCostUsdMicros)}</AccountFact></strong></div>
+                  <div title="Gateway 的累计实际消费统计范围为近 30 天。"><span>近 30 天 API 费用</span><strong><AccountFact source={account.usage}>{(data) => formatUsdMicros(data.totalActualCostUsdMicros)}</AccountFact></strong></div>
                   <div><span>API 密钥</span><strong><AccountFact source={account.keyCount}>{formatCount}</AccountFact></strong></div>
                 </div>
                 <div className="inspector-actions-bar">
@@ -885,7 +885,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                     <div><dt>Sub2API 实时映射</dt><dd><SourceValue source={account.gatewayIdentity}>{(data) => `${data.userId} · ${data.email} · ${data.status}`}</SourceValue></dd></div>
                     <div><dt>钱包余额</dt><dd><SourceValue source={account.wallet}>{(data) => `${formatUsdMicros(data.usdMicros)} · ${data.status}`}</SourceValue></dd></div>
                     <div><dt>Key 汇总</dt><dd><SourceValue source={account.keyCount}>{formatCount}</SourceValue></dd></div>
-                    <div><dt>API Usage</dt><dd><SourceValue source={account.usage}>{(data) => `今日 ${formatUsdMicros(data.todayActualCostUsdMicros)} · 累计 ${formatUsdMicros(data.totalActualCostUsdMicros)}`}</SourceValue></dd></div>
+                    <div><dt>API Usage</dt><dd><SourceValue source={account.usage}>{(data) => `今日 ${formatUsdMicros(data.todayActualCostUsdMicros)} · 近 30 天 ${formatUsdMicros(data.totalActualCostUsdMicros)}`}</SourceValue></dd></div>
                   </dl></section>
                   <section className="data-section account-source-detail"><h4>来源状态与读回时间</h4><AccountSourceSummary account={account} /></section>
                 </div>

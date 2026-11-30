@@ -160,14 +160,10 @@ func (s *Server) operatorWorkspaceView(ctx context.Context, caller Caller, item 
 	}
 	updated := operatorTime(workspace.UpdatedAt)
 	out := map[string]any{
-		"workspace":         operatorSource("workspace", business, "", updated),
-		"tenant":            operatorSource("workspace", map[string]string{"id": item.TenantId}, "", updated),
-		"createdBy":         operatorSource("workspace", map[string]string{"id": item.CreatedBy}, "", updated),
-		"ownerAccount":      operatorSource("tenant", nil, "retained_account_mapping_not_provided", ""),
-		"ownerUser":         operatorSource("tenant", nil, "user_profile_not_provided", ""),
-		"receipt":           operatorSource("ledger", nil, "receipt_not_read", ""),
-		"workspaceKeyUsage": operatorSource("gateway", nil, "workspace_key_usage_not_read", ""),
-		"resources":         []any{},
+		"workspace": operatorSource("workspace", business, "", updated),
+		"tenant":    operatorSource("workspace", map[string]string{"id": item.TenantId}, "", updated),
+		"createdBy": operatorSource("workspace", map[string]string{"id": item.CreatedBy}, "", updated),
+		"resources": []any{},
 	}
 	if item.ResourceSetId == "" {
 		out["resourcesReadback"] = operatorSource("workspace", nil, "resource_set_not_assigned", updated)
@@ -204,7 +200,18 @@ func (s *Server) operatorWorkspaceView(ctx context.Context, caller Caller, item 
 		return nil, status.Error(codes.DataLoss, "Fabric observation time is invalid")
 	}
 	outcome := strings.ToLower(strings.TrimPrefix(read.Outcome.String(), "OBSERVATION_"))
-	out["resourcesReadback"] = operatorSource("fabric", map[string]any{"resourceSetId": read.ResourceSetId, "workspaceId": wid, "outcome": outcome, "absenceConfirmed": read.AbsenceConfirmed, "resourceVersion": read.ResourceVersion, "observedAt": observed}, "", observed)
+	readbackPayload := map[string]any{
+		"resourceSetId":    read.ResourceSetId,
+		"workspaceId":      wid,
+		"outcome":          outcome,
+		"absenceConfirmed": read.AbsenceConfirmed,
+		"resourceVersion":  read.ResourceVersion,
+		"observedAt":       observed,
+	}
+	if placement := operatorPlacementView(read.GetApplicationPlacement()); len(placement) > 0 {
+		readbackPayload["placement"] = placement
+	}
+	out["resourcesReadback"] = operatorSource("fabric", readbackPayload, "", observed)
 	resources := make([]any, 0, len(read.Resources))
 	seen := map[string]bool{}
 	for _, fact := range read.Resources {
@@ -221,16 +228,56 @@ func (s *Server) operatorWorkspaceView(ctx context.Context, caller Caller, item 
 		}
 		seen[key] = true
 		resources = append(resources, map[string]any{
-			"ownerAccount": out["ownerAccount"], "ownerUser": out["ownerUser"],
-			"workspace":    operatorSource("workspace", map[string]string{"id": wid, "name": workspace.Name}, "", updated),
-			"resourceType": operatorSource("fabric", fact.Kind, "", observed), "status": operatorSource("fabric", fact.State, "", observed),
-			"providerErrorCode": operatorString("fabric", read.ErrorCode, observed), "providerId": operatorString("fabric", fact.OpaqueProviderReference, observed),
-			"packageOrSpec": operatorSource("fabric", nil, "fact_not_provided", observed), "zone": operatorSource("fabric", nil, "fact_not_provided", observed),
-			"createdAt": operatorSource("fabric", nil, "fact_not_provided", observed), "expiresAt": operatorSource("fabric", nil, "fact_not_provided", observed),
-			"lastReadAt": operatorString("fabric", observed, observed), "operationRef": operatorString("workspace", item.OperationId, updated),
-			"receiptRef": operatorString("fabric", fact.ReceiptId, observed),
+			"workspace":         operatorSource("workspace", map[string]string{"id": wid, "name": workspace.Name}, "", updated),
+			"resourceType":      operatorSource("fabric", fact.Kind, "", observed),
+			"status":            operatorSource("fabric", fact.State, "", observed),
+			"providerErrorCode": operatorString("fabric", read.ErrorCode, observed),
+			"providerId":        operatorString("fabric", fact.OpaqueProviderReference, observed),
+			"lastReadAt":        operatorString("fabric", observed, observed),
+			"operationRef":      operatorString("workspace", item.OperationId, updated),
+			"receiptRef":        operatorString("fabric", fact.ReceiptId, observed),
 		})
 	}
 	out["resources"] = resources
 	return out, nil
+}
+
+func operatorPlacementView(placement *api.ApplicationExecutionPlacement) map[string]any {
+	if placement == nil {
+		return nil
+	}
+	out := map[string]any{}
+	if v := strings.TrimSpace(placement.GetRegion()); v != "" {
+		out["region"] = v
+	}
+	if zones := placement.GetAvailabilityZones(); len(zones) > 0 {
+		clean := make([]string, 0, len(zones))
+		for _, z := range zones {
+			if trimmed := strings.TrimSpace(z); trimmed != "" {
+				clean = append(clean, trimmed)
+			}
+		}
+		if len(clean) > 0 {
+			out["availabilityZones"] = clean
+		}
+	}
+	if v := strings.TrimSpace(placement.GetExecutionSubstrate()); v != "" {
+		out["executionSubstrate"] = v
+	}
+	if v := strings.TrimSpace(placement.GetComputePackageId()); v != "" {
+		out["computePackageId"] = v
+	}
+	if v := placement.GetCpuMillicores(); v > 0 {
+		out["cpuMillicores"] = v
+	}
+	if v := placement.GetMemoryMiB(); v > 0 {
+		out["memoryMiB"] = v
+	}
+	if v := strings.TrimSpace(placement.GetGpuType()); v != "" {
+		out["gpuType"] = v
+	}
+	if v := placement.GetGpuCount(); v > 0 {
+		out["gpuCount"] = v
+	}
+	return out
 }

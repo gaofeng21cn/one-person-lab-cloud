@@ -161,7 +161,19 @@ test("Admin Runtime management uses immutable admission and owner readback only"
         await rows.nth(1).getByText(originalContract.image.digest, { exact: true }).waitFor();
         await rows.nth(2).getByText("查看版本事实", { exact: true }).click();
         await rows.nth(2).getByText(contract.image.digest, { exact: true }).waitFor();
+        assert.equal(await s.panel.getByRole("button", { name: "弃用", exact: true, includeHidden: true }).count(), 2);
+        assert.equal(await s.panel.locator(".runtime-versions-mobile").count(), 0);
+        assert.ok(await s.panel.locator(".runtime-versions-desktop").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
         await s.page.setViewportSize({ width: 390, height: 844 });
+        const mobileList = s.panel.locator(".runtime-versions-mobile");
+        await mobileList.waitFor();
+        assert.equal(await s.panel.locator(".runtime-versions-desktop").count(), 0);
+        assert.equal(await mobileList.locator("article").count(), 2);
+        assert.equal(await s.panel.getByRole("button", { name: "弃用", exact: true, includeHidden: true }).count(), 2);
+        const mobileVersion = mobileList.locator("article").filter({ hasText: input.versionLabel });
+        await mobileVersion.getByText("展开版本事实").click();
+        await mobileVersion.getByText(contract.image.digest, { exact: true }).waitFor();
+        assert.ok(await mobileList.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
         assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
       } finally { await s.close(); }
     });

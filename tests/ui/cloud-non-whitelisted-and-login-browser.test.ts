@@ -309,7 +309,6 @@ test("Non-whitelisted CloudIdentity users see calm notices instead of unavailabl
       await page.getByText("工作空间尚未开通", { exact: true }).waitFor({ state: "visible" });
       // The personal history of a retired account is not served any more: the
       // overview announces it instead of showing an empty bill collection.
-      await page.getByText("工作空间扣款记录不再提供", { exact: true }).waitFor({ state: "visible" });
       await page.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
       await page.getByRole("heading", { name: /桌面与本地能力/ }).waitFor({ state: "visible" });
       await page.getByText("OPL Link Relay", { exact: true }).waitFor({ state: "visible" });
@@ -332,20 +331,28 @@ test("Non-whitelisted CloudIdentity users see calm notices instead of unavailabl
       await page.getByText("OPL NetFleet 算力与设备网络", { exact: true }).waitFor({ state: "visible" });
       await page.getByText("OPL Claude Code", { exact: true }).waitFor({ state: "visible" });
       assert.equal(await page.locator('a[href="/api/v2/agent/connections"]').getAttribute("target"), "_blank");
-      if (viewport.width === 1280) {
-        await page.getByLabel("连接名称").fill("MacBook OPL App");
-        await page.getByRole("button", { name: /签发连接凭据/ }).click();
-        await page.getByText("连接凭据已就绪", { exact: true }).waitFor({ state: "visible" });
-        await page.getByRole("button", { name: "撤销", exact: true }).first().click();
-        await page.getByRole("dialog", { name: "撤销本地连接凭据" }).getByRole("button", { name: "确认撤销", exact: true }).click();
-        await page.getByText("连接凭据已撤销", { exact: true }).waitFor({ state: "visible" });
+      const recordRole = viewport.width === 390 ? "list" : "table";
+      for (const label of ["配套服务权限明细", "软件包明细"]) {
+        await page.getByRole(recordRole, { name: label }).waitFor({ state: "visible" });
       }
+      await page.getByLabel("连接名称").fill("MacBook OPL App");
+      await page.getByRole("button", { name: /签发连接凭据/ }).click();
+      await page.getByText("连接凭据已就绪", { exact: true }).waitFor({ state: "visible" });
+      await page.getByRole(recordRole, { name: "本地连接凭据列表" }).waitFor({ state: "visible" });
+      await page.getByRole("button", { name: "撤销", exact: true }).first().click();
+      await page.getByRole("dialog", { name: "撤销本地连接凭据" }).getByRole("button", { name: "确认撤销", exact: true }).click();
+      await page.getByText("连接凭据已撤销", { exact: true }).waitFor({ state: "visible" });
+      assert.equal(await page.locator(".desktop-capabilities-stack .table-wrap").evaluateAll((tables) =>
+        tables.some((table) => table.scrollWidth > table.clientWidth)), false, "capability table overflow");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, "/console/connections overflow");
 
       // Workspace list, Launch, Agents, Publisher stay calm with zero alerts.
       for (const routePath of ["/console/workspaces", "/console/workspaces/new", "/console/agents", "/console/publisher"]) {
         await page.goto(`${server.origin}${routePath}`, { waitUntil: "networkidle" });
         await page.locator('.source-notice[data-notice-kind="permission"]').waitFor({ state: "visible" });
+        if (routePath === "/console/workspaces") {
+          assert.equal(await page.locator(".workspace-list-head").count(), 0, "restricted workspaces have no table headers");
+        }
         assert.equal(await page.locator('[role="alert"]').count(), 0, `${routePath} must not show alerts`);
         assert.equal(await page.getByText("读取失败", { exact: true }).count(), 0, `${routePath} must not show 读取失败`);
         assert.equal(await page.getByText("无法继续", { exact: true }).count(), 0, `${routePath} must not show 无法继续`);

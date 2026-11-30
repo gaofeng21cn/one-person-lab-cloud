@@ -71,18 +71,28 @@ function initialSources(): ConsoleSources {
   };
 }
 
-export function unavailableSource<T>(source: string): SourceEnvelope<T> {
+function requestInterruption(error: unknown) {
+  if (error && typeof error === "object" && "name" in error) {
+    if (error.name === "TimeoutError") return "request_timeout";
+    if (error.name === "AbortError") return "request_cancelled";
+  }
+}
+
+export function unavailableSource<T>(source: string, error?: unknown): SourceEnvelope<T> {
   const normalizedSource = source.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "unknown";
   return {
     source,
     status: "unavailable",
     available: false,
     fetchedAt: new Date().toISOString(),
-    reasonCode: `${normalizedSource}_unavailable`
+    reasonCode: requestInterruption(error) ?? `${normalizedSource}_unavailable`
   };
 }
 
 export function friendlyError(error: unknown) {
+  const interruption = requestInterruption(error);
+  if (interruption === "request_timeout") return "请求超时，请稍后重试";
+  if (interruption === "request_cancelled") return "请求已取消";
   const payload = error && typeof error === "object" && "payload" in error
     ? (error as { payload?: unknown }).payload
     : null;

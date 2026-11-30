@@ -27,7 +27,7 @@ export interface SourceStateProps<T> {
 export function SourceState<T>({
   children,
   empty,
-  emptyDescription = "当前没有记录。",
+  emptyDescription,
   emptyTitle = "暂无数据",
   error,
   errorDescription,
@@ -68,7 +68,7 @@ export function SourceState<T>({
   if (!source) return <div className="source-loading" aria-live="polite"><span className="spinner" />等待读取</div>;
 
   if (source.status === "empty" || empty) {
-    return <div className="source-empty"><Inbox aria-hidden="true" size={24} /><h3>{emptyTitle}</h3><p>{emptyDescription}</p></div>;
+    return <div className="source-empty"><Inbox aria-hidden="true" size={24} /><h3>{emptyTitle}</h3>{emptyDescription ? <p>{emptyDescription}</p> : null}</div>;
   }
 
   return <>{children(source.data)}</>;

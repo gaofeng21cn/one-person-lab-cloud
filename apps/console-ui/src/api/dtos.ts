@@ -1192,20 +1192,25 @@ export interface ResourceFact {
 }
 
 export interface OperatorResourceDTO {
-  ownerAccount: SourceEnvelope<{ id: string }>;
-  ownerUser: SourceEnvelope<{ id: string; email: string }>;
   workspace: SourceEnvelope<{ id: string; name?: string }>;
   resourceType: SourceEnvelope<string>;
   providerErrorCode?: SourceEnvelope<string>;
-  packageOrSpec: SourceEnvelope<string>;
   providerId: SourceEnvelope<string>;
-  zone: SourceEnvelope<string>;
   status: SourceEnvelope<string>;
-  createdAt: SourceEnvelope<string>;
-  expiresAt: SourceEnvelope<string>;
   lastReadAt: SourceEnvelope<string>;
   operationRef: SourceEnvelope<string>;
   receiptRef: SourceEnvelope<string>;
+}
+
+export interface OperatorResourcesPlacementDTO {
+  region?: string;
+  availabilityZones?: string[];
+  executionSubstrate?: string;
+  computePackageId?: string;
+  cpuMillicores?: number;
+  memoryMiB?: number;
+  gpuType?: string;
+  gpuCount?: number;
 }
 
 export interface OperatorResourcesReadbackDTO {
@@ -1215,18 +1220,15 @@ export interface OperatorResourcesReadbackDTO {
   absenceConfirmed: boolean;
   resourceVersion: string;
   observedAt?: string;
+  placement?: OperatorResourcesPlacementDTO;
 }
 
 export interface OperatorWorkspaceDTO {
   workspace: SourceEnvelope<WorkspaceDTO>;
-  ownerAccount: SourceEnvelope<{ id: string }>;
-  ownerUser: SourceEnvelope<{ id: string; email: string }>;
   tenant?: SourceEnvelope<{ id: string }>;
   createdBy?: SourceEnvelope<{ id: string }>;
   resourcesReadback?: SourceEnvelope<OperatorResourcesReadbackDTO>;
   resources: OperatorResourceDTO[];
-  receipt: SourceEnvelope<WorkspaceBillingReceiptDTO>;
-  workspaceKeyUsage: SourceEnvelope<OperatorUsageCostDTO & { keyId: string }>;
 }
 
 export interface OperatorWorkspacePageDTO {

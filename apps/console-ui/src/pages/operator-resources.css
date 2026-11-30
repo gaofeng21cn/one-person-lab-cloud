@@ -1,0 +1,74 @@
+.workspace-register.table-wrap {
+  container-type: inline-size;
+  display: block;
+  min-width: 0;
+}
+.workspace-register.operator-workspace-table .ops-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+.workspace-col-id { width: 21%; }
+.workspace-col-owner { width: 16%; }
+.workspace-col-plan { width: 14%; }
+.workspace-col-status { width: 19%; }
+.workspace-col-action { width: 94px; }
+.workspace-register.operator-workspace-table .ops-table :is(td, th) {
+  min-width: 0;
+  padding: 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+.workspace-register .ops-table th { text-wrap: balance; }
+.workspace-register tbody tr { cursor: pointer; }
+.workspace-register tbody tr:is(:hover, .is-selected) { background: var(--color-bg-hover, var(--gray-50)); }
+.workspace-cell-stack {
+  display: grid;
+  min-width: 0;
+  justify-items: start;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.workspace-cell-stack > * { min-width: 0; max-width: 100%; }
+.workspace-identifier {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.workspace-cell-stack small,
+.workspace-observation-grid dt { color: var(--color-text-secondary); }
+.workspace-register-cards .operator-workspace-mobile-card .operator-object-card__facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+.workspace-register-cards .operator-object-card__facts > div { min-width: 0; }
+.workspace-register-cards .operator-object-card__header { align-items: start; }
+.workspace-register-cards .operator-object-card__header > :first-child { min-width: 0; }
+.workspace-observation,
+.workspace-resource-details { min-width: 0; }
+.workspace-observation h3,
+.workspace-resource-details h3 { margin: 0 0 8px; font-size: 14px; }
+.workspace-resource-card { border-top: 1px solid var(--color-border); padding: 10px 0; }
+.workspace-resource-card header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.workspace-observation-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.workspace-observation-grid dt,
+.workspace-observation-grid dd { margin: 0; overflow-wrap: anywhere; }
+
+
+@container (max-width: 740px) {
+  .workspace-col-owner { width: 14%; }
+  .workspace-col-id { width: 19%; }
+  .workspace-col-action { width: 48px; }
+  .workspace-register.operator-workspace-table .ops-table :is(td, th) { padding: 8px 6px; }
+  .workspace-register .workspace-details-label { display: none; }
+  .workspace-register td:last-child .ui-button { min-width: 32px; padding-inline: 6px; }
+}

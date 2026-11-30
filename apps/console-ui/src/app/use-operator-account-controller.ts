@@ -67,7 +67,7 @@ interface OperatorAccountDependencies {
   flash: (text: string, tone?: "good" | "danger") => void;
   friendlyError: (error: unknown) => string;
   mutationError: (error: unknown) => string;
-  unavailableSource: <T>(source: string) => SourceEnvelope<T>;
+  unavailableSource: <T>(source: string, error?: unknown) => SourceEnvelope<T>;
 }
 
 interface DisableIntent {
@@ -233,7 +233,7 @@ export function useOperatorAccountController({
       if (generation !== catalogGeneration.current || !requestOwnsScope(scope, userId, csrfToken)) return;
       const authorization = authorizationFailureState(error);
       setSoftwarePackages(authorization ?? {
-        value: unavailableSource("console-bff"),
+        value: unavailableSource("console-bff", error),
         loading: false,
         error: friendlyError(error)
       });
@@ -258,7 +258,7 @@ export function useOperatorAccountController({
       if (generation !== listGeneration.current || !requestOwnsScope(scope, userId, csrfToken)) return;
       const authorization = authorizationFailureState(error);
       setAccounts(authorization ?? {
-        value: unavailableSource("tenant+sub2api"),
+        value: unavailableSource("tenant+sub2api", error),
         loading: false,
         error: friendlyError(error)
       });
