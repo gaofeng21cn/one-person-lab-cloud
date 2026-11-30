@@ -158,17 +158,18 @@ Ordered execution stages:
    `tools/ops/production-manifest.ts`), non-spending qualification harness
    (`tools/workspace-qualification-tencent-tke-serverless.ts`), and prepaid
    retirement census helper (`tools/workspace-prepaid-retirement-census.ts`)
-   are delivered. **Open Instance Obligations**: Phase 1 still must qualify
-   Silicon Valley AMD `Air` (`2C4G + 30G`) and `Pro` (`8C16G + 100G`) Super Node
+   are delivered. The protected medopl pilot targets Silicon Valley AMD
+   `Air` (`2C4G + 30G`). Its receipt must verify Super Node
    launch, stop-with-whole-day-refund, `24h` hot restart, verified COS cold
    archive + immediate CBS release, archive download, restore-and-start,
    `Secret`/`ConfigMap` `subPath` mount + `configuration-digest` rollout, TKE
    `eNP (eBPF Network Policies)` (or Pod security-group) isolation, and
-   multi-zone capacity preflight refusal on `opl-instance-medopl` (`pilot-ready` /
-   `production-proven`), while `Ultra` GPU qualification executes on demand
-   when its Guangzhou `A10*GNV4` cluster or overseas `RTX 4090 / L40S` adapter
-   is activated; migrate remaining active prepaid `tencent-tke` obligations and
-   retire dedicated CVM NodePool & CBS recycle-bin code paths after zero-obligation census.
+   multi-zone capacity preflight refusal. The medopl retirement census can
+   explicitly select the Air tier and must report zero prepaid obligations
+   before retiring its dedicated CVM NodePool and CBS recycle-bin paths.
+   The default retirement scope for other installations still requires Air and
+   Pro. A receipt covering `Pro` (`8C16G + 100G`) or an activated `Ultra` GPU
+   tier requires protected observations for that tier.
 
 6. **Direct EIP and ephemeral BuildKit qualification**. Verify TCP ingress
    isolation, registry and regional COS connectivity, and reclamation of the

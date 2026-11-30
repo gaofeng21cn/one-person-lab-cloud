@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  isQualifiedTencentTkeServerlessReceipt,
   runTencentTkeServerlessQualification,
   TENCENT_TKE_SERVERLESS_PROVIDER as provider,
   TENCENT_TKE_SERVERLESS_QUALIFICATION_SCHEMA as schema,
@@ -119,6 +120,27 @@ test("qualification fails closed on absent readbacks or mismatched target identi
   });
   assert.deepEqual(unavailable.blockingReasons, ["qualification_readback_unavailable"]);
   assert.doesNotMatch(JSON.stringify(unavailable), /private provider detail/);
+});
+
+test("a single Air run qualifies only Air for an Instance's declared retirement scope", async () => {
+  const { request, evidence, boundary, air } = fixture();
+  request.targets = [air.target];
+  evidence.targets = [air];
+  const receipt = await runTencentTkeServerlessQualification(request, boundary);
+  assert.deepEqual(receipt.blockingReasons, []);
+  assert.deepEqual(receipt.targets.map(({ tier }) => tier), ["air-2c4g-30g"]);
+  assert.ok(isQualifiedTencentTkeServerlessReceipt(receipt));
+  const obligations = { activePrepaidCvmNodePools: 0, activePrepaidCbsObligations: 0, qualificationReceipt: receipt };
+  assert.ok(evaluatePrepaidRetirementReadiness({ ...obligations, requiredQualificationTiers: ["air-2c4g-30g"] }).ready);
+  assert.equal(evaluatePrepaidRetirementReadiness(obligations).ready, false);
+  assert.equal(evaluatePrepaidRetirementReadiness({ ...obligations, requiredQualificationTiers: [] }).ready, false);
+
+  air.archive.automated = false;
+  const failed = await runTencentTkeServerlessQualification(request, boundary);
+  assert.equal(isQualifiedTencentTkeServerlessReceipt(failed), false);
+  assert.ok(failed.blockingReasons.includes("air-2c4g-30g:cold_archive_before_disk_release"));
+  request.targets = [{ ...air.target, tier: "pro-8c16g-100g" }];
+  assert.deepEqual((await runTencentTkeServerlessQualification(request, boundary)).blockingReasons, ["qualification_scope_invalid"]);
 });
 
 test("qualification refuses invalid, skipped and out-of-order lifecycle proof", async () => {

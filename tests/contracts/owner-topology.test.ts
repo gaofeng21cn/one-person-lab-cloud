@@ -166,7 +166,7 @@ async function envNamesRead(dir: string, declaredNames?: Set<string>): Promise<S
     }
     // Provider constructors also read environment names through constants.
     for (const match of source.matchAll(/\b(?:const\s+)?(\w+)\s*=\s*"([A-Z0-9_]+)"/g)) {
-      if (new RegExp(`(?:\\b\\w+\\.(?:Getenv|LookupEnv|Lookup|[eE]nv)|\\b(?:[gG]etenv|[lL]ookupEnv))\\(${match[1]}\\)`).test(source)) names.add(match[2]);
+      if (new RegExp(`(?:\\b\\w+\\.(?:Getenv|LookupEnv|Lookup|[eE]nv)|\\b(?:[gG]etenv|[lL]ookupEnv|env))\\(${match[1]}\\)`).test(source)) names.add(match[2]);
     }
     if (/(?:Getenv|getenv)\(contracts\.WorkspaceImageReleasesEnv\)/.test(source)) {
       const contract = await readFile("packages/contracts/go/workspace_image_release.go", "utf8");

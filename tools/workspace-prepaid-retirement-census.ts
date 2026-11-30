@@ -1,5 +1,6 @@
 import {
   isQualifiedTencentTkeServerlessReceipt,
+  type QualificationTier,
   type TencentTkeServerlessQualificationReceipt,
 } from "./workspace-qualification-tencent-tke-serverless.ts";
 
@@ -9,6 +10,7 @@ export type PrepaidRetirementObligations = {
   activePrepaidCvmNodePools: number | null;
   activePrepaidCbsObligations: number | null;
   qualificationReceipt?: TencentTkeServerlessQualificationReceipt | null;
+  requiredQualificationTiers?: readonly QualificationTier[];
 };
 
 export type PrepaidRetirementBlocker =
@@ -32,7 +34,8 @@ export function evaluatePrepaidRetirementReadiness(obligations: PrepaidRetiremen
   } else if (disks > 0) {
     blockingReasons.push("active_prepaid_cbs_obligations");
   }
-  if (!isQualifiedTencentTkeServerlessReceipt(obligations?.qualificationReceipt)) {
+  const requiredTiers = obligations?.requiredQualificationTiers ?? ["air-2c4g-30g", "pro-8c16g-100g"];
+  if (!isQualifiedTencentTkeServerlessReceipt(obligations?.qualificationReceipt, requiredTiers)) {
     blockingReasons.push("serverless_qualification_missing_or_unqualified");
   }
   return { ready: blockingReasons.length === 0, blockingReasons };
