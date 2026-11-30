@@ -59,6 +59,8 @@ function NavigationLink({ controller, item, muted = false }: { controller: Conso
       className={active ? "active" : ""}
       data-nav-muted={muted ? "true" : undefined}
       href={item.path}
+      onFocus={() => void controller.prefetchRoute(item.path)}
+      onMouseEnter={() => void controller.prefetchRoute(item.path)}
       onClick={(event) => {
         event.preventDefault();
         controller.navigate(item.path);
@@ -285,7 +287,6 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
               <Button onClick={() => { setGlobalSlide(""); controller.navigate("/console/connections"); }} size="sm" variant="outline">桌面与本地能力</Button>
             ) : null}
             <Button onClick={() => void controller.signOut()} variant="outline"><LogOut aria-hidden size={16} />退出登录</Button>
-            <Button aria-label="关闭" onClick={() => controller.setGlobalSlide("")} uniform variant="ghost"><X aria-hidden size={18} /></Button>
           </div>
         </div>
       ) : null}

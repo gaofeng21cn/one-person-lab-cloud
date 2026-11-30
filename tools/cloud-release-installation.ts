@@ -29,7 +29,9 @@ export function validateReleaseInstallationReadback(input: {
   const deployment = record(input.deployment);
   const run = record(input.deploymentRun);
   if (!RUN_ID.test(input.deploymentRunId) || String(run.id) !== input.deploymentRunId ||
-      record(run.repository).full_name !== INSTANCE_REPOSITORY || run.path !== ".github/workflows/deployment-verify.yml" ||
+      record(run.repository).full_name !== INSTANCE_REPOSITORY ||
+      (run.path !== ".github/workflows/deployment-verify.yml" && run.path !== ".github/workflows/install-upgrade.yml") ||
+      (run.path === ".github/workflows/install-upgrade.yml" && !RUN_ID.test(String(run.run_attempt ?? ""))) ||
       run.event !== "workflow_dispatch" || run.head_branch !== "main" || run.status !== "completed" ||
       run.conclusion !== "success" || !SHA.test(String(run.head_sha || ""))) {
     throw new Error("release_installation_run_invalid");

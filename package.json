@@ -1,6 +1,6 @@
 {
   "name": "opl-cloud",
-  "version": "0.1.26",
+  "version": "0.1.28",
   "private": true,
   "description": "Reusable OPL Cloud implementation for Console, Control Plane, Fabric, and Ledger.",
   "type": "module",
@@ -45,7 +45,7 @@
   },
   "dependencies": {
     "@openai/apps-sdk-ui": "^0.2.2",
-    "lucide-react": "^1.77.0",
+    "lucide-react": "^1.81.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
@@ -61,12 +61,12 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^6.3.0",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "26.6.6",
-    "@types/react": "^19.3.0",
+    "@types/node": "26.6.11",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "openapi-typescript": "7.13.0",
     "playwright": "^1.65.1",
-    "vite": "^8.3.8",
+    "vite": "^8.4.0",
     "yaml": "^2.9.1",
     "typescript-legacy-ast": "npm:typescript@5.9.3"
   }

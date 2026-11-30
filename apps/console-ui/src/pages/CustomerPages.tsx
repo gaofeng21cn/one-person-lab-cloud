@@ -441,7 +441,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
             errorDescription="暂时无法确认工作空间扣款与退款，请稍后重试。"
             loading={controller.billing.trend.loading}
             notice={controller.billing.trendNoLegacyAccount || controller.billing.historicalBillingRetired}
-            noticeDescription={controller.billing.historicalBillingRetired ? "个人历史账单已停止提供，这条历史不再由任何 Owner 提供。API 用量与余额仍可正常查看。" : "当前账号没有旧版个人工作空间扣款记录，API 用量与余额可正常查看。"}
+            noticeDescription={controller.billing.historicalBillingRetired ? "旧版个人账单已停止提供。API 用量与余额仍可正常查看。" : "当前账号没有旧版个人工作空间扣款记录，API 用量与余额可正常查看。"}
             noticeKind="info"
             noticeTitle={controller.billing.historicalBillingRetired ? "工作空间扣款记录不再提供" : "无历史工作空间扣款记录"}
             onRetry={() => void controller.billing.refresh()}
@@ -462,7 +462,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
             errorDescription="暂时无法读取费用记录，请稍后重试。"
             loading={controller.billing.receipts.loading}
             notice={controller.billing.receiptsNoLegacyAccount || controller.billing.historicalBillingRetired}
-            noticeDescription={controller.billing.historicalBillingRetired ? "个人历史账单已停止提供，这条历史不再由任何 Owner 提供。" : "当前账号没有旧版个人费用记录。"}
+            noticeDescription={controller.billing.historicalBillingRetired ? "旧版个人账单已停止提供。" : "当前账号没有旧版个人费用记录。"}
             noticeKind="info"
             noticeTitle={controller.billing.historicalBillingRetired ? "历史账单不再提供" : "无历史费用记录"}
             onRetry={() => void controller.billing.refresh()}
@@ -534,7 +534,7 @@ function ApiPage({ controller, route }: { controller: ConsoleController; route: 
       content = <GatewayUsagePage controller={controller.gatewayUsage} onCopyRequestId={(requestId) => void controller.copyText(requestId, "请求 ID 已复制")} onOpenKeys={() => controller.navigate("/console/api/keys")} />;
       break;
     case "customer.api.keys":
-      content = <KeysPanel csrfToken={controller.session?.csrfToken || ""} endpoint={controller.gatewayAccountRead.endpoint} refreshEndpoint={controller.gatewayAccountRead.refresh} />;
+      content = <KeysPanel refreshNonce={controller.refreshNonce} csrfToken={controller.session?.csrfToken || ""} endpoint={controller.gatewayAccountRead.endpoint} refreshEndpoint={controller.gatewayAccountRead.refresh} />;
       break;
     default:
       return assertNever(route);
@@ -567,7 +567,7 @@ function BillingPage({ controller }: { controller: ConsoleController }) {
         {billing.historicalBillingRetired ? (
           <div className="source-notice" data-notice-kind="info" role="status">
             <h3>历史账单不再提供</h3>
-            <p>个人历史账单已停止提供，这条历史不再由任何 Owner 提供。API 消费明细可在 OPL Gateway 中查看。</p>
+            <p>旧版个人账单已停止提供。API 消费明细可在 OPL Gateway 中查看。</p>
           </div>
         ) : null}
         {hasLegacyArchive ? (
@@ -637,7 +637,7 @@ function BillingPage({ controller }: { controller: ConsoleController }) {
     );
   }
 
-  const receiptsLabel = hasLegacyArchive ? "历史账单归档" : "个人历史账单";
+  const receiptsLabel = hasLegacyArchive ? "历史账单归档" : "旧版个人账单";
   const viewOptions = [
     { value: "terms" as const, label: "订阅与续费" },
     { value: "ledger" as const, label: "账单流水" },
@@ -718,7 +718,7 @@ function BillingPage({ controller }: { controller: ConsoleController }) {
         </section>
       </>
     ) : <>
-      <section className="panel billing-surface" data-slide="C-BIL-02"><div className="panel-title"><h2>{receiptsLabel}</h2><span>{hasLegacyArchive ? "历史归档账单记录" : "本人旧账户的原始记录；团队账单尚未开放"}</span></div><SourceState source={billing.receipts.value} empty={billing.receipts.value?.status === "empty"} emptyTitle="暂无账单记录" error={billing.receipts.error} errorDescription="暂时无法读取账单记录，请稍后重试。" loading={billing.receipts.loading} notice={billing.receiptsNoLegacyAccount || billing.historicalBillingRetired} noticeDescription={billing.historicalBillingRetired ? "个人历史账单已停止提供，这条历史不再由任何 Owner 提供。API 消费明细可在 OPL Gateway 中查看。" : "当前账号没有旧版个人账单记录，API 消费明细可在 OPL Gateway 中查看。"} noticeKind="info" noticeTitle={billing.historicalBillingRetired ? "历史账单不再提供" : "无历史账单记录"} onRetry={() => void billing.refresh()} unavailableDescription="暂时无法读取账单记录，请稍后重试。" unavailableTitle="账单记录暂不可用">{() => <><div className="table-wrap billing-table-desktop"><table><thead><tr><th>时间</th><th>类型</th><th>工作空间</th><th>金额</th><th>状态</th><th>操作</th></tr></thead><tbody>{receipts.map((item) => <tr key={item.receiptId}><td>{formatDate(item.createdAt, true)}</td><td>{presentBillingReceiptType(item.type, item.kind).label}</td><td><ReceiptWorkspaceIdentity workspaceId={item.workspaceId} workspaceName={workspaceName(item.workspaceId)} /></td><td>{presentBillingReceiptAmount(item)}</td><td>{presentBillingStatus(item.status).label}</td><td><Button onClick={() => void billing.openReceipt(item.receiptId)} size="sm" variant="ghost">查看</Button></td></tr>)}</tbody></table></div><div className="billing-list-mobile" role="list">{receipts.map((item) => <button key={item.receiptId} onClick={() => void billing.openReceipt(item.receiptId)} role="listitem"><span className="billing-receipt-mobile__identity"><strong>{presentBillingReceiptType(item.type, item.kind).label}</strong><ReceiptWorkspaceIdentity workspaceId={item.workspaceId} workspaceName={workspaceName(item.workspaceId)} /><small>{formatDate(item.createdAt, true)}</small></span><span className="billing-receipt-mobile__result"><strong>{presentBillingReceiptAmount(item)}</strong><small>{presentBillingStatus(item.status).label}</small></span><ChevronRight aria-hidden size={18} /></button>)}</div><ReceiptCursorNotice controller={billing} /></>}</SourceState></section>
+      <section className="panel billing-surface" data-slide="C-BIL-02"><div className="panel-title"><h2>{receiptsLabel}</h2><span>{hasLegacyArchive ? "历史归档账单记录" : "本人旧账户的原始记录"}</span></div><SourceState source={billing.receipts.value} empty={billing.receipts.value?.status === "empty"} emptyTitle="暂无账单记录" error={billing.receipts.error} errorDescription="暂时无法读取账单记录，请稍后重试。" loading={billing.receipts.loading} notice={billing.receiptsNoLegacyAccount || billing.historicalBillingRetired} noticeDescription={billing.historicalBillingRetired ? "旧版个人账单已停止提供。API 消费明细可在 OPL Gateway 中查看。" : "当前账号没有旧版个人账单记录，API 消费明细可在 OPL Gateway 中查看。"} noticeKind="info" noticeTitle={billing.historicalBillingRetired ? "历史账单不再提供" : "无历史账单记录"} onRetry={() => void billing.refresh()} unavailableDescription="暂时无法读取账单记录，请稍后重试。" unavailableTitle="账单记录暂不可用">{() => <><div className="table-wrap billing-table-desktop"><table><thead><tr><th>时间</th><th>类型</th><th>工作空间</th><th>金额</th><th>状态</th><th>操作</th></tr></thead><tbody>{receipts.map((item) => <tr key={item.receiptId}><td>{formatDate(item.createdAt, true)}</td><td>{presentBillingReceiptType(item.type, item.kind).label}</td><td><ReceiptWorkspaceIdentity workspaceId={item.workspaceId} workspaceName={workspaceName(item.workspaceId)} /></td><td>{presentBillingReceiptAmount(item)}</td><td>{presentBillingStatus(item.status).label}</td><td><Button onClick={() => void billing.openReceipt(item.receiptId)} size="sm" variant="ghost">查看</Button></td></tr>)}</tbody></table></div><div className="billing-list-mobile" role="list">{receipts.map((item) => <button key={item.receiptId} onClick={() => void billing.openReceipt(item.receiptId)} role="listitem"><span className="billing-receipt-mobile__identity"><strong>{presentBillingReceiptType(item.type, item.kind).label}</strong><ReceiptWorkspaceIdentity workspaceId={item.workspaceId} workspaceName={workspaceName(item.workspaceId)} /><small>{formatDate(item.createdAt, true)}</small></span><span className="billing-receipt-mobile__result"><strong>{presentBillingReceiptAmount(item)}</strong><small>{presentBillingStatus(item.status).label}</small></span><ChevronRight aria-hidden size={18} /></button>)}</div><ReceiptCursorNotice controller={billing} /></>}</SourceState></section>
       {billing.selectedReceiptId ? <ReceiptDetail controller={billing} workspaceName={workspaceName(receipt?.workspaceId)} /> : null}
     </>}
   </section>;
@@ -755,7 +755,7 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
 export function CustomerPages({ controller, route }: { controller: ConsoleController; route: CustomerConsoleRoute }) {
   switch (route.kind) {
     case "customer.publisher":
-      return <PublisherPage key={controller.session?.user.id} onNavigate={controller.navigate} session={controller.session} />;
+      return <PublisherPage key={controller.session?.user.id} onNavigate={controller.navigate} refreshNonce={controller.refreshNonce} session={controller.session} />;
     case "customer.agents":
     case "customer.agent-detail":
       return <AgentPages controller={controller} route={route} />;

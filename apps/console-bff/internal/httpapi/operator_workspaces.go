@@ -72,7 +72,6 @@ func (s *Server) readOperatorWorkspaces(w http.ResponseWriter, r *http.Request, 
 		writeOwnerCallFailure(w, r, status.Error(codes.DataLoss, "invalid Workspace owner page"))
 		return
 	}
-	items := make([]any, 0, len(result.Items))
 	seen := map[string]bool{}
 	for _, item := range result.Items {
 		wid := item.GetWorkspace().GetId()
@@ -81,7 +80,12 @@ func (s *Server) readOperatorWorkspaces(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 		seen[wid] = true
-		data, err := s.operatorWorkspaceView(ctx, caller, item)
+	}
+	items, errs := readOperatorWorkspaceRows(result.Items, func(item *api.OperatorWorkspace) (map[string]any, error) {
+		branchCtx, _ := cloneCallContextForBranch(ctx)
+		return s.operatorWorkspaceView(branchCtx, caller, item)
+	})
+	for _, err := range errs {
 		if err != nil {
 			if errors.Is(err, ErrAuthorizationRequired) || errors.Is(err, ErrSessionRequired) {
 				writePublisherIdentityError(w, r, err)
@@ -90,7 +94,6 @@ func (s *Server) readOperatorWorkspaces(w http.ResponseWriter, r *http.Request, 
 			writeOwnerCallFailure(w, r, err)
 			return
 		}
-		items = append(items, data)
 	}
 	envelope := operatorSource("workspace+fabric+serve", map[string]any{"items": items, "total": result.Total, "page": page, "pageSize": size}, "", "")
 	if len(items) == 0 {
@@ -127,7 +130,7 @@ func operatorString(source, value, updated string) map[string]any {
 }
 
 func (s *Server) operatorWorkspaceView(ctx context.Context, caller Caller, item *api.OperatorWorkspace) (map[string]any, error) {
-	workspace := item.GetWorkspace()
+	workspace := proto.Clone(item.GetWorkspace()).(*api.Workspace)
 	if workspace.GetId() == "" || operatorTime(workspace.GetCreatedAt()) == "" || operatorTime(workspace.GetUpdatedAt()) == "" || item.GetTenantId() == "" {
 		return nil, status.Error(codes.DataLoss, "invalid Workspace owner identity")
 	}

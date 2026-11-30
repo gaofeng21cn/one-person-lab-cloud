@@ -1243,14 +1243,7 @@ export interface ReadinessFact {
 
 export interface OperatorFabricHealthDTO extends ReadinessFact {
   ready: boolean;
-  serviceReady: boolean;
-  releaseReady: boolean;
-  cloudImagesReady: boolean;
-  workspaceImagesReady: boolean;
-  workspaceImageStatus?: "installed_target_matches" | "workspace_targets_verified" | "no_running_sample" | "rollout_incomplete" | "identity_unverified";
-  workspaceImageUnverifiedWorkspaceIds?: string[];
-  immutableImagesReady: boolean;
-  failedChecks: string[];
+  observedWorkspaces: number;
 }
 
 export interface OperatorRuntimeHealthDTO extends ReadinessFact {
@@ -1290,7 +1283,6 @@ export interface OperatorRuntimeObservationsDTO extends OperatorRuntimeHealthDTO
 }
 
 export interface OperatorHealthDTO {
-  controlPlane: SourceEnvelope<ReadinessFact>;
   gateway: SourceEnvelope<ReadinessFact>;
   fabric: SourceEnvelope<OperatorFabricHealthDTO>;
   runtime: SourceEnvelope<OperatorRuntimeHealthDTO>;

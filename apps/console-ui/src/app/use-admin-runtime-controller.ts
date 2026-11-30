@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  admitAdminRuntime, confirmRuntimeAdmission, listAdminRuntimeVersions,
-  type AdminRuntimeVersion, type RuntimeAdmission
+  admitAdminRuntime, confirmRuntimeAdmission, listAdminRuntimeVersions, setAdminRuntimeStatus, setDefaultAdminRuntime,
+  type AdminRuntimeVersion, type RuntimeAdmission, type RuntimeStatusChange
 } from "../api/admin-runtime-api.ts";
 import type { ApiError } from "../api/console-api.ts";
 
@@ -18,13 +18,14 @@ function errorMessage(error: unknown, beforeAdmission = false): string {
   return `${detail}。请检查 Runtime Control 服务后重试。`;
 }
 
-export function useAdminRuntimeController(csrfToken: string) {
+export function useAdminRuntimeController(csrfToken: string, refreshNonce: number) {
   const [versions, setVersions] = useState<AdminRuntimeVersion[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [readError, setReadError] = useState("");
   const [commandError, setCommandError] = useState("");
   const [confirmed, setConfirmed] = useState<AdminRuntimeVersion | null>(null);
+  const [managementResult, setManagementResult] = useState({ error: "", success: "" });
   const [pending, setPending] = useState(false);
   const lifetime = useRef<AbortController | null>(null);
   const readGeneration = useRef(0);
@@ -35,7 +36,7 @@ export function useAdminRuntimeController(csrfToken: string) {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || locked.current) return;
     const generation = ++readGeneration.current;
-    setLoading(true); setReadError(""); setVersions(null);
+    setLoading(true); setReadError("");
     try {
       const rows = await listAdminRuntimeVersions(signal);
       if (!signal.aborted && generation === readGeneration.current) setVersions(rows);
@@ -49,9 +50,10 @@ export function useAdminRuntimeController(csrfToken: string) {
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
-    void refresh();
     return () => controller.abort();
-  }, [refresh]);
+  }, [csrfToken]);
+
+  useEffect(() => { void refresh(); }, [csrfToken, refresh, refreshNonce]);
 
   const run = useCallback(async (input?: RuntimeAdmission) => {
     const signal = lifetime.current?.signal;
@@ -89,5 +91,32 @@ export function useAdminRuntimeController(csrfToken: string) {
     }
   }, [csrfToken]);
 
-  return { versions, loading, busy, readError, commandError, confirmed, pending, refresh, admit: run, retry: () => run() };
+  const manage = useCallback(async (version: AdminRuntimeVersion, action: "default" | RuntimeStatusChange, reason: string) => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || locked.current || attempt.current || !csrfToken) return;
+    locked.current = true;
+    ++readGeneration.current;
+    setLoading(false);
+    setBusy(true);
+    setManagementResult({ error: "", success: "" });
+    try {
+      if (action === "default") await setDefaultAdminRuntime(version.id, csrfToken, signal);
+      else await setAdminRuntimeStatus(version.id, action, reason, csrfToken, signal);
+      const rows = await listAdminRuntimeVersions(signal);
+      if (signal.aborted) return;
+      setVersions(rows);
+      setReadError("");
+      const current = rows.find((row) => row.id === version.id);
+      const matches = action === "default" ? current?.defaultForNewBuilds && current.status === "approved" : current?.status === action;
+      if (!matches) throw new Error("目录尚未确认此次操作，请刷新后核对。");
+      setManagementResult({ error: "", success: `已从目录确认 ${version.name} / ${version.versionLabel} 的变更。` });
+    } catch (error) {
+      if (!signal.aborted) setManagementResult({ error: errorMessage(error), success: "" });
+    } finally {
+      locked.current = false;
+      if (!signal.aborted) setBusy(false);
+    }
+  }, [csrfToken]);
+
+  return { versions, loading, busy, readError, commandError, confirmed, pending, managementResult, manage, refresh, admit: run, retry: () => run() };
 }

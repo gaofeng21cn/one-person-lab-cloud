@@ -28,7 +28,6 @@ import type {
   OperatorAnnouncementPageDTO,
   OperatorHealthDTO,
   OperatorOverviewDTO,
-  OperatorReconciliationPageDTO,
   OperatorWorkspaceDTO,
   OperatorWorkspacePageDTO,
   SourceEnvelope,
@@ -55,7 +54,6 @@ export interface WorkspaceSourceProjectionLease {
 
 export interface ConsoleSources {
   operatorOverview: RemoteState<SourceEnvelope<OperatorOverviewDTO>>;
-  operatorReconciliation: RemoteState<SourceEnvelope<OperatorReconciliationPageDTO>>;
   operatorHealth: RemoteState<SourceEnvelope<OperatorHealthDTO>>;
 }
 

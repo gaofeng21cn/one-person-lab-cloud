@@ -17,10 +17,10 @@ import (
 )
 
 const (
-	operatorAccountsMaxPageSize        = 50
-	operatorAccountsMaxSearchRunes     = 100
-	operatorAccountsEnrichConcurrency  = 4
-	operatorAccountsEnrichReadTimeout  = 5 * time.Second
+	operatorAccountsMaxPageSize       = 50
+	operatorAccountsMaxSearchRunes    = 100
+	operatorAccountsEnrichConcurrency = 10
+	operatorAccountsEnrichReadTimeout = 8 * time.Second
 )
 
 // ListOperatorAccounts reads all OPL Gateway users directly from the Sub2API

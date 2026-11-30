@@ -25,6 +25,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import YAML from "yaml";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -170,6 +171,75 @@ function scanLines(root: string, files: readonly string[], accept: (line: string
       const line = lines[index];
       if (!accept(line)) continue;
       findings.push({ file, line: index + 1, text: line.trim().slice(0, 200) });
+    }
+  }
+  return findings;
+}
+
+function isRootComposeUser(user: unknown): boolean {
+  if (user === 0) return true;
+  if (typeof user !== "string") return false;
+  const uid = user.trim().split(":")[0]?.trim();
+  return uid === "root" || uid === "0";
+}
+
+function bindsDockerSocket(volumes: unknown): boolean {
+  if (!Array.isArray(volumes)) return false;
+  return volumes.some((entry) => {
+    if (typeof entry === "string") {
+      return /^.+:\/var\/run\/docker\.sock(?::[^:]*)?$/u.test(entry.trim());
+    }
+    if (entry && typeof entry === "object") {
+      return (entry as Record<string, unknown>).target === "/var/run/docker.sock";
+    }
+    return false;
+  });
+}
+
+function declaresLocalDockerFabricProvider(environment: unknown): boolean {
+  if (Array.isArray(environment)) {
+    return environment.some((entry) => typeof entry === "string" && entry.trim() === "OPL_FABRIC_PROVIDER=local-docker");
+  }
+  if (environment && typeof environment === "object") {
+    return (environment as Record<string, unknown>).OPL_FABRIC_PROVIDER === "local-docker";
+  }
+  return false;
+}
+
+function isApprovedLocalDockerDriver(service: Record<string, unknown>): boolean {
+  const hasSysAdmin = Array.isArray(service.cap_add) &&
+    service.cap_add.some((cap) => typeof cap === "string" && cap.trim() === "SYS_ADMIN");
+  return hasSysAdmin && bindsDockerSocket(service.volumes) && declaresLocalDockerFabricProvider(service.environment);
+}
+
+function checkComposeRootUsers(root: string, files: readonly string[]): Finding[] {
+  const findings: Finding[] = [];
+  for (const file of files) {
+    const text = readTextFile(root, file);
+    if (text === undefined) continue;
+    let parsed: unknown;
+    try {
+      parsed = YAML.parse(text, { merge: true });
+    } catch (error) {
+      findings.push({ file, line: 1, text: `invalid compose YAML: ${error instanceof Error ? error.message : String(error)}`.slice(0, 200) });
+      continue;
+    }
+    if (!parsed || typeof parsed !== "object") continue;
+    const services = (parsed as Record<string, unknown>).services;
+    if (!services || typeof services !== "object" || Array.isArray(services)) continue;
+    const lines = text.split("\n");
+    for (const [serviceName, rawService] of Object.entries(services)) {
+      if (!rawService || typeof rawService !== "object" || Array.isArray(rawService)) continue;
+      const service = rawService as Record<string, unknown>;
+      if (!isRootComposeUser(service.user) || isApprovedLocalDockerDriver(service)) continue;
+      const escaped = serviceName.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+      const pattern = new RegExp(`^\\s*${escaped}:\\s*(?:#.*)?$`, "u");
+      const lineIndex = lines.findIndex((line) => pattern.test(line));
+      findings.push({
+        file,
+        line: lineIndex >= 0 ? lineIndex + 1 : 1,
+        text: `service ${serviceName} runs as root (${String(service.user)}) without approved local-docker driver capability`
+      });
     }
   }
   return findings;
@@ -407,12 +477,12 @@ export const assertions: readonly Assertion[] = Object.freeze([
   {
     id: "compose-no-root-user",
     fromSlice: "S10",
-    description: "No compose file starts a service as root.",
+    description: "No compose file starts a service as root unless it is a Local-Docker host-daemon driver.",
     scope: "every compose file in the repository",
     check: (root) => {
       const files = repositoryFiles(root).filter((path) => /^compose[^/]*\.ya?ml$/u.test(path.split("/").pop() ?? ""));
-      const findings = scanLiteral(root, files, "user: root");
-      return { findings, detail: `${findings.length} compose service(s) still run as root` };
+      const findings = checkComposeRootUsers(root, files);
+      return { findings, detail: `${findings.length} unapproved compose service(s) still run as root` };
     }
   },
   {

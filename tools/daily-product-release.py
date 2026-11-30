@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Continue native Cloud publication; never dispatch an Instance deployment."""
+from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import time
 
 REPO = 'gaofeng21cn/one-person-lab-cloud'
 INSTANCE = 'gaofeng21cn/opl-instance-medopl'
+INSTALLATION_WORKFLOWS = ('deployment-verify.yml', 'install-upgrade.yml')
 
 
 def command(args, *, instance=False, data=None, timeout=300):
@@ -83,25 +85,86 @@ def download(run, name, destination, *, instance=False):
              '--name', name, '--dir', str(destination)], instance=instance)
 
 
-def installation_run(candidate, receipt_digest, root):
-    runs = api(f'repos/{INSTANCE}/actions/workflows/deployment-verify.yml/runs?status=success&per_page=100', instance=True)['workflow_runs']
-    for run in runs:
-        if run['event'] != 'workflow_dispatch' or run['head_branch'] != 'main':
-            continue
-        artifacts = api(f"repos/{INSTANCE}/actions/runs/{run['id']}/artifacts?per_page=100", instance=True)['artifacts']
-        name = 'opl-cloud-deployment-verification-' + str(run['id'])
-        if not any(row['name'] == name and not row['expired'] for row in artifacts):
-            continue
+def installation_artifact(run):
+    if not isinstance(run, dict):
+        return None
+    run_id = str(run.get('id', ''))
+    if (not re.fullmatch(r'[1-9][0-9]*', run_id)
+        or run.get('event') != 'workflow_dispatch' or run.get('head_branch') != 'main'
+        or run.get('status') != 'completed' or run.get('conclusion') != 'success'):
+        return None
+    if run.get('path') == '.github/workflows/deployment-verify.yml':
+        return f'opl-cloud-deployment-verification-{run_id}'
+    attempt = str(run.get('run_attempt', ''))
+    if run.get('path') == '.github/workflows/install-upgrade.yml' and re.fullmatch(r'[1-9][0-9]*', attempt):
+        # The reusable workflow uploads redacted evidence.json as "-verification".
+        return f'install-upgrade-{run_id}-{attempt}-verification'
+    return None
+
+
+def parse_run_time(value):
+    try:
+        timestamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    except (AttributeError, ValueError):
+        return None
+    return timestamp if timestamp.utcoffset() is not None else None
+
+
+def installation_run(candidate, receipt_digest, root, *, candidate_created_at=None, explicit_run_id=None):
+    expected = {'status': 'deployment_verified', 'productSha': candidate['product']['sha'],
+                'productTree': candidate['product']['tree'], 'candidateReceiptDigest': receipt_digest,
+                'cloudImageDigest': candidate['cloudImage']['indexDigest']}
+
+    def matches(run, name):
         directory = root / str(run['id'])
         download(run['id'], name, directory, instance=True)
-        for file in directory.rglob('*.json'):
-            value = json.loads(file.read_text())
-            if (value.get('status') == 'deployment_verified'
-                and value.get('productSha') == candidate['product']['sha']
-                and value.get('productTree') == candidate['product']['tree']
-                and value.get('candidateReceiptDigest') == receipt_digest
-                and value.get('cloudImageDigest') == candidate['cloudImage']['indexDigest']):
-                return run['id']
+        try:
+            value = json.loads((directory / 'evidence.json').read_text())
+        except (FileNotFoundError, ValueError):
+            return False
+        return isinstance(value, dict) and all(value.get(key) == expected[key] for key in expected)
+
+    if explicit_run_id:
+        if not re.fullmatch(r'[1-9][0-9]*', explicit_run_id):
+            raise RuntimeError('Invalid explicit Instance verification run ID')
+        run = api(f'repos/{INSTANCE}/actions/runs/{explicit_run_id}', instance=True)
+        name = installation_artifact(run)
+        if name is None or str(run['id']) != explicit_run_id:
+            raise RuntimeError('Explicit Instance verification run is not an admitted successful run')
+        if not matches(run, name):
+            raise RuntimeError('Explicit Instance verification receipt does not match the Candidate')
+        return run['id']
+
+    cutoff = None
+    if candidate_created_at:
+        created = parse_run_time(candidate_created_at)
+        if created is None:
+            raise RuntimeError('Invalid Candidate run creation time')
+        cutoff = created - timedelta(seconds=60)
+
+    eligible = []
+    for workflow in INSTALLATION_WORKFLOWS:
+        try:
+            listing = api(f'repos/{INSTANCE}/actions/workflows/{workflow}/runs?status=success&per_page=100', instance=True)
+        except RuntimeError as error:
+            if '(HTTP 404)' not in str(error):
+                raise
+            continue
+        for run in (listing or {}).get('workflow_runs') or []:
+            name = installation_artifact(run)
+            if name is None:
+                continue
+            if cutoff is not None:
+                created = parse_run_time(run.get('created_at'))
+                if created is None or created < cutoff:
+                    continue
+            eligible.append((run, name))
+
+    for run, name in sorted(eligible, key=lambda entry: int(entry[0]['id']), reverse=True):
+        listing = api(f"repos/{INSTANCE}/actions/runs/{run['id']}/artifacts?per_page=100", instance=True)
+        artifacts = (listing or {}).get('artifacts') or []
+        if any(row.get('name') == name and row.get('expired') is False for row in artifacts) and matches(run, name):
+            return run['id']
     return None
 
 
@@ -132,9 +195,11 @@ def execute(root, identity):
     local = ensure_run('clean-host-qualification.yml', {'ref': source, 'cloud_image_ref': candidate['cloudImage']['indexRef'], 'mode': 'local-v2'}, 'Cloud local qualification ' + source)
     result = {'candidate_run_id': candidate_run['id'], 'candidate_receipt_digest': receipt_digest,
               'local_qualification_run_id': local['id']}
-    instance = installation_run(candidate, receipt_digest, root / 'instance')
+    instance = installation_run(candidate, receipt_digest, root / 'instance',
+                                candidate_created_at=candidate_run.get('created_at'),
+                                explicit_run_id=os.environ.get('DEPLOYMENT_VERIFY_RUN_ID', '').strip() or None)
     if instance is None:
-        return {**result, 'status': 'qualification_pending', 'required_evidence': 'Same-Candidate Instance deployment-verify receipt. Reuse the retained Candidate; production deployment remains Instance-owned.'}
+        return {**result, 'status': 'qualification_pending', 'required_evidence': 'Same-Candidate Instance deployment verification receipt. Reuse the retained Candidate; production deployment remains Instance-owned.'}
     pulls = api(f'repos/{REPO}/commits/{source}/pulls')
     merged = [p for p in pulls if p.get('merged_at') and p.get('merge_commit_sha') == source]
     heads = {p['head']['sha'] for p in merged} | {source}
@@ -148,8 +213,10 @@ def execute(root, identity):
         'local_qualification_run_id': str(local['id']), 'instance_deployment_verification_run_id': str(instance),
         'source_verification_run_id': str(source_run['id']), 'automation_source_run_id': os.environ['GITHUB_RUN_ID']},
         'Cloud release ' + tag + ' / ' + source)
+    readback = ensure_run('release-opl-cloud-public-readback.yml', {'publication_run_id': str(publication['id'])},
+                          f"Read back OPL Cloud release {publication['id']}")
     return {**result, 'status': 'published', 'publication_run_id': publication['id'], 'instance_qualification_run_id': instance,
-            'source_verification_run_id': source_run['id']}
+            'source_verification_run_id': source_run['id'], 'public_readback_run_id': readback['id']}
 
 
 def continuation_receipt(root):

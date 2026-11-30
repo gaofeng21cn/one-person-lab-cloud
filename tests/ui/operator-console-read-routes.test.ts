@@ -1,3 +1,4 @@
+import { clearConsoleReadPrefetches, prefetchConsoleRead } from "../../apps/console-ui/src/api/console-api.ts";
 import * as operatorApi from "../../apps/console-ui/src/api/console-read-api.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -434,4 +435,31 @@ test("operator software package catalog and entitlement write routes target the 
     "/api/v2/operator/software-packages",
     "/api/v2/operator/accounts/45/package-entitlements"
   ]);
+});
+
+test("operator navigation consumes one matching prefetch and revalidates on the next read", async (t) => {
+  clearConsoleReadPrefetches();
+  t.after(clearConsoleReadPrefetches);
+  const path = "/api/v2/operator/health";
+  let hits = 0;
+  let complete!: () => void;
+  const gate = new Promise<void>((resolve) => { complete = resolve; });
+  t.mock.method(globalThis, "fetch", async (request: string) => {
+    assert.equal(request, path);
+    const revision = ++hits;
+    await gate;
+    return new Response(JSON.stringify({ source: "gateway", status: "available", available: true, fetchedAt: String(revision), data: {} }));
+  });
+  const { signal } = new AbortController();
+  const pending = prefetchConsoleRead(path, signal);
+  await prefetchConsoleRead(path, signal);
+  const usePrefetch = getOperatorHealth();
+  assert.equal(hits, 1);
+  complete();
+  await pending;
+  assert.equal((await usePrefetch).fetchedAt, "1");
+  assert.equal((await getOperatorHealth()).fetchedAt, "2");
+  await prefetchConsoleRead(path, signal);
+  clearConsoleReadPrefetches();
+  assert.equal((await getOperatorHealth()).fetchedAt, "4");
 });

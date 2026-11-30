@@ -77,6 +77,10 @@ test("installation binding refuses unproven, stale and wrong-owner workflow prov
   for (const patch of [
     { id: 23 }, { repository: { full_name: "gaofeng21cn/one-person-lab-cloud" } },
     { path: ".github/workflows/deploy.yml" }, { path: ".github/workflows/verify.yml" },
+    { path: ".github/workflows/first-install.yml" },
+    { path: ".github/workflows/install-upgrade.yml" },
+    { path: ".github/workflows/install-upgrade.yml", run_attempt: 0 },
+    { path: ".github/workflows/install-upgrade.yml", run_attempt: 2, event: "workflow_call" },
     { head_branch: "codex/unmerged" }, { head_sha: "unknown" },
     { event: "pull_request" }, { status: "in_progress" }, { conclusion: "failure" },
   ]) {
@@ -124,5 +128,11 @@ test("installation admission independently accepts the native readback without a
   const input = await bindingInput();
   const { decision, ...installation } = input;
   assert.equal(validateReleaseInstallationReadback(installation).receiptStatus, "deployment_verified");
+  const upgrade = { ...installation, deploymentRun: {
+    ...installation.deploymentRun, path: ".github/workflows/install-upgrade.yml", run_attempt: 2
+  } };
+  assert.deepEqual(validateReleaseInstallationReadback(upgrade), validateReleaseInstallationReadback(installation));
+  assert.throws(() => validateReleaseInstallationReadback({ ...upgrade, deployment: { ...input.deployment, status: "blocked" } }),
+    /release_installation_bytes_invalid/);
   assert.throws(() => validateReleaseInstallationReadback({ ...installation, deploymentText: "{}" }), /release_installation_bytes_invalid/);
 });

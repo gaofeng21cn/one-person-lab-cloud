@@ -20,6 +20,8 @@ on:
       # The product image the composed unit runs.
       - "Dockerfile"
       - ".dockerignore"
+      - "go.mod"
+      - "go.sum"
       - "package.json"
       - "package-lock.json"
       - "index.html"

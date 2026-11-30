@@ -114,7 +114,7 @@ function WorkspaceOwnerDetailPage({ controller }: { controller: WorkspaceDetailC
             </dl>
             <div className="workspace-delivery-details" data-agent-delivery>
               <h3>交付状态</h3>
-              <dl className="data-list"><AgentDeliveryPanel workspaceId={detail.id} /></dl>
+              <AgentDeliveryPanel workspaceId={detail.id} />
             </div>
           </div></details></section>
         </> : null}

@@ -115,9 +115,7 @@ export function useCustomerWorkspaceReadController({
     setState((current) => ({
       ...current,
       detail: { value: null, loading: false, error: "" },
-      ...(scopeRef.current.kind === "inactive"
-        ? { workspaces: { value: null, loading: false, error: "" } }
-        : {})
+      workspaces: { ...current.workspaces, loading: false }
     }));
     if (scopeRef.current.kind === "inactive") {
       committedPageRef.current = 1;
@@ -444,13 +442,18 @@ export function useCustomerWorkspaceReadController({
     && state.detail.value.data?.id === scope.workspaceId
     ? state.detail.value.data
     : null;
-  const pages = state.workspaces.value?.available
-    ? Math.ceil(state.workspaces.value.data.total / state.workspaces.value.data.pageSize)
+  const plan = customerWorkspaceRouteReadPlan(scope, committedPageRef.current);
+  const list = state.workspaces.value;
+  const matchesList = plan?.kind === "list" && (!list?.available ||
+    (list.data.page === plan.page && list.data.pageSize === plan.pageSize));
+  const workspaces = matchesList ? state.workspaces : { value: null, loading: state.workspaces.loading, error: "" };
+  const pages = workspaces.value?.available
+    ? Math.ceil(workspaces.value.data.total / workspaces.value.data.pageSize)
     : 0;
 
   return {
     access: state.access,
-    workspaces: state.workspaces,
+    workspaces,
     detail: state.detail,
     page,
     pages,

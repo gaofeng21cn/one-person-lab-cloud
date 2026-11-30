@@ -118,7 +118,7 @@ func (s *Server) writeOperatorOverview(w http.ResponseWriter, r *http.Request, c
 		writeOwnerCallFailure(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, operatorSource("tenant+gateway+workspace+fabric", data, "", ""))
+	writeJSON(w, http.StatusOK, operatorSource("tenant+gateway+workspace+fabric+ledger", data, "", ""))
 }
 
 // writeOperatorHealth publishes the composed service health.
@@ -128,7 +128,7 @@ func (s *Server) writeOperatorHealth(w http.ResponseWriter, r *http.Request, ctx
 		writeOwnerCallFailure(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, operatorSource("gateway+workspace+fabric", health, "", ""))
+	writeJSON(w, http.StatusOK, operatorSource("gateway+workspace+fabric+ledger", health, "", ""))
 }
 
 // writeOperatorRuntimeObservations publishes the composed Runtime observation.

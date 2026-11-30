@@ -141,12 +141,23 @@ const candidateWorkflow = YAML.parse(candidate);
 const candidateInputs = Object.keys(candidateWorkflow.on?.workflow_dispatch?.inputs || {});
 const candidateJobs = Object.keys(candidateWorkflow.jobs || {});
 const candidateJob = candidateWorkflow.jobs?.candidate;
+const platformBuild = candidateWorkflow.jobs?.build_platform;
 if (JSON.stringify(candidateInputs) !== JSON.stringify(["product_sha", "release_tag"]) ||
-    JSON.stringify(candidateJobs) !== JSON.stringify(["candidate"]) ||
-    candidateJob?.environment !== undefined ||
-    candidateJob?.env?.IMAGE_REPOSITORY !== "ghcr.io/${{ github.repository }}" ||
-    candidateJob?.permissions?.contents !== "read" || candidateJob?.permissions?.packages !== "write") {
+    JSON.stringify(candidateJobs.sort()) !== JSON.stringify(["build_platform", "candidate"]) ||
+    JSON.stringify(candidateJob?.needs) !== JSON.stringify(["build_platform"]) ||
+    platformBuild?.if !== candidateJob?.if ||
+    [platformBuild, candidateJob].some((job) => job?.environment !== undefined ||
+      job?.env?.IMAGE_REPOSITORY !== "ghcr.io/${{ github.repository }}" ||
+      JSON.stringify(job?.permissions) !== JSON.stringify({ contents: "read", packages: "write" }))) {
   throw new Error("Cloud Candidate workflow authority boundary is invalid");
+}
+const platforms = platformBuild.strategy?.matrix?.include;
+if (platformBuild["runs-on"] !== "${{ matrix.runner }}" ||
+    JSON.stringify(platforms) !== JSON.stringify([
+      { arch: "amd64", platform: "linux/amd64", runner: "ubuntu-latest" },
+      { arch: "arm64", platform: "linux/arm64", runner: "ubuntu-24.04-arm" }
+    ])) {
+  throw new Error("Cloud Candidate requires one native build for each supported platform");
 }
 // Exact branch heads remain available to write-access collaborators. Main may
 // continue a frozen annotated canonical tag with the same source identity.
@@ -169,17 +180,22 @@ if (!candidateGuard.includes("github.sha == inputs.product_sha || (github.ref ==
   throw new Error("Cloud Candidate must bind either the dispatch head or a frozen main product tag");
 }
 const candidateCommands = (candidateJob.steps || []).map((step) => step.run || "").join("\n");
+const platformCommands = (platformBuild.steps || []).map((step) => step.run || "").join("\n");
 const candidateArtifact = (candidateJob.steps || []).find((step) => step.id === "candidate_artifact");
 if (candidateArtifact?.with?.name !== "opl-cloud-candidate-${{ inputs.product_sha }}-${{ github.run_attempt }}") {
   throw new Error("Cloud Candidate artifact locator does not include the workflow run attempt");
 }
-for (const required of ["--platform linux/amd64,linux/arm64", "--push", "tools/cloud-candidate-receipt.ts validate-bundle", "tools/cloud-portable-assets.ts checksums", "opl-cloud-candidate.json"]) {
+for (const required of ["docker buildx imagetools create", "tools/cloud-candidate-receipt.ts validate-bundle", "tools/cloud-portable-assets.ts checksums", "opl-cloud-candidate.json"]) {
   if (!candidateCommands.includes(required)) throw new Error(`Cloud Candidate is missing: ${required}`);
+}
+for (const required of ['git archive --format=tar "$PRODUCT_SHA"', "npm run validate:product-boundary",
+  '--platform "$PLATFORM"', "push-by-digest=true", "--provenance=false --sbom=false"]) {
+  if (!platformCommands.includes(required)) throw new Error(`Cloud Candidate native build is missing: ${required}`);
 }
 // The Candidate image is the shipped cloud product: it must bake the cloud
 // Console identity explicitly and prove it on the emitted OCI, so a product
 // image can never silently install the legacy Console bundle (no "智能体" nav).
-if (!candidateCommands.includes("--build-arg VITE_CONSOLE_IDENTITY=cloud")) {
+if (!platformCommands.includes("--build-arg VITE_CONSOLE_IDENTITY=cloud")) {
   throw new Error("Cloud Candidate must explicitly build the cloud Console identity");
 }
 if (!candidateCommands.includes('opl.cloud.console-identity"] == "cloud')) {

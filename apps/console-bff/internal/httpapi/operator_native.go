@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"strconv"
+	"sync"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -23,9 +24,10 @@ const (
 	// The owner page sizes the platform-wide composition reads. A deployment
 	// larger than this bound is not summarized: the affected field reports its
 	// owner as unavailable instead of publishing a partial sum.
-	operatorNativeAccountPageSize   = 50
-	operatorNativeWorkspacePageSize = 100
-	operatorNativeMaxPages          = 50
+	operatorNativeAccountPageSize    = 50
+	operatorNativeWorkspacePageSize  = 100
+	operatorNativeMaxPages           = 50
+	operatorWorkspaceReadConcurrency = 6
 )
 
 // operatorAccountTotals is the Tenant owner's platform-wide answer for every
@@ -166,6 +168,7 @@ func (s *Server) readOperatorWorkspaceList(ctx context.Context, caller Caller) (
 	}
 	items := []*api.OperatorWorkspace{}
 	total := int64(0)
+	seen := map[string]bool{}
 	for page := 1; page <= operatorNativeMaxPages; page++ {
 		response, err := s.workspace.ListOperatorWorkspaces(ownerCtx, &api.ListOperatorWorkspacesRpcRequest{
 			Context: call, Page: int32(page), PageSize: operatorNativeWorkspacePageSize,
@@ -178,13 +181,18 @@ func (s *Server) readOperatorWorkspaceList(ctx context.Context, caller Caller) (
 			return nil, 0, status.Error(codes.DataLoss, "invalid Workspace owner page")
 		}
 		for _, item := range response.Items {
-			if item.GetWorkspace().GetId() == "" {
+			id := item.GetWorkspace().GetId()
+			if id == "" || seen[id] {
 				return nil, 0, status.Error(codes.DataLoss, "invalid Workspace owner identity")
 			}
+			seen[id] = true
 			items = append(items, item)
 		}
 		total = response.Total
-		if int64(len(items)) >= total {
+		if int64(len(items)) > total {
+			return nil, 0, status.Error(codes.DataLoss, "Workspace owner count is inconsistent")
+		}
+		if int64(len(items)) == total {
 			return items, total, nil
 		}
 		if len(response.Items) == 0 {
@@ -243,26 +251,81 @@ func (s *Server) readOperatorWorkspaceResources(ctx context.Context, caller Call
 	return read, nil
 }
 
-// readOperatorRuntimeObservations composes the Runtime observation from the
-// Workspace owner's workspace list and the Fabric owner's resource readback.
-// A fact the retired owner used to hold - the persisted launch, renewal and
-// deletion progress - has no owner any more and is not published here.
+// readOperatorWorkspaceRows bounds the number of owner reads in flight and
+// records results and errors by input position.
+func readOperatorWorkspaceRows[T any](workspaces []*api.OperatorWorkspace, read func(*api.OperatorWorkspace) (T, error)) ([]T, []error) {
+	results := make([]T, len(workspaces))
+	errs := make([]error, len(workspaces))
+	workers := min(operatorWorkspaceReadConcurrency, len(workspaces))
+	var group sync.WaitGroup
+	for worker := range workers {
+		group.Go(func() {
+			for index := worker; index < len(workspaces); index += workers {
+				results[index], errs[index] = read(workspaces[index])
+			}
+		})
+	}
+	group.Wait()
+	return results, errs
+}
+
+type operatorWorkspaceObservations struct {
+	runtime            map[string]any
+	observedWorkspaces int
+	resourceTotal      int
+}
+
+type operatorRuntimeObservation struct {
+	data     map[string]any
+	readback *api.ResourceReadback
+}
+
 func (s *Server) readOperatorRuntimeObservations(ctx context.Context, caller Caller) (map[string]any, error) {
 	workspaces, total, err := s.readOperatorWorkspaceList(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
-	items := make([]any, 0, len(workspaces))
+	observations, err := s.observeOperatorWorkspaces(ctx, caller, workspaces, total)
+	return observations.runtime, err
+}
+
+// observeOperatorWorkspaces uses the same Fabric readback for runtime state and
+// resource counts. Publish an aggregate only after all assigned sets are read.
+func (s *Server) observeOperatorWorkspaces(ctx context.Context, caller Caller, workspaces []*api.OperatorWorkspace, total int64) (operatorWorkspaceObservations, error) {
+	rows, errs := readOperatorWorkspaceRows(workspaces, func(workspace *api.OperatorWorkspace) (operatorRuntimeObservation, error) {
+		return s.readOperatorRuntimeObservation(ctx, caller, workspace)
+	})
+	var readErr error
+	for _, err := range errs {
+		if err == nil {
+			continue
+		}
+		switch status.Code(err) {
+		case codes.Unavailable, codes.DeadlineExceeded, codes.NotFound:
+			if readErr == nil || status.Code(readErr) == codes.NotFound {
+				readErr = err
+			}
+		default:
+			return operatorWorkspaceObservations{}, err
+		}
+	}
+	if readErr != nil {
+		return operatorWorkspaceObservations{}, readErr
+	}
+
+	var result operatorWorkspaceObservations
+	items := make([]any, 0, len(rows))
 	running, suspended, pending, attention := 0, 0, 0, 0
 	observed := 0
-	observedAt := ""
-	for _, workspace := range workspaces {
-		observation, err := s.readOperatorRuntimeObservation(ctx, caller, workspace)
-		if err != nil {
-			return nil, err
-		}
-		if value, ok := observation["observedAt"].(string); ok && value != "" {
-			observedAt = value
+	var latest time.Time
+	for _, row := range rows {
+		observation := row.data
+		if row.readback != nil {
+			result.observedWorkspaces++
+			result.resourceTotal += len(row.readback.GetResources())
+			if stamp := row.readback.GetObservedAt(); stamp != nil && stamp.AsTime().After(latest) {
+				latest = stamp.AsTime()
+			}
 		}
 		switch observation["status"] {
 		case "running":
@@ -279,7 +342,11 @@ func (s *Server) readOperatorRuntimeObservations(ctx context.Context, caller Cal
 		}
 		items = append(items, observation)
 	}
-	return map[string]any{
+	observedAt := ""
+	if !latest.IsZero() {
+		observedAt = latest.UTC().Format(time.RFC3339Nano)
+	}
+	result.runtime = map[string]any{
 		"observedAt":     observedAt,
 		"ownershipScope": "operator_workspaces",
 		"ready":          attention == 0,
@@ -293,12 +360,13 @@ func (s *Server) readOperatorRuntimeObservations(ctx context.Context, caller Cal
 		// so no observation can be left without its business record.
 		"unmatchedCount": 0,
 		"items":          items,
-	}, nil
+	}
+	return result, nil
 }
 
 // readOperatorRuntimeObservation is one workspace's Runtime observation, read
 // from the Workspace owner and the Fabric owner.
-func (s *Server) readOperatorRuntimeObservation(ctx context.Context, caller Caller, item *api.OperatorWorkspace) (map[string]any, error) {
+func (s *Server) readOperatorRuntimeObservation(ctx context.Context, caller Caller, item *api.OperatorWorkspace) (operatorRuntimeObservation, error) {
 	workspace := item.GetWorkspace()
 	observation := map[string]any{
 		"workspaceId":   workspace.GetId(),
@@ -314,15 +382,15 @@ func (s *Server) readOperatorRuntimeObservation(ctx context.Context, caller Call
 	}
 	if item.GetResourceSetId() == "" {
 		observation["reasonCode"] = "runtime_resource_set_not_assigned"
-		return observation, nil
+		return operatorRuntimeObservation{data: observation}, nil
 	}
 	read, err := s.readOperatorWorkspaceResources(ctx, caller, workspace.GetId(), item.GetResourceSetId())
 	if err != nil {
-		return nil, err
+		return operatorRuntimeObservation{}, err
 	}
-	observedAt := ""
-	if read.GetObservedAt() != nil {
-		observedAt = read.GetObservedAt().AsTime().UTC().Format(time.RFC3339Nano)
+	observedAt := operatorTime(read.GetObservedAt())
+	if read.GetObservedAt() != nil && observedAt == "" {
+		return operatorRuntimeObservation{}, status.Error(codes.DataLoss, "invalid Fabric observation time")
 	}
 	observation["observedAt"] = observedAt
 	switch read.GetOutcome() {
@@ -370,46 +438,88 @@ func (s *Server) readOperatorRuntimeObservation(ctx context.Context, caller Call
 		observation["status"] = "attention"
 		observation["reasonCode"] = "runtime_missing"
 	}
-	return observation, nil
+	return operatorRuntimeObservation{data: observation, readback: read}, nil
 }
 
-// readOperatorHealth composes the service health from the owners that can
-// answer it. The Control Plane's own readiness is gone with the Control
-// Plane, and an owner whose readiness surface this process cannot read is
-// reported as unavailable rather than as ready.
-func (s *Server) readOperatorHealth(ctx context.Context, caller Caller) (map[string]any, error) {
-	health := map[string]any{}
-	gateway, err := s.probeOperatorGateway(ctx, caller)
-	if err != nil {
-		return nil, err
+type operatorWorkspaceSnapshot struct {
+	total          int64
+	listErr        error
+	observations   operatorWorkspaceObservations
+	observationErr error
+}
+
+func (s *Server) readOperatorWorkspaceSnapshot(ctx context.Context, caller Caller) (snapshot operatorWorkspaceSnapshot) {
+	var workspaces []*api.OperatorWorkspace
+	workspaces, snapshot.total, snapshot.listErr = s.readOperatorWorkspaceList(ctx, caller)
+	if snapshot.listErr == nil {
+		snapshot.observations, snapshot.observationErr = s.observeOperatorWorkspaces(ctx, caller, workspaces, snapshot.total)
 	}
-	health["gateway"] = gateway
-	// The Fabric owner's readiness qualification is not readable over the
-	// typed contract this process holds, so the fact is reported unavailable.
-	health["fabric"] = operatorSource("fabric", nil, "owner_read_not_available", "")
-	// The Ledger owner's readiness is not readable over the typed contract
-	// this process holds either.
-	health["ledger"] = operatorSource("ledger", nil, "owner_read_not_available", "")
-	observations, err := s.readOperatorRuntimeObservations(ctx, caller)
-	if err != nil {
-		if code := status.Code(err); code != codes.Unavailable && code != codes.DeadlineExceeded {
+	return snapshot
+}
+
+func (s *Server) readOperatorHealth(ctx context.Context, caller Caller) (map[string]any, error) {
+	var group sync.WaitGroup
+	var gateway, ledger map[string]any
+	var gatewayErr, ledgerErr error
+	var workspaces operatorWorkspaceSnapshot
+	group.Go(func() { gateway, gatewayErr = s.probeOperatorGateway(ctx, caller) })
+	group.Go(func() { ledger, ledgerErr = s.probeOperatorLedger(ctx, caller) })
+	group.Go(func() { workspaces = s.readOperatorWorkspaceSnapshot(ctx, caller) })
+	group.Wait()
+	if gatewayErr != nil {
+		return nil, gatewayErr
+	}
+	if ledgerErr != nil {
+		return nil, ledgerErr
+	}
+	return s.composeOperatorHealth(gateway, ledger, workspaces)
+}
+
+func (s *Server) composeOperatorHealth(gateway, ledger map[string]any, workspaces operatorWorkspaceSnapshot) (map[string]any, error) {
+	fabricReason := ""
+	runtimeReason := ""
+	if s.fabric == nil {
+		fabricReason = "owner_unconfigured"
+	}
+	if err := workspaces.listErr; err != nil {
+		switch status.Code(err) {
+		case codes.Unavailable, codes.DeadlineExceeded:
+			runtimeReason = "owner_unavailable"
+		default:
 			return nil, err
 		}
-		// The runtime composition needs the Workspace owner. An owner that
-		// cannot answer is reported as unavailable next to the health it
-		// cannot answer, instead of failing the whole health composition.
-		health["runtime"] = operatorSource("fabric", nil, "owner_unavailable", "")
-		return health, nil
 	}
+	if err := workspaces.observationErr; err != nil {
+		switch status.Code(err) {
+		case codes.Unavailable, codes.DeadlineExceeded:
+			runtimeReason = "owner_unavailable"
+		case codes.NotFound:
+			runtimeReason = "owner_read_incomplete"
+		default:
+			return nil, err
+		}
+	}
+	if fabricReason == "" {
+		fabricReason = runtimeReason
+	}
+	observations := workspaces.observations.runtime
 	runtime := map[string]any{}
 	for key, value := range observations {
-		if key == "items" {
-			continue
+		if key != "items" {
+			runtime[key] = value
 		}
-		runtime[key] = value
 	}
-	health["runtime"] = operatorSource("fabric", runtime, "", operatorNativeObservedAt(observations))
-	return health, nil
+	observedAt := operatorNativeObservedAt(observations)
+	var fabric any
+	if fabricReason == "" {
+		fabric = map[string]any{"ready": true, "observedWorkspaces": workspaces.observations.observedWorkspaces}
+	}
+	return map[string]any{
+		"gateway": gateway,
+		"ledger":  ledger,
+		"fabric":  operatorSource("fabric", fabric, fabricReason, observedAt),
+		"runtime": operatorSource("fabric", runtime, runtimeReason, observedAt),
+	}, nil
 }
 
 // operatorNativeObservedAt is the owner's own observation time of the runtime
@@ -446,12 +556,42 @@ func (s *Server) probeOperatorGateway(ctx context.Context, caller Caller) (map[s
 	return operatorSource("gateway", map[string]any{"ready": true}, "", ""), nil
 }
 
+func (s *Server) probeOperatorLedger(ctx context.Context, caller Caller) (map[string]any, error) {
+	if s.ledger == nil {
+		return operatorSource("ledger", nil, "owner_unconfigured", ""), nil
+	}
+	call, ownerCtx, err := s.authorizeOperatorOwner(ctx, caller, owneridentity.Ledger,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTRECEIPTS,
+		&api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_RECEIPT})
+	if err != nil {
+		return nil, err
+	}
+	if _, err = s.ledger.ListReceipts(ownerCtx, &api.ListReceiptsRpcRequest{Context: call, QueryLimit: proto.Int32(1)}); err != nil {
+		switch status.Code(err) {
+		case codes.Unavailable, codes.DeadlineExceeded:
+			return operatorSource("ledger", nil, "owner_unavailable", ""), nil
+		default:
+			return nil, err
+		}
+	}
+	return operatorSource("ledger", map[string]any{"ready": true}, "", ""), nil
+}
+
 // readOperatorOverview composes the operator dashboard from the owners that
 // hold each fact. A fact no owner holds any more is reported as unavailable
 // instead of being carried over from a retired projection.
 func (s *Server) readOperatorOverview(ctx context.Context, caller Caller) (map[string]any, error) {
 	data := map[string]any{}
-	totals, err := s.readOperatorAccountTotals(ctx, caller)
+	var group sync.WaitGroup
+	var totals *operatorAccountTotals
+	var err, gatewayErr, ledgerErr error
+	var workspaces operatorWorkspaceSnapshot
+	var gateway, ledger map[string]any
+	group.Go(func() { totals, err = s.readOperatorAccountTotals(ctx, caller) })
+	group.Go(func() { workspaces = s.readOperatorWorkspaceSnapshot(ctx, caller) })
+	group.Go(func() { gateway, gatewayErr = s.probeOperatorGateway(ctx, caller) })
+	group.Go(func() { ledger, ledgerErr = s.probeOperatorLedger(ctx, caller) })
+	group.Wait()
 	if err != nil {
 		if code := status.Code(err); code == codes.Unavailable || code == codes.DeadlineExceeded {
 			data["accounts"] = operatorSource("tenant", nil, "owner_unavailable", "")
@@ -498,27 +638,28 @@ func (s *Server) readOperatorOverview(ctx context.Context, caller Caller) (map[s
 			data["usage"] = operatorSource("gateway", nil, "owner_read_incomplete", "")
 		}
 	}
-	workspaces, total, err := s.readOperatorWorkspaceList(ctx, caller)
-	if err != nil {
-		if code := status.Code(err); code == codes.Unavailable || code == codes.DeadlineExceeded {
-			data["workspaces"] = operatorSource("workspace", nil, "owner_unavailable", "")
-		} else {
-			return nil, err
-		}
+	if workspaces.listErr != nil {
+		data["workspaces"] = operatorSource("workspace", nil, "owner_unavailable", "")
 	} else {
-		data["workspaces"] = operatorSource("workspace", map[string]any{"total": total}, "", "")
-		_ = workspaces
+		data["workspaces"] = operatorSource("workspace", map[string]any{"total": workspaces.total}, "", "")
 	}
-	// No owner publishes a platform-wide resource aggregate over the typed
-	// contract this process holds.
-	data["resources"] = operatorSource("fabric", nil, "owner_aggregate_not_available", "")
-	// The billing reconciliation rows the retired owner kept have no owner
-	// any more, so the count is not published as zero.
-	data["reconciliation"] = operatorSource("ledger", nil, "reconciliation_owner_retired", "")
-	health, err := s.readOperatorHealth(ctx, caller)
+	if gatewayErr != nil {
+		return nil, gatewayErr
+	}
+	if ledgerErr != nil {
+		return nil, ledgerErr
+	}
+	health, err := s.composeOperatorHealth(gateway, ledger, workspaces)
 	if err != nil {
 		return nil, err
 	}
-	data["health"] = operatorSource("gateway+workspace+fabric", health, "", "")
+	fabric := health["fabric"].(map[string]any)
+	if reason, unavailable := fabric["reasonCode"].(string); unavailable {
+		data["resources"] = operatorSource("fabric", nil, reason, "")
+	} else {
+		data["resources"] = operatorSource("fabric", map[string]any{"total": workspaces.observations.resourceTotal}, "", operatorNativeObservedAt(workspaces.observations.runtime))
+	}
+	data["reconciliation"] = operatorSource("ledger", nil, "reconciliation_owner_retired", "")
+	data["health"] = operatorSource("gateway+workspace+fabric+ledger", health, "", "")
 	return data, nil
 }

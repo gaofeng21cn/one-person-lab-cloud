@@ -106,8 +106,7 @@ export function useGatewayAccountReadController({
   useEffect(() => {
     epochRef.current = invalidateGatewayAccountReadEpoch(epochRef.current, "route");
     invalidateProjectionRequests();
-    if (scope === "inactive") clearProjection();
-  }, [clearProjection, invalidateProjectionRequests, scope]);
+  }, [invalidateProjectionRequests, scope]);
 
   useEffect(() => () => {
     scopeRef.current = "inactive";

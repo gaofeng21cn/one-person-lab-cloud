@@ -59,12 +59,13 @@ are fixed as Build inputs).
   Workspace stops at runtime, the `local-v2-native-evidence` artifact records
   the exact purchase's Workspace saga and Serve status and error codes before
   cleanup. The qualification result remains `NOT_READY`.
-- **Instance Installation Verification**: The Instance owner verifies that the
-  exact Candidate is installed and healthy. Formal Release requires the separate
-  `deployment-verify.yml` run on Instance `main` with a `deployment_verified`
-  receipt bound to the same Candidate receipt, source commit and tree, and image
-  digest. Use the Instance [production runbook](https://github.com/gaofeng21cn/opl-instance-medopl/blob/main/docs/runtime/production-runbook.md)
-  for installation and verification.
+- **Instance Installation Verification**. Formal Release accepts a successful
+  `workflow_dispatch` run on Instance `main` from standalone `deployment-verify.yml`
+  or `install-upgrade.yml` calling that verifier. Both supply a redacted
+  `evidence.json` with status `deployment_verified` bound to the same Candidate
+  receipt, source commit and tree, and image digest. Upgrade runs supply this
+  receipt in `install-upgrade-<run-id>-<attempt>-verification`. For installation
+  and verification, see the Instance [production runbook](https://github.com/gaofeng21cn/opl-instance-medopl/blob/main/docs/runtime/production-runbook.md).
 - **Source Paths (`source_verified`)**: The publication workflow binds the
   business entry paths to the exact source and records
   `paidBusinessExecuted: false` and `customerReadsExecuted: false`. Formal Release
@@ -89,10 +90,16 @@ GitHub build provenance attestations. Failures classify distinctly across
 The Framework daily release status reads the Cloud continuation run for the
 frozen tag. The continuation receipt includes the exact tag and Product commit
 once their version and canonical ancestry have been verified, including when a
-later step blocks. Public publication is confirmed through the GitHub Release.
+later step blocks. After successful publication the continuation runs
+`release-opl-cloud-public-readback.yml` for the exact publication run. It records
+`public_readback_run_id` once the public image, Release assets and attestations
+pass readback.
 
 When the result is `qualification_pending`, retain the Candidate and Clean Host
-run IDs. After the Instance owner produces the matching standalone installation
+run IDs. After the Instance owner produces the matching installation
 receipt, resume the Cloud `daily-release.yml` workflow on `main` with the same
-`release_tag`. Check the current public Release before resuming a pending tag
-after a newer version has been published.
+`release_tag`. Pass the optional `deployment_verify_run_id` to look up that
+Instance run directly. Without it, the continuation searches both workflows
+for runs created no earlier than 60 seconds before the Candidate run. Check
+the current public Release before resuming a pending tag after a newer version
+has been published.

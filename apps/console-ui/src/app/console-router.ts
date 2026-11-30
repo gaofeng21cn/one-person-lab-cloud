@@ -11,7 +11,6 @@ export type ConsoleNavigationId =
   | "customer.announcements"
   | "admin.overview"
   | "admin.accounts"
-  | "admin.billing"
   | "admin.resources"
   | "admin.system"
   | "admin.announcements"
@@ -131,7 +130,7 @@ const CANONICAL_STATIC_ROUTE_DEFINITIONS = {
     surface: "admin",
     title: "计费复核",
     requiresSession: true,
-    navigationId: "admin.billing"
+    navigationId: null
   },
   "/admin/resources": {
     kind: "admin.resources",
@@ -304,10 +303,12 @@ export function useConsoleRouter() {
   }, []);
 
   const navigate = useCallback((next: string, replace = false) => {
+    const previous = window.location.pathname;
     const normalized = normalizePath(next);
     if (replace) window.history.replaceState({}, "", normalized);
     else window.history.pushState({}, "", normalized);
     setPath(normalizePath(window.location.pathname));
+    if (previous !== window.location.pathname) window.scrollTo(0, 0);
   }, []);
 
   return { path, route: parseConsoleRoute(path), navigate };

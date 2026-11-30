@@ -15,8 +15,29 @@ export const RELEASE_SOURCE_PATHS = Object.freeze([
   "services/workspace/internal/launch/service.go",
   "tests/tools/protected-business-qualification.test.ts",
 ]);
-const JOBS = ["source", "go", "browser (1/2)", "browser (2/2)", "dependency-review", "validate"];
+const REQUIRED_JOBS = ["source", "go", "dependency-review", "validate"];
+const BROWSER_SHARD = /^browser \(([1-9][0-9]*)\/([1-9][0-9]*)\)$/;
 const hash = (text: string | Buffer) => `sha256:${createHash("sha256").update(text).digest("hex")}`;
+
+function hasRequiredSourceJobs(run: Record<string, any>, result: Record<string, any>) {
+  const jobs = result.jobs;
+  if (!Array.isArray(jobs) || result.total_count !== jobs.length) return false;
+  const succeeded = (job: Record<string, any>) => job.run_id === run.id && job.head_sha === run.head_sha &&
+    job.status === "completed" && job.conclusion === "success";
+  for (const name of REQUIRED_JOBS) {
+    const matches = jobs.filter((job) => job?.name === name);
+    if (matches.length !== 1 || !succeeded(matches[0])) return false;
+  }
+  const browser = jobs.filter((job) => typeof job?.name === "string" && /^browser(?:$| )/.test(job.name));
+  if (browser.length < 2) return false;
+  const shards = new Set<number>();
+  for (const job of browser) {
+    const match = BROWSER_SHARD.exec(job.name);
+    if (!match || Number(match[2]) !== browser.length || Number(match[1]) > browser.length || !succeeded(job)) return false;
+    shards.add(Number(match[1]));
+  }
+  return shards.size === browser.length;
+}
 
 export async function verifyReleaseSourcePaths(input: {
   candidate: unknown;
@@ -39,9 +60,7 @@ export async function verifyReleaseSourcePaths(input: {
       run.path !== ".github/workflows/pull-request-ci.yml" || run.event !== "pull_request" ||
       !sameSource || run.status !== "completed" || run.conclusion !== "success" ||
       !Number.isSafeInteger(run.id) || run.id < 1 || !Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1 ||
-      !Array.isArray(input.jobs.jobs) || input.jobs.total_count !== input.jobs.jobs.length ||
-      JOBS.some((name) => input.jobs.jobs.filter((job: any) => job.name === name && job.run_id === run.id &&
-        job.head_sha === run.head_sha && job.status === "completed" && job.conclusion === "success").length !== 1)) {
+      !hasRequiredSourceJobs(run, input.jobs)) {
     throw new Error("release_source_ci_invalid");
   }
   const paths = [];

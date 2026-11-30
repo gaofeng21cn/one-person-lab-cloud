@@ -23,6 +23,7 @@ import (
 // test can prove the platform scope, the owner's own idempotency key and the
 // exact body reach the Runtime Control owner.
 type runtimeControlProbe struct {
+	statusRequest *api.SetRuntimeVersionStatusRpcRequest
 	api.RuntimeControlProductServiceClient
 	received    *api.RegisterRuntimeVersionRpcRequest
 	calls       int
@@ -404,5 +405,55 @@ func TestWalletBindingRouteForwardsThePathTenantAndTheIssuedReceipt(t *testing.T
 	mux.ServeHTTP(response, walletBindingWrite(`{"billingSub2apiUserId":"58","expectedBindingVersion":"1"}`))
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("unwired owner status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func (p *runtimeControlProbe) SetRuntimeVersionStatus(_ context.Context, r *api.SetRuntimeVersionStatusRpcRequest, _ ...grpc.CallOption) (*api.RuntimeVersion, error) {
+	p.statusRequest = r
+	return &api.RuntimeVersion{Id: r.GetVersionId(), Status: api.RuntimeVersionStatusEnum_RUNTIME_VERSION_STATUS_ENUM_DEPRECATED}, nil
+}
+
+func TestRuntimeVersionStatusRoute(t *testing.T) {
+	const path = "/api/v2/admin/catalog/runtime-versions/runtime-1/status"
+	const action = api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETRUNTIMEVERSIONSTATUS
+	const audience = api.OwnerEnum_OWNER_ENUM_RUNTIME_CONTROL
+	const kind = api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG
+	identity := platformIdentity(action)
+	identity.decision = activationPlatformDecision(action, audience, kind, "runtime-1", "runtime-status")
+	probe := &runtimeControlProbe{}
+	handler := NewPublisherHandler(nil, probe, nil, identity)
+
+	for _, tc := range []struct {
+		body string
+		want int
+	}{
+		{`{"status":"deprecated"}`, http.StatusBadRequest},
+		{`{"status":"unspecified","reason":"maintenance"}`, http.StatusBadRequest},
+		{`{"status":"deprecated","reason":"maintenance"}`, http.StatusOK},
+	} {
+		probe.statusRequest = nil
+		request := adminSessionRequest(http.MethodPut, path)
+		prepareAdminWrite(request, tc.body)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != tc.want {
+			t.Fatalf("status=%d want=%d body=%s", response.Code, tc.want, response.Body.String())
+		}
+		if tc.want != http.StatusOK {
+			if probe.statusRequest != nil {
+				t.Fatal("invalid status reached owner")
+			}
+			continue
+		}
+		authorization := identity.requests[len(identity.requests)-1]
+		got := probe.statusRequest
+		if authorization.GetAudienceOwner() != audience || authorization.GetAction() != action ||
+			authorization.GetResource().GetId() != "runtime-1" || authorization.GetResource().GetKind() != kind ||
+			got.GetVersionId() != "runtime-1" || got.GetBody().GetReason() != "maintenance" ||
+			got.GetBody().GetStatus() != api.CatalogStatusRequestStatusEnum_CATALOG_STATUS_REQUEST_STATUS_ENUM_DEPRECATED ||
+			got.GetContext().GetAuthorizationContextId() != "runtime-status" || got.GetContext().GetScope().GetPlatform() == nil ||
+			got.GetContext().GetIdempotencyKey() != "stable-catalog-command" {
+			t.Fatalf("authorization=%v owner command=%v", authorization, got)
+		}
 	}
 }

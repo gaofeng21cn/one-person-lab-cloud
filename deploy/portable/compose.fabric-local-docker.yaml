@@ -1,6 +1,8 @@
 services:
   fabric:
-    user: opl
+    # Local-Docker needs root UID 0 for Linux effective CAP_SYS_ADMIN (quotactl_fd),
+    # host /var/run/docker.sock access, and 0700 host storage/secret roots.
+    user: root
     cap_add:
       - SYS_ADMIN
     labels:

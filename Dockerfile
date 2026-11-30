@@ -5,10 +5,21 @@
 # cannot disagree.
 ARG OPL_SOURCE_SHA
 
-FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea AS go-build
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS go-build
+
+ARG TARGETARCH
+RUN case "$TARGETARCH" in \
+      amd64) KUBECTL_SHA256="7f39bdcf768ce4b8c1428894c70c49c8b4d2eee52f3606eb02f5f7d10f66d692" ;; \
+      arm64) KUBECTL_SHA256="e51d6a76fade0871a9143b64dc62a5ff44f369aa6cb4b04967d93798bf39d15b" ;; \
+      *) echo "unsupported TARGETARCH ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && mkdir -p /out \
+    && curl -fsSL --http1.1 --retry 5 --retry-all-errors --retry-delay 5 \
+         -o /out/kubectl "https://dl.k8s.io/release/v1.30.8/bin/linux/${TARGETARCH}/kubectl" \
+    && echo "${KUBECTL_SHA256}  /out/kubectl" | sha256sum -c \
+    && chmod +x /out/kubectl
 
 ARG TARGETOS
-ARG TARGETARCH
 ARG GOPROXY=https://proxy.golang.org,direct
 ARG OPL_SOURCE_SHA
 RUN printf '%s' "$OPL_SOURCE_SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "opl_source_sha_invalid" >&2; exit 1; }
@@ -21,16 +32,17 @@ COPY services /src/services
 COPY apps/console-bff /src/apps/console-bff
 COPY cmd/opl-cloud /src/cmd/opl-cloud
 RUN --mount=type=cache,id=opl-gomod,target=/go/pkg/mod --mount=type=cache,id=opl-gobuild-$TARGETARCH,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOPROXY="$GOPROXY" go build -ldflags "-X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" -o /out/opl-cloud ./cmd/opl-cloud \
-    && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOPROXY="$GOPROXY" go -C services/fabric build -ldflags "-X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" -o /out/opl-tencent-provisioner ./cmd/opl-tencent-provisioner \
-    && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOPROXY="$GOPROXY" go -C services/fabric build -ldflags "-X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" -o /out/opl-node-image-retire ./cmd/opl-node-image-retire \
-    && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOPROXY="$GOPROXY" go -C packages/contracts/go build -ldflags "-X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" -o /out/opl-owner-probe ./cmd/opl-owner-probe \
+    export CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOPROXY \
+    && go build -ldflags "-X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" -o /out/opl-cloud ./cmd/opl-cloud \
+    && go build -ldflags "-X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" -o /out/opl-tencent-provisioner ./services/fabric/cmd/opl-tencent-provisioner \
+    && go build -ldflags "-X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" -o /out/opl-node-image-retire ./services/fabric/cmd/opl-node-image-retire \
+    && go build -ldflags "-X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" -o /out/opl-owner-probe ./packages/contracts/go/cmd/opl-owner-probe \
     && ln -s opl-cloud /out/opl-cloud-composition \
     && for bin in opl-capability opl-build opl-runtime-control opl-workspace opl-resource-catalog opl-serve opl-gateway-integration opl-fabric opl-ledger opl-console-bff; do \
       ln -s opl-cloud "/out/$bin" || exit 1; \
     done
 
-FROM docker:29.10.0-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509b7d7a7030740d6d AS docker-cli
+FROM docker:29.10.1-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25 AS docker-cli
 
 FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:367679cf9792759492a486e4aa4b421764d71a9546a6dae8aab81a99eb797b3e AS build
 
@@ -45,7 +57,6 @@ RUN npm run build
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 
 WORKDIR /app
-ARG TARGETARCH
 # The Console bundle is baked here, so its identity is an image-level fact, not a
 # deployment choice: the same digest carries the cloud identity, and the Console
 # reaches the Console BFF's /api/v2 surface. The runtime stage therefore
@@ -58,15 +69,6 @@ LABEL opl.cloud.console-identity=$VITE_CONSOLE_IDENTITY
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl \
-  && curl -fsSL --http1.1 --retry 5 --retry-all-errors --retry-delay 5 \
-       -o /usr/local/bin/kubectl "https://dl.k8s.io/release/v1.30.8/bin/linux/${TARGETARCH}/kubectl" \
-  && case "${TARGETARCH}" in \
-       amd64) KUBECTL_SHA256="7f39bdcf768ce4b8c1428894c70c49c8b4d2eee52f3606eb02f5f7d10f66d692" ;; \
-       arm64) KUBECTL_SHA256="e51d6a76fade0871a9143b64dc62a5ff44f369aa6cb4b04967d93798bf39d15b" ;; \
-       *) echo "unsupported TARGETARCH ${TARGETARCH}" >&2; exit 1 ;; \
-     esac \
-  && echo "${KUBECTL_SHA256}  /usr/local/bin/kubectl" | sha256sum -c \
-  && chmod +x /usr/local/bin/kubectl \
   && groupadd --gid 1000 opl \
   && useradd --uid 1000 --gid 1000 --shell /usr/sbin/nologin --create-home opl \
   && rm -rf /var/lib/apt/lists/*
