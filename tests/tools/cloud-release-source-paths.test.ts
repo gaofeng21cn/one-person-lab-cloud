@@ -12,7 +12,7 @@ import { RELEASE_SOURCE_PATHS, verifyReleaseSourcePaths } from "../../tools/clou
 const hash = (value: string) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
 const sha = "a".repeat(40);
 const digest = (value: string) => `sha256:${value.repeat(64)}`;
-async function fixture() {
+async function fixture(shards = 2) {
   const root = await mkdtemp(join(tmpdir(), "cloud-release-paths-"));
   const contract = JSON.parse(await readFile("packages/contracts/opl-cloud-candidate-receipt-contract.json", "utf8"));
   const candidate = {
@@ -30,7 +30,8 @@ async function fixture() {
   }
   const run = { id: 77, run_attempt: 1, repository: { full_name: candidate.product.repository }, head_sha: sha,
     path: ".github/workflows/pull-request-ci.yml", event: "pull_request", status: "completed", conclusion: "success" };
-  const jobs = { total_count: 6, jobs: ["source", "go", "browser (1/2)", "browser (2/2)", "dependency-review", "validate"].map(name =>
+  const browserJobs = Array.from({ length: shards }, (_, index) => `browser (${index + 1}/${shards})`);
+  const jobs = { total_count: 4 + shards, jobs: ["source", "go", ...browserJobs, "dependency-review", "validate"].map(name =>
     ({ name, run_id: 77, head_sha: sha, status: "completed", conclusion: "success" })) };
   return { root, candidate, run, jobs, input: { candidate, productRoot: root, run, jobs } };
 }
@@ -56,6 +57,31 @@ test("source evidence binds exact completed CI and entry bytes without claiming 
     }
     await assert.rejects(verifyReleaseSourcePaths({ ...f.input, jobs: { ...f.jobs, total_count: 7 } }), /release_source_ci_invalid/);
     await assert.rejects(verifyReleaseSourcePaths({ ...f.input, jobs: { jobs: [], total_count: 0 } }), /release_source_ci_invalid/);
+  } finally { await rm(f.root, { recursive: true, force: true }); }
+});
+
+test("source CI admits four complete browser shards and rejects incomplete or unproven sets", async () => {
+  const f = await fixture(4);
+  try {
+    const jobs = f.jobs.jobs;
+    const shard = jobs.find((job) => job.name === "browser (4/4)")!;
+    const others = jobs.filter((job) => job !== shard);
+    const verify = (rows: typeof jobs) => verifyReleaseSourcePaths({
+      ...f.input, jobs: { jobs: rows, total_count: rows.length }
+    });
+    assert.equal((await verify([...jobs].reverse())).status, "source_verified");
+    await assert.rejects(verify(others), /release_source_ci_invalid/);
+    await assert.rejects(verify([...jobs, jobs[0]]), /release_source_ci_invalid/);
+    for (const patch of [
+      { name: "browser (3/4)" }, { name: "browser (4/5)" }, { name: "browser (5/4)" },
+      { conclusion: "skipped" }, { conclusion: "failure" }, { status: "in_progress" },
+      { run_id: 78 }, { head_sha: "f".repeat(40) },
+    ]) {
+      await assert.rejects(verify([...others, { ...shard, ...patch }]), /release_source_ci_invalid/);
+    }
+    await assert.rejects(verify([...jobs, shard]), /release_source_ci_invalid/);
+    await assert.rejects(verify([...jobs.filter((job) => !job.name.startsWith("browser ")),
+      { ...shard, name: "browser (1/1)" }]), /release_source_ci_invalid/);
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });
 

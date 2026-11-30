@@ -64,9 +64,9 @@ test("the product image compiles the unified opl-cloud binary with owner symlink
 
   for (const [binary, command] of [
     ["opl-cloud", "./cmd/opl-cloud"],
-    ["opl-tencent-provisioner", "./cmd/opl-tencent-provisioner"],
-    ["opl-node-image-retire", "./cmd/opl-node-image-retire"],
-    ["opl-owner-probe", "./cmd/opl-owner-probe"]
+    ["opl-tencent-provisioner", "./services/fabric/cmd/opl-tencent-provisioner"],
+    ["opl-node-image-retire", "./services/fabric/cmd/opl-node-image-retire"],
+    ["opl-owner-probe", "./packages/contracts/go/cmd/opl-owner-probe"]
   ]) {
     assert.ok(goBuildStage.includes(`-o /out/${binary} ${command}`), `go-build must build ${binary}`);
   }

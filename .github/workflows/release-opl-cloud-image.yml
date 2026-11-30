@@ -135,7 +135,20 @@ jobs:
           }
           validate_candidate_run "$authority/candidate-run.json" "$CANDIDATE_RUN_ID" "$PRODUCT_REPOSITORY" ".github/workflows/build-opl-cloud-candidate.yml"
           validate_run "$authority/local-run.json" "$LOCAL_QUALIFICATION_RUN_ID" "$PRODUCT_REPOSITORY" ".github/workflows/clean-host-qualification.yml"
-          validate_run "$authority/instance-deployment-run.json" "$INSTANCE_DEPLOYMENT_RUN_ID" "$INSTANCE_REPOSITORY" ".github/workflows/deployment-verify.yml"
+          deployment_workflow="$(jq -r .path "$authority/instance-deployment-run.json")"
+          case "$deployment_workflow" in
+            .github/workflows/deployment-verify.yml)
+              deployment_artifact="opl-cloud-deployment-verification-$INSTANCE_DEPLOYMENT_RUN_ID"
+              ;;
+            .github/workflows/install-upgrade.yml)
+              deployment_attempt="$(jq -r .run_attempt "$authority/instance-deployment-run.json")"
+              [[ "$deployment_attempt" =~ ^[1-9][0-9]*$ ]]
+              # The reusable verifier uploads redacted evidence.json under this name.
+              deployment_artifact="install-upgrade-$INSTANCE_DEPLOYMENT_RUN_ID-$deployment_attempt-verification"
+              ;;
+            *) echo "Unsupported Instance installation evidence workflow." >&2; exit 1 ;;
+          esac
+          validate_run "$authority/instance-deployment-run.json" "$INSTANCE_DEPLOYMENT_RUN_ID" "$INSTANCE_REPOSITORY" "$deployment_workflow"
           attempt="$(jq -r .run_attempt "$authority/candidate-run.json")"
           [[ "$attempt" =~ ^[1-9][0-9]*$ ]]
           candidate_artifact="opl-cloud-candidate-$PRODUCT_SHA-$attempt"
@@ -147,10 +160,11 @@ jobs:
           }
           require_artifact "$authority/candidate-artifacts.json" "$candidate_artifact" "$CANDIDATE_RUN_ID"
           require_artifact "$authority/local-artifacts.json" "local-workspace-qualification" "$LOCAL_QUALIFICATION_RUN_ID"
-          require_artifact "$authority/deployment-artifacts.json" "opl-cloud-deployment-verification-$INSTANCE_DEPLOYMENT_RUN_ID" "$INSTANCE_DEPLOYMENT_RUN_ID"
+          require_artifact "$authority/deployment-artifacts.json" "$deployment_artifact" "$INSTANCE_DEPLOYMENT_RUN_ID"
           {
             echo "candidate_artifact=$candidate_artifact"
             echo "candidate_run_attempt=$attempt"
+            echo "deployment_artifact=$deployment_artifact"
             echo "deployment_authority_sha=$(jq -r .head_sha "$authority/instance-deployment-run.json")"
           } >> "$GITHUB_OUTPUT"
           echo "OPL_RELEASE_AUTHORITY=$authority" >> "$GITHUB_ENV"
@@ -180,6 +194,8 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24"
+          cache: npm
+          cache-dependency-path: product-source/package-lock.json
       - name: Download exact Candidate bundle
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -197,7 +213,7 @@ jobs:
       - name: Download exact Instance installation verification
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: opl-cloud-deployment-verification-${{ inputs.instance_deployment_verification_run_id }}
+          name: ${{ steps.evidence.outputs.deployment_artifact }}
           path: evidence/instance-deployment
           github-token: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
           repository: gaofeng21cn/opl-instance-medopl

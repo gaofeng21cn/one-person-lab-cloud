@@ -384,7 +384,13 @@ if (enabled) test("the Cloud backend container is one deployable business unit",
   // which environment variables it reads. This suite renders it and reads the
   // resolved per-owner environments out of the rendering, so no address, token
   // or path is written down here.
-  type RenderedService = { command?: string | string[]; environment?: Record<string, string>; image?: string };
+  type RenderedService = {
+    command?: string | string[];
+    environment?: Record<string, string>;
+    image?: string;
+    user?: string;
+    cap_add?: string[];
+  };
   let renderedServices: Record<string, RenderedService> = {};
   const ownerEnvironment = new Map<string, Record<string, string>>();
   let postgresImage = "postgres:16.8-bookworm";
@@ -431,9 +437,10 @@ if (enabled) test("the Cloud backend container is one deployable business unit",
     timeout: string,
     topologyPath: string
   ) => {
-    const argumentsList = [
-      "run", "-d", "--name", name, "--network", network, "--user", "root", "--cap-add", "SYS_ADMIN"
-    ];
+    const published = renderedServices["cloud-backend"];
+    const argumentsList = ["run", "-d", "--name", name, "--network", network];
+    if (published.user) argumentsList.push("--user", published.user);
+    for (const capability of published.cap_add ?? []) argumentsList.push("--cap-add", capability);
     argumentsList.push(
       "-v", `${pkiDir}:/pki:ro`,
       // The Local-Docker provider drives the host daemon and has no daemon of
