@@ -365,16 +365,27 @@ func (a *agentExecutionAdapter) Credentials(ctx context.Context, c *api.RuntimeD
 func placementFor(target ExecutionTarget, workspaceID string) tkeapply.Placement {
 	placement := target.Placement
 	return tkeapply.Placement{
-		AccountID:          target.Binding.GetAccountId(),
-		WorkspaceID:        workspaceID,
-		ComputeID:          target.Binding.GetComputeAllocationId(),
-		StorageVolumeID:    target.Binding.GetStorageVolumeId(),
-		ComputeNodeName:    placement.GetComputeNodeName(),
-		ComputePackageID:   placement.GetComputePackageId(),
-		ComputeNodePoolID:  placement.GetComputeNodePoolId(),
-		ComputeMachineName: placement.GetComputeMachineName(),
-		ComputeInstanceID:  placement.GetComputeInstanceId(),
-		StoragePVCName:     placement.GetStoragePvcName(),
+		AccountID:            target.Binding.GetAccountId(),
+		WorkspaceID:          workspaceID,
+		ComputeID:            target.Binding.GetComputeAllocationId(),
+		StorageVolumeID:      target.Binding.GetStorageVolumeId(),
+		ComputeNodeName:      placement.GetComputeNodeName(),
+		ComputePackageID:     placement.GetComputePackageId(),
+		ComputeNodePoolID:    placement.GetComputeNodePoolId(),
+		ComputeMachineName:   placement.GetComputeMachineName(),
+		ComputeInstanceID:    placement.GetComputeInstanceId(),
+		StoragePVCName:       placement.GetStoragePvcName(),
+		ExecutionSubstrate:   placement.GetExecutionSubstrate(),
+		FabricTargetID:       placement.GetFabricTargetId(),
+		Region:               placement.GetRegion(),
+		AvailabilityZones:    placement.GetAvailabilityZones(),
+		CPUType:              placement.GetCpuType(),
+		CPUMillicores:        placement.GetCpuMillicores(),
+		MemoryMiB:            placement.GetMemoryMiB(),
+		GPUType:              placement.GetGpuType(),
+		GPUCount:             placement.GetGpuCount(),
+		NetworkIsolationMode: placement.GetNetworkIsolationMode(),
+		PodSecurityGroupIDs:  placement.GetPodSecurityGroupIds(),
 	}
 }
 

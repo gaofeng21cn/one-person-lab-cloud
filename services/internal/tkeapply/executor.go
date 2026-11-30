@@ -47,6 +47,7 @@ type Installation struct {
 // installation's single typed Kubernetes API boundary (k8s.io/client-go) and
 // refuses any mutation that targets the installation's own protected compute.
 type Executor struct {
+	superNodeWorkload bool
 	// ImageCommand reads OCI CMD for the exact approved image/platform. Tests may
 	// inject the registry transport; production uses the installation pull Secret
 	// via go-containerregistry in memory.
@@ -110,6 +111,9 @@ func (e *Executor) applyConfigError() error {
 func (e *Executor) checkMutation(target protectedresource.Target) error {
 	if err := e.clusterAccessError(); err != nil {
 		return err
+	}
+	if e.superNodeWorkload && target == (protectedresource.Target{}) {
+		return nil
 	}
 	return e.Guard.Check(target)
 }

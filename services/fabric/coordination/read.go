@@ -3,6 +3,7 @@ package coordination
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +21,7 @@ import (
 // ReadResources returns only Fabric's persisted facts. Missing provider
 // references remain not_dispatched and cannot become execution bindings.
 func (s *Service) ReadResources(ctx context.Context, r *api.ResourceReadbackRequest) (*api.ResourceReadback, error) {
-	if err := peer(ctx, owneridentity.Workspace.Service(), owneridentity.Serve.Service(), owneridentity.ConsoleBFF); err != nil {
+	if err := peer(ctx, owneridentity.Workspace.Service(), owneridentity.Serve.Service(), owneridentity.Ledger.Service(), owneridentity.ConsoleBFF); err != nil {
 		return nil, err
 	}
 	if err := ownerservice.ValidateCallContext(ctx, r.GetContext()); err != nil {
@@ -28,6 +29,11 @@ func (s *Service) ReadResources(ctx context.Context, r *api.ResourceReadbackRequ
 	}
 	caller, _ := ownerservice.PeerOwner(ctx)
 	operatorRead := caller == owneridentity.ConsoleBFF
+	ledgerRead := caller == owneridentity.Ledger.Service()
+	if ledgerRead && (strings.TrimSpace(r.GetWorkspaceId()) == "" ||
+		(r.GetResourceSetId() == "" && r.GetResourceActionId() == "") || r.GetOriginalProvisionIdempotencyKey() != "") {
+		return nil, status.Error(codes.InvalidArgument, "Ledger resource reads require a Workspace and resource set or action")
+	}
 	if operatorRead {
 		call := r.GetContext()
 		if strings.TrimSpace(call.GetSessionId()) == "" || call.GetAcceptedOperationGrantId() != "" {
@@ -52,9 +58,30 @@ func (s *Service) ReadResources(ctx context.Context, r *api.ResourceReadbackRequ
 	}
 	defer tx.Rollback()
 	setID := r.GetResourceSetId()
+	var actionKind, actionObservation, actionArchiveKey string
 	if r.GetResourceActionId() != "" {
 		var actionSet string
-		if err = tx.QueryRowContext(ctx, `SELECT resource_set_id FROM fabric.resource_actions WHERE id=$1 OR command_id=$1 ORDER BY created_at DESC LIMIT 1`, r.ResourceActionId).Scan(&actionSet); err != nil {
+		if ledgerRead {
+			// Resolve within the requested Workspace first. An action's database
+			// ID and Workspace command ID have independent uniqueness constraints.
+			// A reference matching both in this Workspace is ambiguous.
+			var matches int
+			err = tx.QueryRowContext(ctx, `SELECT a.resource_set_id,a.action,a.observation_result,
+				COALESCE(a.approved_input->'readback'->>'archiveObjectKey',''),count(*) OVER()
+				FROM fabric.resource_actions a JOIN fabric.resource_sets rs ON rs.id=a.resource_set_id
+				WHERE rs.workspace_id=$2 AND (a.id=$1 OR a.command_id=$1)
+				ORDER BY a.id LIMIT 1`, r.ResourceActionId, r.WorkspaceId).
+				Scan(&actionSet, &actionKind, &actionObservation, &actionArchiveKey, &matches)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, status.Error(codes.PermissionDenied, "resource action does not belong to the requested Workspace")
+			}
+			if err == nil && matches != 1 {
+				return nil, status.Error(codes.DataLoss, "resource action reference is ambiguous")
+			}
+		} else {
+			err = tx.QueryRowContext(ctx, `SELECT resource_set_id FROM fabric.resource_actions WHERE id=$1 OR command_id=$1 ORDER BY created_at DESC LIMIT 1`, r.ResourceActionId).Scan(&actionSet)
+		}
+		if err != nil {
 			return nil, persistenceError(err)
 		}
 		if setID != "" && actionSet != setID {
@@ -65,8 +92,14 @@ func (s *Service) ReadResources(ctx context.Context, r *api.ResourceReadbackRequ
 	var tenant, workspace, observation string
 	var observed sql.NullTime
 	var updated time.Time
-	if err = tx.QueryRowContext(ctx, `SELECT tenant_id,workspace_id,observation_result,observed_at,updated_at FROM fabric.resource_sets WHERE id=$1`, setID).Scan(&tenant, &workspace, &observation, &observed, &updated); err != nil {
+	var stopped, archived, archiveConfirmed sql.NullTime
+	var archiveKey, archiveSHA sql.NullString
+	var archiveSize sql.NullInt64
+	if err = tx.QueryRowContext(ctx, `SELECT tenant_id,workspace_id,observation_result,observed_at,updated_at,stopped_at,archived_at,archive_object_key,archive_sha256,archive_size_bytes,archive_confirmed_at FROM fabric.resource_sets WHERE id=$1`, setID).Scan(&tenant, &workspace, &observation, &observed, &updated, &stopped, &archived, &archiveKey, &archiveSHA, &archiveSize, &archiveConfirmed); err != nil {
 		return nil, persistenceError(err)
+	}
+	if ledgerRead && workspace != r.GetWorkspaceId() {
+		return nil, status.Error(codes.PermissionDenied, "resource set belongs to another Workspace")
 	}
 	if operatorRead {
 		if workspace != r.GetWorkspaceId() {
@@ -83,6 +116,15 @@ func (s *Service) ReadResources(ctx context.Context, r *api.ResourceReadbackRequ
 		return nil, status.Error(codes.DataLoss, "invalid Fabric resource observation")
 	}
 	out := &api.ResourceReadback{ResourceSetId: setID, WorkspaceId: workspace, ResourceVersion: strconv.FormatInt(updated.UnixNano(), 10), Outcome: api.Observation(value)}
+	out.PodAbsent = stopped.Valid || (archived.Valid && archiveConfirmed.Valid)
+	if archiveConfirmed.Valid && archiveKey.String != "" && archiveSHA.String != "" && archiveSize.Int64 > 0 {
+		out.ArchiveObjectKey, out.ArchiveSha256, out.ArchiveSizeBytes = &archiveKey.String, &archiveSHA.String, &archiveSize.Int64
+	}
+	if ledgerRead && actionKind == "archive" &&
+		(actionObservation != "confirmed" || !archived.Valid || out.GetArchiveObjectKey() == "" ||
+			(actionArchiveKey != "" && actionArchiveKey != out.GetArchiveObjectKey())) {
+		return nil, status.Error(codes.FailedPrecondition, "archive action does not identify the Workspace's confirmed archive")
+	}
 	if observed.Valid {
 		out.ObservedAt = timestamppb.New(observed.Time)
 	}
@@ -110,6 +152,9 @@ func (s *Service) ReadResources(ctx context.Context, r *api.ResourceReadbackRequ
 		resourceFacts++
 		fact.State = state
 		switch {
+		case archived.Valid && fact.Kind == DeletionKindStorage && !deletedAt.Valid:
+			fact.State = DeletionStateAbsent
+			fact.ReceiptId = out.GetArchiveObjectKey()
 		case deletedAt.Valid:
 			// Absence exists only as the owning surface's confirmed readback; the
 			// deletion evidence reference names it.
@@ -160,7 +205,7 @@ func (s *Service) ReadResources(ctx context.Context, r *api.ResourceReadbackRequ
 		out.Resources = append(out.Resources, fact)
 	}
 	out.AbsenceConfirmed = allKindsAbsent && resourceFacts > 0 && released == resourceFacts
-	if observation == "confirmed" && !out.AbsenceConfirmed {
+	if observation == "confirmed" && !out.AbsenceConfirmed && !(archived.Valid && out.GetArchiveObjectKey() != "") {
 		result, readErr := readResourceResult(ctx, tx, setID)
 		if readErr != nil || result.Binding == nil || result.Binding.AccountId == "" || result.Binding.ComputeAllocationId == "" || result.Binding.StorageVolumeId == "" || result.Binding.DataAttachmentId == "" || result.Binding.DataAttachmentOperationId == "" {
 			return nil, status.Error(codes.DataLoss, "confirmed resources lack provider execution evidence")
@@ -169,7 +214,10 @@ func (s *Service) ReadResources(ctx context.Context, r *api.ResourceReadbackRequ
 		// The workload executor schedules the Workspace application onto the exact
 		// node and prepaid storage this confirmed resource set landed on, so the
 		// same provider mutation's placement facts are projected here.
-		out.ApplicationPlacement = fabric.ApplicationExecutionPlacement(result.Compute, result.Storage)
+		out.ApplicationPlacement = result.Placement
+		if out.ApplicationPlacement == nil {
+			out.ApplicationPlacement = fabric.ApplicationExecutionPlacement(result.Compute, result.Storage)
+		}
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, persistenceError(err)

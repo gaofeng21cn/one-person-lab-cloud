@@ -333,3 +333,16 @@ func TestDomainEventEvidenceCarriesTheSameSecretGate(t *testing.T) {
 		t.Fatal("secret gate refused the legal policy event shape")
 	}
 }
+
+func TestServerlessWalletObservation(t *testing.T) {
+	for _, test := range []struct{ kind, purpose string }{
+		{"charge", "serverless_ceiling"}, {"stop_refund", "serverless_stop_refund"},
+	} {
+		p := &api.WalletOperationObservedEvent{WalletOperationId: "wallet", WorkspaceId: "ws", Kind: test.kind, Status: "confirmed", AmountUsdMicros: 1, Purpose: &test.purpose}
+		event := &api.EventEnvelope{Owner: "gateway", AggregateId: p.WalletOperationId}
+		got, _, err := walletObservedEvidence(event, p)
+		if err != nil || got != "completed" {
+			t.Fatalf("wallet observation: %s %v", got, err)
+		}
+	}
+}

@@ -52,6 +52,8 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 		switch typed := provider.(type) {
 		case *fabric.LocalDockerProvider:
 			dispatcher = coordination.NewLocalDispatcher(fabricService, typed)
+		case *fabric.TencentServerlessProvider:
+			dispatcher = coordination.NewTencentServerlessDispatcher(typed)
 		case *fabric.TencentProvider:
 			dispatcher = coordination.NewTencentDispatcher(fabricService, typed)
 		}
@@ -108,10 +110,12 @@ func SelectedProvider(env ownerservice.ModuleEnv) (fabric.Provider, error) {
 	switch name {
 	case "local-docker":
 		return fabric.NewLocalDockerProviderWithEnv(env.Env, env.Lookup), nil
+	case fabric.TencentServerlessProviderName:
+		return fabric.NewTencentServerlessProviderWithEnv(env.Env)
 	case "tencent-tke":
 		return fabric.NewTencentProviderWithEnv(env.Env), nil
 	default:
-		return nil, errors.New("OPL_FABRIC_PROVIDER must be local-docker or tencent-tke")
+		return nil, errors.New("OPL_FABRIC_PROVIDER must be local-docker, tencent-tke or tencent-tke-serverless")
 	}
 }
 

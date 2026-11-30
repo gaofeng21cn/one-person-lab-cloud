@@ -57,7 +57,8 @@ func (s *Service) RunOnce(ctx context.Context) error {
 	// row for the existing freshly authorized DeleteWorkspace replay instead of
 	// guessing its cause from a retry count and dispatching another owner call.
 	rows, err := s.Store.DB().QueryContext(ctx, `SELECT o.id FROM workspace.operations o
-		WHERE o.kind IN ('create_workspace','delete_workspace','suspend_workspace','resume_workspace','renew_workspace','revive_workspace','resize_workspace','apply_scheduled_plan_change') AND o.status IN ('accepted','running','awaiting_confirmation','needs_attention')
+		WHERE o.kind IN ('create_workspace','delete_workspace','suspend_workspace','resume_workspace','renew_workspace','revive_workspace','resize_workspace','apply_scheduled_plan_change','stop_workspace','start_workspace','archive_workspace','restore_workspace') AND o.status IN ('accepted','running','awaiting_confirmation','needs_attention')
+		AND NOT (o.kind='archive_workspace' AND o.status='needs_attention' AND COALESCE(o.accepted_input->>'authorizationContextId','')='')
 		AND NOT (o.kind IN ('delete_workspace','suspend_workspace','resume_workspace','renew_workspace','revive_workspace','resize_workspace','apply_scheduled_plan_change') AND o.status='needs_attention')
 		AND (o.worker_lease_until IS NULL OR o.worker_lease_until<now())
 		AND NOT EXISTS (SELECT 1 FROM workspace.saga_steps st WHERE st.operation_id=o.id AND st.next_attempt_at>now())
@@ -183,6 +184,9 @@ func (s *Service) Resume(ctx context.Context, operationID string) error {
 	if op.Kind == applyScheduledPlanChangeKind {
 		return s.resumeScheduledPlanChange(ctx, operationID)
 	}
+	if _, ok := serverlessOperations[op.Kind]; ok {
+		return s.resumeServerless(ctx, op)
+	}
 	if op.Kind != "create_workspace" {
 		return status.Error(codes.FailedPrecondition, "operation is not a Workspace launch")
 	}
@@ -218,7 +222,7 @@ func (s *Service) Resume(ctx context.Context, operationID string) error {
 		if err != nil {
 			return err
 		}
-		request := &api.AcceptedOperationGrantRequest{AuthorizationContextId: a.AuthorizationContextID, OwnerCommitEvidence: e, AllowedActions: continuationActions}
+		request := &api.AcceptedOperationGrantRequest{AuthorizationContextId: a.AuthorizationContextID, OwnerCommitEvidence: e, AllowedActions: launchActions(offer)}
 		if err = s.beginStep(ctx, op, token, "grant", 0, "tenant", "identity_verification", request); err != nil {
 			return err
 		}
@@ -257,13 +261,23 @@ func (s *Service) Resume(ctx context.Context, operationID string) error {
 	if err = validateAcceptance(op, offer, accepted); err != nil {
 		return err
 	}
+	serverless := accepted.GetResourcePlan().GetBillingMode() == serverlessCeiling
+	if serverless {
+		if a.InstanceAuthorizationReference == "" {
+			return s.failedCall(ctx, op, token, "capacity_preflight", "resource_preflight", result,
+				status.Error(codes.FailedPrecondition, "serverless Instance authorization reference is unavailable"))
+		}
+		if err = s.serverlessPreflight(ctx, op, token, accepted, result.ResourceSetID, "deploy", &result); err != nil {
+			return err
+		}
+	}
 	// Fabric may durably accept the original resource operation while its
 	// provider allocation is still pending. Keep replaying that same operation
 	// until Workspace has an owner readback that proves the exact resource set;
 	// persisting only the Fabric operation id must not strand a launch at
 	// awaiting_confirmation.
-	if result.FabricOperationID == "" || result.ResourceSetID == "" || !resourceReadbackConfirmed(result.ResourceReadback, op.ResourceID, result.ResourceSetID) {
-		if err = s.ensureResources(ctx, op, token, accepted, "", &result); err != nil {
+	if !serverless && (result.FabricOperationID == "" || result.ResourceSetID == "" || !resourceReadbackConfirmed(result.ResourceReadback, op.ResourceID, result.ResourceSetID)) {
+		if err = s.ensureResources(ctx, op, token, accepted, "", "", &result); err != nil {
 			return err
 		}
 	}
@@ -282,8 +296,11 @@ func (s *Service) Resume(ctx context.Context, operationID string) error {
 		// provisioned for it. The recorded refusal is the operation's outcome.
 		return nil
 	}
+	if serverless && receiptID == "" {
+		return nil
+	}
 	if receiptID != "" {
-		if err = s.ensureResources(ctx, op, token, accepted, receiptID, &result); err != nil {
+		if err = s.ensureResources(ctx, op, token, accepted, receiptID, a.InstanceAuthorizationReference, &result); err != nil {
 			if code := resourcePermissionError(err); code != "" && result.FabricOperationID != "" && result.ResourceSetID != "" {
 				return s.readResourceCloseout(ctx, op, token, code, &result)
 			}
@@ -374,8 +391,11 @@ func resourcePermissionError(err error) string {
 	}
 }
 
-func (s *Service) ensureResources(ctx context.Context, op ownerstore.Operation, token string, accepted *api.QuoteAcceptance, receiptID string, result *orderResult) error {
+func (s *Service) ensureResources(ctx context.Context, op ownerstore.Operation, token string, accepted *api.QuoteAcceptance, receiptID, instanceReference string, result *orderResult) error {
 	request := &api.EnsureResourcesCommand{Context: continuation(op, result.GrantID, "ensure_resources"), WorkspaceId: op.ResourceID, ObligationId: op.ID, Plan: accepted.ResourcePlan, QuoteAcceptance: accepted, ConfirmedChargeReceiptId: receiptID}
+	if accepted.GetResourcePlan().GetBillingMode() == serverlessCeiling {
+		request.InstanceAuthorizationReference = instanceReference
+	}
 	if err := s.beginStep(ctx, op, token, "ensure_resources", 2, "fabric", "resource_preflight", request); err != nil {
 		return err
 	}
@@ -516,6 +536,12 @@ func (s *Service) checkpointBytes(ctx context.Context, op ownerstore.Operation, 
 	_, err = tx.ExecContext(ctx, `UPDATE workspace.saga_steps SET observation_result=$3,owner_result_ref=NULLIF($4,''),error_code=NULLIF($5,''),confirmed_at=CASE WHEN $3='confirmed' THEN now() ELSE NULL END,next_attempt_at=CASE WHEN $3='unknown' THEN now()+make_interval(secs=>$6) ELSE NULL END,updated_at=now() WHERE operation_id=$1 AND step_key=$2`, op.ID, step, stepObservation, ownerRef, stepCode, retryDelay.Seconds())
 	if err != nil {
 		return dbError(err)
+	}
+	if state == "failed" && op.Kind == restoreWorkspaceKind {
+		if _, err = tx.ExecContext(ctx, `UPDATE workspace.workspaces SET status='archived_cold',version=version+1,updated_at=now()
+			WHERE id=$1 AND status='restoring' AND suspend_reason=''`, op.ResourceID); err != nil {
+			return dbError(err)
+		}
 	}
 	if state == "failed" {
 		_, err = tx.ExecContext(ctx, `UPDATE workspace.workspaces SET status='failed',version=version+1,updated_at=now() WHERE id=$1 AND active_operation_id=$2`, op.ResourceID, op.ID)

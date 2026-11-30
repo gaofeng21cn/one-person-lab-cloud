@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"math"
+	"math/big"
+	"slices"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -41,17 +43,21 @@ func (s *Service) resolvePrice(ctx context.Context, tx *sql.Tx, computePlanID, s
 	if resolution.Price, err = s.effectivePricePolicy(ctx, tx, computePlanID, storagePlanID, at); err != nil {
 		return nil, err
 	}
-	if resolution.Refund, err = s.effectiveRefundPolicy(ctx, tx, at); err != nil {
+	algorithm := deleteRefundAlgorithm
+	if resolution.Price.DailyUsdMicros != nil {
+		algorithm = stopRefundAlgorithm
+	}
+	if resolution.Refund, err = s.effectiveRefundPolicy(ctx, tx, at, algorithm); err != nil {
 		return nil, err
 	}
-	if resolution.Retention, err = s.effectiveRetentionPolicy(ctx, tx, at); err != nil {
+	if resolution.Retention, err = s.effectiveRetentionPolicy(ctx, tx, at, resolution.Refund.GetRetentionPolicyVersionId(), algorithm == stopRefundAlgorithm); err != nil {
 		return nil, err
 	}
 	return resolution, nil
 }
 
 func (s *Service) effectivePricePolicy(ctx context.Context, tx *sql.Tx, computePlanID, storagePlanID string, at time.Time) (*api.PricePolicyVersion, error) {
-	row := tx.QueryRowContext(ctx, `SELECT id,version_label,compute_plan_id,storage_plan_id,compute_monthly_usd_micros,storage_monthly_usd_micros,product_monthly_usd_micros,currency,renewal_rules,valid_from,valid_until,created_at,period_months,plan_change_policy_version FROM resource_catalog.price_policy_versions WHERE compute_plan_id=$1 AND storage_plan_id=$2 AND valid_from<=$3 ORDER BY valid_from DESC,id DESC LIMIT 1`, computePlanID, storagePlanID, at)
+	row := tx.QueryRowContext(ctx, `SELECT `+pricePolicyCols+` FROM resource_catalog.price_policy_versions WHERE compute_plan_id=$1 AND storage_plan_id=$2 AND valid_from<=$3 ORDER BY valid_from DESC,id DESC LIMIT 1`, computePlanID, storagePlanID, at)
 	version, err := s.scanPricePolicy(row)
 	if err != nil {
 		return nil, status.Error(codes.FailedPrecondition, "the exact compute and storage plan pair has no approved price")
@@ -62,8 +68,8 @@ func (s *Service) effectivePricePolicy(ctx context.Context, tx *sql.Tx, computeP
 	return version, nil
 }
 
-func (s *Service) effectiveRefundPolicy(ctx context.Context, tx *sql.Tx, at time.Time) (*api.RefundPolicyVersion, error) {
-	v, err := scanRefundPolicy(tx.QueryRowContext(ctx, `SELECT id,version_label,algorithm,retention_policy_version_id,customer_terms,valid_from,valid_until,created_at FROM resource_catalog.refund_policy_versions WHERE valid_from<=$1 ORDER BY valid_from DESC,id DESC LIMIT 1`, at))
+func (s *Service) effectiveRefundPolicy(ctx context.Context, tx *sql.Tx, at time.Time, algorithm string) (*api.RefundPolicyVersion, error) {
+	v, err := scanRefundPolicy(tx.QueryRowContext(ctx, `SELECT id,version_label,algorithm,retention_policy_version_id,customer_terms,valid_from,valid_until,created_at FROM resource_catalog.refund_policy_versions WHERE valid_from<=$1 AND algorithm=$2 ORDER BY valid_from DESC,id DESC LIMIT 1`, at, algorithm))
 	if err != nil {
 		return nil, status.Error(codes.FailedPrecondition, "no approved refund policy is effective")
 	}
@@ -73,8 +79,8 @@ func (s *Service) effectiveRefundPolicy(ctx context.Context, tx *sql.Tx, at time
 	return v, nil
 }
 
-func (s *Service) effectiveRetentionPolicy(ctx context.Context, tx *sql.Tx, at time.Time) (*api.RetentionPolicyVersion, error) {
-	return scanRetentionPolicy(tx.QueryRowContext(ctx, `SELECT id,version_label,workspace_data_disposition,package_history_disposition,build_history_disposition,tenant_restore_days,customer_terms,created_at FROM resource_catalog.retention_policy_versions WHERE valid_from<=$1 ORDER BY valid_from DESC,id DESC LIMIT 1`, at))
+func (s *Service) effectiveRetentionPolicy(ctx context.Context, tx *sql.Tx, at time.Time, linkedID string, linked bool) (*api.RetentionPolicyVersion, error) {
+	return scanRetentionPolicy(tx.QueryRowContext(ctx, `SELECT id,version_label,workspace_data_disposition,package_history_disposition,build_history_disposition,tenant_restore_days,customer_terms,created_at,hot_retention_hours,cold_retention_days FROM resource_catalog.retention_policy_versions WHERE valid_from<=$1 AND (NOT $2 OR id=$3) ORDER BY valid_from DESC,id DESC LIMIT 1`, at, linked, linkedID))
 }
 
 // quoteSnapshot is the immutable basis a quote is bound to. It is stored so a
@@ -113,10 +119,14 @@ func (s *Service) CreateQuote(ctx context.Context, r *api.CreateQuoteRpcRequest)
 		return s.createRenewQuote(ctx, r, request)
 	case api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_REVIVE:
 		return s.createReviveQuote(ctx, r, request)
+	case api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_START:
+		return s.createWorkspacePeriodQuote(ctx, r, request, "start", api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_START, "start_from_stopped")
+	case api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_RESTORE:
+		return s.createWorkspacePeriodQuote(ctx, r, request, "restore", api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_RESTORE, "restore_from_archive")
 	case api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_RESIZE:
 		return s.createResizeQuote(ctx, r, request)
 	default:
-		return nil, status.Error(codes.InvalidArgument, "purpose must be deploy, resize, renew or revive")
+		return nil, status.Error(codes.InvalidArgument, "purpose must be deploy, resize, renew, revive, start or restore")
 	}
 }
 
@@ -145,8 +155,8 @@ func (s *Service) createDeployQuote(ctx context.Context, r *api.CreateQuoteRpcRe
 		if err != nil {
 			return err
 		}
-		periodStart, periodEnd := now.UTC(), now.UTC().AddDate(0, 1, 0)
-		lines, total, err := pricedLineItems(resolution.Price)
+		periodStart := now.UTC()
+		periodEnd, lines, total, err := priceQuotePeriod(request, resolution, plan, out, periodStart)
 		if err != nil {
 			return err
 		}
@@ -199,11 +209,11 @@ func (s *Service) createDeployQuote(ctx context.Context, r *api.CreateQuoteRpcRe
 		} else {
 			out.CapabilityVersionId = proto.String(selection.GetCapabilityVersionId())
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO resource_catalog.quotes(id,tenant_id,actor_id,purpose,capability_version_id,runtime_version_id,application_kind,compute_plan_id,storage_plan_id,price_policy_version_id,refund_policy_version_id,retention_policy_version_id,total_usd_micros,period_start,period_end,status,input_digest,admission_snapshot,expires_at,created_at,model_selections,period_months,refund_terms,retention_terms,expected_interruption) VALUES($1,$2,$3,'deploy',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'offered',$15,$16,$17,now(),$18,$19,$20,$21,$22)`,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO resource_catalog.quotes(id,tenant_id,actor_id,purpose,capability_version_id,runtime_version_id,application_kind,compute_plan_id,storage_plan_id,price_policy_version_id,refund_policy_version_id,retention_policy_version_id,total_usd_micros,period_start,period_end,status,input_digest,admission_snapshot,expires_at,created_at,model_selections,period_months,refund_terms,retention_terms,expected_interruption,period_days,daily_usd_micros,hot_retention_hours,cold_retention_days) VALUES($1,$2,$3,'deploy',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'offered',$15,$16,$17,now(),$18,$19,$20,$21,$22,$23,$24,$25,$26)`,
 			out.Id, tenantID, r.GetContext().GetActorId(), nullable(out.GetCapabilityVersionId()), nullable(out.GetRuntimeVersionId()), applicationKind, out.ComputePlanId, out.StoragePlanId,
 			out.PricePolicyVersionId, out.RefundPolicyVersionId, out.RetentionPolicyVersionId, out.TotalUsdMicros,
 			periodStart, periodEnd, quoteInputDigest(request, selection, snapshot), snapshot, now.Add(quoteValidity),
-			models, out.PeriodMonths, out.RefundTerms, out.RetentionTerms, out.ExpectedInterruption); err != nil {
+			models, out.PeriodMonths, out.RefundTerms, out.RetentionTerms, out.ExpectedInterruption, out.PeriodDays, out.DailyUsdMicros, out.HotRetentionHours, out.ColdRetentionDays); err != nil {
 			return dbError(err)
 		}
 		return insertQuoteItems(ctx, tx, out)
@@ -249,8 +259,8 @@ func (s *Service) createWorkspacePeriodQuote(ctx context.Context, r *api.CreateQ
 		if err != nil {
 			return err
 		}
-		periodStart, periodEnd := now.UTC(), now.UTC().AddDate(0, int(request.PeriodMonths), 0)
-		lines, total, err := pricedLineItems(resolution.Price)
+		periodStart := now.UTC()
+		periodEnd, lines, total, err := priceQuotePeriod(request, resolution, plan, out, periodStart)
 		if err != nil {
 			return err
 		}
@@ -292,11 +302,11 @@ func (s *Service) createWorkspacePeriodQuote(ctx context.Context, r *api.CreateQ
 		out.Status = api.QuoteStatusEnum_QUOTE_STATUS_ENUM_OFFERED
 		out.ExpiresAt = timestamppb.New(now.Add(quoteValidity))
 		out.CreatedAt = timestamppb.Now()
-		if _, err := tx.ExecContext(ctx, `INSERT INTO resource_catalog.quotes(id,tenant_id,actor_id,purpose,workspace_id,compute_plan_id,storage_plan_id,price_policy_version_id,refund_policy_version_id,retention_policy_version_id,total_usd_micros,period_start,period_end,status,input_digest,admission_snapshot,expires_at,created_at,model_selections,period_months,refund_terms,retention_terms,expected_interruption) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'offered',$14,$15,$16,now(),$17,$18,$19,$20,$21)`,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO resource_catalog.quotes(id,tenant_id,actor_id,purpose,workspace_id,compute_plan_id,storage_plan_id,price_policy_version_id,refund_policy_version_id,retention_policy_version_id,total_usd_micros,period_start,period_end,status,input_digest,admission_snapshot,expires_at,created_at,model_selections,period_months,refund_terms,retention_terms,expected_interruption,period_days,daily_usd_micros,hot_retention_hours,cold_retention_days) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'offered',$14,$15,$16,now(),$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
 			out.Id, tenantID, r.GetContext().GetActorId(), storedPurpose, out.GetWorkspaceId(), out.ComputePlanId, out.StoragePlanId,
 			out.PricePolicyVersionId, out.RefundPolicyVersionId, out.RetentionPolicyVersionId, out.TotalUsdMicros,
 			periodStart, periodEnd, quoteInputDigest(request, nil, snapshot), snapshot, now.Add(quoteValidity),
-			models, out.PeriodMonths, out.RefundTerms, out.RetentionTerms, out.ExpectedInterruption); err != nil {
+			models, out.PeriodMonths, out.RefundTerms, out.RetentionTerms, out.ExpectedInterruption, out.PeriodDays, out.DailyUsdMicros, out.HotRetentionHours, out.ColdRetentionDays); err != nil {
 			return dbError(err)
 		}
 		return insertQuoteItems(ctx, tx, out)
@@ -313,19 +323,20 @@ func validateRenewOrReviveQuoteRequest(request *api.QuoteRequest, storedPurpose 
 	if request.GetWorkspaceId() == "" {
 		return status.Error(codes.InvalidArgument, "a "+storedPurpose+" quote is bound to an existing workspace")
 	}
-	if request.GetCapabilityVersionId() != "" || request.GetApplicationSelection() != nil {
+	if request.GetCapabilityVersionId() != "" || request.GetApplicationSelection() != nil ||
+		((storedPurpose == "start" || storedPurpose == "restore") && request.CapabilityVersionId != nil) {
 		return status.Error(codes.InvalidArgument, "a "+storedPurpose+" quote keeps the workspace's application selection")
 	}
 	if len(request.GetModelSelections()) > 0 {
 		return status.Error(codes.InvalidArgument, "a "+storedPurpose+" quote keeps the workspace's model configuration")
 	}
-	if request.GetScheduledPlanChangeId() != "" {
+	if request.GetScheduledPlanChangeId() != "" || ((storedPurpose == "start" || storedPurpose == "restore") && request.ScheduledPlanChangeId != nil) {
 		return status.Error(codes.InvalidArgument, "scheduledPlanChangeId is not valid for the "+storedPurpose+" variant")
 	}
 	if request.GetComputePlanId() == "" || request.GetStoragePlanId() == "" {
 		return status.Error(codes.InvalidArgument, "computePlanId and storagePlanId are required")
 	}
-	if request.GetPeriodMonths() != renewalPolicy().GetMonths() {
+	if request.PeriodDays == nil && request.GetPeriodMonths() != renewalPolicy().GetMonths() {
 		return status.Error(codes.InvalidArgument, "periodMonths must match the published renewal policy")
 	}
 	return nil
@@ -354,7 +365,7 @@ func validateDeployQuoteRequest(request *api.QuoteRequest) (*api.WorkspaceApplic
 	if request.GetComputePlanId() == "" || request.GetStoragePlanId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "computePlanId and storagePlanId are required")
 	}
-	if request.GetPeriodMonths() != 1 {
+	if request.PeriodDays == nil && request.GetPeriodMonths() != 1 {
 		return nil, status.Error(codes.InvalidArgument, "periodMonths must be 1")
 	}
 	if request.GetScheduledPlanChangeId() != "" {
@@ -443,6 +454,54 @@ func assertRenewablePlanPair(ctx context.Context, tx *sql.Tx, computePlanID, sto
 		}
 	}
 	return nil
+}
+
+// priceQuotePeriod binds a whole-day ceiling to both the quote and the provider snapshot.
+func priceQuotePeriod(request *api.QuoteRequest, resolution *priceResolution, plan *api.ResourcePlanSnapshot, quote *api.Quote, start time.Time) (time.Time, []*api.QuoteLine, int64, error) {
+	price := resolution.Price
+	if (plan.BillingMode == "SERVERLESS_CEILING") != (price.DailyUsdMicros != nil) {
+		return time.Time{}, nil, 0, status.Error(codes.FailedPrecondition, "price policy does not match the plan billing mode")
+	}
+	lines, referenceTotal, err := pricedLineItems(price)
+	if err != nil {
+		return time.Time{}, nil, 0, err
+	}
+	months := request.GetPeriodMonths()
+	if price.DailyUsdMicros == nil {
+		if request.PeriodDays != nil || months != 1 {
+			return time.Time{}, nil, 0, status.Error(codes.InvalidArgument, "monthly quotes require periodMonths=1 and no periodDays")
+		}
+		return start.AddDate(0, 1, 0), lines, referenceTotal, nil
+	}
+	days := request.GetPeriodDays()
+	if request.PeriodDays == nil && months == 1 {
+		days = 30
+	}
+	if days < 1 || days > 31 || !slices.Contains(price.AllowedPeriodDays, days) ||
+		(days == 30 && months != 1) || (days != 30 && months != 0 && months != 1) {
+		return time.Time{}, nil, 0, status.Error(codes.InvalidArgument, "periodDays and periodMonths must match the published ceiling policy")
+	}
+	total, err := contracts.ServerlessCeilingTotalMicros(price.GetDailyUsdMicros(), days)
+	reference, referenceErr := contracts.ServerlessCeilingTotalMicros(price.GetDailyUsdMicros(), 30)
+	if err != nil || referenceErr != nil || reference <= 0 || reference != referenceTotal {
+		return time.Time{}, nil, 0, status.Error(codes.DataLoss, "stored daily price and reference ceiling are inconsistent")
+	}
+	// Scale cumulative subtotals before taking differences. This assigns fractional
+	// micros deterministically and makes the last subtotal equal the exact ceiling.
+	var subtotal, previous int64
+	for _, line := range lines {
+		subtotal += line.AmountUsdMicros
+		scaled := new(big.Int).Mul(big.NewInt(subtotal), big.NewInt(int64(days)))
+		scaled.Quo(scaled, big.NewInt(30))
+		line.AmountUsdMicros = scaled.Int64() - previous
+		line.Description = quoteLineKind(line.Kind) + " ceiling period"
+		previous = scaled.Int64()
+	}
+	quote.PeriodDays, plan.PeriodDays = proto.Int32(days), proto.Int32(days)
+	quote.DailyUsdMicros, plan.DailyUsdMicros = price.DailyUsdMicros, price.DailyUsdMicros
+	quote.HotRetentionHours, plan.HotRetentionHours = resolution.Retention.HotRetentionHours, resolution.Retention.HotRetentionHours
+	quote.ColdRetentionDays, plan.ColdRetentionDays = resolution.Retention.ColdRetentionDays, resolution.Retention.ColdRetentionDays
+	return start.Add(time.Duration(days) * 24 * time.Hour), lines, total, nil
 }
 
 // pricedLineItems builds the offer lines and the total under the contract money
@@ -577,14 +636,14 @@ func (s *Service) GetQuote(ctx context.Context, r *api.GetQuoteRpcRequest) (*api
 
 func (s *Service) readQuote(ctx context.Context, quoteID, tenantID string) (*api.Quote, error) {
 	var (
-		quote                                             api.Quote
-		purpose, storedState                              string
-		workspaceID, capabilityVersionID, runtimeVersionID    sql.NullString
-		applicationKind, scheduledChange                      sql.NullString
-		models, admission                                 []byte
-		periodStart, periodEnd, expiresAt, createdAt      time.Time
-		sourceSubscriptionVersion                         sql.NullInt64
-		planChange                                        []byte
+		quote                                              api.Quote
+		purpose, storedState                               string
+		workspaceID, capabilityVersionID, runtimeVersionID sql.NullString
+		applicationKind, scheduledChange                   sql.NullString
+		models, admission                                  []byte
+		periodStart, periodEnd, expiresAt, createdAt       time.Time
+		sourceSubscriptionVersion                          sql.NullInt64
+		planChange                                         []byte
 	)
 	err := s.DB.QueryRowContext(ctx, `SELECT id,purpose,workspace_id,capability_version_id,runtime_version_id,application_kind,compute_plan_id,storage_plan_id,model_selections,period_months,period_start,period_end,price_policy_version_id,refund_policy_version_id,retention_policy_version_id,refund_terms,retention_terms,expected_interruption,total_usd_micros,status,admission_snapshot,expires_at,created_at,source_subscription_version,plan_change_calculation,scheduled_plan_change_id FROM resource_catalog.quotes WHERE id=$1 AND tenant_id=$2`, quoteID, tenantID).
 		Scan(&quote.Id, &purpose, &workspaceID, &capabilityVersionID, &runtimeVersionID, &applicationKind, &quote.ComputePlanId, &quote.StoragePlanId, &models, &quote.PeriodMonths, &periodStart, &periodEnd, &quote.PricePolicyVersionId, &quote.RefundPolicyVersionId, &quote.RetentionPolicyVersionId, &quote.RefundTerms, &quote.RetentionTerms, &quote.ExpectedInterruption, &quote.TotalUsdMicros, &storedState, &admission, &expiresAt, &createdAt, &sourceSubscriptionVersion, &planChange, &scheduledChange)

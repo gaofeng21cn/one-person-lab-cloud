@@ -31,6 +31,7 @@ var errResourceDispatchPending = errors.New("resource_dispatch_pending")
 // in the same transaction as the original operation, so every retry after a lost
 // response observes the same resources and keys.
 type ResourceIntent struct {
+	CapacityZones []string
 	TenantID      string
 	WorkspaceID   string
 	OperationID   string
@@ -43,12 +44,13 @@ type ResourceIntent struct {
 // ResourceResult is a provider-confirmed resource readback. It exists only after
 // the provider authority returned the exact resources this intent requested.
 type ResourceResult struct {
-	Binding    *api.ResourceExecutionBinding `json:"binding"`
-	Compute    fabric.ComputeAllocation      `json:"compute"`
-	Storage    fabric.StorageVolume          `json:"storage"`
-	Attachment fabric.StorageAttachment      `json:"attachment"`
-	Network    *NetworkFact                  `json:"network,omitempty"`
-	ObservedAt time.Time                     `json:"observedAt"`
+	Placement  *api.ApplicationExecutionPlacement `json:"placement,omitempty"`
+	Binding    *api.ResourceExecutionBinding      `json:"binding"`
+	Compute    fabric.ComputeAllocation           `json:"compute"`
+	Storage    fabric.StorageVolume               `json:"storage"`
+	Attachment fabric.StorageAttachment           `json:"attachment"`
+	Network    *NetworkFact                       `json:"network,omitempty"`
+	ObservedAt time.Time                          `json:"observedAt"`
 }
 
 // ResourceRenewalIntent is one committed request to extend the prepaid period of
@@ -116,6 +118,11 @@ type NetworkFact struct {
 // names the one provider it may mutate; the coordination service never routes an
 // intent to another provider or adds a second resource authority.
 type ResourceDispatcher interface {
+	resourceProvisionDispatcher
+	resourceLifecycleDispatcher
+}
+
+type resourceProvisionDispatcher interface {
 	Provider() string
 	EnsureResources(context.Context, ResourceIntent) (*ResourceResult, error)
 	// BindSecret asks the provider to confirm the exact approved-store Secret for
@@ -146,7 +153,8 @@ type ResourceDispatcher interface {
 // for a runtime. It carries only opaque identities, keyed by the Workspace and
 // runtime instance so a retry names the same credential.
 type SecretBindIntent struct {
-	TenantID string
+	FabricTargetID string
+	TenantID       string
 	// AccountID is the provider account frozen by the confirmed resource set.
 	// TenantID remains the authorization and business scope; the two identities
 	// are deliberately not interchangeable.
@@ -171,7 +179,8 @@ type SecretBindResult struct {
 // duration of this call: the provider stores it in the approved store and every
 // durable record keeps the opaque reference, version and fingerprint.
 type PutManagedSecretIntent struct {
-	TenantID string
+	FabricTargetID string
+	TenantID       string
 	// AccountID is the provider account frozen by the confirmed resource set.
 	// The Secret store must use this identity for ownership metadata.
 	AccountID         string
@@ -244,6 +253,9 @@ func deletionStage(kind string) string {
 // must release. Every identity was allocated by the original accepted resource
 // intent, so a retry names the same runtime, mount, Secret, volume and machine.
 type ResourceDeletionIntent struct {
+	Plan          *api.ResourcePlanSnapshot
+	Current       *ResourceResult
+	Archives      []fabric.ArchiveFact
 	TenantID      string
 	WorkspaceID   string
 	OperationID   string

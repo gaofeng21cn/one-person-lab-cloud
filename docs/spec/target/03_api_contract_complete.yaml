@@ -2765,6 +2765,307 @@ paths:
               $ref: '#/components/schemas/ApplyQuoteRequest'
       x-operation-kind: revive_workspace
       description: 接受purpose=revive报价恢复到期已暂停工作空间：一次扣费后执行Fabric续期与恢复并重新激活原托管密钥，生成新付费周期并置为active。
+  /api/v2/workspaces/{workspaceId}/stop:
+    post:
+      operationId: stopWorkspace
+      summary: stopWorkspace
+      tags:
+      - workspace
+      x-feature-id:
+      - F12
+      x-owner: workspace
+      x-permission:
+      - admin
+      - owner
+      x-tables:
+      - workspace.workspaces
+      - workspace.subscriptions
+      - workspace.subscription_periods
+      - workspace.stop_settlements
+      - workspace.operations
+      - workspace.saga_steps
+      responses:
+        '202':
+          description: 命令已持久接受，202不代表完成。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+          headers:
+            Retry-After:
+              description: 非终态必填整数秒，等于Operation.pollAfterSeconds；终态省略并停止轮询。
+              schema:
+                type: integer
+                minimum: 1
+                maximum: 300
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+      parameters:
+      - name: workspaceId
+        in: path
+        required: true
+        schema: *id003
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StopWorkspaceRequest'
+      x-operation-kind: stop_workspace
+      description: 停止交付和计算资源，确认 Pod 已终止后结算未使用整天并保留热数据。
+  /api/v2/workspaces/{workspaceId}/start:
+    post:
+      operationId: startWorkspace
+      summary: startWorkspace
+      tags:
+      - workspace
+      x-feature-id:
+      - F12
+      x-owner: workspace
+      x-permission:
+      - admin
+      - owner
+      x-tables:
+      - workspace.workspaces
+      - workspace.subscriptions
+      - workspace.subscription_periods
+      - workspace.operations
+      - workspace.saga_steps
+      responses:
+        '202':
+          description: 命令已持久接受，202不代表完成。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+          headers:
+            Retry-After:
+              description: 非终态必填整数秒，等于Operation.pollAfterSeconds；终态省略并停止轮询。
+              schema:
+                type: integer
+                minimum: 1
+                maximum: 300
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+      parameters:
+      - name: workspaceId
+        in: path
+        required: true
+        schema: *id003
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplyQuoteRequest'
+      x-operation-kind: start_workspace
+      description: 接受 purpose=start 报价，为热保留期内的已停止工作空间预付新周期并启动交付。
+  /api/v2/workspaces/{workspaceId}/archive:
+    post:
+      operationId: archiveWorkspace
+      summary: archiveWorkspace
+      tags:
+      - workspace
+      x-feature-id:
+      - F12
+      x-owner: workspace
+      x-permission:
+      - admin
+      - owner
+      x-tables:
+      - workspace.workspaces
+      - workspace.operations
+      - workspace.saga_steps
+      responses:
+        '202':
+          description: 命令已持久接受，202不代表完成。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+          headers:
+            Retry-After:
+              description: 非终态必填整数秒，等于Operation.pollAfterSeconds；终态省略并停止轮询。
+              schema:
+                type: integer
+                minimum: 1
+                maximum: 300
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+      parameters:
+      - name: workspaceId
+        in: path
+        required: true
+        schema: *id003
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArchiveWorkspaceRequest'
+      x-operation-kind: archive_workspace
+      description: 归档已停止工作空间的数据，确认归档后释放热存储。
+  /api/v2/workspaces/{workspaceId}/restore:
+    post:
+      operationId: restoreWorkspace
+      summary: restoreWorkspace
+      tags:
+      - workspace
+      x-feature-id:
+      - F12
+      x-owner: workspace
+      x-permission:
+      - admin
+      - owner
+      x-tables:
+      - workspace.workspaces
+      - workspace.subscriptions
+      - workspace.subscription_periods
+      - workspace.operations
+      - workspace.saga_steps
+      responses:
+        '202':
+          description: 命令已持久接受，202不代表完成。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+          headers:
+            Retry-After:
+              description: 非终态必填整数秒，等于Operation.pollAfterSeconds；终态省略并停止轮询。
+              schema:
+                type: integer
+                minimum: 1
+                maximum: 300
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+      parameters:
+      - name: workspaceId
+        in: path
+        required: true
+        schema: *id003
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplyQuoteRequest'
+      x-operation-kind: restore_workspace
+      description: 接受 purpose=restore 报价，为冷归档工作空间预付新周期并恢复数据和交付。
+  /api/v2/workspaces/{workspaceId}/archive-download-link:
+    get:
+      operationId: getArchiveDownloadLink
+      summary: getArchiveDownloadLink
+      tags:
+      - workspace
+      x-feature-id:
+      - F12
+      x-owner: workspace
+      x-permission:
+      - admin
+      - owner
+      x-tables:
+      - workspace.workspaces
+      responses:
+        '200':
+          description: 返回已确认归档的限时下载链接。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceArchiveDownloadLink'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+      parameters:
+      - name: workspaceId
+        in: path
+        required: true
+        schema: *id003
   /api/v2/workspaces/{workspaceId}/subscription:
     get:
       operationId: getSubscription
@@ -7789,6 +8090,36 @@ components:
         - verification
         - receipt
         - succeeded
+        stop_workspace:
+        - admission
+        - draining_delivery
+        - stopping_resources
+        - refunding_unused_days
+        - receipt
+        - succeeded
+        start_workspace:
+        - admission
+        - quote_binding
+        - resource_preflight
+        - debit
+        - starting_resources
+        - restoring_delivery
+        - receipt
+        - succeeded
+        archive_workspace:
+        - admission
+        - archiving_resources
+        - receipt
+        - succeeded
+        restore_workspace:
+        - admission
+        - quote_binding
+        - resource_preflight
+        - debit
+        - restoring_resources
+        - restoring_delivery
+        - receipt
+        - succeeded
         delete_workspace: &id017
         - admission
         - runtime_deletion
@@ -10342,6 +10673,7 @@ components:
           enum:
           - prepaid_monthly
           - local_no_charge
+          - serverless_ceiling
         providerCapabilityVersion:
           type: string
         workspaceOffers:
@@ -10361,6 +10693,22 @@ components:
         createdAt:
           type: string
           format: date-time
+        tierCode:
+          type: string
+        gpuType:
+          type: string
+        gpuCount:
+          type: integer
+          format: int32
+          minimum: 1
+        gpuVramGiB:
+          type: integer
+          format: int32
+          minimum: 1
+        fabricTargetId:
+          type: string
+        region:
+          type: string
       required:
       - id
       - name
@@ -10390,7 +10738,7 @@ components:
           kind: derived
           sources:
           - resource_catalog.compute_plans.billing_mode
-          rule: PREPAID_MONTHLY映射prepaid_monthly；LOCAL_NO_CHARGE映射local_no_charge，仅Local计划
+          rule: PREPAID_MONTHLY映射prepaid_monthly；LOCAL_NO_CHARGE映射local_no_charge，仅Local计划；SERVERLESS_CEILING映射serverless_ceiling
         providerCapabilityVersion: resource_catalog.compute_plans.provider_capability_version
         workspaceOffers:
           kind: derived
@@ -10416,6 +10764,12 @@ components:
         validFrom: resource_catalog.compute_plans.valid_from
         validUntil: resource_catalog.compute_plans.valid_until
         createdAt: resource_catalog.compute_plans.created_at
+        tierCode: resource_catalog.compute_plans.tier_code
+        gpuType: resource_catalog.compute_plans.gpu_type
+        gpuCount: resource_catalog.compute_plans.gpu_count
+        gpuVramGiB: resource_catalog.compute_plans.gpu_vram_gib
+        fabricTargetId: resource_catalog.compute_plans.fabric_target_id
+        region: resource_catalog.compute_plans.region
       description: ' 仅查询指定另一侧planId且存在唯一有效组合价时返回monthlyPriceUSDMicros/pricePolicyVersionId；否则省略，UI展示“选择完整套餐后报价”，不猜最低价。'
     WorkspacePlanOffer:
       type: object
@@ -10433,6 +10787,29 @@ components:
           $ref: '#/components/schemas/OpaqueId'
         monthlyUSDMicros:
           $ref: '#/components/schemas/USDMicros'
+        dailyUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        allowedPeriodDays:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+            format: int32
+            minimum: 1
+        tierCode:
+          type: string
+        fabricTargetId:
+          type: string
+        region:
+          type: string
+        hotRetentionHours:
+          type: integer
+          format: int32
+          minimum: 1
+        coldRetentionDays:
+          type: integer
+          format: int32
+          minimum: 1
       required:
       - storagePlanId
       - storageName
@@ -10453,6 +10830,13 @@ components:
           - resource_catalog.price_policy_versions.storage_monthly_usd_micros
           - resource_catalog.price_policy_versions.product_monthly_usd_micros
           rule: 精确有效策略三项之和，以整数USD micros返回；不是当前已购订阅价格，购买仍须接受精确Quote。
+        dailyUSDMicros: resource_catalog.price_policy_versions.daily_usd_micros
+        allowedPeriodDays: resource_catalog.price_policy_versions.allowed_period_days
+        tierCode: resource_catalog.compute_plans.tier_code
+        fabricTargetId: resource_catalog.compute_plans.fabric_target_id
+        region: resource_catalog.compute_plans.region
+        hotRetentionHours: resource_catalog.retention_policy_versions.hot_retention_hours
+        coldRetentionDays: resource_catalog.retention_policy_versions.cold_retention_days
     StoragePlan:
       type: object
       additionalProperties: false
@@ -10476,6 +10860,7 @@ components:
           enum:
           - prepaid_monthly
           - local_no_charge
+          - serverless_ceiling
         shrinkSupported:
           type: boolean
         monthlyPriceUSDMicros:
@@ -10491,6 +10876,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        fabricTargetId:
+          type: string
+        region:
+          type: string
       required:
       - id
       - name
@@ -10518,7 +10907,7 @@ components:
           kind: derived
           sources:
           - resource_catalog.storage_plans.billing_mode
-          rule: PREPAID_MONTHLY映射prepaid_monthly；LOCAL_NO_CHARGE映射local_no_charge，仅Local计划
+          rule: PREPAID_MONTHLY映射prepaid_monthly；LOCAL_NO_CHARGE映射local_no_charge，仅Local计划；SERVERLESS_CEILING映射serverless_ceiling
         shrinkSupported: resource_catalog.storage_plans.shrink_supported
         monthlyPriceUSDMicros:
           kind: derived
@@ -10537,6 +10926,8 @@ components:
         validFrom: resource_catalog.storage_plans.valid_from
         validUntil: resource_catalog.storage_plans.valid_until
         createdAt: resource_catalog.storage_plans.created_at
+        fabricTargetId: resource_catalog.storage_plans.fabric_target_id
+        region: resource_catalog.storage_plans.region
       description: ' 仅查询指定另一侧planId且存在唯一有效组合价时返回monthlyPriceUSDMicros/pricePolicyVersionId；否则省略，UI展示“选择完整套餐后报价”，不猜最低价。'
     CreateComputePlanRequest:
       type: object
@@ -10566,6 +10957,20 @@ components:
         validUntil:
           type: string
           format: date-time
+        tierCode:
+          type: string
+        gpuType:
+          type: string
+        gpuCount:
+          type: integer
+          format: int32
+          minimum: 1
+        gpuVramGiB:
+          type: integer
+          format: int32
+          minimum: 1
+        fabricTargetId:
+          type: string
       required:
       - name
       - vcpus
@@ -10598,6 +11003,8 @@ components:
         validUntil:
           type: string
           format: date-time
+        fabricTargetId:
+          type: string
       required:
       - name
       - capacityGiB
@@ -10636,8 +11043,8 @@ components:
           - USD
         periodMonths:
           type: integer
-          enum:
-          - 1
+          format: int32
+          minimum: 0
         computeMonthlyUSDMicros:
           $ref: '#/components/schemas/USDMicros'
         storageMonthlyUSDMicros:
@@ -10663,6 +11070,15 @@ components:
           - workspace-plan-change-v1
         planChangePolicy:
           $ref: '#/components/schemas/PlanChangePolicy'
+        dailyUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        allowedPeriodDays:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+            format: int32
+            minimum: 1
       required:
       - id
       - versionLabel
@@ -10700,6 +11116,8 @@ components:
           - resource_catalog.price_policy_versions.plan_change_policy_version
           rule: 按精确version读取contracts/plan-change-policy.json中固定已批准x-policy；不重复持久化固定policy JSON/不从旧draft推测
         planChangePolicyVersion: resource_catalog.price_policy_versions.plan_change_policy_version
+        dailyUSDMicros: resource_catalog.price_policy_versions.daily_usd_micros
+        allowedPeriodDays: resource_catalog.price_policy_versions.allowed_period_days
       description: 不可变Cloud套餐价格，不含Gateway模型价；无默认金额。 精确绑定computePlanId/storagePlanId组合；同pair+validFrom唯一；取validFrom<=now最大的版本后检查该版本validUntil，若过期则POLICY_UNCONFIGURED且不回落旧版，不以最新价格覆盖旧报价。先创建资源计划再创建价格，未定价不能报价。
         固定已批准D17政策；旧基础退款policy和历史义务保持原样。
     CreatePricePolicyRequest:
@@ -10712,8 +11130,8 @@ components:
           maxLength: 256
         periodMonths:
           type: integer
-          enum:
-          - 1
+          format: int32
+          minimum: 0
         computeMonthlyUSDMicros:
           $ref: '#/components/schemas/USDMicros'
         storageMonthlyUSDMicros:
@@ -10734,6 +11152,15 @@ components:
           type: string
           enum:
           - workspace-plan-change-v1
+        dailyUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        allowedPeriodDays:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+            format: int32
+            minimum: 1
       required:
       - versionLabel
       - periodMonths
@@ -10759,6 +11186,7 @@ components:
           type: string
           enum:
           - workspace-delete-refund-v1
+          - workspace-serverless-stop-refund-v1
         retentionPolicyVersionId:
           $ref: '#/components/schemas/OpaqueId'
         customerTerms:
@@ -10805,6 +11233,7 @@ components:
           type: string
           enum:
           - workspace-delete-refund-v1
+          - workspace-serverless-stop-refund-v1
         retentionPolicyVersionId:
           $ref: '#/components/schemas/OpaqueId'
         customerTerms:
@@ -10850,6 +11279,14 @@ components:
         createdAt:
           type: string
           format: date-time
+        hotRetentionHours:
+          type: integer
+          format: int32
+          minimum: 1
+        coldRetentionDays:
+          type: integer
+          format: int32
+          minimum: 1
       required:
       - id
       - versionLabel
@@ -10870,6 +11307,8 @@ components:
         tenantRestoreDays: resource_catalog.retention_policy_versions.tenant_restore_days
         customerTerms: resource_catalog.retention_policy_versions.customer_terms
         createdAt: resource_catalog.retention_policy_versions.created_at
+        hotRetentionHours: resource_catalog.retention_policy_versions.hot_retention_hours
+        coldRetentionDays: resource_catalog.retention_policy_versions.cold_retention_days
     CreateRetentionPolicyRequest:
       type: object
       additionalProperties: false
@@ -10880,6 +11319,14 @@ components:
           maxLength: 256
         customerTerms:
           type: string
+        hotRetentionHours:
+          type: integer
+          format: int32
+          minimum: 1
+        coldRetentionDays:
+          type: integer
+          format: int32
+          minimum: 1
       required:
       - versionLabel
       - customerTerms
@@ -10967,6 +11414,8 @@ components:
           - resize
           - renew
           - revive
+          - start
+          - restore
         workspaceId:
           $ref: '#/components/schemas/OpaqueId'
         capabilityVersionId:
@@ -10983,16 +11432,20 @@ components:
             $ref: '#/components/schemas/ModelSelection'
         periodMonths:
           type: integer
-          enum:
-          - 1
+          format: int32
+          minimum: 0
         scheduledPlanChangeId: *id006
+        periodDays:
+          type: integer
+          format: int32
+          minimum: 1
       required:
       - purpose
       - computePlanId
       - storagePlanId
       - modelSelections
       - periodMonths
-      description: deploy无workspaceId；resize必须当前有效已付Workspace、无其他未完成PlanChange、target为批准可比较transition；renew服务端读取唯一scheduledPlanChange并按其已接受目标价生成下一期款项，不允许客户隐藏计划或先扣旧价。scheduledPlanChangeId仅renew可提供且必须匹配服务端唯一计划。客户端永不提交价格/T/计算比例。
+      description: deploy无workspaceId；resize必须当前有效已付Workspace、无其他未完成PlanChange、target为批准可比较transition；renew服务端读取唯一scheduledPlanChange并按其已接受目标价生成下一期款项，不允许客户隐藏计划或先扣旧价。scheduledPlanChangeId仅renew可提供且必须匹配服务端唯一计划。start/restore须绑定workspaceId且不可提供scheduledPlanChangeId。客户端永不提交价格/T/计算比例。
       oneOf:
       - properties:
           purpose:
@@ -11018,6 +11471,8 @@ components:
             enum:
             - renew
             - revive
+            - start
+            - restore
         required:
         - workspaceId
       allOf:
@@ -11032,6 +11487,8 @@ components:
               - deploy
               - resize
               - revive
+              - start
+              - restore
           not:
             required:
             - scheduledPlanChangeId
@@ -11101,6 +11558,8 @@ components:
           - resize
           - renew
           - revive
+          - start
+          - restore
         workspaceId:
           $ref: '#/components/schemas/OpaqueId'
         capabilityVersionId:
@@ -11117,8 +11576,8 @@ components:
             $ref: '#/components/schemas/ModelSelection'
         periodMonths:
           type: integer
-          enum:
-          - 1
+          format: int32
+          minimum: 0
         periodStart:
           type: string
           format: date-time
@@ -11165,6 +11624,20 @@ components:
           enum:
           - required
           - not_applicable
+        periodDays:
+          type: integer
+          format: int32
+          minimum: 1
+        dailyUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        hotRetentionHours:
+          type: integer
+          format: int32
+          minimum: 1
+        coldRetentionDays:
+          type: integer
+          format: int32
+          minimum: 1
       required:
       - id
       - purpose
@@ -11223,6 +11696,10 @@ components:
           sources:
           - resource_catalog.quotes.admission_snapshot
           rule: typed admission_snapshot.runtimeReadbackRequirement，源自Workspace实际绑定；非客户选择
+        periodDays: resource_catalog.quotes.period_days
+        dailyUSDMicros: resource_catalog.quotes.daily_usd_micros
+        hotRetentionHours: resource_catalog.quotes.hot_retention_hours
+        coldRetentionDays: resource_catalog.quotes.cold_retention_days
       description: Catalog不可变报价。deploy/renew沿已批准月价；resize totalUSDMicros严格等于planChangeCalculation.chargeUSDMicros：升级固定T补差，降配当期0但nextPeriod列明目标下期价。sourceSubscriptionVersion在Workspace接受时CAS防旧报价；接受后时间推进不重算T/收费。renew存在唯一scheduledPlanChange时scheduledPlanChangeId必须绑定其目标价，不先旧价扣款。lineItems正项减非负credit，不二次乘quantity。
         固定已批准D17政策；旧基础退款policy和历史义务保持原样。 升级resize只用一条kind=product、description=本期套餐升级补差的明细，amount=整体最终ceil的charge，不分组件再次ceil；downgrade当期lineItems空数组/total=0，目标下期金额仅nextPeriod。
         legacy_resource_only的resize/renew可无capabilityVersionId且runtimeReadbackRequirement=not_applicable，来自Workspace而非客户跳过验证。存在未开始且已accepted/confirmed的其他周期资金义务拒绝新PlanChange
@@ -11251,6 +11728,8 @@ components:
             purpose:
               enum:
               - revive
+              - start
+              - restore
           required:
           - workspaceId
           not:
@@ -11277,6 +11756,8 @@ components:
               enum:
               - deploy
               - renew
+              - start
+              - restore
         - properties:
             purpose:
               enum:
@@ -11329,6 +11810,8 @@ components:
               - resize
               - renew
               - revive
+              - start
+              - restore
             runtimeReadbackRequirement:
               enum:
               - required
@@ -11340,12 +11823,48 @@ components:
               - resize
               - renew
               - revive
+              - start
+              - restore
             runtimeReadbackRequirement:
               enum:
               - not_applicable
           not:
             required:
             - capabilityVersionId
+    StopWorkspaceRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+    ArchiveWorkspaceRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+    WorkspaceArchiveDownloadLink:
+      type: object
+      additionalProperties: false
+      properties:
+        workspaceId:
+          $ref: '#/components/schemas/OpaqueId'
+        downloadUrl:
+          type: string
+          format: uri
+        expiresAt:
+          type: string
+          format: date-time
+        archiveSha256:
+          type: string
+        archiveSizeBytes:
+          $ref: '#/components/schemas/NonnegativeInt64'
+      required:
+      - workspaceId
+      - downloadUrl
+      - expiresAt
+      - archiveSha256
+      - archiveSizeBytes
     Workspace:
       type: object
       additionalProperties: false
@@ -11379,6 +11898,10 @@ components:
           - deleted
           - failed
           - needs_attention
+          - stopped_hot
+          - archiving
+          - archived_cold
+          - restoring
         resourceReadiness:
           type: string
           enum:
@@ -11409,6 +11932,40 @@ components:
           format: date-time
         version:
           $ref: '#/components/schemas/NonnegativeInt64'
+        billingMode:
+          type: string
+          enum:
+          - prepaid_monthly
+          - local_no_charge
+          - serverless_ceiling
+        tierCode:
+          type: string
+        fabricTargetId:
+          type: string
+        region:
+          type: string
+        stoppedAt:
+          type: string
+          format: date-time
+        hotRetentionUntil:
+          type: string
+          format: date-time
+        archivedAt:
+          type: string
+          format: date-time
+        coldRetentionUntil:
+          type: string
+          format: date-time
+        archiveSizeBytes:
+          $ref: '#/components/schemas/NonnegativeInt64'
+        archiveSha256:
+          type: string
+        dailyUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        currentPeriodDays:
+          type: integer
+          format: int32
+          minimum: 1
       required:
       - id
       - name
@@ -11464,6 +12021,18 @@ components:
         createdAt: workspace.workspaces.created_at
         updatedAt: workspace.workspaces.updated_at
         version: workspace.workspaces.version
+        billingMode: workspace.workspaces.billing_mode
+        tierCode: workspace.workspaces.tier_code
+        fabricTargetId: workspace.workspaces.fabric_target_id
+        region: workspace.workspaces.region
+        stoppedAt: workspace.workspaces.stopped_at
+        hotRetentionUntil: workspace.workspaces.hot_retention_until
+        archivedAt: workspace.workspaces.archived_at
+        coldRetentionUntil: workspace.workspaces.cold_retention_until
+        archiveSizeBytes: workspace.workspaces.archive_size_bytes
+        archiveSha256: workspace.workspaces.archive_sha256
+        dailyUSDMicros: workspace.workspaces.daily_usd_micros
+        currentPeriodDays: workspace.workspaces.current_period_days
       description: Console BFF composes Workspace identity and Serve/Fabric readbacks; Workspace does not persist Agent deployment
         selection.
       allOf:
@@ -11830,7 +12399,7 @@ components:
         periodMonths:
           type: integer
           format: int32
-          minimum: 1
+          minimum: 0
         status:
           type: string
           enum:
@@ -11868,6 +12437,18 @@ components:
         currentPricePolicyVersionId: *id006
         currentMonthlyUSDMicros: &id051
           $ref: '#/components/schemas/USDMicros'
+        periodDays:
+          type: integer
+          format: int32
+          minimum: 1
+        dailyUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        billingMode:
+          type: string
+          enum:
+          - prepaid_monthly
+          - local_no_charge
+          - serverless_ceiling
       required:
       - id
       - workspaceId
@@ -11929,6 +12510,9 @@ components:
         version: workspace.subscriptions.version
         currentPricePolicyVersionId: workspace.subscriptions.current_price_policy_version_id
         currentMonthlyUSDMicros: workspace.subscriptions.current_monthly_usd_micros
+        periodDays: workspace.subscriptions.period_days
+        dailyUSDMicros: workspace.subscriptions.daily_usd_micros
+        billingMode: workspace.subscriptions.billing_mode
       description: 保留原订阅的manual/automatic事实；automatic必须精确原授权/同周期义务，不因迁移降为manual或重新授权。新订阅显式选择，默认manual不自动收费；到期无已确认付款停止。 version是周期/成功生效计划的业务CAS版本，独立于renewalSettingsVersion。currentPricePolicyVersionId/currentMonthlyUSDMicros只保存客户已接受且成功生效的当前价；连续升级以其为Pold。scheduled目标不提前改它。
         legacy原价/政策证据不足时两current价格字段缺省，F11明确POLICY_UNCONFIGURED待Owner核实，不补0/不取最新价，不影响原资源只读访问。
       allOf:
@@ -11984,6 +12568,7 @@ components:
           - recharge
           - debit
           - business_refund
+          - stop_refund
         amountUSDMicros:
           $ref: '#/components/schemas/USDMicros'
         status:
@@ -12015,6 +12600,8 @@ components:
           - supplement_delete_unused
           - next_period_plan_failure_full
           - recharge
+          - serverless_ceiling
+          - serverless_stop_refund
         planChangeId: *id006
         originalChargeOperationId: *id006
         coverageStart: &id045
@@ -12652,6 +13239,8 @@ components:
           - next_period_plan_settlement
           - local_no_charge
           - gateway_wallet_adjustment
+          - workspace_stop_refund
+          - workspace_archive_confirmed
         owner:
           $ref: '#/components/schemas/Owner'
         sourceSha:
@@ -13258,6 +13847,10 @@ components:
       - resize_workspace
       - renew_workspace
       - revive_workspace
+      - stop_workspace
+      - start_workspace
+      - archive_workspace
+      - restore_workspace
       - delete_workspace
       - create_tenant
       - bind_tenant_wallet
@@ -13361,6 +13954,13 @@ components:
       - workspace_resumption
       - workspace_suspension
       - write_barrier
+      - draining_delivery
+      - stopping_resources
+      - refunding_unused_days
+      - starting_resources
+      - archiving_resources
+      - restoring_resources
+      - restoring_delivery
     BuildRuntimePolicy:
       type: object
       additionalProperties: false
@@ -14096,6 +14696,7 @@ components:
           type: string
           enum:
           - renewal-policy/v1
+          - serverless-ceiling-policy/v1
         trigger:
           type: string
           enum:
@@ -14106,8 +14707,8 @@ components:
           - previous_paid_through
         months:
           type: integer
-          enum:
-          - 1
+          format: int32
+          minimum: 0
         usesAcceptedPriceSnapshot:
           type: boolean
           enum:
@@ -14347,6 +14948,20 @@ components:
       - resumeAcceptedResources
       - refundRenewalFailure
       - reviveWorkspace
+      - stopWorkspace
+      - startWorkspace
+      - archiveWorkspace
+      - restoreWorkspace
+      - getArchiveDownloadLink
+      - preflightFabricCapacity
+      - stopFabricResources
+      - startFabricResources
+      - archiveFabricResources
+      - restoreFabricResources
+      - getFabricArchiveDownloadUrl
+      - drainServeDelivery
+      - restoreServeDelivery
+      - refundStoppedWorkspace
       - provisionOperatorAccount
     ServiceIdentity:
       type: string
@@ -16641,6 +17256,11 @@ x-service-action-allowlist:
   - removeMember
   - renewWorkspace
   - reviveWorkspace
+  - stopWorkspace
+  - startWorkspace
+  - archiveWorkspace
+  - restoreWorkspace
+  - getArchiveDownloadLink
   - resizeWorkspace
   - restoreTenant
   - retryBuild
@@ -16717,6 +17337,15 @@ x-service-action-allowlist:
   - rollbackRoute
   - suspendAcceptedResources
   - refundRenewalFailure
+  - preflightFabricCapacity
+  - stopFabricResources
+  - startFabricResources
+  - archiveFabricResources
+  - restoreFabricResources
+  - getFabricArchiveDownloadUrl
+  - drainServeDelivery
+  - restoreServeDelivery
+  - refundStoppedWorkspace
   capability:
   - readArtifact
   - readClaimUsage
@@ -16824,6 +17453,31 @@ x-accepted-operation-actions:
   - bindManagedSecret
   - observeResources
   - refundRenewalFailure
+  - appendReceipt
+  stop_workspace:
+  - drainServeDelivery
+  - stopFabricResources
+  - readWalletAction
+  - refundStoppedWorkspace
+  - appendReceipt
+  start_workspace:
+  - getQuote
+  - preflightFabricCapacity
+  - chargeAcceptedObligation
+  - readWalletAction
+  - startFabricResources
+  - restoreServeDelivery
+  - appendReceipt
+  archive_workspace:
+  - archiveFabricResources
+  - appendReceipt
+  restore_workspace:
+  - getQuote
+  - preflightFabricCapacity
+  - chargeAcceptedObligation
+  - readWalletAction
+  - restoreFabricResources
+  - restoreServeDelivery
   - appendReceipt
   delete_workspace:
   - retireRuntime

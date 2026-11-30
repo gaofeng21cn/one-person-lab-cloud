@@ -10,7 +10,7 @@ import sys
 import tempfile
 import time
 
-REPO = 'gaofeng21cn/one-person-lab-cloud'
+REPO = os.environ.get('GITHUB_REPOSITORY') or 'gaofeng21cn/one-person-lab-cloud'
 INSTANCE = 'gaofeng21cn/opl-instance-medopl'
 INSTALLATION_WORKFLOWS = ('deployment-verify.yml', 'install-upgrade.yml')
 

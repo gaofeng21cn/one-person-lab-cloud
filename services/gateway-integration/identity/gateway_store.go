@@ -201,20 +201,20 @@ func (s *GatewayStore) BindWalletBinding(ctx context.Context, binding WalletBind
 
 // WalletRecord is one owner-local wallet operation.
 type WalletRecord struct {
-	ID                   string
-	TenantID             string
-	WorkspaceID          string
-	WalletBindingID      string
-	Kind                 string
-	Status               string
-	AmountUSDMicros      int64
-	OriginalOperationID  string
-	BusinessKey          string
-	RequestFingerprint   string
-	ExternalReference    string
-	ReceiptID            string
-	RefundEntitlementRef string
-	ErrorCode            string
+	ID                        string
+	TenantID                  string
+	WorkspaceID               string
+	WalletBindingID           string
+	Kind                      string
+	Status                    string
+	AmountUSDMicros           int64
+	OriginalOperationID       string
+	BusinessKey               string
+	RequestFingerprint        string
+	ExternalReference         string
+	ReceiptID                 string
+	RefundEntitlementRef      string
+	ErrorCode                 string
 	Purpose                   string
 	PlanChangeID              string
 	CoverageStart             time.Time
@@ -304,11 +304,8 @@ func (s *GatewayStore) ReserveWalletOperation(ctx context.Context, record Wallet
 	case !errors.Is(err, ErrGatewayWalletUnknown):
 		return WalletRecord{}, false, err
 	}
-	// A refund never exceeds the charge it refunds. A Workspace deletion refund
-	// and an operator business refund are both refunds of one confirmed charge,
-	// so the reserved total counts both kinds: a second route to the same charge
-	// can never spend the original twice.
-	if record.Kind == "refund" || record.Kind == "business_refund" {
+	// Serialize all refund routes on the original charge, including pending amounts.
+	if record.Kind == "refund" || record.Kind == "business_refund" || record.Kind == "stop_refund" {
 		original, readErr := s.scanWallet(ctx, tx.QueryRowContext(ctx, walletSelect+` WHERE id=$1 FOR UPDATE`, record.OriginalOperationID))
 		if errors.Is(readErr, ErrGatewayWalletUnknown) {
 			return WalletRecord{}, false, ErrGatewayWalletConflict
@@ -322,11 +319,11 @@ func (s *GatewayStore) ReserveWalletOperation(ctx context.Context, record Wallet
 		// A Workspace refund stays inside the Workspace it refunds. An operator
 		// business refund is the Tenant's own wallet, so it names the Tenant's
 		// confirmed charge without naming a Workspace.
-		if record.Kind == "refund" && original.WorkspaceID != record.WorkspaceID {
+		if record.Kind != "business_refund" && (record.WorkspaceID == "" || original.WorkspaceID != record.WorkspaceID) {
 			return WalletRecord{}, false, ErrGatewayWalletConflict
 		}
 		var reserved int64
-		if err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_usd_micros),0) FROM gateway.wallet_operations WHERE original_wallet_operation_id=$1 AND kind IN ('refund','business_refund') AND status<>'rejected'`, original.ID).Scan(&reserved); err != nil {
+		if err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_usd_micros),0) FROM gateway.wallet_operations WHERE original_wallet_operation_id=$1 AND kind IN ('refund','business_refund','stop_refund') AND status<>'rejected'`, original.ID).Scan(&reserved); err != nil {
 			return WalletRecord{}, false, err
 		}
 		if record.AmountUSDMicros > original.AmountUSDMicros-reserved {
@@ -458,6 +455,8 @@ func walletKindEnum(kind string) api.WalletOperationKindEnum {
 		return api.WalletOperationKindEnum_WALLET_OPERATION_KIND_ENUM_CHARGE
 	case "refund":
 		return api.WalletOperationKindEnum_WALLET_OPERATION_KIND_ENUM_REFUND
+	case "stop_refund":
+		return api.WalletOperationKindEnum_WALLET_OPERATION_KIND_ENUM_STOP_REFUND
 	case "recharge":
 		return api.WalletOperationKindEnum_WALLET_OPERATION_KIND_ENUM_RECHARGE
 	case "debit":

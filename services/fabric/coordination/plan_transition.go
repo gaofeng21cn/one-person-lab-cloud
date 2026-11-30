@@ -106,6 +106,13 @@ func (s *Service) ReadApprovedPlanTransition(ctx context.Context, r *api.PlanTra
 		return nil, status.Error(codes.DataLoss, "approved resource specification is invalid")
 	}
 
+	if source.GetProvider() == providerTencentTKEServerless {
+		return nil, owneridentity.WithErrorCode(status.Error(codes.FailedPrecondition, "serverless resource sets do not support prepaid plan transitions"), api.ErrorCodeEnum_ERROR_CODE_ENUM_PLAN_TRANSITION_NOT_SUPPORTED)
+	}
+	if err = refuseLifecycleInFlight(ctx, tx, setID, ""); err != nil {
+		return nil, err
+	}
+
 	var sourceComputeID, sourceStorageID string
 	if err = tx.QueryRowContext(ctx, `SELECT id FROM fabric.resources WHERE resource_set_id=$1 AND kind='compute' AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1`, setID).Scan(&sourceComputeID); err != nil {
 		return nil, persistenceError(err)
@@ -211,21 +218,21 @@ func (s *Service) ReadApprovedPlanTransition(ctx context.Context, r *api.PlanTra
 			Strategy:          strategy,
 			ApprovalReceiptId: approvalReceiptID,
 		},
-		WorkspaceId:                 r.GetWorkspaceId(),
-		ProviderProfileId:           source.GetProviderProfileId(),
-		SourceResourceSetId:         setID,
+		WorkspaceId:                   r.GetWorkspaceId(),
+		ProviderProfileId:             source.GetProviderProfileId(),
+		SourceResourceSetId:           setID,
 		ExpectedSourceResourceVersion: resourceVersion,
-		SourceComputeResourceId:     sourceComputeID,
-		SourceStorageResourceId:     sourceStorageID,
-		SourceAttachmentId:          sourceAttachmentID,
-		Source:                      source,
-		Target:                      target,
-		TargetPoolId:                targetPoolID,
-		StorageAction:               storageAction,
-		FilesystemExpansionRequired: fsExpand,
-		DrainRequired:               drainRequired,
-		PreserveStorageIdentity:     true,
-		ApprovedAt:                  timestamppb.New(now),
+		SourceComputeResourceId:       sourceComputeID,
+		SourceStorageResourceId:       sourceStorageID,
+		SourceAttachmentId:            sourceAttachmentID,
+		Source:                        source,
+		Target:                        target,
+		TargetPoolId:                  targetPoolID,
+		StorageAction:                 storageAction,
+		FilesystemExpansionRequired:   fsExpand,
+		DrainRequired:                 drainRequired,
+		PreserveStorageIdentity:       true,
+		ApprovedAt:                    timestamppb.New(now),
 	}
 	planBytes, err := (proto.MarshalOptions{Deterministic: true}).Marshal(execPlan)
 	if err != nil {
@@ -393,6 +400,8 @@ func billingModeMatchesCompute(expected string, actual api.ComputePlanBillingMod
 	switch expected {
 	case billingPrepaidMonthly:
 		return actual == api.ComputePlanBillingModeEnum_COMPUTE_PLAN_BILLING_MODE_ENUM_PREPAID_MONTHLY
+	case billingServerlessCeiling:
+		return actual == api.ComputePlanBillingModeEnum_COMPUTE_PLAN_BILLING_MODE_ENUM_SERVERLESS_CEILING
 	case billingLocalNoCharge:
 		return actual == api.ComputePlanBillingModeEnum_COMPUTE_PLAN_BILLING_MODE_ENUM_LOCAL_NO_CHARGE
 	default:
@@ -404,6 +413,8 @@ func billingModeMatchesStorage(expected string, actual api.StoragePlanBillingMod
 	switch expected {
 	case billingPrepaidMonthly:
 		return actual == api.StoragePlanBillingModeEnum_STORAGE_PLAN_BILLING_MODE_ENUM_PREPAID_MONTHLY
+	case billingServerlessCeiling:
+		return actual == api.StoragePlanBillingModeEnum_STORAGE_PLAN_BILLING_MODE_ENUM_SERVERLESS_CEILING
 	case billingLocalNoCharge:
 		return actual == api.StoragePlanBillingModeEnum_STORAGE_PLAN_BILLING_MODE_ENUM_LOCAL_NO_CHARGE
 	default:

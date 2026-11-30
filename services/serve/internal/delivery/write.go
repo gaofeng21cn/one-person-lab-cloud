@@ -954,6 +954,12 @@ func (s *Service) reconcileRuntime(ctx context.Context, command *api.RuntimeDepl
 	// A replay acknowledges the original delivery after its first fulfillment.
 	// Check under the same Workspace lock as activation, including deliveries
 	// whose current health has degraded since activated_at was recorded.
+	if drain, err := deliveryDrainID(ctx, tx, command.GetWorkspaceId()); err != nil {
+		return nil, err
+	} else if drain != "" {
+		tx.Rollback()
+		return s.runtimeReadback(ctx, command.GetRuntimeInstanceId(), command.GetDeploymentId())
+	}
 	if start {
 		var fulfilled bool
 		if err = tx.QueryRowContext(ctx, `SELECT activated_at IS NOT NULL OR status='active' FROM serve.agent_deployments WHERE id=$1`, command.DeploymentId).Scan(&fulfilled); err != nil {
@@ -1003,6 +1009,11 @@ func (s *Service) observeAndFinishDelivery(ctx context.Context, command *api.Run
 // observeAndFinishDeliveryTx executes and observes the command, records the
 // observation and finishes the delivery step inside the caller's transaction.
 func (s *Service) observeAndFinishDeliveryTx(ctx context.Context, tx *sql.Tx, command *api.RuntimeDeployCommand, start bool) error {
+	if drain, err := deliveryDrainID(ctx, tx, command.GetWorkspaceId()); err != nil {
+		return err
+	} else if drain != "" {
+		return status.Error(codes.FailedPrecondition, "Workspace delivery is drained")
+	}
 	if start {
 		if err := refuseClosedWorkspace(ctx, tx, command.GetWorkspaceId()); err != nil {
 			return err

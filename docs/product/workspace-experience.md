@@ -73,7 +73,7 @@ maintenance today; that is an
 The retained Console surface shows:
 
 - live Sub2API USD balance;
-- up to three all-in-one bundled Workspace tiers in USD (`轻享版 2C4G`、`专业版 8C16G`, and profile-enabled `AI 科研版 GPU`, each bundling compute and persistent storage with zero manual disk-mounting UX), showing 7×24 ceiling price (30-day standard; optional 7-day/30-day block for GPU), daily settlement rate, and default 7×24 online behavior (no auto-sleep interrupting long-running Agent tasks);
+- three all-in-one bundled Workspace tiers in USD with simple integer daily pricing (`Air 轻享版` `2C 4G · 30 GB` `$2/天` 30 天封顶 `$60`、`Pro 专业版` `8C 16G · 100 GB` `$6/天` 30 天封顶 `$180`, and profile-enabled `Ultra 智算版` `>=24G 独显 · 100 GB` `$40/天` 7 天封顶 `$280` / 30 天 `$1,200`, each bundling compute and persistent storage with zero manual disk-mounting UX), and default 7×24 online behavior (no auto-sleep interrupting long-running Agent tasks);
 - general Gateway Key create, enable/disable, delete, reveal/copy, and per-Key
   Usage readback;
 - resource status, `paidThrough`, auto-renew, and manual-review state;
@@ -134,8 +134,8 @@ purchase Receipt. Compute and storage never debit the customer independently.
 A Workspace keeps stable identity and access while application and data
 bindings have separate lifecycles. Customers never manually create or mount cloud
 disks: persistent space is bundled into each tier and protected across three
-intuitive lifecycle states (`运行中` -> `已关机・数据热保留` for 7 days enabling
-fast `一键开机` -> `已归档・冷存保护` via SHA-256 verified Tencent COS archive
+intuitive lifecycle states (`运行中` -> `已关机・数据热保留` for `24 hours` (`24 小时`)
+enabling fast `一键开机` -> `已归档・冷存保护` via SHA-256 verified Tencent COS archive
 for 90 days supporting one-click `下载数据备份` or `恢复并开机`). On Tencent
 Serverless, retained data lives on Workspace-owned `CLOUD_BSSD` while running or
 hot-stopped and moves to private COS before disk release; compatible image

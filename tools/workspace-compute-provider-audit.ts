@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { candidateInstallationIdentity, canonicalJson } from "./cloud-candidate-receipt.ts";
+import { candidateInstallationIdentity, CLOUD_REPOSITORY, canonicalJson } from "./cloud-candidate-receipt.ts";
 import type { ComputeReadbackBinding } from "./workspace-compute-readback-binding.ts";
 import type { ComputeReadbackProvenance } from "./workspace-compute-live-readback.ts";
 import { validateComputeDestroyJournal, type ComputeDestroyJournal } from "./workspace-compute-destroy-journal.ts";
@@ -330,7 +330,7 @@ export function validateComputeProviderRequestAuditReceipt(value: unknown): Comp
   const c = exact(r.candidate, ["candidateReceiptDigest", "productSha", "productTree", "cloudImageRef", "cloudImageDigest", "cloudImageRevision", "cloudRuntimeChildDigest"]);
   if (![c.candidateReceiptDigest, c.cloudImageDigest, c.cloudRuntimeChildDigest].every(digest) || typeof c.productSha !== "string" || !SHA.test(c.productSha) ||
       typeof c.productTree !== "string" || !SHA.test(c.productTree) || c.cloudImageRevision !== c.productSha || c.cloudRuntimeChildDigest === c.cloudImageDigest ||
-      c.cloudImageRef !== `ghcr.io/gaofeng21cn/one-person-lab-cloud@${c.cloudImageDigest}`) fail();
+      c.cloudImageRef !== `ghcr.io/${CLOUD_REPOSITORY}@${c.cloudImageDigest}`) fail();
   provenance(r.provenance);
   const o = exact(r.owner, ["workspaceIdDigest", "workspaceOperationIdDigest", "tenantIdDigest", "resourceSetIdDigest", "fabricOperationIdDigest", "computeIdDigest", "accountIdDigest", "destroyOperationIdDigest"]);
   if (!Object.values(o).every(digest)) fail();

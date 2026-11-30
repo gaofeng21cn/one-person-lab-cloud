@@ -11,12 +11,26 @@ import { PageLink, Pagination } from "./workspace-shared.tsx";
 type WorkspaceSummaryController = Pick<ConsoleController, "navigate">;
 type WorkspaceListController = Pick<ConsoleController, "customerWorkspaceRead" | "navigate" | "refreshCurrentPage">;
 
+function workspaceBadgeTone(state: string): "success" | "info" | "warning" | "secondary" {
+  if (state === "running" || state === "active") return "success";
+  if (state === "stopped_hot" || state === "archived_cold") return "info";
+  if (state === "archiving" || state === "restoring") return "warning";
+  return "secondary";
+}
+
+function workspaceDotClass(state: string): string {
+  if (state === "running" || state === "active") return "ss-dot--ok";
+  if (state === "archiving" || state === "restoring") return "ss-dot--warn";
+  return "ss-dot--muted";
+}
+
 export function WorkspaceSummaryRow({ controller, workspace }: { controller: WorkspaceSummaryController; workspace: WorkspaceDTO }) {
   const path = `/console/workspaces/${encodeURIComponent(workspace.id)}`;
   // The Workspace owner delivers the Workspace and states the delivery model.
   const delivery = presentWorkspaceDeliveryModel(workspace.deliveryModel);
-  const running = workspace.state === "running" || workspace.state === "active";
-  return <tr><td><PageLink controller={controller} path={path}><strong>{workspace.name || "未命名工作空间"}</strong></PageLink></td><td>{delivery}</td><td><Badge color={running ? "success" : "secondary"}><span aria-hidden="true" className={`ss-dot ${running ? "ss-dot--ok" : "ss-dot--muted"}`} />{presentWorkspaceLifecycle(workspace.state).label}</Badge></td><td>{formatDate(workspace.paidThrough)}</td><td><PageLink controller={controller} path={path}><span className="workspace-detail-link">查看详情</span><ChevronRight aria-hidden size={17} /></PageLink></td></tr>;
+  const badgeColor = workspaceBadgeTone(workspace.state);
+  const dotClass = workspaceDotClass(workspace.state);
+  return <tr><td><PageLink controller={controller} path={path}><strong>{workspace.name || "未命名工作空间"}</strong></PageLink></td><td>{delivery}</td><td><Badge color={badgeColor}><span aria-hidden="true" className={`ss-dot ${dotClass}`} />{presentWorkspaceLifecycle(workspace.state).label}</Badge></td><td>{formatDate(workspace.paidThrough)}</td><td><PageLink controller={controller} path={path}><span className="workspace-detail-link">查看详情</span><ChevronRight aria-hidden size={17} /></PageLink></td></tr>;
 }
 
 export function WorkspaceListPage({ controller }: { controller: WorkspaceListController }) {
@@ -53,12 +67,13 @@ export function WorkspaceListPage({ controller }: { controller: WorkspaceListCon
           unavailableDescription="暂时无法读取工作空间，请稍后重试。"
         >
           {(data) => <div className="workspace-list" role="list">{data.items.map((workspace) => {
-            const running = workspace.state === "running" || workspace.state === "active";
+            const badgeColor = workspaceBadgeTone(workspace.state);
+            const dotClass = workspaceDotClass(workspace.state);
             return (
               <PageLink className="workspace-list-row" controller={controller} key={workspace.id} path={`/console/workspaces/${encodeURIComponent(workspace.id)}`}>
                 <span className="workspace-list-name"><strong>{workspace.name || "未命名工作空间"}</strong></span>
                 <span><strong>{presentWorkspaceDeliveryModel(workspace.deliveryModel)}</strong><small>资源：{presentWorkspaceResourceReadiness(workspace.resourceReadiness)}</small></span>
-                <span><Badge color={running ? "success" : "secondary"}><span aria-hidden="true" className={`ss-dot ${running ? "ss-dot--ok" : "ss-dot--muted"}`} />{presentWorkspaceLifecycle(workspace.state).label}</Badge><small className="workspace-row-mobile-hint">当前状态</small></span>
+                <span><Badge color={badgeColor}><span aria-hidden="true" className={`ss-dot ${dotClass}`} />{presentWorkspaceLifecycle(workspace.state).label}</Badge><small className="workspace-row-mobile-hint">当前状态</small></span>
                 <span><strong>{formatDate(workspace.paidThrough)}</strong><small className="workspace-row-mobile-hint">权益截止</small></span>
                 <span className="workspace-detail-link">查看详情<ChevronRight aria-hidden size={16} /></span>
                 <ChevronRight aria-hidden className="workspace-row-mobile-chevron" size={18} />

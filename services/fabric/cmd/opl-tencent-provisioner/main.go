@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
 	tcerrors "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/errors"
 	contracts "opl-cloud/packages/contracts/go"
+	"opl-cloud/services/fabric/internal/fabric"
 	"opl-cloud/services/internal/protectedresource"
 )
 
@@ -384,6 +386,13 @@ func firstNonEmpty(values ...string) string {
 var cbsOwnershipTagKeys = [...]string{"opl_account_id", "opl_workspace_id", "opl_resource_id", "opl_operation_id"}
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "archive-worker" {
+		if err := fabric.RunServerlessArchiveWorker(context.Background(), os.Args[2], os.Getenv); err != nil {
+			fmt.Fprintln(os.Stderr, "workspace archive worker failed")
+			os.Exit(1)
+		}
+		return
+	}
 	raw, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		writeResponse(Response{Ok: false, ErrorCode: "stdin_read_failed", Message: err.Error()})
@@ -494,6 +503,16 @@ func handleWithClient(request Request, env map[string]string, client TencentClie
 			return Response{Ok: false, ErrorCode: "tencent_live_not_implemented", Message: "Tencent live Workspace NodePool image GC reconciliation is not implemented in this build.", Retryable: false}
 		}
 		return reconciler.ReconcileWorkspaceNodePoolImageGC(request, env)
+	}
+	if serverlessAction(request.Action) {
+		if !request.DryRun && env["RUN_TENCENT_CREATE_RELEASE_EXECUTION"] != "1" {
+			return serverlessFailure("live_mutation_flag_required", false)
+		}
+		adapter, ok := client.(serverlessProvisioner)
+		if !ok {
+			return serverlessFailure("tencent_live_not_implemented", false)
+		}
+		return adapter.Serverless(request, env)
 	}
 	if isLiveMutation(request) && strings.TrimSpace(env["RUN_TENCENT_CREATE_RELEASE_EXECUTION"]) != "1" {
 		return Response{

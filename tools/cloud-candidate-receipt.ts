@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { assetNames, canonicalJson, parseStrictJson, readInstallationBundle, validateCandidate } from "../deploy/portable/installer-manifest.mjs";
 export { canonicalJson } from "../deploy/portable/installer-manifest.mjs";
+export const CLOUD_REPOSITORY = process.env.GITHUB_REPOSITORY || "gaofeng21cn/one-person-lab-cloud";
 export const distributionContract = JSON.parse(readFileSync(new URL("../packages/contracts/opl-cloud-distribution-contract.json", import.meta.url), "utf8"));
 export const PORTABLE_ASSETS: string[] = assetNames(distributionContract, distributionContract.bundleFormats.current, "candidate");
 function sha256(value: string | Buffer) { return createHash("sha256").update(value).digest("hex"); }

@@ -53,8 +53,18 @@ func (s *Service) activatePaidOrder(ctx context.Context, op ownerstore.Operation
 	}
 	quote, charge, receipt := accepted.GetQuote(), evidence.GetWalletOperation(), evidence.GetReceipt()
 	periodStart, periodEnd := quote.GetPeriodStart(), quote.GetPeriodEnd()
+	mode := accepted.GetResourcePlan().GetBillingMode()
+	monthly := quote.GetTotalUsdMicros()
+	var days, daily any
+	if mode == serverlessCeiling {
+		d, rate, reference, err := serverlessTerms(accepted)
+		if err != nil {
+			return err
+		}
+		days, daily, monthly = d, rate, reference
+	}
 	if periodStart == nil || periodEnd == nil || periodStart.CheckValid() != nil || periodEnd.CheckValid() != nil ||
-		!periodEnd.AsTime().After(periodStart.AsTime()) || quote.GetPeriodMonths() <= 0 ||
+		!periodEnd.AsTime().After(periodStart.AsTime()) || (quote.GetPeriodMonths() <= 0 && mode != serverlessCeiling) ||
 		quote.GetPricePolicyVersionId() == "" || quote.GetTotalUsdMicros() <= 0 {
 		return status.Error(codes.DataLoss, "the accepted quote cannot define a confirmed paid period")
 	}
@@ -87,12 +97,12 @@ func (s *Service) activatePaidOrder(ctx context.Context, op ownerstore.Operation
 		(id, workspace_id, accepted_quote_id, accepted_quote_snapshot, billing_subject_ref,
 		 current_period_start, current_period_end, last_charge_wallet_operation_id, period_months,
 		 provenance, renewal_mode, renewal_settings_version, version,
-		 current_price_policy_version_id, current_monthly_usd_micros, billing_anchor_day)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'quoted','manual',0,0,$10,$11,$12)
+		 current_price_policy_version_id, current_monthly_usd_micros, billing_anchor_day, period_days, daily_usd_micros, billing_mode)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'quoted','manual',0,0,$10,$11,$12,$13,$14,NULLIF($15,''))
 		ON CONFLICT DO NOTHING`,
 		subscriptionID, op.ResourceID, quote.GetId(), snapshot, billingSubjectRef(op),
 		periodStart.AsTime().UTC(), periodEnd.AsTime().UTC(), charge.GetId(), quote.GetPeriodMonths(),
-		quote.GetPricePolicyVersionId(), quote.GetTotalUsdMicros(), int(periodStart.AsTime().UTC().Day())); err != nil {
+		quote.GetPricePolicyVersionId(), monthly, int(periodStart.AsTime().UTC().Day()), days, daily, mode); err != nil {
 		return dbError(err)
 	}
 	if err = validateStoredSubscription(ctx, tx, subscriptionID, op, accepted, charge); err != nil {
@@ -112,6 +122,11 @@ func (s *Service) activatePaidOrder(ctx context.Context, op ownerstore.Operation
 	}
 	if err = validateStoredPeriod(ctx, tx, periodID, subscriptionID, billingKey, accepted, charge, receipt.GetId()); err != nil {
 		return err
+	}
+	if mode == serverlessCeiling {
+		if err = updateServerlessWorkspaceTerms(ctx, tx, op.ResourceID, accepted, result.FabricTargetID); err != nil {
+			return err
+		}
 	}
 	activated, err := tx.ExecContext(ctx, `UPDATE workspace.workspaces SET status='active',version=version+1,updated_at=now()
 		WHERE id=$1 AND active_operation_id=$2 AND status='provisioning'`, op.ResourceID, op.ID)
@@ -157,9 +172,17 @@ func validateStoredSubscription(ctx context.Context, tx *sql.Tx, subscriptionID 
 		return status.Error(codes.DataLoss, "the stored subscription is not this order's accepted quote")
 	}
 	expectedStart, expectedEnd := quote.GetPeriodStart().AsTime().UTC(), quote.GetPeriodEnd().AsTime().UTC()
+	monthly := quote.GetTotalUsdMicros()
+	if accepted.GetResourcePlan().GetBillingMode() == serverlessCeiling {
+		_, _, reference, err := serverlessTerms(accepted)
+		if err != nil {
+			return err
+		}
+		monthly = reference
+	}
 	if storedID != subscriptionID || workspaceID != op.ResourceID || quoteID != quote.GetId() || subjectRef != billingSubjectRef(op) ||
 		chargeOpID != charge.GetId() || months != int64(quote.GetPeriodMonths()) || provenance != "quoted" || renewalMode != "manual" ||
-		pricePolicy != quote.GetPricePolicyVersionId() || monthlyMicros != quote.GetTotalUsdMicros() ||
+		pricePolicy != quote.GetPricePolicyVersionId() || monthlyMicros != monthly ||
 		anchorDay != int64(expectedStart.Day()) || !periodStart.UTC().Equal(expectedStart) || !periodEnd.UTC().Equal(expectedEnd) {
 		return status.Error(codes.DataLoss, "the stored subscription differs from this order's confirmed paid period")
 	}

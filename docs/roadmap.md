@@ -100,18 +100,22 @@ Target product architecture and billing invariants are defined in
 and [invariants.md](invariants.md#serverless-prepayment-and-data-custody).
 Ordered execution stages:
 
-1. **Stage 6.1 — Contracts, 3-Tier Catalog & Schema Foundation**: Extend
-   Protobuf (`internal.proto`), OpenAPI, and owner schemas for at most three
-   all-in-one bundled tiers (`lite-2c4g-30g`, `pro-8c16g-100g`, and
-   profile-gated `ai-gpu-*` with mandatory GPU+CPU+Mem pairings and optional
-   `7d`/`30d` ceiling periods), Workspace `running / stopped_hot / archiving /
+1. **Stage 6.1 — Contracts, 3-Tier Catalog & Schema Foundation (`Cloud Code-Complete & Locally Verified`)**: Extend
+   Protobuf (`internal.proto`), OpenAPI, and owner schemas for three
+   all-in-one bundled tiers (`air-2c4g-30g` `$2/day`, `pro-8c16g-100g`
+   `$6/day`, and profile-gated `ultra-gpu-100g` `$40/day` with full-card
+   `>=24 GiB` VRAM GPU specs and optional `7d`/`30d` integer daily ceiling
+   periods), reserving explicit `fabric_target_id` / `region` target routing for
+   Phase 1 Silicon Valley (`Air` + `Pro`) and deferred on-demand `Ultra` pools
+   (dynamic Guangzhou `A10*GNV4` cluster activation/teardown or future overseas
+   `RTX 4090 / L40S` providers), Workspace `running / stopped_hot / archiving /
    archived_cold / restoring` states and `{Stop,Start,Archive,Restore}Workspace`
    + `GetArchiveDownloadLink` RPCs/BFF routes, `FabricCoordination.{PreflightCapacity,
    StopResources,StartResources,ArchiveResources,RestoreResources}`, Gateway
    `stop_refund` operation kind sharing the original charge's cumulative refund
    cap, and Ledger receipts (`workspace.stop_refund.v1`,
    `workspace.archive_confirmed.v1`).
-2. **Stage 6.2 — `Fabric` `tencent-tke-serverless` Adapter (Super Node AMD/GPU + Pay-As-You-Go `CLOUD_BSSD` + COS Cold Archive)**:
+2. **Stage 6.2 — `Fabric` `tencent-tke-serverless` Adapter (Super Node AMD/GPU + Pay-As-You-Go `CLOUD_BSSD` + COS Cold Archive) (`Cloud Code-Complete & Locally Verified`)**:
    Implement `OPL_FABRIC_PROVIDER=tencent-tke-serverless` with AMD and GPU
    Super Node Pod manifests (`eks.tke.cloud.tencent.com/cpu-type: amd`,
    `eks.tke.cloud.tencent.com/gpu-type` with mandatory CPU/Memory pairings and
@@ -126,32 +130,45 @@ Ordered execution stages:
    preserving existing `Secret`/`ConfigMap`/`Env`/`ClusterIP Service` injection
    and Super Node `eNP` / Pod security-group isolation checks, plus
    `local-docker` `StopResources` / `StartResources` parity.
-3. **Stage 6.3 — `Workspace`, `Gateway`, `Serve` & `Ledger` Lifecycle + Whole-Day Refund Settlement**:
+3. **Stage 6.3 — `Workspace`, `Gateway`, `Serve` & `Ledger` Lifecycle + Whole-Day Refund Settlement (`Cloud Code-Complete & Locally Verified`)**:
    Implement `StopWorkspace` Saga (`Serve` drain -> `Fabric.StopResources`
    confirmed `pod_absent` -> exact integer micro-USD whole-day refund
    `usedDays = clamp(ceil((T_stop-S)/86400s), 1, N)` and
    `stopRefund = floor(P_ceiling * (N - usedDays) / N)` -> Gateway
-   `stop_refund` -> Ledger receipt -> `stopped_hot` for 7 days),
-   `StartWorkspace` / `RestoreWorkspace` Sagas, and recovery sweep
-   (`stopped_hot` past 7d or expired `running` -> automatic verified COS
-   `ArchiveResources` -> `archived_cold` for 90d -> explicit expiry reclamation).
-   Keep running Workspaces 7×24 always-on by default (no HTTP-idle auto-sleep).
-4. **Stage 6.4 — Console UI 3-Tier Launch & Data-Safe Controls**: Simplify
-   Launch to at most three all-in-one cards (`轻享版 2C4G`、`专业版 8C16G`、and
-   profile-enabled `AI 科研版 GPU` with optional `7天 / 30天` ceiling selector),
-   with zero manual disk-mounting UX; add Workspace Detail lifecycle badges and
-   actions (`关机省钱（保留数据）` showing previewed whole-day refund,
-   `一键开机`, `恢复并开机`, `下载归档备份`), `ui-ssot-guard` glossary
-   coverage, and Playwright E2E tests.
-5. **Stage 6.5 — Protected TKE Serverless Qualification & Legacy Prepaid `tencent-tke` CVM Retirement**:
-   Qualify AMD (`2C4G`/`8C16G`) and GPU (`T4`/`A10`) Super Node launch,
-   stop-with-whole-day-refund, hot restart, verified COS cold archive + immediate
-   CBS release, archive download, restore-and-start, `Secret`/`ConfigMap` `subPath`
-   mount + `configuration-digest` rollout, TKE `eNP (eBPF Network Policies)` (or Pod
-   security-group) isolation, and multi-zone capacity preflight refusal on
-   `opl-instance-medopl`; migrate remaining active prepaid `tencent-tke`
-   obligations and retire dedicated CVM NodePool & CBS recycle-bin code paths
-   after zero-obligation census.
+   `stop_refund` -> Ledger receipt -> `stopped_hot` for `24 hours`),
+   `StartWorkspace` / `RestoreWorkspace` Sagas (including deterministic provider
+   `OBSERVATION_REJECTED` refund and `'restoring' -> 'archived_cold'` recovery),
+   and recovery sweep (`stopped_hot` past `24h` or expired `running` ->
+   automatic verified COS `ArchiveResources` under pre-derived
+   `ARCHIVEWORKSPACE` context -> `archived_cold` for 90d -> explicit
+   `expire_workspace_archive` `needs_attention` closeout gate blocking download
+   and restore rather than silent deletion). Keep running Workspaces 7×24
+   always-on by default (no HTTP-idle auto-sleep).
+4. **Stage 6.4 — Console UI 3-Tier Launch & Data-Safe Controls (`Cloud Code-Complete & Locally Verified`)**: Simplify
+   Launch to three all-in-one cards (`Air 轻享版`、`Pro 专业版`, and
+   profile-enabled `Ultra 智算版` with optional `7天 / 30天` ceiling selector),
+   displaying simple integer daily prices (`$2 / $6 / $40` per day), `24h` hot
+   retention, and 90-day cold archive protection with zero manual disk-mounting
+   UX; add Workspace Detail lifecycle badges and actions (`关机省钱（保留数据）`
+   showing previewed whole-day refund, `一键开机`, `恢复并开机`, `下载归档备份`),
+   `ui-ssot-guard` glossary coverage, and Playwright E2E tests.
+5. **Stage 6.5 — Protected TKE Serverless Qualification & Legacy Prepaid `tencent-tke` CVM Retirement (`Cloud Tooling Ready; Open Instance Obligations`)**:
+   Cloud-side compose overlay (`deploy/portable/compose.fabric-tencent-tke-serverless.yaml`),
+   readiness/manifest validators (`services/fabric/ops/production-readiness.ts`,
+   `tools/ops/production-manifest.ts`), non-spending qualification harness
+   (`tools/workspace-qualification-tencent-tke-serverless.ts`), and prepaid
+   retirement census helper (`tools/workspace-prepaid-retirement-census.ts`)
+   are delivered. **Open Instance Obligations**: Phase 1 still must qualify
+   Silicon Valley AMD `Air` (`2C4G + 30G`) and `Pro` (`8C16G + 100G`) Super Node
+   launch, stop-with-whole-day-refund, `24h` hot restart, verified COS cold
+   archive + immediate CBS release, archive download, restore-and-start,
+   `Secret`/`ConfigMap` `subPath` mount + `configuration-digest` rollout, TKE
+   `eNP (eBPF Network Policies)` (or Pod security-group) isolation, and
+   multi-zone capacity preflight refusal on `opl-instance-medopl` (`pilot-ready` /
+   `production-proven`), while `Ultra` GPU qualification executes on demand
+   when its Guangzhou `A10*GNV4` cluster or overseas `RTX 4090 / L40S` adapter
+   is activated; migrate remaining active prepaid `tencent-tke` obligations and
+   retire dedicated CVM NodePool & CBS recycle-bin code paths after zero-obligation census.
 
 ## P2: Lifecycle Completeness & Contract Hygiene
 
@@ -186,9 +203,8 @@ Ordered execution stages:
   children on Instance TKE or Local Workspace overlays.
 
 ### 3. Proto Contract Tier Inventory (`internal.proto` Unimplemented RPCs)
-- **Active P2 Targets**: Future convergence with Stage 6 `{Stop,Start,Archive,Restore}Workspace`
-  once `tencent-tke-serverless` lands. Note: Wave 2A implemented 10 Stage 4 RPCs,
-  Wave 2B implemented all 18 D17 PlanChange RPCs, and Wave 5 implemented
+- **Active P2 Targets**: None open below Stage 6 (`Wave 3` implemented `{Stop,Start,Archive,Restore}Workspace` + `GetArchiveDownloadLink`, `FabricCoordination.{PreflightCapacity,StopResources,StartResources,ArchiveResources,RestoreResources}`, and `ServeAgentCoordination.{DrainDelivery,RestoreDelivery}` in Cloud; live Instance qualification remains open under Stage 6.5 above). Note: Wave 2A implemented 10 Stage 4 RPCs,
+  Wave 2B implemented all 18 D17 PlanChange RPCs, Wave 3 implemented Serverless lifecycle RPCs, and Wave 5 implemented
   `WorkspaceProductService.ReviveWorkspace`. (`LedgerProductService.{ListReceipts,GetReceipt}`,
   `TenantWorkspaceCoordination.{SuspendTenantWorkspaces,ResumeTenantWorkspaces,DeleteTenantWorkspaces}`,
   `TenantProductService.GetTenantLifecycleOperation`,

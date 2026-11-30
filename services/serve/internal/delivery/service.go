@@ -613,6 +613,7 @@ func (s *Service) currentAgentAccess(ctx context.Context, workspaceID string) (s
 		FROM serve.agent_deployments d
 		JOIN serve.agent_runtime_instances i ON i.deployment_id = d.id
 		WHERE d.workspace_id = $1 AND d.status = 'active'
+        AND NOT EXISTS (SELECT 1 FROM serve.access_bindings b WHERE b.workspace_id=d.workspace_id AND b.delivery_drain_operation_id IS NOT NULL)
 		ORDER BY d.created_at DESC, d.id DESC
 		LIMIT 1`, workspaceID).Scan(&deploymentID, &descriptorRaw, &accessURL, &statusText)
 	if errors.Is(err, sql.ErrNoRows) {

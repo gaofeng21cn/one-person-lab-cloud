@@ -55,14 +55,31 @@ func ValidateWalletActionReceiptInput(r *api.AppendReceiptRequest) error {
 		wallet.GetAmountUsdMicros() != q.GetQuote().GetTotalUsdMicros() || wallet.GetCreatedAt() == nil || wallet.CreatedAt.CheckValid() != nil {
 		return ErrInvalidReceiptInput
 	}
-	// The Workspace owner commit must be the same accepted CREATEWORKSPACE obligation.
+	// The Workspace owner commit must be the same obligation and quote purpose.
 	if c.GetOwner() != api.OwnerEnum_OWNER_ENUM_WORKSPACE || c.GetOperationId() != r.GetOwnerEvidenceReference() || c.GetResourceId() != q.GetWorkspaceId() ||
 		c.GetActorId() != call.GetActorId() || !proto.Equal(c.GetScope(), call.GetScope()) || !artifactDigest.MatchString(c.GetAcceptedInputDigest()) ||
 		c.GetCommittedVersion() < 1 || c.GetAcceptedAt() == nil || c.GetAcceptedAt().CheckValid() != nil || c.GetAuthorizationContextId() == "" ||
-		c.GetAcceptedAction() != api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEWORKSPACE {
+		!walletActionMatchesQuote(c.GetAcceptedAction(), q.GetQuote()) {
 		return ErrInvalidReceiptInput
 	}
 	return nil
+}
+
+func walletActionMatchesQuote(action api.AuthorizationActionEnum, quote *api.Quote) bool {
+	switch action {
+	case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEWORKSPACE:
+		return quote.GetPurpose() == api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_DEPLOY || quote.GetPurpose() == api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_UNSPECIFIED
+	case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RENEWWORKSPACE:
+		return quote.GetPurpose() == api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_RENEW && quote.GetWorkspaceId() != ""
+	case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVIVEWORKSPACE:
+		return quote.GetPurpose() == api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_REVIVE && quote.GetWorkspaceId() != ""
+	case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_STARTWORKSPACE:
+		return quote.GetPurpose() == api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_START && quote.GetWorkspaceId() != ""
+	case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESTOREWORKSPACE:
+		return quote.GetPurpose() == api.QuotePurposeEnum_QUOTE_PURPOSE_ENUM_RESTORE && quote.GetWorkspaceId() != ""
+	default:
+		return false
+	}
 }
 
 func walletActionReceiptReferenceKey(reference string) string {

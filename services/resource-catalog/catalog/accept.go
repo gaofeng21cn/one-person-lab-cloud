@@ -108,9 +108,8 @@ func (s *Service) AcceptQuote(ctx context.Context, r *api.AcceptQuoteRequest) (*
 		if !time.Now().UTC().Before(expiresAt) {
 			return nil, status.Error(codes.FailedPrecondition, "this quote has expired; a new quote is required")
 		}
-		// Both renewal and revival offers are priced for one Workspace. Accepting one for another
-		// Workspace would renew a subscription the price was never quoted for.
-		if (storedPurpose == "renew" || storedPurpose == "revive") && (!storedWorkspace.Valid || storedWorkspace.String != r.WorkspaceId) {
+		// Every continuation offer is bound to the Workspace it priced.
+		if storedPurpose != "deploy" && (!storedWorkspace.Valid || storedWorkspace.String != r.WorkspaceId) {
 			return nil, status.Error(codes.FailedPrecondition, "this "+storedPurpose+" offer is bound to another workspace")
 		}
 		snapshot.AcceptedWorkspaceID = r.WorkspaceId
@@ -174,17 +173,17 @@ func acceptedSnapshotDigest(quote *api.Quote) (string, error) {
 // readQuoteTx reads one quote and its lines inside the acceptance transaction.
 func (s *Service) readQuoteTx(ctx context.Context, tx *sql.Tx, quoteID, tenantID string) (*api.Quote, error) {
 	var (
-		quote                                             api.Quote
-		purpose, storedState                              string
-		workspaceID, capabilityVersionID, runtimeVersionID    sql.NullString
-		applicationKind, scheduledChange                      sql.NullString
-		models, admission                                 []byte
-		periodStart, periodEnd, expiresAt, createdAt      time.Time
-		sourceSubscriptionVersion                         sql.NullInt64
-		planChange                                        []byte
+		quote                                              api.Quote
+		purpose, storedState                               string
+		workspaceID, capabilityVersionID, runtimeVersionID sql.NullString
+		applicationKind, scheduledChange                   sql.NullString
+		models, admission                                  []byte
+		periodStart, periodEnd, expiresAt, createdAt       time.Time
+		sourceSubscriptionVersion                          sql.NullInt64
+		planChange                                         []byte
 	)
-	err := tx.QueryRowContext(ctx, `SELECT id,purpose,workspace_id,capability_version_id,runtime_version_id,application_kind,compute_plan_id,storage_plan_id,model_selections,period_months,period_start,period_end,price_policy_version_id,refund_policy_version_id,retention_policy_version_id,refund_terms,retention_terms,expected_interruption,total_usd_micros,status,admission_snapshot,expires_at,created_at,source_subscription_version,plan_change_calculation,scheduled_plan_change_id FROM resource_catalog.quotes WHERE id=$1 AND tenant_id=$2`, quoteID, tenantID).
-		Scan(&quote.Id, &purpose, &workspaceID, &capabilityVersionID, &runtimeVersionID, &applicationKind, &quote.ComputePlanId, &quote.StoragePlanId, &models, &quote.PeriodMonths, &periodStart, &periodEnd, &quote.PricePolicyVersionId, &quote.RefundPolicyVersionId, &quote.RetentionPolicyVersionId, &quote.RefundTerms, &quote.RetentionTerms, &quote.ExpectedInterruption, &quote.TotalUsdMicros, &storedState, &admission, &expiresAt, &createdAt, &sourceSubscriptionVersion, &planChange, &scheduledChange)
+	err := tx.QueryRowContext(ctx, `SELECT id,purpose,workspace_id,capability_version_id,runtime_version_id,application_kind,compute_plan_id,storage_plan_id,model_selections,period_months,period_start,period_end,price_policy_version_id,refund_policy_version_id,retention_policy_version_id,refund_terms,retention_terms,expected_interruption,total_usd_micros,status,admission_snapshot,expires_at,created_at,source_subscription_version,plan_change_calculation,scheduled_plan_change_id,period_days,daily_usd_micros,hot_retention_hours,cold_retention_days FROM resource_catalog.quotes WHERE id=$1 AND tenant_id=$2`, quoteID, tenantID).
+		Scan(&quote.Id, &purpose, &workspaceID, &capabilityVersionID, &runtimeVersionID, &applicationKind, &quote.ComputePlanId, &quote.StoragePlanId, &models, &quote.PeriodMonths, &periodStart, &periodEnd, &quote.PricePolicyVersionId, &quote.RefundPolicyVersionId, &quote.RetentionPolicyVersionId, &quote.RefundTerms, &quote.RetentionTerms, &quote.ExpectedInterruption, &quote.TotalUsdMicros, &storedState, &admission, &expiresAt, &createdAt, &sourceSubscriptionVersion, &planChange, &scheduledChange, &quote.PeriodDays, &quote.DailyUsdMicros, &quote.HotRetentionHours, &quote.ColdRetentionDays)
 	if err != nil {
 		return nil, dbError(err)
 	}
@@ -290,7 +289,11 @@ func (s *Service) ReadQuoteResourcePlan(ctx context.Context, r *api.QuoteResourc
 	resource := &api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG}
 	if r.Context.GetAcceptedOperationGrantId() != "" {
 		resource.Kind = api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE
-		resource.Id = proto.String(snapshot.AcceptedWorkspaceID)
+		workspaceID := snapshot.AcceptedWorkspaceID
+		if workspaceID == "" {
+			workspaceID = quote.GetWorkspaceId()
+		}
+		resource.Id = proto.String(workspaceID)
 	}
 	if err = s.Auth.Authorize(ctx, r.Context, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETQUOTE, resource, ownerservice.ResourceScope{TenantID: tid}); err != nil {
 		return nil, err
@@ -314,7 +317,7 @@ func frozenResourcePlan(ctx context.Context, tx *sql.Tx, computeID, storageID st
 	p := &api.ResourcePlanSnapshot{ComputePlanId: computeID, StoragePlanId: storageID, PrepaidMonths: months}
 	var computeSpec, storageSpec []byte
 	var compatible bool
-	err := tx.QueryRowContext(ctx, `SELECT p.provider,p.provider_profile_ref,p.region,p.billing_mode,p.provider_capability_version,p.provider_specification,p.vcpus,p.memory_mib,s.provider_specification,s.capacity_gib,(`+compatiblePlanPairSQL+`) FROM resource_catalog.compute_plans p JOIN resource_catalog.storage_plans s ON s.id=$2 WHERE p.id=$1`, computeID, storageID).Scan(&p.Provider, &p.ProviderProfileId, &p.Region, &p.BillingMode, &p.ProviderCapabilityVersion, &computeSpec, &p.Vcpus, &p.MemoryMib, &storageSpec, &p.CapacityGib, &compatible)
+	err := tx.QueryRowContext(ctx, `SELECT p.provider,p.provider_profile_ref,p.region,p.billing_mode,p.provider_capability_version,p.provider_specification,p.vcpus,p.memory_mib,s.provider_specification,s.capacity_gib,p.tier_code,p.gpu_type,p.gpu_count,p.gpu_vram_gib,p.fabric_target_id,(`+compatiblePlanPairSQL+`) FROM resource_catalog.compute_plans p JOIN resource_catalog.storage_plans s ON s.id=$2 WHERE p.id=$1`, computeID, storageID).Scan(&p.Provider, &p.ProviderProfileId, &p.Region, &p.BillingMode, &p.ProviderCapabilityVersion, &computeSpec, &p.Vcpus, &p.MemoryMib, &storageSpec, &p.CapacityGib, &p.TierCode, &p.GpuType, &p.GpuCount, &p.GpuVramGiB, &p.FabricTargetId, &compatible)
 	if err != nil {
 		return nil, dbError(err)
 	}

@@ -800,6 +800,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/workspaces/{workspaceId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * stopWorkspace
+         * @description 停止交付和计算资源，确认 Pod 已终止后结算未使用整天并保留热数据。
+         */
+        post: operations["stopWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/workspaces/{workspaceId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * startWorkspace
+         * @description 接受 purpose=start 报价，为热保留期内的已停止工作空间预付新周期并启动交付。
+         */
+        post: operations["startWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/workspaces/{workspaceId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * archiveWorkspace
+         * @description 归档已停止工作空间的数据，确认归档后释放热存储。
+         */
+        post: operations["archiveWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/workspaces/{workspaceId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * restoreWorkspace
+         * @description 接受 purpose=restore 报价，为冷归档工作空间预付新周期并恢复数据和交付。
+         */
+        post: operations["restoreWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/workspaces/{workspaceId}/archive-download-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** getArchiveDownloadLink */
+        get: operations["getArchiveDownloadLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspaces/{workspaceId}/subscription": {
         parameters: {
             query?: never;
@@ -3280,7 +3377,7 @@ export interface components {
             /** @enum {string} */
             availability: "available" | "unavailable" | "retired";
             /** @enum {string} */
-            billingMode: "prepaid_monthly" | "local_no_charge";
+            billingMode: "prepaid_monthly" | "local_no_charge" | "serverless_ceiling";
             providerCapabilityVersion: string;
             workspaceOffers?: components["schemas"]["WorkspacePlanOffer"][];
             monthlyPriceUSDMicros?: components["schemas"]["USDMicros"];
@@ -3291,6 +3388,14 @@ export interface components {
             validUntil?: string;
             /** Format: date-time */
             createdAt: string;
+            tierCode?: string;
+            gpuType?: string;
+            /** Format: int32 */
+            gpuCount?: number;
+            /** Format: int32 */
+            gpuVramGiB?: number;
+            fabricTargetId?: string;
+            region?: string;
         };
         WorkspacePlanOffer: {
             storagePlanId: components["schemas"]["OpaqueId"];
@@ -3299,6 +3404,15 @@ export interface components {
             storageCapacityGiB: number;
             pricePolicyVersionId: components["schemas"]["OpaqueId"];
             monthlyUSDMicros: components["schemas"]["USDMicros"];
+            dailyUSDMicros?: components["schemas"]["USDMicros"];
+            allowedPeriodDays?: number[];
+            tierCode?: string;
+            fabricTargetId?: string;
+            region?: string;
+            /** Format: int32 */
+            hotRetentionHours?: number;
+            /** Format: int32 */
+            coldRetentionDays?: number;
         };
         /** @description 仅查询指定另一侧planId且存在唯一有效组合价时返回monthlyPriceUSDMicros/pricePolicyVersionId；否则省略，UI展示“选择完整套餐后报价”，不猜最低价。 */
         StoragePlan: {
@@ -3309,7 +3423,7 @@ export interface components {
             /** @enum {string} */
             availability: "available" | "unavailable" | "retired";
             /** @enum {string} */
-            billingMode: "prepaid_monthly" | "local_no_charge";
+            billingMode: "prepaid_monthly" | "local_no_charge" | "serverless_ceiling";
             shrinkSupported: boolean;
             monthlyPriceUSDMicros?: components["schemas"]["USDMicros"];
             pricePolicyVersionId?: components["schemas"]["OpaqueId"];
@@ -3319,6 +3433,8 @@ export interface components {
             validUntil?: string;
             /** Format: date-time */
             createdAt: string;
+            fabricTargetId?: string;
+            region?: string;
         };
         CreateComputePlanRequest: {
             name: string;
@@ -3333,6 +3449,13 @@ export interface components {
             validFrom: string;
             /** Format: date-time */
             validUntil?: string;
+            tierCode?: string;
+            gpuType?: string;
+            /** Format: int32 */
+            gpuCount?: number;
+            /** Format: int32 */
+            gpuVramGiB?: number;
+            fabricTargetId?: string;
         };
         CreateStoragePlanRequest: {
             name: string;
@@ -3345,6 +3468,7 @@ export interface components {
             validFrom: string;
             /** Format: date-time */
             validUntil?: string;
+            fabricTargetId?: string;
         };
         PlanAvailabilityRequest: {
             /** @enum {string} */
@@ -3357,8 +3481,8 @@ export interface components {
             versionLabel: string;
             /** @enum {string} */
             currency: "USD";
-            /** @enum {integer} */
-            periodMonths: 1;
+            /** Format: int32 */
+            periodMonths: number;
             computeMonthlyUSDMicros: components["schemas"]["USDMicros"];
             storageMonthlyUSDMicros: components["schemas"]["USDMicros"];
             productMonthlyUSDMicros: components["schemas"]["USDMicros"];
@@ -3374,12 +3498,14 @@ export interface components {
             /** @enum {string} */
             planChangePolicyVersion: "workspace-plan-change-v1";
             planChangePolicy: components["schemas"]["PlanChangePolicy"];
+            dailyUSDMicros?: components["schemas"]["USDMicros"];
+            allowedPeriodDays?: number[];
         };
         /** @description 精确绑定computePlanId/storagePlanId组合；同pair+validFrom唯一；取validFrom<=now最大的版本后检查该版本validUntil，若过期则POLICY_UNCONFIGURED且不回落旧版，不以最新价格覆盖旧报价。先创建资源计划再创建价格，未定价不能报价。 固定已批准D17政策；旧基础退款policy和历史义务保持原样。 */
         CreatePricePolicyRequest: {
             versionLabel: string;
-            /** @enum {integer} */
-            periodMonths: 1;
+            /** Format: int32 */
+            periodMonths: number;
             computeMonthlyUSDMicros: components["schemas"]["USDMicros"];
             storageMonthlyUSDMicros: components["schemas"]["USDMicros"];
             productMonthlyUSDMicros: components["schemas"]["USDMicros"];
@@ -3392,13 +3518,15 @@ export interface components {
             renewalPolicy: components["schemas"]["RenewalPolicy"];
             /** @enum {string} */
             planChangePolicyVersion: "workspace-plan-change-v1";
+            dailyUSDMicros?: components["schemas"]["USDMicros"];
+            allowedPeriodDays?: number[];
         };
         /** @description workspace-delete-refund-v1：usedHours=ceil((deletedAt-resourceFulfilledAt)/1h),refund=floor(originalPlatformChargeUSDMicros*max(720-usedHours,0)/720)。必须deletedAt>resourceFulfilledAt，绑定本付费周期原单与确切资源删除absence receipt；用整数/有理数，不浮点。其他算法需新显式产品决定，不覆盖历史。 */
         RefundPolicyVersion: {
             id: components["schemas"]["OpaqueId"];
             versionLabel: string;
             /** @enum {string} */
-            algorithm: "workspace-delete-refund-v1";
+            algorithm: "workspace-delete-refund-v1" | "workspace-serverless-stop-refund-v1";
             retentionPolicyVersionId: components["schemas"]["OpaqueId"];
             customerTerms: string;
             /** Format: date-time */
@@ -3411,7 +3539,7 @@ export interface components {
         CreateRefundPolicyRequest: {
             versionLabel: string;
             /** @enum {string} */
-            algorithm: "workspace-delete-refund-v1";
+            algorithm: "workspace-delete-refund-v1" | "workspace-serverless-stop-refund-v1";
             retentionPolicyVersionId: components["schemas"]["OpaqueId"];
             customerTerms: string;
             /** Format: date-time */
@@ -3433,11 +3561,19 @@ export interface components {
             customerTerms: string;
             /** Format: date-time */
             createdAt: string;
+            /** Format: int32 */
+            hotRetentionHours?: number;
+            /** Format: int32 */
+            coldRetentionDays?: number;
         };
         /** @description 固定Package/Build历史retain、Workspace数据在确认删除后销毁、Tenant 15天身份恢复；不引入自动90天清理。 */
         CreateRetentionPolicyRequest: {
             versionLabel: string;
             customerTerms: string;
+            /** Format: int32 */
+            hotRetentionHours?: number;
+            /** Format: int32 */
+            coldRetentionDays?: number;
         };
         /** @description Gateway模型目录实时readback；不成为Cloud price policy。 */
         Model: {
@@ -3465,25 +3601,27 @@ export interface components {
             /** @enum {unknown} */
             kind?: "agent";
         });
-        /** @description deploy无workspaceId；resize必须当前有效已付Workspace、无其他未完成PlanChange、target为批准可比较transition；renew服务端读取唯一scheduledPlanChange并按其已接受目标价生成下一期款项，不允许客户隐藏计划或先扣旧价。scheduledPlanChangeId仅renew可提供且必须匹配服务端唯一计划。客户端永不提交价格/T/计算比例。 */
+        /** @description deploy无workspaceId；resize必须当前有效已付Workspace、无其他未完成PlanChange、target为批准可比较transition；renew服务端读取唯一scheduledPlanChange并按其已接受目标价生成下一期款项，不允许客户隐藏计划或先扣旧价。scheduledPlanChangeId仅renew可提供且必须匹配服务端唯一计划。start/restore须绑定workspaceId且不可提供scheduledPlanChangeId。客户端永不提交价格/T/计算比例。 */
         QuoteRequest: ({
             /** @enum {string} */
-            purpose: "deploy" | "resize" | "renew" | "revive";
+            purpose: "deploy" | "resize" | "renew" | "revive" | "start" | "restore";
             workspaceId?: components["schemas"]["OpaqueId"];
             capabilityVersionId?: components["schemas"]["OpaqueId"];
             applicationSelection?: components["schemas"]["WorkspaceApplicationSelection"];
             computePlanId: components["schemas"]["OpaqueId"];
             storagePlanId: components["schemas"]["OpaqueId"];
             modelSelections: components["schemas"]["ModelSelection"][];
-            /** @enum {integer} */
-            periodMonths: 1;
+            /** Format: int32 */
+            periodMonths: number;
             scheduledPlanChangeId?: components["schemas"]["OpaqueId"];
+            /** Format: int32 */
+            periodDays?: number;
         } & ({
             /** @enum {unknown} */
             purpose?: "renew";
         } | {
             /** @enum {unknown} */
-            purpose?: "deploy" | "resize" | "revive";
+            purpose?: "deploy" | "resize" | "revive" | "start" | "restore";
         })) & (({
             /** @enum {unknown} */
             purpose?: "deploy";
@@ -3492,7 +3630,7 @@ export interface components {
             purpose?: "resize";
         } | {
             /** @enum {unknown} */
-            purpose?: "renew" | "revive";
+            purpose?: "renew" | "revive" | "start" | "restore";
         });
         /** @description amountUSDMicros每项均非负且是该行总金额；quantity是解释用数量，不再二次相乘。total=sum(compute,storage,product amounts)-sum(adjustment_credit amounts)，total>=0，整数安全；不能把credit存负号。 */
         QuoteLine: {
@@ -3514,15 +3652,15 @@ export interface components {
         Quote: {
             id: components["schemas"]["OpaqueId"];
             /** @enum {string} */
-            purpose: "deploy" | "resize" | "renew" | "revive";
+            purpose: "deploy" | "resize" | "renew" | "revive" | "start" | "restore";
             workspaceId?: components["schemas"]["OpaqueId"];
             capabilityVersionId?: components["schemas"]["OpaqueId"];
             runtimeVersionId?: components["schemas"]["OpaqueId"];
             computePlanId: components["schemas"]["OpaqueId"];
             storagePlanId: components["schemas"]["OpaqueId"];
             modelSelections: components["schemas"]["ModelSelection"][];
-            /** @enum {integer} */
-            periodMonths: 1;
+            /** Format: int32 */
+            periodMonths: number;
             /** Format: date-time */
             periodStart: string;
             /** Format: date-time */
@@ -3546,6 +3684,13 @@ export interface components {
             scheduledPlanChangeId?: components["schemas"]["OpaqueId"];
             /** @enum {string} */
             runtimeReadbackRequirement: "required" | "not_applicable";
+            /** Format: int32 */
+            periodDays?: number;
+            dailyUSDMicros?: components["schemas"]["USDMicros"];
+            /** Format: int32 */
+            hotRetentionHours?: number;
+            /** Format: int32 */
+            coldRetentionDays?: number;
         } & (({
             /** @enum {unknown} */
             purpose?: "resize";
@@ -3554,13 +3699,13 @@ export interface components {
             purpose?: "renew";
         } | {
             /** @enum {unknown} */
-            purpose?: "revive";
+            purpose?: "revive" | "start" | "restore";
         } | {
             /** @enum {unknown} */
             purpose?: "deploy";
         }) & ({
             /** @enum {unknown} */
-            purpose?: "deploy" | "renew";
+            purpose?: "deploy" | "renew" | "start" | "restore";
         } | {
             /** @enum {unknown} */
             purpose?: "resize";
@@ -3586,15 +3731,30 @@ export interface components {
             runtimeReadbackRequirement?: "required";
         } | {
             /** @enum {unknown} */
-            purpose?: "resize" | "renew" | "revive";
+            purpose?: "resize" | "renew" | "revive" | "start" | "restore";
             /** @enum {unknown} */
             runtimeReadbackRequirement?: "required";
         } | {
             /** @enum {unknown} */
-            purpose?: "resize" | "renew" | "revive";
+            purpose?: "resize" | "renew" | "revive" | "start" | "restore";
             /** @enum {unknown} */
             runtimeReadbackRequirement?: "not_applicable";
         }));
+        StopWorkspaceRequest: {
+            reason?: string;
+        };
+        ArchiveWorkspaceRequest: {
+            reason?: string;
+        };
+        WorkspaceArchiveDownloadLink: {
+            workspaceId: components["schemas"]["OpaqueId"];
+            /** Format: uri */
+            downloadUrl: string;
+            /** Format: date-time */
+            expiresAt: string;
+            archiveSha256: string;
+            archiveSizeBytes: components["schemas"]["NonnegativeInt64"];
+        };
         /** @description Console BFF composes Workspace identity and Serve/Fabric readbacks; Workspace does not persist Agent deployment selection. */
         Workspace: {
             id: components["schemas"]["OpaqueId"];
@@ -3606,7 +3766,7 @@ export interface components {
             /** @enum {string} */
             deliveryModel: "legacy_resource_only" | "imported_application" | "agent_saas";
             /** @enum {string} */
-            status: "provisioning" | "active" | "updating" | "suspended" | "deleting" | "deleted" | "failed" | "needs_attention";
+            status: "provisioning" | "active" | "updating" | "suspended" | "deleting" | "deleted" | "failed" | "needs_attention" | "stopped_hot" | "archiving" | "archived_cold" | "restoring";
             /** @enum {string} */
             resourceReadiness: "pending" | "ready" | "unavailable" | "unknown";
             /** @enum {string} */
@@ -3621,6 +3781,24 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             version: components["schemas"]["NonnegativeInt64"];
+            /** @enum {string} */
+            billingMode?: "prepaid_monthly" | "local_no_charge" | "serverless_ceiling";
+            tierCode?: string;
+            fabricTargetId?: string;
+            region?: string;
+            /** Format: date-time */
+            stoppedAt?: string;
+            /** Format: date-time */
+            hotRetentionUntil?: string;
+            /** Format: date-time */
+            archivedAt?: string;
+            /** Format: date-time */
+            coldRetentionUntil?: string;
+            archiveSizeBytes?: components["schemas"]["NonnegativeInt64"];
+            archiveSha256?: string;
+            dailyUSDMicros?: components["schemas"]["USDMicros"];
+            /** Format: int32 */
+            currentPeriodDays?: number;
         } & ({
             /** @enum {unknown} */
             deliveryModel?: "legacy_resource_only";
@@ -3758,6 +3936,11 @@ export interface components {
             version: components["schemas"]["NonnegativeInt64"];
             currentPricePolicyVersionId?: components["schemas"]["OpaqueId"];
             currentMonthlyUSDMicros?: components["schemas"]["USDMicros"];
+            /** Format: int32 */
+            periodDays?: number;
+            dailyUSDMicros?: components["schemas"]["USDMicros"];
+            /** @enum {string} */
+            billingMode?: "prepaid_monthly" | "local_no_charge" | "serverless_ceiling";
         } & (({
             /** @enum {unknown} */
             provenance?: "quoted";
@@ -3776,7 +3959,7 @@ export interface components {
             id: components["schemas"]["OpaqueId"];
             workspaceId?: components["schemas"]["OpaqueId"];
             /** @enum {string} */
-            kind: "charge" | "refund" | "recharge" | "debit" | "business_refund";
+            kind: "charge" | "refund" | "recharge" | "debit" | "business_refund" | "stop_refund";
             amountUSDMicros: components["schemas"]["USDMicros"];
             /** @enum {string} */
             status: "requested" | "confirmed" | "rejected" | "unknown";
@@ -3788,7 +3971,7 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             /** @enum {string} */
-            purpose?: "base_period" | "upgrade_supplement" | "base_period_delete" | "upgrade_failure_full" | "supplement_delete_unused" | "next_period_plan_failure_full" | "recharge";
+            purpose?: "base_period" | "upgrade_supplement" | "base_period_delete" | "upgrade_failure_full" | "supplement_delete_unused" | "next_period_plan_failure_full" | "recharge" | "serverless_ceiling" | "serverless_stop_refund";
             planChangeId?: components["schemas"]["OpaqueId"];
             originalChargeOperationId?: components["schemas"]["OpaqueId"];
             /**
@@ -4004,7 +4187,7 @@ export interface components {
         Receipt: {
             id: components["schemas"]["OpaqueId"];
             /** @enum {string} */
-            kind: "source_check" | "candidate" | "qualification" | "deployment" | "rollback" | "release" | "provider_action" | "wallet_action" | "plan_change" | "supplemental_charge" | "plan_change_failure_compensation" | "supplemental_deletion_refund" | "next_period_plan_settlement" | "local_no_charge" | "gateway_wallet_adjustment";
+            kind: "source_check" | "candidate" | "qualification" | "deployment" | "rollback" | "release" | "provider_action" | "wallet_action" | "plan_change" | "supplemental_charge" | "plan_change_failure_compensation" | "supplemental_deletion_refund" | "next_period_plan_settlement" | "local_no_charge" | "gateway_wallet_adjustment" | "workspace_stop_refund" | "workspace_archive_confirmed";
             owner: components["schemas"]["Owner"];
             sourceSha?: string;
             artifactDigest?: components["schemas"]["Digest"];
@@ -4208,9 +4391,9 @@ export interface components {
             modelSelections: components["schemas"]["ModelSelection"][];
         };
         /** @enum {string} */
-        OperationKind: "complete_upload" | "build" | "delete_capability_version" | "create_workspace" | "update_models" | "update_workspace" | "rollback_workspace" | "resize_workspace" | "renew_workspace" | "revive_workspace" | "delete_workspace" | "create_tenant" | "bind_tenant_wallet" | "suspend_tenant" | "delete_tenant" | "restore_tenant" | "revoke_key" | "reconcile" | "adopt_workspace" | "resource_provision" | "resource_resize" | "resource_renew" | "resource_suspend" | "resource_resume" | "resource_delete" | "runtime_deploy" | "runtime_reload" | "runtime_retire" | "reenable_tenant" | "migration" | "update_renewal_settings" | "apply_scheduled_plan_change" | "cancel_plan_change" | "compensate_plan_change" | "refund_supplement_on_delete" | "wallet_adjustment" | "provision_account";
+        OperationKind: "complete_upload" | "build" | "delete_capability_version" | "create_workspace" | "update_models" | "update_workspace" | "rollback_workspace" | "resize_workspace" | "renew_workspace" | "revive_workspace" | "stop_workspace" | "start_workspace" | "archive_workspace" | "restore_workspace" | "delete_workspace" | "create_tenant" | "bind_tenant_wallet" | "suspend_tenant" | "delete_tenant" | "restore_tenant" | "revoke_key" | "reconcile" | "adopt_workspace" | "resource_provision" | "resource_resize" | "resource_renew" | "resource_suspend" | "resource_resume" | "resource_delete" | "runtime_deploy" | "runtime_reload" | "runtime_retire" | "reenable_tenant" | "migration" | "update_renewal_settings" | "apply_scheduled_plan_change" | "cancel_plan_change" | "compensate_plan_change" | "refund_supplement_on_delete" | "wallet_adjustment" | "provision_account";
         /** @enum {string} */
-        OperationStage: "absence_verification" | "access_enablement" | "access_revocation" | "activation" | "actual_resource_evidence" | "admission" | "asset_custody" | "attachment" | "attachment_deletion" | "building" | "cancellation_guard" | "catalog_tombstone" | "compatibility" | "compute" | "compute_deletion" | "configuration" | "consent_commit" | "consent_validation" | "coverage_calculation" | "debit" | "deletion_evidence" | "failure_fence" | "grant_revocation" | "identity_verification" | "key" | "key_revocation" | "membership" | "obligation_check" | "original_action_readback" | "owner_switch" | "payment_authorization" | "period_boundary" | "period_update" | "plan_change_commit" | "plan_commit" | "provider_renewal" | "provider_resume" | "provider_suspend" | "pushing" | "queued" | "quote_binding" | "readback" | "receipt" | "reconciliation" | "reference_check" | "refund" | "refund_original_charge" | "registering" | "reload" | "resource_preflight" | "restore_window_check" | "retirement" | "runtime" | "runtime_deletion" | "schedule_cancel" | "schedule_commit" | "secret_unbinding" | "snapshot_import" | "source_verification" | "storage" | "storage_deletion" | "succeeded" | "supplement_payment" | "target_period_payment" | "tenant_state_check" | "upload_verification" | "validating" | "verification" | "wallet_binding" | "workspace_deletion" | "workspace_resumption" | "workspace_suspension" | "write_barrier";
+        OperationStage: "absence_verification" | "access_enablement" | "access_revocation" | "activation" | "actual_resource_evidence" | "admission" | "asset_custody" | "attachment" | "attachment_deletion" | "building" | "cancellation_guard" | "catalog_tombstone" | "compatibility" | "compute" | "compute_deletion" | "configuration" | "consent_commit" | "consent_validation" | "coverage_calculation" | "debit" | "deletion_evidence" | "failure_fence" | "grant_revocation" | "identity_verification" | "key" | "key_revocation" | "membership" | "obligation_check" | "original_action_readback" | "owner_switch" | "payment_authorization" | "period_boundary" | "period_update" | "plan_change_commit" | "plan_commit" | "provider_renewal" | "provider_resume" | "provider_suspend" | "pushing" | "queued" | "quote_binding" | "readback" | "receipt" | "reconciliation" | "reference_check" | "refund" | "refund_original_charge" | "registering" | "reload" | "resource_preflight" | "restore_window_check" | "retirement" | "runtime" | "runtime_deletion" | "schedule_cancel" | "schedule_commit" | "secret_unbinding" | "snapshot_import" | "source_verification" | "storage" | "storage_deletion" | "succeeded" | "supplement_payment" | "target_period_payment" | "tenant_state_check" | "upload_verification" | "validating" | "verification" | "wallet_binding" | "workspace_deletion" | "workspace_resumption" | "workspace_suspension" | "write_barrier" | "draining_delivery" | "stopping_resources" | "refunding_unused_days" | "starting_resources" | "archiving_resources" | "restoring_resources" | "restoring_delivery";
         BuildRuntimePolicy: {
             id: components["schemas"]["OpaqueId"];
             runtimeVersionId: components["schemas"]["OpaqueId"];
@@ -4434,13 +4617,13 @@ export interface components {
         /** @description 手动与已明确授权自动续费共享同subscription+period业务幂等身份；新用户默认manual，继承旧automatic不得降级。具体新周期金额必须与有效授权政策和accepted quote相符，不在worker暗中涨价。 当前owner规则：以原paidThrough和billingAnchorDay计算nextBillingMonth；now>=renewedThrough拒绝RENEWAL_PERIOD_ELAPSED，不按恢复时间加整月、不替用户补买。Quote必须展示确切原起止和剩余可用窗口。 */
         RenewalPolicy: {
             /** @enum {string} */
-            version: "renewal-policy/v1";
+            version: "renewal-policy/v1" | "serverless-ceiling-policy/v1";
             /** @enum {string} */
             trigger: "manual_or_explicitly_consented_automatic";
             /** @enum {string} */
             effectiveStart: "previous_paid_through";
-            /** @enum {integer} */
-            months: 1;
+            /** Format: int32 */
+            months: number;
             /** @enum {boolean} */
             usesAcceptedPriceSnapshot: true;
         };
@@ -4459,7 +4642,7 @@ export interface components {
             pageSize: number;
         };
         /** @enum {string} */
-        AuthorizationAction: "acceptInvitation" | "acquireReference" | "activateRoute" | "adjustTenantWallet" | "adoptWorkspace" | "appendPlanChangeEvidence" | "appendReceipt" | "archiveNamespace" | "archivePackage" | "bindManagedSecret" | "bindReference" | "bindTenantWallet" | "cancelAcceptedObligation" | "cancelPlanChange" | "chargeAcceptedObligation" | "chargePlanChangeSupplement" | "claimNextPeriodObligation" | "closeoutAcceptedObligation" | "completeAcceptedObligation" | "completeUpload" | "createBuild" | "createComputePlan" | "createGatewayKey" | "createNamespace" | "createPackage" | "createPricePolicyVersion" | "createPublisherNamespace" | "createQuote" | "createRefundPolicyVersion" | "createRetentionPolicyVersion" | "createStoragePlan" | "createTenant" | "createUpload" | "createUploadPart" | "createWorkspace" | "deleteAcceptedResources" | "deleteCapabilityVersion" | "deleteTenant" | "deleteWorkspace" | "executeScheduledPlanChange" | "fenceRouteEpoch" | "getAdminTenant" | "getBuild" | "getBuildRuntimePolicy" | "getCapabilityVersion" | "getDeployment" | "getLoginContext" | "getOperation" | "getPackage" | "getPackageVersion" | "getPlanChange" | "getQuote" | "getReceipt" | "getWorkspaceFinancialReceipt" | "getSession" | "getSelfUserExternalBinding" | "getSubscription" | "getTenant" | "getTenantAssetCustody" | "getTenantLifecycleOperation" | "getTenantWallet" | "getUpload" | "getWallet" | "getWorkspace" | "getWorkspaceAccess" | "getWorkspaceDeletion" | "getWorkspaceModels" | "inviteMember" | "issueAcceptedOperationGrant" | "listAdminOperations" | "listAdminAnnouncements" | "listAnnouncements" | "listAuditEvents" | "listBuildLogs" | "listBuilds" | "listCapabilityVersions" | "listComputePlans" | "listDeployments" | "listGatewayKeys" | "listInvitations" | "listMembers" | "listModels" | "listNamespaces" | "listPackageVersions" | "listPackages" | "listPlanChanges" | "listPricePolicyVersions" | "listPublisherNamespaces" | "listQualifications" | "listReceipts" | "listRechargeRecords" | "listRefundPolicyVersions" | "listRetentionPolicyVersions" | "listRuntimeVersions" | "listStoragePlans" | "listTenants" | "getUsageSummary" | "listUsage" | "listWebuiVersions" | "listWorkspaceTransactions" | "getWorkspaceTransactionTrend" | "listWorkspaces" | "listOperatorWorkspaces" | "getOperatorWorkspace" | "readOperatorResources" | "listOperatorDeployments" | "getOperatorWorkspaceAccess" | "login" | "logout" | "markAnnouncementRead" | "publishAnnouncement" | "observeResources" | "observeRoute" | "provisionAcceptedResources" | "publishOfficialPackage" | "readApplicationCredentials" | "readApprovedPlanTransition" | "readArtifact" | "readAuthorizationContext" | "readClaimUsage" | "readNextPeriodObligation" | "readOwnerCommit" | "readRenewalConsent" | "readSubscriptionPlanState" | "readWalletAction" | "readWalletAdjustment" | "reconcileOperation" | "reenableTenant" | "refundConfirmedDeletion" | "refundPlanChangeCompensation" | "refundSupplementOnDeletion" | "registerRuntimeVersion" | "registerWebuiVersion" | "releaseReference" | "removeMember" | "renewAcceptedResources" | "renewWorkspace" | "reserveRuntime" | "resizeAcceptedResources" | "resizeWorkspace" | "resolveBuildInput" | "resolvePublisherContract" | "restoreTenant" | "resumeTenantWorkspaces" | "retireRuntime" | "retryBuild" | "revealGatewayKey" | "revealWorkspaceApplicationCredentials" | "revokeGatewayKey" | "revokeInvitation" | "revokePublisherNamespace" | "rollbackRoute" | "rollbackWorkspace" | "setBuildRuntimePolicy" | "setComputePlanAvailability" | "setRuntimeVersionStatus" | "setStoragePlanAvailability" | "setWebuiVersionStatus" | "suspendTenant" | "updateMemberRole" | "updateNamespace" | "updatePackage" | "updateRenewalSettings" | "updateWorkspaceModels" | "updateWorkspaceVersion" | "withdrawAnnouncement" | "readExecutionPlan" | "restoreAfterResourceChange" | "debitScheduledPeriod" | "readPlanChangeFailure" | "listPersonalGatewayKeys" | "getPersonalGatewayKey" | "listPersonalGatewayGroups" | "listPersonalGatewayKeyUsage" | "getPersonalGatewayKeyUsageSummary" | "createPersonalGatewayKey" | "updatePersonalGatewayKey" | "revealPersonalGatewayKey" | "revokePersonalGatewayKey" | "setWorkspacePurchaseEligibility" | "listOperatorAccounts" | "setAccountClassification" | "batchSetAccountClassifications" | "enrollGatewayAccount" | "setPlatformAdmin" | "setServiceEntitlement" | "issueServiceGrant" | "getServiceGrantJWKS" | "setLinkRelayEntitlement" | "seedActiveGatewayLinkRelayEntitlements" | "getLinkRelayEntitlement" | "setPackageEntitlement" | "listOperatorSoftwarePackages" | "listSoftwareEntitlements" | "downloadSoftwarePackage" | "listTenantTransactions" | "getTenantTransactionTrend" | "listCallerServiceEntitlements" | "suspendTenantWorkspaces" | "deleteTenantWorkspaces" | "suspendAcceptedResources" | "resumeAcceptedResources" | "refundRenewalFailure" | "reviveWorkspace" | "provisionOperatorAccount";
+        AuthorizationAction: "acceptInvitation" | "acquireReference" | "activateRoute" | "adjustTenantWallet" | "adoptWorkspace" | "appendPlanChangeEvidence" | "appendReceipt" | "archiveNamespace" | "archivePackage" | "bindManagedSecret" | "bindReference" | "bindTenantWallet" | "cancelAcceptedObligation" | "cancelPlanChange" | "chargeAcceptedObligation" | "chargePlanChangeSupplement" | "claimNextPeriodObligation" | "closeoutAcceptedObligation" | "completeAcceptedObligation" | "completeUpload" | "createBuild" | "createComputePlan" | "createGatewayKey" | "createNamespace" | "createPackage" | "createPricePolicyVersion" | "createPublisherNamespace" | "createQuote" | "createRefundPolicyVersion" | "createRetentionPolicyVersion" | "createStoragePlan" | "createTenant" | "createUpload" | "createUploadPart" | "createWorkspace" | "deleteAcceptedResources" | "deleteCapabilityVersion" | "deleteTenant" | "deleteWorkspace" | "executeScheduledPlanChange" | "fenceRouteEpoch" | "getAdminTenant" | "getBuild" | "getBuildRuntimePolicy" | "getCapabilityVersion" | "getDeployment" | "getLoginContext" | "getOperation" | "getPackage" | "getPackageVersion" | "getPlanChange" | "getQuote" | "getReceipt" | "getWorkspaceFinancialReceipt" | "getSession" | "getSelfUserExternalBinding" | "getSubscription" | "getTenant" | "getTenantAssetCustody" | "getTenantLifecycleOperation" | "getTenantWallet" | "getUpload" | "getWallet" | "getWorkspace" | "getWorkspaceAccess" | "getWorkspaceDeletion" | "getWorkspaceModels" | "inviteMember" | "issueAcceptedOperationGrant" | "listAdminOperations" | "listAdminAnnouncements" | "listAnnouncements" | "listAuditEvents" | "listBuildLogs" | "listBuilds" | "listCapabilityVersions" | "listComputePlans" | "listDeployments" | "listGatewayKeys" | "listInvitations" | "listMembers" | "listModels" | "listNamespaces" | "listPackageVersions" | "listPackages" | "listPlanChanges" | "listPricePolicyVersions" | "listPublisherNamespaces" | "listQualifications" | "listReceipts" | "listRechargeRecords" | "listRefundPolicyVersions" | "listRetentionPolicyVersions" | "listRuntimeVersions" | "listStoragePlans" | "listTenants" | "getUsageSummary" | "listUsage" | "listWebuiVersions" | "listWorkspaceTransactions" | "getWorkspaceTransactionTrend" | "listWorkspaces" | "listOperatorWorkspaces" | "getOperatorWorkspace" | "readOperatorResources" | "listOperatorDeployments" | "getOperatorWorkspaceAccess" | "login" | "logout" | "markAnnouncementRead" | "publishAnnouncement" | "observeResources" | "observeRoute" | "provisionAcceptedResources" | "publishOfficialPackage" | "readApplicationCredentials" | "readApprovedPlanTransition" | "readArtifact" | "readAuthorizationContext" | "readClaimUsage" | "readNextPeriodObligation" | "readOwnerCommit" | "readRenewalConsent" | "readSubscriptionPlanState" | "readWalletAction" | "readWalletAdjustment" | "reconcileOperation" | "reenableTenant" | "refundConfirmedDeletion" | "refundPlanChangeCompensation" | "refundSupplementOnDeletion" | "registerRuntimeVersion" | "registerWebuiVersion" | "releaseReference" | "removeMember" | "renewAcceptedResources" | "renewWorkspace" | "reserveRuntime" | "resizeAcceptedResources" | "resizeWorkspace" | "resolveBuildInput" | "resolvePublisherContract" | "restoreTenant" | "resumeTenantWorkspaces" | "retireRuntime" | "retryBuild" | "revealGatewayKey" | "revealWorkspaceApplicationCredentials" | "revokeGatewayKey" | "revokeInvitation" | "revokePublisherNamespace" | "rollbackRoute" | "rollbackWorkspace" | "setBuildRuntimePolicy" | "setComputePlanAvailability" | "setRuntimeVersionStatus" | "setStoragePlanAvailability" | "setWebuiVersionStatus" | "suspendTenant" | "updateMemberRole" | "updateNamespace" | "updatePackage" | "updateRenewalSettings" | "updateWorkspaceModels" | "updateWorkspaceVersion" | "withdrawAnnouncement" | "readExecutionPlan" | "restoreAfterResourceChange" | "debitScheduledPeriod" | "readPlanChangeFailure" | "listPersonalGatewayKeys" | "getPersonalGatewayKey" | "listPersonalGatewayGroups" | "listPersonalGatewayKeyUsage" | "getPersonalGatewayKeyUsageSummary" | "createPersonalGatewayKey" | "updatePersonalGatewayKey" | "revealPersonalGatewayKey" | "revokePersonalGatewayKey" | "setWorkspacePurchaseEligibility" | "listOperatorAccounts" | "setAccountClassification" | "batchSetAccountClassifications" | "enrollGatewayAccount" | "setPlatformAdmin" | "setServiceEntitlement" | "issueServiceGrant" | "getServiceGrantJWKS" | "setLinkRelayEntitlement" | "seedActiveGatewayLinkRelayEntitlements" | "getLinkRelayEntitlement" | "setPackageEntitlement" | "listOperatorSoftwarePackages" | "listSoftwareEntitlements" | "downloadSoftwarePackage" | "listTenantTransactions" | "getTenantTransactionTrend" | "listCallerServiceEntitlements" | "suspendTenantWorkspaces" | "deleteTenantWorkspaces" | "suspendAcceptedResources" | "resumeAcceptedResources" | "refundRenewalFailure" | "reviveWorkspace" | "stopWorkspace" | "startWorkspace" | "archiveWorkspace" | "restoreWorkspace" | "getArchiveDownloadLink" | "preflightFabricCapacity" | "stopFabricResources" | "startFabricResources" | "archiveFabricResources" | "restoreFabricResources" | "getFabricArchiveDownloadUrl" | "drainServeDelivery" | "restoreServeDelivery" | "refundStoppedWorkspace" | "provisionOperatorAccount";
         /** @enum {string} */
         ServiceIdentity: "console_bff" | "capability" | "build" | "workspace" | "runtime_control" | "fabric" | "gateway_integration" | "resource_catalog" | "ledger";
         WorkspaceApplicationExecution: {
@@ -7092,6 +7275,204 @@ export interface operations {
             404: components["responses"]["ErrorResponse"];
             409: components["responses"]["ErrorResponse"];
             422: components["responses"]["ErrorResponse"];
+            429: components["responses"]["ErrorResponse"];
+            500: components["responses"]["ErrorResponse"];
+            503: components["responses"]["ErrorResponse"];
+        };
+    };
+    stopWorkspace: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description 匹配同源session并校验Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                workspaceId: components["schemas"]["OpaqueId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StopWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description 命令已持久接受，202不代表完成。 */
+            202: {
+                headers: {
+                    /** @description 非终态必填整数秒，等于Operation.pollAfterSeconds；终态省略并停止轮询。 */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            429: components["responses"]["ErrorResponse"];
+            500: components["responses"]["ErrorResponse"];
+            503: components["responses"]["ErrorResponse"];
+        };
+    };
+    startWorkspace: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description 匹配同源session并校验Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                workspaceId: components["schemas"]["OpaqueId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyQuoteRequest"];
+            };
+        };
+        responses: {
+            /** @description 命令已持久接受，202不代表完成。 */
+            202: {
+                headers: {
+                    /** @description 非终态必填整数秒，等于Operation.pollAfterSeconds；终态省略并停止轮询。 */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            429: components["responses"]["ErrorResponse"];
+            500: components["responses"]["ErrorResponse"];
+            503: components["responses"]["ErrorResponse"];
+        };
+    };
+    archiveWorkspace: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description 匹配同源session并校验Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                workspaceId: components["schemas"]["OpaqueId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ArchiveWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description 命令已持久接受，202不代表完成。 */
+            202: {
+                headers: {
+                    /** @description 非终态必填整数秒，等于Operation.pollAfterSeconds；终态省略并停止轮询。 */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            429: components["responses"]["ErrorResponse"];
+            500: components["responses"]["ErrorResponse"];
+            503: components["responses"]["ErrorResponse"];
+        };
+    };
+    restoreWorkspace: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description 匹配同源session并校验Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                workspaceId: components["schemas"]["OpaqueId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyQuoteRequest"];
+            };
+        };
+        responses: {
+            /** @description 命令已持久接受，202不代表完成。 */
+            202: {
+                headers: {
+                    /** @description 非终态必填整数秒，等于Operation.pollAfterSeconds；终态省略并停止轮询。 */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            429: components["responses"]["ErrorResponse"];
+            500: components["responses"]["ErrorResponse"];
+            503: components["responses"]["ErrorResponse"];
+        };
+    };
+    getArchiveDownloadLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["schemas"]["OpaqueId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 返回已确认归档的限时下载链接。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceArchiveDownloadLink"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
             429: components["responses"]["ErrorResponse"];
             500: components["responses"]["ErrorResponse"];
             503: components["responses"]["ErrorResponse"];

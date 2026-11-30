@@ -27,6 +27,7 @@ import (
 // same key returns the stored identity without a second write, and the same key
 // with a different value is a conflict.
 type managedSecretDispatcher struct {
+	coordination.ResourceDispatcher
 	writes, reads int
 	fail          bool
 	providerErr   error

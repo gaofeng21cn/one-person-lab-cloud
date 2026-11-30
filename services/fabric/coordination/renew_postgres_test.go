@@ -96,6 +96,7 @@ func confirmedCharge(suffix string) *api.Receipt {
 // months, and counts the dispatched renewals so a replay can prove that no
 // second provider mutation was sent.
 type renewalFixture struct {
+	coordination.ResourceDispatcher
 	mu       sync.Mutex
 	calls    int
 	fail     bool

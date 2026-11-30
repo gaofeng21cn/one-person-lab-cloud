@@ -379,6 +379,12 @@ message ComputePlan {
  google.protobuf.Timestamp valid_until = 11;
  google.protobuf.Timestamp created_at = 12;
  repeated WorkspacePlanOffer workspace_offers = 13;
+ optional string tier_code = 14;
+ optional string gpu_type = 15;
+ optional int32 gpu_count = 16;
+ optional int32 gpu_vram_gi_b = 17;
+ optional string fabric_target_id = 18;
+ optional string region = 19;
 }
 
 // Each approved exact compute/storage price policy is one fixed Workspace offer.
@@ -388,6 +394,13 @@ message WorkspacePlanOffer {
  int32 storage_capacity_gi_b = 3;
  string price_policy_version_id = 4;
  int64 monthly_usd_micros = 5;
+ optional int64 daily_usd_micros = 6;
+ repeated int32 allowed_period_days = 7;
+ optional string tier_code = 8;
+ optional string fabric_target_id = 9;
+ optional string region = 10;
+ optional int32 hot_retention_hours = 11;
+ optional int32 cold_retention_days = 12;
 }
 
 message StoragePlan {
@@ -402,6 +415,8 @@ message StoragePlan {
  google.protobuf.Timestamp valid_from = 9;
  google.protobuf.Timestamp valid_until = 10;
  google.protobuf.Timestamp created_at = 11;
+ optional string fabric_target_id = 12;
+ optional string region = 13;
 }
 
 message CreateComputePlanRequest {
@@ -413,6 +428,11 @@ message CreateComputePlanRequest {
  string provider_capability_version = 6;
  google.protobuf.Timestamp valid_from = 7;
  google.protobuf.Timestamp valid_until = 8;
+ optional string tier_code = 9;
+ optional string gpu_type = 10;
+ optional int32 gpu_count = 11;
+ optional int32 gpu_vram_gi_b = 12;
+ optional string fabric_target_id = 13;
 }
 
 message CreateStoragePlanRequest {
@@ -423,6 +443,7 @@ message CreateStoragePlanRequest {
  bool shrink_supported = 5;
  google.protobuf.Timestamp valid_from = 6;
  google.protobuf.Timestamp valid_until = 7;
+ optional string fabric_target_id = 8;
 }
 
 message PlanAvailabilityRequest {
@@ -446,6 +467,8 @@ message PricePolicyVersion {
  RenewalPolicy renewal_policy = 13;
  PricePolicyVersionPlanChangePolicyVersionEnum plan_change_policy_version = 14;
  PlanChangePolicy plan_change_policy = 15;
+ optional int64 daily_usd_micros = 16;
+ repeated int32 allowed_period_days = 17;
 }
 
 message CreatePricePolicyRequest {
@@ -460,6 +483,8 @@ message CreatePricePolicyRequest {
  string storage_plan_id = 9;
  RenewalPolicy renewal_policy = 10;
  CreatePricePolicyRequestPlanChangePolicyVersionEnum plan_change_policy_version = 11;
+ optional int64 daily_usd_micros = 12;
+ repeated int32 allowed_period_days = 13;
 }
 
 message RefundPolicyVersion {
@@ -491,11 +516,15 @@ message RetentionPolicyVersion {
  int32 tenant_restore_days = 6;
  string customer_terms = 7;
  google.protobuf.Timestamp created_at = 8;
+ optional int32 hot_retention_hours = 9;
+ optional int32 cold_retention_days = 10;
 }
 
 message CreateRetentionPolicyRequest {
  string version_label = 1;
  string customer_terms = 2;
+ optional int32 hot_retention_hours = 3;
+ optional int32 cold_retention_days = 4;
 }
 
 message Model {
@@ -538,6 +567,7 @@ message QuoteRequest {
  int32 period_months = 7;
  optional string scheduled_plan_change_id = 8;
  WorkspaceApplicationSelection application_selection = 9;
+ optional int32 period_days = 10;
 }
 
 message QuoteLine {
@@ -579,6 +609,10 @@ message Quote {
  // runtime_version_id is set only for the default OPL App selection; it names the
  // exact approved Runtime Release whose immutable OCI the quote froze.
  optional string runtime_version_id = 26;
+ optional int32 period_days = 27;
+ optional int64 daily_usd_micros = 28;
+ optional int32 hot_retention_hours = 29;
+ optional int32 cold_retention_days = 30;
 }
 
 message Workspace {
@@ -602,6 +636,18 @@ message Workspace {
  // runtime_version_id names the accepted default OPL App Runtime Release when the
  // accepted application source is the default App; it is empty for a built Agent.
  optional string runtime_version_id = 17;
+ optional WorkspaceBillingModeEnum billing_mode = 18;
+ optional string tier_code = 19;
+ optional string fabric_target_id = 20;
+ optional string region = 21;
+ google.protobuf.Timestamp stopped_at = 22;
+ google.protobuf.Timestamp hot_retention_until = 23;
+ google.protobuf.Timestamp archived_at = 24;
+ google.protobuf.Timestamp cold_retention_until = 25;
+ optional int64 archive_size_bytes = 26;
+ optional string archive_sha256 = 27;
+ optional int64 daily_usd_micros = 28;
+ optional int32 current_period_days = 29;
 }
 
 message OperatorWorkspace {
@@ -713,6 +759,9 @@ message Subscription {
  int64 version = 19;
  optional string current_price_policy_version_id = 20;
  optional int64 current_monthly_usd_micros = 21;
+ optional int32 period_days = 22;
+ optional int64 daily_usd_micros = 23;
+ optional SubscriptionBillingModeEnum billing_mode = 24;
 }
 
 message WalletOperation {
@@ -1887,6 +1936,51 @@ message RenewWorkspaceRpcRequest {
  string workspace_id = 3;
 }
 
+message StopWorkspaceRequest {
+ optional string reason = 1;
+}
+
+message StopWorkspaceRpcRequest {
+ CallContext context = 1;
+ StopWorkspaceRequest body = 2;
+ string workspace_id = 3;
+}
+
+message StartWorkspaceRpcRequest {
+ CallContext context = 1;
+ ApplyQuoteRequest body = 2;
+ string workspace_id = 3;
+}
+
+message ArchiveWorkspaceRequest {
+ optional string reason = 1;
+}
+
+message ArchiveWorkspaceRpcRequest {
+ CallContext context = 1;
+ ArchiveWorkspaceRequest body = 2;
+ string workspace_id = 3;
+}
+
+message RestoreWorkspaceRpcRequest {
+ CallContext context = 1;
+ ApplyQuoteRequest body = 2;
+ string workspace_id = 3;
+}
+
+message GetArchiveDownloadLinkRpcRequest {
+ CallContext context = 1;
+ string workspace_id = 2;
+}
+
+message WorkspaceArchiveDownloadLink {
+ string workspace_id = 1;
+ string download_url = 2;
+ google.protobuf.Timestamp expires_at = 3;
+ string archive_sha256 = 4;
+ int64 archive_size_bytes = 5;
+}
+
 message ReviveWorkspaceRpcRequest {
  CallContext context = 1;
  ApplyQuoteRequest body = 2;
@@ -2875,6 +2969,11 @@ service WorkspaceProductService {
  rpc ListPlanChanges(ListPlanChangesRpcRequest) returns (PlanChangePage);
  rpc GetPlanChange(GetPlanChangeRpcRequest) returns (PlanChange);
  rpc CancelPlanChange(CancelPlanChangeRpcRequest) returns (Operation);
+ rpc StopWorkspace(StopWorkspaceRpcRequest) returns (Operation);
+ rpc StartWorkspace(StartWorkspaceRpcRequest) returns (Operation);
+ rpc ArchiveWorkspace(ArchiveWorkspaceRpcRequest) returns (Operation);
+ rpc RestoreWorkspace(RestoreWorkspaceRpcRequest) returns (Operation);
+ rpc GetArchiveDownloadLink(GetArchiveDownloadLinkRpcRequest) returns (WorkspaceArchiveDownloadLink);
 }
 
 service ServeProductService {
@@ -3073,7 +3172,18 @@ message UserExternalBindingReadback {
 message WalletBindingCommand { CallContext context = 1; string target_tenant_id = 2; string billing_sub2api_user_id = 3; int64 expected_binding_version = 4; string authorization_receipt_id = 5; }
 message WalletBindingReadback { string tenant_id = 1; string billing_sub2api_user_id = 2; int64 binding_version = 3; Observation outcome = 4; string authorization_receipt_id = 5; }
 message WalletDebitCommand { CallContext context = 1; string workspace_id = 2; string obligation_id = 3; string quote_acceptance_id = 4; int64 amount_usd_micros = 5; string currency = 6; string subscription_period_id = 7; }
-message WalletRefundCommand { CallContext context = 1; string workspace_id = 2; string original_wallet_operation_id = 3; string original_external_payment_reference = 4; int64 amount_usd_micros = 5; string refund_policy_version_id = 6; string confirmed_deletion_receipt_id = 7; string subscription_period_id = 8; string confirmed_renewal_rejection_reference = 9; }
+message WalletRefundCommand {
+ CallContext context = 1;
+ string workspace_id = 2;
+ string original_wallet_operation_id = 3;
+ string original_external_payment_reference = 4;
+ int64 amount_usd_micros = 5;
+ string refund_policy_version_id = 6;
+ string confirmed_deletion_receipt_id = 7;
+ string subscription_period_id = 8;
+ string confirmed_renewal_rejection_reference = 9;
+ optional string confirmed_stop_action_reference = 10;
+}
 message WalletReadbackRequest { CallContext context = 1; string wallet_operation_id = 2; string original_idempotency_key = 3;
  // Read-only: require the existing Workspace creation fence. NOT_FOUND then
  // confirms this original charge was never dispatched; no record is synthesized.
@@ -3120,7 +3230,31 @@ service GatewayCoordination {
  rpc EnableManagedKey(ManagedKeyLifecycleCommand) returns (ManagedKeyLifecycleReadback);
  rpc ReadManagedKeyLifecycle(ManagedKeyLifecycleCommand) returns (ManagedKeyLifecycleReadback);
 }
-message ResourcePlanSnapshot { string compute_plan_id = 1; string storage_plan_id = 2; string provider_profile_id = 3; string provider_compute_sku_id = 4; string provider_storage_sku_id = 5; int32 vcpus = 6; int32 memory_mib = 7; int32 capacity_gib = 8; int32 prepaid_months = 9; string provider_capability_version = 10; bool conditional_route_revision_supported = 11; string provider = 12; string region = 13; string billing_mode = 14; }
+message ResourcePlanSnapshot {
+ string compute_plan_id = 1;
+ string storage_plan_id = 2;
+ string provider_profile_id = 3;
+ string provider_compute_sku_id = 4;
+ string provider_storage_sku_id = 5;
+ int32 vcpus = 6;
+ int32 memory_mib = 7;
+ int32 capacity_gib = 8;
+ int32 prepaid_months = 9;
+ string provider_capability_version = 10;
+ bool conditional_route_revision_supported = 11;
+ string provider = 12;
+ string region = 13;
+ string billing_mode = 14;
+ optional string tier_code = 15;
+ optional string gpu_type = 16;
+ optional int32 gpu_count = 17;
+ optional int32 gpu_vram_gi_b = 18;
+ optional string fabric_target_id = 19;
+ optional int32 period_days = 20;
+ optional int64 daily_usd_micros = 21;
+ optional int32 hot_retention_hours = 22;
+ optional int32 cold_retention_days = 23;
+}
 message ResourceAdmissionRequest { CallContext context = 1; ResourcePlanSnapshot plan = 2; string workspace_id = 3; string existing_resource_set_id = 4; string purpose = 5; }
 message EnsureResourcesCommand { CallContext context = 1; string workspace_id = 2; string obligation_id = 3; ResourcePlanSnapshot plan = 4; string confirmed_charge_receipt_id = 5; string instance_authorization_reference = 6; QuoteAcceptance quote_acceptance = 7; }
 message MutateResourcesCommand { CallContext context = 1; string workspace_id = 2; string resource_set_id = 3; string expected_resource_version = 4; string instance_authorization_reference = 5;
@@ -3137,7 +3271,23 @@ message ResourceReadbackRequest { CallContext context = 1; string resource_set_i
 message ResourceFact { string id = 1; string kind = 2; string opaque_provider_reference = 3; string state = 4; string receipt_id = 5; }
 // Execution bindings exist only after the Fabric adapter confirms actual resources.
 message ResourceExecutionBinding { string compute_allocation_id = 1; string storage_volume_id = 2; string data_attachment_id = 3; string data_attachment_operation_id = 4; string account_id = 5; }
-message ResourceReadback { string resource_set_id = 1; string workspace_id = 2; string resource_version = 3; Observation outcome = 4; repeated ResourceFact resources = 5; bool absence_confirmed = 6; string deletion_receipt_id = 7; google.protobuf.Timestamp observed_at = 8; string error_code = 9; ResourceExecutionBinding execution_resources = 10; ApplicationExecutionPlacement application_placement = 11; }
+message ResourceReadback {
+ string resource_set_id = 1;
+ string workspace_id = 2;
+ string resource_version = 3;
+ Observation outcome = 4;
+ repeated ResourceFact resources = 5;
+ bool absence_confirmed = 6;
+ string deletion_receipt_id = 7;
+ google.protobuf.Timestamp observed_at = 8;
+ string error_code = 9;
+ ResourceExecutionBinding execution_resources = 10;
+ ApplicationExecutionPlacement application_placement = 11;
+ bool pod_absent = 12;
+ optional string archive_object_key = 13;
+ optional string archive_sha256 = 14;
+ optional int64 archive_size_bytes = 15;
+}
 // ApplicationExecutionPlacement is Fabric's read-time projection of the
 // infrastructure placement a confirmed resource set actually landed on: the exact
 // node, prepaid package, prepaid node pool, machine identity and the prepaid
@@ -3145,7 +3295,25 @@ message ResourceReadback { string resource_set_id = 1; string workspace_id = 2; 
 // the execution binding and never a second resource authority, and the workload
 // executor schedules the Workspace application onto it instead of re-deriving a
 // node, a package or a storage name from a caller claim.
-message ApplicationExecutionPlacement { string compute_node_name = 1; string compute_package_id = 2; string compute_node_pool_id = 3; string compute_machine_name = 4; string compute_instance_id = 5; string storage_pvc_name = 6; }
+message ApplicationExecutionPlacement {
+ string compute_node_name = 1;
+ string compute_package_id = 2;
+ string compute_node_pool_id = 3;
+ string compute_machine_name = 4;
+ string compute_instance_id = 5;
+ string storage_pvc_name = 6;
+ string execution_substrate = 7;
+ string fabric_target_id = 8;
+ string region = 9;
+ repeated string availability_zones = 10;
+ string cpu_type = 11;
+ int32 cpu_millicores = 12;
+ int32 memory_mi_b = 13;
+ string gpu_type = 14;
+ int32 gpu_count = 15;
+ string network_isolation_mode = 16;
+ repeated string pod_security_group_ids = 17;
+}
 message SecretBindingCommand { CallContext context = 1; string workspace_id = 2; string runtime_instance_id = 3; string key_binding_id = 4; string secret_delivery_reference = 5; string target_slot = 6; string fingerprint = 7; }
 message SecretBindingReadback { string secret_binding_id = 1; string runtime_instance_id = 2; string fingerprint = 3; Observation outcome = 4; string receipt_id = 5; string version = 6; }
 // RebindSecret is the explicit replacement path for a changed Gateway Secret.
@@ -3173,6 +3341,82 @@ message ManagedSecretCommand {
  string gateway_api_key = 6;
 }
 message ManagedSecretReadback { string secret_ref = 1; string version = 2; string fingerprint = 3; }
+message PreflightCapacityRequest {
+ CallContext context = 1;
+ ResourcePlanSnapshot plan = 2;
+ string workspace_id = 3;
+ string existing_resource_set_id = 4;
+ string purpose = 5;
+}
+
+message PreflightCapacityResponse {
+ Observation outcome = 1;
+ string fabric_target_id = 2;
+ string region = 3;
+ repeated string availability_zones = 4;
+ bool network_isolation_ready = 5;
+ optional string error_code = 6;
+ string reason = 7;
+}
+
+message StopResourcesCommand {
+ CallContext context = 1;
+ string workspace_id = 2;
+ string resource_set_id = 3;
+ string expected_resource_version = 4;
+ string instance_authorization_reference = 5;
+ string stop_action_id = 6;
+}
+
+message StartResourcesCommand {
+ CallContext context = 1;
+ string workspace_id = 2;
+ string resource_set_id = 3;
+ string expected_resource_version = 4;
+ string confirmed_charge_receipt_id = 5;
+ string instance_authorization_reference = 6;
+ string obligation_id = 7;
+ int32 period_days = 8;
+}
+
+message ArchiveResourcesCommand {
+ CallContext context = 1;
+ string workspace_id = 2;
+ string resource_set_id = 3;
+ string expected_resource_version = 4;
+ string instance_authorization_reference = 5;
+ string archive_action_id = 6;
+}
+
+message RestoreResourcesCommand {
+ CallContext context = 1;
+ string workspace_id = 2;
+ string resource_set_id = 3;
+ string expected_resource_version = 4;
+ string confirmed_charge_receipt_id = 5;
+ string instance_authorization_reference = 6;
+ string obligation_id = 7;
+ int32 period_days = 8;
+ string expected_archive_object_key = 9;
+ string expected_archive_sha256 = 10;
+}
+
+message GetArchiveDownloadUrlRequest {
+ CallContext context = 1;
+ string workspace_id = 2;
+ string resource_set_id = 3;
+ string expected_archive_object_key = 4;
+}
+
+message ArchiveDownloadUrlReadback {
+ string archive_object_key = 1;
+ string archive_sha256 = 2;
+ int64 archive_size_bytes = 3;
+ string download_url = 4;
+ google.protobuf.Timestamp expires_at = 5;
+ Observation outcome = 6;
+}
+
 service FabricCoordination {
  rpc AdmitResources(ResourceAdmissionRequest) returns (AdmissionResult);
  rpc EnsureResources(EnsureResourcesCommand) returns (Operation);
@@ -3185,6 +3429,12 @@ service FabricCoordination {
  rpc BindSecret(SecretBindingCommand) returns (SecretBindingReadback);
  rpc RebindSecret(SecretBindingRebindCommand) returns (SecretBindingRebindReadback);
  rpc PutManagedSecret(ManagedSecretCommand) returns (ManagedSecretReadback);
+ rpc PreflightCapacity(PreflightCapacityRequest) returns (PreflightCapacityResponse);
+ rpc StopResources(StopResourcesCommand) returns (ResourceReadback);
+ rpc StartResources(StartResourcesCommand) returns (ResourceReadback);
+ rpc ArchiveResources(ArchiveResourcesCommand) returns (ResourceReadback);
+ rpc RestoreResources(RestoreResourcesCommand) returns (ResourceReadback);
+ rpc GetArchiveDownloadUrl(GetArchiveDownloadUrlRequest) returns (ArchiveDownloadUrlReadback);
 }
 message RuntimeReservationCommand { CallContext context = 1; string workspace_id = 2; string deployment_id = 3; string capability_version_id = 4; ArtifactReference artifact = 5; string deployment_descriptor_digest = 6; string deployment_descriptor_object_ref = 7; DeploymentDescriptor deployment_descriptor = 8; string resource_set_id = 9; string data_attachment_id = 10; WorkspaceApplicationSelection application_selection = 11; }
 message RuntimeReservation { string runtime_instance_id = 1; string workspace_id = 2; string deployment_id = 3; ArtifactReference artifact = 4; string deployment_descriptor_digest = 5; string deployment_descriptor_object_ref = 6; int64 execution_epoch = 7; string operation_id = 8; }
@@ -3204,12 +3454,44 @@ message RuntimeReadback { string runtime_instance_id = 1; string workspace_id = 
 // the publisher contract but never issues or revokes the Gateway key.
 message RuntimeReloadCommand { CallContext context = 1; string runtime_instance_id = 2; int64 expected_applied_version = 3; int64 target_version = 4; repeated ModelSelection selections = 5; RuntimeManagedKeyBinding managed_key_binding = 6; }
 message RuntimeStopCommand { CallContext context = 1; string runtime_instance_id = 2; string deployment_id = 3; string retained_data_attachment_id = 4; string workspace_id = 5; string original_reservation_idempotency_key = 6; }
+message DrainDeliveryCommand {
+ CallContext context = 1;
+ string workspace_id = 2;
+ string operation_id = 3;
+}
+
+message DeliveryDrainReadback {
+ string workspace_id = 1;
+ Observation outcome = 2;
+ bool route_fenced = 3;
+ bool runtime_stopped = 4;
+ google.protobuf.Timestamp observed_at = 5;
+}
+
+message RestoreDeliveryCommand {
+ CallContext context = 1;
+ string workspace_id = 2;
+ string operation_id = 3;
+ string resource_set_id = 4;
+}
+
+message DeliveryRestoreReadback {
+ string workspace_id = 1;
+ Observation outcome = 2;
+ bool runtime_ready = 3;
+ bool route_active = 4;
+ string access_url = 5;
+ google.protobuf.Timestamp observed_at = 6;
+}
+
 service ServeAgentCoordination {
  rpc Reserve(RuntimeReservationCommand) returns (RuntimeReservation);
  rpc Deploy(RuntimeDeployCommand) returns (RuntimeReadback);
  rpc ReloadModels(RuntimeReloadCommand) returns (Operation);
  rpc ReadRuntime(RuntimeReadbackRequest) returns (RuntimeReadback);
  rpc Retire(RuntimeStopCommand) returns (Operation);
+ rpc DrainDelivery(DrainDeliveryCommand) returns (DeliveryDrainReadback);
+ rpc RestoreDelivery(RestoreDeliveryCommand) returns (DeliveryRestoreReadback);
 }
 // Serve owns Agent runtime lifecycle; Fabric exposes only infrastructure resource readback.
 message ReadApplicationCredentialsRequest { CallContext context = 1; string workspace_id = 2; string runtime_instance_id = 3; string deployment_id = 4; }
@@ -3771,6 +4053,10 @@ enum OperationKindEnum {
 OPERATION_KIND_ENUM_WALLET_ADJUSTMENT = 35;
  OPERATION_KIND_ENUM_PROVISION_ACCOUNT = 36;
  OPERATION_KIND_ENUM_REVIVE_WORKSPACE = 37;
+ OPERATION_KIND_ENUM_STOP_WORKSPACE = 38;
+ OPERATION_KIND_ENUM_START_WORKSPACE = 39;
+ OPERATION_KIND_ENUM_ARCHIVE_WORKSPACE = 40;
+ OPERATION_KIND_ENUM_RESTORE_WORKSPACE = 41;
 }
 
 enum OperationStageEnum {
@@ -3848,6 +4134,13 @@ enum OperationStageEnum {
  OPERATION_STAGE_ENUM_WORKSPACE_RESUMPTION = 71;
  OPERATION_STAGE_ENUM_WORKSPACE_SUSPENSION = 72;
  OPERATION_STAGE_ENUM_WRITE_BARRIER = 73;
+ OPERATION_STAGE_ENUM_DRAINING_DELIVERY = 74;
+ OPERATION_STAGE_ENUM_STOPPING_RESOURCES = 75;
+ OPERATION_STAGE_ENUM_REFUNDING_UNUSED_DAYS = 76;
+ OPERATION_STAGE_ENUM_STARTING_RESOURCES = 77;
+ OPERATION_STAGE_ENUM_ARCHIVING_RESOURCES = 78;
+ OPERATION_STAGE_ENUM_RESTORING_RESOURCES = 79;
+ OPERATION_STAGE_ENUM_RESTORING_DELIVERY = 80;
 }
 
 enum OperationOwnerEnum {
@@ -4070,6 +4363,20 @@ AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES = 153;
  AUTHORIZATION_ACTION_ENUM_SETACCOUNTCLASSIFICATION = 203;
  AUTHORIZATION_ACTION_ENUM_BATCHSETACCOUNTCLASSIFICATIONS = 204;
  AUTHORIZATION_ACTION_ENUM_ENROLLGATEWAYACCOUNT = 205;
+ AUTHORIZATION_ACTION_ENUM_STOPWORKSPACE = 206;
+ AUTHORIZATION_ACTION_ENUM_STARTWORKSPACE = 207;
+ AUTHORIZATION_ACTION_ENUM_ARCHIVEWORKSPACE = 208;
+ AUTHORIZATION_ACTION_ENUM_RESTOREWORKSPACE = 209;
+ AUTHORIZATION_ACTION_ENUM_GETARCHIVEDOWNLOADLINK = 210;
+ AUTHORIZATION_ACTION_ENUM_PREFLIGHTFABRICCAPACITY = 211;
+ AUTHORIZATION_ACTION_ENUM_STOPFABRICRESOURCES = 212;
+ AUTHORIZATION_ACTION_ENUM_STARTFABRICRESOURCES = 213;
+ AUTHORIZATION_ACTION_ENUM_ARCHIVEFABRICRESOURCES = 214;
+ AUTHORIZATION_ACTION_ENUM_RESTOREFABRICRESOURCES = 215;
+ AUTHORIZATION_ACTION_ENUM_GETFABRICARCHIVEDOWNLOADURL = 216;
+ AUTHORIZATION_ACTION_ENUM_DRAINSERVEDELIVERY = 217;
+ AUTHORIZATION_ACTION_ENUM_RESTORESERVEDELIVERY = 218;
+ AUTHORIZATION_ACTION_ENUM_REFUNDSTOPPEDWORKSPACE = 219;
 }
 
 enum ServiceIdentityEnum {
@@ -4259,6 +4566,7 @@ enum ComputePlanBillingModeEnum {
  COMPUTE_PLAN_BILLING_MODE_ENUM_UNSPECIFIED = 0;
  COMPUTE_PLAN_BILLING_MODE_ENUM_PREPAID_MONTHLY = 1;
  COMPUTE_PLAN_BILLING_MODE_ENUM_LOCAL_NO_CHARGE = 2;
+ COMPUTE_PLAN_BILLING_MODE_ENUM_SERVERLESS_CEILING = 3;
 }
 
 enum StoragePlanAvailabilityEnum {
@@ -4272,6 +4580,7 @@ enum StoragePlanBillingModeEnum {
  STORAGE_PLAN_BILLING_MODE_ENUM_UNSPECIFIED = 0;
  STORAGE_PLAN_BILLING_MODE_ENUM_PREPAID_MONTHLY = 1;
  STORAGE_PLAN_BILLING_MODE_ENUM_LOCAL_NO_CHARGE = 2;
+ STORAGE_PLAN_BILLING_MODE_ENUM_SERVERLESS_CEILING = 3;
 }
 
 enum PlanAvailabilityRequestAvailabilityEnum {
@@ -4299,11 +4608,13 @@ enum CreatePricePolicyRequestPlanChangePolicyVersionEnum {
 enum RefundPolicyVersionAlgorithmEnum {
  REFUND_POLICY_VERSION_ALGORITHM_ENUM_UNSPECIFIED = 0;
  REFUND_POLICY_VERSION_ALGORITHM_ENUM_WORKSPACE_DELETE_REFUND_V1 = 1;
+ REFUND_POLICY_VERSION_ALGORITHM_ENUM_WORKSPACE_SERVERLESS_STOP_REFUND_V1 = 2;
 }
 
 enum CreateRefundPolicyRequestAlgorithmEnum {
  CREATE_REFUND_POLICY_REQUEST_ALGORITHM_ENUM_UNSPECIFIED = 0;
  CREATE_REFUND_POLICY_REQUEST_ALGORITHM_ENUM_WORKSPACE_DELETE_REFUND_V1 = 1;
+ CREATE_REFUND_POLICY_REQUEST_ALGORITHM_ENUM_WORKSPACE_SERVERLESS_STOP_REFUND_V1 = 2;
 }
 
 enum RetentionPolicyVersionWorkspaceDataDispositionEnum {
@@ -4328,6 +4639,8 @@ enum QuoteRequestPurposeEnum {
  QUOTE_REQUEST_PURPOSE_ENUM_RESIZE = 2;
  QUOTE_REQUEST_PURPOSE_ENUM_RENEW = 3;
  QUOTE_REQUEST_PURPOSE_ENUM_REVIVE = 4;
+ QUOTE_REQUEST_PURPOSE_ENUM_START = 5;
+ QUOTE_REQUEST_PURPOSE_ENUM_RESTORE = 6;
 }
 
 enum QuoteLineKindEnum {
@@ -4350,6 +4663,8 @@ enum QuotePurposeEnum {
  QUOTE_PURPOSE_ENUM_RESIZE = 2;
  QUOTE_PURPOSE_ENUM_RENEW = 3;
  QUOTE_PURPOSE_ENUM_REVIVE = 4;
+ QUOTE_PURPOSE_ENUM_START = 5;
+ QUOTE_PURPOSE_ENUM_RESTORE = 6;
 }
 
 enum QuoteStatusEnum {
@@ -4365,6 +4680,13 @@ enum QuoteRuntimeReadbackRequirementEnum {
  QUOTE_RUNTIME_READBACK_REQUIREMENT_ENUM_NOT_APPLICABLE = 2;
 }
 
+enum WorkspaceBillingModeEnum {
+ WORKSPACE_BILLING_MODE_ENUM_UNSPECIFIED = 0;
+ WORKSPACE_BILLING_MODE_ENUM_PREPAID_MONTHLY = 1;
+ WORKSPACE_BILLING_MODE_ENUM_LOCAL_NO_CHARGE = 2;
+ WORKSPACE_BILLING_MODE_ENUM_SERVERLESS_CEILING = 3;
+}
+
 enum WorkspaceStatusEnum {
  WORKSPACE_STATUS_ENUM_UNSPECIFIED = 0;
  WORKSPACE_STATUS_ENUM_PROVISIONING = 1;
@@ -4375,6 +4697,10 @@ enum WorkspaceStatusEnum {
  WORKSPACE_STATUS_ENUM_DELETED = 6;
  WORKSPACE_STATUS_ENUM_FAILED = 7;
  WORKSPACE_STATUS_ENUM_NEEDS_ATTENTION = 8;
+ WORKSPACE_STATUS_ENUM_STOPPED_HOT = 9;
+ WORKSPACE_STATUS_ENUM_ARCHIVING = 10;
+ WORKSPACE_STATUS_ENUM_ARCHIVED_COLD = 11;
+ WORKSPACE_STATUS_ENUM_RESTORING = 12;
 }
 
 enum WorkspaceResourceReadinessEnum {
@@ -4459,6 +4785,13 @@ enum WorkspaceDeletionRefundStatusEnum {
  WORKSPACE_DELETION_REFUND_STATUS_ENUM_UNKNOWN = 5;
 }
 
+enum SubscriptionBillingModeEnum {
+ SUBSCRIPTION_BILLING_MODE_ENUM_UNSPECIFIED = 0;
+ SUBSCRIPTION_BILLING_MODE_ENUM_PREPAID_MONTHLY = 1;
+ SUBSCRIPTION_BILLING_MODE_ENUM_LOCAL_NO_CHARGE = 2;
+ SUBSCRIPTION_BILLING_MODE_ENUM_SERVERLESS_CEILING = 3;
+}
+
 enum SubscriptionStatusEnum {
  SUBSCRIPTION_STATUS_ENUM_UNSPECIFIED = 0;
  SUBSCRIPTION_STATUS_ENUM_PENDING = 1;
@@ -4497,6 +4830,7 @@ enum WalletOperationKindEnum {
  WALLET_OPERATION_KIND_ENUM_RECHARGE = 3;
  WALLET_OPERATION_KIND_ENUM_DEBIT = 4;
  WALLET_OPERATION_KIND_ENUM_BUSINESS_REFUND = 5;
+ WALLET_OPERATION_KIND_ENUM_STOP_REFUND = 6;
 }
 
 enum WalletOperationStatusEnum {
@@ -4516,6 +4850,8 @@ enum WalletOperationPurposeEnum {
  WALLET_OPERATION_PURPOSE_ENUM_SUPPLEMENT_DELETE_UNUSED = 5;
  WALLET_OPERATION_PURPOSE_ENUM_NEXT_PERIOD_PLAN_FAILURE_FULL = 6;
  WALLET_OPERATION_PURPOSE_ENUM_RECHARGE = 7;
+ WALLET_OPERATION_PURPOSE_ENUM_SERVERLESS_CEILING = 8;
+ WALLET_OPERATION_PURPOSE_ENUM_SERVERLESS_STOP_REFUND = 9;
 }
 
 enum WalletSourceEnum {
@@ -4574,6 +4910,8 @@ enum ReceiptKindEnum {
  RECEIPT_KIND_ENUM_NEXT_PERIOD_PLAN_SETTLEMENT = 13;
  RECEIPT_KIND_ENUM_LOCAL_NO_CHARGE = 14;
  RECEIPT_KIND_ENUM_GATEWAY_WALLET_ADJUSTMENT = 15;
+ RECEIPT_KIND_ENUM_WORKSPACE_STOP_REFUND = 16;
+ RECEIPT_KIND_ENUM_WORKSPACE_ARCHIVE_CONFIRMED = 17;
 }
 
 enum ReceiptOutcomeEnum {
@@ -4731,6 +5069,7 @@ enum CreatePublisherNamespaceRequestKindEnum {
 enum RenewalPolicyVersionEnum {
  RENEWAL_POLICY_VERSION_ENUM_UNSPECIFIED = 0;
  RENEWAL_POLICY_VERSION_ENUM_RENEWAL_POLICY_V1 = 1;
+ RENEWAL_POLICY_VERSION_ENUM_SERVERLESS_CEILING_POLICY_V1 = 2;
 }
 
 enum RenewalPolicyTriggerEnum {

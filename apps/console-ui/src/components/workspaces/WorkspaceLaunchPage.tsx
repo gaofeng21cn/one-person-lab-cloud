@@ -7,11 +7,16 @@ import type { WorkspaceLaunchController } from "../../app/console-controller-typ
 import { isAgentLaunchSurface } from "../../app/workspace-launch-controller-model.ts";
 import type { AgentWorkspaceLaunchController } from "../../app/use-workspace-launch-controller.ts";
 import {
-  presentWorkspaceApplicationAvailability, presentWorkspaceLaunchStage, presentWorkspaceOperationStatus,
+  computeServerlessCeilingMicros,
+  formatDailyUsdPrice,
+  presentServerlessTierMeta,
+  presentWorkspaceApplicationAvailability,
+  presentWorkspaceLaunchStage,
+  presentWorkspaceOperationStatus,
   presentWorkspaceResourceReadiness
 } from "../../app/workspace-experience-model.ts";
 import { resizeInterruptionText } from "../../app/workspace-plan-change-model.ts";
-import { Alert, Button, Checkbox, Field } from "../ui/index.ts";
+import { Alert, Badge, Button, Checkbox, Field, SegmentedControl } from "../ui/index.ts";
 import { formatDate, formatUsdMicros } from "../../console-model.ts";
 
 function launchInterruptionText(value: string): string {
@@ -62,6 +67,15 @@ function AgentLaunchPage({
   const compute = controller.agentComputePlans.find((item) => item.id === controller.agentComputePlanId);
   const storage = controller.agentStoragePlans.find((item) => item.id === controller.agentStoragePlanId);
   const offer = compute?.workspaceOffers?.find((item) => item.storagePlanId === controller.agentStoragePlanId);
+  const isServerlessOffer = compute?.billingMode === "serverless_ceiling" && Boolean(offer?.dailyUSDMicros);
+  const effectivePeriodDays = isServerlessOffer
+    ? (controller.agentPeriodDays ?? (offer?.allowedPeriodDays?.includes(30) ? 30 : offer?.allowedPeriodDays?.at(-1)) ?? 30)
+    : undefined;
+  const offerTotalMicros = offer
+    ? (isServerlessOffer && offer.dailyUSDMicros && effectivePeriodDays !== undefined
+      ? (computeServerlessCeilingMicros(offer.dailyUSDMicros, effectivePeriodDays) || offer.monthlyUSDMicros)
+      : offer.monthlyUSDMicros)
+    : null;
   const quote = controller.agentQuote;
   const operation = controller.agentOperation;
   const operationDone = operation && ["succeeded", "failed", "needs_attention", "cancelled"].includes(operation.status);
@@ -134,7 +148,8 @@ function AgentLaunchPage({
               <div><dt>工作空间套餐</dt><dd>{compute?.name}</dd></div>
               <div><dt>包含存储</dt><dd>{offer ? `${offer.storageCapacityGiB} GiB` : "待核对"}</dd></div>
               <div><dt>模型</dt><dd>{isDefaultApp ? "应用内置配置" : quote.modelSelections.map((selection) => `${selection.slot}: ${modelFor(selection.modelId)}`).join("、") || "无需配置"}</dd></div>
-              <div><dt>计费周期</dt><dd>{formatDate(quote.periodStart)} 至 {formatDate(quote.periodEnd)}</dd></div>
+              <div><dt>计费周期</dt><dd>{quote.periodDays ? `${quote.periodDays} 天封顶（${formatDate(quote.periodStart)} 至 ${formatDate(quote.periodEnd)}）` : `${formatDate(quote.periodStart)} 至 ${formatDate(quote.periodEnd)}`}</dd></div>
+              {quote.dailyUSDMicros ? <div><dt>日封顶单价</dt><dd>{formatDailyUsdPrice(quote.dailyUSDMicros)}</dd></div> : null}
               <div><dt>报价有效至</dt><dd>{formatDate(quote.expiresAt, true)}</dd></div>
             </dl>
             <div className="workspace-launch-terms"><p>{quote.refundTerms}</p><p>{quote.retentionTerms}</p>{quote.expectedInterruption ? <p>{launchInterruptionText(quote.expectedInterruption)}</p> : null}</div>
@@ -184,12 +199,67 @@ function AgentLaunchPage({
                 const choice = controller.agentComputePlans.flatMap((plan) => (plan.workspaceOffers ?? []).map((item) => ({ plan, item }))).find(({ item }) => item.pricePolicyVersionId === key);
                 if (choice) controller.setAgentWorkspaceOffer(choice.plan.id, choice.item.storagePlanId);
               }} value={offer?.pricePolicyVersionId || ""}>
-                {controller.agentComputePlans.flatMap((item) => item.workspaceOffers?.length ? item.workspaceOffers.map((included) => <RadioGroup.Item block key={included.pricePolicyVersionId} value={included.pricePolicyVersionId}>
-                  <span className="workspace-native-plan"><span><strong>{item.name}</strong><small>{item.vcpus} 核 · {item.memoryMiB / 1024} GiB · 含 {included.storageCapacityGiB} GiB 存储</small></span><span className="workspace-native-plan__price">{formatUsdMicros(included.monthlyUSDMicros)}<small> / 月</small></span></span>
-                </RadioGroup.Item>) : [<RadioGroup.Item block disabled key={item.id} value={`unpriced:${item.id}`}>
+                {controller.agentComputePlans.flatMap((item) => item.workspaceOffers?.length ? item.workspaceOffers.map((included) => {
+                  const isServerlessPlan = item.billingMode === "serverless_ceiling" && Boolean(included.dailyUSDMicros);
+                  const tierMeta = isServerlessPlan ? presentServerlessTierMeta(item) : null;
+                  const cardPeriodDays = isServerlessPlan
+                    ? (item.id === controller.agentComputePlanId && included.storagePlanId === controller.agentStoragePlanId && effectivePeriodDays
+                      ? effectivePeriodDays
+                      : (included.allowedPeriodDays?.includes(30) ? 30 : (included.allowedPeriodDays?.at(-1) ?? 30)))
+                    : undefined;
+                  const cardCeilingMicros = isServerlessPlan && included.dailyUSDMicros && cardPeriodDays
+                    ? (computeServerlessCeilingMicros(included.dailyUSDMicros, cardPeriodDays) || included.monthlyUSDMicros)
+                    : included.monthlyUSDMicros;
+                  return <RadioGroup.Item block key={included.pricePolicyVersionId} value={included.pricePolicyVersionId}>
+                    <span className="workspace-native-plan">
+                      <span>
+                        <span className="workspace-native-plan__headline">
+                          <strong>{tierMeta ? tierMeta.title : item.name}</strong>
+                          {tierMeta ? <Badge color={tierMeta.badge === "Ultra" ? "info" : "secondary"}>{tierMeta.badge}</Badge> : null}
+                        </span>
+                        <small>
+                          {tierMeta
+                            ? `${tierMeta.subtitle} · 一体化含 ${included.storageCapacityGiB} GiB 高速存储`
+                            : `${item.vcpus} 核 · ${item.memoryMiB / 1024} GiB · 含 ${included.storageCapacityGiB} GiB 存储`}
+                        </small>
+                      </span>
+                      <span className="workspace-native-plan__price">
+                        {isServerlessPlan && included.dailyUSDMicros ? (
+                          <>
+                            <strong>{formatDailyUsdPrice(included.dailyUSDMicros)}</strong>
+                            <small>{cardPeriodDays} 天封顶 {formatUsdMicros(cardCeilingMicros)}</small>
+                          </>
+                        ) : (
+                          <>
+                            {formatUsdMicros(included.monthlyUSDMicros)}<small> / 月</small>
+                          </>
+                        )}
+                      </span>
+                    </span>
+                  </RadioGroup.Item>;
+                }) : [<RadioGroup.Item block disabled key={item.id} value={`unpriced:${item.id}`}>
                   <span className="workspace-native-plan"><span><strong>{item.name}</strong><small>{item.vcpus} 核 · {item.memoryMiB / 1024} GiB</small></span><span className="workspace-native-plan__price"><small>套餐待配置</small></span></span>
                 </RadioGroup.Item>])}
               </RadioGroup>
+              {isServerlessOffer && offer?.allowedPeriodDays && offer.allowedPeriodDays.length > 1 && effectivePeriodDays !== undefined ? (
+                <div className="workspace-period-selector">
+                  <span>封顶周期</span>
+                  <SegmentedControl<string>
+                    ariaLabel="选择封顶周期天数"
+                    onChange={(value) => controller.setAgentPeriodDays(Number(value))}
+                    options={offer.allowedPeriodDays.map((days) => ({
+                      value: String(days),
+                      label: `${days} 天封顶`
+                    }))}
+                    value={String(effectivePeriodDays)}
+                  />
+                </div>
+              ) : null}
+              {isServerlessOffer ? (
+                <p className="workspace-launch-note">
+                  包含算力与存储一体化交付，无需单独选购挂载磁盘。运行中 7×24 持续在线不自动休眠；手动关机按整天原路退回剩余费用（热保留 24 小时后自动转入 90 天冷归档）。
+                </p>
+              ) : null}
               {!controller.agentSourceLoading && !controller.agentComputePlans.length && !controller.agentSourceError ? <p className="workspace-launch-note">暂无可用套餐，请联系管理员。</p> : null}
             </fieldset>
             {!isDefaultApp && controller.agentReadErrors.models && version?.modelRequirements.length ? <Alert color="warning" title="模型目录暂不可用" description="请刷新后重试。" /> : null}
@@ -197,10 +267,10 @@ function AgentLaunchPage({
           </section>
           <aside className="workspace-order-summary">
             <header><strong>{isDefaultApp ? (release?.name || "OPL App") : (version?.versionLabel || "未选择智能体")}</strong>{isDefaultApp && release?.versionLabel ? <span>版本 {release.versionLabel}</span> : null}</header>
-            <dl className="workspace-order-summary__facts"><div><dt>套餐</dt><dd>{compute?.name || "未选择"}</dd></div><div><dt>包含存储</dt><dd>{offer ? `${offer.storageCapacityGiB} GiB` : "未选择"}</dd></div><div><dt>每月合计</dt><dd>{offer ? formatUsdMicros(offer.monthlyUSDMicros) : "未选择"}</dd></div><div><dt>可用余额</dt><dd>{controller.agentPayerWallet ? formatUsdMicros(controller.agentPayerWallet.balanceUSDMicros) : controller.agentReadLoading.wallet ? "读取中" : "暂不可用"}</dd></div></dl>
+            <dl className="workspace-order-summary__facts"><div><dt>套餐</dt><dd>{compute?.name || "未选择"}</dd></div><div><dt>包含存储</dt><dd>{offer ? `${offer.storageCapacityGiB} GiB` : "未选择"}</dd></div>{isServerlessOffer && offer?.dailyUSDMicros ? <div><dt>日封顶单价</dt><dd>{formatDailyUsdPrice(offer.dailyUSDMicros)}</dd></div> : null}<div><dt>{isServerlessOffer ? `${effectivePeriodDays ?? 30} 天封顶合计` : "每月合计"}</dt><dd>{offerTotalMicros ? formatUsdMicros(offerTotalMicros) : "未选择"}</dd></div><div><dt>可用余额</dt><dd>{controller.agentPayerWallet ? formatUsdMicros(controller.agentPayerWallet.balanceUSDMicros) : controller.agentReadLoading.wallet ? "读取中" : "暂不可用"}</dd></div></dl>
             {controller.agentReadErrors.wallet ? <p className="workspace-launch-note" role="status">可用余额暂不可用，请刷新后重试。</p> : null}
-            {controller.agentPayerWallet && offer && BigInt(controller.agentPayerWallet.balanceUSDMicros) < BigInt(offer.monthlyUSDMicros) ? (
-              <Alert color="info" description="你仍可先查看精确报价，确认下单前请联系管理员充值。" title="当前可用余额低于所选套餐月费" />
+            {controller.agentPayerWallet && offerTotalMicros && BigInt(controller.agentPayerWallet.balanceUSDMicros) < BigInt(offerTotalMicros) ? (
+              <Alert color="info" description="你仍可先查看精确报价，确认下单前请联系管理员充值。" title={isServerlessOffer ? "当前可用余额低于所选套餐封顶费用" : "当前可用余额低于所选套餐月费"} />
             ) : controller.agentPayerWallet && BigInt(controller.agentPayerWallet.balanceUSDMicros) <= 0n ? (
               <Alert color="info" description="你仍可先查看精确报价，确认下单前请联系管理员充值。" title="当前可用余额为 $0.00" />
             ) : null}

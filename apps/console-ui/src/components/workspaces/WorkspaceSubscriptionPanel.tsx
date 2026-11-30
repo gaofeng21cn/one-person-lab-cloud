@@ -5,7 +5,7 @@ import type { AuthSession } from "../../api/dtos.ts";
 import { updateWorkspaceRenewalSettings } from "../../api/workspace-subscription-api.ts";
 import { requestConfirm } from "../../app/confirm-dialog-store.ts";
 import { renewalErrorCode } from "../../app/workspace-manual-renewal-model.ts";
-import { formatWorkspaceTransactionAmount } from "../../app/workspace-experience-model.ts";
+import { formatDailyUsdPrice, formatWorkspaceTransactionAmount } from "../../app/workspace-experience-model.ts";
 import { useWorkspaceManualRenewal } from "../../app/use-workspace-manual-renewal.ts";
 import { useWorkspacePlanChange } from "../../app/use-workspace-plan-change.ts";
 import { useWorkspaceSubscription } from "../../app/use-workspace-subscription.ts";
@@ -164,16 +164,28 @@ export function WorkspaceSubscriptionPanel({ session, workspace, layout = "detai
     const subscription = read.subscription;
     const statusTone = subscription.status === "active" ? "success" : subscription.status === "pending" ? "warning" : subscription.status === "terminated" ? "danger" : "secondary";
     const workspaceLifecycle = workspace.state ?? workspace.status;
-    const canManualRenew = subscription.status === "active" && subscription.renewalMode === "manual" && Boolean(workspace.computePlanId && workspace.storagePlanId);
-    const canReviveWorkspace = subscription.status === "expired" && workspaceLifecycle !== "deleted" && workspaceLifecycle !== "deleting" && Boolean(workspace.computePlanId && workspace.storagePlanId) && Boolean(session);
-    const canResizePlan = layout === "detail" && subscription.status === "active" && Boolean(workspace.computePlanId && workspace.storagePlanId) && Boolean(session);
-    const canToggleMode = subscription.status === "active" && Boolean(session);
+    const isServerlessCeiling = subscription.billingMode === "serverless_ceiling";
+    const serverlessCustodyState = workspaceLifecycle === "stopped_hot" || workspaceLifecycle === "archiving" || workspaceLifecycle === "archived_cold" || workspaceLifecycle === "restoring";
+    const canManualRenew = !isServerlessCeiling && !serverlessCustodyState && subscription.status === "active" && subscription.renewalMode === "manual" && Boolean(workspace.computePlanId && workspace.storagePlanId);
+    const canReviveWorkspace = !isServerlessCeiling && !serverlessCustodyState && subscription.status === "expired" && workspaceLifecycle !== "deleted" && workspaceLifecycle !== "deleting" && Boolean(workspace.computePlanId && workspace.storagePlanId) && Boolean(session);
+    const canResizePlan = !isServerlessCeiling && !serverlessCustodyState && layout === "detail" && subscription.status === "active" && Boolean(workspace.computePlanId && workspace.storagePlanId) && Boolean(session);
+    const canToggleMode = !serverlessCustodyState && subscription.status === "active" && Boolean(session);
     const actionBusy = renewal.busy || revive.busy || settingsBusy || planChange.submitBusy || planChange.cancelBusy;
+    const serverlessCeilingAmount = isServerlessCeiling && subscription.dailyUSDMicros && subscription.periodDays
+      ? (BigInt(subscription.dailyUSDMicros) * BigInt(subscription.periodDays)).toString()
+      : subscription.currentMonthlyUSDMicros;
     content = <>
       <dl className={layout === "detail" ? "data-list" : "workspace-primary-facts"}>
         <div><dt>计算方案</dt><dd>{computeDescription(catalog.compute, workspace.computePlanId)}</dd></div>
         <div><dt>存储方案</dt><dd>{storageDescription(catalog.storage, workspace.storagePlanId)}</dd></div>
-        <div><dt>月度总价</dt><dd>{subscription.currentMonthlyUSDMicros === undefined ? "待核对" : formatWorkspaceTransactionAmount(subscription.currentMonthlyUSDMicros)}</dd></div>
+        {isServerlessCeiling ? (
+          <>
+            <div><dt>日封顶单价</dt><dd>{subscription.dailyUSDMicros ? formatDailyUsdPrice(subscription.dailyUSDMicros) : "-"}</dd></div>
+            <div><dt>{subscription.periodDays ? `${subscription.periodDays} 天封顶总额` : "周期封顶总额"}</dt><dd>{serverlessCeilingAmount === undefined ? "待核对" : formatWorkspaceTransactionAmount(serverlessCeilingAmount)}</dd></div>
+          </>
+        ) : (
+          <div><dt>月度总价</dt><dd>{subscription.currentMonthlyUSDMicros === undefined ? "待核对" : formatWorkspaceTransactionAmount(subscription.currentMonthlyUSDMicros)}</dd></div>
+        )}
         <div><dt>计费周期</dt><dd>{formatDate(subscription.currentPeriodStart)} 至 {formatDate(subscription.currentPeriodEnd)}</dd></div>
         <div><dt>订阅状态</dt><dd><Badge color={statusTone}>{statusLabels[subscription.status]}</Badge></dd></div>
         <div><dt>续费方式</dt><dd>{renewalLabels[subscription.renewalMode]}</dd></div>

@@ -18,6 +18,7 @@ import (
 
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/owneridentity"
+	"opl-cloud/services/fabric/internal/fabric"
 	"opl-cloud/services/internal/ownerservice"
 	"opl-cloud/services/internal/ownerstore"
 )
@@ -100,6 +101,9 @@ func (s *Service) DeleteResources(ctx context.Context, r *api.MutateResourcesCom
 	// Waiting for a competing command must not preserve an authorization that was
 	// revoked or expired while queued. Re-check at the actual write boundary.
 	if err = s.authorizeWorkspace(ctx, r.GetContext(), storedWorkspace, storedTenant, deleteResourcesAuthorizationAction); err != nil {
+		return nil, err
+	}
+	if err = refuseLifecycleInFlight(ctx, tx, r.GetResourceSetId(), ""); err != nil {
 		return nil, err
 	}
 	record, found, err := s.Store.LookupIdempotency(ctx, tx, input)
@@ -223,7 +227,39 @@ func (s *Service) resumeDelete(ctx context.Context, r *api.MutateResourcesComman
 	if err != nil {
 		return nil, err
 	}
+	if err = refuseLifecycleInFlight(ctx, tx, setID, ""); err != nil {
+		return nil, err
+	}
 	intent := ResourceDeletionIntent{TenantID: tenant, WorkspaceID: workspace, OperationID: operationID, ResourceSetID: setID, AccountID: accountID, ComputeID: computeID, StorageID: storageID, AttachmentID: attachmentID}
+	if provider == providerTencentTKEServerless || provider == providerLocalDocker {
+		if result != nil && provider == providerTencentTKEServerless {
+			set, loadErr := loadLifecycleSet(ctx, tx, setID)
+			if loadErr != nil {
+				return nil, loadErr
+			}
+			intent.Current, intent.Plan = result, set.plan
+		}
+		rows, queryErr := tx.QueryContext(ctx, `SELECT approved_input->'readback' FROM fabric.resource_actions
+			WHERE resource_set_id=$1 AND action='archive' AND observation_result='confirmed'`, setID)
+		if queryErr != nil {
+			return nil, persistenceError(queryErr)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var raw []byte
+			out := &api.ResourceReadback{}
+			if err = rows.Scan(&raw); err != nil {
+				return nil, persistenceError(err)
+			}
+			if protojson.Unmarshal(raw, out) != nil {
+				return nil, status.Error(codes.DataLoss, "invalid archived custody evidence")
+			}
+			intent.Archives = append(intent.Archives, fabric.ArchiveFact{Key: out.GetArchiveObjectKey(), SHA256: out.GetArchiveSha256(), SizeBytes: out.GetArchiveSizeBytes()})
+		}
+		if err = rows.Err(); err != nil {
+			return nil, persistenceError(err)
+		}
+	}
 	awaitingStage := ""
 	for _, kind := range deleteResourceKinds() {
 		if recorded[kind].confirmed {
@@ -295,6 +331,13 @@ func (s *Service) resumeDelete(ctx context.Context, r *api.MutateResourcesComman
 	}
 	if err = recordDeletionObservationTime(ctx, tx, setID, recorded); err != nil {
 		return nil, err
+	}
+	if provider == providerTencentTKEServerless || len(intent.Archives) > 0 {
+		if _, err = tx.ExecContext(ctx, `UPDATE fabric.resource_sets SET stopped_at=COALESCE(stopped_at,clock_timestamp()),
+			archived_at=NULL,archive_object_key=NULL,archive_sha256=NULL,archive_size_bytes=NULL,archive_confirmed_at=NULL,
+			hot_retention_deadline=NULL,cold_retention_deadline=NULL WHERE id=$1`, setID); err != nil {
+			return nil, persistenceError(err)
+		}
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE fabric.operations SET status='succeeded',stage='absence_verification',error_code=NULL,observation_result='confirmed',completed_at=now(),updated_at=now() WHERE id=$1`, operationID); err != nil {
 		return nil, persistenceError(err)

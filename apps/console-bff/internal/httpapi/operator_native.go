@@ -234,6 +234,14 @@ func operatorWorkspaceState(status api.WorkspaceStatusEnum) string {
 		return "pending"
 	case api.WorkspaceStatusEnum_WORKSPACE_STATUS_ENUM_SUSPENDED:
 		return "suspended"
+	case api.WorkspaceStatusEnum_WORKSPACE_STATUS_ENUM_STOPPED_HOT:
+		return "stopped_hot"
+	case api.WorkspaceStatusEnum_WORKSPACE_STATUS_ENUM_ARCHIVING:
+		return "archiving"
+	case api.WorkspaceStatusEnum_WORKSPACE_STATUS_ENUM_ARCHIVED_COLD:
+		return "archived_cold"
+	case api.WorkspaceStatusEnum_WORKSPACE_STATUS_ENUM_RESTORING:
+		return "restoring"
 	case api.WorkspaceStatusEnum_WORKSPACE_STATUS_ENUM_DELETING:
 		return "deleting"
 	case api.WorkspaceStatusEnum_WORKSPACE_STATUS_ENUM_DELETED:

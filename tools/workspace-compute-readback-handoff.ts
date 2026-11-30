@@ -3,14 +3,13 @@ import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { dirname, join, parse, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { candidateInstallationIdentity, canonicalJson } from "./cloud-candidate-receipt.ts";
+import { candidateInstallationIdentity, CLOUD_REPOSITORY, canonicalJson } from "./cloud-candidate-receipt.ts";
 import { validateWorkspaceComputeLiveReadbackReceipt } from "./workspace-compute-live-readback.ts";
 import { validateComputeProviderRequestAuditReceipt } from "./workspace-compute-provider-audit.ts";
 
 const INVALID = "workspace_compute_readback_handoff_invalid";
 const MAX_BYTES = 1024 * 1024;
 const INSTANCE_REPOSITORY = "gaofeng21cn/opl-instance-medopl";
-const CLOUD_REPOSITORY = "gaofeng21cn/one-person-lab-cloud";
 const WORKFLOW = ".github/workflows/cloud-workspace-compute-readback.yml";
 const INPUT_KEYS = ["candidate", "run", "expectedWorkspaceId", "expectedWorkspaceOperationId", "expectedDiagnosticSourceSha"];
 

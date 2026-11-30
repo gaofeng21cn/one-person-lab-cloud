@@ -22,6 +22,10 @@ export type OpenAPIPlanChange = OpenAPISchemas["PlanChange"];
 export type OpenAPIPlanChangePage = OpenAPISchemas["PlanChangePage"];
 export type OpenAPIPlanChangeCalculation = OpenAPISchemas["PlanChangeCalculation"];
 export type OpenAPICancelPlanChangeRequest = OpenAPISchemas["CancelPlanChangeRequest"];
+export type OpenAPIStopWorkspaceRequest = OpenAPISchemas["StopWorkspaceRequest"];
+export type OpenAPIArchiveWorkspaceRequest = OpenAPISchemas["ArchiveWorkspaceRequest"];
+export type OpenAPIWorkspaceArchiveDownloadLink = OpenAPISchemas["WorkspaceArchiveDownloadLink"];
+export type WorkspaceBillingMode = "prepaid_monthly" | "local_no_charge" | "serverless_ceiling";
 
 export type SourceStatus = "available" | "empty" | "unavailable";
 export type SourceValueStatus = Exclude<SourceStatus, "unavailable">;
@@ -131,6 +135,18 @@ export interface Workspace {
   paidThrough?: string;
   nextRenewalAt?: string;
   renewalStatus?: string;
+  billingMode?: WorkspaceBillingMode;
+  tierCode?: string;
+  fabricTargetId?: string;
+  region?: string;
+  stoppedAt?: string;
+  hotRetentionUntil?: string;
+  archivedAt?: string;
+  coldRetentionUntil?: string;
+  archiveSizeBytes?: string;
+  archiveSha256?: string;
+  dailyUSDMicros?: string;
+  currentPeriodDays?: number;
 }
 
 export interface WorkspaceDTO extends Workspace {
@@ -177,6 +193,13 @@ export interface WorkspacePlanOfferDTO {
   storageCapacityGiB: number;
   pricePolicyVersionId: string;
   monthlyUSDMicros: string;
+  dailyUSDMicros?: string;
+  allowedPeriodDays?: number[];
+  tierCode?: string;
+  fabricTargetId?: string;
+  region?: string;
+  hotRetentionHours?: number;
+  coldRetentionDays?: number;
 }
 
 export interface ComputePlanDTO {
@@ -186,9 +209,15 @@ export interface ComputePlanDTO {
   memoryMiB: number;
   workspaceOffers?: WorkspacePlanOfferDTO[];
   availability: "available" | "unavailable" | "retired";
-  billingMode: "prepaid_monthly" | "local_no_charge";
+  billingMode: WorkspaceBillingMode;
   monthlyPriceUSDMicros?: string;
   pricePolicyVersionId?: string;
+  tierCode?: string;
+  gpuType?: string;
+  gpuCount?: number;
+  gpuVramGiB?: number;
+  fabricTargetId?: string;
+  region?: string;
 }
 
 export interface ComputePlanPageDTO { items: ComputePlanDTO[]; nextCursor?: string; }
@@ -198,9 +227,11 @@ export interface StoragePlanDTO {
   name: string;
   capacityGiB: number;
   availability: "available" | "unavailable" | "retired";
-  billingMode: "prepaid_monthly" | "local_no_charge";
+  billingMode: WorkspaceBillingMode;
   monthlyPriceUSDMicros?: string;
   pricePolicyVersionId?: string;
+  fabricTargetId?: string;
+  region?: string;
 }
 
 export interface StoragePlanPageDTO { items: StoragePlanDTO[]; nextCursor?: string; }
@@ -248,6 +279,7 @@ export interface WorkspaceQuoteRequestDTO {
   storagePlanId: string;
   modelSelections: Array<{ slot: string; modelId: string }>;
   periodMonths: 1;
+  periodDays?: number;
 }
 
 export interface WorkspaceQuoteDTO {
@@ -258,7 +290,11 @@ export interface WorkspaceQuoteDTO {
   computePlanId: string;
   storagePlanId: string;
   modelSelections: Array<{ slot: string; modelId: string }>;
-  periodMonths: 1;
+  periodMonths: number;
+  periodDays?: number;
+  dailyUSDMicros?: string;
+  hotRetentionHours?: number;
+  coldRetentionDays?: number;
   periodStart: string;
   periodEnd: string;
   pricePolicyVersionId: string;
@@ -273,6 +309,29 @@ export interface WorkspaceQuoteDTO {
   expiresAt: string;
   createdAt: string;
   runtimeReadbackRequirement: "required" | "not_applicable";
+}
+
+export interface WorkspaceServerlessQuoteRequestDTO {
+  purpose: "start" | "restore";
+  workspaceId: string;
+  computePlanId: string;
+  storagePlanId: string;
+  modelSelections: Array<{ slot: string; modelId: string }>;
+  periodMonths: 1;
+  periodDays?: number;
+}
+
+export interface WorkspaceServerlessQuoteDTO extends Omit<WorkspaceQuoteDTO, "purpose"> {
+  purpose: "start" | "restore";
+  workspaceId?: string;
+}
+
+export interface WorkspaceArchiveDownloadLinkDTO {
+  workspaceId: string;
+  downloadUrl: string;
+  expiresAt: string;
+  archiveSha256: string;
+  archiveSizeBytes: string;
 }
 
 export interface WorkspaceOwnerOperationDTO {
@@ -345,6 +404,18 @@ export interface WorkspaceOwnerDTO {
   createdAt: string;
   updatedAt: string;
   version: string;
+  billingMode?: WorkspaceBillingMode;
+  tierCode?: string;
+  fabricTargetId?: string;
+  region?: string;
+  stoppedAt?: string;
+  hotRetentionUntil?: string;
+  archivedAt?: string;
+  coldRetentionUntil?: string;
+  archiveSizeBytes?: string;
+  archiveSha256?: string;
+  dailyUSDMicros?: string;
+  currentPeriodDays?: number;
 }
 
 export interface WorkspaceOwnerAccessDTO {
