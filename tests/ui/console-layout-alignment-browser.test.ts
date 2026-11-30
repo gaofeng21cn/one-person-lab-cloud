@@ -263,3 +263,39 @@ test("Account and purchase labels keep their full text where the container has r
     await demo.close();
   }
 });
+
+test("Admin account controls keep a stable narrow-screen rhythm", { timeout: 90_000 }, async () => {
+  const demo = await startConsoleDemoServer({ port: 0, log: false });
+  const browser = await launchBrowser({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await login(page, demo.origin, true);
+    for (const width of [390, 572]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${demo.origin}/admin/accounts`, { waitUntil: "networkidle" });
+      const layout = await page.evaluate(() => {
+        const actions = document.querySelector<HTMLElement>(".operator-accounts-panel-actions");
+        const segmentBar = document.querySelector<HTMLElement>(".operator-accounts-segments");
+        const filterBar = document.querySelector<HTMLElement>(".ss-filter-bar");
+        const buttons = Array.from(document.querySelectorAll<HTMLElement>(".operator-accounts-panel-actions > .ui-button"));
+        return {
+          documentWidth: document.documentElement.scrollWidth,
+          viewportWidth: window.innerWidth,
+          actionDisplay: actions ? getComputedStyle(actions).display : "",
+          segmentWrap: segmentBar ? getComputedStyle(segmentBar).flexWrap : "",
+          filterWrap: filterBar ? getComputedStyle(filterBar).flexWrap : "",
+          buttons: buttons.map((button) => ({ width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height }))
+        };
+      });
+      assert.equal(layout.documentWidth, layout.viewportWidth, `${width}px account page should not overflow horizontally`);
+      assert.equal(layout.actionDisplay, "grid", `${width}px account actions should use the narrow-screen grid`);
+      assert.equal(layout.segmentWrap, "nowrap", `${width}px account segments should remain one row`);
+      assert.equal(layout.filterWrap, "nowrap", `${width}px account filters should remain one row`);
+      assert.ok(layout.buttons.length === 3, "account actions should render all three controls");
+      assert.ok(layout.buttons.every(({ height }) => height >= 44), `${width}px account actions should keep touch-sized controls`);
+    }
+  } finally {
+    await browser.close();
+    await demo.close();
+  }
+});
