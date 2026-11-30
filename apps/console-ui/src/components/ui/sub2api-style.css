@@ -2852,6 +2852,65 @@ table {
     gap: 12px;
     padding: 12px;
   }
+
+  .operator-accounts-panel-title {
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .operator-accounts-title {
+    width: 100%;
+  }
+
+  .operator-accounts-title h2 {
+    font-size: var(--font-heading-sm);
+  }
+
+  .panel-title > .operator-accounts-panel-actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(72px, auto) minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .operator-accounts-panel-actions > .ui-button {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .operator-accounts-panel-actions > .ui-button:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .operator-accounts-segments {
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 0 14px 10px;
+    scrollbar-width: none;
+  }
+
+  .operator-accounts-segments::-webkit-scrollbar,
+  .ss-filter-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .operator-accounts-segment-tab {
+    min-height: 40px;
+    flex: 0 0 auto;
+    padding-inline: 12px;
+  }
+
+  .ss-filter-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .ss-filter-chip {
+    flex: 0 0 auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
