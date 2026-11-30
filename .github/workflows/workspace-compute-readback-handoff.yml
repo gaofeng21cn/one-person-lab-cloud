@@ -48,7 +48,7 @@ jobs:
       - name: Checkout exact Cloud main consumer
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: gaofeng21cn/one-person-lab-cloud
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab-cloud
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
