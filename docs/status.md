@@ -462,7 +462,9 @@ chronological snapshots.
     Stage 6.5 adds `deploy/portable/compose.fabric-tencent-tke-serverless.yaml`,
     `services/fabric/ops/production-readiness.ts` / `tools/ops/production-manifest.ts` readiness validators,
     non-spending `tools/workspace-qualification-tencent-tke-serverless.ts`, and
-    `tools/workspace-prepaid-retirement-census.ts`.
+    `tools/workspace-prepaid-retirement-census.ts`. The qualification receipt records the tiers
+    exercised. An Instance may explicitly select Air for its prepaid retirement census.
+    The default census requires both AMD tiers.
   - **Verification Scope**: Locally verified via Go `-race` non-PG suites, disposable PostgreSQL 16
     migrations and owner coordination suites (all packages pass except the 4 pre-existing baseline failures
     in `services/serve/internal/delivery` unrelated to `delivery_lifecycle_postgres_test.go`),

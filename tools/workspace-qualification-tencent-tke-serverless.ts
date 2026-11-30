@@ -14,7 +14,7 @@ const tiers = {
   "pro-8c16g-100g": { cpuMillicores: 8000, memoryMiB: 16384, sizeGiB: 100 },
   "ultra-gpu-100g": { sizeGiB: 100 },
 } as const;
-type Tier = keyof typeof tiers;
+export type QualificationTier = keyof typeof tiers;
 type IsolationMode = "enp" | "pod_security_group";
 
 const sha256 = /^sha256:[0-9a-f]{64}$/;
@@ -37,7 +37,7 @@ type RunIdentity = {
 };
 
 type Target = {
-  tier: Tier;
+  tier: QualificationTier;
   clusterId: string;
   namespace: string;
   region: string;
@@ -122,7 +122,7 @@ const requiredChecks = [
   "stop_and_whole_day_refund", "hot_start", "cold_archive_before_disk_release", "download_and_restore",
 ] as const;
 
-type TargetResult = { tier: Tier; checks: Record<(typeof requiredChecks)[number], boolean> };
+type TargetResult = { tier: QualificationTier; checks: Record<(typeof requiredChecks)[number], boolean> };
 export type TencentTkeServerlessQualificationReceipt = Pick<RunIdentity, "provider" | "sourceSha" | "imageDigest" | "runId"> & {
   schema: typeof TENCENT_TKE_SERVERLESS_QUALIFICATION_SCHEMA;
   state: "qualified" | "failed";
@@ -142,7 +142,8 @@ function sameSet(actual: readonly string[], expected: readonly string[]): boolea
     actual.every((item) => expected.includes(item));
 }
 
-function validTierSet(list: readonly Tier[]): boolean {
+function validTierSet(list: readonly QualificationTier[]): boolean {
+  if (list.length === 1) return list[0] === "air-2c4g-30g";
   return (list.length === 2 || list.length === 3) &&
     list.includes("air-2c4g-30g") && list.includes("pro-8c16g-100g") &&
     (list.length === 2 || list.includes("ultra-gpu-100g"));
@@ -165,7 +166,7 @@ function observed(value: Observation | undefined): value is Observation {
   return Boolean(value && matches(sha256, value.readbackDigest) && Number.isSafeInteger(value.atMs) && value.atMs > 0);
 }
 
-function validDisk(disk: Disk | undefined, tier: Tier): disk is Disk {
+function validDisk(disk: Disk | undefined, tier: QualificationTier): disk is Disk {
   return Boolean(disk && matches(sha256, disk.diskDigest) && disk.diskType === "CLOUD_BSSD" &&
     disk.chargeType === "POSTPAID_BY_HOUR" && disk.sizeGiB === tiers[tier].sizeGiB);
 }
@@ -179,7 +180,7 @@ function micros(value: unknown): bigint | null {
   return matches(/^(?:0|[1-9][0-9]{0,18})$/, value) ? BigInt(value as string) : null;
 }
 
-function validStop(stop: Stop | undefined, pod: RunningPod, tier: Tier): boolean {
+function validStop(stop: Stop | undefined, pod: RunningPod, tier: QualificationTier): boolean {
   if (!observed(stop) || !stop || !runningPod(pod) || stop.atMs <= pod.atMs || stop.pod_absent !== true ||
     stop.podDigest !== pod.podDigest || stop.hotDiskDigest !== pod.diskDigest) return false;
   const { charge, refund } = stop;
@@ -327,7 +328,10 @@ export async function runTencentTkeServerlessQualification(
   };
 }
 
-export function isQualifiedTencentTkeServerlessReceipt(receipt: TencentTkeServerlessQualificationReceipt | null | undefined): boolean {
+export function isQualifiedTencentTkeServerlessReceipt(
+  receipt: TencentTkeServerlessQualificationReceipt | null | undefined,
+  requiredTiers?: readonly QualificationTier[],
+): boolean {
   return Boolean(receipt && receipt.schema === TENCENT_TKE_SERVERLESS_QUALIFICATION_SCHEMA &&
     receipt.provider === TENCENT_TKE_SERVERLESS_PROVIDER && receipt.state === "qualified" && receipt.writeAuditVerified === true &&
     matches(sha256, receipt.writeAuditDigest) &&
@@ -335,5 +339,7 @@ export function isQualifiedTencentTkeServerlessReceipt(receipt: TencentTkeServer
     typeof receipt.observedAt === "string" && Number.isFinite(Date.parse(receipt.observedAt)) &&
     Array.isArray(receipt.blockingReasons) && receipt.blockingReasons.length === 0 && Array.isArray(receipt.targets) &&
     receipt.targets.every((target) => target && requiredChecks.every((check) => target.checks?.[check] === true)) &&
-    validTierSet(receipt.targets.map(({ tier }) => tier)));
+    validTierSet(receipt.targets.map(({ tier }) => tier)) &&
+    (requiredTiers === undefined || (Array.isArray(requiredTiers) && validTierSet(requiredTiers) &&
+      requiredTiers.every((tier) => receipt.targets.some((target) => target.tier === tier)))));
 }

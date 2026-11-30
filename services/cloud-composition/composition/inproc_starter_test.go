@@ -45,6 +45,7 @@ func TestInProcStarterProjectsStrictlyIsolatedModuleEnvironments(t *testing.T) {
 		"OPL_RESOURCE_CATALOG_DATABASE_URL":                "postgres://catalog-secret",
 		"OPL_SERVE_DATABASE_URL":                           "postgres://serve-secret",
 		"OPL_FABRIC_DATABASE_URL":                          "postgres://fabric-secret",
+		"OPL_FABRIC_TENCENT_TKE_SERVERLESS_PROFILE_JSON":   "instance-serverless-profile",
 		"OPL_LEDGER_DATABASE_URL":                          "postgres://ledger-secret",
 		"OPL_CONTROL_PLANE_DATABASE_URL":                   "postgres://cp-secret",
 		"TENCENTCLOUD_SECRET_KEY":                          "secret-tencent-key",
@@ -122,6 +123,10 @@ func TestInProcStarterProjectsStrictlyIsolatedModuleEnvironments(t *testing.T) {
 		reference, present := env.Lookup("OPL_WORKSPACE_SERVERLESS_INSTANCE_AUTHORIZATION_REFERENCE")
 		if (process.Service == "workspace" && reference != "workspace-instance-reference") || (process.Service != "workspace" && present) {
 			t.Fatalf("%s received incorrect serverless Instance reference projection", process.Service)
+		}
+		profile, present := env.Lookup("OPL_FABRIC_TENCENT_TKE_SERVERLESS_PROFILE_JSON")
+		if (process.Service == "fabric" && profile != "instance-serverless-profile") || (process.Service != "fabric" && present) {
+			t.Fatalf("%s received incorrect Serverless provider profile projection", process.Service)
 		}
 		if process.Service != "fabric" {
 			if _, leaked := env.Lookup("TENCENTCLOUD_SECRET_KEY"); leaked {
