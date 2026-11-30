@@ -1,4 +1,5 @@
 name: Read Back OPL Cloud Release
+run-name: Read back OPL Cloud release ${{ inputs.publication_run_id || github.event.workflow_run.id }}
 on:
   workflow_run:
     workflows:
@@ -21,7 +22,7 @@ jobs:
         (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
         (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
           github.actor == github.triggering_actor &&
-          (github.actor == github.repository_owner || github.actor == 'RenDeHuang'))
+          (github.actor == github.repository_owner || github.actor == 'RenDeHuang' || github.actor == 'github-actions[bot]'))
       }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -176,9 +177,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          predicate_type="https://github.com/gaofeng21cn/one-person-lab-cloud/attestations/opl-cloud-release/v1"
-          provenance="artifacts/publication/release-provenance.json"
-          for asset in artifacts/public-readback/*; do
+          verify_asset() {
+            local asset="$1" verification
+            local predicate_type="https://github.com/gaofeng21cn/one-person-lab-cloud/attestations/opl-cloud-release/v1"
+            local provenance="artifacts/publication/release-provenance.json"
             verification="$(gh attestation verify "$asset" \
               --repo "$PRODUCT_REPOSITORY" \
               --signer-workflow "$PRODUCT_REPOSITORY/.github/workflows/release-opl-cloud-image.yml" \
@@ -190,5 +192,10 @@ jobs:
             jq -e --slurpfile expected "$provenance" '
               map(select(.verificationResult.statement.predicate == $expected[0])) | length >= 1
             ' <<< "$verification" >/dev/null
-          done
+          }
+          export -f verify_asset
+          # The worker expands its positional argument after xargs supplies the asset.
+          # shellcheck disable=SC2016
+          printf '%s\0' artifacts/public-readback/* |
+            xargs -0 -n 1 -P 4 bash -euo pipefail -c 'verify_asset "$1"' _
           printf 'Published and publicly read back %s at %s\n' "$IMAGE_REPOSITORY@$EXPECTED_IMAGE_DIGEST" "$RELEASE_TAG"

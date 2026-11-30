@@ -22,13 +22,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  candidate:
+  build_platform:
     # Write-access collaborators build an exact branch head. Main may also build
     # a frozen annotated product tag after proving canonical ancestry. Both paths
     # retain the original actor, product source and Candidate digest; formal
     # publication verifies qualification and release authority separately.
     if: ${{ github.ref_type == 'branch' && (github.sha == inputs.product_sha || (github.ref == 'refs/heads/main' && inputs.release_tag != '')) && github.actor == github.triggering_actor }}
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -39,14 +49,16 @@ jobs:
       IMAGE_REPOSITORY: ghcr.io/${{ github.repository }}
 
     steps:
-      - name: Checkout exact product source
+      - &checkout_source
+        name: Checkout exact product source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.product_sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify candidate identity
+      - &verify_source
+        name: Verify candidate identity
         env:
           FROZEN_RELEASE_TAG: ${{ inputs.release_tag }}
         shell: bash
@@ -94,7 +106,8 @@ jobs:
             printf 'BUILD_CONTEXT=%s\n' "$build_context"
           } >> "$GITHUB_ENV"
 
-      - name: Set up Node 24
+      - &setup_node
+        name: Set up Node 24
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
@@ -110,10 +123,12 @@ jobs:
             exit 1
           fi
 
-      - name: Set up Docker Buildx
+      - &setup_buildx
+        name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - name: Log in to GHCR
+      - &login_registry
+        name: Log in to GHCR
         env:
           PACKAGES_TOKEN: ${{ github.token }}
         shell: bash
@@ -121,31 +136,115 @@ jobs:
           set -euo pipefail
           printf '%s' "$PACKAGES_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
 
-      - name: Build and publish multi-architecture candidate
+      - name: Cache native BuildKit layers
+        # The pinned cache action persists local BuildKit exports between runners.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/opl-cloud-build-cache
+          key: opl-cloud-candidate-${{ matrix.arch }}-${{ inputs.product_sha }}
+          restore-keys: opl-cloud-candidate-${{ matrix.arch }}-
+
+      - name: Build and push native image by digest
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache="$RUNNER_TEMP/opl-cloud-build-cache"
+          cache_from=()
+          if [ -f "$cache/index.json" ]; then
+            cache_from=(--cache-from "type=local,src=$cache")
+          fi
+          metadata="$RUNNER_TEMP/opl-cloud-platform-metadata.json"
+          docker buildx build \
+            --platform "$PLATFORM" \
+            --build-arg VITE_CONSOLE_IDENTITY=cloud \
+            --build-arg OPL_SOURCE_SHA="$PRODUCT_SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$PRODUCT_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$PRODUCT_SHA" \
+            --provenance=false --sbom=false \
+            "${cache_from[@]}" \
+            --cache-to "type=local,mode=max,dest=$cache-next" \
+            --metadata-file "$metadata" \
+            --output "type=image,name=$IMAGE_REPOSITORY,push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true" \
+            "$BUILD_CONTEXT"
+          digest="$(jq -r '."containerimage.digest" // empty' "$metadata")"
+          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Candidate build did not return an immutable child digest." >&2
+            exit 1
+          fi
+          rm -rf "$cache"
+          mv "$cache-next" "$cache"
+          printf '%s\n' "$digest" > "$RUNNER_TEMP/opl-cloud-platform-digest"
+
+      - name: Upload immutable platform digest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opl-cloud-platform-digest-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/opl-cloud-platform-digest
+          if-no-files-found: error
+          retention-days: 30
+
+      - &logout_registry
+        name: Log out from GHCR
+        if: always()
+        shell: bash
+        run: docker logout ghcr.io >/dev/null 2>&1 || true
+
+  candidate:
+    needs: [build_platform]
+    if: ${{ github.ref_type == 'branch' && (github.sha == inputs.product_sha || (github.ref == 'refs/heads/main' && inputs.release_tag != '')) && github.actor == github.triggering_actor }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PRODUCT_REPOSITORY: ${{ github.repository }}
+      PRODUCT_SHA: ${{ inputs.product_sha }}
+      IMAGE_REPOSITORY: ghcr.io/${{ github.repository }}
+    steps:
+      - *checkout_source
+      - *verify_source
+      - *setup_node
+      - *setup_buildx
+      - *login_registry
+      - name: Download native platform digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: opl-cloud-platform-digest-*
+          path: ${{ runner.temp }}/platform-digests
+
+      - name: Create and push multi-architecture candidate index
         id: image
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p artifacts/candidate
+          resolve_platform_digest() {
+            local arch="$1" attempt file digest
+            # A failed-job rerun can reuse a successful sibling's earlier attempt.
+            for ((attempt = GITHUB_RUN_ATTEMPT; attempt >= 1; attempt--)); do
+              file="$RUNNER_TEMP/platform-digests/opl-cloud-platform-digest-$arch-$attempt/opl-cloud-platform-digest"
+              if [ -f "$file" ]; then
+                digest="$(cat "$file")"
+                [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+                printf '%s\n' "$digest"
+                return
+              fi
+            done
+            echo "No Candidate digest artifact for $arch." >&2
+            return 1
+          }
+          amd64_digest="$(resolve_platform_digest amd64)"
+          arm64_digest="$(resolve_platform_digest arm64)"
+          test "$amd64_digest" != "$arm64_digest"
           candidate_tag="$IMAGE_REPOSITORY:candidate-$PRODUCT_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           metadata="$RUNNER_TEMP/opl-cloud-candidate-metadata.json"
-          docker buildx build \
-            --platform linux/amd64,linux/arm64 \
-            --build-arg VITE_CONSOLE_IDENTITY=cloud \
-            --build-arg OPL_SOURCE_SHA="$PRODUCT_SHA" \
-            --label "org.opencontainers.image.source=https://github.com/$PRODUCT_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$PRODUCT_SHA" \
-            --cache-from "type=gha,scope=opl-cloud-candidate" \
-            --cache-to "type=gha,mode=max,scope=opl-cloud-candidate" \
-            --metadata-file "$metadata" \
-            --tag "$candidate_tag" \
-            --push \
-            "$BUILD_CONTEXT"
-          digest="$(jq -r '."containerimage.digest" // empty' "$metadata")"
-          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "Candidate build did not return an immutable index digest." >&2
-            exit 1
-          fi
+          docker buildx imagetools create --metadata-file "$metadata" --tag "$candidate_tag" \
+            "$IMAGE_REPOSITORY@$amd64_digest" "$IMAGE_REPOSITORY@$arm64_digest"
+          digest="$(jq -r '."containerimage.descriptor".digest // empty' "$metadata")"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           {
             printf 'candidate_tag=%s\n' "$candidate_tag"
             printf 'digest=%s\n' "$digest"
@@ -268,9 +367,9 @@ jobs:
           printf 'receipt_digest=%s\n' "$receipt_digest" >> "$GITHUB_OUTPUT"
           {
             printf '## OPL Cloud Candidate\n\n'
-            printf -- '- Product SHA: `%s`\n' "$PRODUCT_SHA"
-            printf -- '- Cloud image index: `%s@%s`\n' "$IMAGE_REPOSITORY" "$CLOUD_IMAGE_DIGEST"
-            printf -- '- Candidate manifest: `%s`\n' "$receipt_digest"
+            printf -- "- Product SHA: \`%s\`\n" "$PRODUCT_SHA"
+            printf -- "- Cloud image index: \`%s@%s\`\n" "$IMAGE_REPOSITORY" "$CLOUD_IMAGE_DIGEST"
+            printf -- "- Candidate manifest: \`%s\`\n" "$receipt_digest"
           } >> "$GITHUB_STEP_SUMMARY"
           rm -f "$raw" "$assets"
 
@@ -284,7 +383,4 @@ jobs:
           compression-level: 0
           retention-days: 30
 
-      - name: Log out from GHCR
-        if: always()
-        shell: bash
-        run: docker logout ghcr.io >/dev/null 2>&1 || true
+      - *logout_registry

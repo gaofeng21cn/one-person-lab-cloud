@@ -165,7 +165,7 @@ test("PR jobs keep all verification groups and main alone produces the shared ca
   const commands = (name: string) => workflow.jobs[name].steps.map((step: any) => step.run || "").join("\n");
   for (const group of verificationGroups) assert.ok(commands(group).includes(`npm run verify:local -- --group ${group}`));
   assert.equal(workflow.jobs.browser.strategy["fail-fast"], false);
-  assert.deepEqual(workflow.jobs.browser.strategy.matrix.shard, ["1/2", "2/2"]);
+  assert.deepEqual(workflow.jobs.browser.strategy.matrix.shard, ["1/4", "2/4", "3/4", "4/4"]);
   assert.match(commands("browser"), /--shard "\$\{\{ matrix\.shard \}\}"/u);
   const cacheWorkflow = parseYAML(await readFile(".github/workflows/warm-ci-caches.yml", "utf8"));
   assert.equal(cacheWorkflow.name, "Warm CI Caches");
@@ -251,7 +251,7 @@ test("real Node sharding runs the entire browser file inventory exactly once", a
     });
   }
   const executed = (await readFile(log, "utf8")).trim().split("\n").map(line => JSON.parse(line));
-  assert.equal(executed.filter(path => path === "ownership").length, 2);
+  assert.equal(executed.filter(path => path === "ownership").length, workflow.jobs.browser.strategy.matrix.shard.length);
   assert.deepEqual(executed.filter(path => path !== "ownership").sort(), paths.slice().sort());
   await writeFile(log, "");
   await run("npm", ["run", "test:browser:suite"], { cwd: directory, env });

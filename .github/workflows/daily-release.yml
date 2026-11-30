@@ -9,6 +9,11 @@ on:
         description: Frozen canonical product tag to continue
         required: true
         type: string
+      deployment_verify_run_id:
+        description: Optional Instance deployment-verify or install-upgrade run for this Candidate
+        required: false
+        default: ''
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -53,6 +58,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OPL_INSTANCE_EVIDENCE_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          DEPLOYMENT_VERIFY_RUN_ID: ${{ inputs.deployment_verify_run_id }}
         run: python3 tools/daily-product-release.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
