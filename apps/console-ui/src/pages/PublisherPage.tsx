@@ -134,7 +134,7 @@ function PublisherSteps({ current }: { current: "select" | "building" | "ready" 
   );
 }
 
-export function PublisherPage({ onNavigate, session: initialSession }: { onNavigate?: (path: string) => void; session?: AuthSession | null }) {
+export function PublisherPage({ onNavigate, refreshNonce = 0, session: initialSession }: { onNavigate?: (path: string) => void; refreshNonce?: number; session?: AuthSession | null }) {
   const navigate = (path: string) => {
     if (onNavigate) { onNavigate(path); return; }
     window.history.pushState(null, "", path);
@@ -164,6 +164,8 @@ export function PublisherPage({ onNavigate, session: initialSession }: { onNavig
   const work = useRef<Work | null>(null);
   const execution = useRef<AbortController | null>(null);
   const storageKey = (s: Session) => `opl-publisher:${s.actorId}:${s.tenantId || "platform"}`;
+  const restored = useRef(false);
+
   const save = (s: Session, value: Work) => {
     work.current = value;
     // Recovery metadata only: no ZIP contents, signed permits or session tokens.
@@ -203,13 +205,17 @@ export function PublisherPage({ onNavigate, session: initialSession }: { onNavig
             })
         ]);
         if (abort.signal.aborted) return;
-        setNamespaces(ns); setNamespaceId(ns[0]?.id || "");
-        try { work.current = JSON.parse(sessionStorage.getItem(storageKey(active)) || "null") as Work | null; } catch { work.current = null; }
-        const selected = work.current?.selection;
-        if (selected && !requestedPackageId.current) {
-          setNamespaceId(selected.namespaceId); setNamespaceName(selected.namespaceName);
-          setPackageId(selected.packageId); setPackageName(selected.packageName);
-          setVersionLabel(selected.versionLabel);
+        setNamespaces(ns);
+        if (!restored.current) {
+          restored.current = true;
+          setNamespaceId(ns[0]?.id || "");
+          try { work.current = JSON.parse(sessionStorage.getItem(storageKey(active)) || "null") as Work | null; } catch { work.current = null; }
+          const selected = work.current?.selection;
+          if (selected && !requestedPackageId.current) {
+            setNamespaceId(selected.namespaceId); setNamespaceName(selected.namespaceName);
+            setPackageId(selected.packageId); setPackageName(selected.packageName);
+            setVersionLabel(selected.versionLabel);
+          }
         }
         if (work.current?.buildId) {
           const job = await getJson<Build>(`${base}/builds/${encodeURIComponent(work.current.buildId)}`, { signal: abort.signal });
@@ -230,8 +236,10 @@ export function PublisherPage({ onNavigate, session: initialSession }: { onNavig
         }
       }
     })();
-    return () => { abort.abort(); resolveAbort.abort(); execution.current?.abort(); };
-  }, [initialSession]);
+    return () => { abort.abort(); resolveAbort.abort(); };
+  }, [initialSession, refreshNonce]);
+
+  useEffect(() => () => execution.current?.abort(), [initialSession]);
 
   useEffect(() => {
     const abort = new AbortController();

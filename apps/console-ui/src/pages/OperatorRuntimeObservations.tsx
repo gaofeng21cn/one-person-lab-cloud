@@ -10,7 +10,7 @@ import { deletionProgressSummary, formatObservationTime, observationLabel, obser
 
 export function OperatorRuntimeObservations({ onClose, refreshKey, sessionIdentity }: {
   onClose: () => void;
-  refreshKey: string;
+  refreshKey: number;
   sessionIdentity: string;
 }) {
   const [source, setSource] = useState<SourceEnvelope<OperatorRuntimeObservationsDTO> | null>(null);
@@ -21,7 +21,6 @@ export function OperatorRuntimeObservations({ onClose, refreshKey, sessionIdenti
 
   useEffect(() => {
     const request = new AbortController();
-    setSource(null);
     setError("");
     setLoading(true);
     void getOperatorRuntimeObservations(request.signal).then((result) => {

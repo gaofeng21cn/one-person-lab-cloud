@@ -166,17 +166,15 @@ function WorkspaceTransactionTrendView({ session, workspaceId, revision }: { ses
           <span>{zeroLabel}</span>
         </div>
         <div className="trend-chart" role="img" aria-label={`最近 ${value.days.length} 天已确认资金变动趋势`}>
-        {value.days.map((day, index) => {
+        {value.days.map((day) => {
           const charge = /^(0|[1-9]\d{0,18})$/.test(day.confirmedChargeUSDMicros) ? BigInt(day.confirmedChargeUSDMicros) : 0n;
           const refund = /^(0|[1-9]\d{0,18})$/.test(day.confirmedRefundUSDMicros) ? BigInt(day.confirmedRefundUSDMicros) : 0n;
           const net = charge - refund;
           const abs = net < 0n ? -net : net;
           const height = peak > 0n && abs > 0n ? Number((abs * 100n) / peak) : 0;
-          const short = index === 0 || index === value.days.length - 1 || index % 3 === 0 ? day.date.slice(5) : "";
           return (
             <div className="trend-col" key={day.date} title={`${day.date} · 扣款 ${formatWorkspaceTransactionAmount(day.confirmedChargeUSDMicros)} · 退款 ${formatWorkspaceTransactionAmount(day.confirmedRefundUSDMicros)}`}>
               <span className="trend-bar" data-empty={abs === 0n} data-refund={net < 0n} style={abs > 0n ? { height: `${Math.max(6, Math.min(100, height))}%` } : undefined} />
-              <small>{short}</small>
             </div>
           );
         })}

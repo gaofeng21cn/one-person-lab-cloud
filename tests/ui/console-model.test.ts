@@ -27,7 +27,7 @@ const staticConsoleRoutes = [
   ["/admin", "admin.overview", "admin", "运维概览", true, "admin.overview"],
   ["/admin/overview", "admin.overview", "admin", "运维概览", true, "admin.overview"],
   ["/admin/accounts", "admin.accounts", "admin", "用户与权限", true, "admin.accounts"],
-  ["/admin/billing", "admin.billing", "admin", "计费复核", true, "admin.billing"],
+  ["/admin/billing", "admin.billing", "admin", "计费复核", true, null],
   ["/admin/resources", "admin.resources", "admin", "资源状态", true, "admin.resources"],
   ["/admin/system", "admin.system", "admin", "系统状态", true, "admin.system"],
   ["/admin/announcements", "admin.announcements", "admin", "公告管理", true, "admin.announcements"]
@@ -145,4 +145,8 @@ test("formatters preserve exact money and unavailable facts", () => {
   assert.equal(formatUsdMicros("-9223372036854775808"), "-$9,223,372,036,854.78");
   assert.equal(formatCount(undefined), "-");
   assert.equal(formatUsdMicros(undefined), "-");
+});
+
+test("Retired billing keeps a bookmarked route without a menu entry", () => {
+  assert.equal(adminMenu.some(({ path }) => String(path) === "/admin/billing"), false);
 });

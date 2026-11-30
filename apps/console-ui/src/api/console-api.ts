@@ -39,6 +39,7 @@ function throwApiError(payload: unknown, status: number): never {
 }
 
 async function writeJson<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body: unknown, csrfToken: string, idempotencyKey: string, timeoutMs: number, signal?: AbortSignal): Promise<T> {
+  clearConsoleReadPrefetches();
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
@@ -63,18 +64,52 @@ export function patchJson<T>(path: string, body: unknown, csrfToken = "", idempo
   return writeJson<T>("PATCH", path, body, csrfToken, idempotencyKey, 10_000);
 }
 
-export function putJson<T>(path: string, body: unknown, csrfToken = "", idempotencyKey = ""): Promise<T> {
-  return writeJson<T>("PUT", path, body, csrfToken, idempotencyKey, 10_000);
+export function putJson<T>(path: string, body: unknown, csrfToken = "", idempotencyKey = "", signal?: AbortSignal): Promise<T> {
+  return writeJson<T>("PUT", path, body, csrfToken, idempotencyKey, 10_000, signal);
 }
 
 export function deleteJson<T>(path: string, csrfToken = "", idempotencyKey = "", body: unknown = {}): Promise<T> {
   return writeJson<T>("DELETE", path, body, csrfToken, idempotencyKey, 10_000);
 }
 
+export const consoleReadPrefetchTTL = 30_000;
+const prefetchedReads = new Map<string, { expiresAt: number; result: Promise<unknown>; signal: AbortSignal }>();
+
+export function clearConsoleReadPrefetches() {
+  prefetchedReads.clear();
+}
+
+export async function prefetchConsoleRead(path: string, signal: AbortSignal) {
+  const current = prefetchedReads.get(path);
+  if (current && current.expiresAt > Date.now()) return;
+  const result = fetchJson(path, signal, "low");
+  const entry = { expiresAt: Date.now() + consoleReadPrefetchTTL, result, signal };
+  prefetchedReads.set(path, entry);
+  try {
+    await result;
+  } catch {
+    if (prefetchedReads.get(path) === entry) prefetchedReads.delete(path);
+  }
+}
+
 export async function getJson<T>(path: string, { signal }: { signal?: AbortSignal } = {}): Promise<T> {
+  const prefetched = prefetchedReads.get(path);
+  prefetchedReads.delete(path);
+  if (!signal && prefetched && prefetched.expiresAt > Date.now()) {
+    try {
+      return await prefetched.result as T;
+    } catch (error) {
+      if (prefetched.signal.aborted) throw error;
+      // An unsuccessful speculative read does not replace the foreground read.
+    }
+  }
+  return fetchJson<T>(path, signal);
+}
+
+async function fetchJson<T>(path: string, signal?: AbortSignal, priority?: RequestPriority): Promise<T> {
   const timeout = AbortSignal.timeout(10_000);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  const response = await fetch(consoleApiPath(path), { signal: requestSignal });
+  const response = await fetch(consoleApiPath(path), { signal: requestSignal, priority });
   const payload = await responsePayload(response);
   if (!response.ok || asObject(payload).ok === false) throwApiError(payload, response.status);
   return payload as T;

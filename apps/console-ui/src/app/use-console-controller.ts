@@ -7,14 +7,14 @@ import {
 import { currentSession, login as loginRequest, logoutAndConfirm } from "../api/auth-api.ts";
 import {
   getOperatorHealth,
-  getOperatorOverview,
-  getOperatorReconciliation
+  getOperatorOverview
 } from "../api/console-read-api.ts";
 import type {
   AuthSession,
   SourceEnvelope
 } from "../api/dtos.ts";
-import { authorizationFailureState } from "./authorization-error.ts";
+import { clearConsoleReadPrefetches, consoleReadPrefetchTTL, prefetchConsoleRead } from "../api/console-api.ts";
+import { authorizationFailureState, hasCloudTenantAccess } from "./authorization-error.ts";
 import { parseConsoleRoute, useConsoleRouter, type ConsoleRoute } from "./console-router.ts";
 import type {
   AdminWalletController,
@@ -53,10 +53,19 @@ import { useWorkspaceModelsController } from "./use-workspace-models-controller.
 
 const emptyRemote = <T,>(): RemoteState<T> => ({ value: null, loading: false, error: "" });
 
+const routePrefetchReads: Readonly<Record<string, readonly string[]>> = {
+  "/admin/overview": ["/api/v2/operator/overview", "/api/v2/operator/announcements?page=1&pageSize=20"],
+  "/admin/accounts": ["/api/v2/operator/accounts?page=1&pageSize=20", "/api/v2/operator/software-packages"],
+  "/admin/resources": ["/api/v2/operator/workspaces?page=1&pageSize=20"],
+  "/admin/system": ["/api/v2/operator/health"],
+  "/console/overview": ["/api/v2/workspaces?limit=100", "/api/v2/wallet", "/api/v2/announcements?page=1&pageSize=3", "/api/v2/account/entitlements", "/api/v2/tenant/transactions?limit=5", "/api/v2/tenant/transactions/trend"],
+  "/console/workspaces": ["/api/v2/workspaces?limit=100"],
+  "/console/api": ["/api/v2/wallet", "/api/v2/usage/summary?period=month", "/api/v2/gateway/balance-history?page=1&pageSize=20", "/api/v2/gateway/endpoint"]
+};
+
 function initialSources(): ConsoleSources {
   return {
     operatorOverview: emptyRemote(),
-    operatorReconciliation: emptyRemote(),
     operatorHealth: emptyRemote()
   };
 }
@@ -150,6 +159,9 @@ export function useConsoleController() {
   const [authError, setAuthError] = useState("");
   const [sources, setSources] = useState<ConsoleSources>(initialSources);
   const [toast, setToast] = useState<{ text: string; tone: "good" | "danger" }>({ text: "", tone: "good" });
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const prefetches = useRef(new Map<string, number>());
+  const prefetchSession = useRef<AbortController | null>(null);
   const [globalSlide, setGlobalSlide] = useState<GlobalSlide>("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [accountEntitlements, setAccountEntitlements] = useState<RemoteState<AccountEntitlementsDTO>>(emptyRemote);
@@ -171,8 +183,8 @@ export function useConsoleController() {
 
   const beginSource = <K extends keyof ConsoleSources>(key: K) => updateSource(key, { loading: true, error: "" });
 
-  const failSource = <K extends keyof ConsoleSources>(key: K, error: unknown, fallback?: ConsoleSources[K]["value"]) => {
-    updateSource(key, { loading: false, error: friendlyError(error), ...(fallback !== undefined ? { value: fallback } : {}) });
+  const failSource = <K extends keyof ConsoleSources>(key: K, error: unknown) => {
+    updateSource(key, { loading: false, error: friendlyError(error) });
   };
 
   const flash = (text: string, tone: "good" | "danger" = "good") => {
@@ -182,6 +194,10 @@ export function useConsoleController() {
   };
 
   const resetConsoleState = () => {
+    prefetchSession.current?.abort();
+    prefetchSession.current = null;
+    prefetches.current.clear();
+    clearConsoleReadPrefetches();
     setSources(initialSources());
     setGlobalSlide("");
     workspaceLaunchCapability.reset();
@@ -394,20 +410,7 @@ export function useConsoleController() {
       if (!isRequestCurrent(generation, activeSession.user.id)) return;
       const authorization = authorizationFailureState(error);
       if (authorization) updateSource("operatorOverview", authorization);
-      else failSource("operatorOverview", error, unavailableSource("control-plane"));
-    }
-  };
-
-  const loadOperatorReconciliation = async (generation: number, activeSession: AuthSession) => {
-    beginSource("operatorReconciliation");
-    try {
-      const result = await getOperatorReconciliation();
-      if (isRequestCurrent(generation, activeSession.user.id)) updateSource("operatorReconciliation", { value: result, loading: false, error: "" });
-    } catch (error) {
-      if (!isRequestCurrent(generation, activeSession.user.id)) return;
-      const authorization = authorizationFailureState(error);
-      if (authorization) updateSource("operatorReconciliation", authorization);
-      else failSource("operatorReconciliation", error, unavailableSource("control-plane"));
+      else failSource("operatorOverview", error);
     }
   };
 
@@ -420,7 +423,7 @@ export function useConsoleController() {
       if (!isRequestCurrent(generation, activeSession.user.id)) return;
       const authorization = authorizationFailureState(error);
       if (authorization) updateSource("operatorHealth", authorization);
-      else failSource("operatorHealth", error, unavailableSource("control-plane"));
+      else failSource("operatorHealth", error);
     }
   };
 
@@ -433,7 +436,7 @@ export function useConsoleController() {
       setAccountEntitlements({ value, loading: false, error: "" });
     } catch (error) {
       if (entGen !== entitlementsGeneration.current || !isRequestCurrent(generation, activeSession.user.id)) return;
-      setAccountEntitlements({ value: null, loading: false, error: friendlyError(error) });
+      setAccountEntitlements((current) => ({ ...current, ...authorizationFailureState(error), loading: false, error: friendlyError(error) }));
     }
   };
 
@@ -496,7 +499,6 @@ export function useConsoleController() {
         await operatorAccountCapability.load();
         return;
       case "admin.billing":
-        await loadOperatorReconciliation(generation, activeSession);
         return;
       case "admin.resources":
         await operatorResourceReadCapability.load();
@@ -526,10 +528,10 @@ export function useConsoleController() {
       setAuthError("");
       return;
     }
-    setAuthStatus("checking");
+    if (!sessionRef.current) setAuthStatus("checking");
     setAuthError("");
     const run = async () => {
-      let activeSession = session;
+      let activeSession = sessionRef.current;
       try {
         if (!activeSession) {
           activeSession = await currentSession();
@@ -546,16 +548,58 @@ export function useConsoleController() {
           return;
         }
         setAuthStatus("ready");
-        await loadRoute(generation, activeSession, route);
       } catch (error) {
         if (generation === requestGeneration.current) {
           setAuthStatus("error");
           setAuthError(friendlyError(error));
         }
+        return;
+      }
+      await loadRoute(generation, activeSession, route);
+    };
+    void run().catch((error: unknown) => {
+      if (generation === requestGeneration.current) flash(friendlyError(error), "danger");
+    });
+  }, [path]);
+
+  const prefetchRoute = async (targetPath: string) => {
+    const target = parseConsoleRoute(targetPath);
+    const current = currentRouteRef.current;
+    const activeSession = sessionRef.current;
+    if (!target || target.kind === current?.kind || !current?.requiresSession
+        || !activeSession || logoutState.current !== "idle" || (target.surface === "admin" && !activeSession.isOperator)) return;
+    const reads = routePrefetchReads[target.path];
+    if (!reads || (prefetches.current.get(target.path) ?? 0) > Date.now()) return;
+    prefetches.current.set(target.path, Date.now() + consoleReadPrefetchTTL);
+    const branch = prefetchSession.current ??= new AbortController();
+    const foreground = routePrefetchReads[current.path === "/admin" || current.path === "/console" ? `${current.path}/overview` : current.path];
+    const eligibleReads = reads.filter((read) => !foreground?.includes(read)
+      && ((!read.startsWith("/api/v2/workspaces?") && !read.startsWith("/api/v2/tenant/")) || hasCloudTenantAccess(activeSession)));
+    await Promise.all(eligibleReads.map((read) => prefetchConsoleRead(read, branch.signal)));
+  };
+
+  const surface = route?.surface;
+  const coreTab = Boolean(route && (routePrefetchReads[route.path] || route.path === "/console" || route.path === "/admin"));
+  useEffect(() => {
+    if (!coreTab || !session || authStatus !== "ready" || (surface !== "admin" && surface !== "customer")) return;
+    const targets = Object.keys(routePrefetchReads).filter((target) => parseConsoleRoute(target)?.surface === surface);
+    let cancelled = false;
+    let cancelNext: (() => void) | undefined;
+    const scheduleNext = () => {
+      const next = targets.shift();
+      if (!next || cancelled) return;
+      const run = () => { if (!cancelled) void prefetchRoute(next).then(scheduleNext); };
+      if (typeof window.requestIdleCallback === "function") {
+        const id = window.requestIdleCallback(run);
+        cancelNext = () => window.cancelIdleCallback(id);
+      } else {
+        const id = window.setTimeout(run, 100);
+        cancelNext = () => window.clearTimeout(id);
       }
     };
-    void run();
-  }, [path]);
+    scheduleNext();
+    return () => { cancelled = true; cancelNext?.(); };
+  }, [session, authStatus, surface, coreTab]);
 
   useEffect(() => () => {
     invalidateLoginAttempt();
@@ -625,6 +669,8 @@ export function useConsoleController() {
 
   const refreshCurrentPage = async () => {
     if (!session || !route) return;
+    clearConsoleReadPrefetches();
+    setRefreshNonce((current) => current + 1);
     const generation = ++requestGeneration.current;
     await loadRoute(generation, session, route);
   };
@@ -662,6 +708,8 @@ export function useConsoleController() {
     submitLogin,
     signOut,
     refreshCurrentPage,
+    refreshNonce,
+    prefetchRoute,
     gatewayAccountRead,
     customerWorkspaceRead,
     workspaceModels,

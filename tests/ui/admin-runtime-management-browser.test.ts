@@ -29,8 +29,12 @@ test("Admin Runtime management uses immutable admission and owner readback only"
   const server = await startConsoleDemoServer({ port: 0, log: false });
   const browser = await launchBrowser({ headless: true });
   try {
-    async function scenario(options: { holdReadback?: boolean; readFailure?: number | "network"; loseCommand?: boolean; reject?: number; rejectOnce?: boolean; mismatch?: boolean; member?: boolean; empty?: boolean; listFails?: boolean } = {}) {
+    async function scenario(options: { holdReadback?: boolean; readFailure?: number | "network"; loseCommand?: boolean; reject?: number; rejectOnce?: boolean; mismatch?: boolean; member?: boolean; empty?: boolean; listFails?: boolean; management?: boolean; navigation?: boolean } = {}) {
       const context = await browser.newContext();
+      await context.addInitScript(() => {
+        // Scenarios below exercise foreground requests with manually controlled readbacks.
+        window.requestIdleCallback = () => 0;
+      });
       const page = await context.newPage();
       page.setDefaultTimeout(12_000);
       const requests: { method: string; path: string; body?: unknown; key?: string; csrf?: string }[] = [];
@@ -39,6 +43,16 @@ test("Admin Runtime management uses immutable admission and owner readback only"
       const readbackEntered = gate(); const readbackResponse = gate();
       let commands = 0; let readbacks = 0; let listFails = options.listFails;
       let admittedVersion = admitted;
+      let policyVersion = "policy-v1";
+      let defaultRuntime = old.id;
+      let catalogReadGate: ReturnType<typeof gate> | undefined;
+      const deprecated = new Set<string>();
+      const catalogRows = () => [
+        { ...admitted, defaultForNewBuilds: defaultRuntime === admitted.id, status: deprecated.has(admitted.id) ? "deprecated" : "approved" },
+        { ...old, defaultForNewBuilds: defaultRuntime === old.id, status: deprecated.has(old.id) ? "deprecated" : "approved" },
+        { ...old, id: "revoked", versionLabel: "0.1.0", status: "revoked", defaultForNewBuilds: false, createdAt: "2027-01-01T00:00:00Z" },
+        { ...old, id: "newer", versionLabel: "3.0.0", defaultForNewBuilds: false, createdAt: "2026-11-15T00:00:00Z" }
+      ];
       page.on("pageerror", error => pageErrors.push(error.message));
       await context.route("**/*", async route => {
         const request = route.request();
@@ -51,7 +65,11 @@ test("Admin Runtime management uses immutable admission and owner readback only"
         if (!path.startsWith("/api/")) return route.continue();
         if (path === "/api/v2/auth/session") return json({ actorId: "admin-1", displayName: "Admin", permissions: options.member ? [] : ["createPublisherNamespace", "registerRuntimeVersion"], csrfToken: "csrf-admin", expiresAt: "2099-01-01T00:00:00Z" });
         if (path === "/api/v2/operator/health") return json({ source: "control-plane", status: "unavailable", available: false, fetchedAt: "2026-11-12T00:00:00Z", reasonCode: "owner_unavailable" });
-        requests.push({ method, path, ...(method === "POST" ? { body: request.postDataJSON(), key: request.headers()["idempotency-key"], csrf: request.headers()["x-csrf-token"] } : {}) });
+        requests.push({ method, path, ...(method !== "GET" ? { body: request.postDataJSON(), key: request.headers()["idempotency-key"], csrf: request.headers()["x-csrf-token"] } : {}) });
+        if (options.navigation && method === "GET" && path === "/api/v2/operator/workspaces") {
+          return json({ source: "workspace", status: "empty", available: true, fetchedAt: "2026-11-30T00:00:00Z",
+            data: { items: [], total: 0, page: 1, pageSize: 20 } });
+        }
         if (method === "POST" && path === "/api/v2/admin/catalog/runtime-versions") {
           commands++;
           if (options.reject && (!options.rejectOnce || commands === 1)) return json({ message: options.reject === 404 ? "publisher namespace not found" : "publisher contract fails approved schema" }, options.reject);
@@ -59,8 +77,28 @@ test("Admin Runtime management uses immutable admission and owner readback only"
           admittedVersion = { ...admitted, ...(request.postDataJSON() as RuntimeAdmission) };
           return json(admittedVersion, 201);
         }
+        if (options.management && path === "/api/v2/admin/catalog/build-policy") {
+          if (method === "GET") return json({ runtimeVersionId: defaultRuntime, policyVersion, defaultWebuiVersionId: "webui-current", id: "policy-row-id" });
+          const body = request.postDataJSON();
+          if (method !== "PUT" || body.expectedPolicyVersionId !== policyVersion || body.defaultWebuiVersionId !== "webui-current") {
+            return json({ message: "wrong policy revision or WebUI" }, 409);
+          }
+          defaultRuntime = body.runtimeVersionId;
+          policyVersion = "policy-v2";
+          return json({ runtimeVersionId: defaultRuntime, policyVersion, defaultWebuiVersionId: "webui-current" });
+        }
+        if (options.management && method === "PUT" && path === `/api/v2/admin/catalog/runtime-versions/${old.id}/status`) {
+          const body = request.postDataJSON();
+          if (body.status !== "deprecated" || !body.reason) return json({ message: "wrong catalog status" }, 400);
+          deprecated.add(old.id);
+          return json({ ...old, status: body.status });
+        }
         if (method === "GET" && path === "/api/v2/catalog/runtime-versions") {
           if (listFails) return json({ message: "runtime catalog unavailable" }, 503);
+          if (options.management) {
+            await catalogReadGate?.promise;
+            return json({ items: catalogRows() });
+          }
           if (url.searchParams.get("cursor") === "after-old") {
             if (commands > 0) {
               readbacks++; readbackEntered.release();
@@ -79,7 +117,7 @@ test("Admin Runtime management uses immutable admission and owner readback only"
         return json({ message: "unexpected runtime management request" }, 500);
       });
       await page.goto(`${server.origin}/admin/system`, { waitUntil: "networkidle" });
-      const panel = page.getByRole("region", { name: "Runtime 版本管理", exact: true });
+      const panel = page.getByRole("region", { name: "Agent 构建 Runtime 目录", exact: true });
       async function fill() {
         await panel.getByText("准入新 Runtime 版本", { exact: true }).click();
         await panel.getByLabel("Runtime 名称", { exact: true }).fill(input.name);
@@ -89,7 +127,8 @@ test("Admin Runtime management uses immutable admission and owner readback only"
         await panel.getByLabel("准入回执 ID", { exact: true }).fill(input.admissionReceiptId);
         await panel.getByLabel("Runtime 发布契约 JSON").fill(JSON.stringify(contract));
       }
-      return { page, panel, requests, fill, readbackEntered, readbackResponse, recoverList: () => { listFails = false; }, close: async () => {
+      return { page, panel, requests, fill, readbackEntered, readbackResponse, recoverList: () => { listFails = false; },
+        holdCatalog: () => { catalogReadGate = gate(); return catalogReadGate.release; }, close: async () => {
         readbackResponse.release();
         assert.deepEqual(unexpected, []);
         assert.deepEqual(pageErrors, []);
@@ -229,6 +268,71 @@ test("Admin Runtime management uses immutable admission and owner readback only"
         await s.panel.getByRole("button", { name: "刷新版本目录" }).click();
         await s.panel.getByText(/Runtime Control 目录暂无版本/).waitFor();
         assert.equal(s.requests.filter(request => request.method !== "GET").length, 0);
+      } finally { await s.close(); }
+    });
+
+    await t.test("filter and stable order, policy CAS, and deprecation are confirmed by the catalog", async () => {
+      const s = await scenario({ management: true });
+      try {
+        const rows = s.panel.getByRole("row");
+        const versions = async () => (await rows.locator("td:first-child small").allTextContents());
+        assert.deepEqual(await versions(), ["1.0.0", "3.0.0", "2.0.0"]);
+        const listBefore = s.requests.filter((request) => request.path === "/api/v2/catalog/runtime-versions").length;
+        const release = s.holdCatalog();
+        try {
+          await Promise.all([
+            s.page.waitForRequest("**/api/v2/catalog/runtime-versions?cursor="),
+            s.page.getByRole("button", { name: "刷新", exact: true }).first().click()
+          ]);
+          assert.deepEqual(await versions(), ["1.0.0", "3.0.0", "2.0.0"]);
+        } finally { release(); }
+        assert.ok(s.requests.filter((request) => request.path === "/api/v2/catalog/runtime-versions").length > listBefore);
+
+        await rows.filter({ hasText: "2.0.0" }).getByRole("button", { name: "设为默认构建" }).click();
+        const dialog = s.page.getByRole("dialog");
+        await dialog.getByRole("button", { name: "设为默认构建" }).click();
+        await s.panel.getByText(/已从目录确认.*2.0.0/).waitFor();
+        assert.deepEqual(await versions(), ["2.0.0", "3.0.0", "1.0.0"]);
+        const [policyRead, policyWrite] = s.requests.filter((request) => request.path === "/api/v2/admin/catalog/build-policy");
+        assert.equal(policyRead.method, "GET");
+        assert.equal(policyWrite.method, "PUT");
+        assert.deepEqual(policyWrite.body, { runtimeVersionId: "runtime-new", expectedPolicyVersionId: "policy-v1", defaultWebuiVersionId: "webui-current" });
+        assert.equal(policyWrite.csrf, "csrf-admin");
+        assert.ok(policyWrite.key);
+
+        await rows.filter({ hasText: "1.0.0" }).getByRole("button", { name: "弃用", exact: true }).click();
+        await dialog.getByRole("button", { name: "弃用", exact: true }).click();
+        await s.panel.getByText(/已从目录确认.*1.0.0/).waitFor();
+        assert.deepEqual(await versions(), ["2.0.0", "3.0.0"]);
+        await s.panel.getByText("全部（含已弃用/撤销）", { exact: true }).click();
+        assert.deepEqual(await versions(), ["2.0.0", "3.0.0", "1.0.0", "0.1.0"]);
+        const statusWrite = s.requests.find((request) => request.path.endsWith("/runtime-old/status"));
+        assert.equal(statusWrite?.method, "PUT");
+        assert.equal((statusWrite?.body as { status: string }).status, "deprecated");
+        assert.equal(statusWrite?.csrf, "csrf-admin");
+        assert.ok(statusWrite?.key);
+      } finally { await s.close(); }
+    });
+
+    await t.test("navigation keeps the shell and consumes one prefetched first page", async () => {
+      const s = await scenario({ navigation: true });
+      try {
+        const shell = await s.page.locator(".app-shell").elementHandle();
+        const link = s.page.locator(".side-nav").getByRole("link", { name: "资源状态" });
+        const path = "/api/v2/operator/workspaces";
+        await Promise.all([s.page.waitForResponse((response) => new URL(response.url()).pathname === path), link.focus()]);
+        await link.hover();
+        await s.page.evaluate(() => {
+          document.body.style.minHeight = "2500px";
+          window.scrollTo(0, 400);
+        });
+        assert.ok(await s.page.evaluate(() => window.scrollY > 0));
+        await link.press("Enter");
+        await s.page.waitForURL("**/admin/resources");
+        await s.page.getByText("暂无 Workspace", { exact: true }).waitFor();
+        assert.equal(await shell?.evaluate((node) => node.isConnected && node === document.querySelector(".app-shell")), true);
+        assert.equal(await s.page.evaluate(() => window.scrollY), 0);
+        assert.equal(s.requests.filter((request) => request.path === path).length, 1);
       } finally { await s.close(); }
     });
 

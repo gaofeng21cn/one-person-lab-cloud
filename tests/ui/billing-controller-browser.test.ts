@@ -60,7 +60,7 @@ test("Cloud billing refuses the retired personal history and says so", { timeout
     // instead of asking a route that no longer exists. The archive view is
     // therefore absent and no personal history route is asked for.
     await page.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
-    await page.getByText("个人历史账单已停止提供，这条历史不再由任何 Owner 提供。API 消费明细可在 OPL Gateway 中查看。", { exact: true }).waitFor({ state: "visible" });
+    await page.getByText("旧版个人账单已停止提供。API 消费明细可在 OPL Gateway 中查看。", { exact: true }).waitFor({ state: "visible" });
     assert.equal(await page.getByRole("radio", { name: "历史账单归档", exact: true }).count(), 0);
     assert.deepEqual(probe.requested.filter((path) => path.includes("legacy-billing")), []);
     assert.equal(probe.requested.some((path) => path.startsWith("/api/v2/billing/")), false);

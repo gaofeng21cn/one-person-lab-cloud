@@ -121,12 +121,11 @@ function operatorRuntimeObservations(): OperatorRuntimeObservationsDTO {
 }
 
 function operatorHealth() {
-  const ready = source({ ready: true });
   const { items: _items, ...runtime } = operatorRuntimeObservations();
   return {
-    controlPlane: ready, gateway: source({ ready: true }, "sub2api"), ledger: source({ ready: true }, "ledger"),
-    fabric: source({ ready: true, serviceReady: true, releaseReady: true, cloudImagesReady: true, workspaceImagesReady: true, immutableImagesReady: true, failedChecks: [] }, "fabric"),
-    runtime: source(runtime, "control-plane+fabric")
+    gateway: source({ ready: true }, "sub2api"), ledger: source({ ready: true }, "ledger"),
+    fabric: source({ ready: true, observedWorkspaces: 1 }, "fabric"),
+    runtime: source(runtime, "fabric")
   };
 }
 
@@ -487,7 +486,7 @@ export async function apiFixture(route, state, session = state) {
   const url = new URL(request.url());
   const path = url.pathname;
   const method = request.method();
-  if (method === "GET" && CLOUD_OPERATOR_READS.has(path)) state.operatorPageReads.push(path);
+  if (method === "GET" && CLOUD_OPERATOR_READS.has(path)) state.operatorPageReads.push(path + url.search);
 
   // The BFF owns the session. The Console authenticates on /api/v2/auth/ and
   // reads its session back on /api/v2/auth/session.
@@ -521,6 +520,33 @@ export async function apiFixture(route, state, session = state) {
   // The Gateway owner answers the customer's own Gateway reads.
   if (path === "/api/v2/wallet" && method === "GET") {
     return fulfillJson(route, { source: "gateway", status: "available", currency: "USD", balanceUSDMicros: "50000000", fetchedAt: NOW });
+  }
+  if (path === "/api/v2/account/entitlements" && method === "GET") {
+    const { actorId, tenantId } = cloudSessionPayload(session);
+    return fulfillJson(route, {
+      actorId,
+      hasWorkspaceTenant: Boolean(tenantId),
+      linkRelay: { available: true, enabled: false },
+      services: { available: true, items: [] },
+      softwarePackages: { available: true, catalogConfigured: false, items: [] }
+    });
+  }
+  if (path === "/api/v2/tenant/transactions" && method === "GET") {
+    return fulfillJson(route, { items: [] });
+  }
+  if (path === "/api/v2/tenant/transactions/trend" && method === "GET") {
+    const periodStart = "2026-07-06T00:00:00Z";
+    return fulfillJson(route, {
+      tenantId: cloudSessionPayload(session).tenantId,
+      periodStart,
+      periodEnd: NOW,
+      days: Array.from({ length: 14 }, (_, index) => ({
+        date: new Date(Date.parse(periodStart) + index * 86_400_000).toISOString().slice(0, 10),
+        confirmedChargeUSDMicros: "0", confirmedRefundUSDMicros: "0"
+      })),
+      unknownChargeUSDMicros: "0", unknownRefundUSDMicros: "0",
+      requestedChargeUSDMicros: "0", requestedRefundUSDMicros: "0"
+    });
   }
   if (path === "/api/v2/tenant/wallet" && method === "GET") {
     return fulfillJson(route, { source: "gateway", status: "available", currency: "USD", balanceUSDMicros: "50000000", fetchedAt: NOW });
@@ -771,7 +797,7 @@ export async function apiFixture(route, state, session = state) {
       workspaces: source({ total: state.workspaces.length }),
       resources: source({ total: state.workspaces.length }),
       reconciliation: source({ total: 0 }),
-      health: source({ services: [] })
+      health: source(operatorHealth(), "gateway+workspace+fabric+ledger")
     }, "gateway"));
   }
   if (path === "/api/v2/operator/accounts" && method === "GET") {
@@ -1057,10 +1083,27 @@ async function captureFixtureScreenshot(page, screenshotDir, screen, viewportNam
   await page.screenshot({ path: screenshotPath });
 }
 
+const OPERATOR_SPECULATIVE_READS = new Set([
+  "/api/v2/operator/overview",
+  "/api/v2/operator/accounts?page=1&pageSize=20",
+  "/api/v2/operator/software-packages",
+  "/api/v2/operator/workspaces?page=1&pageSize=20",
+  "/api/v2/operator/announcements?page=1&pageSize=20",
+  "/api/v2/operator/health"
+]);
+
 function assertOperatorPageReads(state, start, expected) {
   const actual = state.operatorPageReads.slice(start);
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-    throw new Error(`console_browser_operator_route_fanout:${JSON.stringify({ expected, actual })}`);
+  const remaining = [...expected];
+  const speculative = new Set<string>();
+  for (const read of actual) {
+    const index = remaining.indexOf(read.split("?")[0]);
+    if (index >= 0) remaining.splice(index, 1);
+    else if (OPERATOR_SPECULATIVE_READS.has(read) && !speculative.has(read)) speculative.add(read);
+    else throw new Error(`console_browser_unexpected_operator_read:${JSON.stringify({ expected, actual, read })}`);
+  }
+  if (remaining.length) {
+    throw new Error(`console_browser_missing_operator_read:${JSON.stringify({ expected, actual, remaining })}`);
   }
 }
 
@@ -1071,7 +1114,7 @@ async function assertWorkspaceOwnerDetail(page, workspaceId) {
   await page.getByRole("heading", { name: "应用登录凭据", exact: true }).waitFor({ state: "visible" });
   const technical = page.locator("details.workspace-technical-details");
   await technical.locator("summary").click();
-  await technical.getByText("Workspace ID", { exact: true }).waitFor({ state: "visible" });
+  await technical.getByText("工作空间编号", { exact: true }).waitFor({ state: "visible" });
   await technical.getByText(workspaceId, { exact: true }).waitFor({ state: "visible" });
   if (await technical.getByText("Runtime URL", { exact: true }).count()) {
     throw new Error("console_browser_retired_runtime_url_present");
@@ -1401,6 +1444,7 @@ export async function runConsoleBrowserQa({
     browser = await browserFactory();
     for (const [name, viewport] of Object.entries(VIEWPORTS)) {
       const context = await browser.newContext({ viewport, permissions: ["clipboard-read", "clipboard-write"] });
+      await context.addInitScript(() => { window.requestIdleCallback = () => 0; });
       const page = await context.newPage();
       await installFixturePage(page, state, server.origin);
 
@@ -1545,7 +1589,7 @@ export async function runConsoleBrowserQa({
       }
       // The personal financial history of a retired account has no owner that
       // serves it. The Console says so instead of rendering an empty bill list.
-      await page.getByRole("radio", { name: "个人历史账单", exact: true }).click();
+      await page.getByRole("radio", { name: "旧版个人账单", exact: true }).click();
       await waitForText(page, "历史账单不再提供");
       if (await page.locator(".billing-table-desktop").count() || await page.locator(".billing-list-mobile").count()) {
         throw new Error("console_browser_customer_billing_rendered_a_retired_surface");
@@ -1579,12 +1623,11 @@ export async function runConsoleBrowserQa({
       assertOperatorPageReads(state, operatorReadStart, ["/api/v2/operator/overview", "/api/v2/operator/announcements"]);
       await assertNoViewportOverflow(page);
       await captureFixtureScreenshot(page, screenshotDir, "admin-overview", name);
-      // The reconciliation read has no owner. The Console refuses it by name
-      // instead of asking a route the retired Control Plane used to serve, so no
-      // request leaves the browser at all.
+      // A bookmarked route explains retirement and links back to the dashboard.
       operatorReadStart = state.operatorPageReads.length;
       await page.goto(`${server.origin}/admin/billing?viewport=${name}`, { waitUntil: "networkidle" });
-      await waitForText(page, "复核数据暂不可用");
+      await waitForText(page, "计费复核已下线");
+      await page.getByRole("button", { name: "返回运维概览" }).waitFor();
       assertOperatorPageReads(state, operatorReadStart, []);
       await assertNoViewportOverflow(page);
       await captureFixtureScreenshot(page, screenshotDir, "admin-reconciliation", name);

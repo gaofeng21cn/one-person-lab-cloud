@@ -390,7 +390,7 @@ test("customer task pages use customer language and expose task fields", { timeo
       const billingSwitch = page.getByRole("radiogroup", { name: "费用视图" });
       assert.deepEqual(
         (await billingSwitch.getByRole("radio").allTextContents()).map((value) => value.trim()),
-        ["订阅与续费", "账单流水", "个人历史账单"]
+        ["订阅与续费", "账单流水", "旧版个人账单"]
       );
       const subscriptionSurface = page.locator(".billing-subscriptions");
       await subscriptionSurface.getByText("Pilot Workspace", { exact: true }).waitFor({ state: "visible" });
@@ -401,8 +401,8 @@ test("customer task pages use customer language and expose task fields", { timeo
       await assertCustomerLanguage(page, `${viewport.name}: fees terms`);
       await assertNoHorizontalOverflow(page, `${viewport.name}: fees terms`);
 
-      await billingSwitch.getByRole("radio", { name: "个人历史账单", exact: true }).click();
-      await page.getByRole("heading", { name: "个人历史账单", exact: true }).waitFor({ state: "visible" });
+      await billingSwitch.getByRole("radio", { name: "旧版个人账单", exact: true }).click();
+      await page.getByRole("heading", { name: "旧版个人账单", exact: true }).waitFor({ state: "visible" });
       // The retired surface says so instead of rendering an empty bill list.
       await page.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
       assert.equal(await page.locator(".receipt-detail").count(), 0);

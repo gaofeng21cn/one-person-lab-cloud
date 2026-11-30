@@ -47,6 +47,7 @@ import { SourceState } from "../source/SourceState.tsx";
 import { Alert, Badge, Button, Field, Modal, Select, Tooltip } from "../ui/index.ts";
 
 export interface KeysPanelProps {
+  refreshNonce?: number;
   csrfToken: string;
   endpoint: GatewayAccountReadController["endpoint"];
   refreshEndpoint: () => Promise<void>;
@@ -219,7 +220,7 @@ function groupMetadataLabel(group: GatewayGroupDTO) {
   return `${group.platform} · ${group.rateMultiplier}x · ${status}`;
 }
 
-export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint }: KeysPanelProps) {
+export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint, refreshNonce = 0 }: KeysPanelProps) {
   const [source, setSource] = useState<SourceEnvelope<GatewayKeyPageDTO> | null>(null);
   const [groupsSource, setGroupsSource] = useState<SourceEnvelope<GatewayGroupPageDTO> | null>(null);
   const [query, setQuery] = useState<KeyQuery>(initialQuery);
@@ -327,6 +328,16 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint 
     }
     setReferenceLoading(false);
   }, [requestIsCurrent]);
+
+  const lastRefresh = useRef(refreshNonce);
+  useEffect(() => {
+    if (lastRefresh.current === refreshNonce) return;
+    lastRefresh.current = refreshNonce;
+    if (csrfToken) {
+      void loadReferenceData();
+      void loadKeys(query);
+    }
+  }, [csrfToken, loadKeys, loadReferenceData, query, refreshNonce]);
 
   const refreshAll = useCallback(async () => {
     await Promise.all([loadReferenceData(), loadKeys(query), refreshEndpoint()]);

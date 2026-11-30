@@ -10,13 +10,12 @@ import {
   RefreshCw,
   Search,
   Server,
-  ShieldAlert,
   ShieldCheck,
   ShieldOff,
   WalletCards,
   X
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import type { OperatorAnnouncementController, OperatorResourceReadController } from "../app/console-controller-types.ts";
 import {
@@ -27,7 +26,6 @@ import {
 } from "../app/operator-account-controller-model.ts";
 import type { AdminConsoleRoute } from "../app/console-router.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
-import { recoverWorkspaceLaunch, getWorkspaceLaunchRecovery } from "../api/console-read-api.ts";
 import {
   adminWalletAdjustmentBody,
   adminWalletAdjustmentOutcome,
@@ -37,7 +35,6 @@ import {
 } from "../app/admin-wallet-controller-model.ts";
 import {
   presentWorkspaceApplicationAvailability,
-  presentWorkspaceLaunchCloseout,
   presentWorkspaceLifecycle,
   presentWorkspaceResourceReadiness
 } from "../app/workspace-experience-model.ts";
@@ -48,14 +45,11 @@ import type {
   OperatorHealthDTO,
   OperatorFabricHealthDTO,
   OperatorRuntimeHealthDTO,
-  OperatorReconciliationItemDTO,
   OperatorResourceDTO,
   OperatorWorkspaceDTO,
   ReadinessFact,
   SourceEnvelope,
-  WorkspaceDTO,
-  WorkspaceLaunchRecoveryDTO,
-  WorkspaceLaunchRecoveryRequest
+  WorkspaceDTO
 } from "../api/dtos.ts";
 import { SourceState } from "../components/source/SourceState.tsx";
 import { Alert, Badge, Button, Field, Modal, SegmentedControl } from "../components/ui/index.ts";
@@ -64,7 +58,7 @@ import { formatCount, formatDate, formatUsdMicros } from "../console-model.ts";
 import { AdminRuntimeManager } from "./AdminRuntimeManager.tsx";
 import { AdminTenantPage } from "./AdminTenantPage.tsx";
 import { OperatorRuntimeObservations } from "./OperatorRuntimeObservations.tsx";
-import { observationLabel, observationReason, workspaceImageStatusMessage } from "./operator-observation-presentation.ts";
+import { observationLabel, observationReason } from "./operator-observation-presentation.ts";
 
 type BadgeTone = "danger" | "info" | "secondary" | "success" | "warning";
 
@@ -207,9 +201,9 @@ function Metric({ label, note, value }: { label: string; note: string; value: st
   return <article className="band-metric"><span>{label}</span><strong>{value}</strong><small>{note}</small></article>;
 }
 
-function healthStatus(source: SourceEnvelope<ReadinessFact> | null | undefined, serviceKey?: string) {
+function healthStatus(source: SourceEnvelope<ReadinessFact> | null | undefined) {
   if (!source?.available || source.status === "empty") return { label: "暂不可用", tone: "warning" as BadgeTone };
-  const ready = serviceKey === "fabric" ? (source.data as OperatorFabricHealthDTO).serviceReady : source.data.ready;
+  const ready = source.data.ready;
   if (ready === true) return { label: "正常", tone: "success" as BadgeTone };
   if (ready === false) return { label: "需处理", tone: "danger" as BadgeTone };
   return { label: "暂不可用", tone: "warning" as BadgeTone };
@@ -217,11 +211,8 @@ function healthStatus(source: SourceEnvelope<ReadinessFact> | null | undefined, 
 
 function overallHealth(source: SourceEnvelope<OperatorHealthDTO> | null | undefined) {
   if (!source?.available || source.status === "empty") return { label: "暂不可用", tone: "warning" as BadgeTone };
-  for (const key of ["controlPlane", "gateway", "fabric", "runtime", "ledger"] as const) {
-    const status = healthStatus(source.data[key], key);
-    if (status.label !== "正常") return status;
-  }
-  return { label: "正常", tone: "success" as BadgeTone };
+  const statuses = healthServices.map(({ key }) => healthStatus(source.data[key]));
+  return statuses.find(({ tone }) => tone === "danger") ?? statuses.find(({ tone }) => tone === "warning") ?? statuses[0];
 }
 
 function SourceTable({ rows }: { rows: Array<{ label: string; source: SourceEnvelope<unknown> }> }) {
@@ -329,21 +320,18 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
   const announcements = sourceData(announcementController.announcements.value)?.items || [];
   const health = overallHealth(overview?.health);
   const healthSource = overview?.health;
-  const healthDomains = ["controlPlane", "gateway", "fabric", "runtime", "ledger"] as const;
   const healthyDomainCount = healthSource?.available
-    ? healthDomains.filter((key) => healthStatus(healthSource.data[key], key).label === "正常").length
+    ? healthServices.filter(({ key }) => healthStatus(healthSource.data[key]).label === "正常").length
     : 0;
-  const healthRatio = Math.max(12, Math.round((healthyDomainCount / healthDomains.length) * 100));
-  const reconciliationCount = overview?.reconciliation.available ? overview.reconciliation.data.total : null;
-  const attentionPath = reconciliationCount && reconciliationCount > 0 ? "/admin/billing" : health.label !== "正常" ? "/admin/system" : "";
+  const healthRatio = Math.max(12, Math.round((healthyDomainCount / healthServices.length) * 100));
+  const attentionPath = health.label !== "正常" ? "/admin/system" : "";
   const rows = overview ? [
-    { label: "Control Plane 账户", source: overview.accounts },
+    { label: "计费账户", source: overview.accounts },
     { label: "OPL 账户 Gateway 汇总余额", source: overview.wallet },
     { label: "OPL 账户 Gateway Key", source: overview.keys },
     { label: "OPL 账户 Gateway API 用量", source: overview.usage },
-    { label: overview.workspaces.source === "workspace" ? "Workspace" : "历史 CP Workspace", source: overview.workspaces },
+    { label: "Workspace", source: overview.workspaces },
     { label: "Fabric 资源", source: overview.resources },
-    { label: "Ledger 计费复核", source: overview.reconciliation },
     { label: "系统健康", source: overview.health }
   ] : [];
   const accountsTotal = overview?.accounts.available ? overview.accounts.data.total : null;
@@ -351,8 +339,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
   const accountsDisabled = overview?.accounts.available ? overview.accounts.data.disabled : null;
   const healthOk = health.label === "正常";
   const attentionItems = [
-    reconciliationCount && reconciliationCount > 0 ? { key: "reconciliation", tone: "warning", title: `${formatCount(reconciliationCount)} 个项目等待计费复核`, description: "到计费复核处理开通结案与退款确认。", actionLabel: "去复核", path: "/admin/billing" } : null,
-    !healthOk ? { key: "health", tone: "danger", title: `系统健康：${health.label}`, description: "五个服务域按最差真实状态汇总。", actionLabel: "看详情", path: "/admin/system" } : null,
+    !healthOk ? { key: "health", tone: "danger", title: `系统健康：${health.label}`, description: "四个服务域按最差真实状态汇总。", actionLabel: "看详情", path: "/admin/system" } : null,
     rows.some(({ source }) => source.status === "unavailable") ? { key: "sources", tone: "warning", title: "部分权威来源暂不可用", description: "相关值未显示为零，避免误读。", actionLabel: "", path: "" } : null
   ].filter(Boolean) as Array<{ key: string; tone: "warning" | "danger"; title: string; description: string; actionLabel: string; path: string }>;
 
@@ -364,7 +351,6 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
           <Metric label="计费账户" note={accountsTotal === null ? "来源暂不可用" : `正常 ${formatCount(accountsActive ?? 0)} · 停用 ${formatCount(accountsDisabled ?? 0)}`} value={accountsTotal === null ? "暂不可用" : formatCount(accountsTotal)} />
           <Metric label="Workspace" note="Workspace owner" value={overview?.workspaces.available ? formatCount(overview.workspaces.data.total) : "暂不可用"} />
           <Metric label="资源" note="Fabric 聚合" value={overview?.resources.available ? formatCount(overview.resources.data.total) : "暂不可用"} />
-          <Metric label="待复核" note="Ledger / Control Plane" value={reconciliationCount === null ? "暂不可用" : formatCount(reconciliationCount)} />
         </div>
       </section>
 
@@ -375,11 +361,11 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
               <article className="metric-card--sky"><WalletCards aria-hidden size={20} /><span>汇总余额<strong>{data.wallet.available ? formatUsdMicros(data.wallet.data.usdMicros) : "暂不可用"}</strong><small>OPL 账户 · Gateway 权威余额</small>{data.wallet.status === "unavailable" ? <small>{observationReason(data.wallet.reasonCode)}</small> : null}</span></article>
               <article><Server aria-hidden size={20} /><span>Key 总数<strong>{data.keys.available ? formatCount(data.keys.data.total) : "暂不可用"}</strong><small>OPL 账户 · Gateway Key 汇总</small>{data.keys.status === "unavailable" ? <small>{observationReason(data.keys.reasonCode)}</small> : null}</span></article>
               <article><CircleDollarSign aria-hidden size={20} /><span>累计 API 实际费用<strong>{data.usage.available ? formatUsdMicros(data.usage.data.totalActualCostUsdMicros) : "暂不可用"}</strong><small>OPL 账户 · {data.usage.available ? `今日 ${formatUsdMicros(data.usage.data.todayActualCostUsdMicros)}` : data.usage.status === "unavailable" ? observationReason(data.usage.reasonCode) : "暂不可用"}</small></span></article>
-              <article className={healthOk ? "metric-ok" : "metric-warn"}><Activity aria-hidden size={20} /><span>总体健康<strong>{health.label}</strong><small>五个服务域的最差真实状态</small><span className="metric-gauge" aria-hidden="true"><span className={`metric-gauge__fill ${healthOk ? "is-ok" : "is-warn"}`} style={{ width: `${healthOk ? 100 : healthRatio}%` }} /></span></span></article>
+              <article className={healthOk ? "metric-ok" : "metric-warn"}><Activity aria-hidden size={20} /><span>总体健康<strong>{health.label}</strong><small>四个服务域的最差真实状态</small><span className="metric-gauge" aria-hidden="true"><span className={`metric-gauge__fill ${healthOk ? "is-ok" : "is-warn"}`} style={{ width: `${healthOk ? 100 : healthRatio}%` }} /></span></span></article>
             </section>
 
             <section className="panel">
-              <div className="panel-title"><div><h2>注意事项</h2><span>按复核、健康和来源状态排序</span></div>{attentionPath ? <Button color="primary" onClick={() => controller.navigate(attentionPath)} size="sm">进入处理</Button> : null}</div>
+              <div className="panel-title"><div><h2>注意事项</h2><span>系统健康与数据来源</span></div>{attentionPath ? <Button color="primary" onClick={() => controller.navigate(attentionPath)} size="sm">进入处理</Button> : null}</div>
               {attentionItems.length ? <div className="attention-list">{attentionItems.map((item) => (
                 <div className={`attention-card attention-card--${item.tone}`} key={item.key}>
                   <span className="attention-card__dot" aria-hidden="true" />
@@ -1482,178 +1468,11 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
   );
 }
 
-function ReviewDetails({ review }: { review: OperatorReconciliationItemDTO }) {
-  return (
-    <div>
-      <section className="data-section"><h2>计费与操作</h2><dl className="data-list">
-        <div><dt>账户</dt><dd>{review.accountId || "暂不可用"}</dd></div>
-        <div><dt>计费操作</dt><dd>{review.billingOperationId || "暂不可用"}</dd></div>
-        <div><dt>阶段</dt><dd>{review.phase || "暂不可用"}</dd></div>
-        <div><dt>错误码</dt><dd>{review.errorCode || "暂不可用"}</dd></div>
-        <div><dt>操作引用</dt><dd>{review.operationRef || "暂不可用"}</dd></div>
-      </dl></section>
-      <section className="data-section"><h2>账本回执</h2><dl className="data-list">
-        <div><dt>回执引用</dt><dd>{review.receiptRef || "暂不可用"}</dd></div>
-        <div><dt>复核状态</dt><dd>{review.status || "暂不可用"}</dd></div>
-      </dl></section>
-    </div>
-  );
-}
-
-interface LaunchRecoveryIntent {
-  input: WorkspaceLaunchRecoveryRequest;
-  key: string;
-  operationId: string;
-  userId: string;
-  csrfToken: string;
-}
-
-function LaunchResultCheck({ controller, operationId, intent }: { controller: ConsoleController; operationId: string; intent: RefObject<LaunchRecoveryIntent | null> }) {
-  const [recovery, setRecovery] = useState<WorkspaceLaunchRecoveryDTO | null>(null);
-  const [reason, setReason] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [issue, setIssue] = useState("");
-  const [message, setMessage] = useState("");
-  const [pendingIntent, setPendingIntent] = useState(false);
-  const generation = useRef(0);
-  const csrfToken = controller.session?.csrfToken || "";
-  const userId = controller.session?.user.id || "";
-
-  const read = async () => {
-    const request = ++generation.current;
-    setLoading(true);
-    setIssue("");
-    setMessage("");
-    try {
-      const result = await getWorkspaceLaunchRecovery(operationId);
-      if (request !== generation.current) return;
-      setRecovery(result);
-      if (intent.current && intent.current.input.launchVersion !== result.launchVersion) {
-        intent.current = null;
-        setPendingIntent(false);
-      }
-    } catch {
-      if (request === generation.current) {
-        setRecovery(null);
-        setIssue("暂时无法读取允许动作，请刷新。");
-      }
-    } finally {
-      if (request === generation.current) setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (intent.current?.operationId !== operationId || intent.current.userId !== userId || intent.current.csrfToken !== csrfToken) intent.current = null;
-    setPendingIntent(Boolean(intent.current));
-    setBusy(false);
-    setReason(intent.current?.input.reason || "");
-    setRecovery(null);
-    void read();
-    return () => { generation.current += 1; };
-  }, [operationId, csrfToken, userId]);
-
-  const submitRecovery = async (action: WorkspaceLaunchRecoveryRequest["action"]) => {
-    if (busy || loading || !csrfToken || !recovery?.allowedActions.includes(action) || !reason.trim() || intent.current && intent.current.input.action !== action) return;
-    const request = ++generation.current;
-    intent.current ||= { input: { action, launchVersion: recovery.launchVersion, reason: reason.trim() }, key: `${action === "check_result" ? "check" : "close"}-${crypto.randomUUID()}`, operationId, userId, csrfToken };
-    setBusy(true);
-    setPendingIntent(true);
-    setIssue("");
-    setMessage("");
-    try {
-      const result = await recoverWorkspaceLaunch(operationId, intent.current.input, csrfToken, intent.current.key);
-      if (request !== generation.current) return;
-      setRecovery(result);
-      intent.current = null;
-      setPendingIntent(false);
-      setMessage(result.closeout ? "" : result.status === "manual_review" ? "结果尚未确认，订单已保留。可稍后重新核对。"
-        : result.status === "succeeded" ? "已确认原订单完成开通。"
-        : result.status === "pending" ? "已确认当前阶段，后台将继续处理原订单。"
-        : "原订单状态已更新，请查看最新结果。");
-      await controller.refreshCurrentPage();
-    } catch (error) {
-      if (request !== generation.current) return;
-      if (error && typeof error === "object" && "status" in error && error.status === 409) {
-        setRecovery(null);
-        intent.current = null;
-        setPendingIntent(false);
-        setIssue("订单状态已变化，请刷新后重新核对。");
-      } else if (error && typeof error === "object" && "status" in error && (error.status === 401 || error.status === 403)) {
-        setRecovery(null);
-        intent.current = null;
-        setPendingIntent(false);
-        setIssue("当前账号无权处理此订单，请使用有权限的管理员账号。");
-      } else {
-        setIssue(action === "close_unfulfilled" ? "结案请求结果暂未收到。可以重试本次请求，请勿另行退款。" : "核对结果暂未收到。可以重试本次核对，订单不会被重复创建。");
-      }
-    } finally {
-      if (request === generation.current) setBusy(false);
-    }
-  };
-
-  const closeout = recovery?.closeout ? presentWorkspaceLaunchCloseout(recovery.closeout, recovery.status) : null;
-
-  return <section className="data-section" aria-label="核对原开通结果">
-    <div className="panel-title"><h2>核对原开通结果</h2><Button busy={loading} disabled={busy} onClick={() => void read()} size="sm" variant="outline">刷新允许动作</Button></div>
-    <p>重新读取原订单的实际结果。不会重复购买或增加扣款。</p>
-    {closeout ? <div role="status"><strong>{closeout.title}</strong><p>{closeout.summary}</p></div> : recovery ? <p>当前状态：{statusLabel(recovery.status)}</p> : null}
-    {issue ? <p role="alert">{issue}</p> : null}
-    {message ? <p role="status">{message}</p> : null}
-    {recovery?.allowedActions.length ? <>
-      <Field disabled={busy || pendingIntent} label="核对原因" onChange={(event) => setReason(event.target.value)} value={reason} />
-      {recovery.allowedActions.includes("close_unfulfilled") ? <p>结束未完成的开通后，将确认停止服务并将应退费用退回原账户余额；若工作空间已就绪，将继续完成原开通，不执行退款。</p> : null}
-      <div className="page-actions">
-        {recovery.allowedActions.includes("check_result") ? <Button busy={busy && intent.current?.input.action === "check_result"} color="primary" disabled={busy || loading || !reason.trim() || pendingIntent && intent.current?.input.action !== "check_result"} onClick={() => void submitRecovery("check_result")}>重新核对原开通结果</Button> : null}
-        {recovery.allowedActions.includes("close_unfulfilled") ? <Button busy={busy && intent.current?.input.action === "close_unfulfilled"} color="danger" disabled={busy || loading || !reason.trim() || pendingIntent && intent.current?.input.action !== "close_unfulfilled"} onClick={() => void submitRecovery("close_unfulfilled")} variant="outline">结束未完成开通并退款</Button> : null}
-      </div>
-    </> : !loading && recovery ? <p>当前没有服务端允许的核对动作。</p> : null}
+function RetiredBillingPage({ controller }: { controller: ConsoleController }) {
+  return <section className="panel">
+    <div className="panel-title"><h2>计费复核已下线</h2></div>
+    <Button onClick={() => controller.navigate("/admin/overview")} variant="outline">返回运维概览</Button>
   </section>;
-}
-
-function ReviewModal({ controller, onClose, review, intent }: { controller: ConsoleController; onClose: () => void; review: OperatorReconciliationItemDTO | null; intent: RefObject<LaunchRecoveryIntent | null> }) {
-  return (
-    <Modal
-      className="modal"
-      description="服务端复核队列项目与证据，操作由 Control Plane 权威决定。"
-      footer={<Button onClick={onClose} variant="outline">关闭</Button>}
-      onClose={onClose}
-      open={Boolean(review)}
-      title="复核详情"
-    >
-      {review ? <div data-slide="A-REC-02">{review.allowedActions.includes("resume_workspace_launch") ? <LaunchResultCheck controller={controller} intent={intent} key={review.billingOperationId} operationId={review.billingOperationId} /> : <div className="inline-notice"><ShieldAlert aria-hidden size={17} /><span>当前项目仅展示复核证据。</span></div>}<ReviewDetails review={review} /></div> : null}
-    </Modal>
-  );
-}
-
-function ReconciliationPage({ controller }: { controller: ConsoleController }) {
-  const [selectedReview, setSelectedReview] = useState<OperatorReconciliationItemDTO | null>(null);
-  const recoveryIntent = useRef<LaunchRecoveryIntent | null>(null);
-  const reviews = sourceData(controller.sources.operatorReconciliation.value)?.items || [];
-  return (
-    <section className="panel" data-slide="A-REC-01 A-REC-02">
-      <div className="panel-title"><div><h2>计费复核</h2></div><span>服务端队列</span></div>
-      <SourceState empty={reviews.length === 0} emptyTitle="暂无待复核项目" error={controller.sources.operatorReconciliation.error} loading={controller.sources.operatorReconciliation.loading} onRetry={() => void controller.refreshCurrentPage()} source={controller.sources.operatorReconciliation.value} unavailableTitle="复核数据暂不可用">
-        {(data) => <div className="review-list">{data.items.map((review) => {
-          return <article className="review-card" key={review.id}>
-            <header className="review-card__head">
-              <div className="review-card__identity"><strong>{review.accountId || "账户暂不可用"}</strong><small>{review.resourceType} · {review.billingOperationId || "计费操作暂不可用"}</small></div>
-              <Badge color={statusTone(review.status)}>{statusLabel(review.status)}</Badge>
-            </header>
-            <dl className="review-card__facts">
-              <div><dt>阶段</dt><dd><code>{review.phase || "暂不可用"}</code></dd></div>
-              <div><dt>错误码</dt><dd><code>{review.errorCode || "—"}</code></dd></div>
-              <div><dt>允许动作</dt><dd><code>{review.allowedActions.length ? review.allowedActions.join(", ") : "无"}</code></dd></div>
-              <div><dt>操作引用</dt><dd><code>{review.operationRef || "暂不可用"}</code></dd></div>
-              <div><dt>回执引用</dt><dd><code>{review.receiptRef || "暂不可用"}</code></dd></div>
-            </dl>
-            <footer className="review-card__actions"><Button onClick={() => setSelectedReview(review)} size="sm" variant="outline">查看证据</Button></footer>
-          </article>;
-        })}</div>}
-      </SourceState>
-      <ReviewModal controller={controller} intent={recoveryIntent} onClose={() => setSelectedReview(null)} review={selectedReview} />
-    </section>
-  );
 }
 
 function ResourceObservation({ resource, showReadTime = false }: { resource: OperatorResourceDTO; showReadTime?: boolean }) {
@@ -1840,7 +1659,6 @@ function ResourcesPage({ controller }: { controller: OperatorResourceReadControl
 }
 
 const healthServices = [
-  { key: "controlPlane", name: "Control Plane", icon: Activity },
   { key: "gateway", name: "API 服务 / Sub2API Gateway", icon: Server },
   { key: "fabric", name: "Fabric 资源服务", icon: Database },
   { key: "runtime", name: "Workspace Runtime 服务", icon: Activity },
@@ -1851,16 +1669,7 @@ function HealthDiagnostics({ service, serviceKey }: { service: SourceEnvelope<Re
   if (service.status === "unavailable") return <span>{observationReason(service.reasonCode)}</span>;
   if (serviceKey === "fabric") {
     const facts = service.data as OperatorFabricHealthDTO;
-    const targetsMatch = facts.releaseReady === true && (facts.workspaceImageStatus === undefined || facts.workspaceImageStatus === "installed_target_matches");
-    const verifiedVersionDifference = facts.workspaceImageStatus === "workspace_targets_verified" && facts.cloudImagesReady;
-    return <div className="operator-health-diagnostics">
-      <span>安装镜像目标一致性：<Badge color={targetsMatch ? "success" : verifiedVersionDifference ? "info" : "warning"}>{targetsMatch ? "全部一致" : verifiedVersionDifference ? "存量版本不同" : "尚未核验完成"}</Badge></span>
-      <small>Cloud 运行镜像与安装目标：{facts.cloudImagesReady ? "一致" : "尚未确认一致"}</small>
-      {facts.workspaceImageStatus ? <small>{workspaceImageStatusMessage(facts.workspaceImageStatus)}</small> : null}
-      {facts.workspaceImageUnverifiedWorkspaceIds?.length ? <small>未核验 Workspace：{facts.workspaceImageUnverifiedWorkspaceIds.join("、")}</small> : null}
-      {facts.failedChecks?.filter((check) => check !== "workspace_image_id" || !facts.workspaceImageStatus).map((check) => <small key={check}>{observationReason(check)}</small>)}
-      <small>安装默认与存量目标分别管理；更改默认不会自动升级存量 Workspace。</small>
-    </div>;
+    return <span>已读回 {formatCount(facts.observedWorkspaces)} 个 Workspace 的资源记录</span>;
   }
   if (serviceKey === "runtime") {
     const facts = service.data as OperatorRuntimeHealthDTO;
@@ -1875,7 +1684,7 @@ function HealthDiagnostics({ service, serviceKey }: { service: SourceEnvelope<Re
 
 function healthObservedAt(service: SourceEnvelope<ReadinessFact>, key: string): string | undefined {
   if (!service.available) return undefined;
-  return key === "runtime" ? (service.data as OperatorRuntimeHealthDTO).observedAt : service.data.generatedAt || service.data.updatedAt;
+  return key === "runtime" ? (service.data as OperatorRuntimeHealthDTO).observedAt : service.sourceUpdatedAt || service.data.generatedAt || service.data.updatedAt;
 }
 
 function OperatorHealthMobileCard({ controller, name, service, serviceKey, onRuntimeDetails, icon: Icon }: {
@@ -1886,7 +1695,7 @@ function OperatorHealthMobileCard({ controller, name, service, serviceKey, onRun
   onRuntimeDetails: () => void;
   icon: typeof Activity;
 }) {
-  const state = healthStatus(service, serviceKey);
+  const state = healthStatus(service);
   return (
     <article className="operator-object-card operator-health-mobile-card">
       <header className="operator-object-card__header">
@@ -1911,7 +1720,7 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
     <section className="admin-dashboard" data-slide="A-SYS-01">
       <section className="account-band">
         <div className="account-band-copy"><h2>系统状态</h2></div>
-        <div className="band-metrics"><Metric label="总体状态" note="按最差真实状态" value={summary.label} /><Metric label="服务域" note="固定展示" value="5" /><Metric label="Console 读回" note="最近读取" value={healthSource?.fetchedAt ? formatDate(healthSource.fetchedAt, true) : "暂不可用"} /></div>
+        <div className="band-metrics"><Metric label="总体状态" note="按最差真实状态" value={summary.label} /><Metric label="服务域" note="服务探活" value={String(healthServices.length)} /><Metric label="Console 读回" note="最近读取" value={healthSource?.fetchedAt ? formatDate(healthSource.fetchedAt, true) : "暂不可用"} /></div>
       </section>
       <section className="panel">
         <div className="panel-title"><div className="panel-title__inline"><h2>服务健康</h2><Badge color={summary.tone}><span aria-hidden="true" className={`ss-dot ${summary.tone === "success" ? "ss-dot--ok" : summary.tone === "danger" ? "ss-dot--bad" : "ss-dot--warn"}`} />{summary.label}</Badge></div><Button onClick={() => void controller.refreshCurrentPage()} size="sm" variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button></div>
@@ -1921,7 +1730,7 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
               <table className="ops-table health-cards">
                 <thead><tr className="sr-only"><th>服务</th><th>状态</th><th>来源观测时间</th><th>Console 读回时间</th><th>诊断</th><th>操作</th></tr></thead><tbody>{healthServices.map(({ key, name, icon: Icon }) => {
               const service = health[key];
-              const state = healthStatus(service, key);
+              const state = healthStatus(service);
               const stateKey = state.tone === "success" ? "active" : state.tone === "danger" ? "disabled" : "manual_review";
               return <tr key={key} data-state={stateKey} className="health-card-row"><td colSpan={6}>
                 <div className="health-card">
@@ -1945,8 +1754,8 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
           </>}
         </SourceState>
       </section>
-      {controller.session?.isOperator ? <AdminRuntimeManager key={`${controller.session.user.id}:${controller.session.csrfToken}`} csrfToken={controller.session.csrfToken} /> : null}
-      {runtimeDetailsOpen && controller.session ? <OperatorRuntimeObservations key={`${controller.session.user.id}:${controller.session.csrfToken}`} onClose={() => setRuntimeDetailsOpen(false)} refreshKey={healthSource?.fetchedAt || ""} sessionIdentity={`${controller.session.user.id}:${controller.session.csrfToken}`} /> : null}
+      {controller.session?.isOperator ? <AdminRuntimeManager key={`${controller.session.user.id}:${controller.session.csrfToken}`} csrfToken={controller.session.csrfToken} refreshNonce={controller.refreshNonce} /> : null}
+      {runtimeDetailsOpen && controller.session ? <OperatorRuntimeObservations key={`${controller.session.user.id}:${controller.session.csrfToken}`} onClose={() => setRuntimeDetailsOpen(false)} refreshKey={controller.refreshNonce} sessionIdentity={`${controller.session.user.id}:${controller.session.csrfToken}`} /> : null}
     </section>
   );
 }
@@ -1958,7 +1767,7 @@ export function AdminPages({ controller, route }: { controller: ConsoleControlle
     case "admin.accounts":
       return <AccountsPage controller={controller} />;
     case "admin.billing":
-      return <ReconciliationPage controller={controller} />;
+      return <RetiredBillingPage controller={controller} />;
     case "admin.resources":
       return <ResourcesPage controller={controller.operatorResourceRead} />;
     case "admin.system":

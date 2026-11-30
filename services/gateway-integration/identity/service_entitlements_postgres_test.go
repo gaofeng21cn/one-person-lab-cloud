@@ -284,16 +284,34 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 	if err != nil || overrideGrant.GetOrigin() != "https://dedicated.example.test" || overrideGrant.GetLimits().AsMap()["max_sites"] != float64(25) {
 		t.Fatalf("override grant failed: resp=%+v err=%v", overrideGrant, err)
 	}
-	listResp, err := client.ListServiceEntitlements(ctx, &api.ListServiceEntitlementsRpcRequest{
-		Context: &api.CallContext{
-			ActorId: "103", SessionId: proto.String(adminSession),
-			Scope:     &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}},
-			RequestId: "req-list-se",
-		},
-		ActorIds: []string{"201"},
-	})
+	authzClient := api.NewCloudIdentityAuthorizationClient(conn)
+	listCall := &api.CallContext{
+		ActorId: "103", SessionId: proto.String(adminSession),
+		Scope:     &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}},
+		RequestId: "req-list-se",
+	}
+	issueContext := func(action api.AuthorizationActionEnum, kind api.AuthorizationResourceKind) *string {
+		t.Helper()
+		decision, err := authzClient.AuthorizeAction(ctx, &api.AuthorizationRequest{
+			ActorId: listCall.ActorId, SessionId: listCall.SessionId, Scope: listCall.Scope,
+			AudienceOwner: api.OwnerEnum_OWNER_ENUM_TENANT, Action: action,
+			Resource: &api.AuthorizationResource{Kind: kind}, RequestId: listCall.RequestId,
+		})
+		if err != nil || decision.GetResult() != api.AuthorizationResult_AUTHORIZATION_RESULT_ALLOWED || decision.GetAuthorizationContextId() == "" {
+			t.Fatalf("issue %s context: decision=%v err=%v", action, decision, err)
+		}
+		return decision.AuthorizationContextId
+	}
+	listCall.AuthorizationContextId = *issueContext(api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORACCOUNTS,
+		api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM)
+	listResp, err := client.ListServiceEntitlements(ctx, &api.ListServiceEntitlementsRpcRequest{Context: listCall, ActorIds: []string{"201"}})
 	if err != nil || len(listResp.GetItems()) != 2 {
 		t.Fatalf("ListServiceEntitlements failed: resp=%+v err=%v", listResp, err)
+	}
+	listCall.AuthorizationContextId = *issueContext(api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTTENANTS,
+		api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT)
+	if _, err := client.ListServiceEntitlements(ctx, &api.ListServiceEntitlementsRpcRequest{Context: listCall, ActorIds: []string{"201"}}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("LISTTENANTS context must be refused: %v", err)
 	}
 	var auditCount int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM tenant.audit_events WHERE resource_id='201' AND action LIKE 'account.service_entitlement.%'`).Scan(&auditCount); err != nil || auditCount != 2 {
@@ -335,7 +353,6 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 	}
 
 	// 5. Unified link_relay admission: platform admin default, SetLinkRelayEntitlement, Seed, and SetServiceEntitlement stay in sync.
-	authzClient := api.NewCloudIdentityAuthorizationClient(conn)
 	adminRelayGrant, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
 		BearerToken: "gw-admin@example.test",
 		Body:        &api.ServiceGrantRequest{Service: "link_relay", Scope: proto.String("device:enroll")},

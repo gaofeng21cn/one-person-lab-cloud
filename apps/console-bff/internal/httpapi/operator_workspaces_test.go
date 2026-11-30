@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 )
 
 type operatorIdentity struct {
+	mu           sync.Mutex
 	denied       bool
 	deniedAction api.AuthorizationActionEnum
 	calls        []*api.AuthorizationRequest
@@ -30,7 +33,9 @@ func (i *operatorIdentity) Session(context.Context, string) (*api.Session, error
 	return &api.Session{ActorId: "operator-1"}, nil
 }
 func (i *operatorIdentity) Authorize(_ context.Context, r *api.AuthorizationRequest) (*api.AuthorizationDecision, error) {
+	i.mu.Lock()
 	i.calls = append(i.calls, proto.Clone(r).(*api.AuthorizationRequest))
+	i.mu.Unlock()
 	d := allowOperatorDecision(r.ActorId)
 	d.Action = r.Action
 	d.AudienceOwner = r.AudienceOwner
@@ -61,9 +66,9 @@ func TestOperatorWorkspacesComposeNativeOwnersOverAuthenticatedWire(t *testing.T
 			if mode == "not-assigned" {
 				item.ResourceSetId = ""
 			}
-			retainedCalls, workspaceCalls, fabricCalls, deploymentCalls, accessCalls := 0, 0, 0, 0, 0
+			var retainedCalls, workspaceCalls, fabricCalls, deploymentCalls, accessCalls atomic.Int32
 			retained := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				retainedCalls++
+				retainedCalls.Add(1)
 				http.Error(w, "retained Workspace must not be read", 500)
 			}))
 			defer retained.Close()
@@ -78,7 +83,7 @@ func TestOperatorWorkspacesComposeNativeOwnersOverAuthenticatedWire(t *testing.T
 				}
 				switch info.FullMethod {
 				case api.WorkspaceProductService_ListOperatorWorkspaces_FullMethodName:
-					workspaceCalls++
+					workspaceCalls.Add(1)
 					q := in.(*api.ListOperatorWorkspacesRpcRequest)
 					if q.Page != 1 || q.PageSize != 20 {
 						t.Errorf("page %v", q)
@@ -97,7 +102,7 @@ func TestOperatorWorkspacesComposeNativeOwnersOverAuthenticatedWire(t *testing.T
 					}
 					return &api.OperatorWorkspacePage{Items: items, Total: int64(len(items)), Page: 1, PageSize: 20}, nil
 				case api.WorkspaceProductService_GetOperatorWorkspace_FullMethodName:
-					workspaceCalls++
+					workspaceCalls.Add(1)
 					if in.(*api.GetOperatorWorkspaceRpcRequest).WorkspaceId != item.Workspace.Id {
 						t.Errorf("wrong id")
 					}
@@ -106,7 +111,7 @@ func TestOperatorWorkspacesComposeNativeOwnersOverAuthenticatedWire(t *testing.T
 					}
 					return proto.Clone(item), nil
 				case api.FabricCoordination_ReadResources_FullMethodName:
-					fabricCalls++
+					fabricCalls.Add(1)
 					q := in.(*api.ResourceReadbackRequest)
 					expectedID, expectedSet := item.Workspace.Id, item.ResourceSetId
 					if mode == "multiple-workspaces" && q.WorkspaceId == "second-workspace" {
@@ -147,7 +152,7 @@ func TestOperatorWorkspacesComposeNativeOwnersOverAuthenticatedWire(t *testing.T
 					}
 					return read, nil
 				case api.ServeProductService_ListOperatorDeployments_FullMethodName:
-					deploymentCalls++
+					deploymentCalls.Add(1)
 					q := in.(*api.ListDeploymentsRpcRequest)
 					if (q.WorkspaceId != item.Workspace.Id && !(mode == "multiple-workspaces" && q.WorkspaceId == "second-workspace")) || q.GetQueryLimit() != 1 || call.AuthorizationContextId != api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORDEPLOYMENTS.String() {
 						t.Errorf("wrong Serve deployment selector/grant: %v", q)
@@ -164,7 +169,7 @@ func TestOperatorWorkspacesComposeNativeOwnersOverAuthenticatedWire(t *testing.T
 					deployment := &api.Deployment{Id: "native-deployment", WorkspaceId: q.WorkspaceId, Status: api.DeploymentStatusEnum_DEPLOYMENT_STATUS_ENUM_ACTIVE}
 					return &api.DeploymentPage{Items: []*api.Deployment{deployment}, CurrentDeployment: deployment, LatestAttempt: deployment}, nil
 				case api.ServeProductService_GetOperatorWorkspaceAccess_FullMethodName:
-					accessCalls++
+					accessCalls.Add(1)
 					q := in.(*api.GetWorkspaceAccessRpcRequest)
 					if (q.WorkspaceId != item.Workspace.Id && !(mode == "multiple-workspaces" && q.WorkspaceId == "second-workspace")) || call.AuthorizationContextId != api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETOPERATORWORKSPACEACCESS.String() {
 						t.Errorf("wrong Serve access selector/grant: %v", q)
@@ -201,7 +206,7 @@ func TestOperatorWorkspacesComposeNativeOwnersOverAuthenticatedWire(t *testing.T
 			defer reader.Close()
 			handler := NewServer(reader, identity).Handler()
 			for _, path := range []string{"/api/v2/operator/workspaces", "/api/v2/operator/workspaces/native-workspace"} {
-				deploymentsBefore, accessBefore := deploymentCalls, accessCalls
+				deploymentsBefore, accessBefore := deploymentCalls.Load(), accessCalls.Load()
 				response := httptest.NewRecorder()
 				handler.ServeHTTP(response, sessionRequest("GET", path))
 				if mode == "denied" || mode == "serve-denied" || mode == "serve-access-denied" || mode == "serve-owner-denied" || mode == "serve-access-owner-denied" {
@@ -260,8 +265,8 @@ func TestOperatorWorkspacesComposeNativeOwnersOverAuthenticatedWire(t *testing.T
 				if mode == "multiple-workspaces" && path == "/api/v2/operator/workspaces" {
 					wantDeploymentCalls, wantAccessCalls = 2, 2
 				}
-				if deploymentCalls-deploymentsBefore != wantDeploymentCalls || accessCalls-accessBefore != wantAccessCalls {
-					t.Fatalf("Serve calls deployments=%d access=%d for %s", deploymentCalls-deploymentsBefore, accessCalls-accessBefore, path)
+				if int(deploymentCalls.Load()-deploymentsBefore) != wantDeploymentCalls || int(accessCalls.Load()-accessBefore) != wantAccessCalls {
+					t.Fatalf("Serve calls deployments=%d access=%d for %s", deploymentCalls.Load()-deploymentsBefore, accessCalls.Load()-accessBefore, path)
 				}
 				read := data["resourcesReadback"].(map[string]any)
 				if mode == "unavailable" || mode == "not-assigned" {
@@ -294,16 +299,16 @@ func TestOperatorWorkspacesComposeNativeOwnersOverAuthenticatedWire(t *testing.T
 					t.Fatal("Tenant was confused with retained Account")
 				}
 			}
-			if retainedCalls != 0 {
-				t.Fatalf("retained owner called %d times", retainedCalls)
+			if retainedCalls.Load() != 0 {
+				t.Fatalf("retained owner called %d times", retainedCalls.Load())
 			}
-			if mode == "denied" && (workspaceCalls != 0 || fabricCalls != 0) {
+			if mode == "denied" && (workspaceCalls.Load() != 0 || fabricCalls.Load() != 0) {
 				t.Fatalf("denied read reached owners")
 			}
-			if mode == "serve-denied" && (workspaceCalls != 2 || fabricCalls != 0) {
-				t.Fatalf("Serve denial did not stop composition after Workspace: workspace=%d fabric=%d", workspaceCalls, fabricCalls)
+			if mode == "serve-denied" && (workspaceCalls.Load() != 2 || fabricCalls.Load() != 0) {
+				t.Fatalf("Serve denial did not stop composition after Workspace: workspace=%d fabric=%d", workspaceCalls.Load(), fabricCalls.Load())
 			}
-			if (mode == "denied" || mode == "serve-denied") && (deploymentCalls != 0 || accessCalls != 0) {
+			if (mode == "denied" || mode == "serve-denied") && (deploymentCalls.Load() != 0 || accessCalls.Load() != 0) {
 				t.Fatalf("denied Workspace read reached Serve")
 			}
 		})
