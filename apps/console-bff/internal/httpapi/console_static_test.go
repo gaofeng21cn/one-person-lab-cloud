@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 )
 
 func TestConsoleStaticHosting(t *testing.T) {
@@ -110,6 +111,70 @@ func TestConsoleStaticHosting(t *testing.T) {
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status=%d, want 404", rec.Code)
+		}
+	})
+}
+
+func TestConsoleStaticEmbeddedHosting(t *testing.T) {
+	dist := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dist, "index.html"), []byte("explicit console"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	builtIn := fstest.MapFS{
+		"index.html":    {Data: []byte("embedded console")},
+		"assets/app.js": {Data: []byte("embedded script")},
+	}
+	s := NewServer(nil, nil)
+	serve := func(method, path, encoding string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, nil)
+		request.Header.Set("Accept-Encoding", encoding)
+		response := httptest.NewRecorder()
+		s.serveConsoleStatic(response, request, builtIn)
+		return response
+	}
+
+	t.Run("valid explicit directory wins", func(t *testing.T) {
+		t.Setenv("OPL_CONSOLE_DIST_DIR", dist)
+		response := serve(http.MethodGet, "/operator/accounts", "")
+		if response.Code != http.StatusOK || response.Body.String() != "explicit console" {
+			t.Fatalf("explicit index response = (%d, %q)", response.Code, response.Body)
+		}
+	})
+	t.Run("missing explicit directory falls back to embedded SPA", func(t *testing.T) {
+		t.Setenv("OPL_CONSOLE_DIST_DIR", filepath.Join(dist, "missing"))
+		response := serve(http.MethodGet, "/operator/accounts", "")
+		if response.Code != http.StatusOK || response.Body.String() != "embedded console" || response.Header().Get("Cache-Control") != "no-cache" {
+			t.Fatalf("embedded index response = (%d, %q, %v)", response.Code, response.Body, response.Header())
+		}
+	})
+	t.Run("assets preserve compression and caching", func(t *testing.T) {
+		t.Setenv("OPL_CONSOLE_DIST_DIR", "")
+		response := serve(http.MethodGet, "/assets/app.js", "gzip")
+		if response.Code != http.StatusOK || response.Header().Get("Content-Encoding") != "gzip" ||
+			response.Header().Get("Vary") != "Accept-Encoding" ||
+			response.Header().Get("Cache-Control") != "public,max-age=31536000,immutable" {
+			t.Fatalf("embedded asset response = (%d, %v)", response.Code, response.Header())
+		}
+		reader, err := gzip.NewReader(response.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reader.Close()
+		body, err := io.ReadAll(reader)
+		if err != nil || string(body) != "embedded script" {
+			t.Fatalf("embedded asset body = (%q, %v)", body, err)
+		}
+		response = serve(http.MethodHead, "/assets/app.js", "gzip;q=0")
+		if response.Code != http.StatusOK || response.Body.Len() != 0 || response.Header().Get("Content-Encoding") != "" {
+			t.Fatalf("embedded HEAD response = (%d, %q, %v)", response.Code, response.Body, response.Header())
+		}
+	})
+	t.Run("missing assets and API paths return 404", func(t *testing.T) {
+		t.Setenv("OPL_CONSOLE_DIST_DIR", "")
+		for _, path := range []string{"/assets/missing.js", "/assets/../index.html", "/api/v2/missing"} {
+			if response := serve(http.MethodGet, path, ""); response.Code != http.StatusNotFound {
+				t.Errorf("%s: got %d, want 404", path, response.Code)
+			}
 		}
 	})
 }

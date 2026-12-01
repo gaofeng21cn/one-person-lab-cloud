@@ -20,6 +20,10 @@ import (
 // identity so Console BFF no longer depends on the retained Control Plane for
 // static assets or browser root requests.
 func (s *Server) handleConsoleStatic(w http.ResponseWriter, r *http.Request) {
+	s.serveConsoleStatic(w, r, webdist.EmbeddedFS())
+}
+
+func (s *Server) serveConsoleStatic(w http.ResponseWriter, r *http.Request, builtIn fs.FS) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.NotFound(w, r)
 		return
@@ -28,22 +32,22 @@ func (s *Server) handleConsoleStatic(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	dir, embedded := s.consoleStaticSource()
+	dist := s.consoleStaticSource(builtIn)
 	if strings.HasPrefix(r.URL.Path, "/assets/") {
 		rel := strings.TrimPrefix(r.URL.Path, "/assets/")
-		if !filepath.IsLocal(rel) || !s.serveConsoleStaticFile(w, r, dir, embedded, filepath.Join("assets", rel), "public,max-age=31536000,immutable") {
+		if !filepath.IsLocal(rel) || !serveConsoleStaticFile(w, r, dist, filepath.Join("assets", rel), "public,max-age=31536000,immutable") {
 			http.NotFound(w, r)
 		}
 		return
 	}
 	if filepath.Ext(r.URL.Path) != "" {
 		rel := strings.TrimPrefix(r.URL.Path, "/")
-		if !filepath.IsLocal(rel) || !s.serveConsoleStaticFile(w, r, dir, embedded, rel, "public,max-age=86400") {
+		if !filepath.IsLocal(rel) || !serveConsoleStaticFile(w, r, dist, rel, "public,max-age=86400") {
 			http.NotFound(w, r)
 		}
 		return
 	}
-	if s.serveConsoleStaticFile(w, r, dir, embedded, "index.html", "no-cache") {
+	if serveConsoleStaticFile(w, r, dist, "index.html", "no-cache") {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-cache")
@@ -65,67 +69,47 @@ func containsDotDotSegment(rawPath string) bool {
 	return false
 }
 
-func (s *Server) consoleStaticSource() (string, fs.FS) {
+func (s *Server) consoleStaticSource(embedded fs.FS) fs.FS {
 	explicit := strings.TrimSpace(s.env("OPL_CONSOLE_DIST_DIR"))
 	if explicit != "" {
-		if _, err := os.Stat(filepath.Join(explicit, "index.html")); err == nil {
-			return explicit, nil
+		if info, err := os.Stat(filepath.Join(explicit, "index.html")); err == nil && info.Mode().IsRegular() {
+			return os.DirFS(explicit)
 		}
 	}
-	if embedded := webdist.EmbeddedFS(); embedded != nil {
-		if _, err := fs.Stat(embedded, "index.html"); err == nil {
-			return "", embedded
+	if embedded != nil {
+		if info, err := fs.Stat(embedded, "index.html"); err == nil && info.Mode().IsRegular() {
+			return embedded
 		}
 	}
 	for _, dir := range []string{"/app/dist", "dist", "../../dist", "../../../../dist"} {
-		if _, err := os.Stat(filepath.Join(dir, "index.html")); err == nil {
-			return dir, nil
+		if info, err := os.Stat(filepath.Join(dir, "index.html")); err == nil && info.Mode().IsRegular() {
+			return os.DirFS(dir)
 		}
 	}
-	return "", nil
+	return nil
 }
 
-func (s *Server) serveConsoleStaticFile(w http.ResponseWriter, r *http.Request, dir string, embedded fs.FS, rel string, cacheControl string) bool {
-	var file io.ReadSeeker
-	var info fs.FileInfo
-	var err error
-	if embedded != nil {
-		if !fs.ValidPath(rel) {
-			return false
-		}
-		var embeddedFile fs.File
-		embeddedFile, err = embedded.Open(rel)
-		if err == nil {
-			info, err = embeddedFile.Stat()
-			if err == nil && info.Mode().IsRegular() {
-				file, _ = embeddedFile.(io.ReadSeeker)
-				if file == nil {
-					data, readErr := io.ReadAll(embeddedFile)
-					_ = embeddedFile.Close()
-					if readErr != nil {
-						return false
-					}
-					file = bytes.NewReader(data)
-				}
-			}
-		}
-	} else {
-		var opened *os.File
-		opened, err = os.Open(filepath.Join(dir, filepath.FromSlash(rel)))
-		if err == nil {
-			info, err = opened.Stat()
-			if err == nil && info.Mode().IsRegular() {
-				file = opened
-			} else {
-				_ = opened.Close()
-			}
-		}
-	}
-	if err != nil || file == nil || info == nil || !info.Mode().IsRegular() {
+func serveConsoleStaticFile(w http.ResponseWriter, r *http.Request, dist fs.FS, rel string, cacheControl string) bool {
+	rel = filepath.ToSlash(rel)
+	if dist == nil || !fs.ValidPath(rel) {
 		return false
 	}
-	if closer, ok := file.(io.Closer); ok {
-		defer closer.Close()
+	opened, err := dist.Open(rel)
+	if err != nil {
+		return false
+	}
+	defer opened.Close()
+	info, err := opened.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	file, seekable := opened.(io.ReadSeeker)
+	if !seekable {
+		data, err := io.ReadAll(opened)
+		if err != nil {
+			return false
+		}
+		file = bytes.NewReader(data)
 	}
 	w.Header().Set("Cache-Control", cacheControl)
 	if contentType := mime.TypeByExtension(filepath.Ext(rel)); contentType != "" {
