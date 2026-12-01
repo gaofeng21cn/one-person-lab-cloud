@@ -35,7 +35,7 @@ import (
 // credential file may access only the approved registries and output namespace.
 type Runner struct {
 	Builder               string
-	StartEphemeralBuilder func(context.Context, string) (string, func(context.Context) error, error)
+	StartEphemeralBuilder func(context.Context, string) (string, func(context.Context) error, error) `json:"-"`
 	RegistryPrefix        string
 	// StorageURL is the object namespace base, not the site origin. It already
 	// carries the /objects prefix the Capability data plane serves, so a read
