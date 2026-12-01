@@ -14,13 +14,16 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -73,6 +76,9 @@ func main() {
 }
 
 func runBinary(name string, args []string) int {
+	if len(args) > 0 && args[0] == "version" {
+		return runVersionCLI(args[1:], os.Stdout)
+	}
 	if name == "opl-cloud" && len(args) > 0 && args[0] == "run" {
 		if len(args) < 2 {
 			fmt.Fprintln(os.Stderr, "usage: opl-cloud run <service> [args...]")
@@ -109,6 +115,34 @@ func runBinary(name string, args []string) int {
 
 	fmt.Fprintf(os.Stderr, "unknown opl-cloud applet %q\n", name)
 	return 2
+}
+
+func runVersionCLI(args []string, out io.Writer) int {
+	jsonOutput := false
+	for _, arg := range args {
+		switch arg {
+		case "--json":
+			jsonOutput = true
+		default:
+			fmt.Fprintf(os.Stderr, "unknown version option %q\n", arg)
+			return 2
+		}
+	}
+	identity := map[string]string{
+		"version":   contracts.BakedProductVersion(),
+		"sha":       contracts.BakedProductSourceSHA(),
+		"buildType": contracts.BakedProductBuildType(),
+		"goos":      runtime.GOOS,
+		"goarch":    runtime.GOARCH,
+	}
+	if jsonOutput {
+		if err := json.NewEncoder(out).Encode(identity); err != nil {
+			return 1
+		}
+		return 0
+	}
+	fmt.Fprintf(out, "version=%s sha=%s buildType=%s goos=%s goarch=%s\n", identity["version"], identity["sha"], identity["buildType"], identity["goos"], identity["goarch"])
+	return 0
 }
 
 func runCompositionCLI(args []string) int {

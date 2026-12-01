@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"io"
+	"io/fs"
 	"mime"
 	"net/http"
 	"os"
@@ -11,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"opl-cloud/apps/console-bff/internal/webdist"
 )
 
 // handleConsoleStatic serves the compiled Console SPA bundle for the cloud
@@ -25,22 +28,22 @@ func (s *Server) handleConsoleStatic(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	dist := s.consoleDistDir()
+	dir, embedded := s.consoleStaticSource()
 	if strings.HasPrefix(r.URL.Path, "/assets/") {
 		rel := strings.TrimPrefix(r.URL.Path, "/assets/")
-		if !filepath.IsLocal(rel) || !serveConsoleStaticFile(w, r, filepath.Join(dist, "assets", rel), "public,max-age=31536000,immutable") {
+		if !filepath.IsLocal(rel) || !s.serveConsoleStaticFile(w, r, dir, embedded, filepath.Join("assets", rel), "public,max-age=31536000,immutable") {
 			http.NotFound(w, r)
 		}
 		return
 	}
 	if filepath.Ext(r.URL.Path) != "" {
 		rel := strings.TrimPrefix(r.URL.Path, "/")
-		if !filepath.IsLocal(rel) || !serveConsoleStaticFile(w, r, filepath.Join(dist, rel), "public,max-age=86400") {
+		if !filepath.IsLocal(rel) || !s.serveConsoleStaticFile(w, r, dir, embedded, rel, "public,max-age=86400") {
 			http.NotFound(w, r)
 		}
 		return
 	}
-	if serveConsoleStaticFile(w, r, filepath.Join(dist, "index.html"), "no-cache") {
+	if s.serveConsoleStaticFile(w, r, dir, embedded, "index.html", "no-cache") {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-cache")
@@ -62,33 +65,73 @@ func containsDotDotSegment(rawPath string) bool {
 	return false
 }
 
-func (s *Server) consoleDistDir() string {
-	for _, dir := range []string{strings.TrimSpace(s.env("OPL_CONSOLE_DIST_DIR")), "/app/dist", "dist", "../../dist", "../../../../dist"} {
-		if dir == "" {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(dir, "index.html")); err == nil {
-			return dir
+func (s *Server) consoleStaticSource() (string, fs.FS) {
+	explicit := strings.TrimSpace(s.env("OPL_CONSOLE_DIST_DIR"))
+	if explicit != "" {
+		if _, err := os.Stat(filepath.Join(explicit, "index.html")); err == nil {
+			return explicit, nil
 		}
 	}
-	return "dist"
+	if embedded := webdist.EmbeddedFS(); embedded != nil {
+		if _, err := fs.Stat(embedded, "index.html"); err == nil {
+			return "", embedded
+		}
+	}
+	for _, dir := range []string{"/app/dist", "dist", "../../dist", "../../../../dist"} {
+		if _, err := os.Stat(filepath.Join(dir, "index.html")); err == nil {
+			return dir, nil
+		}
+	}
+	return "", nil
 }
 
-func serveConsoleStaticFile(w http.ResponseWriter, r *http.Request, path string, cacheControl string) bool {
-	file, err := os.Open(path)
-	if err != nil {
+func (s *Server) serveConsoleStaticFile(w http.ResponseWriter, r *http.Request, dir string, embedded fs.FS, rel string, cacheControl string) bool {
+	var file io.ReadSeeker
+	var info fs.FileInfo
+	var err error
+	if embedded != nil {
+		if !fs.ValidPath(rel) {
+			return false
+		}
+		var embeddedFile fs.File
+		embeddedFile, err = embedded.Open(rel)
+		if err == nil {
+			info, err = embeddedFile.Stat()
+			if err == nil && info.Mode().IsRegular() {
+				file, _ = embeddedFile.(io.ReadSeeker)
+				if file == nil {
+					data, readErr := io.ReadAll(embeddedFile)
+					_ = embeddedFile.Close()
+					if readErr != nil {
+						return false
+					}
+					file = bytes.NewReader(data)
+				}
+			}
+		}
+	} else {
+		var opened *os.File
+		opened, err = os.Open(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err == nil {
+			info, err = opened.Stat()
+			if err == nil && info.Mode().IsRegular() {
+				file = opened
+			} else {
+				_ = opened.Close()
+			}
+		}
+	}
+	if err != nil || file == nil || info == nil || !info.Mode().IsRegular() {
 		return false
 	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return false
+	if closer, ok := file.(io.Closer); ok {
+		defer closer.Close()
 	}
 	w.Header().Set("Cache-Control", cacheControl)
-	if contentType := mime.TypeByExtension(filepath.Ext(path)); contentType != "" {
+	if contentType := mime.TypeByExtension(filepath.Ext(rel)); contentType != "" {
 		w.Header().Set("Content-Type", contentType)
 	}
-	if !compressibleConsoleStaticAsset(path) {
+	if !compressibleConsoleStaticAsset(rel) {
 		http.ServeContent(w, r, info.Name(), info.ModTime(), file)
 		return true
 	}

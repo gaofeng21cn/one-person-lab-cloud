@@ -7764,6 +7764,87 @@ paths:
             schema:
               $ref: '#/components/schemas/CancelPlanChangeRequest'
       x-operation-kind: cancel_plan_change
+  /api/v2/admin/system/update-status:
+    get:
+      x-response-status-owner: admin_system_handler
+      operationId: getAdminSystemUpdateStatus
+      summary: Read the Cloud binary release and self-update status
+      tags: [admin-system]
+      security: [{SessionCookie: []}]
+      parameters:
+      - name: force
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: Current binary identity, release information and active operation.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/AdminSystemUpdateStatus'}}
+        '401': {$ref: '#/components/responses/ErrorResponse'}
+        '403': {$ref: '#/components/responses/ErrorResponse'}
+        '502': {$ref: '#/components/responses/ErrorResponse'}
+  /api/v2/admin/system/update:
+    post:
+      x-response-status-owner: admin_system_handler
+      operationId: updateAdminSystem
+      summary: Apply the latest Cloud binary or dispatch an Instance upgrade
+      tags: [admin-system]
+      security: [{SessionCookie: []}]
+      parameters:
+      - {$ref: '#/components/parameters/CsrfToken'}
+      requestBody:
+        required: false
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/AdminSystemUpdateRequest'}}
+      responses:
+        '200':
+          description: Update result.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/AdminSystemUpdateResult'}}
+        '401': {$ref: '#/components/responses/ErrorResponse'}
+        '403': {$ref: '#/components/responses/ErrorResponse'}
+        '409': {$ref: '#/components/responses/ErrorResponse'}
+        '502': {$ref: '#/components/responses/ErrorResponse'}
+  /api/v2/admin/system/rollback:
+    post:
+      x-response-status-owner: admin_system_handler
+      operationId: rollbackAdminSystem
+      summary: Restore a previous Cloud binary or dispatch an Instance rollback
+      tags: [admin-system]
+      security: [{SessionCookie: []}]
+      parameters:
+      - {$ref: '#/components/parameters/CsrfToken'}
+      requestBody:
+        required: false
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/AdminSystemRollbackRequest'}}
+      responses:
+        '200':
+          description: Rollback result.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/AdminSystemUpdateResult'}}
+        '401': {$ref: '#/components/responses/ErrorResponse'}
+        '403': {$ref: '#/components/responses/ErrorResponse'}
+        '409': {$ref: '#/components/responses/ErrorResponse'}
+        '502': {$ref: '#/components/responses/ErrorResponse'}
+  /api/v2/admin/system/restart:
+    post:
+      x-response-status-owner: admin_system_handler
+      operationId: restartAdminSystem
+      summary: Restart the in-place Cloud service
+      tags: [admin-system]
+      security: [{SessionCookie: []}]
+      parameters:
+      - {$ref: '#/components/parameters/CsrfToken'}
+      responses:
+        '200':
+          description: Restart has been initiated.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/AdminSystemRestartResult'}}
+        '401': {$ref: '#/components/responses/ErrorResponse'}
+        '403': {$ref: '#/components/responses/ErrorResponse'}
+        '409': {$ref: '#/components/responses/ErrorResponse'}
 components:
   securitySchemes:
     SessionCookie:
@@ -7813,6 +7894,77 @@ components:
             minimum: 1
             maximum: 300
   schemas:
+    AdminSystemUpdateStatus:
+      type: object
+      x-wire-message: false
+      required: [currentVersion, currentSha, buildType, updateMode, latestVersion, hasUpdate, cached, needRestart, backupAvailable, rollbackVersions]
+      properties:
+        currentVersion: {type: string}
+        currentSha: {type: string}
+        buildType: {type: string}
+        updateMode: {type: string}
+        latestVersion: {type: string}
+        hasUpdate: {type: boolean}
+        cached: {type: boolean}
+        needRestart: {type: boolean}
+        backupAvailable: {type: boolean}
+        releaseInfo: {$ref: '#/components/schemas/AdminSystemRelease'}
+        rollbackVersions:
+          type: array
+          items: {$ref: '#/components/schemas/AdminSystemRelease'}
+        activeOperation: {$ref: '#/components/schemas/AdminSystemOperation'}
+        upgradeCommandHint: {type: string}
+        warning: {type: string}
+    AdminSystemRelease:
+      type: object
+      x-wire-message: false
+      required: [tagName, name, publishedAt, htmlUrl]
+      properties:
+        tagName: {type: string}
+        name: {type: string}
+        body: {type: string}
+        publishedAt: {type: string, format: date-time}
+        htmlUrl: {type: string}
+    AdminSystemOperation:
+      type: object
+      x-wire-message: false
+      required: [kind, targetVersion, status, message, startedAt]
+      properties:
+        kind: {type: string}
+        targetVersion: {type: string}
+        status: {type: string}
+        message: {type: string}
+        workflowUrl: {type: string}
+        startedAt: {type: string, format: date-time}
+    AdminSystemUpdateRequest:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      properties:
+        targetVersion: {type: string}
+    AdminSystemRollbackRequest:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      properties:
+        version: {type: string}
+    AdminSystemUpdateResult:
+      type: object
+      x-wire-message: false
+      required: [status, targetVersion, needRestart, message]
+      properties:
+        status: {type: string}
+        targetVersion: {type: string}
+        needRestart: {type: boolean}
+        message: {type: string}
+        workflowUrl: {type: string}
+    AdminSystemRestartResult:
+      type: object
+      x-wire-message: false
+      required: [status, message]
+      properties:
+        status: {type: string}
+        message: {type: string}
     OpaqueId:
       type: string
       minLength: 1

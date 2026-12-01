@@ -2462,10 +2462,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/admin/system/update-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the Cloud binary release and self-update status */
+        get: operations["getAdminSystemUpdateStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/admin/system/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply the latest Cloud binary or dispatch an Instance upgrade */
+        post: operations["updateAdminSystem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/admin/system/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore a previous Cloud binary or dispatch an Instance rollback */
+        post: operations["rollbackAdminSystem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/admin/system/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restart the in-place Cloud service */
+        post: operations["restartAdminSystem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AdminSystemUpdateStatus: {
+            currentVersion: string;
+            currentSha: string;
+            buildType: string;
+            updateMode: string;
+            latestVersion: string;
+            hasUpdate: boolean;
+            cached: boolean;
+            needRestart: boolean;
+            backupAvailable: boolean;
+            releaseInfo?: components["schemas"]["AdminSystemRelease"];
+            rollbackVersions: components["schemas"]["AdminSystemRelease"][];
+            activeOperation?: components["schemas"]["AdminSystemOperation"];
+            upgradeCommandHint?: string;
+            warning?: string;
+        };
+        AdminSystemRelease: {
+            tagName: string;
+            name: string;
+            body?: string;
+            /** Format: date-time */
+            publishedAt: string;
+            htmlUrl: string;
+        };
+        AdminSystemOperation: {
+            kind: string;
+            targetVersion: string;
+            status: string;
+            message: string;
+            workflowUrl?: string;
+            /** Format: date-time */
+            startedAt: string;
+        };
+        AdminSystemUpdateRequest: {
+            targetVersion?: string;
+        };
+        AdminSystemRollbackRequest: {
+            version?: string;
+        };
+        AdminSystemUpdateResult: {
+            status: string;
+            targetVersion: string;
+            needRestart: boolean;
+            message: string;
+            workflowUrl?: string;
+        };
+        AdminSystemRestartResult: {
+            status: string;
+            message: string;
+        };
         /** @description 不透明string；新旧ID原样保留，不假定UUID。 */
         OpaqueId: string;
         /** @description 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。 */
@@ -10867,6 +10985,119 @@ export interface operations {
             429: components["responses"]["ErrorResponse"];
             500: components["responses"]["ErrorResponse"];
             503: components["responses"]["ErrorResponse"];
+        };
+    };
+    getAdminSystemUpdateStatus: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current binary identity, release information and active operation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSystemUpdateStatus"];
+                };
+            };
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            502: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateAdminSystem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 匹配同源session并校验Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AdminSystemUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Update result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSystemUpdateResult"];
+                };
+            };
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            502: components["responses"]["ErrorResponse"];
+        };
+    };
+    rollbackAdminSystem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 匹配同源session并校验Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AdminSystemRollbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Rollback result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSystemUpdateResult"];
+                };
+            };
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            502: components["responses"]["ErrorResponse"];
+        };
+    };
+    restartAdminSystem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 匹配同源session并校验Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restart has been initiated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSystemRestartResult"];
+                };
+            };
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
         };
     };
 }

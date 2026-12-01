@@ -11,6 +11,12 @@ import (
 // is running.
 const ProductSourceSHAEnv = "OPL_RELEASE_SHA"
 
+// ProductVersion and ProductBuildType are stamped into release binaries with
+// -ldflags. Source builds keep the development defaults so local operators can
+// still identify the process without pretending it is a published release.
+var ProductVersion = "dev"
+var ProductBuildType = "source"
+
 // ProductSourceSHA is the product revision this binary was built from. The
 // build stamps it with
 //
@@ -27,6 +33,21 @@ func init() {
 	// the binary, so every binary that imports this package has to reach this
 	// variable from somewhere it runs.
 	runtime.KeepAlive(ProductSourceSHA)
+	runtime.KeepAlive(ProductVersion)
+	runtime.KeepAlive(ProductBuildType)
+}
+
+// BakedProductVersion returns the normalized version carried by this binary.
+func BakedProductVersion() string { return strings.TrimSpace(ProductVersion) }
+
+// BakedProductBuildType returns release or source, defaulting safely to source
+// when a malformed linker value is supplied.
+func BakedProductBuildType() string {
+	buildType := strings.TrimSpace(ProductBuildType)
+	if buildType != "release" {
+		return "source"
+	}
+	return buildType
 }
 
 var (

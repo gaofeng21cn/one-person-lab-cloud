@@ -403,6 +403,18 @@ func writePublisherError(w http.ResponseWriter, r *http.Request, httpStatus int,
 		code = "ORIGIN_REJECTED"
 	case "idempotency_key_required":
 		code = "IDEMPOTENCY_REQUIRED"
+	case "update_in_progress":
+		code = "UPDATE_IN_PROGRESS"
+	case "readonly_mode":
+		code = "READONLY_MODE"
+	case "restart_unsupported":
+		code = "RESTART_UNSUPPORTED"
+	case "backup_unavailable":
+		code = "BACKUP_UNAVAILABLE"
+	case "release_not_found":
+		code = "RELEASE_NOT_FOUND"
+	case "version_required":
+		code = "VERSION_REQUIRED"
 	default:
 		switch httpStatus {
 		case 400, 413, 415, 422:

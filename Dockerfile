@@ -4,6 +4,18 @@
 # workflow passes the same revision it names in the image label, so the two
 # cannot disagree.
 ARG OPL_SOURCE_SHA
+ARG OPL_VERSION=dev
+ARG OPL_BUILD_TYPE=source
+
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:367679cf9792759492a486e4aa4b421764d71a9546a6dae8aab81a99eb797b3e AS build
+
+WORKDIR /app
+ARG VITE_CONSOLE_IDENTITY=cloud
+ENV VITE_CONSOLE_IDENTITY=$VITE_CONSOLE_IDENTITY
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,id=opl-npm,target=/root/.npm npm ci --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
+COPY . .
+RUN npm run build
 
 FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS go-build
 
@@ -22,6 +34,8 @@ RUN case "$TARGETARCH" in \
 ARG TARGETOS
 ARG GOPROXY=https://proxy.golang.org,direct
 ARG OPL_SOURCE_SHA
+ARG OPL_VERSION=dev
+ARG OPL_BUILD_TYPE=source
 RUN printf '%s' "$OPL_SOURCE_SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "opl_source_sha_invalid" >&2; exit 1; }
 
 WORKDIR /src
@@ -31,28 +45,20 @@ COPY packages/contracts/go /src/packages/contracts/go
 COPY services /src/services
 COPY apps/console-bff /src/apps/console-bff
 COPY cmd/opl-cloud /src/cmd/opl-cloud
+COPY --from=build /app/dist ./apps/console-bff/internal/webdist/dist
 RUN --mount=type=cache,id=opl-gomod,target=/go/pkg/mod --mount=type=cache,id=opl-gobuild-$TARGETARCH,target=/root/.cache/go-build \
     export CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOPROXY \
-    && go build -ldflags "-X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" -o /out/opl-cloud ./cmd/opl-cloud \
-    && go build -ldflags "-X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" -o /out/opl-tencent-provisioner ./services/fabric/cmd/opl-tencent-provisioner \
-    && go build -ldflags "-X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" -o /out/opl-node-image-retire ./services/fabric/cmd/opl-node-image-retire \
-    && go build -ldflags "-X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" -o /out/opl-owner-probe ./packages/contracts/go/cmd/opl-owner-probe \
+    && ldflags="-X opl-cloud/packages/contracts/go.ProductVersion=$OPL_VERSION -X opl-cloud/packages/contracts/go.ProductBuildType=$OPL_BUILD_TYPE -X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" \
+    && go build -tags embed_console_ui -ldflags "$ldflags" -o /out/opl-cloud ./cmd/opl-cloud \
+    && go build -ldflags "$ldflags" -o /out/opl-tencent-provisioner ./services/fabric/cmd/opl-tencent-provisioner \
+    && go build -ldflags "$ldflags" -o /out/opl-node-image-retire ./services/fabric/cmd/opl-node-image-retire \
+    && go build -ldflags "$ldflags" -o /out/opl-owner-probe ./packages/contracts/go/cmd/opl-owner-probe \
     && ln -s opl-cloud /out/opl-cloud-composition \
     && for bin in opl-capability opl-build opl-runtime-control opl-workspace opl-resource-catalog opl-serve opl-gateway-integration opl-fabric opl-ledger opl-console-bff; do \
       ln -s opl-cloud "/out/$bin" || exit 1; \
     done
 
 FROM docker:29.10.1-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25 AS docker-cli
-
-FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:367679cf9792759492a486e4aa4b421764d71a9546a6dae8aab81a99eb797b3e AS build
-
-WORKDIR /app
-ARG VITE_CONSOLE_IDENTITY=cloud
-ENV VITE_CONSOLE_IDENTITY=$VITE_CONSOLE_IDENTITY
-COPY package.json package-lock.json ./
-RUN --mount=type=cache,id=opl-npm,target=/root/.npm npm ci --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
-COPY . .
-RUN npm run build
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 
@@ -75,6 +81,7 @@ RUN apt-get update \
 
 COPY --from=build /app/dist ./dist
 COPY --from=go-build /out/ /usr/local/bin/
+COPY deploy/portable/opl-cloud-entrypoint.sh /usr/local/bin/opl-cloud-entrypoint.sh
 COPY docs/spec/target/contracts/publisher-contract.schema.json /app/contracts/publisher-contract.schema.json
 COPY deploy/portable/opl-cloud-owner-topology.json /app/contracts/opl-cloud-owner-topology.json
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
@@ -86,7 +93,8 @@ COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/
 # The installation mounts named volumes at these paths. The image owns them, so
 # a fresh volume inherits that ownership and the container's non-root
 # application user can write them.
-RUN mkdir -p /app/.runtime /var/lib/opl/objects /var/lib/opl/build /var/lib/opl/fabric \
+RUN mkdir -p /app/.runtime /var/lib/opl/objects /var/lib/opl/build /var/lib/opl/fabric /var/lib/opl/bin \
+  && chmod +x /usr/local/bin/opl-cloud-entrypoint.sh \
   && chown -R opl:opl /app/.runtime /var/lib/opl
 
 USER opl
@@ -97,4 +105,5 @@ EXPOSE 8181-8192
 # entrypoint that reads the baked owner topology contract
 # (/app/contracts/opl-cloud-owner-topology.json) and starts every declared owner
 # process in one process space.
-CMD ["/usr/local/bin/opl-cloud", "--topology", "/app/contracts/opl-cloud-owner-topology.json"]
+ENTRYPOINT ["/usr/local/bin/opl-cloud-entrypoint.sh"]
+CMD ["--topology", "/app/contracts/opl-cloud-owner-topology.json"]

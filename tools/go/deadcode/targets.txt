@@ -18,6 +18,8 @@
 opl-cloud/apps/console-bff
 opl-cloud/apps/console-bff/internal/clients
 opl-cloud/apps/console-bff/internal/httpapi
+opl-cloud/apps/console-bff/internal/sysupdate
+opl-cloud/apps/console-bff/internal/webdist
 opl-cloud/apps/console-bff/module
 opl-cloud/services/build/internal/build
 opl-cloud/services/build/migrations

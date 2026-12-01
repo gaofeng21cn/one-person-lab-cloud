@@ -123,6 +123,8 @@ def public_field_tables(definitions, messages):
     field_to_public = {}
     string_scalars = {}
     for name, definition in definitions.items():
+        if definition.get("x-wire-message") is False:
+            continue
         if not isinstance(definition, dict) or not definition.get("properties"):
             continue
         fields = messages.get(name)
@@ -225,6 +227,8 @@ def main():
     seen_messages = set()
 
     def required_properties(name, definition):
+        if definition.get("x-wire-message") is False:
+            return
         if name in seen_messages:
             return
         seen_messages.add(name)
