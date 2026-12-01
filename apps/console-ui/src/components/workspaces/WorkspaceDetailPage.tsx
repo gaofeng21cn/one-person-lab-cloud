@@ -146,7 +146,7 @@ function WorkspaceOwnerDetailPage({ controller }: { controller: WorkspaceDetailC
         {activeTab === "security" ? <>
           <section className="panel workspace-models-shortcut">
             <div className="panel-title"><h2>模型访问配置</h2><Button onClick={() => controller.navigate(`/console/workspaces/${encodeURIComponent(detail.id)}/models`)} size="sm" variant="outline">前往配置</Button></div>
-            <p>配置该工作空间可用的模型。</p>
+            <div className="panel-body"><p>配置该工作空间可用的模型。</p></div>
           </section>
           <WorkspaceDeletePanel controller={controller} />
         </> : null}
@@ -188,8 +188,12 @@ function WorkspaceDeletionProgress({ controller }: { controller: WorkspaceDetail
         <div><dt>退款操作</dt><dd><code>{deletion?.refundOperationId || "-"}</code></dd></div>
         <div><dt>原操作阶段</dt><dd><code>{deletion?.phase || "-"}</code></dd></div>
       </dl>
-      {deletion?.status === "manual_review" ? <Button busy={controller.workspaceDeleteBusy} disabled={controller.workspaceDeletionLoading} onClick={() => void controller.deleteCurrentWorkspace()} variant="outline">重新核对并继续删除</Button> : null}
-      <Button busy={controller.workspaceDeletionLoading} disabled={controller.workspaceDeleteBusy} onClick={() => void controller.refreshWorkspaceDeletion()} variant="outline">刷新删除状态</Button>
+      <div className="panel-body">
+        <div className="panel-actions">
+          {deletion?.status === "manual_review" ? <Button busy={controller.workspaceDeleteBusy} disabled={controller.workspaceDeletionLoading} onClick={() => void controller.deleteCurrentWorkspace()} variant="outline">重新核对并继续删除</Button> : null}
+          <Button busy={controller.workspaceDeletionLoading} disabled={controller.workspaceDeleteBusy} onClick={() => void controller.refreshWorkspaceDeletion()} variant="outline">刷新删除状态</Button>
+        </div>
+      </div>
     </section>
   </section>;
 }

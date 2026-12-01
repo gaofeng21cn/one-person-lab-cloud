@@ -37,6 +37,8 @@
 .ui-button[data-variant="solid"][data-color="primary"]:hover:not(:disabled) { background: var(--color-background-primary-solid-hover); }
 .ui-button[data-variant="solid"][data-color="success"] { background: var(--color-background-success-solid); color: var(--color-text-inverse); }
 .ui-button[data-variant="solid"][data-color="danger"] { background: var(--color-background-danger-solid); color: var(--color-text-inverse); }
+.ui-button[data-variant="solid"][data-color="secondary"] { background: var(--gray-900); color: var(--color-text-inverse); }
+.ui-button[data-variant="solid"][data-color="secondary"]:hover:not(:disabled) { background: var(--gray-800); }
 .ui-button[data-variant="soft"] { border-color: transparent; background: var(--color-surface-tertiary); }
 .ui-button[data-variant="soft"][data-color="primary"] { background: var(--color-background-primary-soft); color: var(--color-text-primary); }
 .ui-button[data-variant="soft"][data-color="success"] { background: var(--color-background-success-soft); color: var(--color-text-success); }
@@ -518,9 +520,16 @@ dialog.console-modal::backdrop {
 .workspace-trend-section {
   display: grid;
   gap: 10px;
-  margin-bottom: 18px;
-  padding-bottom: 16px;
+  margin-bottom: 0;
+  padding: var(--space-4) var(--space-panel-x);
   border-bottom: 1px solid var(--color-border);
+}
+
+.workspace-trend-section > h3 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-text-md);
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-trend-summary {

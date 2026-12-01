@@ -15,10 +15,16 @@
 .workspace-col-action { width: 94px; }
 .workspace-register.operator-workspace-table .ops-table :is(td, th) {
   min-width: 0;
-  padding: 10px;
+  padding: 12px 14px;
   white-space: normal;
   overflow-wrap: anywhere;
   vertical-align: middle;
+}
+.workspace-register.operator-workspace-table .ops-table :is(td, th):first-child {
+  padding-left: var(--space-panel-x);
+}
+.workspace-register.operator-workspace-table .ops-table :is(td, th):last-child {
+  padding-right: var(--space-panel-x);
 }
 .workspace-register .ops-table th { text-wrap: balance; }
 .workspace-register tbody tr { cursor: pointer; }
@@ -49,7 +55,7 @@
 .workspace-observation,
 .workspace-resource-details { min-width: 0; }
 .workspace-observation h3,
-.workspace-resource-details h3 { margin: 0 0 8px; font-size: 14px; }
+.workspace-resource-details h3 { margin: 0 0 8px; font-size: var(--font-text-sm); }
 .workspace-resource-card { border-top: 1px solid var(--color-border); padding: 10px 0; }
 .workspace-resource-card header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .workspace-observation-grid {
@@ -57,7 +63,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px 12px;
   margin: 6px 0 0;
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   line-height: 1.4;
 }
 .workspace-observation-grid dt,
@@ -67,8 +73,10 @@
 @container (max-width: 740px) {
   .workspace-col-owner { width: 14%; }
   .workspace-col-id { width: 19%; }
-  .workspace-col-action { width: 48px; }
-  .workspace-register.operator-workspace-table .ops-table :is(td, th) { padding: 8px 6px; }
+  .workspace-col-action { width: 56px; }
+  .workspace-register.operator-workspace-table .ops-table :is(td, th) { padding: 12px 10px; }
+  .workspace-register.operator-workspace-table .ops-table :is(td, th):first-child { padding-left: var(--space-panel-x); }
+  .workspace-register.operator-workspace-table .ops-table :is(td, th):last-child { padding-right: var(--space-panel-x); }
   .workspace-register .workspace-details-label { display: none; }
-  .workspace-register td:last-child .ui-button { min-width: 32px; padding-inline: 6px; }
+  .workspace-register td:last-child .ui-button { min-width: 34px; padding-inline: 10px; }
 }

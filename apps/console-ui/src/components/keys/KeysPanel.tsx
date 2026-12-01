@@ -855,7 +855,7 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint,
                         <td><Badge color={statusColor(key.status)}>{presentGatewayKeyStatus(key.status).label}</Badge></td>
                         <td><strong>{parseUsdMicros(key.quotaUsdMicros) === 0n ? "不限" : formatUsdMicros(key.quotaUsdMicros)}</strong><small>已用 {formatUsdMicros(key.quotaUsedUsdMicros)}</small>{quotaProgress !== null ? <progress aria-label={`${key.name} 配额使用进度`} max="100" value={quotaProgress} /> : null}</td>
                         <td>{key.expiresAt ? formatDate(key.expiresAt, true) : "永不过期"}</td>
-                        <td><strong>{key.lastUsedAt ? formatDate(key.lastUsedAt, true) : "尚未使用"}</strong></td>
+                        <td>{key.lastUsedAt ? formatDate(key.lastUsedAt, true) : "尚未使用"}</td>
                         <td>{renderKeyActions(key)}</td>
                       </tr>
                     );

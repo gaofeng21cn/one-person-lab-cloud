@@ -1,4 +1,4 @@
-export { Alert, type AlertProps } from "@openai/apps-sdk-ui/components/Alert";
+export { Alert, type AlertProps } from "./Alert.tsx";
 export { Badge } from "./Badge.tsx";
 export { Button } from "./Button.tsx";
 export { Checkbox } from "./Checkbox.tsx";

@@ -220,3 +220,53 @@ test("Serverless Workspace UX copy omits internal infra terms and presents all l
   assert.deepEqual(presentWorkspaceLifecycle("archived_cold"), { known: true, kind: "archived_cold", label: "已归档・冷存保护" });
   assert.deepEqual(presentWorkspaceLifecycle("restoring"), { known: true, kind: "restoring", label: "正在恢复数据并开机" });
 });
+
+test("Typography SSOT: no sub-13px sizes, odd weights, font-synthesis:none, or global letter-spacing reset", () => {
+  const cssFiles = listFiles(CONSOLE_UI_SRC, [".css"]);
+  const violations: string[] = [];
+
+  for (const file of cssFiles) {
+    const rel = path.relative(CONSOLE_UI_SRC, file);
+    const lines = readFileSync(file, "utf8").split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i]!;
+      const fsMatch = line.match(/font-size\s*:\s*([^;}{]+)/);
+      if (fsMatch) {
+        const value = fsMatch[1]!.trim();
+        const px = value.match(/^([0-9.]+)px$/);
+        const rem = value.match(/^([0-9.]+)rem$/);
+        if ((px && Number(px[1]) < 13) || (rem && Number(rem[1]) * 16 < 13)) {
+          violations.push(`${rel}:${i + 1} sub-13px font-size (${value})`);
+        }
+      }
+      const fwMatch = line.match(/font-weight\s*:\s*([0-9]+)/);
+      if (fwMatch && ![400, 500, 600, 700].includes(Number(fwMatch[1]))) {
+        violations.push(`${rel}:${i + 1} non-standard font-weight (${fwMatch[1]})`);
+      }
+      if (/font-synthesis\s*:\s*none\b/.test(line)) {
+        violations.push(`${rel}:${i + 1} font-synthesis: none breaks CJK weight contrast`);
+      }
+    }
+    const content = readFileSync(file, "utf8");
+    if (/\*\s*\{[^}]*letter-spacing\s*:\s*0\b/s.test(content)) {
+      violations.push(`${rel}: global * { letter-spacing: 0 } strips inherited tracking`);
+    }
+  }
+
+  assert.deepEqual(violations, [], `Typography SSOT violations:\n${violations.join("\n")}`);
+});
+
+test("CSS Import Order SSOT: global design stylesheets load before App page styles", () => {
+  const mainTsx = readFileSync(path.join(CONSOLE_UI_SRC, "main.tsx"), "utf8");
+  const appIndex = mainTsx.indexOf('import App from "./App.tsx"');
+  assert.ok(appIndex >= 0, "main.tsx must import App");
+  for (const sheet of [
+    "./components/ui/tokens.css",
+    "./components/ui/components.css",
+    "./styles.css",
+    "./components/ui/sub2api-style.css"
+  ]) {
+    const idx = mainTsx.indexOf(sheet);
+    assert.ok(idx >= 0 && idx < appIndex, `${sheet} must be imported before App.tsx so page CSS wins over base rules`);
+  }
+});

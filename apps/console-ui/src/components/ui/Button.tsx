@@ -7,7 +7,8 @@ export interface ButtonProps extends Omit<AppsButtonProps, "children" | "color" 
   color?: AppsButtonProps["color"];
 }
 
-export function Button({ busy = false, children, className, color = "secondary", disabled, ...props }: ButtonProps) {
+export function Button({ busy = false, children, className, color = "secondary", disabled, variant, ...props }: ButtonProps) {
+  const resolvedVariant = variant ?? (color === "secondary" ? "outline" : undefined);
   return (
     <AppsButton
       {...props}
@@ -17,6 +18,7 @@ export function Button({ busy = false, children, className, color = "secondary",
       disabled={disabled || busy}
       loading={busy}
       pill={false}
+      variant={resolvedVariant}
     >
       {children}
     </AppsButton>

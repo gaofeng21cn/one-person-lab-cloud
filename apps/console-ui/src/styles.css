@@ -24,13 +24,17 @@ html {
   color: var(--ink);
   background: var(--canvas);
   font-family: var(--font-sans);
-  font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 
 * {
   box-sizing: border-box;
-  letter-spacing: 0;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
 }
 
 html,
@@ -51,6 +55,10 @@ input,
 textarea,
 select {
   font: inherit;
+}
+
+small {
+  font-size: var(--font-text-xs);
 }
 
 button,
@@ -81,7 +89,7 @@ a {
   border: 1px solid transparent;
   border-radius: 8px;
   padding: 0 16px;
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -118,7 +126,7 @@ a {
 }
 
 .brand strong {
-  font-size: 19px;
+  font-size: var(--font-heading-sm);
 }
 
 .modal form {
@@ -131,8 +139,8 @@ a {
   display: grid;
   gap: 7px;
   color: var(--color-text);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .native-control {
@@ -163,7 +171,7 @@ a {
 
 .form-error {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .spinner {
@@ -221,8 +229,8 @@ a {
   border-radius: 8px;
   padding: 0 14px;
   color: var(--color-text-secondary);
-  font-size: 15px;
-  font-weight: 620;
+  font-size: var(--font-text-md);
+  font-weight: var(--font-weight-semibold);
 }
 
 .operator-root svg:last-child {
@@ -321,12 +329,12 @@ a {
 
 .source-empty h3 {
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
 }
 
 .source-empty p {
   max-width: 420px;
-  font-size: 12px;
+  font-size: var(--font-text-sm);
   line-height: 1.55;
 }
 
@@ -385,14 +393,14 @@ a {
 
 .source-notice h3 {
   color: var(--color-text);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
   font-weight: 600;
 }
 
 .source-notice p {
   max-width: 460px;
   color: var(--color-text-secondary);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   line-height: 1.55;
   text-wrap: balance;
 }
@@ -424,13 +432,13 @@ a {
 .data-section h2 {
   margin: 0;
   color: var(--color-text);
-  font-size: 16px;
+  font-size: var(--font-text-md);
 }
 
 .panel-title > span {
   overflow: hidden;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -459,7 +467,7 @@ a {
 
 .account-read-only {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   white-space: nowrap;
 }
 
@@ -471,20 +479,20 @@ a {
 
 .source-value > strong {
   color: var(--ink);
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
 .source-value > small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--font-text-xs);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
 .source-value--unavailable {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .account-source-summary {
@@ -520,7 +528,7 @@ a {
   gap: 10px;
   color: var(--muted);
   padding: 18px 20px;
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .compact-status .spinner {
@@ -589,14 +597,14 @@ a {
 
 .compact-announcement-list h3 {
   color: var(--color-text);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
 }
 
 .compact-announcement-list p {
   grid-column: 1 / -1;
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
@@ -611,7 +619,7 @@ a {
 .page-toolbar p {
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .workspace-list-panel {
@@ -630,7 +638,7 @@ a {
   gap: 18px;
   border-bottom: 1px solid var(--color-border);
   color: var(--color-text);
-  padding: 13px 20px;
+  padding: 14px var(--space-panel-x);
 }
 
 .workspace-list > a:last-child {
@@ -650,7 +658,7 @@ a {
 .workspace-list > a small {
   overflow: hidden;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -658,7 +666,7 @@ a {
 .workspace-list-name strong {
   overflow: hidden;
   color: var(--color-text);
-  font-size: 15px;
+  font-size: var(--font-text-md);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -673,7 +681,7 @@ a {
   background: transparent;
   color: var(--color-text-secondary);
   padding: 0 4px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-launch-form {
@@ -686,8 +694,8 @@ a {
   display: grid;
   gap: 8px;
   color: var(--color-text);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-launch-form fieldset {
@@ -701,8 +709,8 @@ a {
 .workspace-launch-form legend {
   margin-bottom: 8px;
   color: var(--color-text);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-launch-form .plan-option.unavailable {
@@ -736,22 +744,22 @@ a {
 
 .workspace-launch-balance dt {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
 }
 
 .workspace-launch-balance dd {
   margin: 0;
   color: var(--ink);
-  font-size: 18px;
-  font-weight: 720;
+  font-size: var(--font-heading-sm);
+  font-weight: var(--font-weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
 .launch-balance-warning {
   margin: -10px 0 0;
   color: var(--red);
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-launch-form footer {
@@ -776,7 +784,7 @@ a {
 .workspace-name-row h2 {
   margin: 6px 0 0;
   color: var(--color-text);
-  font-size: 21px;
+  font-size: var(--font-heading-md);
 }
 
 .workspace-facts-panel,
@@ -824,7 +832,7 @@ a {
   gap: 10px;
   margin: 8px 0 0;
   color: var(--color-text);
-  font-size: 27px;
+  font-size: var(--font-heading-lg);
 }
 
 .status-pill {
@@ -834,7 +842,7 @@ a {
   justify-content: center;
   border: 1px solid var(--color-border);
   padding: 2px 8px;
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -849,7 +857,7 @@ a {
   background: var(--color-surface-secondary);
   color: var(--color-text-secondary);
   padding: 11px 14px;
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .inline-notice--danger {
@@ -882,7 +890,7 @@ a {
   border-radius: 10px;
   background: var(--color-background-primary-soft);
   color: var(--action-hover);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
   font-weight: 700;
 }
 
@@ -896,12 +904,12 @@ a {
   /* 长邮箱在窄列里换行显示，而不是被省略号截断（列宽偏好见 .operator-account-table th:first-child） */
   overflow-wrap: anywhere;
   color: var(--ink);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .operator-account-identity__text small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
 }
 
 /* 金额/资源列：等宽数字 */
@@ -975,12 +983,12 @@ a {
 .operator-object-card__header strong {
   overflow-wrap: anywhere;
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
 }
 
 .operator-object-card__header small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
   overflow-wrap: anywhere;
 }
 
@@ -1010,7 +1018,7 @@ a {
 .operator-object-card__facts dd {
   margin: 0;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -1031,8 +1039,8 @@ a {
   min-height: 36px;
   gap: 6px;
   color: var(--blue-dark);
-  font-size: 12px;
-  font-weight: 680;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .table-actions .operator-card-actions {
@@ -1054,7 +1062,7 @@ td {
   border-bottom: 1px solid var(--color-border);
   padding: 14px 18px;
   color: var(--color-text);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   line-height: 1.45;
   vertical-align: middle;
 }
@@ -1062,7 +1070,7 @@ td {
 th {
   background: var(--color-surface-secondary);
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   font-weight: 700;
 }
 
@@ -1142,7 +1150,7 @@ tbody tr:last-child td {
   display: grid;
   gap: 4px;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .spend-strip strong,
@@ -1150,8 +1158,8 @@ tbody tr:last-child td {
 .overview-rail strong,
 .gateway-summary strong {
   color: var(--color-text);
-  font-size: 24px;
-  font-weight: 650;
+  font-size: var(--font-heading-lg);
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
@@ -1224,13 +1232,13 @@ tbody tr:last-child td {
 .page-actions h2 {
   margin: 0 0 5px;
   color: var(--color-text);
-  font-size: 21px;
+  font-size: var(--font-heading-md);
 }
 
 .page-actions p {
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .resource-page,
@@ -1270,8 +1278,8 @@ tbody tr:last-child td {
 
 .plan-name {
   color: var(--blue);
-  font-size: 13px;
-  font-weight: 760;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-bold);
 }
 
 .plan-panel > strong {
@@ -1281,14 +1289,14 @@ tbody tr:last-child td {
 
 .plan-panel > strong small {
   color: var(--color-text-secondary);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   font-weight: 600;
 }
 
 .plan-panel p {
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
 }
 
 .text-button {
@@ -1299,7 +1307,7 @@ tbody tr:last-child td {
   background: transparent;
   color: var(--blue);
   padding: 4px;
-  font-weight: 660;
+  font-weight: var(--font-weight-semibold);
 }
 
 .gateway-summary {
@@ -1338,7 +1346,7 @@ tbody tr:last-child td {
   align-items: center;
   border-bottom: 2px solid transparent;
   color: var(--color-text-secondary);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
   font-weight: 600;
   transition: color var(--motion-fast) ease, border-color var(--motion-fast) ease;
 }
@@ -1376,7 +1384,7 @@ tbody tr:last-child td {
   display: grid;
   gap: 6px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .gateway-usage-toolbar select {
@@ -1423,7 +1431,7 @@ tbody tr:last-child td {
 .gateway-usage-table code,
 .gateway-keys-panel code {
   color: var(--color-text);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .request-list-mobile,
@@ -1439,7 +1447,7 @@ tbody tr:last-child td {
 .billing-page > p {
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   line-height: 1.6;
 }
 
@@ -1496,7 +1504,7 @@ tbody tr:last-child td {
 
 .billing-receipt-workspace small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
   line-height: 1.4;
   overflow-wrap: anywhere;
   white-space: normal;
@@ -1561,7 +1569,7 @@ tbody tr:last-child td {
   border-radius: 8px;
   background: var(--color-background-danger-soft);
   padding: 11px 14px;
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .inline-error button {
@@ -1592,7 +1600,7 @@ tbody tr:last-child td {
   background: transparent;
   color: var(--color-text-secondary);
   padding: 0 2px;
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
 }
 
 .tabs button.active {
@@ -1624,7 +1632,7 @@ tbody tr:last-child td {
   gap: 12px;
   align-items: center;
   border-bottom: 1px solid var(--color-border);
-  padding: 0 18px;
+  padding: 12px var(--space-panel-x);
 }
 
 .data-list > div:last-child {
@@ -1642,7 +1650,7 @@ tbody tr:last-child td {
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--color-text);
-  font-weight: 620;
+  font-weight: var(--font-weight-semibold);
 }
 
 .key-row {
@@ -1685,7 +1693,7 @@ tbody tr:last-child td {
 .workspace-plan-panel > p {
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   line-height: 1.6;
   padding: 0 18px;
 }
@@ -1802,14 +1810,14 @@ tbody tr:last-child td {
 
 .announcement-item h3 {
   color: var(--color-text);
-  font-size: 15px;
+  font-size: var(--font-text-md);
   font-weight: 600;
 }
 
 .announcement-item header > span,
 .announcement-item p {
   color: var(--color-text-secondary);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   line-height: 1.6;
   font-variant-numeric: tabular-nums;
 }
@@ -1835,7 +1843,7 @@ tbody tr:last-child td {
   align-items: center;
   gap: 6px;
   color: var(--color-text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1854,7 +1862,7 @@ tbody tr:last-child td {
 .secret-panel span,
 .source-note {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .secret-panel code {
@@ -1938,7 +1946,7 @@ tbody tr:last-child td {
 .modal h2 {
   margin: 0;
   color: var(--color-text);
-  font-size: 19px;
+  font-size: var(--font-heading-sm);
 }
 
 .modal form {
@@ -1957,8 +1965,8 @@ tbody tr:last-child td {
 .modal legend {
   margin-bottom: 7px;
   color: var(--color-text);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .plan-option {
@@ -1995,7 +2003,7 @@ tbody tr:last-child td {
 
 .plan-option b {
   color: var(--color-text);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
 }
 
 .modal footer {
@@ -2088,13 +2096,13 @@ tbody tr:last-child td {
 }
 
 .wallet-adjustment-readback dt {
-  font-size: 11px;
+  font-size: var(--font-text-xs);
 }
 
 .wallet-adjustment-readback dd {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .toast {
@@ -2109,7 +2117,7 @@ tbody tr:last-child td {
   color: var(--color-text-success);
   padding: 12px 16px;
   box-shadow: var(--elevation-200);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   font-weight: 600;
 }
 
@@ -2320,7 +2328,7 @@ tbody tr:last-child td {
   .billing-list-mobile > button > span > small {
     overflow: hidden;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-text-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -2354,7 +2362,7 @@ tbody tr:last-child td {
 
   .billing-subscription-mobile__identity strong {
     color: var(--color-text);
-    font-size: 14px;
+    font-size: var(--font-text-sm);
     line-height: 1.35;
     overflow-wrap: anywhere;
   }
@@ -2384,7 +2392,7 @@ tbody tr:last-child td {
   .billing-subscription-mobile__period strong,
   .billing-subscription-mobile__renewal strong {
     color: var(--color-text);
-    font-size: 13px;
+    font-size: var(--font-text-xs);
     line-height: 1.35;
   }
 
@@ -2394,7 +2402,7 @@ tbody tr:last-child td {
   }
 
   .billing-subscription-mobile__amount strong {
-    font-size: 15px;
+    font-size: var(--font-text-md);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -2560,8 +2568,8 @@ tbody tr:last-child td {
 }
 
 .workspace-identity-panel {
-  /* 18px 与 .panel-title 的左右内边距一致，标题才能和下方同级面板对齐 */
-  padding: 18px;
+  /* 与 .panel-title 的左右内边距保持一致，标题与下方同级面板对齐 */
+  padding: var(--space-5) var(--space-panel-x);
 }
 
 .workspace-identity-panel .workspace-heading > div:first-child {
@@ -2583,7 +2591,7 @@ tbody tr:last-child td {
 
 .workspace-availability strong {
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
 }
 
 .workspace-availability--ready strong {
@@ -2597,7 +2605,7 @@ tbody tr:last-child td {
 
 .workspace-availability span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   line-height: 1.5;
 }
 
@@ -2621,7 +2629,7 @@ tbody tr:last-child td {
   display: grid;
   min-width: 0;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 18px -18px -18px;
+  margin: var(--space-5) calc(var(--space-panel-x) * -1) calc(var(--space-5) * -1);
   border-top: 1px solid var(--color-border);
 }
 
@@ -2634,7 +2642,7 @@ tbody tr:last-child td {
   border-bottom: 0;
   border-right: 1px solid var(--color-border);
   background: var(--surface);
-  padding: 14px 18px;
+  padding: 14px var(--space-panel-x);
 }
 
 .workspace-primary-facts > div:last-child,
@@ -2662,13 +2670,13 @@ tbody tr:last-child td {
 
 .workspace-primary-facts dt {
   color: var(--color-text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
 }
 
 .workspace-primary-facts dd {
   margin: 0;
   color: var(--color-text);
-  font-size: 15px;
+  font-size: var(--font-text-md);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -2686,7 +2694,7 @@ tbody tr:last-child td {
 
 .workspace-access-panel .data-list dt small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--font-text-xs);
   font-weight: 500;
   line-height: 1.4;
 }
@@ -2713,8 +2721,8 @@ tbody tr:last-child td {
   color: var(--ink);
   cursor: pointer;
   padding: 0 18px;
-  font-size: 14px;
-  font-weight: 680;
+  font-size: var(--font-text-sm);
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-settings-panel summary:focus-visible,
@@ -2743,8 +2751,8 @@ tbody tr:last-child td {
 .workspace-maintenance-panel,
 .workspace-delete-panel {
   display: grid;
-  gap: 16px;
-  padding: 20px 18px;
+  gap: var(--space-4);
+  padding: var(--space-panel-body);
 }
 
 .workspace-maintenance-panel {
@@ -2786,13 +2794,13 @@ tbody tr:last-child td {
 .workspace-settings-heading h3,
 .workspace-runtime-checks h3 {
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
 }
 
 .workspace-settings-heading p,
 .workspace-runtime-checks p {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-sm);
   line-height: 1.5;
 }
 
@@ -2802,6 +2810,30 @@ tbody tr:last-child td {
 
 .workspace-technical-details__body {
   display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-panel-x) var(--space-5);
+}
+
+.workspace-technical-details__body > .data-list > div {
+  padding-inline: 0;
+}
+
+.workspace-delivery-details {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-4);
+}
+
+.workspace-delivery-details > h3 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-text-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.workspace-delivery-details .data-list > div {
+  padding-inline: 0;
 }
 
 .workspace-technical-details .data-list dd,
@@ -2850,10 +2882,6 @@ tbody tr:last-child td {
 }
 
 @media (max-width: 620px) {
-  .workspace-identity-panel {
-    padding: 18px;
-  }
-
   .workspace-delete-panel .data-list > div {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
@@ -2878,12 +2906,11 @@ tbody tr:last-child td {
 
   .workspace-primary-facts {
     grid-template-columns: minmax(0, 1fr);
-    margin: 18px -14px -18px;
   }
 
   .workspace-primary-facts > div {
     min-height: 62px;
-    padding: 12px 16px;
+    padding: 12px var(--space-panel-x);
   }
 
   .workspace-primary-facts > div:nth-child(-n + 3) {
@@ -2984,19 +3011,6 @@ tbody tr:last-child td {
   align-items: center;
 }
 
-@media (min-width: 621px) and (max-width: 820px) {
-  /* Keep mid-width panel titles aligned without changing the mobile card inset. */
-  .workspace-identity-panel {
-    padding-right: 14px;
-    padding-left: 14px;
-  }
-
-  .workspace-primary-facts {
-    margin-right: -14px;
-    margin-left: -14px;
-  }
-}
-
 @media (max-width: 820px) {
   .gateway-usage-toolbar {
     grid-template-columns: minmax(0, 1fr);
@@ -3043,14 +3057,14 @@ tbody tr:last-child td {
 .account-cost-stack small,
 .account-resource-stack small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--font-text-xs);
 }
 
 .account-mapping-stack code {
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--ink);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
   white-space: normal;
 }
 
@@ -3071,7 +3085,7 @@ tbody tr:last-child td {
 .account-balance-stack strong {
   min-width: 0;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -3105,13 +3119,13 @@ tbody tr:last-child td {
 
 .provision-admission-field > span {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   font-weight: 600;
 }
 
 .account-fact-unavailable {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .operator-account-table .operator-card-actions {
@@ -3147,7 +3161,7 @@ tbody tr:last-child td {
   min-width: 0;
   grid-column: 1 / -1;
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--font-text-xs);
   overflow-wrap: anywhere;
 }
 
@@ -3204,7 +3218,7 @@ tbody tr:last-child td {
     gap: 4px;
     padding-inline: 2px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-text-xs);
     white-space: nowrap;
   }
 
@@ -3239,7 +3253,7 @@ tbody tr:last-child td {
 
 @media (max-width: 520px) {
   .brand strong {
-    font-size: 16px;
+    font-size: var(--font-text-md);
   }
 
   .modal {
@@ -3306,8 +3320,8 @@ tbody tr:last-child td {
   border-radius: 50%;
   background: var(--surface);
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 720;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-bold);
 }
 
 .workspace-launch-steps li > strong {
@@ -3315,8 +3329,8 @@ tbody tr:last-child td {
   width: max-content;
   background: var(--canvas);
   padding-right: 14px;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0;
 }
 
@@ -3358,7 +3372,7 @@ tbody tr:last-child td {
 .workspace-launch-review h2 {
   margin: 0;
   color: var(--ink);
-  font-size: 24px;
+  font-size: var(--font-heading-lg);
   font-weight: 700;
   letter-spacing: 0;
 }
@@ -3369,14 +3383,14 @@ tbody tr:last-child td {
 
 .workspace-launch-config > .console-field .console-field__label {
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-launch-config > .console-field input {
   min-height: 48px;
   border-radius: 8px;
-  font-size: 14px;
+  font-size: var(--font-text-sm);
 }
 
 .workspace-launch-config fieldset {
@@ -3391,8 +3405,8 @@ tbody tr:last-child td {
 .workspace-launch-config legend {
   margin-bottom: 10px;
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-plan-list {
@@ -3465,7 +3479,7 @@ tbody tr:last-child td {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ink);
-  font-size: 15px;
+  font-size: var(--font-text-md);
 }
 
 .workspace-plan-option__identity > span > .ui-badge {
@@ -3481,22 +3495,22 @@ tbody tr:last-child td {
 
 .workspace-plan-option__fact strong {
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   font-variant-numeric: tabular-nums;
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.35;
   overflow-wrap: normal;
 }
 
 .workspace-plan-option__fact small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
   line-height: 1.35;
 }
 
 .workspace-plan-option__total strong {
   color: var(--action);
-  font-size: 15px;
+  font-size: var(--font-text-md);
 }
 
 /*
@@ -3585,13 +3599,13 @@ tbody tr:last-child td {
 .workspace-order-summary h3,
 .workspace-order-summary dt {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
   font-weight: 600;
 }
 
 .workspace-order-summary > header strong {
   color: var(--ink);
-  font-size: 23px;
+  font-size: var(--font-heading-lg);
   line-height: 1.25;
 }
 
@@ -3606,7 +3620,7 @@ tbody tr:last-child td {
 .workspace-order-summary h3 {
   margin: 0 0 2px;
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .workspace-order-summary__prices dl > div,
@@ -3622,9 +3636,9 @@ tbody tr:last-child td {
   min-width: 0;
   margin: 0;
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   font-variant-numeric: tabular-nums;
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
   text-align: right;
 }
@@ -3637,7 +3651,7 @@ tbody tr:last-child td {
 
 .workspace-order-summary__total dd {
   color: var(--action);
-  font-size: 19px;
+  font-size: var(--font-heading-sm);
 }
 
 .workspace-order-summary__facts {
@@ -3648,8 +3662,8 @@ tbody tr:last-child td {
 .workspace-order-summary__warning {
   margin: -6px 0 0;
   color: var(--red);
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-order-summary__action {
@@ -3670,14 +3684,14 @@ tbody tr:last-child td {
 
 .launch-confirm-list dt {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
 }
 
 .launch-confirm-list dd {
   margin: 0;
   color: var(--ink);
-  font-size: 14px;
-  font-weight: 680;
+  font-size: var(--font-text-sm);
+  font-weight: var(--font-weight-semibold);
 }
 
 .launch-confirm-check {
@@ -3713,7 +3727,7 @@ tbody tr:last-child td {
 .launch-operation-head h2 {
   margin: 0;
   color: var(--ink);
-  font-size: 19px;
+  font-size: var(--font-heading-sm);
 }
 
 .launch-operation-head p {
@@ -3722,14 +3736,14 @@ tbody tr:last-child td {
   gap: 8px;
   margin: 7px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .launch-operation-head code,
 .launch-current-phase code {
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
   overflow-wrap: anywhere;
 }
 
@@ -3744,13 +3758,13 @@ tbody tr:last-child td {
 
 .launch-current-phase > span {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 620;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .launch-current-phase > strong {
   color: var(--ink);
-  font-size: 23px;
+  font-size: var(--font-heading-lg);
   line-height: 1.3;
 }
 
@@ -3773,15 +3787,15 @@ tbody tr:last-child td {
 
 .operation-readback dt {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
 }
 
 .operation-readback dd {
   min-width: 0;
   margin: 0;
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 680;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
@@ -3842,7 +3856,7 @@ tbody tr:last-child td {
 
   .workspace-launch-steps li > strong {
     padding-right: 7px;
-    font-size: 12px;
+    font-size: var(--font-text-xs);
   }
 
   .workspace-launch-config,
@@ -3852,7 +3866,7 @@ tbody tr:last-child td {
 
   .workspace-launch-config h2,
   .workspace-launch-review h2 {
-    font-size: 21px;
+    font-size: var(--font-heading-md);
   }
 
   .workspace-order-summary {
@@ -3935,8 +3949,8 @@ select:focus-visible,
   border-radius: 8px;
   padding: 0 11px;
   color: var(--color-text-secondary);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .side-nav a.active {
@@ -3952,8 +3966,8 @@ select:focus-visible,
 
 .nav-section-label {
   margin: 0 10px;
-  font-size: 10px;
-  font-weight: 760;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-bold);
 }
 
 .sidebar-account {
@@ -3982,12 +3996,12 @@ select:focus-visible,
 
 .sidebar-account strong {
   color: var(--ink);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
 }
 
 .sidebar-account small {
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .main-column {
@@ -3999,12 +4013,6 @@ select:focus-visible,
   min-width: 0;
 }
 
-.eyebrow {
-  margin: 0;
-  font-size: 10px;
-  font-weight: 800;
-  line-height: 1.25;
-}
 
 .topbar-actions {
   display: flex;
@@ -4052,15 +4060,12 @@ select:focus-visible,
   gap: 10px;
 }
 
-.account-band .eyebrow {
-  color: var(--action);
-}
 
 .account-band h2 {
   margin: 0;
   color: var(--color-text);
-  font-size: 20px;
-  font-weight: 650;
+  font-size: var(--font-heading-md);
+  font-weight: var(--font-weight-semibold);
   line-height: 1.25;
 }
 
@@ -4072,7 +4077,7 @@ select:focus-visible,
   max-width: 460px;
   margin: 6px 0 0;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   line-height: 1.6;
 }
 
@@ -4120,8 +4125,8 @@ select:focus-visible,
   display: block;
   margin: 7px 0 6px;
   color: var(--color-text);
-  font-size: 22px;
-  font-weight: 650;
+  font-size: var(--font-heading-md);
+  font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
@@ -4211,7 +4216,7 @@ select:focus-visible,
 
 .overview-workspace-table td a small {
   color: var(--color-text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-text-xs);
 }
 
 .overview-table-state {
@@ -4237,12 +4242,12 @@ select:focus-visible,
 
 .overview-empty-state strong {
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .overview-empty-state small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   line-height: 1.45;
 }
 
@@ -4283,15 +4288,15 @@ select:focus-visible,
 
 .workspace-list-head {
   display: grid;
-  min-height: 40px;
+  min-height: 42px;
   align-items: center;
   gap: 18px;
   border-bottom: 1px solid var(--color-border);
   background: var(--ss-surface-raised);
-  padding: 0 20px;
+  padding: 0 var(--space-panel-x);
   color: var(--color-text-secondary);
   font-size: var(--font-text-xs);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-list > a {
@@ -4322,7 +4327,7 @@ select:focus-visible,
   justify-content: flex-end;
   gap: 4px;
   color: var(--action);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -4386,7 +4391,7 @@ select:focus-visible,
   border-radius: 999px;
   background: var(--color-surface-tertiary);
   color: var(--color-text-secondary);
-  font-size: 10px;
+  font-size: var(--font-text-xs);
 }
 
 .status-pill.good {
@@ -4429,13 +4434,13 @@ select:focus-visible,
 .launch-operation-head h2 {
   margin: 4px 0 0;
   color: var(--color-text);
-  font-size: 19px;
+  font-size: var(--font-heading-sm);
 }
 
 .launch-operation-head p:last-child {
   margin: 6px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .launch-confirm-list,
@@ -4465,20 +4470,20 @@ select:focus-visible,
 .launch-confirm-list dt,
 .operation-readback dt {
   color: var(--color-text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
 }
 
 .launch-confirm-list dd,
 .operation-readback dd {
   margin: 0;
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 680;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .launch-confirm-list .confirm-price {
   color: var(--cobalt-dark);
-  font-size: 18px;
+  font-size: var(--font-heading-sm);
 }
 
 .launch-confirm-check {
@@ -4486,7 +4491,7 @@ select:focus-visible,
   align-items: center;
   gap: 10px;
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .launch-confirm-check input {
@@ -4534,7 +4539,7 @@ select:focus-visible,
   margin-top: 4px;
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--font-text-xs);
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -4560,8 +4565,8 @@ select:focus-visible,
 
 .launch-diagnostic header > span {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 620;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .launch-diagnostic code {
@@ -4584,7 +4589,7 @@ select:focus-visible,
   gap: 8px;
   min-width: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .launch-diagnostic li.is-ready svg {
@@ -4621,14 +4626,14 @@ select:focus-visible,
 
 .usage-summary-strip dt {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
 }
 
 .usage-summary-strip dd {
   margin: 0;
   color: var(--ink);
-  font-size: 17px;
-  font-weight: 720;
+  font-size: var(--font-text-lg);
+  font-weight: var(--font-weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -4682,22 +4687,10 @@ select:focus-visible,
 
 @media (max-width: 820px) {
 
-  .topbar-title .eyebrow {
-    display: none;
-  }
-
   .topbar h1 {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .topbar-create {
-    width: 44px;
-    min-width: 44px;
-    padding: 0;
-    overflow: hidden;
-    font-size: 0;
   }
 
   .topbar-actions .ui-tooltip-root > .ui-tooltip {
@@ -4725,7 +4718,7 @@ select:focus-visible,
   }
 
   .account-band h2 {
-    font-size: 21px;
+    font-size: var(--font-heading-md);
   }
 
   .account-band-copy {
@@ -4740,7 +4733,7 @@ select:focus-visible,
 
   .account-band-copy > p:last-child {
     margin-top: 8px;
-    font-size: 11px;
+    font-size: var(--font-text-xs);
   }
 
   .account-band .overview-metrics {
@@ -4781,7 +4774,7 @@ select:focus-visible,
   }
 
   .account-band .band-metric strong {
-    font-size: 20px;
+    font-size: var(--font-heading-md);
   }
 
   .overview-table-state {
@@ -4808,7 +4801,7 @@ select:focus-visible,
 
   .overview-workspace-table th:last-child,
   .overview-workspace-table td:last-child {
-    width: 96px;
+    width: 108px;
     padding-inline: 10px;
   }
 
@@ -5031,7 +5024,7 @@ select:focus-visible,
   background: var(--ss-surface-raised);
   padding: 3px 6px 3px 10px;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .keys-endpoint code {
@@ -5045,18 +5038,22 @@ select:focus-visible,
 
 .keys-filters {
   display: grid;
-  grid-template-columns: minmax(180px, 1.5fr) repeat(5, minmax(100px, 0.8fr)) max-content;
+  grid-template-columns: minmax(150px, 1.4fr) repeat(5, minmax(84px, 0.8fr)) max-content;
   align-items: end;
   gap: 12px;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface-secondary);
-  padding: 14px 20px;
+  padding: 14px var(--space-panel-x);
+}
+
+.keys-filters > * {
+  min-width: 0;
 }
 
 .keys-filters .console-field__label,
 .keys-filters .console-select__label {
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   font-weight: 500;
 }
 
@@ -5064,7 +5061,7 @@ select:focus-visible,
 .keys-filters .ui-select__control {
   min-height: 36px;
   border-color: var(--color-border-strong);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .keys-filter-submit {
@@ -5115,7 +5112,7 @@ select:focus-visible,
   display: block;
   margin-top: 4px;
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
   line-height: 1.45;
 }
 
@@ -5176,8 +5173,8 @@ select:focus-visible,
 .keys-source-technical-details > summary {
   width: max-content;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
   cursor: pointer;
 }
 
@@ -5269,7 +5266,7 @@ select:focus-visible,
 .mobile-key-card__identity strong {
   overflow: hidden;
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -5278,7 +5275,7 @@ select:focus-visible,
 .mobile-key-card__status small,
 .mobile-key-card__facts small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
   line-height: 1.45;
 }
 
@@ -5301,13 +5298,13 @@ select:focus-visible,
 .mobile-key-card__facts dt {
   margin-bottom: 5px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
 }
 
 .mobile-key-card__facts dd {
   margin: 0;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   overflow-wrap: anywhere;
 }
 
@@ -5335,7 +5332,7 @@ select:focus-visible,
   min-width: 0;
   overflow-wrap: anywhere;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
 }
 
 .mobile-key-card__footer {
@@ -5378,8 +5375,8 @@ select:focus-visible,
   border-radius: 8px;
   color: var(--muted);
   cursor: pointer;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
   list-style: none;
   padding: 0 10px;
 }
@@ -5433,8 +5430,8 @@ select:focus-visible,
 
 .key-more-actions__group > span {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .key-more-actions__buttons {
@@ -5448,7 +5445,7 @@ select:focus-visible,
 .key-more-actions__buttons .ui-button {
   min-height: 28px;
   padding-inline: 8px;
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .key-more-actions__group--danger > span {
@@ -5464,7 +5461,7 @@ select:focus-visible,
 .keys-pagination > span {
   margin-right: auto;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .key-form,
@@ -5490,7 +5487,7 @@ select:focus-visible,
 
 .key-advanced-settings > summary {
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   font-weight: 700;
   cursor: pointer;
 }
@@ -5525,21 +5522,21 @@ select:focus-visible,
 
 .keys-use-heading {
   margin: 4px 0 8px;
-  font-size: 14px;
+  font-size: var(--font-text-sm);
   font-weight: 600;
   color: var(--ink);
 }
 
 .keys-use-note {
   margin: 0 0 16px;
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   color: var(--muted);
   line-height: 1.5;
 }
 
 .keys-use-note code {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .keys-code-block {
@@ -5558,7 +5555,7 @@ select:focus-visible,
   overflow: auto;
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .keys-code-block > button {
@@ -5678,9 +5675,9 @@ select:focus-visible,
   width: min(560px, 100%);
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1320px) {
   .keys-filters {
-    grid-template-columns: repeat(3, minmax(150px, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -5733,16 +5730,16 @@ select:focus-visible,
     background: var(--soft);
     color: var(--ink);
     cursor: pointer;
-    padding: 0 20px;
+    padding: 12px var(--space-panel-x);
     font: inherit;
-    font-size: 13px;
-    font-weight: 680;
+    font-size: var(--font-text-xs);
+    font-weight: var(--font-weight-semibold);
   }
 
   .keys-filter-disclosure__toggle span:last-child {
     color: var(--muted);
-    font-size: 12px;
-    font-weight: 560;
+    font-size: var(--font-text-xs);
+    font-weight: var(--font-weight-medium);
   }
 
   .keys-filter-disclosure__content {
@@ -5856,12 +5853,12 @@ select:focus-visible,
  * 仍求值异常（gap/radius 正常）。这里用 unlayered 规则直接给 SDK Alert 补回内边距与圆角。
  * styles.css 无 @layer 包裹，天然是 unlayered，优先级高于所有 layered 声明。
  */
-[class*="_Alert_1tr02_"] {
-  padding: 12px 14px;
+.console-alert {
+  padding: 14px 16px;
   border-radius: 12px;
 }
 
-[class*="_Alert_1tr02_"] [class*="_Title_1tr02_"] {
+.console-alert [class*="_Title_"] {
   color: var(--color-text, var(--ink));
 }
 
@@ -5902,8 +5899,8 @@ select:focus-visible,
   gap: 3px;
 }
 
-.attention-card__body strong { color: var(--ink); font-size: 13px; font-weight: 680; }
-.attention-card__body small { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.attention-card__body strong { color: var(--ink); font-size: var(--font-text-xs); font-weight: var(--font-weight-semibold); }
+.attention-card__body small { color: var(--muted); font-size: var(--font-text-xs); line-height: 1.5; }
 
 .attention-card .ui-button { flex: 0 0 auto; }
 
@@ -5961,14 +5958,14 @@ select:focus-visible,
 
 .review-card__identity strong {
   color: var(--ink);
-  font-size: 14px;
-  font-weight: 680;
+  font-size: var(--font-text-sm);
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
 .review-card__identity small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
   overflow-wrap: anywhere;
 }
 
@@ -5983,19 +5980,19 @@ select:focus-visible,
 
 .review-card__facts dt {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
 }
 
 .review-card__facts dd {
   margin: 3px 0 0;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   overflow-wrap: anywhere;
 }
 
 .review-card__facts code {
   font-family: var(--font-mono, monospace);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
   overflow-wrap: anywhere;
 }
 
@@ -6029,7 +6026,7 @@ select:focus-visible,
   z-index: 1;
   background: var(--color-surface-secondary);
   white-space: nowrap;
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
 }
 
 .ops-table tbody tr {
@@ -6067,7 +6064,7 @@ select:focus-visible,
 }
 
 .ops-table td .ui-badge {
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
 }
 
 .ops-owner {
@@ -6078,17 +6075,17 @@ select:focus-visible,
 
 .ops-owner small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
   overflow-wrap: anywhere;
 }
 
 .ops-owner .source-value > strong {
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .ops-owner .source-value--unavailable {
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 /*
@@ -6128,13 +6125,13 @@ select:focus-visible,
 .source-table td:first-child strong {
   display: block;
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 680;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .source-table td:first-child small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--font-text-xs);
 }
 
 /* 余额操作：目标账户卡 */
@@ -6158,13 +6155,13 @@ select:focus-visible,
 
 .wallet-kind-picker__label {
   color: var(--color-text);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .wallet-amount-row input {
-  font-size: 18px;
-  font-weight: 680;
+  font-size: var(--font-heading-sm);
+  font-weight: var(--font-weight-semibold);
   min-height: 48px;
   font-variant-numeric: tabular-nums;
 }
@@ -6179,18 +6176,18 @@ select:focus-visible,
 .wallet-target-card__id small,
 .wallet-target-card__balance small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
 }
 
 .wallet-target-card__id code {
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   overflow-wrap: anywhere;
 }
 
 .wallet-target-card__balance strong {
   color: var(--ink);
-  font-size: 18px;
+  font-size: var(--font-heading-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -6225,13 +6222,13 @@ select:focus-visible,
 
 .wallet-readback-banner__main strong {
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
   font-weight: 700;
 }
 
 .wallet-readback-banner__main small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
   overflow-wrap: anywhere;
 }
 
@@ -6241,8 +6238,8 @@ select:focus-visible,
   align-items: center;
   color: var(--action);
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 680;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
   list-style: none;
 }
 
@@ -6261,13 +6258,13 @@ select:focus-visible,
 
 .wallet-readback-grid dt {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
 }
 
 .wallet-readback-grid dd {
   margin: 3px 0 0;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   overflow-wrap: anywhere;
 }
 
@@ -6336,7 +6333,7 @@ textarea:focus-visible,
 
 .sidebar .brand strong {
   color: var(--ink);
-  font-size: 18px;
+  font-size: var(--font-heading-sm);
   font-weight: 700;
 }
 
@@ -6350,8 +6347,8 @@ textarea:focus-visible,
   border-radius: 8px;
   padding: 0 13px;
   color: var(--color-text-secondary);
-  font-size: 15px;
-  font-weight: 560;
+  font-size: var(--font-text-md);
+  font-weight: var(--font-weight-medium);
 }
 
 .side-nav a:hover {
@@ -6362,7 +6359,7 @@ textarea:focus-visible,
 .side-nav a.active {
   background: var(--action-soft);
   color: var(--action);
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
 }
 
 .operator-nav {
@@ -6394,9 +6391,6 @@ textarea:focus-visible,
   padding: 0 32px;
 }
 
-.topbar .eyebrow {
-  display: none;
-}
 
 .topbar-title {
   display: flex;
@@ -6409,7 +6403,7 @@ textarea:focus-visible,
 
 .topbar h1 {
   color: var(--ink);
-  font-size: 22px;
+  font-size: var(--font-heading-md);
   font-weight: 700;
   line-height: 1.2;
 }
@@ -6445,8 +6439,8 @@ textarea:focus-visible,
 
 .panel-title h2 {
   color: var(--ink);
-  font-size: 16px;
-  font-weight: 680;
+  font-size: var(--font-text-md);
+  font-weight: var(--font-weight-semibold);
 }
 
 .panel-title > span,
@@ -6461,11 +6455,6 @@ textarea:focus-visible,
   padding: 12px 0;
 }
 
-.eyebrow {
-  color: var(--action);
-  letter-spacing: 0;
-  text-transform: none;
-}
 
 .overview-page {
   gap: 0;
@@ -6499,8 +6488,8 @@ textarea:focus-visible,
 
 .overview-summary .band-metric > span {
   color: var(--color-text-secondary);
-  font-size: 14px;
-  font-weight: 540;
+  font-size: var(--font-text-sm);
+  font-weight: var(--font-weight-medium);
 }
 
 .overview-summary .band-metric strong {
@@ -6508,14 +6497,14 @@ textarea:focus-visible,
   margin: 13px 0 8px;
   color: var(--ink);
   font-size: 28px;
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
 
 .overview-summary .band-metric small {
   color: var(--color-text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .overview-summary .available-metric strong {
@@ -6559,12 +6548,12 @@ textarea:focus-visible,
 }
 
 .overview-workspace-table .ui-table {
-  font-size: 14px;
+  font-size: var(--font-text-sm);
 }
 
 .overview-workspace-table .ui-table th {
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -6576,12 +6565,12 @@ textarea:focus-visible,
 
 .overview-receipt-list strong,
 .compact-announcement-list strong {
-  font-size: 14px;
+  font-size: var(--font-text-sm);
 }
 
 .overview-receipt-list small,
 .compact-announcement-list small {
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .compact-announcement-list article {
@@ -6621,8 +6610,8 @@ textarea:focus-visible,
 
 .account-band:not(.global-slide) .account-band-copy h2 {
   color: var(--ink);
-  font-size: 18px;
-  font-weight: 680;
+  font-size: var(--font-heading-sm);
+  font-weight: var(--font-weight-semibold);
 }
 
 .account-band:not(.global-slide) .account-band-copy > p:last-child {
@@ -6647,7 +6636,7 @@ textarea:focus-visible,
 .account-band:not(.global-slide) .band-metric strong,
 .account-band:not(.global-slide) .available-metric strong {
   color: var(--ink);
-  font-size: 24px;
+  font-size: var(--font-heading-lg);
 }
 
 .metric-row article,
@@ -6692,7 +6681,7 @@ textarea:focus-visible,
 
 .api-endpoint-row span {
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .api-endpoint-row code {
@@ -6705,7 +6694,7 @@ textarea:focus-visible,
   padding: 7px 12px;
   color: var(--color-text);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   overflow-wrap: anywhere;
 }
 
@@ -6725,7 +6714,7 @@ textarea:focus-visible,
 .account-source-summary__item > span:first-child {
   overflow: hidden;
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--font-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -6734,7 +6723,7 @@ textarea:focus-visible,
   display: block;
   margin-top: 3px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--font-text-xs);
 }
 
 .table-wrap table {
@@ -6782,7 +6771,7 @@ textarea:focus-visible,
   min-height: 44px;
   cursor: pointer;
   color: var(--action);
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
   line-height: 44px;
 }
 
@@ -6853,7 +6842,7 @@ textarea:focus-visible,
   }
 
   .topbar h1 {
-    font-size: 18px;
+    font-size: var(--font-heading-sm);
   }
 
   .page-content {
@@ -6959,7 +6948,7 @@ textarea:focus-visible,
     min-height: 92px;
     border-top: 1px solid var(--line);
     border-left: 0;
-    padding: 12px 10px;
+    padding: 16px;
   }
 
   .overview-summary > .band-metric:nth-child(-n + 2) {
@@ -6971,7 +6960,7 @@ textarea:focus-visible,
   }
 
   .overview-summary > .band-metric:first-child {
-    padding-left: 10px;
+    padding-left: 16px;
   }
 
   body .overview-summary .band-metric strong {
@@ -7050,8 +7039,8 @@ textarea:focus-visible,
 
 .gateway-usage-current-key > span {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .gateway-usage-current-key-row {
@@ -7075,7 +7064,7 @@ textarea:focus-visible,
   min-width: 0;
   overflow: hidden;
   color: var(--ink);
-  font-size: 15px;
+  font-size: var(--font-text-md);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -7125,12 +7114,12 @@ textarea:focus-visible,
 
 .gateway-usage-requests-heading h3 {
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
 }
 
 .gateway-usage-requests-heading span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .gateway-usage-table {
@@ -7155,7 +7144,7 @@ textarea:focus-visible,
 .gateway-usage-table th {
   background: var(--ss-surface-raised);
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: var(--font-text-xs);
   font-weight: 600;
 }
 
@@ -7191,7 +7180,7 @@ textarea:focus-visible,
 .usage-cost {
   min-width: 0;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .usage-request-row time,
@@ -7217,8 +7206,8 @@ textarea:focus-visible,
   justify-content: flex-end;
   gap: 5px;
   color: var(--action);
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .usage-detail-label svg,
@@ -7262,14 +7251,14 @@ textarea:focus-visible,
 
 .usage-request-technical-facts dt {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--font-text-xs);
 }
 
 .usage-request-technical-facts dd {
   min-width: 0;
   margin: 0;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -7357,12 +7346,12 @@ textarea:focus-visible,
 
 .gateway-key-picker-option strong {
   overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .gateway-key-picker-option small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--font-text-xs);
 }
 
 .gateway-key-picker-pagination {
@@ -7372,7 +7361,7 @@ textarea:focus-visible,
   gap: 10px;
   margin-top: 14px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .gateway-key-picker-pagination > span {
@@ -7399,8 +7388,8 @@ textarea:focus-visible,
   padding: 15px 22px;
   color: var(--ink);
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 680;
+  font-size: var(--font-text-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
 .launch-technical-details[open] > summary {
@@ -7454,7 +7443,7 @@ textarea:focus-visible,
 .launch-technical-details .launch-diagnostic > p {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 @media (max-width: 520px) {
@@ -7556,13 +7545,13 @@ textarea:focus-visible,
     min-width: 0;
     overflow-wrap: anywhere;
     color: var(--ink);
-    font-size: 14px;
+    font-size: var(--font-text-sm);
   }
 
   .request-mobile-heading time {
     flex: 0 0 auto;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-text-xs);
   }
 
   .request-mobile-business-facts {
@@ -7572,13 +7561,13 @@ textarea:focus-visible,
     align-items: baseline;
     gap: 5px 14px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-text-xs);
   }
 
   .request-mobile-business-facts strong {
     margin-left: auto;
     color: var(--ink);
-    font-size: 13px;
+    font-size: var(--font-text-xs);
     font-variant-numeric: tabular-nums;
   }
 
@@ -7665,14 +7654,14 @@ textarea:focus-visible,
 
 .workspace-native-plan strong {
   color: var(--ink);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-native-plan small,
 .workspace-launch-note,
 .workspace-launch-terms {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   line-height: 1.6;
 }
 
@@ -7705,7 +7694,7 @@ textarea:focus-visible,
 
 .workspace-period-selector > span {
   color: var(--color-text-secondary);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   font-weight: 600;
 }
 
@@ -7718,7 +7707,7 @@ textarea:focus-visible,
 
 .workspace-serverless-panel__rate {
   color: var(--color-text-secondary);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -7732,7 +7721,7 @@ textarea:focus-visible,
   align-items: center;
   gap: 8px;
   color: var(--color-text-secondary);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
 }
 
 .workspace-serverless-modal__breakdown {
@@ -7772,7 +7761,7 @@ textarea:focus-visible,
   background: var(--surface);
   padding: 10px 12px;
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
   appearance: auto;
 }
 
@@ -7841,18 +7830,18 @@ textarea:focus-visible,
 
 .tx-card__head strong {
   color: var(--color-text);
-  font-size: 14px;
+  font-size: var(--font-text-sm);
 }
 
 .tx-card__head small {
   color: var(--color-text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-text-xs);
 }
 
 .tx-card details > summary {
   cursor: pointer;
   color: var(--action);
-  font-size: 13px;
+  font-size: var(--font-text-xs);
   font-weight: 600;
 }
 
