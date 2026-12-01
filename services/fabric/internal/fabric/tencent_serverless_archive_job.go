@@ -3,6 +3,7 @@ package fabric
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -17,7 +18,7 @@ import (
 	"opl-cloud/services/internal/tkeapply"
 )
 
-func (p *TencentServerlessProvider) ArchiveVolume(ctx context.Context, in ServerlessVolumeIntent, volume StorageVolume) (ArchiveFact, error) {
+func (p *TencentServerlessProvider) ArchiveVolume(ctx context.Context, in ServerlessVolumeIntent, volume StorageVolume, attempt *ArchiveAttempt) (ArchiveFact, error) {
 	if err := p.mutationAllowed(); err != nil {
 		return ArchiveFact{}, err
 	}
@@ -33,7 +34,8 @@ func (p *TencentServerlessProvider) ArchiveVolume(ctx context.Context, in Server
 	if err != nil {
 		return ArchiveFact{}, err
 	}
-	fact, err := store.Head(ctx, key)
+	head, err := store.Head(ctx, key)
+	headAt := time.Now().UnixMilli()
 	if errors.Is(err, ErrArchiveAbsent) {
 		live, readErr := p.ReadVolume(ctx, in)
 		if readErr != nil || live.ProviderResourceID != volume.ProviderResourceID || live.ProviderRequestID != volume.ProviderRequestID {
@@ -42,19 +44,42 @@ func (p *TencentServerlessProvider) ArchiveVolume(ctx context.Context, in Server
 		if err = p.archiveJob(ctx, in, volume.Zone, "archive", ArchiveFact{Key: key}, false); err != nil {
 			return ArchiveFact{}, err
 		}
-		fact, err = store.Head(ctx, key)
+		head, err = store.Head(ctx, key)
+		headAt = time.Now().UnixMilli()
 	} else if err == nil {
 		// Observe the original job if present. A running worker may still hold
 		// the PVC despite the object having become visible.
 		err = p.archiveJob(ctx, in, volume.Zone, "archive", ArchiveFact{Key: key}, true)
 	}
-	if err != nil || !fact.Valid() || fact.Key != key {
+	fact := head.ArchiveFact
+	if err != nil || head.Status != http.StatusOK || !fact.Valid() || fact.Key != key {
 		return ArchiveFact{}, firstNonNil(err, ErrArchiveIntegrity)
 	}
-	if err = store.Verify(ctx, fact); err != nil {
-		return ArchiveFact{}, err
+	if attempt == nil || volume.ProviderResourceID == "" || volume.ProviderRequestID == "" || volume.ProviderData["pv"] == "" {
+		return ArchiveFact{}, ErrLaunchStageBindingConflict
 	}
-	if err = p.ReleaseVolume(ctx, in, volume); err != nil {
+	observations := &attempt.Observations
+	if *observations != (ArchiveObservations{}) &&
+		(observations.ObjectKey != key || observations.ContentSHA256 != fact.SHA256 || observations.SizeBytes != fact.SizeBytes ||
+			observations.DiskID != volume.ProviderResourceID || observations.PVCUID != volume.ProviderRequestID || observations.PVName != volume.ProviderData["pv"]) {
+		return ArchiveFact{}, ErrLaunchStageBindingConflict
+	}
+	// Reuse verification only across the immediate SQL checkpoint in this RPC
+	// when COS still identifies the same object. A new RPC verifies the body again.
+	if head.ETag == "" || attempt.verifiedETag != head.ETag {
+		if attempt.verifiedETag, err = store.Verify(ctx, fact); err != nil {
+			return ArchiveFact{}, err
+		}
+	}
+	if *observations == (ArchiveObservations{}) {
+		*observations = ArchiveObservations{
+			ObjectKey: key, ContentSHA256: fact.SHA256, SizeBytes: fact.SizeBytes, HeadStatus: head.Status,
+			HeadAtMs: headAt, VerifiedAtMs: time.Now().UnixMilli(),
+			DiskID: volume.ProviderResourceID, PVCUID: volume.ProviderRequestID, PVName: volume.ProviderData["pv"],
+		}
+		return ArchiveFact{}, ErrArchiveCheckpoint
+	}
+	if err = p.releaseVolume(ctx, in, volume, observations); err != nil {
 		return ArchiveFact{}, err
 	}
 	return fact, nil
@@ -68,7 +93,7 @@ func (p *TencentServerlessProvider) RestoreVolume(ctx context.Context, in Server
 	if err != nil {
 		return StorageVolume{}, err
 	}
-	if err = store.Verify(ctx, fact); err != nil {
+	if _, err = store.Verify(ctx, fact); err != nil {
 		return StorageVolume{}, err
 	}
 	volume, err := p.EnsureVolume(ctx, in)
@@ -101,7 +126,7 @@ func (p *TencentServerlessProvider) checkArchive(ctx context.Context, in Serverl
 		return nil, err
 	}
 	observed, err := store.Head(ctx, fact.Key)
-	if err != nil || observed != fact {
+	if err != nil || observed.ArchiveFact != fact {
 		return nil, firstNonNil(err, ErrArchiveIntegrity)
 	}
 	return store, nil

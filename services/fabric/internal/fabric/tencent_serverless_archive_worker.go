@@ -40,7 +40,7 @@ func RunServerlessArchiveWorker(ctx context.Context, action string, env func(str
 		if err != nil || !fact.Valid() {
 			return ErrArchiveIntegrity
 		}
-		if err = client.download(ctx, fact, file); err != nil {
+		if _, err = client.download(ctx, fact, file); err != nil {
 			return err
 		}
 		if _, err = file.Seek(0, io.SeekStart); err != nil {
@@ -77,10 +77,11 @@ func createServerlessArchive(ctx context.Context, client *tencentServerlessCOS, 
 	fact := ArchiveFact{Key: key, SHA256: hex.EncodeToString(hash.Sum(nil)), SizeBytes: info.Size()}
 	head, err := client.Head(ctx, key)
 	if err == nil {
-		if head != fact {
+		if head.ArchiveFact != fact {
 			return ErrArchiveIntegrity
 		}
-		return client.Verify(ctx, fact)
+		_, err = client.Verify(ctx, fact)
+		return err
 	}
 	if !errors.Is(err, ErrArchiveAbsent) {
 		return err

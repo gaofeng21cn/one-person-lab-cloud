@@ -52,9 +52,40 @@ func ValidateWorkspaceArchiveKey(prefix, tenant, workspace, key, extension strin
 var ErrArchiveAbsent = errors.New("workspace_archive_absent")
 var ErrArchiveIntegrity = errors.New("workspace_archive_integrity_mismatch")
 
+// ArchiveHead retains the HTTP status of the COS response alongside its metadata.
+type ArchiveHead struct {
+	ArchiveFact
+	Status int
+	ETag   string
+}
+
+// ArchiveAttempt belongs to one RPC. Only Observations survive its transaction checkpoints.
+type ArchiveAttempt struct {
+	Observations ArchiveObservations
+	verifiedETag string
+}
+
+type ArchiveObservations struct {
+	ObjectKey               string `json:"objectKey"`
+	ContentSHA256           string `json:"contentSha256"`
+	SizeBytes               int64  `json:"sizeBytes"`
+	DiskID                  string `json:"diskId"`
+	PVCUID                  string `json:"pvcUid"`
+	PVName                  string `json:"pvName"`
+	HeadStatus              int    `json:"headStatus"`
+	HeadAtMs                int64  `json:"headAtMs"`
+	VerifiedAtMs            int64  `json:"verifiedAtMs"`
+	ReleaseRequestedAtMs    int64  `json:"releaseRequestedAtMs,omitempty"`
+	ReleaseAcknowledgedAtMs int64  `json:"releaseAcknowledgedAtMs,omitempty"`
+	DiskAbsentAtMs          int64  `json:"diskAbsentAtMs,omitempty"`
+}
+
+// First verification commits before releasing the original claim.
+var ErrArchiveCheckpoint = errors.New("serverless_archive_verification_checkpoint")
+
 type ServerlessCOS interface {
-	Head(context.Context, string) (ArchiveFact, error)
-	Verify(context.Context, ArchiveFact) error
+	Head(context.Context, string) (ArchiveHead, error)
+	Verify(context.Context, ArchiveFact) (string, error)
 	SignGET(context.Context, string, time.Duration) (string, error)
 	Delete(context.Context, string) error
 }
@@ -79,33 +110,36 @@ func NewTencentServerlessCOS(bucket, region string, env func(string) string) (*t
 	return &tencentServerlessCOS{client: client}, nil
 }
 
-func (c *tencentServerlessCOS) Head(ctx context.Context, key string) (ArchiveFact, error) {
+func (c *tencentServerlessCOS) Head(ctx context.Context, key string) (ArchiveHead, error) {
 	reply, err := c.client.Object.Head(ctx, key, nil)
 	if cos.IsNotFoundError(err) {
-		return ArchiveFact{}, ErrArchiveAbsent
+		return ArchiveHead{}, ErrArchiveAbsent
 	}
 	if err != nil {
-		return ArchiveFact{}, ErrServerlessUnavailable
+		return ArchiveHead{}, ErrServerlessUnavailable
 	}
 	size, readErr := strconv.ParseInt(reply.Header.Get("Content-Length"), 10, 64)
 	fact := ArchiveFact{Key: key, SHA256: reply.Header.Get("x-cos-meta-sha256"), SizeBytes: size}
-	if readErr != nil || !fact.Valid() || reply.Header.Get("x-cos-meta-size-bytes") != strconv.FormatInt(size, 10) {
-		return ArchiveFact{}, ErrArchiveIntegrity
+	if reply.StatusCode != http.StatusOK || readErr != nil || !fact.Valid() || reply.Header.Get("x-cos-meta-size-bytes") != strconv.FormatInt(size, 10) {
+		return ArchiveHead{}, ErrArchiveIntegrity
 	}
-	return fact, nil
+	return ArchiveHead{ArchiveFact: fact, Status: reply.StatusCode, ETag: reply.Header.Get("ETag")}, nil
 }
 
-func (c *tencentServerlessCOS) Verify(ctx context.Context, fact ArchiveFact) error {
+func (c *tencentServerlessCOS) Verify(ctx context.Context, fact ArchiveFact) (string, error) {
 	return c.download(ctx, fact, io.Discard)
 }
 
-func (c *tencentServerlessCOS) download(ctx context.Context, fact ArchiveFact, destination io.Writer) error {
+func (c *tencentServerlessCOS) download(ctx context.Context, fact ArchiveFact, destination io.Writer) (string, error) {
 	reply, err := c.client.Object.Get(ctx, fact.Key, nil)
 	if err != nil {
-		return ErrServerlessUnavailable
+		return "", ErrServerlessUnavailable
 	}
 	defer reply.Body.Close()
-	return copyVerifiedArchive(destination, reply.Body, fact)
+	if err = copyVerifiedArchive(destination, reply.Body, fact); err != nil {
+		return "", err
+	}
+	return reply.Header.Get("ETag"), nil
 }
 
 func copyVerifiedArchive(destination io.Writer, source io.Reader, fact ArchiveFact) error {

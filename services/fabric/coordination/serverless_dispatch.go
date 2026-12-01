@@ -30,6 +30,7 @@ type LifecycleIntent struct {
 	Plan                                           *api.ResourcePlanSnapshot
 	Current                                        *ResourceResult
 	Archive                                        fabric.ArchiveFact
+	ArchiveAttempt                                 *fabric.ArchiveAttempt
 }
 
 type StopResourcesIntent = LifecycleIntent

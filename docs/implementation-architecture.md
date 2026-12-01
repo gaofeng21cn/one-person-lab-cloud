@@ -123,6 +123,18 @@ reads are forbidden.
   and fences `90d` cold-archive expiration (`expire_workspace_archive` -> `needs_attention`) for explicit
   customer/operator closeout rather than silent automated archive deletion.
 
+For a Tencent serverless archive, Fabric records private provider observations on
+the original `fabric.resource_actions` row in `approved_input.archiveObservations`.
+The row binds the observed COS `objectKey`, `contentSha256`, and `sizeBytes` to
+the original `diskId`, `pvcUid`, and `pvName`. Fabric commits the successful COS
+`headStatus` and `headAtMs` plus the full GET checksum completion time
+(`verifiedAtMs`) before releasing the claim. `releaseRequestedAtMs` dates the
+first recorded UID-bound PVC DELETE invocation. `releaseAcknowledgedAtMs` records
+a successful response to that invocation. `diskAbsentAtMs` dates a successful
+zero-result CBS lookup for the original disk after the PVC and PV disappeared.
+Missing observations, including lost acknowledgements or historical request
+times, stay absent. Recycle-bin retention needs separate provider evidence.
+
 ### TKE BuildKit execution
 
 Build selects the installation's static builder through `OPL_BUILD_BUILDER`.

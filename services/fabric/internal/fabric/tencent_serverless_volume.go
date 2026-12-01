@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	storagev1 "k8s.io/api/storage/v1"
@@ -154,6 +155,10 @@ func (p *TencentServerlessProvider) ReadVolume(ctx context.Context, in Serverles
 // The CSI Delete reclaim path sends the disk release. Subsequent attempts read
 // the original PV and CBS ID and report success only after both are absent.
 func (p *TencentServerlessProvider) ReleaseVolume(ctx context.Context, in ServerlessVolumeIntent, volume StorageVolume) error {
+	return p.releaseVolume(ctx, in, volume, nil)
+}
+
+func (p *TencentServerlessProvider) releaseVolume(ctx context.Context, in ServerlessVolumeIntent, volume StorageVolume, observations *ArchiveObservations) error {
 	if err := p.mutationAllowed(); err != nil {
 		return err
 	}
@@ -173,7 +178,15 @@ func (p *TencentServerlessProvider) ReleaseVolume(ctx context.Context, in Server
 			}
 		}
 		if claim.DeletionTimestamp == nil {
-			if err = claims.Delete(ctx, claim.Name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &claim.UID}}); err != nil && !apierrors.IsNotFound(err) {
+			requestedAt := time.Now().UnixMilli()
+			err = claims.Delete(ctx, claim.Name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &claim.UID}})
+			if observations != nil && observations.ReleaseRequestedAtMs == 0 {
+				observations.ReleaseRequestedAtMs = requestedAt
+				if err == nil {
+					observations.ReleaseAcknowledgedAtMs = time.Now().UnixMilli()
+				}
+			}
+			if err != nil && !apierrors.IsNotFound(err) {
 				return err
 			}
 		}
@@ -198,6 +211,9 @@ func (p *TencentServerlessProvider) ReleaseVolume(ctx context.Context, in Server
 	}
 	if disk != nil {
 		return ErrServerlessPending
+	}
+	if observations != nil && observations.DiskAbsentAtMs == 0 {
+		observations.DiskAbsentAtMs = time.Now().UnixMilli()
 	}
 	return nil
 }
