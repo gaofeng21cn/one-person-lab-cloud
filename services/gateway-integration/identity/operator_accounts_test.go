@@ -144,16 +144,6 @@ func TestOperatorAccountsEnrichUsageFailureKeepsIndependentKeyCounts(t *testing.
 			}
 			w.WriteHeader(http.StatusBadGateway)
 			return
-			stats := map[string]any{}
-			for _, id := range body.UserIDs {
-				stats[strconv.FormatInt(id, 10)] = map[string]any{
-					"user_id":           id,
-					"today_actual_cost": "1.250000",
-					"total_actual_cost": "9.500000",
-					"by_platform":       []any{},
-				}
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"stats": stats}})
 		case strings.HasPrefix(r.URL.Path, "/api/v1/admin/users/") && strings.HasSuffix(r.URL.Path, "/api-keys"):
 			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"total": 2}})
 		default:
