@@ -88,7 +88,8 @@ try {
   const result = page.getByRole("region", { name: "构建结果" });
   const artifact = await result.getByText(/^sha256:[a-f0-9]{64}$/).textContent();
   assert.match(artifact || "", /^sha256:[a-f0-9]{64}$/);
-  const version = await page.getByRole("region", { name: "已就绪版本" }).locator("p").first().textContent();
+  const versionReadback = page.getByRole("region", { name: "已就绪版本读回", exact: true }).getByText(/^capv_[a-z0-9]+$/);
+  const version = await versionReadback.textContent();
   assert.ok(version?.startsWith("capv_"));
   const output = "output/cloud625-publisher-browser";
   await mkdir(output, { recursive: true });
@@ -96,7 +97,8 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("button", { name: "刷新构建状态", exact: true }).click();
   await page.getByRole("heading", { name: "版本已就绪", exact: true }).waitFor();
-  assert.equal(await page.getByRole("region", { name: "已就绪版本" }).locator("p").first().textContent(), version);
+  await page.locator(".publisher-technical-details > summary").click();
+  assert.equal(await versionReadback.textContent(), version);
   await page.setViewportSize({ width: 390, height: 844 });
   if (await page.locator(".sidebar.open").count()) await page.locator(".sidebar-close").click();
   await page.waitForFunction(() => (document.querySelector(".sidebar")?.getBoundingClientRect().right || 0) <= 1);
