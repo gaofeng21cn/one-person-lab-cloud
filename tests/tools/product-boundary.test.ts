@@ -13,6 +13,7 @@ const workflows = [
   "clean-host-qualification.yml",
   "cloud-business-readback.yml",
   "codeql.yml",
+  "daily-release.yml",
   "pull-request-ci.yml",
   "qualification.yml",
   "release-opl-cloud-image.yml",
@@ -61,7 +62,7 @@ async function mutateContract(directory: string, mutate: (contract: any) => void
   await writeFile(path, `${JSON.stringify(contract, null, 2)}\n`);
 }
 
-test("the real boundary check accepts the single Candidate workflow", async () => {
+test("the real boundary check accepts Candidate and forward Release workflows", async () => {
   const directory = await boundaryFixture();
   try {
     const result = validate(directory);

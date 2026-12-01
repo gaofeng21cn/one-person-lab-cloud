@@ -43,10 +43,10 @@ jobs:
           ref: ${{ github.sha }}
           path: distribution-authority
           persist-credentials: false
-      - name: Set up Node 24
+      - name: Set up Node 26
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: "24"
+          node-version: "26"
       - name: Resolve completed publication run and sealed artifact
         id: authority
         env:
@@ -66,34 +66,37 @@ jobs:
             '(.id | tostring) == $run_id and
              .repository.full_name == $repository and
              .path == ".github/workflows/release-opl-cloud-image.yml" and
-             .event == "workflow_dispatch" and .head_branch == "main" and
+             ((.event == "workflow_dispatch" and .head_branch == "main") or
+              (.event == "push" and (.head_branch == "main" or (.head_branch | test("^v0\\.[0-9]+\\.[0-9]+$"))))) and
              .status == "completed" and .conclusion == "success" and
              (.head_sha | test("^[0-9a-f]{40}$"))' \
             <<< "$run_json" >/dev/null
 
           workflow_sha="$(jq -r .head_sha <<< "$run_json")"
-          workflow_ref="refs/heads/$(jq -r .head_branch <<< "$run_json")"
+          source_ref="$(jq -r .head_branch <<< "$run_json")"
+          workflow_ref="refs/heads/$source_ref"
+          if [ "$source_ref" != main ]; then workflow_ref="refs/tags/$source_ref"; fi
+          run_attempt="$(jq -r .run_attempt <<< "$run_json")"
+          [[ "$run_attempt" =~ ^[1-9][0-9]*$ ]]
+          expected="opl-cloud-publication-$run_attempt"
           artifacts_json="$(gh api "repos/$PRODUCT_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100")"
-          artifact_name="$(jq -r \
-            --arg prefix "opl-cloud-publication-admission-" \
-            --arg run_id "$run_id" \
-            '[.artifacts[] | select(.name | startswith($prefix)) |
-              select(.expired == false and (.workflow_run.id | tostring) == $run_id)] |
-              if length == 1 then .[0].name else empty end' \
-            <<< "$artifacts_json")"
-          if [[ "$artifact_name" =~ ^opl-cloud-publication-admission-([0-9a-f]{40})-[1-9][0-9]*$ ]]; then
-            product_sha="${BASH_REMATCH[1]}"
-          else
-            exit 1
+          if ! jq -e --arg name "$expected" --arg run_id "$run_id" '
+              [.artifacts[] | select(.name == $name and .expired == false and (.workflow_run.id | tostring) == $run_id)] | length == 1
+            ' <<< "$artifacts_json" >/dev/null; then
+            # A verified already-published tag or an ineligible dispatch has no new publication.
+            gh api "repos/$PRODUCT_REPOSITORY/actions/runs/$run_id/jobs?per_page=100" |
+              jq -e 'any(.jobs[]; .name == "publish" and .conclusion == "skipped")' >/dev/null
+            exit 0
           fi
           {
             echo "run_id=$run_id"
-            echo "artifact_name=$artifact_name"
-            echo "product_sha=$product_sha"
+            echo "artifact_name=$expected"
+            echo "event=$(jq -r .event <<< "$run_json")"
             echo "workflow_sha=$workflow_sha"
             echo "workflow_ref=$workflow_ref"
           } >> "$GITHUB_OUTPUT"
       - name: Download sealed publication checkpoint
+        if: steps.authority.outputs.artifact_name != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: ${{ steps.authority.outputs.artifact_name }}
@@ -101,8 +104,10 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ steps.authority.outputs.run_id }}
       - name: Validate publication identity and provenance
+        if: steps.authority.outputs.artifact_name != ''
         env:
-          PRODUCT_SHA: ${{ steps.authority.outputs.product_sha }}
+          PUBLICATION_EVENT: ${{ steps.authority.outputs.event }}
+          PUBLICATION_RUN_ID: ${{ steps.authority.outputs.run_id }}
           PUBLICATION_WORKFLOW_SHA: ${{ steps.authority.outputs.workflow_sha }}
           PUBLICATION_WORKFLOW_REF: ${{ steps.authority.outputs.workflow_ref }}
         shell: bash
@@ -110,46 +115,44 @@ jobs:
           set -euo pipefail
           manifest="artifacts/publication/release/opl-cloud-release.json"
           provenance="artifacts/publication/release-provenance.json"
-          test -s "$manifest"
-          test -s "$provenance"
-          jq -e --arg repository "$PRODUCT_REPOSITORY" --arg product_sha "$PRODUCT_SHA" '
-            .schemaVersion == 4 and .productRepository == $repository and .source.sha == $product_sha and
-            .acceptance == "installation_and_source_paths" and .installation.status == "deployment_verified" and
-            .qualifications.sourcePaths.status == "source_verified" and .qualifications.sourcePaths.productSha == $product_sha and .qualifications.sourcePaths.productTree == .source.tree and
-            .qualifications.sourcePaths.paidBusinessExecuted == false and .qualifications.sourcePaths.customerReadsExecuted == false and
-            .qualifications.bundleInstallability.repository == $repository and
-            (.qualifications.bundleInstallability.workflowRunId | test("^[1-9][0-9]*$")) and
-            (.qualifications.bundleInstallability.receiptDigest | test("^sha256:[0-9a-f]{64}$")) and
-            (.qualifications | has("business") or has("customer") or has("instance") | not)
-          ' "$manifest" >/dev/null
-          jq -e --slurpfile manifest "$manifest" --arg workflow_sha "$PUBLICATION_WORKFLOW_SHA" --arg workflow_ref "$PUBLICATION_WORKFLOW_REF" '
-            $manifest[0] as $m | .schemaVersion == 4 and .workflowSha == $workflow_sha and .workflowRef == $workflow_ref and
-            .productRepository == $m.productRepository and .releaseTag == $m.releaseTag and .acceptance == $m.acceptance and
-            .candidateReceiptDigest == $m.candidate.receiptDigest and .imageDigest == $m.candidate.image.digest and
-            .installation == $m.installation and .evidenceClasses.businessSourcePaths == $m.qualifications.sourcePaths and
-            .evidenceClasses.instanceDeployment == $m.installation and
-            .evidenceClasses.bundleInstallability == $m.qualifications.bundleInstallability and
-            .qualification.sourcePathsDigest == $m.qualifications.sourcePaths.receiptDigest and
-            .qualification.bundleInstallabilityDigest == $m.qualifications.bundleInstallability.receiptDigest
-          ' "$provenance" >/dev/null
-          release_tag="$(jq -r .releaseTag "$manifest")"
-          image_digest="$(jq -r .candidate.image.digest "$manifest")"
-          [[ "$release_tag" =~ ^v0\.[0-9]+\.[0-9]+$ ]]
-          [[ "$image_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          node distribution-authority/tools/cloud-portable-assets.ts validate-release artifacts/publication/release
+          jq -e --slurpfile manifest "$manifest" --arg repository "$PRODUCT_REPOSITORY" --arg run "$PUBLICATION_RUN_ID" \
+            --arg sha "$PUBLICATION_WORKFLOW_SHA" --arg ref "$PUBLICATION_WORKFLOW_REF" \
+            --arg digest "sha256:$(sha256sum "$manifest" | cut -d ' ' -f 1)" '
+              $manifest[0] as $m | $m.schemaVersion == 5 and $m.provenance.workflowRepository == $repository and
+              $m.provenance.workflowRunId == $run and $m.provenance.workflowSha == $sha and $m.provenance.workflowRef == $ref and
+              .manifest == $m and .manifestDigest == $digest and
+              (.bundleInstallabilityDigest | test("^sha256:[0-9a-f]{64}$")) and
+              (if .cleanHostReceiptDigest == null then ($ENV.PUBLICATION_EVENT == "workflow_dispatch")
+               else (.cleanHostReceiptDigest | test("^sha256:[0-9a-f]{64}$")) end)
+            ' "$provenance" >/dev/null
           {
-            echo "RELEASE_TAG=$release_tag"
-            echo "EXPECTED_IMAGE_DIGEST=$image_digest"
+            echo "RELEASE_TAG=$(jq -r .version "$manifest")"
+            echo "EXPECTED_IMAGE_DIGEST=$(jq -r .cloudImage.indexDigest "$manifest")"
             echo "PUBLICATION_WORKFLOW_SHA=$PUBLICATION_WORKFLOW_SHA"
             echo "PUBLICATION_WORKFLOW_REF=$PUBLICATION_WORKFLOW_REF"
           } >> "$GITHUB_ENV"
       - name: Set up Docker Buildx
+        if: steps.authority.outputs.artifact_name != ''
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
       - name: Read back GHCR without publication credentials
+        if: steps.authority.outputs.artifact_name != ''
         shell: bash
         run: |
           set -euo pipefail
           test "$(docker buildx imagetools inspect "$IMAGE_REPOSITORY:$RELEASE_TAG" --format '{{.Manifest.Digest}}')" = "$EXPECTED_IMAGE_DIGEST"
+          latest="$(curl -fsSL "https://api.github.com/repos/$PRODUCT_REPOSITORY/releases/latest" | jq -er '.tag_name')"
+          if [ "$latest" = "$RELEASE_TAG" ]; then
+            latest_digest="$EXPECTED_IMAGE_DIGEST"
+          else
+            [[ "$latest" =~ ^v0\.[0-9]+\.[0-9]+$ ]]
+            test "$(printf '%s\n' "$latest" "$RELEASE_TAG" | sort -V | tail -1)" = "$latest"
+            latest_manifest="$(curl -fsSL "https://github.com/$PRODUCT_REPOSITORY/releases/download/$latest/opl-cloud-release.json")"
+            latest_digest="$(jq -er --arg version "$latest" 'select(.version == $version).cloudImage.indexDigest' <<< "$latest_manifest")"
+          fi
+          test "$(docker buildx imagetools inspect "$IMAGE_REPOSITORY:latest" --format '{{.Manifest.Digest}}')" = "$latest_digest"
       - name: Read back public GitHub Release bytes anonymously
+        if: steps.authority.outputs.artifact_name != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -161,6 +164,7 @@ jobs:
           actual_names="$(jq -r '.assets[].name' "$RUNNER_TEMP/public-release.json" | sort)"
           test "$(jq -r .tag_name "$RUNNER_TEMP/public-release.json")" = "$RELEASE_TAG"
           test "$(jq -r .draft "$RUNNER_TEMP/public-release.json")" = false
+          test "$(jq -r .prerelease "$RUNNER_TEMP/public-release.json")" = false
           test "$actual_names" = "$expected_names"
           mkdir -p artifacts/public-readback
           while IFS= read -r name; do
@@ -171,7 +175,12 @@ jobs:
           node distribution-authority/tools/cloud-portable-assets.ts validate-release artifacts/public-readback
           (cd artifacts/public-readback && sha256sum --check --strict SHA256SUMS)
           cmp artifacts/public-readback/opl-cloud-release.json artifacts/publication/release/opl-cloud-release.json
+          cmp artifacts/public-readback/SHA256SUMS artifacts/publication/release/SHA256SUMS
+          for arch in amd64 arm64; do
+            test "$(tar -tzf "artifacts/public-readback/opl-cloud-linux-$arch.tar.gz")" = opl-cloud
+          done
       - name: Verify public asset attestations
+        if: steps.authority.outputs.artifact_name != ''
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -193,9 +202,14 @@ jobs:
               map(select(.verificationResult.statement.predicate == $expected[0])) | length >= 1
             ' <<< "$verification" >/dev/null
           }
+          for attempt in 1 2 3; do
+            if verify_asset artifacts/public-readback/opl-cloud-release.json; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 2
+          done
           export -f verify_asset
           # The worker expands its positional argument after xargs supplies the asset.
           # shellcheck disable=SC2016
-          printf '%s\0' artifacts/public-readback/* |
+          find artifacts/public-readback -type f ! -name opl-cloud-release.json -print0 |
             xargs -0 -n 1 -P 4 bash -euo pipefail -c 'verify_asset "$1"' _
           printf 'Published and publicly read back %s at %s\n' "$IMAGE_REPOSITORY@$EXPECTED_IMAGE_DIGEST" "$RELEASE_TAG"

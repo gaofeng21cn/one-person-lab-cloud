@@ -23,6 +23,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readInstallationBundle } from "../deploy/portable/installer-manifest.mjs";
 import { join, resolve } from 'node:path';
 
 export const INSTALLABILITY_RECEIPT_KIND = "opl_cloud_bundle_installability";
@@ -306,7 +307,7 @@ export async function verifyBundleInstallability({ bundle, installDir, contract,
   const template = await readFile(join(bundle, "opl-cloud.env.example"), "utf8");
   const publishedCompose = await readFile(join(bundle, "compose.cloud.yaml"), "utf8");
   const localV2Compose = await readFile(join(bundle, "compose.local-v2.yaml"), "utf8");
-  const manifestBytes = manifest ?? JSON.parse(await readFile(join(bundle, "opl-cloud-candidate.json"), "utf8"));
+  const manifestBytes = manifest ?? (await readInstallationBundle(bundle, bundledContract)).manifest;
 
   const facts = bundleInstallabilityFacts({
     template, publishedCompose, localV2Compose, manifest: manifestBytes,
@@ -334,8 +335,8 @@ export async function verifyBundleInstallability({ bundle, installDir, contract,
     schemaVersion: 1,
     project: "opl-cloud",
     imageRef: String(manifestBytes.cloudImage?.indexRef || ""),
-    sourceSha: String(manifestBytes.product?.sha || ""),
-    sourceTree: String(manifestBytes.product?.tree || ""),
+    sourceSha: String((manifestBytes.source ?? manifestBytes.product)?.sha || ""),
+    sourceTree: String((manifestBytes.source ?? manifestBytes.product)?.tree || ""),
     values: Object.fromEntries(facts.values),
     updatedAt: new Date().toISOString(),
   }, null, 2)}\n`, { mode: 0o600 });
@@ -368,8 +369,8 @@ export async function verifyBundleInstallability({ bundle, installDir, contract,
     entrypoint: String(declaration.entrypoint || ""),
     contract: String(declaration.contract || ""),
     imageRef: String(manifestBytes.cloudImage?.indexRef || ""),
-    productSha: String(manifestBytes.product?.sha || ""),
-    productTree: String(manifestBytes.product?.tree || ""),
+    productSha: String((manifestBytes.source ?? manifestBytes.product)?.sha || ""),
+    productTree: String((manifestBytes.source ?? manifestBytes.product)?.tree || ""),
     installedFacts,
     manualFacts,
     composeVersion,
