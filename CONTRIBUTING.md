@@ -100,13 +100,12 @@ establish enforcement across existing Codex sessions.
    An independent agent may perform ordinary technical review against the exact
    head and base. Production, money and resource changes require their owner
    review and explicit authorization.
-5. Merge only after CI succeeds for the current revision, including `validate`,
-   and actual branch protection, applicable review and merge authorization
-   requirements are satisfied. Delete the branch after merge.
+5. Complete the current CI, review and merge requirements after reading live
+   branch protection. Delete the branch after merge when a PR was used.
 
-Direct pushes and force pushes are not the normal path. An administrator may
-bypass the PR path only for a time-critical repository or production recovery, and
-must leave the reason and final readback in a pull request or incident record.
+During owner-led active development, an explicitly authorized direct push is
+valid when `main` is unprotected. Use the normal PR path when protection is
+enabled. Force pushes remain separate and require their own authorization.
 
 Before editing, name the primary module and canonical owner using the current
 inventory in `docs/implementation-architecture.md`. Cross-service behavior uses

@@ -183,9 +183,9 @@ distinct; do not establish another Cloud writer.
 
 ### Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. `main` is
-protected by the strict `validate` aggregate check and resolved review
-conversations; production and deployment claims still require their separate
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. The live
+branch settings decide whether a change uses a direct owner-authorized push or a
+protected PR path. Production and deployment claims still require their separate
 authorization and evidence gates.
 
 ### Minimum Checks

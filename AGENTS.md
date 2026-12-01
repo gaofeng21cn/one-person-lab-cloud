@@ -23,16 +23,10 @@ Instance, Sub2API and Framework remain separate authorities.
   worktree is not an ordinary prerequisite.
 - Follow [the PR flow](DEV_GUIDE.md#ordinary-pull-request-flow) for PR delivery.
   Keep commit, push, PR, merge, publish and deployment actions within the user's
-  authorization; passing checks or technical review grants no further authority.
-  `main` branch protection forbids direct pushes, not owner PR merges: when the
-  repository owner authorizes landing, pushing or aligning changes to `main`,
-  read back live branch protection and PR status, wait for all required checks
-  to pass (`mergeStateStatus: CLEAN`), and when `required_approving_review_count`
-  is `0`, merge via normal `gh pr merge --delete-branch` (never `--admin` or
-  bypassing protection) and fast-forward local `main` to `origin/main`. Pause
-  at an open PR only if approving reviews are actually required
-  (`required_approving_review_count > 0`), required checks fail, or the user
-  explicitly asked to stop before merging.
+  authorization. Read the live branch protection before choosing the delivery
+  path. When the owner authorizes a direct push and `main` is unprotected, push
+  the verified commit directly. When protection is enabled, use the normal PR
+  path and satisfy its current checks and review requirements.
 - New GitHub-visible text is English: commits, PRs, Issues, comments and Release
   notes. Replies to another person's text use that person's language; existing
   historical text and original quotations retain their language.
