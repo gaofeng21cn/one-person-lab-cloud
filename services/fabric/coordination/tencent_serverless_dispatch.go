@@ -152,7 +152,7 @@ func (d *tencentServerlessDispatcher) ArchiveResources(ctx context.Context, in A
 	if err != nil {
 		return ArchiveResourcesResult{}, err
 	}
-	fact, err := d.provider.ArchiveVolume(ctx, volume, in.Current.Storage)
+	fact, err := d.provider.ArchiveVolume(ctx, volume, in.Current.Storage, in.ArchiveAttempt)
 	return ArchiveResourcesResult{Archive: fact, PodAbsent: err == nil}, err
 }
 

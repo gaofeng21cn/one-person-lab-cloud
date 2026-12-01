@@ -26,6 +26,7 @@ type lifecycleCommand struct {
 	kind, workspace, set, version, actionID                  string
 	obligation, receipt, instanceRef, archiveKey, archiveSHA string
 	days                                                     int32
+	archiveAttempt                                           *fabric.ArchiveAttempt
 }
 
 func (s *Service) StopResources(ctx context.Context, r *api.StopResourcesCommand) (*api.ResourceReadback, error) {
@@ -251,6 +252,9 @@ func (s *Service) mutateLifecycle(ctx context.Context, c lifecycleCommand) (*api
 		return nil, status.Error(codes.InvalidArgument, "resource lifecycle input invalid")
 	}
 	starting := c.kind == "start" || c.kind == "restore"
+	if c.kind == "archive" {
+		c.archiveAttempt = &fabric.ArchiveAttempt{}
+	}
 	claimTransaction := true
 	for {
 		tx, err := s.DB.BeginTx(ctx, nil)
@@ -303,9 +307,9 @@ func (s *Service) lifecycleAttempt(ctx context.Context, tx *sql.Tx, c lifecycleC
 	}
 	var matches bool
 	var state string
-	var replay []byte
-	err = tx.QueryRowContext(ctx, `SELECT COALESCE(approved_input->'request'=$2::jsonb,false),observation_result,approved_input->'readback'
-		FROM fabric.resource_actions WHERE command_id=$1`, c.actionID, frozen).Scan(&matches, &state, &replay)
+	var replay, observationsJSON []byte
+	err = tx.QueryRowContext(ctx, `SELECT COALESCE(approved_input->'request'=$2::jsonb,false),observation_result,approved_input->'readback',approved_input->'archiveObservations'
+		FROM fabric.resource_actions WHERE command_id=$1`, c.actionID, frozen).Scan(&matches, &state, &replay, &observationsJSON)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fail(persistenceError(err))
 	}
@@ -377,7 +381,17 @@ func (s *Service) lifecycleAttempt(ctx context.Context, tx *sql.Tx, c lifecycleC
 		return fail(persistenceError(err))
 	}
 	intent := LifecycleIntent{TenantID: set.tenant, WorkspaceID: set.workspace, ResourceSetID: c.set, ActionID: c.actionID, Plan: set.plan, Current: current, Archive: set.archive}
+	if c.kind == "archive" && set.provider == providerTencentTKEServerless {
+		intent.ArchiveAttempt = c.archiveAttempt
+		intent.ArchiveAttempt.Observations = fabric.ArchiveObservations{}
+		if len(observationsJSON) > 0 && json.Unmarshal(observationsJSON, &intent.ArchiveAttempt.Observations) != nil {
+			return fail(status.Error(codes.DataLoss, "invalid archive observations"))
+		}
+	}
 	out, err := runLifecycle(ctx, tx, dispatch, c, set, intent)
+	if errors.Is(err, fabric.ErrArchiveCheckpoint) {
+		return nil, true, nil
+	}
 	if err != nil {
 		return fail(err)
 	}
@@ -416,7 +430,30 @@ func runLifecycle(ctx context.Context, tx *sql.Tx, d resourceLifecycleDispatcher
 			return nil, persistenceError(err)
 		}
 	case "archive":
+		var previous fabric.ArchiveObservations
+		if in.ArchiveAttempt != nil {
+			previous = in.ArchiveAttempt.Observations
+		}
 		result, err := d.ArchiveResources(ctx, in)
+		if in.ArchiveAttempt != nil && previous != in.ArchiveAttempt.Observations {
+			raw, marshalErr := json.Marshal(in.ArchiveAttempt.Observations)
+			if marshalErr != nil {
+				return nil, marshalErr
+			}
+			if _, saveErr := tx.ExecContext(ctx, `UPDATE fabric.resource_actions SET approved_input=approved_input || jsonb_build_object('archiveObservations',$2::jsonb),
+				updated_at=clock_timestamp() WHERE command_id=$1 AND observation_result='unknown'`, c.actionID, raw); saveErr != nil {
+				return nil, persistenceError(saveErr)
+			}
+			if err != nil {
+				// An unknown action retains its actual provider observations across reconciliation and restart.
+				if commitErr := tx.Commit(); commitErr != nil {
+					return nil, persistenceError(commitErr)
+				}
+				if errors.Is(err, fabric.ErrArchiveCheckpoint) {
+					return nil, err
+				}
+			}
+		}
 		if err != nil || !result.PodAbsent || !result.Archive.Valid() {
 			return nil, lifecycleProviderError(err)
 		}

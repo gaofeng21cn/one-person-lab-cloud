@@ -2,7 +2,16 @@ package fabric
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
+	cosapi "github.com/tencentyun/cos-go-sdk-v5"
+	"io"
+	"k8s.io/apimachinery/pkg/runtime"
+	ktesting "k8s.io/client-go/testing"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -20,12 +29,12 @@ type archiveCOSFixture struct {
 	verifyCalls        int
 }
 
-func (c *archiveCOSFixture) Head(context.Context, string) (ArchiveFact, error) {
-	return c.head, c.headErr
+func (c *archiveCOSFixture) Head(context.Context, string) (ArchiveHead, error) {
+	return ArchiveHead{ArchiveFact: c.head, Status: 200, ETag: "object-v1"}, c.headErr
 }
-func (c *archiveCOSFixture) Verify(context.Context, ArchiveFact) error {
+func (c *archiveCOSFixture) Verify(context.Context, ArchiveFact) (string, error) {
 	c.verifyCalls++
-	return c.verifyErr
+	return "object-v1", c.verifyErr
 }
 func (*archiveCOSFixture) SignGET(context.Context, string, time.Duration) (string, error) {
 	return "", nil
@@ -38,12 +47,14 @@ func TestServerlessArchiveRetainsVolumeUntilCOSAndJobVerify(t *testing.T) {
 		headErr, verifyErr error
 		job                batchv1.JobConditionType
 		deletes            bool
+		lostResponse       bool
 	}{
 		{name: "COS unknown", headErr: ErrServerlessUnavailable, job: batchv1.JobComplete},
 		{name: "SHA mismatch", verifyErr: ErrArchiveIntegrity, job: batchv1.JobComplete},
 		{name: "previous job missing"},
 		{name: "job failed", job: batchv1.JobFailed},
 		{name: "confirmed archive", job: batchv1.JobComplete, deletes: true},
+		{name: "delete succeeded response lost", job: batchv1.JobComplete, deletes: true, lostResponse: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -79,17 +90,57 @@ func TestServerlessArchiveRetainsVolumeUntilCOSAndJobVerify(t *testing.T) {
 				disk:    func(context.Context, string, string) (*serverlessDisk, error) { return nil, nil },
 			}
 			volume := StorageVolume{ProviderRequestID: "claim-uid", ProviderResourceID: "disk-bssd", ProviderData: map[string]string{"pv": "pv-bssd"}}
-			if _, err = provider.ArchiveVolume(ctx, in, volume); err == nil {
+			attempt := &ArchiveAttempt{}
+			if tt.lostResponse {
+				client.PrependReactor("delete", "persistentvolumeclaims", func(action ktesting.Action) (bool, runtime.Object, error) {
+					deleteAction := action.(ktesting.DeleteAction)
+					err := client.Tracker().Delete(action.GetResource(), action.GetNamespace(), deleteAction.GetName())
+					if err != nil {
+						t.Fatal(err)
+					}
+					return true, nil, io.ErrUnexpectedEOF
+				})
+			}
+			if _, err = provider.ArchiveVolume(ctx, in, volume, attempt); err == nil {
 				t.Fatal("first attempt must await provider evidence")
+			}
+			if tt.deletes {
+				if !errors.Is(err, ErrArchiveCheckpoint) || attempt.Observations.VerifiedAtMs < attempt.Observations.HeadAtMs || attempt.Observations.HeadAtMs == 0 || attempt.Observations.HeadStatus != 200 {
+					t.Fatalf("unusable checkpoint: %+v, %v", attempt.Observations, err)
+				}
+				if _, readErr := client.CoreV1().PersistentVolumeClaims("workspaces").Get(ctx, in.Name(), metav1.GetOptions{}); readErr != nil {
+					t.Fatal(readErr)
+				}
+				changed := volume
+				changed.ProviderResourceID = "disk-replaced"
+				if _, err = provider.ArchiveVolume(ctx, in, changed, attempt); !errors.Is(err, ErrLaunchStageBindingConflict) {
+					t.Fatalf("unbound disk: %v", err)
+				}
+				_, err = provider.ArchiveVolume(ctx, in, volume, attempt)
+				if tt.lostResponse && !errors.Is(err, io.ErrUnexpectedEOF) || !tt.lostResponse && !errors.Is(err, ErrServerlessPending) {
+					t.Fatalf("delete readback=%v", err)
+				}
 			}
 			_, err = client.CoreV1().PersistentVolumeClaims("workspaces").Get(ctx, in.Name(), metav1.GetOptions{})
 			if tt.deletes {
 				if !apierrors.IsNotFound(err) || cos.verifyCalls != 1 {
 					t.Fatalf("PVC readback=%v verify calls=%d", err, cos.verifyCalls)
 				}
-				got, err := provider.ArchiveVolume(ctx, in, volume)
-				if err != nil || got != fact {
+				first := attempt.Observations
+				if first.DiskID != volume.ProviderResourceID || first.ReleaseRequestedAtMs == 0 || (first.ReleaseAcknowledgedAtMs == 0) != tt.lostResponse || first.DiskAbsentAtMs != 0 {
+					t.Fatalf("release facts=%+v", first)
+				}
+				replay := &ArchiveAttempt{Observations: first}
+				got, err := provider.ArchiveVolume(ctx, in, volume, replay)
+				if err != nil || got != fact || replay.Observations.HeadAtMs != first.HeadAtMs || replay.Observations.ReleaseRequestedAtMs != first.ReleaseRequestedAtMs || replay.Observations.DiskAbsentAtMs == 0 || cos.verifyCalls != 2 {
 					t.Fatalf("archive replay=(%+v,%v)", got, err)
+				}
+				// If the process died after the DELETE but before saving the result, only the
+				// pre-release verification survives. A later absence cannot reconstruct the send.
+				first.ReleaseRequestedAtMs, first.ReleaseAcknowledgedAtMs = 0, 0
+				recovered := &ArchiveAttempt{Observations: first}
+				if _, err := provider.ArchiveVolume(ctx, in, volume, recovered); err != nil || recovered.Observations.ReleaseRequestedAtMs != 0 || recovered.Observations.ReleaseAcknowledgedAtMs != 0 || recovered.Observations.DiskAbsentAtMs == 0 {
+					t.Fatalf("recovered=%+v, error=%v", recovered.Observations, err)
 				}
 			} else if err != nil {
 				t.Fatalf("unverified archive removed original claim: %v", err)
@@ -137,5 +188,39 @@ func TestServerlessArchiveJobKeepsPrivateEgress(t *testing.T) {
 		if _, exists := annotations["eks.tke.cloud.tencent.com/"+suffix]; exists {
 			t.Fatalf("same-region COS Job got EIP annotation: %v", annotations)
 		}
+	}
+}
+
+func TestArchiveCOSObservesHeadAndVerifiedGETIdentity(t *testing.T) {
+	body := "verified"
+	checksum := fmt.Sprintf("%x", sha256.Sum256([]byte(body)))
+	status := http.StatusOK
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "8")
+		w.Header().Set("x-cos-meta-size-bytes", "8")
+		w.Header().Set("x-cos-meta-sha256", checksum)
+		w.Header().Set("ETag", r.Method+"-etag")
+		w.WriteHeader(status)
+		if r.Method == http.MethodGet {
+			_, _ = io.WriteString(w, body)
+		}
+	}))
+	defer server.Close()
+	u, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &tencentServerlessCOS{client: cosapi.NewClient(&cosapi.BaseURL{BucketURL: u}, server.Client())}
+	head, err := store.Head(t.Context(), "archive")
+	if err != nil || head.Status != 200 || head.ETag != "HEAD-etag" || head.SHA256 != checksum {
+		t.Fatalf("head=%+v err=%v", head, err)
+	}
+	got, err := store.Verify(t.Context(), head.ArchiveFact)
+	if err != nil || got != "GET-etag" {
+		t.Fatalf("GET identity=%q err=%v", got, err)
+	}
+	status = http.StatusPartialContent
+	if _, err = store.Head(t.Context(), "archive"); !errors.Is(err, ErrArchiveIntegrity) {
+		t.Fatalf("partial HEAD=%v", err)
 	}
 }

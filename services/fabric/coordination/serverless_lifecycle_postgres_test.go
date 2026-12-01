@@ -125,13 +125,119 @@ func TestLedgerReadsConfirmedArchiveByOriginalActionWithoutExecution(t *testing.
 	}
 }
 
+type serverlessArchiveReplay struct {
+	coordination.ResourceDispatcher
+	t     *testing.T
+	fact  fabric.ArchiveFact
+	calls int
+}
+
+func (*serverlessArchiveReplay) Provider() string { return "tencent-tke-serverless" }
+func (d *serverlessArchiveReplay) ArchiveResources(ctx context.Context, in coordination.ArchiveResourcesIntent) (coordination.ArchiveResourcesResult, error) {
+	d.calls++
+	obs := &in.ArchiveAttempt.Observations
+	switch d.calls {
+	case 1:
+		if *obs != (fabric.ArchiveObservations{}) {
+			d.t.Fatalf("unexpected initial evidence: %+v", obs)
+		}
+		*obs = fabric.ArchiveObservations{ObjectKey: d.fact.Key, ContentSHA256: d.fact.SHA256, SizeBytes: d.fact.SizeBytes, DiskID: "disk-original", PVCUID: "claim-uid", PVName: "pv-original", HeadStatus: 200, HeadAtMs: 100, VerifiedAtMs: 110}
+		return coordination.ArchiveResourcesResult{}, fabric.ErrArchiveCheckpoint
+	case 2:
+		if obs.DiskID != "disk-original" || obs.VerifiedAtMs != 110 {
+			d.t.Fatalf("missing verified checkpoint: %+v", obs)
+		}
+		obs.ReleaseRequestedAtMs = 150
+		return coordination.ArchiveResourcesResult{}, fabric.ErrServerlessUnavailable
+	case 3:
+		if obs.ReleaseRequestedAtMs != 150 || obs.ReleaseAcknowledgedAtMs != 0 {
+			d.t.Fatalf("lost or invented DELETE response: %+v", obs)
+		}
+		obs.DiskAbsentAtMs = 200
+		return coordination.ArchiveResourcesResult{Archive: d.fact, PodAbsent: true}, nil
+	default:
+		d.t.Fatalf("confirmed action called provider again")
+		return coordination.ArchiveResourcesResult{}, nil
+	}
+}
+
+func TestServerlessArchivePersistsObservationsAcrossRequests(t *testing.T) {
+	ctx := t.Context()
+	db := database(t)
+	db.SetMaxOpenConns(1)
+	const setID, workspace, tenant = "set_archive_serverless", "ws_archive_serverless", "tenant"
+	seedOperatorReadSet(t, ctx, db, setID, workspace, tenant)
+	if _, err := db.ExecContext(ctx, `UPDATE fabric.resource_sets SET provider='tencent-tke-serverless', observation_result='confirmed',stopped_at=now() WHERE id=$1`, setID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO fabric.operations(id,tenant_id,actor_id,kind,resource_id,status,stage,observation_result,request_id,accepted_input,result,completed_at)
+		VALUES('prov_archive',$1,'actor','resource_provision',$2,'succeeded','actual_resource_evidence','confirmed','fixture','{}',$3,now())`, tenant, setID, []byte(`{"binding":{"account_id":"account","compute_allocation_id":"compute","storage_volume_id":"storage","data_attachment_id":"attachment","data_attachment_operation_id":"op"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := coordination.New(db, func(context.Context, *api.CallContext, api.AuthorizationActionEnum, *api.AuthorizationResource, ownerservice.ResourceScope) error {
+		return nil
+	}, &operatorCatalogClient{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fact := fabric.ArchiveFact{Key: "archive.tar.zst", SHA256: strings.Repeat("a", 64), SizeBytes: 16}
+	dispatch := &serverlessArchiveReplay{t: t, fact: fact}
+	svc.Dispatcher = dispatch
+	scope := &api.AuthorizationScope{Scope: &api.AuthorizationScope_Tenant{Tenant: &api.TenantScope{TenantId: tenant}}}
+	call := operatorReadCall(scope)
+	wsCtx := ownerservice.WithPeerOwner(ctx, owneridentity.Workspace.Service())
+	prev, err := svc.ReadResources(wsCtx, &api.ResourceReadbackRequest{Context: call, WorkspaceId: workspace, ResourceSetId: setID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := &api.ArchiveResourcesCommand{Context: call, WorkspaceId: workspace, ResourceSetId: setID, ExpectedResourceVersion: prev.GetResourceVersion(), ArchiveActionId: "archive-retry", InstanceAuthorizationReference: "qualification"}
+	if _, err = svc.ArchiveResources(wsCtx, cmd); status.Code(err) != codes.Unavailable {
+		t.Fatalf("first response=%v", err)
+	}
+	var state string
+	var raw []byte
+	read := func() fabric.ArchiveObservations {
+		t.Helper()
+		if err := db.QueryRowContext(ctx, `SELECT observation_result,approved_input->'archiveObservations' FROM fabric.resource_actions WHERE command_id=$1`, cmd.ArchiveActionId).Scan(&state, &raw); err != nil {
+			t.Fatal(err)
+		}
+		var obs fabric.ArchiveObservations
+		if err := json.Unmarshal(raw, &obs); err != nil {
+			t.Fatal(err)
+		}
+		return obs
+	}
+	partial := read()
+	if state != "unknown" || partial.ReleaseRequestedAtMs != 150 || partial.DiskAbsentAtMs != 0 || strings.Contains(string(raw), "releaseAcknowledgedAtMs") {
+		t.Fatalf("partial=%s %s", state, raw)
+	}
+	for range 2 {
+		rb, err := svc.ArchiveResources(wsCtx, cmd)
+		if err != nil || rb.GetArchiveObjectKey() != fact.Key || !rb.GetPodAbsent() {
+			t.Fatalf("replay=%v, err=%v", rb, err)
+		}
+	}
+	final := read()
+	partial.DiskAbsentAtMs = 200
+	if state != "confirmed" || final != partial || dispatch.calls != 3 {
+		t.Fatalf("final=%s %s, calls=%d", state, raw, dispatch.calls)
+	}
+	// A confirmed action from a previous release can still replay with no stage observations.
+	if _, err = db.ExecContext(ctx, `UPDATE fabric.resource_actions SET approved_input=approved_input-'archiveObservations' WHERE command_id=$1`, cmd.ArchiveActionId); err != nil {
+		t.Fatal(err)
+	}
+	if rb, err := svc.ArchiveResources(wsCtx, cmd); err != nil || rb.GetArchiveObjectKey() != fact.Key || dispatch.calls != 3 {
+		t.Fatalf("legacy replay=%v, err=%v", rb, err)
+	}
+}
+
 type startRejectDispatcher struct {
 	coordination.ResourceDispatcher
 	calls    int
 	startErr error
 }
 
-func (*startRejectDispatcher) Provider() string     { return "tencent-tke-serverless" }
+func (*startRejectDispatcher) Provider() string       { return "tencent-tke-serverless" }
 func (*startRejectDispatcher) TenantActiveLimit() int { return 0 }
 func (d *startRejectDispatcher) StartResources(_ context.Context, _ coordination.StartResourcesIntent) (coordination.StartResourcesResult, error) {
 	d.calls++
@@ -194,9 +300,9 @@ func TestStartAndRestoreTerminalRejectionAndPendingSemanticsPostgres(t *testing.
 			Quote: &api.Quote{PeriodDays: proto.Int32(7), DailyUsdMicros: proto.Int64(2000000), TotalUsdMicros: 14000000},
 		}
 		return &api.WalletActionReceiptEvidence{
-			Receipt: &api.Receipt{Id: receiptID, Kind: api.ReceiptKindEnum_RECEIPT_KIND_ENUM_WALLET_ACTION, Owner: api.OwnerEnum_OWNER_ENUM_WORKSPACE, OperationId: proto.String(obID), Outcome: api.ReceiptOutcomeEnum_RECEIPT_OUTCOME_ENUM_CONFIRMED},
-			WalletOperation: &api.WalletOperation{Id: "wop-" + obID, Kind: api.WalletOperationKindEnum_WALLET_OPERATION_KIND_ENUM_CHARGE, Status: api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_CONFIRMED, Purpose: api.WalletOperationPurposeEnum_WALLET_OPERATION_PURPOSE_ENUM_SERVERLESS_CEILING.Enum(), WorkspaceId: proto.String(workspace), AmountUsdMicros: 14000000},
-			QuoteAcceptance: qa,
+			Receipt:             &api.Receipt{Id: receiptID, Kind: api.ReceiptKindEnum_RECEIPT_KIND_ENUM_WALLET_ACTION, Owner: api.OwnerEnum_OWNER_ENUM_WORKSPACE, OperationId: proto.String(obID), Outcome: api.ReceiptOutcomeEnum_RECEIPT_OUTCOME_ENUM_CONFIRMED},
+			WalletOperation:     &api.WalletOperation{Id: "wop-" + obID, Kind: api.WalletOperationKindEnum_WALLET_OPERATION_KIND_ENUM_CHARGE, Status: api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_CONFIRMED, Purpose: api.WalletOperationPurposeEnum_WALLET_OPERATION_PURPOSE_ENUM_SERVERLESS_CEILING.Enum(), WorkspaceId: proto.String(workspace), AmountUsdMicros: 14000000},
+			QuoteAcceptance:     qa,
 			OwnerCommitEvidence: &api.OwnerCommitEvidence{Owner: api.OwnerEnum_OWNER_ENUM_WORKSPACE, OperationId: obID, ResourceId: workspace, Scope: scope, CommittedVersion: 1},
 		}
 	}
