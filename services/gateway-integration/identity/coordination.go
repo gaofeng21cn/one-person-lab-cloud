@@ -81,10 +81,28 @@ func (s *Service) BindWallet(ctx context.Context, r *api.WalletBindingCommand) (
 // obligation is the durability key: a retry, a second worker or a lost response
 // all replay this same command identity instead of moving money twice.
 func (s *Service) Debit(ctx context.Context, r *api.WalletDebitCommand) (*api.WalletOperation, error) {
+	purpose := ""
+	coverageStart, coverageEnd := time.Time{}, time.Time{}
+	switch r.GetPurpose() {
+	case api.WalletOperationPurposeEnum_WALLET_OPERATION_PURPOSE_ENUM_UNSPECIFIED:
+		if r.GetCoverageStart() != nil || r.GetCoverageEnd() != nil || r.CoverageStartMilliseconds != nil || r.CoverageEndMilliseconds != nil {
+			return nil, status.Error(codes.InvalidArgument, "wallet coverage requires a declared charge purpose")
+		}
+	case api.WalletOperationPurposeEnum_WALLET_OPERATION_PURPOSE_ENUM_SERVERLESS_CEILING:
+		start, startErr := resolveTimestampMillis(r.GetCoverageStart(), r.GetCoverageStartMilliseconds())
+		end, endErr := resolveTimestampMillis(r.GetCoverageEnd(), r.GetCoverageEndMilliseconds())
+		if startErr != nil || endErr != nil || start <= 0 || end <= start {
+			return nil, status.Error(codes.InvalidArgument, "serverless ceiling charge requires a valid whole-period coverage window")
+		}
+		purpose = "serverless_ceiling"
+		coverageStart, coverageEnd = time.UnixMilli(start).UTC(), time.UnixMilli(end).UTC()
+	default:
+		return nil, status.Error(codes.InvalidArgument, "wallet debit purpose is not supported")
+	}
 	return s.walletAction(ctx, walletActionRequest{
 		call: r.GetContext(), kind: "charge", workspaceID: r.GetWorkspaceId(), amount: r.GetAmountUsdMicros(),
 		currency: r.GetCurrency(), businessKey: walletBusinessKey(r.GetContext()), obligation: r.GetObligationId(),
-		quoteAcceptanceID: r.GetQuoteAcceptanceId(),
+		quoteAcceptanceID: r.GetQuoteAcceptanceId(), purpose: purpose, coverageStart: coverageStart, coverageEnd: coverageEnd,
 	})
 }
 
@@ -214,6 +232,8 @@ type walletActionRequest struct {
 	businessKey         string
 	obligation          string
 	quoteAcceptanceID   string
+	coverageStart       time.Time
+	coverageEnd         time.Time
 	original            string
 	entitlement         string
 	deletionReceipt     string
@@ -239,6 +259,10 @@ func (s *Service) walletAction(ctx context.Context, req walletActionRequest) (*a
 	}
 	if req.kind == "charge" && req.currency != "USD" {
 		return nil, status.Error(codes.InvalidArgument, "only USD wallet operations are supported")
+	}
+	if req.kind == "charge" && req.purpose == "serverless_ceiling" &&
+		(req.quoteAcceptanceID == "" || req.coverageStart.IsZero() || !req.coverageEnd.After(req.coverageStart)) {
+		return nil, status.Error(codes.InvalidArgument, "serverless ceiling charge lacks its accepted quote period")
 	}
 	tenantID := req.call.GetScope().GetTenant().GetTenantId()
 	if tenantID == "" {
@@ -304,6 +328,8 @@ func (s *Service) walletAction(ctx context.Context, req walletActionRequest) (*a
 		RequestFingerprint:        fingerprint,
 		RefundEntitlementRef:      req.entitlement,
 		Purpose:                   req.purpose,
+		CoverageStart:             req.coverageStart,
+		CoverageEnd:               req.coverageEnd,
 		RefundEntitlementSnapshot: entitlementSnapshot,
 	})
 	if err == ErrGatewayWalletConflict {
@@ -942,7 +968,10 @@ func walletBusinessKey(call *api.CallContext) string {
 }
 
 func walletRequestFingerprint(req walletActionRequest) string {
-	parts := []string{req.kind, req.workspaceID, req.businessKey, req.original, req.entitlement, req.deletionReceipt}
+	parts := []string{req.kind, req.workspaceID, req.businessKey, req.original, req.entitlement, req.deletionReceipt, req.purpose}
+	if !req.coverageStart.IsZero() {
+		parts = append(parts, req.coverageStart.UTC().Format(time.RFC3339Nano), req.coverageEnd.UTC().Format(time.RFC3339Nano))
+	}
 	if req.renewalRejectionRef != "" {
 		parts = append(parts, req.renewalRejectionRef)
 	}

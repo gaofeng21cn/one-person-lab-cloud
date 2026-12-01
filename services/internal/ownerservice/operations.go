@@ -2,6 +2,7 @@ package ownerservice
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,8 +11,10 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	contracts "opl-cloud/packages/contracts/go"
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/services/internal/ownerstore"
 )
@@ -171,7 +174,90 @@ func (o *Operations) toContract(record ownerstore.Operation) (*api.Operation, er
 		pollAfter := int32(checkCadence / time.Second)
 		operation.PollAfterSeconds = &pollAfter
 	}
+	if o.owner == OwnerWorkspace {
+		if err := projectWorkspaceOperationDetails(record, operation); err != nil {
+			return nil, status.Errorf(codes.DataLoss, "Workspace operation %s has invalid lifecycle evidence", record.ID)
+		}
+	}
 	return operation, nil
+}
+
+func projectWorkspaceOperationDetails(record ownerstore.Operation, operation *api.Operation) error {
+	if len(record.Result) == 0 {
+		return nil
+	}
+	var result struct {
+		CapacityPreflight json.RawMessage `json:"serverlessCapacityPreflight"`
+		StopSettlement    json.RawMessage `json:"serverlessStopSettlement"`
+	}
+	if err := json.Unmarshal(record.Result, &result); err != nil {
+		return err
+	}
+	if len(result.CapacityPreflight) > 0 {
+		preflight := &api.ServerlessCapacityPreflight{}
+		if err := protojson.Unmarshal(result.CapacityPreflight, preflight); err != nil || !validWorkspaceCapacityPreflight(preflight) {
+			return errors.New("invalid serverless capacity preflight")
+		}
+		operation.ServerlessCapacityPreflight = preflight
+	}
+	if len(result.StopSettlement) > 0 {
+		settlement := &api.ServerlessStopSettlement{}
+		if err := protojson.Unmarshal(result.StopSettlement, settlement); err != nil || !validWorkspaceStopSettlement(settlement) {
+			return errors.New("invalid serverless stop settlement")
+		}
+		operation.ServerlessStopSettlement = settlement
+	}
+	return nil
+}
+
+func validWorkspaceCapacityPreflight(preflight *api.ServerlessCapacityPreflight) bool {
+	if preflight.GetStage() != api.ServerlessCapacityPreflightStageEnum_SERVERLESS_CAPACITY_PREFLIGHT_STAGE_ENUM_RESOURCE_PREFLIGHT ||
+		preflight.GetObservedAt() == nil || preflight.GetObservedAt().CheckValid() != nil ||
+		strings.TrimSpace(preflight.GetFabricTargetId()) == "" || strings.TrimSpace(preflight.GetRegion()) == "" ||
+		!preflight.GetNetworkIsolationReady() || len(preflight.GetZones()) == 0 {
+		return false
+	}
+	if sourceSHA := preflight.GetSourceSha(); sourceSHA != "" && !validSourceSHA(sourceSHA) {
+		return false
+	}
+	seen := make(map[string]bool, len(preflight.GetZones()))
+	available := false
+	for _, zone := range preflight.GetZones() {
+		name := strings.TrimSpace(zone.GetZone())
+		if name == "" || seen[name] {
+			return false
+		}
+		seen[name] = true
+		available = available || zone.GetAvailable()
+	}
+	return available
+}
+
+func validSourceSHA(value string) bool {
+	if len(value) != 40 {
+		return false
+	}
+	for _, char := range value {
+		if !(char >= '0' && char <= '9') && !(char >= 'a' && char <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func validWorkspaceStopSettlement(settlement *api.ServerlessStopSettlement) bool {
+	if settlement.GetPeriodStart() == nil || settlement.GetPeriodStart().CheckValid() != nil ||
+		settlement.GetStoppedAt() == nil || settlement.GetStoppedAt().CheckValid() != nil ||
+		settlement.GetPeriodDays() <= 0 || settlement.GetUsedDays() < 1 || settlement.GetUnusedDays() < 0 ||
+		settlement.GetUsedDays()+settlement.GetUnusedDays() != settlement.GetPeriodDays() ||
+		settlement.GetStoppedAt().AsTime().Before(settlement.GetPeriodStart().AsTime()) ||
+		settlement.GetCeilingUsdMicros() < 0 || settlement.GetStopRefundUsdMicros() < 0 {
+		return false
+	}
+	used, unused, refund, err := contracts.ServerlessStopRefundMicros(settlement.GetCeilingUsdMicros(),
+		settlement.GetPeriodDays(), settlement.GetPeriodStart().AsTime(), settlement.GetStoppedAt().AsTime())
+	return err == nil && used == settlement.GetUsedDays() && unused == settlement.GetUnusedDays() &&
+		refund == settlement.GetStopRefundUsdMicros()
 }
 
 // operationOwner maps one Cloud owner to the contract's OperationOwner enum.

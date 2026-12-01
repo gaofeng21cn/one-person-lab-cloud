@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	contracts "opl-cloud/packages/contracts/go"
 	api "opl-cloud/packages/contracts/go/api"
@@ -121,6 +122,22 @@ func (s *Service) settleServerlessStop(ctx context.Context, op ownerstore.Operat
 	if err = s.serverlessManagedKey(ctx, op, token, result, false); err != nil {
 		return err
 	}
+	var walletRefundID, receiptID *string
+	if walletID != "" {
+		walletRefundID = proto.String(walletID)
+	}
+	if result.RefundReceiptID != "" {
+		receiptID = proto.String(result.RefundReceiptID)
+	}
+	settlement, err := protojson.Marshal(&api.ServerlessStopSettlement{
+		PeriodStart: timestamppb.New(order.PeriodStart), StoppedAt: stop.GetObservedAt(), PeriodDays: order.PeriodDays,
+		UsedDays: used, UnusedDays: unused, CeilingUsdMicros: order.Ceiling, StopRefundUsdMicros: refund,
+		WalletRefundOperationId: walletRefundID, ReceiptId: receiptID,
+	})
+	if err != nil {
+		return status.Error(codes.Internal, "stop settlement could not be encoded")
+	}
+	result.ServerlessStopSettlement = settlement
 	hotHours := order.HotHours
 	if hotHours <= 0 {
 		hotHours = 24

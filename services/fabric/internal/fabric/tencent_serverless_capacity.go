@@ -71,7 +71,7 @@ func ptrVal[T any](ptr *T) T {
 	return *ptr
 }
 
-func (p *TencentServerlessProvider) tencentCapacity(ctx context.Context, placement ServerlessPlacement) ([]string, error) {
+func (p *TencentServerlessProvider) tencentCapacity(ctx context.Context, placement ServerlessPlacement) ([]ServerlessCapacityZone, error) {
 	credential, err := p.credential()
 	if err != nil {
 		return nil, err
@@ -133,19 +133,22 @@ func (p *TencentServerlessProvider) tencentCapacity(ctx context.Context, placeme
 	if err != nil || configs == nil || configs.Response == nil {
 		return nil, ErrServerlessUnavailable
 	}
-	var ready []string
+	zoneAvailability := make([]ServerlessCapacityZone, 0, len(target.Zones))
 	for _, zone := range target.Zones {
 		pkg := placement.Package
-		if !slices.ContainsFunc(configs.Response.DiskConfigSet, func(config *cbs.DiskConfig) bool {
+		storageReady := slices.ContainsFunc(configs.Response.DiskConfigSet, func(config *cbs.DiskConfig) bool {
 			return config != nil && ptrVal(config.Available) && ptrVal(config.Zone) == zone &&
 				ptrVal(config.DiskType) == serverlessDiskType && ptrVal(config.DiskChargeType) == serverlessCharge &&
 				uint64(pkg.StorageSizeGB) >= ptrVal(config.MinDiskSize) && uint64(pkg.StorageSizeGB) <= ptrVal(config.MaxDiskSize)
-		}) || !slices.ContainsFunc(nodes.Items, func(node corev1.Node) bool {
+		})
+		nodeReady := slices.ContainsFunc(nodes.Items, func(node corev1.Node) bool {
 			return !node.Spec.Unschedulable && node.Labels[corev1.LabelTopologyZone] == zone &&
 				slices.ContainsFunc(node.Status.Conditions, func(condition corev1.NodeCondition) bool {
 					return condition.Type == corev1.NodeReady && condition.Status == corev1.ConditionTrue
 				})
-		}) {
+		})
+		if !storageReady || !nodeReady {
+			zoneAvailability = append(zoneAvailability, ServerlessCapacityZone{Zone: zone})
 			continue
 		}
 		image := firstNonEmptyFabric(p.env("OPL_CLOUD_IMAGE"), p.env("OPL_WORKSPACE_IMAGE"))
@@ -174,11 +177,10 @@ func (p *TencentServerlessProvider) tencentCapacity(ctx context.Context, placeme
 				Containers:                   []corev1.Container{{Name: "capacity", Image: image, Resources: corev1.ResourceRequirements{Requests: resources, Limits: resources}}},
 			},
 		}
-		if _, err := client.CoreV1().Pods(target.Namespace).Create(ctx, pod, metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}}); err == nil {
-			ready = append(ready, zone)
-		}
+		_, err := client.CoreV1().Pods(target.Namespace).Create(ctx, pod, metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}})
+		zoneAvailability = append(zoneAvailability, ServerlessCapacityZone{Zone: zone, Available: err == nil})
 	}
-	return ready, nil
+	return zoneAvailability, nil
 }
 
 func (p *TencentServerlessProvider) MonthlyPreflight(context.Context, MonthlyPreflightInput) (MonthlyPreflight, error) {

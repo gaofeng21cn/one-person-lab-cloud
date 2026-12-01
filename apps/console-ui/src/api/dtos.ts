@@ -347,6 +347,26 @@ export interface WorkspaceOwnerOperationDTO {
   createdAt: string;
   updatedAt: string;
   pollAfterSeconds?: number;
+  serverlessCapacityPreflight?: {
+    stage: "resource_preflight";
+    observedAt: string;
+    fabricTargetId: string;
+    region: string;
+    zones: Array<{ zone: string; available: boolean }>;
+    networkIsolationReady: boolean;
+    sourceSha?: string;
+  };
+  serverlessStopSettlement?: {
+    periodStart: string;
+    stoppedAt: string;
+    periodDays: number;
+    usedDays: number;
+    unusedDays: number;
+    ceilingUsdMicros: string;
+    stopRefundUsdMicros: string;
+    walletRefundOperationId?: string;
+    receiptId?: string;
+  };
 }
 
 export interface WorkspaceOwnerPageDTO { items: WorkspaceOwnerDTO[]; nextCursor?: string; }

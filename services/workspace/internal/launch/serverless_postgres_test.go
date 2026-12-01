@@ -43,7 +43,10 @@ func (f *serverlessFabricFixture) PreflightCapacity(_ context.Context, r *api.Pr
 	if !f.preflight {
 		return &api.PreflightCapacityResponse{Outcome: api.Observation_OBSERVATION_UNKNOWN}, nil
 	}
-	return &api.PreflightCapacityResponse{Outcome: api.Observation_OBSERVATION_CONFIRMED, FabricTargetId: r.GetPlan().GetFabricTargetId(), Region: r.GetPlan().GetRegion(), NetworkIsolationReady: true}, nil
+	return &api.PreflightCapacityResponse{Outcome: api.Observation_OBSERVATION_CONFIRMED,
+		FabricTargetId: r.GetPlan().GetFabricTargetId(), Region: r.GetPlan().GetRegion(), NetworkIsolationReady: true,
+		ObservedAt: timestamppb.New(f.now), AvailabilityZones: []string{"zone-a", "zone-b"},
+		ZoneAvailability: []*api.ServerlessCapacityZone{{Zone: "zone-a", Available: true}, {Zone: "zone-b", Available: true}}}, nil
 }
 func (f *serverlessFabricFixture) StopResources(_ context.Context, r *api.StopResourcesCommand, _ ...grpc.CallOption) (*api.ResourceReadback, error) {
 	out := f.fact(r.GetWorkspaceId(), r.GetResourceSetId())
@@ -107,12 +110,14 @@ func (serverlessServeFixture) RestoreDelivery(_ context.Context, r *api.RestoreD
 type serverlessWalletFixture struct {
 	renewalWalletAuthority
 	stopRefund              *api.WalletOperation
+	debitCommands           []*api.WalletDebitCommand
 	stopCommands            []*api.WalletRefundCommand
 	keyState                api.ManagedKeyLifecycleState
 	keyDisables, keyEnables int
 }
 
 func (w *serverlessWalletFixture) Debit(ctx context.Context, r *api.WalletDebitCommand, opts ...grpc.CallOption) (*api.WalletOperation, error) {
+	w.debitCommands = append(w.debitCommands, proto.Clone(r).(*api.WalletDebitCommand))
 	out, err := w.renewalWalletAuthority.Debit(ctx, r, opts...)
 	if err != nil {
 		return nil, err
@@ -279,6 +284,14 @@ func TestServerlessStopStartArchiveRestorePostgres(t *testing.T) {
 	state("active")
 	if wallet.debitCalls != 1 || fabric.resourceCalls != 1 {
 		t.Fatalf("start debit=%d resources=%d", wallet.debitCalls, fabric.resourceCalls)
+	}
+	startCharge := wallet.debitCommands[0]
+	if startCharge.GetPurpose() != api.WalletOperationPurposeEnum_WALLET_OPERATION_PURPOSE_ENUM_SERVERLESS_CEILING ||
+		!startCharge.GetCoverageStart().AsTime().Equal(f.catalog.offer.GetQuote().GetPeriodStart().AsTime()) ||
+		!startCharge.GetCoverageEnd().AsTime().Equal(f.catalog.offer.GetQuote().GetPeriodEnd().AsTime()) ||
+		startCharge.GetCoverageStartMilliseconds() != f.catalog.offer.GetQuote().GetPeriodStart().AsTime().UnixMilli() ||
+		startCharge.GetCoverageEndMilliseconds() != f.catalog.offer.GetQuote().GetPeriodEnd().AsTime().UnixMilli() {
+		t.Fatalf("serverless ceiling charge lost its accepted coverage period: %v", startCharge)
 	}
 
 	fabric.now = fabric.now.Add(time.Hour)

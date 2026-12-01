@@ -63,7 +63,7 @@ func ownerserviceConfigForBFF(cloudIdentityAddr string) ownerservice.Config {
 // the already-installed owner database, and returns its address.
 func startServeProcess(ctx context.Context, t *testing.T, runtimeDSN string, config ownerservice.Config) (*bffServeProcess, error) {
 	t.Helper()
-	bootstrap, err := ownerservice.StartWithDatabase(ctx, serveDatabase(t, runtimeDSN), config, noMigrations{}, configure(config))
+	bootstrap, err := ownerservice.StartWithDatabase(ctx, serveDatabase(t, runtimeDSN), config, serveMigrationSource{}, configure(config))
 	if err != nil {
 		return nil, err
 	}

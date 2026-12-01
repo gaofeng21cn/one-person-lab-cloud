@@ -48,12 +48,49 @@ func (s *Service) serverlessPreflight(ctx context.Context, op ownerstore.Operati
 	}
 	if out.GetOutcome() != api.Observation_OBSERVATION_CONFIRMED || !out.GetNetworkIsolationReady() ||
 		out.GetRegion() == "" || out.GetRegion() != plan.GetRegion() || out.GetFabricTargetId() == "" ||
-		(plan.GetFabricTargetId() != "" && out.GetFabricTargetId() != plan.GetFabricTargetId()) {
+		(plan.GetFabricTargetId() != "" && out.GetFabricTargetId() != plan.GetFabricTargetId()) ||
+		out.GetObservedAt() == nil || out.GetObservedAt().CheckValid() != nil || !completeCapacityZones(out) {
 		return s.failedCall(ctx, op, token, "capacity_preflight", "resource_preflight", *result,
-			status.Error(codes.FailedPrecondition, "Fabric capacity and network isolation are unconfirmed"))
+			status.Error(codes.FailedPrecondition, "Fabric capacity, zone coverage and network isolation are unconfirmed"))
 	}
+	zones := make([]*api.ServerlessCapacityZone, 0, len(out.GetZoneAvailability()))
+	for _, zone := range out.GetZoneAvailability() {
+		zones = append(zones, &api.ServerlessCapacityZone{Zone: zone.GetZone(), Available: zone.GetAvailable()})
+	}
+	preflight := &api.ServerlessCapacityPreflight{Stage: api.ServerlessCapacityPreflightStageEnum_SERVERLESS_CAPACITY_PREFLIGHT_STAGE_ENUM_RESOURCE_PREFLIGHT,
+		ObservedAt: out.GetObservedAt(), FabricTargetId: out.GetFabricTargetId(), Region: out.GetRegion(), Zones: zones,
+		NetworkIsolationReady: out.GetNetworkIsolationReady(), SourceSha: contracts.BakedProductSourceSHA()}
+	result.ServerlessCapacityPreflight = wire(preflight)
 	result.CapacityConfirmed, result.FabricTargetID = true, out.GetFabricTargetId()
 	return s.checkpoint(ctx, op, token, "capacity_preflight", "resource_preflight", "running", "confirmed", out.GetFabricTargetId(), "", *result)
+}
+
+func completeCapacityZones(out *api.PreflightCapacityResponse) bool {
+	configured := out.GetAvailabilityZones()
+	observed := out.GetZoneAvailability()
+	if len(configured) == 0 || len(observed) != len(configured) {
+		return false
+	}
+	seen := make(map[string]bool, len(configured))
+	available := false
+	for _, zone := range observed {
+		name := zone.GetZone()
+		if name == "" || seen[name] || !containsString(configured, name) {
+			return false
+		}
+		seen[name] = true
+		available = available || zone.GetAvailable()
+	}
+	return available && len(seen) == len(configured)
+}
+
+func containsString(values []string, value string) bool {
+	for _, item := range values {
+		if item == value {
+			return true
+		}
+	}
+	return false
 }
 
 func updateServerlessWorkspaceTerms(ctx context.Context, tx *sql.Tx, workspace string, accepted *api.QuoteAcceptance, target string) error {

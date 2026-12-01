@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/services/internal/tkeapply"
@@ -144,11 +145,22 @@ type ServerlessPlacement struct {
 	AccountID string
 }
 
+type ServerlessCapacityZone struct {
+	Zone      string
+	Available bool
+}
+
+type ServerlessCapacityReadback struct {
+	ZoneAvailability []ServerlessCapacityZone
+	AvailableZones   []string
+	ObservedAt       time.Time
+}
+
 type TencentServerlessProvider struct {
 	profile  TencentServerlessProfile
 	env      func(string) string
 	cluster  func(TencentServerlessTarget) (kubernetes.Interface, error)
-	capacity func(context.Context, ServerlessPlacement) ([]string, error)
+	capacity func(context.Context, ServerlessPlacement) ([]ServerlessCapacityZone, error)
 	cos      func(TencentServerlessTarget) (ServerlessCOS, error)
 	disk     func(context.Context, string, string) (*serverlessDisk, error)
 }
@@ -229,22 +241,31 @@ func firstNonEmptyFabric(first, fallback string) string {
 	return fallback
 }
 
-func (p *TencentServerlessProvider) PreflightCapacity(ctx context.Context, placement ServerlessPlacement) ([]string, error) {
+func (p *TencentServerlessProvider) PreflightCapacity(ctx context.Context, placement ServerlessPlacement) (ServerlessCapacityReadback, error) {
 	client, err := p.cluster(placement.Target)
 	if err != nil {
-		return nil, err
+		return ServerlessCapacityReadback{}, err
 	}
 	if _, err = p.checkStorageClass(ctx, client, placement.Target); err != nil {
-		return nil, err
+		return ServerlessCapacityReadback{}, err
 	}
-	zones, err := p.capacity(ctx, placement)
+	zoneAvailability, err := p.capacity(ctx, placement)
 	if err != nil {
-		return nil, err
+		return ServerlessCapacityReadback{}, err
 	}
-	if len(zones) == 0 || (placement.Package.GPUCount > 0 && len(zones) < 2) {
-		return nil, ErrServerlessCapacityRejected
+	if len(zoneAvailability) != len(placement.Target.Zones) {
+		return ServerlessCapacityReadback{}, ErrServerlessUnavailable
 	}
-	return zones, nil
+	readback := ServerlessCapacityReadback{ZoneAvailability: zoneAvailability, ObservedAt: time.Now().UTC()}
+	for _, zone := range zoneAvailability {
+		if zone.Available {
+			readback.AvailableZones = append(readback.AvailableZones, zone.Zone)
+		}
+	}
+	if len(readback.AvailableZones) == 0 || (placement.Package.GPUCount > 0 && len(readback.AvailableZones) < 2) {
+		return ServerlessCapacityReadback{}, ErrServerlessCapacityRejected
+	}
+	return readback, nil
 }
 
 func (p *TencentServerlessProvider) mutationAllowed() error {

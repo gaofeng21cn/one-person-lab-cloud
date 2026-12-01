@@ -20,6 +20,8 @@ type CapacityPreflightIntent struct {
 type CapacityPreflightResult struct {
 	TargetID, Region      string
 	Zones                 []string
+	ZoneAvailability      []fabric.ServerlessCapacityZone
+	ObservedAt            time.Time
 	NetworkIsolationReady bool
 }
 

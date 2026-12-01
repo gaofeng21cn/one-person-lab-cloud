@@ -182,9 +182,22 @@ func TestServerlessRefundCommandPostgres(t *testing.T) {
 	if _, err := console.BindWallet(ctx, &api.WalletBindingCommand{Context: platformCaller("bind", cookie), TargetTenantId: "tenant-coord", BillingSub2ApiUserId: "77", AuthorizationReceiptId: "bind-approval"}); err != nil {
 		t.Fatal(err)
 	}
-	charge, err := workspace.Debit(ctx, &api.WalletDebitCommand{Context: grantedCaller("ceiling-charge", "launch-grant"), WorkspaceId: "ws-1", ObligationId: "op-1", QuoteAcceptanceId: "quote-acceptance", AmountUsdMicros: 100_000_000, Currency: "USD"})
+	coverageStart := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	coverageEnd := coverageStart.AddDate(0, 0, 30)
+	charge, err := workspace.Debit(ctx, &api.WalletDebitCommand{Context: grantedCaller("ceiling-charge", "launch-grant"), WorkspaceId: "ws-1", ObligationId: "op-1", QuoteAcceptanceId: "quote-acceptance", AmountUsdMicros: 100_000_000, Currency: "USD",
+		Purpose:       api.WalletOperationPurposeEnum_WALLET_OPERATION_PURPOSE_ENUM_SERVERLESS_CEILING,
+		CoverageStart: timestamppb.New(coverageStart), CoverageEnd: timestamppb.New(coverageEnd),
+		CoverageStartMilliseconds: proto.Int64(coverageStart.UnixMilli()), CoverageEndMilliseconds: proto.Int64(coverageEnd.UnixMilli())})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if charge.GetPurpose() != api.WalletOperationPurposeEnum_WALLET_OPERATION_PURPOSE_ENUM_SERVERLESS_CEILING ||
+		!charge.GetCoverageStart().AsTime().Equal(coverageStart) || !charge.GetCoverageEnd().AsTime().Equal(coverageEnd) {
+		t.Fatalf("Gateway charge omitted accepted serverless coverage: %v", charge)
+	}
+	persistedCharge, err := s.GatewayStore.ReadWalletOperation(ctx, charge.GetId())
+	if err != nil || persistedCharge.Purpose != "serverless_ceiling" || !persistedCharge.CoverageStart.Equal(coverageStart) || !persistedCharge.CoverageEnd.Equal(coverageEnd) {
+		t.Fatalf("Gateway did not persist charge purpose and coverage: %+v err=%v", persistedCharge, err)
 	}
 
 	action := api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_STOPWORKSPACE
