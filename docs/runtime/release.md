@@ -1,24 +1,88 @@
 # Product Release Operations
 
-OPL Cloud owns reusable source, contracts, portable Candidate bundles, public
-Releases and customer-business diagnostic validators/custody.
+OPL Cloud owns reusable source, contracts, forward automated Releases, in-console
+self-update delivery and customer-business diagnostic validators/custody.
 `opl-instance-medopl` owns concrete installation profiles, Secrets, TKE
 deployment, rollback and installation receipts. See
 [Installation](../installation.md), [Architecture](../architecture.md) and
 [Status](../status.md).
 
+## Forward Automated Release Pipeline
+
+Merging delivery-path changes into `main`, pushing a `v0.*` tag, or dispatching
+`.github/workflows/release-opl-cloud-image.yml` executes a single forward
+pipeline with zero manual Run-ID copying and zero version-bump commits back to
+`main`:
+
+1. **`plan`**: Resolves exact source SHA and determines target tag (`inputs.version`,
+   pushed tag, or next `v0.1.(max_tag+1)` computed read-only from existing Git tags).
+2. **`build_platform` (`linux/amd64` + `linux/arm64`)**:
+   - Builds Console SPA (`apps/console-ui`), embeds `dist/` directly into
+     `opl-cloud` via `-tags embed_console_ui`, stamps `ProductVersion`,
+     `ProductSourceSHA`, and `ProductBuildType=release` via `-ldflags`, and
+     publishes immutable platform OCI digests + portable single-binary tarballs
+     `opl-cloud-linux-{amd64,arm64}.tar.gz`.
+3. **`assemble_bundle`**: Seals the multi-arch GHCR index digest, portable
+   installation scripts (`compose.cloud.yaml`, `opl-cloud-entrypoint.sh`,
+   `install.mjs`), embedded-UI binary tarballs, `opl-cloud-release.json`
+   (schema v5), and `SHA256SUMS`, and runs offline bundle installability dry-run.
+4. **`clean_host_qualification` (`local-v2`)**: Exercises native owner stores,
+   HTTPS Console access, restart continuity and delete/replay (`LOCAL_NO_CHARGE`,
+   `p0Ready: false`) directly against the exact assembled OCI index digest.
+5. **`publish`**: Promotes immutable GHCR tags (`:v0.x.y` + `:latest`), creates/updates
+   the GitHub Release (`--latest`) with portable assets + single-binary tarballs +
+   `SHA256SUMS`, emits OIDC release attestations and standard `opl.release-receipt.v1`.
+6. **`release-opl-cloud-public-readback.yml`**: Runs automatically after
+   `Release OPL Cloud` completes, warming the Sigstore TUF verifier serially once
+   before parallel verification so anonymous GHCR, GitHub Release asset, and
+   attestation checks do not flake on concurrent TUF initialization.
+
+### Retired Reverse-Gated Release & Compatibility Workflows
+
+- Public Cloud Releases no longer block on private `opl-instance-medopl`
+  `deployment_verified` receipts. Instance rollout is a clean downstream
+  consumer of published `release_tag` Releases (or ad-hoc `candidate_receipt_b64`
+  pre-release overrides).
+- `.github/workflows/build-opl-cloud-candidate.yml` remains available strictly for
+  ad-hoc pre-merge branch Candidate builds (`github.sha == inputs.product_sha`).
+- `.github/workflows/daily-release.yml` remains as a thin compatibility entrypoint
+  for scheduled/fleet continuation (`opl-release`), routing directly to forward
+  `Release OPL Cloud` status/dispatch without awaiting Instance approval.
+
+## In-Console Self-Update & Rollback (Dual-Mode)
+
+Platform administrators (verified via CloudIdentity `operatorPrivilegeAction`)
+manage version inspection, one-click upgrades, restarts, and rollbacks from the
+Admin Console topbar `AdminVersionBadge` (`/api/v2/admin/system/*`):
+
+1. **Docker / Single-Host (`OPL_SYSTEM_UPDATE_MODE=in_place`)**:
+   - `opl-cloud-entrypoint.sh` seeds and executes the active binary on persistent
+     storage (`/var/lib/opl/bin/opl-cloud`), preserving upgrades across container
+     recreation while advancing automatically when a newer container image ships.
+   - `POST /api/v2/admin/system/update` and `rollback` download the matching arch
+     tarball solely from GitHub release hosts, verify `SHA256SUMS`, atomically
+     swap `$OPL_SYSTEM_BIN_DIR/opl-cloud` via same-filesystem `os.Rename` (keeping
+     `.backup`), and let `POST /api/v2/admin/system/restart` exit cleanly (`os.Exit(0)`
+     after 500ms) so Docker `restart: unless-stopped` brings up the updated process.
+2. **Managed TKE Cluster (`OPL_SYSTEM_UPDATE_MODE=github_workflow`)**:
+   - Pod containers preserve `automountServiceAccountToken: false` (zero cluster RBAC).
+   - BFF uses optional scoped Secret `OPL_INSTANCE_UPGRADE_TOKEN` to dispatch
+     `install-upgrade.yml` on `OPL_INSTANCE_UPGRADE_REPO` with `release_tag` and
+     surfaces live workflow status/link in the Console popover.
+3. **Readonly Fallback (`OPL_SYSTEM_UPDATE_MODE=readonly`)**:
+   - Surfaces version notifications, release notes, and an exact copyable CLI
+     command without mutating runtime binaries or dispatching workflows.
+
 ## Candidate, Instance Profile And Receipt Boundary
 
-1. **Candidate Bundle**: Built from an exact Cloud `main` commit with
-   digest-addressed `linux/amd64` + `linux/arm64` images, `opl-cloud-candidate.json`,
-   installation assets and `SHA256SUMS`. Building a Candidate never publishes a
-   formal Release tag.
+1. **Release / Candidate Bundle**: Binds exact Git SHA, tree hash, multi-arch OCI
+   digests, portable install assets, embedded-UI binary archives, and `SHA256SUMS`.
 2. **Instance Profile**: Supplied solely by the target Instance repo (non-secret
    provider, resource, database, storage and Secret-reference declarations). Cloud
    never reads Instance Secret values, DSNs, kubeconfig or cluster config.
 3. **Receipts**: Instance validates installation against its profile and emits
-   redacted installation/profile-digest receipts bound to Candidate identity;
-   Cloud validates receipt signatures/schemas without inspecting Secrets.
+   redacted installation/profile-digest receipts for audit custody; Cloud never
+   requires Instance credentials or private network access during publication.
 
 ## Workspace Deletion Diagnostics And Evidence Custody
 
@@ -43,63 +107,3 @@ Optional CloudAudit correlation (`include_provider_audit`) reads only bounded
 exact `product_sha` into multi-arch images under `ghcr.io/<owner>/opl-cloud-agent-webui`
 and emits `cloud-agent-webui-<sha>-<attempt>` artifacts (per-platform child digests
 are fixed as Build inputs).
-
-## Product Release Admission
-
-### Candidate Qualification
-
-- **PR & Source CI**: Required PR CI checks (`validate`, `dependency-review` and
-  source/unit suites) pass on the exact commit.
-- **Clean-Host Local Qualification**: `local-v2` starts `compose.local-v2.yaml`,
-  verifies native owner stores, HTTPS Console access, restart continuity and
-  delete/replay (`LOCAL_NO_CHARGE`, `p0Ready: false`). Restart verifies that all
-  previously observed Ledger receipts retain their contents, including the
-  order's no-charge proof, while allowing pending owner events to arrive.
-  If an uploaded package's
-  Workspace stops at runtime, the `local-v2-native-evidence` artifact records
-  the exact purchase's Workspace saga and Serve status and error codes before
-  cleanup. The qualification result remains `NOT_READY`.
-- **Instance Installation Verification**. Formal Release accepts a successful
-  `workflow_dispatch` run on Instance `main` from standalone `deployment-verify.yml`
-  or `install-upgrade.yml` calling that verifier. Both supply a redacted
-  `evidence.json` with status `deployment_verified` bound to the same Candidate
-  receipt, source commit and tree, and image digest. Upgrade runs supply this
-  receipt in `install-upgrade-<run-id>-<attempt>-verification`. For installation
-  and verification, see the Instance [production runbook](https://github.com/gaofeng21cn/opl-instance-medopl/blob/main/docs/runtime/production-runbook.md).
-- **Source Paths (`source_verified`)**: The publication workflow binds the
-  business entry paths to the exact source and records
-  `paidBusinessExecuted: false` and `customerReadsExecuted: false`. Formal Release
-  promotes the qualified Candidate digest without rebuilding.
-
-## Optional Operational Qualification
-
-- **Protected Cloud Customer Reads**: `tools/cloud-business-readback.ts` (driven via
-  approved Instance transport) verifies authenticated CloudIdentity wallet, monthly
-  usage, legacy billing receipt (`ledger` source) and announcement reads plus session
-  revocation.
-- **Protected Cloud Business Qualification**: Separately authorized end-to-end
-  purchase/delivery/deletion verification against the Candidate digest on Instance TKE.
-
-## Publication & Failure Classification
-
-Daily continuation/release workflows promote verified Candidate artifacts with
-GitHub build provenance attestations. Failures classify distinctly across
-`source_gate_failed`, `clean_host_failed`, `instance_install_failed` and
-`qualification_failed` without downgrading evidence layers.
-
-The Framework daily release status reads the Cloud continuation run for the
-frozen tag. The continuation receipt includes the exact tag and Product commit
-once their version and canonical ancestry have been verified, including when a
-later step blocks. After successful publication the continuation runs
-`release-opl-cloud-public-readback.yml` for the exact publication run. It records
-`public_readback_run_id` once the public image, Release assets and attestations
-pass readback.
-
-When the result is `qualification_pending`, retain the Candidate and Clean Host
-run IDs. After the Instance owner produces the matching installation
-receipt, resume the Cloud `daily-release.yml` workflow on `main` with the same
-`release_tag`. Pass the optional `deployment_verify_run_id` to look up that
-Instance run directly. Without it, the continuation searches both workflows
-for runs created no earlier than 60 seconds before the Candidate run. Check
-the current public Release before resuming a pending tag after a newer version
-has been published.

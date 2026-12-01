@@ -39,8 +39,11 @@ preserving PostgreSQL volumes and existing secrets.
 
 - **3-Container Portable Host Stack**:
   1. `postgres`: PostgreSQL 16 (isolated database and role pair per Cloud owner).
-  2. `cloud-backend`: single-PID composed container running `/usr/local/bin/opl-cloud-composition` (`opl-cloud`) against the image-baked `/app/contracts/opl-cloud-owner-topology.json`, running all 10 declared modules (`gateway-integration`, `capability`, `build`, `runtime-control`, `resource-catalog`, `workspace`, `serve`, `fabric`, `ledger`, `console-bff`) in-process over `owneridentity.InProcTransport` while exposing per-owner `OPL_GRPC_CERT_DIR` mTLS and HTTP listeners and keeping per-owner PostgreSQL roles (`opl_ledger`, `opl_workspace`, etc.).
+  2. `cloud-backend`: single-PID composed container running `/usr/local/bin/opl-cloud-entrypoint.sh` -> `/var/lib/opl/bin/opl-cloud` (persistent-volume binary seeded from the image's embedded-UI `/usr/local/bin/opl-cloud`) against the image-baked `/app/contracts/opl-cloud-owner-topology.json`, running all 10 declared modules (`gateway-integration`, `capability`, `build`, `runtime-control`, `resource-catalog`, `workspace`, `serve`, `fabric`, `ledger`, `console-bff`) in-process over `owneridentity.InProcTransport` while exposing per-owner `OPL_GRPC_CERT_DIR` mTLS and HTTP listeners and keeping per-owner PostgreSQL roles (`opl_ledger`, `opl_workspace`, etc.).
   3. `cloud-local-v2`: same-origin TLS reverse proxy routing `/api/v2/` and Console SPA (`/`) to `console-bff`, `/objects/` to `capability`, and `/w/` to `serve`.
+- **In-Console One-Click Upgrade & Rollback (Docker `in_place` Mode)**:
+  - Release builds compile `apps/console-ui/dist` directly into the `opl-cloud` static binary via `-tags embed_console_ui` and ship `opl-cloud-linux-{amd64,arm64}.tar.gz` alongside `SHA256SUMS` on GitHub Releases.
+  - Because `compose.cloud.yaml` persists `/var/lib/opl` and defaults `OPL_SYSTEM_UPDATE_MODE=in_place`, platform administrators can check updates, apply SHA-256 verified binary upgrades, trigger graceful container restart (`restart: unless-stopped`), or roll back to `.backup` / up to 3 previous releases straight from the Admin Console topbar badge. Container recreation keeps the upgraded active binary unless overridden by a newer container image.
 - Local Docker is the single-host installation provider (Linux host with ext4/XFS
   project quotas required for full Workspace local execution). Production Tencent/TKE
   deployments are owned by `opl-instance-medopl`.

@@ -54,7 +54,7 @@ opl-instance-medopl (Instance profile + protected workflows)
 | Path | Boundary | Owns |
 | --- | --- | --- |
 | `apps/console-ui/` | React / TypeScript SPA | Presentation & same-origin BFF/CP requests |
-| `apps/console-bff/` | Go BFF in `opl-cloud` | Session security, CSRF, MCP `/api/v2/mcp`, owner DTO aggregation & Console SPA static serving |
+| `apps/console-bff/` | Go BFF in `opl-cloud` | Session security, CSRF, MCP `/api/v2/mcp`, owner DTO aggregation, Console SPA serving (embed-capable) & admin system update endpoints (`/api/v2/admin/system/*`) |
 | `services/gateway-integration/` | Go service (`tenant` + `gateway` DBs) | CloudIdentity sessions/Tenants, external identity mappings, `key_bindings` |
 | `services/capability/` | Go service (`capability` DB) | Publisher namespaces, Agent Package uploads/versions, approved WebUI catalog |
 | `services/build/` | Go service (`build` DB) | Immutable BuildJobs & OCI artifacts (no Cloud/Sub2API DB access) |
@@ -73,10 +73,11 @@ opl-instance-medopl (Instance profile + protected workflows)
 - Domain boundaries do not force separate deployment containers: Cloud ships a unified 3-container portable topology (`compose.cloud.yaml`: PostgreSQL + single-PID `cloud-backend` running all 11 domain modules in-process via `opl-cloud-composition` -> `opl-cloud` over `owneridentity.InProcTransport` and external mTLS/HTTP listeners against the image-baked `/app/contracts/opl-cloud-owner-topology.json` + same-origin proxy `cloud-local-v2`) while keeping BuildKit workers and running customer Workspace containers outside backend privileges. The runtime image (`debian:bookworm-slim`) contains no Node.js runtime or `node_modules`.
 - **Composed Unit Stability vs Hot-Path Optimization**: Because single-PID composition already eliminates multi-container overhead, physical topology consolidation (such as merging lightweight modules like `runtime-control`) waits until `services/control-plane` completes full retirement (`S10`) to avoid churning 20+ topology and distribution contracts prematurely; latency optimization focuses on concurrent BFF read fan-out with cloned `CallContext`s and removing duplicate authorization lookups inside `CloudIdentity`.
 
-## Candidate And Installation-Data Boundary
+## Release, Self-Update And Instance Boundary
 
-- Cloud produces an immutable **Candidate** manifest binding Git SHA, image digests, installation scripts and `SHA256SUMS`, plus diagnostic validators and business evidence custody.
-- Instance supplies one canonical non-secret **Instance profile** for both install and upgrade; protected Instance workflows inject Secrets/kubeconfig at execution time and emit redacted installation receipts bound to Candidate identity (and cross-stage profile digests once adopted on Instance). Cloud never reads Instance Secrets, DSNs or raw cluster state.
+- **Forward Product Releases**: Merging into Cloud `main` (delivery paths), pushing a `v0.*` tag, or dispatching `release-opl-cloud-image.yml` builds multi-arch OCI images plus embedded-UI `opl-cloud` binary archives, runs Clean Host `local-v2` qualification on the exact digest, and publishes GitHub Release + GHCR `:v0.x.y` / `:latest` assets and provenance attestations before running public readback verification.
+- **Dual-Mode Console Self-Update**: Platform administrators inspect release/update state and trigger upgrades or rollbacks from Console topbar (`AdminVersionBadge` -> `/api/v2/admin/system/*`). Single-host Docker installations run `in_place` atomic binary swap on a persistent volume (`/var/lib/opl/bin/opl-cloud`) with `os.Exit(0)` container restart; managed TKE Instances run either `github_workflow` dispatch (targeting Instance `install-upgrade.yml` via optional scoped secret while preserving `automountServiceAccountToken: false`) or `readonly` CLI hints.
+- **Instance Separation**: `opl-instance-medopl` supplies one canonical non-secret **Instance profile** and consumes immutable published `release_tag` manifests (or pre-release `candidate_receipt_b64` overrides), injecting Secrets/kubeconfig solely in protected Instance runners. Cloud never reads Instance Secrets, DSNs or raw cluster state.
 
 ## Workspace Application Boundary
 

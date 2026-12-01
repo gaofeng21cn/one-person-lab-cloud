@@ -69,9 +69,13 @@ chronological snapshots.
   `tests/contracts/module-physical-boundaries.test.ts` enforces package/SDK
   isolation across the 10 service directories under `services/`, `console-bff`,
   `cmd/opl-cloud`, and `*/module` `ModuleEnv` boundaries. Clean-host `local-v2`
-  qualification and `opl-instance-medopl` TKE rollout of the converged P1
-  single-binary Candidate are verified / tracked separately, with formal public
-  Releases tracked under GitHub Releases.
+  qualification now executes directly inside the forward automated
+  `release-opl-cloud-image.yml` pipeline (retiring reverse gating on private
+  `opl-instance-medopl` receipts), with embedded Console UI binaries
+  (`-tags embed_console_ui`), persistent `/var/lib/opl/bin` boot via
+  `opl-cloud-entrypoint.sh`, and Admin Console self-update/rollback endpoints
+  (`/api/v2/admin/system/*`) tracked alongside downstream `opl-instance-medopl`
+  `release_tag` rollouts.
 - **Fabric Provider Account Resolution**: Fabric resolves the ordering Tenant of
   an accepted plan to the provider account that runs its package. A binding in
   the deployment-owned provider profile names a Tenant that runs in a particular
