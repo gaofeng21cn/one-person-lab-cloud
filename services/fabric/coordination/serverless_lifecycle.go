@@ -72,8 +72,13 @@ func (s *Service) PreflightCapacity(ctx context.Context, r *api.PreflightCapacit
 	if err != nil {
 		return nil, lifecycleProviderError(err)
 	}
+	zoneAvailability := make([]*api.ServerlessCapacityZone, 0, len(fact.ZoneAvailability))
+	for _, zone := range fact.ZoneAvailability {
+		zoneAvailability = append(zoneAvailability, &api.ServerlessCapacityZone{Zone: zone.Zone, Available: zone.Available})
+	}
 	return &api.PreflightCapacityResponse{Outcome: api.Observation_OBSERVATION_CONFIRMED, FabricTargetId: fact.TargetID, Region: fact.Region,
-		AvailabilityZones: fact.Zones, NetworkIsolationReady: fact.NetworkIsolationReady}, nil
+		AvailabilityZones: fact.Zones, NetworkIsolationReady: fact.NetworkIsolationReady,
+		ObservedAt: timestamppb.New(fact.ObservedAt), ZoneAvailability: zoneAvailability}, nil
 }
 
 type lifecycleSet struct {

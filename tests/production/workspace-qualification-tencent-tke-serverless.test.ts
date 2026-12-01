@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   isQualifiedTencentTkeServerlessReceipt,
   runTencentTkeServerlessQualification,
+  tencentTkeServerlessWriteAuditDigest,
   TENCENT_TKE_SERVERLESS_PROVIDER as provider,
   TENCENT_TKE_SERVERLESS_QUALIFICATION_SCHEMA as schema,
   type TencentTkeServerlessEvidence,
@@ -48,7 +49,7 @@ function fixture(includeGpu = false) {
       previousConfigurationDigest: nextDigest(), configurationDigest: nextDigest(),
     };
     const stopped = (podDigest: string, started: number, stoppedAt: number): TencentTkeServerlessTargetEvidence["stop"] => {
-      const charge = { ...observed(started), periodStartMs: epoch + started, periodDays: 30, ceilingUSDMicros: "60000001" };
+      const charge = { ...observed(started), periodStartMs: epoch + started - 500, periodDays: 30, ceilingUSDMicros: "60000001" };
       const usedDays = Math.ceil((stoppedAt - started) / day);
       return {
         ...observed(stoppedAt), podDigest, pod_absent: true, hotDiskDigest: disk.diskDigest, charge,
@@ -68,8 +69,9 @@ function fixture(includeGpu = false) {
       target, launch, rollout,
       isolation: { ...observed(3000), podDigest: rollout.podDigest, mode: target.networkIsolationMode,
         crossTenantTrafficDenied: true, allowedTrafficPassed: true },
-      capacity: { ...observed(100), decision: "refused", debitAttempts: 0, providerWriteAttempts: 0,
-        zones: target.zones.map((zone) => ({ zone, available: false })) },
+      capacity: { ...observed(900), decision: "confirmed", sourceSha: request.sourceSha, stage: "resource_preflight",
+        operationReadbackDigest: nextDigest(), zoneReadbackDigest: nextDigest(),
+        zones: target.zones.map((zone, zoneIndex) => ({ zone, available: zoneIndex === 0 })) },
       stop: stopped(rollout.podDigest, 500, firstStop),
       hotStart, stopForArchive: stopped(hotStart.podDigest, requestedAt + 100, secondStop),
       archive: {
@@ -84,11 +86,24 @@ function fixture(includeGpu = false) {
         objectDigest: object.objectDigest, verifiedArchiveSha256: object.contentSha256 },
     };
   });
+  const writeOperations = [
+    "launch", "configuration_rollout", "stop", "refund", "start", "stop", "refund", "archive", "release_disk", "restore",
+  ] as const;
+  const attempts = request.targets.flatMap((target, targetIndex) => writeOperations.map((operation, operationIndex) => ({
+    id: `write-${targetIndex}-${operationIndex}`,
+    operation,
+    accountDigest: request.accountDigest,
+    workspaceDigest: target.workspaceDigest,
+    readbackDigest: digest(500 + targetIndex * 20 + operationIndex),
+    atMs: epoch + 700 + operationIndex,
+  })));
   const evidence: TencentTkeServerlessEvidence = {
     ...request, targets,
-    writeAudit: { complete: true, readbackDigest: digest(10), attempts: [] },
+    writeAudit: { complete: true, readbackDigest: tencentTkeServerlessWriteAuditDigest(request, attempts), attempts },
   };
-  const boundary: TencentTkeServerlessQualificationBoundary = { provider, readEvidence: async () => evidence };
+  const boundary: TencentTkeServerlessQualificationBoundary = {
+    provider, readEvidence: async () => evidence, verifyProtectedWriteAuthorization: async () => true,
+  };
   return { request, evidence, boundary, air: targets[0] };
 }
 
@@ -126,6 +141,9 @@ test("a single Air run qualifies only Air for an Instance's declared retirement 
   const { request, evidence, boundary, air } = fixture();
   request.targets = [air.target];
   evidence.targets = [air];
+  evidence.writeAudit.attempts = evidence.writeAudit.attempts.filter((attempt) =>
+    attempt.workspaceDigest === air.target.workspaceDigest);
+  evidence.writeAudit.readbackDigest = tencentTkeServerlessWriteAuditDigest(request, evidence.writeAudit.attempts);
   const receipt = await runTencentTkeServerlessQualification(request, boundary);
   assert.deepEqual(receipt.blockingReasons, []);
   assert.deepEqual(receipt.targets.map(({ tier }) => tier), ["air-2c4g-30g"]);
@@ -150,10 +168,17 @@ test("qualification refuses invalid, skipped and out-of-order lifecycle proof", 
     ["super_node_launch_and_configuration_rollout", (target) => { target.launch.readbackDigest = ""; }],
     ["network_isolation", (target) => { target.isolation.crossTenantTrafficDenied = false; }],
     ["network_isolation", (target) => { target.isolation.mode = "pod_security_group"; }],
-    ["capacity_refused_before_debit", (target) => { target.capacity.zones = target.capacity.zones.slice(0, 1); }],
-    ["capacity_refused_before_debit", (target) => { target.capacity.debitAttempts = 1; }],
-    ["capacity_refused_before_debit", (target) => { target.capacity.providerWriteAttempts = 1; }],
+    ["capacity_preflight_before_debit", (target) => { target.capacity.zones = [{ zone: target.target.zones[1], available: false }]; }],
+    ["capacity_preflight_before_debit", (target) => { target.capacity.zones[0].available = false; }],
+    ["capacity_preflight_before_debit", (target) => { target.capacity.zones = []; }],
+    ["capacity_preflight_before_debit", (target) => { target.capacity.zones = [target.capacity.zones[0], target.capacity.zones[0]]; }],
+    ["capacity_preflight_before_debit", (target) => { target.capacity.sourceSha = "b".repeat(40); }],
+    ["capacity_preflight_before_debit", (target) => { target.capacity.stage = "runtime"; }],
+    ["capacity_preflight_before_debit", (target) => { target.capacity.atMs = target.launch.atMs + 1; }],
+    ["capacity_preflight_before_debit", (target) => { target.capacity.operationReadbackDigest = ""; }],
+    ["capacity_preflight_before_debit", (target) => { target.capacity.zoneReadbackDigest = ""; }],
     ["stop_and_whole_day_refund", (target) => { target.stop.pod_absent = false; }],
+    ["stop_and_whole_day_refund", (target) => { target.stop.charge.atMs = target.rollout.atMs + 1; }],
     ["stop_and_whole_day_refund", (target) => { target.stop.refund.atMs = target.stop.atMs - 1; }],
     ["stop_and_whole_day_refund", (target) => { target.stop.refund.refundUSDMicros = "56000001"; }],
     ["hot_start", (target) => { target.hotStart.atMs = target.hotStart.requestedAtMs + 30_001; }],
@@ -188,26 +213,29 @@ test("qualification binds optional GPU readback and refuses fractional or T4 har
 
 test("audited writes require explicit protected authorization scoped to the test account and Workspace", async () => {
   const { request, evidence, boundary } = fixture();
-  const attempt = { id: "write-1", operation: "launch", accountDigest: request.accountDigest,
-    workspaceDigest: request.targets[0].workspaceDigest } as const;
-  evidence.writeAudit.attempts = [attempt];
+  const attempts = evidence.writeAudit.attempts;
+  boundary.verifyProtectedWriteAuthorization = undefined;
   assert.equal((await runTencentTkeServerlessQualification(request, boundary)).state, "failed");
   let calls = 0;
   boundary.verifyProtectedWriteAuthorization = async (actualRequest, audit) => {
     calls += 1;
     assert.deepEqual(actualRequest, request);
-    assert.deepEqual(audit.attempts, [attempt]);
+    assert.deepEqual(audit.attempts, attempts);
     return true;
   };
   const verified = await runTencentTkeServerlessQualification(request, boundary);
   assert.equal(verified.state, "qualified");
   assert.equal(verified.writeAuditDigest, evidence.writeAudit.readbackDigest);
-  evidence.writeAudit.attempts = [{ ...attempt, workspaceDigest: digest(8) }];
+  assert.equal(tencentTkeServerlessWriteAuditDigest(request, attempts),
+    tencentTkeServerlessWriteAuditDigest(request, [...attempts].reverse()));
+  evidence.writeAudit.attempts = attempts.map((attempt, index) => index === 0 ? { ...attempt, workspaceDigest: digest(8) } : attempt);
+  evidence.writeAudit.readbackDigest = tencentTkeServerlessWriteAuditDigest(request, evidence.writeAudit.attempts);
   assert.equal((await runTencentTkeServerlessQualification(request, boundary)).writeAuditVerified, false);
   assert.equal(calls, 1);
-  evidence.writeAudit.attempts = [attempt, attempt];
+  evidence.writeAudit.attempts = [...attempts, attempts[0]];
+  evidence.writeAudit.readbackDigest = tencentTkeServerlessWriteAuditDigest(request, evidence.writeAudit.attempts);
   assert.equal((await runTencentTkeServerlessQualification(request, boundary)).writeAuditVerified, false);
-  evidence.writeAudit.attempts = [];
+  evidence.writeAudit.attempts = attempts;
   evidence.writeAudit.complete = false;
   assert.equal((await runTencentTkeServerlessQualification(request, boundary)).writeAuditVerified, false);
 });

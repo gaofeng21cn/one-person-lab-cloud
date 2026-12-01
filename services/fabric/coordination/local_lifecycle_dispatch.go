@@ -18,7 +18,8 @@ func (d *localDispatcher) PreflightCapacity(ctx context.Context, in CapacityPref
 			return CapacityPreflightResult{}, err
 		}
 	}
-	return CapacityPreflightResult{TargetID: "local", Region: "local", Zones: []string{"local"}, NetworkIsolationReady: true}, nil
+	return CapacityPreflightResult{TargetID: "local", Region: "local", Zones: []string{"local"},
+		ZoneAvailability: []fabric.ServerlessCapacityZone{{Zone: "local", Available: true}}, ObservedAt: time.Now().UTC(), NetworkIsolationReady: true}, nil
 }
 
 func (d *localDispatcher) StopResources(ctx context.Context, in StopResourcesIntent) (StopResourcesResult, error) {

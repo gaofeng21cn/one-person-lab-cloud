@@ -24,11 +24,16 @@ func (d *tencentServerlessDispatcher) PreflightCapacity(ctx context.Context, in 
 	if err != nil {
 		return CapacityPreflightResult{}, err
 	}
-	zones, err := d.provider.PreflightCapacity(ctx, placement)
+	readback, err := d.provider.PreflightCapacity(ctx, placement)
 	if err != nil {
 		return CapacityPreflightResult{}, err
 	}
-	return CapacityPreflightResult{TargetID: placement.Target.ID, Region: placement.Target.Region, Zones: zones, NetworkIsolationReady: true}, nil
+	zones := make([]string, 0, len(readback.ZoneAvailability))
+	for _, zone := range readback.ZoneAvailability {
+		zones = append(zones, zone.Zone)
+	}
+	return CapacityPreflightResult{TargetID: placement.Target.ID, Region: placement.Target.Region, Zones: zones,
+		ZoneAvailability: readback.ZoneAvailability, ObservedAt: readback.ObservedAt, NetworkIsolationReady: true}, nil
 }
 
 func (d *tencentServerlessDispatcher) EnsureResources(ctx context.Context, in ResourceIntent) (*ResourceResult, error) {
@@ -38,10 +43,12 @@ func (d *tencentServerlessDispatcher) EnsureResources(ctx context.Context, in Re
 	}
 	zones := in.CapacityZones
 	if len(zones) == 0 {
-		zones, err = d.provider.PreflightCapacity(ctx, placement)
+		readback, preflightErr := d.provider.PreflightCapacity(ctx, placement)
+		err = preflightErr
 		if err != nil {
 			return nil, err
 		}
+		zones = readback.AvailableZones
 	}
 	volumeIntent := fabric.ServerlessVolumeIntent{Placement: placement, TenantID: in.TenantID, WorkspaceID: in.WorkspaceID, StorageID: in.StorageID, ActionID: in.OperationID}
 	volume, err := d.provider.EnsureVolume(ctx, volumeIntent)
@@ -106,7 +113,7 @@ func (d *tencentServerlessDispatcher) activate(ctx context.Context, in Lifecycle
 	if err != nil {
 		return StartResourcesResult{}, err
 	}
-	zones, err := d.provider.PreflightCapacity(ctx, volume.Placement)
+	readback, err := d.provider.PreflightCapacity(ctx, volume.Placement)
 	if err != nil {
 		return StartResourcesResult{}, err
 	}
@@ -122,7 +129,7 @@ func (d *tencentServerlessDispatcher) activate(ctx context.Context, in Lifecycle
 	if err != nil {
 		return StartResourcesResult{}, err
 	}
-	if !slices.Contains(zones, storage.Zone) {
+	if !slices.Contains(readback.AvailableZones, storage.Zone) {
 		if !restore {
 			return StartResourcesResult{}, fabric.ErrServerlessCapacityRejected
 		}

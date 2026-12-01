@@ -3691,6 +3691,21 @@ func (e RuntimeVersionStatus) Valid() bool {
 	}
 }
 
+// Defines values for ServerlessCapacityPreflightStage.
+const (
+	ServerlessCapacityPreflightStageResourcePreflight ServerlessCapacityPreflightStage = "resource_preflight"
+)
+
+// Valid indicates whether the value is a known member of the ServerlessCapacityPreflightStage enum.
+func (e ServerlessCapacityPreflightStage) Valid() bool {
+	switch e {
+	case ServerlessCapacityPreflightStageResourcePreflight:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ServiceIdentity.
 const (
 	ServiceIdentityBuild              ServiceIdentity = "build"
@@ -5325,7 +5340,7 @@ type AccountGovernanceCommandStatus string
 
 // AdminOperation defines model for AdminOperation.
 type AdminOperation struct {
-	// Operation 各域独占写自己的operations；/operations/{owner}/{operationId}路由读回，无BFF业务注册表。202只接受；kind/stage取06表中固定值。 succeeded必须stage=succeeded且observationResult=confirmed；failed/needs_attention必须errorCode；awaiting_confirmation必须unknown。 pollAfterSeconds由Owner依据其worker/依赖下一检查时刻给出1..300秒；浏览器严格按秒轮询，不自选指数退避。succeeded/failed/cancelled终态省略字段且停止轮询。
+	// Operation 各域独占写自己的operations；/operations/{owner}/{operationId}路由读回，无BFF业务注册表。202只接受；kind/stage取06表中固定值。 succeeded必须stage=succeeded且observationResult=confirmed；failed/needs_attention必须errorCode；awaiting_confirmation必须unknown。 pollAfterSeconds由Owner依据其worker/依赖下一检查时刻给出1..300秒；浏览器严格按秒轮询，不自选指数退避。succeeded/failed/cancelled终态省略字段且停止轮询。 Serverless preflight details appear only on Workspace operations that have completed the provider-owned resource preflight.
 	Operation Operation `json:"operation"`
 
 	// TenantId 不透明string；新旧ID原样保留，不假定UUID。
@@ -6545,7 +6560,7 @@ type NonnegativeInt64 = string
 // OpaqueId 不透明string；新旧ID原样保留，不假定UUID。
 type OpaqueId = string
 
-// Operation 各域独占写自己的operations；/operations/{owner}/{operationId}路由读回，无BFF业务注册表。202只接受；kind/stage取06表中固定值。 succeeded必须stage=succeeded且observationResult=confirmed；failed/needs_attention必须errorCode；awaiting_confirmation必须unknown。 pollAfterSeconds由Owner依据其worker/依赖下一检查时刻给出1..300秒；浏览器严格按秒轮询，不自选指数退避。succeeded/failed/cancelled终态省略字段且停止轮询。
+// Operation 各域独占写自己的operations；/operations/{owner}/{operationId}路由读回，无BFF业务注册表。202只接受；kind/stage取06表中固定值。 succeeded必须stage=succeeded且observationResult=confirmed；failed/needs_attention必须errorCode；awaiting_confirmation必须unknown。 pollAfterSeconds由Owner依据其worker/依赖下一检查时刻给出1..300秒；浏览器严格按秒轮询，不自选指数退避。succeeded/failed/cancelled终态省略字段且停止轮询。 Serverless preflight details appear only on Workspace operations that have completed the provider-owned resource preflight.
 type Operation struct {
 	CreatedAt         time.Time                   `json:"createdAt"`
 	ErrorCode         *ErrorCode                  `json:"errorCode,omitempty"`
@@ -6561,11 +6576,15 @@ type Operation struct {
 	RequestId OpaqueId `json:"requestId"`
 
 	// ResourceId 不透明string；新旧ID原样保留，不假定UUID。
-	ResourceId OpaqueId        `json:"resourceId"`
-	Stage      OperationStage  `json:"stage"`
-	Status     OperationStatus `json:"status"`
-	UpdatedAt  time.Time       `json:"updatedAt"`
-	union      json.RawMessage
+	ResourceId                  OpaqueId                     `json:"resourceId"`
+	ServerlessCapacityPreflight *ServerlessCapacityPreflight `json:"serverlessCapacityPreflight,omitempty"`
+
+	// ServerlessStopSettlement Workspace-owned virtual settlement facts. They are ledger micros and do not represent Tencent Cloud provider charges.
+	ServerlessStopSettlement *ServerlessStopSettlement `json:"serverlessStopSettlement,omitempty"`
+	Stage                    OperationStage            `json:"stage"`
+	Status                   OperationStatus           `json:"status"`
+	UpdatedAt                time.Time                 `json:"updatedAt"`
+	union                    json.RawMessage
 }
 
 // OperationObservationResult defines model for Operation.ObservationResult.
@@ -8350,6 +8369,47 @@ type SeedLinkRelayEntitlementsCommand struct {
 	Status       string   `json:"status"`
 }
 
+// ServerlessCapacityPreflight defines model for ServerlessCapacityPreflight.
+type ServerlessCapacityPreflight struct {
+	// FabricTargetId 不透明string；新旧ID原样保留，不假定UUID。
+	FabricTargetId        OpaqueId                         `json:"fabricTargetId"`
+	NetworkIsolationReady bool                             `json:"networkIsolationReady"`
+	ObservedAt            time.Time                        `json:"observedAt"`
+	Region                string                           `json:"region"`
+	SourceSha             string                           `json:"sourceSha"`
+	Stage                 ServerlessCapacityPreflightStage `json:"stage"`
+	Zones                 []ServerlessCapacityZone         `json:"zones"`
+}
+
+// ServerlessCapacityPreflightStage defines model for ServerlessCapacityPreflightStage.
+type ServerlessCapacityPreflightStage string
+
+// ServerlessCapacityZone defines model for ServerlessCapacityZone.
+type ServerlessCapacityZone struct {
+	Available bool   `json:"available"`
+	Zone      string `json:"zone"`
+}
+
+// ServerlessStopSettlement Workspace-owned virtual settlement facts. They are ledger micros and do not represent Tencent Cloud provider charges.
+type ServerlessStopSettlement struct {
+	// CeilingUsdMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	CeilingUsdMicros USDMicros `json:"ceilingUsdMicros"`
+	PeriodDays       int       `json:"periodDays"`
+	PeriodStart      time.Time `json:"periodStart"`
+
+	// ReceiptId 不透明string；新旧ID原样保留，不假定UUID。
+	ReceiptId *OpaqueId `json:"receiptId,omitempty"`
+
+	// StopRefundUsdMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	StopRefundUsdMicros USDMicros `json:"stopRefundUsdMicros"`
+	StoppedAt           time.Time `json:"stoppedAt"`
+	UnusedDays          int       `json:"unusedDays"`
+	UsedDays            int       `json:"usedDays"`
+
+	// WalletRefundOperationId 不透明string；新旧ID原样保留，不假定UUID。
+	WalletRefundOperationId *OpaqueId `json:"walletRefundOperationId,omitempty"`
+}
+
 // ServiceEntitlementCommand Canonical receipt for one companion service entitlement update.
 type ServiceEntitlementCommand struct {
 	// AccountId 不透明string；新旧ID原样保留，不假定UUID。
@@ -8729,7 +8789,7 @@ type TenantActionRequest struct {
 type TenantLifecycleProgress struct {
 	AccessStatus TenantLifecycleProgressAccessStatus `json:"accessStatus"`
 
-	// Operation 各域独占写自己的operations；/operations/{owner}/{operationId}路由读回，无BFF业务注册表。202只接受；kind/stage取06表中固定值。 succeeded必须stage=succeeded且observationResult=confirmed；failed/needs_attention必须errorCode；awaiting_confirmation必须unknown。 pollAfterSeconds由Owner依据其worker/依赖下一检查时刻给出1..300秒；浏览器严格按秒轮询，不自选指数退避。succeeded/failed/cancelled终态省略字段且停止轮询。
+	// Operation 各域独占写自己的operations；/operations/{owner}/{operationId}路由读回，无BFF业务注册表。202只接受；kind/stage取06表中固定值。 succeeded必须stage=succeeded且observationResult=confirmed；failed/needs_attention必须errorCode；awaiting_confirmation必须unknown。 pollAfterSeconds由Owner依据其worker/依赖下一检查时刻给出1..300秒；浏览器严格按秒轮询，不自选指数退避。succeeded/failed/cancelled终态省略字段且停止轮询。 Serverless preflight details appear only on Workspace operations that have completed the provider-owned resource preflight.
 	Operation Operation             `json:"operation"`
 	Skipped   []TenantWorkspaceSkip `json:"skipped"`
 
@@ -13975,6 +14035,20 @@ func (t Operation) MarshalJSON() ([]byte, error) {
 		return nil, fmt.Errorf("error marshaling 'resourceId': %w", err)
 	}
 
+	if t.ServerlessCapacityPreflight != nil {
+		object["serverlessCapacityPreflight"], err = runtime.JSONMarshal(t.ServerlessCapacityPreflight)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'serverlessCapacityPreflight': %w", err)
+		}
+	}
+
+	if t.ServerlessStopSettlement != nil {
+		object["serverlessStopSettlement"], err = runtime.JSONMarshal(t.ServerlessStopSettlement)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'serverlessStopSettlement': %w", err)
+		}
+	}
+
 	object["stage"], err = runtime.JSONMarshal(t.Stage)
 	if err != nil {
 		return nil, fmt.Errorf("error marshaling 'stage': %w", err)
@@ -14065,6 +14139,20 @@ func (t *Operation) UnmarshalJSON(b []byte) error {
 		err = runtime.JSONUnmarshal(raw, &t.ResourceId)
 		if err != nil {
 			return fmt.Errorf("error reading 'resourceId': %w", err)
+		}
+	}
+
+	if raw, found := object["serverlessCapacityPreflight"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.ServerlessCapacityPreflight)
+		if err != nil {
+			return fmt.Errorf("error reading 'serverlessCapacityPreflight': %w", err)
+		}
+	}
+
+	if raw, found := object["serverlessStopSettlement"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.ServerlessStopSettlement)
+		if err != nil {
+			return fmt.Errorf("error reading 'serverlessStopSettlement': %w", err)
 		}
 	}
 

@@ -2490,7 +2490,7 @@ export interface components {
             requestId: components["schemas"]["OpaqueId"];
             fieldErrors?: components["schemas"]["FieldError"][];
         };
-        /** @description 各域独占写自己的operations；/operations/{owner}/{operationId}路由读回，无BFF业务注册表。202只接受；kind/stage取06表中固定值。 succeeded必须stage=succeeded且observationResult=confirmed；failed/needs_attention必须errorCode；awaiting_confirmation必须unknown。 pollAfterSeconds由Owner依据其worker/依赖下一检查时刻给出1..300秒；浏览器严格按秒轮询，不自选指数退避。succeeded/failed/cancelled终态省略字段且停止轮询。 */
+        /** @description 各域独占写自己的operations；/operations/{owner}/{operationId}路由读回，无BFF业务注册表。202只接受；kind/stage取06表中固定值。 succeeded必须stage=succeeded且observationResult=confirmed；failed/needs_attention必须errorCode；awaiting_confirmation必须unknown。 pollAfterSeconds由Owner依据其worker/依赖下一检查时刻给出1..300秒；浏览器严格按秒轮询，不自选指数退避。succeeded/failed/cancelled终态省略字段且停止轮询。 Serverless preflight details appear only on Workspace operations that have completed the provider-owned resource preflight. */
         Operation: {
             operationId: components["schemas"]["OpaqueId"];
             owner: components["schemas"]["OperationOwner"];
@@ -2508,6 +2508,8 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             pollAfterSeconds?: number;
+            serverlessCapacityPreflight?: components["schemas"]["ServerlessCapacityPreflight"];
+            serverlessStopSettlement?: components["schemas"]["ServerlessStopSettlement"];
         } & (({
             /** @enum {unknown} */
             kind?: "complete_upload";
@@ -2709,6 +2711,36 @@ export interface components {
             /** @enum {unknown} */
             status?: "accepted" | "running" | "awaiting_confirmation" | "needs_attention";
         }));
+        ServerlessCapacityZone: {
+            zone: string;
+            available: boolean;
+        };
+        ServerlessCapacityPreflight: {
+            stage: components["schemas"]["ServerlessCapacityPreflightStage"];
+            /** Format: date-time */
+            observedAt: string;
+            fabricTargetId: components["schemas"]["OpaqueId"];
+            region: string;
+            zones: components["schemas"]["ServerlessCapacityZone"][];
+            networkIsolationReady: boolean;
+            sourceSha: string;
+        };
+        /** @description Workspace-owned virtual settlement facts. They are ledger micros and do not represent Tencent Cloud provider charges. */
+        ServerlessStopSettlement: {
+            /** Format: date-time */
+            periodStart: string;
+            /** Format: date-time */
+            stoppedAt: string;
+            periodDays: number;
+            usedDays: number;
+            unusedDays: number;
+            ceilingUsdMicros: components["schemas"]["USDMicros"];
+            stopRefundUsdMicros: components["schemas"]["USDMicros"];
+            walletRefundOperationId?: components["schemas"]["OpaqueId"];
+            receiptId?: components["schemas"]["OpaqueId"];
+        };
+        /** @enum {string} */
+        ServerlessCapacityPreflightStage: "resource_preflight";
         /** @description 匿名同源CSRF上下文；no-store。 */
         LoginContext: {
             csrfToken: string;

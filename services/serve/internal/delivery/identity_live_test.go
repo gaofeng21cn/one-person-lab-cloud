@@ -351,7 +351,7 @@ func TestLiveServeReadChain(t *testing.T) {
 		CloudIdentityAddr:  chain.address,
 		CloudIdentityToken: liveIdentityToken,
 	}
-	bootstrap, err := ownerservice.StartWithDatabase(ctx, serveDatabase(t, serveRuntimeDSN), config, noMigrations{}, configure(config))
+	bootstrap, err := ownerservice.StartWithDatabase(ctx, serveDatabase(t, serveRuntimeDSN), config, serveMigrationSource{}, configure(config))
 	if err != nil {
 		t.Fatalf("start serve owner process: %v", err)
 	}

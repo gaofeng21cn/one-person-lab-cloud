@@ -82,6 +82,17 @@ func fixture(t *testing.T) (*sql.DB, string, string) {
 	if err = h.Install(ctx, h.OwnerDSN, h.DatabaseName(), source); err != nil {
 		t.Fatalf("install serve migrations: %v", err)
 	}
+	ownerDB, err := h.Open(ctx, h.OwnerDSN, h.DatabaseName())
+	if err != nil {
+		t.Fatalf("open serve schema owner database: %v", err)
+	}
+	if _, err = ownerDB.ExecContext(ctx, `GRANT SELECT ON TABLE opl_schema_migrations TO opl_serve_writer`); err != nil {
+		_ = ownerDB.Close()
+		t.Fatalf("grant migration journal readback to serve writer: %v", err)
+	}
+	if err = ownerDB.Close(); err != nil {
+		t.Fatalf("close serve schema owner database: %v", err)
+	}
 	db, err := h.Open(ctx, h.RuntimeDSN, h.DatabaseName())
 	if err != nil {
 		t.Fatalf("open serve database: %v", err)

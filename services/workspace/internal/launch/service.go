@@ -117,11 +117,11 @@ func (s *Service) authorize(ctx context.Context, c *api.CallContext, a api.Autho
 // acceptedOrder is immutable user intent. Transport session secrets are never
 // persisted; recovery uses the bounded grant issued for this exact commit.
 type acceptedOrder struct {
-	Serverless                     *serverlessOrder `json:"serverless,omitempty"`
-	Request                        json.RawMessage  `json:"request,omitempty"`
-	Quote                          json.RawMessage  `json:"quote,omitempty"`
-	AuthorizationContextID         string           `json:"authorizationContextId"`
-	InputDigest                    string           `json:"inputDigest"`
+	Serverless                             *serverlessOrder `json:"serverless,omitempty"`
+	Request                                json.RawMessage  `json:"request,omitempty"`
+	Quote                                  json.RawMessage  `json:"quote,omitempty"`
+	AuthorizationContextID                 string           `json:"authorizationContextId"`
+	InputDigest                            string           `json:"inputDigest"`
 	InstanceAuthorizationReference         string           `json:"instanceAuthorizationReference,omitempty"`
 	RetentionArchiveAuthorizationContextID string           `json:"retentionArchiveAuthorizationContextId,omitempty"`
 	RetentionArchiveAcceptedAt             string           `json:"retentionArchiveAcceptedAt,omitempty"`
@@ -137,13 +137,15 @@ type acceptedOrder struct {
 	TargetPeriodStart                      string           `json:"targetPeriodStart,omitempty"`
 }
 type orderResult struct {
-	CapacityConfirmed  bool            `json:"capacityConfirmed,omitempty"`
-	FabricTargetID     string          `json:"fabricTargetId,omitempty"`
-	ServerlessStop     json.RawMessage `json:"serverlessStop,omitempty"`
-	ServerlessArchive  json.RawMessage `json:"serverlessArchive,omitempty"`
-	ServerlessVersion  string          `json:"serverlessVersion,omitempty"`
-	ServerlessKeyDone  bool            `json:"serverlessKeyDone,omitempty"`
-	RetentionArchiving bool            `json:"retentionArchiving,omitempty"`
+	CapacityConfirmed           bool            `json:"capacityConfirmed,omitempty"`
+	FabricTargetID              string          `json:"fabricTargetId,omitempty"`
+	ServerlessCapacityPreflight json.RawMessage `json:"serverlessCapacityPreflight,omitempty"`
+	ServerlessStopSettlement    json.RawMessage `json:"serverlessStopSettlement,omitempty"`
+	ServerlessStop              json.RawMessage `json:"serverlessStop,omitempty"`
+	ServerlessArchive           json.RawMessage `json:"serverlessArchive,omitempty"`
+	ServerlessVersion           string          `json:"serverlessVersion,omitempty"`
+	ServerlessKeyDone           bool            `json:"serverlessKeyDone,omitempty"`
+	RetentionArchiving          bool            `json:"retentionArchiving,omitempty"`
 
 	GrantID             string          `json:"grantId,omitempty"`
 	Acceptance          json.RawMessage `json:"acceptance,omitempty"`

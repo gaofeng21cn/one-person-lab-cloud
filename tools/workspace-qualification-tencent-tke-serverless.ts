@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import {
   isFullCardServerlessGpu,
   isServerlessNetworkIsolationMode,
@@ -6,7 +8,7 @@ import {
   PROVIDERS,
 } from "../services/fabric/ops/production-readiness.ts";
 
-export const TENCENT_TKE_SERVERLESS_QUALIFICATION_SCHEMA = "opl.workspace-qualification.tke-serverless.v1";
+export const TENCENT_TKE_SERVERLESS_QUALIFICATION_SCHEMA = "opl.workspace-qualification.tke-serverless.v2";
 export const TENCENT_TKE_SERVERLESS_PROVIDER = PROVIDERS.TENCENT_TKE_SERVERLESS;
 
 const tiers = {
@@ -78,8 +80,12 @@ export type TencentTkeServerlessTargetEvidence = {
     podDigest: string; mode: IsolationMode; crossTenantTrafficDenied: boolean; allowedTrafficPassed: boolean;
   };
   capacity: Observation & {
-    decision: "refused"; zones: readonly { zone: string; available: boolean }[];
-    debitAttempts: number; providerWriteAttempts: number;
+    decision: "confirmed";
+    sourceSha: string;
+    stage: string;
+    operationReadbackDigest: string;
+    zoneReadbackDigest: string;
+    zones: readonly { zone: string; available: boolean }[];
   };
   stop: Stop;
   hotStart: RunningPod & { requestedAtMs: number };
@@ -101,6 +107,19 @@ type WriteAttempt = {
   operation: (typeof writeOperations)[number];
   accountDigest: string;
   workspaceDigest: string;
+  readbackDigest: string;
+  atMs: number;
+};
+
+const requiredWriteCounts: Readonly<Record<(typeof writeOperations)[number], number>> = {
+  launch: 1,
+  configuration_rollout: 1,
+  stop: 2,
+  refund: 2,
+  start: 1,
+  archive: 1,
+  release_disk: 1,
+  restore: 1,
 };
 
 export type TencentTkeServerlessEvidence = RunIdentity & {
@@ -118,7 +137,7 @@ export type TencentTkeServerlessQualificationBoundary = {
 };
 
 const requiredChecks = [
-  "super_node_launch_and_configuration_rollout", "network_isolation", "capacity_refused_before_debit",
+  "super_node_launch_and_configuration_rollout", "network_isolation", "capacity_preflight_before_debit",
   "stop_and_whole_day_refund", "hot_start", "cold_archive_before_disk_release", "download_and_restore",
 ] as const;
 
@@ -180,13 +199,32 @@ function micros(value: unknown): bigint | null {
   return matches(/^(?:0|[1-9][0-9]{0,18})$/, value) ? BigInt(value as string) : null;
 }
 
+export function tencentTkeServerlessWriteAuditDigest(
+  request: TencentTkeServerlessQualificationRequest,
+  attempts: readonly WriteAttempt[],
+): string {
+  const orderedAttempts = attempts.map(({ id, operation, accountDigest, workspaceDigest, readbackDigest, atMs }) => ({
+    id, operation, accountDigest, workspaceDigest, readbackDigest, atMs,
+  })).sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+  const payload = {
+    schema: "opl.workspace-qualification.tke-serverless.write-audit.v1",
+    provider: request.provider,
+    sourceSha: request.sourceSha,
+    imageDigest: request.imageDigest,
+    runId: request.runId,
+    accountDigest: request.accountDigest,
+    attempts: orderedAttempts,
+  };
+  return `sha256:${createHash("sha256").update(JSON.stringify(payload)).digest("hex")}`;
+}
+
 function validStop(stop: Stop | undefined, pod: RunningPod, tier: QualificationTier): boolean {
   if (!observed(stop) || !stop || !runningPod(pod) || stop.atMs <= pod.atMs || stop.pod_absent !== true ||
     stop.podDigest !== pod.podDigest || stop.hotDiskDigest !== pod.diskDigest) return false;
   const { charge, refund } = stop;
   if (!observed(charge) || !observed(refund) || refund.settled !== true ||
-    charge.atMs > charge.periodStartMs || refund.atMs <= stop.atMs || refund.originalChargeDigest !== charge.readbackDigest ||
-    !Number.isSafeInteger(charge.periodStartMs) || charge.periodStartMs < charge.atMs || charge.periodStartMs > pod.atMs ||
+    refund.atMs <= stop.atMs || refund.originalChargeDigest !== charge.readbackDigest ||
+    !Number.isSafeInteger(charge.periodStartMs) || charge.periodStartMs > charge.atMs || charge.atMs > pod.atMs ||
     (charge.periodDays !== 30 && (tier !== "ultra-gpu-100g" || charge.periodDays !== 7))) return false;
   const elapsed = stop.atMs - charge.periodStartMs;
   const ceiling = micros(charge.ceilingUSDMicros);
@@ -197,7 +235,7 @@ function validStop(stop: Stop | undefined, pod: RunningPod, tier: QualificationT
     micros(refund.refundUSDMicros) === ceiling * BigInt(unusedDays) / BigInt(charge.periodDays);
 }
 
-function evaluateTarget(evidence: TencentTkeServerlessTargetEvidence, target: Target): TargetResult {
+function evaluateTarget(evidence: TencentTkeServerlessTargetEvidence, target: Target, sourceSha: string): TargetResult {
   const { launch, rollout, isolation, capacity, stop, hotStart, stopForArchive, archive, download, restore } = evidence;
   const plan = tiers[target.tier];
   const computeMatches = "cpuMillicores" in plan
@@ -213,10 +251,18 @@ function evaluateTarget(evidence: TencentTkeServerlessTargetEvidence, target: Ta
   const networkIsolation = observed(isolation) && observed(rollout) && isolation.atMs >= rollout.atMs &&
     isolation.podDigest === rollout.podDigest && isolation.mode === target.networkIsolationMode &&
     isolation.crossTenantTrafficDenied === true && isolation.allowedTrafficPassed === true;
-  const capacityRefused = observed(capacity) && capacity.decision === "refused" && capacity.debitAttempts === 0 &&
-    capacity.providerWriteAttempts === 0 && Array.isArray(capacity.zones) &&
-    capacity.zones.every((result) => result?.available === false) &&
-    sameSet(capacity.zones.map(({ zone }) => zone), target.zones);
+  const capacityZones = Array.isArray(capacity?.zones) ? capacity.zones : [];
+  const validCapacityZones = capacityZones.length === target.zones.length &&
+    sameSet(capacityZones.map(({ zone }) => zone), target.zones) && capacityZones.every((result) =>
+    result && typeof result.zone === "string" && target.zones.includes(result.zone) && typeof result.available === "boolean") &&
+    new Set(capacityZones.map(({ zone }) => zone)).size === capacityZones.length;
+  const availableZones = validCapacityZones
+    ? capacityZones.filter(({ available }) => available).map(({ zone }) => zone)
+    : [];
+  const capacityPreflight = validCapacityZones && observed(capacity) && capacity?.decision === "confirmed" &&
+    capacity.stage === "resource_preflight" && capacity.atMs < launch?.atMs && capacity.sourceSha === sourceSha &&
+    matches(sha256, capacity.operationReadbackDigest) && matches(sha256, capacity.zoneReadbackDigest) &&
+    availableZones.length > 0 && availableZones.includes(launch?.zone);
   const stopped = validStop(stop, rollout, target.tier) && networkIsolation && stop.atMs > isolation.atMs;
   const hotStarted = stopped && runningPod(hotStart) && Number.isSafeInteger(hotStart.requestedAtMs) &&
     hotStart.requestedAtMs >= stop.refund.atMs && hotStart.atMs >= hotStart.requestedAtMs &&
@@ -246,7 +292,7 @@ function evaluateTarget(evidence: TencentTkeServerlessTargetEvidence, target: Ta
     checks: {
       super_node_launch_and_configuration_rollout: launchAndRollout,
       network_isolation: networkIsolation,
-      capacity_refused_before_debit: capacityRefused,
+      capacity_preflight_before_debit: capacityPreflight,
       stop_and_whole_day_refund: stopped,
       hot_start: hotStarted,
       cold_archive_before_disk_release: archivedBeforeRelease,
@@ -264,15 +310,20 @@ function sameTarget(actual: Target | undefined, expected: Target): boolean {
 async function verifyWriteAudit(request: TencentTkeServerlessQualificationRequest,
   audit: TencentTkeServerlessEvidence["writeAudit"], boundary: TencentTkeServerlessQualificationBoundary): Promise<boolean> {
   if (audit?.complete !== true || !matches(sha256, audit.readbackDigest) || !Array.isArray(audit.attempts)) return false;
-  if (audit.attempts.length === 0) return true;
+  if (audit.attempts.length === 0) return false;
   const attemptIds = new Set<string>();
   const inScope = audit.attempts.every((attempt) => {
     if (!attempt || !matches(opaqueId, attempt.id) || attemptIds.has(attempt.id) || !writeOperations.includes(attempt.operation) ||
-      attempt.accountDigest !== request.accountDigest || !request.targets.some(({ workspaceDigest }) => workspaceDigest === attempt.workspaceDigest)) return false;
+      attempt.accountDigest !== request.accountDigest || !matches(sha256, attempt.workspaceDigest) ||
+      !request.targets.some(({ workspaceDigest }) => workspaceDigest === attempt.workspaceDigest) ||
+      !matches(sha256, attempt.readbackDigest) || !Number.isSafeInteger(attempt.atMs) || attempt.atMs <= 0) return false;
     attemptIds.add(attempt.id);
     return true;
   });
-  return inScope && (await boundary.verifyProtectedWriteAuthorization?.(request, audit)) === true;
+  const completeActions = request.targets.every(({ workspaceDigest }) => writeOperations.every((operation) =>
+    audit.attempts.filter((attempt) => attempt.workspaceDigest === workspaceDigest && attempt.operation === operation).length >= requiredWriteCounts[operation]));
+  return inScope && completeActions && tencentTkeServerlessWriteAuditDigest(request, audit.attempts) === audit.readbackDigest &&
+    (await boundary.verifyProtectedWriteAuthorization?.(request, audit)) === true;
 }
 
 export async function runTencentTkeServerlessQualification(
@@ -302,7 +353,7 @@ export async function runTencentTkeServerlessQualification(
             blockingReasons.push(`${expected.tier}:target_readback_missing`);
             continue;
           }
-          const result = evaluateTarget(actual, expected);
+          const result = evaluateTarget(actual, expected, request.sourceSha);
           targets.push(result);
           for (const check of requiredChecks) {
             if (!result.checks[check]) blockingReasons.push(`${expected.tier}:${check}`);

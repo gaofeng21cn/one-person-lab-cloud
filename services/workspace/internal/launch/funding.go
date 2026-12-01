@@ -43,7 +43,7 @@ func (s *Service) fundingEvidence(ctx context.Context, op ownerstore.Operation, 
 // obligation is the durability key: a retry, a second worker or a lost response
 // all replay this same command identity instead of creating another charge.
 func walletChargeCommand(op ownerstore.Operation, grant string, accepted *api.QuoteAcceptance) *api.WalletDebitCommand {
-	return &api.WalletDebitCommand{
+	command := &api.WalletDebitCommand{
 		Context:           continuation(op, grant, "wallet_charge"),
 		WorkspaceId:       op.ResourceID,
 		ObligationId:      op.ID,
@@ -51,6 +51,14 @@ func walletChargeCommand(op ownerstore.Operation, grant string, accepted *api.Qu
 		AmountUsdMicros:   accepted.GetQuote().GetTotalUsdMicros(),
 		Currency:          "USD",
 	}
+	if accepted.GetResourcePlan().GetBillingMode() == serverlessCeiling {
+		start, end := accepted.GetQuote().GetPeriodStart(), accepted.GetQuote().GetPeriodEnd()
+		command.Purpose = api.WalletOperationPurposeEnum_WALLET_OPERATION_PURPOSE_ENUM_SERVERLESS_CEILING
+		command.CoverageStart, command.CoverageEnd = start, end
+		startMilliseconds, endMilliseconds := start.AsTime().UnixMilli(), end.AsTime().UnixMilli()
+		command.CoverageStartMilliseconds, command.CoverageEndMilliseconds = proto.Int64(startMilliseconds), proto.Int64(endMilliseconds)
+	}
+	return command
 }
 
 // walletCharge resolves the one charge for this original obligation. A charge that

@@ -164,9 +164,12 @@ Ordered execution stages:
    archive + immediate CBS release, archive download, restore-and-start,
    `Secret`/`ConfigMap` `subPath` mount + `configuration-digest` rollout, TKE
    `eNP (eBPF Network Policies)` (or Pod security-group) isolation, and
-   multi-zone capacity preflight refusal. The medopl retirement census can
-   explicitly select the Air tier and must report zero prepaid obligations
-   before retiring its dedicated CVM NodePool and CBS recycle-bin paths.
+   source-bound successful multi-zone capacity preflight before charging or
+   creating provider resources. The matching Cloud owner tests verify that a
+   refused preflight prevents debit and provider writes. The medopl retirement
+   census can explicitly select the Air tier and must report zero prepaid
+   obligations before retiring its dedicated CVM NodePool and CBS recycle-bin
+   paths.
    The default retirement scope for other installations still requires Air and
    Pro. A receipt covering `Pro` (`8C16G + 100G`) or an activated `Ultra` GPU
    tier requires protected observations for that tier.

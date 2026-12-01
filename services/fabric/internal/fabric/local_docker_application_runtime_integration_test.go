@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +56,23 @@ func TestLocalDockerApplicationRuntimeEndToEndNonOPLApplication(t *testing.T) {
 	if base == "" {
 		t.Fatal("qualification workspace dockerfile has no FROM line")
 	}
+	probeBuildDir := t.TempDir()
+	probeBinary := filepath.Join(probeBuildDir, "opl-owner-probe")
+	probeBuild := exec.CommandContext(ctx, "go", "build", "-o", probeBinary, "../../../../packages/contracts/go/cmd/opl-owner-probe")
+	probeBuild.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+runtime.GOARCH)
+	if output, err := probeBuild.CombinedOutput(); err != nil {
+		t.Fatalf("build application probe: %v: %s", err, output)
+	}
+	if err := os.WriteFile(filepath.Join(probeBuildDir, "Dockerfile"), []byte("FROM scratch\nCOPY opl-owner-probe /usr/local/bin/opl-owner-probe\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	probeTag := "opl-fabric-application-probe-test:" + stableSuffix(t.Name(), time.Now().String())[:12]
+	probeImageBuild := exec.CommandContext(ctx, "docker", "build", "--quiet", "--platform", "linux/"+runtime.GOARCH, "--file", filepath.Join(probeBuildDir, "Dockerfile"), "--tag", probeTag, probeBuildDir)
+	if output, err := probeImageBuild.CombinedOutput(); err != nil {
+		t.Fatalf("build application probe image: %v: %s", err, output)
+	}
+	t.Cleanup(func() { _ = exec.Command("docker", "image", "rm", "-f", probeTag).Run() })
+
 	buildDir := t.TempDir()
 	dockerfile := "FROM " + base + "\nARG APP_FLAVOR=counter\nENV APP_FLAVOR=$APP_FLAVOR\nWORKDIR /app\nCOPY server.js .\nCMD [\"node\", \"server.js\"]\n"
 	if err := os.WriteFile(filepath.Join(buildDir, "Dockerfile"), []byte(dockerfile), 0644); err != nil {
@@ -181,6 +199,38 @@ require('node:http').createServer((request, response) => {
 		t.Fatalf("pushed repository %s has no digest: %s", repo, digestOutput)
 	}
 	t.Cleanup(func() { _ = exec.Command("docker", "image", "rm", imageID).Run() })
+	probeRepository := registryContainer + "/application-probe-" + fixtureSuffix
+	t.Cleanup(func() { _ = exec.Command("docker", "image", "rm", "-f", probeRepository+":e2e").Run() })
+	if output, err := exec.CommandContext(ctx, "docker", "tag", probeTag, probeRepository+":e2e").CombinedOutput(); err != nil {
+		t.Fatalf("tag application probe image: %v: %s", err, output)
+	}
+	if output, err := exec.CommandContext(ctx, "docker", "push", probeRepository+":e2e").CombinedOutput(); err != nil {
+		t.Fatalf("push application probe image: %v: %s", err, output)
+	}
+	probeDigestOutput, err := exec.CommandContext(ctx, "docker", "image", "inspect", "--format", "{{json .RepoDigests}}", probeRepository+":e2e").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var probeRepoDigests []string
+	if err := json.Unmarshal(probeDigestOutput, &probeRepoDigests); err != nil {
+		t.Fatal(err)
+	}
+	probeImage := ""
+	for _, digest := range probeRepoDigests {
+		if strings.HasPrefix(digest, probeRepository+"@sha256:") {
+			if probeImage != "" {
+				t.Fatalf("multiple digests for pushed probe repository %s", probeRepository)
+			}
+			probeImage = digest
+		}
+	}
+	if probeImage == "" {
+		t.Fatalf("pushed probe repository %s has no digest: %s", probeRepository, probeDigestOutput)
+	}
+	t.Cleanup(func() { _ = exec.Command("docker", "image", "rm", probeImage).Run() })
+	if output, err := exec.CommandContext(ctx, "docker", "pull", probeImage).CombinedOutput(); err != nil {
+		t.Fatalf("pull application probe image by digest: %v: %s", err, output)
+	}
 	platformOutput, err := exec.CommandContext(ctx, "docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", repo+":e2e").Output()
 	if err != nil {
 		t.Fatal(err)
@@ -232,7 +282,7 @@ require('node:http').createServer((request, response) => {
 	provider := newLocalDockerProvider(LocalDockerProviderConfig{
 		GatewaySecretRoot: localDockerSecretTestRoot(t), HostStorageRoot: storageRoot, RuntimeHost: "127.0.0.1",
 		PublishHost:                  "127.0.0.1",
-		ApplicationProbeImage:        base,
+		ApplicationProbeImage:        probeImage,
 		StorageQuotaBackend:          localDockerStorageTestQuota(storageRoot),
 		TrustedWorkspaceImageSources: []string{repo},
 	}, runner)

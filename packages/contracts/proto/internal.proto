@@ -49,6 +49,8 @@ message Operation {
  google.protobuf.Timestamp created_at = 10;
  google.protobuf.Timestamp updated_at = 11;
  optional int32 poll_after_seconds = 12;
+ ServerlessCapacityPreflight serverless_capacity_preflight = 13;
+ ServerlessStopSettlement serverless_stop_settlement = 14;
 }
 
 message LoginContext {
@@ -3171,7 +3173,20 @@ message UserExternalBindingReadback {
 }
 message WalletBindingCommand { CallContext context = 1; string target_tenant_id = 2; string billing_sub2api_user_id = 3; int64 expected_binding_version = 4; string authorization_receipt_id = 5; }
 message WalletBindingReadback { string tenant_id = 1; string billing_sub2api_user_id = 2; int64 binding_version = 3; Observation outcome = 4; string authorization_receipt_id = 5; }
-message WalletDebitCommand { CallContext context = 1; string workspace_id = 2; string obligation_id = 3; string quote_acceptance_id = 4; int64 amount_usd_micros = 5; string currency = 6; string subscription_period_id = 7; }
+message WalletDebitCommand {
+ CallContext context = 1;
+ string workspace_id = 2;
+ string obligation_id = 3;
+ string quote_acceptance_id = 4;
+ int64 amount_usd_micros = 5;
+ string currency = 6;
+ string subscription_period_id = 7;
+ WalletOperationPurposeEnum purpose = 8;
+ google.protobuf.Timestamp coverage_start = 9;
+ google.protobuf.Timestamp coverage_end = 10;
+ optional int64 coverage_start_milliseconds = 11;
+ optional int64 coverage_end_milliseconds = 12;
+}
 message WalletRefundCommand {
  CallContext context = 1;
  string workspace_id = 2;
@@ -3358,6 +3373,8 @@ message PreflightCapacityResponse {
  bool network_isolation_ready = 5;
  optional string error_code = 6;
  string reason = 7;
+ google.protobuf.Timestamp observed_at = 8;
+ repeated ServerlessCapacityZone zone_availability = 9;
 }
 
 message StopResourcesCommand {
@@ -5776,3 +5793,35 @@ message RevokeAgentCredentialRpcRequest { CallContext context = 1; string creden
 // caller's personal wallet, so it is a separate read rather than another
 // parameter on the personal one.
 message GetTenantWalletRpcRequest { CallContext context = 1; }
+
+message ServerlessCapacityZone {
+ string zone = 1;
+ bool available = 2;
+}
+
+message ServerlessCapacityPreflight {
+ ServerlessCapacityPreflightStageEnum stage = 1;
+ google.protobuf.Timestamp observed_at = 2;
+ string fabric_target_id = 3;
+ string region = 4;
+ repeated ServerlessCapacityZone zones = 5;
+ bool network_isolation_ready = 6;
+ string source_sha = 7;
+}
+
+enum ServerlessCapacityPreflightStageEnum {
+ SERVERLESS_CAPACITY_PREFLIGHT_STAGE_ENUM_UNSPECIFIED = 0;
+ SERVERLESS_CAPACITY_PREFLIGHT_STAGE_ENUM_RESOURCE_PREFLIGHT = 1;
+}
+
+message ServerlessStopSettlement {
+ google.protobuf.Timestamp period_start = 1;
+ google.protobuf.Timestamp stopped_at = 2;
+ int32 period_days = 3;
+ int32 used_days = 4;
+ int32 unused_days = 5;
+ int64 ceiling_usd_micros = 6;
+ int64 stop_refund_usd_micros = 7;
+ optional string wallet_refund_operation_id = 8;
+ optional string receipt_id = 9;
+}

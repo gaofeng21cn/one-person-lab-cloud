@@ -6,12 +6,41 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"google.golang.org/grpc"
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/owneridentity"
 
+	"opl-cloud/services/internal/ownerstore"
 	"opl-cloud/services/internal/ownerstore/ownerstoretest"
 )
+
+// readinessMigrations supplies one harmless, versioned migration so the real
+// owner migration entrypoint can run against the isolated PostgreSQL database.
+type readinessMigrations struct{}
+
+func (readinessMigrations) ReadDir(string) ([]ownerstore.DirEntry, error) {
+	return []ownerstore.DirEntry{readinessMigrationEntry{}}, nil
+}
+
+func (readinessMigrations) ReadFile(string) ([]byte, error) {
+	return []byte("SELECT 1;"), nil
+}
+
+type readinessMigrationEntry struct{}
+
+func (readinessMigrationEntry) Name() string { return "0001_readiness_probe.sql" }
+func (readinessMigrationEntry) IsDir() bool  { return false }
+
+func grantReadinessMigrationJournal(ctx context.Context, harness *ownerstoretest.Harness, writerRole string) error {
+	database, err := harness.Open(ctx, harness.OwnerDSN, harness.DatabaseName())
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+	_, err = database.ExecContext(ctx, `GRANT SELECT ON TABLE opl_schema_migrations TO `+pgx.Identifier{writerRole}.Sanitize())
+	return err
+}
 
 // TestOwnerReportsServingOnlyWithAReachableDatabase proves, against a real
 // PostgreSQL server, that a process reports SERVING when its owner database is
@@ -35,8 +64,12 @@ func TestOwnerReportsServingOnlyWithAReachableDatabase(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = harness.Close(context.Background()) })
 
-	if err := harness.Install(ctx, harness.OwnerDSN, harness.DatabaseName(), emptyMigrations{}); err != nil {
+	migrations := readinessMigrations{}
+	if err := harness.Install(ctx, harness.OwnerDSN, harness.DatabaseName(), migrations); err != nil {
 		t.Fatalf("install owner schema: %v", err)
+	}
+	if err := grantReadinessMigrationJournal(ctx, harness, "opl_readiness_probe_writer"); err != nil {
+		t.Fatalf("grant migration readback: %v", err)
 	}
 
 	// The owner process opens its database through the real entrypoint with the role the
@@ -55,7 +88,7 @@ func TestOwnerReportsServingOnlyWithAReachableDatabase(t *testing.T) {
 	config := bootstrapConfig(OwnerTenant)
 	config.CloudIdentityAddr = startWireServer(t, identity)
 	config.CloudIdentityToken = wireToken
-	bootstrap, err := StartWithDatabase(ctx, database, config, emptyMigrations{}, func(server *Server, _ *Database) error {
+	bootstrap, err := StartWithDatabase(ctx, database, config, migrations, func(server *Server, _ *Database) error {
 		if err := server.RequireProductGroups("TenantProductService"); err != nil {
 			return err
 		}
@@ -102,8 +135,12 @@ func TestCloudIdentityAuthorityDoesNotRequireASeparateCloudIdentity(t *testing.T
 			t.Fatalf("provision isolated database: %v", err)
 		}
 		t.Cleanup(func() { _ = harness.Close(context.Background()) })
-		if err := harness.Install(ctx, harness.OwnerDSN, harness.DatabaseName(), emptyMigrations{}); err != nil {
+		migrations := readinessMigrations{}
+		if err := harness.Install(ctx, harness.OwnerDSN, harness.DatabaseName(), migrations); err != nil {
 			t.Fatalf("install owner schema: %v", err)
+		}
+		if err := grantReadinessMigrationJournal(ctx, harness, writerRole); err != nil {
+			t.Fatalf("grant migration readback: %v", err)
 		}
 		ownerDatabase, err := OpenDatabase(ctx, owner, harness.RuntimeDSN)
 		if err != nil {
@@ -116,7 +153,7 @@ func TestCloudIdentityAuthorityDoesNotRequireASeparateCloudIdentity(t *testing.T
 		// shape of an installation that has not deployed a separate authority.
 		config.CloudIdentityAddr = ""
 		config.CloudIdentityToken = ""
-		bootstrap, err := StartWithDatabase(ctx, ownerDatabase, config, emptyMigrations{}, func(server *Server, _ *Database) error {
+		bootstrap, err := StartWithDatabase(ctx, ownerDatabase, config, migrations, func(server *Server, _ *Database) error {
 			if err := server.RequireProductGroups("TenantProductService"); err != nil {
 				return err
 			}

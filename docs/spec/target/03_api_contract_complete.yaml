@@ -8000,6 +8000,10 @@ components:
           type: integer
           minimum: 1
           maximum: 300
+        serverlessCapacityPreflight:
+          $ref: '#/components/schemas/ServerlessCapacityPreflight'
+        serverlessStopSettlement:
+          $ref: '#/components/schemas/ServerlessStopSettlement'
       required:
       - operationId
       - owner
@@ -8012,6 +8016,7 @@ components:
       - updatedAt
       description: 各域独占写自己的operations；/operations/{owner}/{operationId}路由读回，无BFF业务注册表。202只接受；kind/stage取06表中固定值。 succeeded必须stage=succeeded且observationResult=confirmed；failed/needs_attention必须errorCode；awaiting_confirmation必须unknown。
         pollAfterSeconds由Owner依据其worker/依赖下一检查时刻给出1..300秒；浏览器严格按秒轮询，不自选指数退避。succeeded/failed/cancelled终态省略字段且停止轮询。
+        Serverless preflight details appear only on Workspace operations that have completed the provider-owned resource preflight.
       x-stage-values:
         complete_upload: &id008
         - upload_verification
@@ -8572,6 +8577,90 @@ components:
               - needs_attention
           required:
           - pollAfterSeconds
+    ServerlessCapacityZone:
+      type: object
+      additionalProperties: false
+      properties:
+        zone:
+          type: string
+          minLength: 1
+        available:
+          type: boolean
+      required:
+      - zone
+      - available
+    ServerlessCapacityPreflight:
+      type: object
+      additionalProperties: false
+      properties:
+        stage:
+          $ref: '#/components/schemas/ServerlessCapacityPreflightStage'
+        observedAt:
+          type: string
+          format: date-time
+        fabricTargetId:
+          $ref: '#/components/schemas/OpaqueId'
+        region:
+          type: string
+          minLength: 1
+        zones:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ServerlessCapacityZone'
+        networkIsolationReady:
+          type: boolean
+        sourceSha:
+          type: string
+          pattern: ^[0-9a-f]{40}$
+      required:
+      - stage
+      - observedAt
+      - fabricTargetId
+      - region
+      - zones
+      - networkIsolationReady
+      - sourceSha
+    ServerlessStopSettlement:
+      type: object
+      additionalProperties: false
+      properties:
+        periodStart:
+          type: string
+          format: date-time
+        stoppedAt:
+          type: string
+          format: date-time
+        periodDays:
+          type: integer
+          minimum: 1
+        usedDays:
+          type: integer
+          minimum: 1
+        unusedDays:
+          type: integer
+          minimum: 0
+        ceilingUsdMicros:
+          $ref: '#/components/schemas/USDMicros'
+        stopRefundUsdMicros:
+          $ref: '#/components/schemas/USDMicros'
+        walletRefundOperationId:
+          $ref: '#/components/schemas/OpaqueId'
+        receiptId:
+          $ref: '#/components/schemas/OpaqueId'
+      required:
+      - periodStart
+      - stoppedAt
+      - periodDays
+      - usedDays
+      - unusedDays
+      - ceilingUsdMicros
+      - stopRefundUsdMicros
+      description: Workspace-owned virtual settlement facts. They are ledger micros and do not represent Tencent Cloud provider charges.
+    ServerlessCapacityPreflightStage:
+      type: string
+      enum:
+      - resource_preflight
     LoginContext:
       type: object
       additionalProperties: false

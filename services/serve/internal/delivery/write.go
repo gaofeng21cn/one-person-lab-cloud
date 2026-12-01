@@ -264,10 +264,12 @@ func (s *Service) retainExecutionFailure(ctx context.Context, tx *sql.Tx, comman
 	}
 	rollbackErr := tx.Rollback()
 	// Cancellation may discard the driver connection before this explicit
-	// rollback wins against database/sql's automatic rollback. The diagnostic
-	// transaction reacquires the Workspace lock after the old transaction ends.
-	canceledBadConn := ctx.Err() != nil && errors.Is(rollbackErr, driver.ErrBadConn)
-	if rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) && !canceledBadConn {
+	// rollback wins against database/sql's automatic rollback. Drivers may report
+	// the canceled transaction context itself, or a discarded connection. The
+	// diagnostic transaction reacquires the Workspace lock after the old
+	// transaction ends.
+	canceledRollback := ctx.Err() != nil && (errors.Is(rollbackErr, ctx.Err()) || errors.Is(rollbackErr, driver.ErrBadConn))
+	if rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) && !canceledRollback {
 		return dbError(rollbackErr)
 	}
 	if recordErr := s.retainStartFailure(ctx, command, failure.error, false); recordErr != nil {

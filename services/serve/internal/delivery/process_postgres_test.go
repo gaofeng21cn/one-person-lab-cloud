@@ -19,18 +19,27 @@ import (
 	"opl-cloud/services/internal/ownerservice"
 	"opl-cloud/services/internal/ownerstore"
 	"opl-cloud/services/serve/internal/delivery"
+	"opl-cloud/services/serve/migrations"
 )
 
-// noMigrations is an already-installed owner schema: this test starts the Serve
-// process against the real opl_serve schema the fixture installed through Serve's
-// own migration entrypoint, so the process does not re-apply DDL. The real
-// migration entrypoint itself is proven by TestOwnerDatabaseIsolation.
-type noMigrations struct{}
+// serveMigrationSource lets startup read the migrations already installed by
+// fixture. The owner migration journal makes the process migration a no-op.
+type serveMigrationSource struct{}
 
-func (noMigrations) ReadDir(string) ([]ownerstore.DirEntry, error) { return nil, nil }
+func (serveMigrationSource) ReadDir(name string) ([]ownerstore.DirEntry, error) {
+	source, err := migrations.Source()
+	if err != nil {
+		return nil, err
+	}
+	return source.ReadDir(name)
+}
 
-func (noMigrations) ReadFile(string) ([]byte, error) {
-	return nil, errors.New("no embedded migrations")
+func (serveMigrationSource) ReadFile(name string) ([]byte, error) {
+	source, err := migrations.Source()
+	if err != nil {
+		return nil, err
+	}
+	return source.ReadFile(name)
 }
 
 // serveDatabase opens the owner database the Serve process runs as: the runtime
@@ -145,7 +154,7 @@ func TestServeProcessServesOwnerTruthOverTheWire(t *testing.T) {
 	seedDeployment(t, db, "ws-wire", tenant, "dep-wire", "active", "ready", "https://ws-wire.example/app", api.WorkspaceApplicationRevisionExposurePolicyEnum_WORKSPACE_APPLICATION_REVISION_EXPOSURE_POLICY_ENUM_APPLICATION)
 
 	config := serveConfig(startStubCloudIdentity(t))
-	bootstrap, err := ownerservice.StartWithDatabase(ctx, serveDatabase(t, runtimeDSN), config, noMigrations{}, configure(config))
+	bootstrap, err := ownerservice.StartWithDatabase(ctx, serveDatabase(t, runtimeDSN), config, serveMigrationSource{}, configure(config))
 	if err != nil {
 		t.Fatalf("start serve process: %v", err)
 	}
@@ -190,7 +199,7 @@ func TestServeProcessRefusesReadinessWithoutCloudIdentity(t *testing.T) {
 	_, _, runtimeDSN := fixture(t)
 	ctx := context.Background()
 	config := serveConfig("")
-	bootstrap, err := ownerservice.StartWithDatabase(ctx, serveDatabase(t, runtimeDSN), config, noMigrations{}, configure(config))
+	bootstrap, err := ownerservice.StartWithDatabase(ctx, serveDatabase(t, runtimeDSN), config, serveMigrationSource{}, configure(config))
 	if err != nil {
 		t.Fatalf("start serve process: %v", err)
 	}
@@ -240,7 +249,7 @@ func TestServeProcessWiresWorkspaceEntitlementBeforeRoute(t *testing.T) {
 	_ = accessListener.Close()
 	t.Setenv("OPL_SERVE_ACCESS_ADDR", address)
 	config := serveConfig(startStubCloudIdentity(t))
-	bootstrap, err := ownerservice.StartWithDatabase(t.Context(), database, config, noMigrations{}, configure(config))
+	bootstrap, err := ownerservice.StartWithDatabase(t.Context(), database, config, serveMigrationSource{}, configure(config))
 	if err != nil {
 		t.Fatal(err)
 	}
