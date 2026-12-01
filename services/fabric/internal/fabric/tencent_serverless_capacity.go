@@ -34,6 +34,56 @@ type serverlessDisk struct {
 	Zone string
 }
 
+const (
+	tencentSuperNodeZoneNameLabel = "eks.tke.cloud.tencent.com/zone-name"
+	tencentSuperNodeCBSZoneLabel  = "topology.com.tencent.cloud.csi.cbs/zone"
+)
+
+func superNodeMatchesZone(node corev1.Node, zone string) bool {
+	if zone == "" {
+		return false
+	}
+	for _, key := range []string{corev1.LabelTopologyZone, tencentSuperNodeZoneNameLabel, tencentSuperNodeCBSZoneLabel} {
+		if node.Labels[key] == zone {
+			return true
+		}
+	}
+	return false
+}
+
+func superNodeReadyInZone(nodes []corev1.Node, zone string) bool {
+	return slices.ContainsFunc(nodes, func(node corev1.Node) bool {
+		return !node.Spec.Unschedulable && superNodeMatchesZone(node, zone) && slices.ContainsFunc(node.Status.Conditions, func(condition corev1.NodeCondition) bool {
+			return condition.Type == corev1.NodeReady && condition.Status == corev1.ConditionTrue
+		})
+	})
+}
+
+func buildServerlessCapacityDryRunPod(image string, pkg TencentServerlessPackage, target TencentServerlessTarget, zone string) *corev1.Pod {
+	cpuType := pkg.CPUType
+	if cpuType == "" && pkg.GPUCount == 0 {
+		cpuType = "amd"
+	}
+	spec := tkeapply.Placement{CPUType: cpuType, GPUType: pkg.GPUType, GPUCount: pkg.GPUCount,
+		AvailabilityZones: []string{zone}, NetworkIsolationMode: target.NetworkIsolationMode, PodSecurityGroupIDs: target.PodSecurityGroupIDs, EgressEIPAttributes: target.EgressEIPAttributes}
+	resources := corev1.ResourceList{
+		corev1.ResourceCPU:    *resource.NewQuantity(int64(pkg.CPU), resource.DecimalSI),
+		corev1.ResourceMemory: *resource.NewQuantity(int64(pkg.MemoryGB)<<30, resource.BinarySI),
+	}
+	if pkg.GPUCount > 0 {
+		resources["nvidia.com/gpu"] = *resource.NewQuantity(int64(pkg.GPUCount), resource.DecimalSI)
+	}
+	return &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{GenerateName: "opl-capacity-", Annotations: tkeapply.SuperNodeAnnotations(spec)},
+		Spec: corev1.PodSpec{
+			AutomountServiceAccountToken: common.BoolPtr(false),
+			NodeSelector:                 map[string]string{"node.kubernetes.io/instance-type": "eklet"},
+			Tolerations:                  []corev1.Toleration{{Key: "eks.tke.cloud.tencent.com/eklet", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoSchedule}},
+			Containers:                   []corev1.Container{{Name: "capacity", Image: image, Resources: corev1.ResourceRequirements{Requests: resources, Limits: resources}}},
+		},
+	}
+}
+
 func (p *TencentServerlessProvider) readServerlessDisk(ctx context.Context, region, id string) (*serverlessDisk, error) {
 	credential, err := p.credential()
 	if err != nil {
@@ -141,12 +191,7 @@ func (p *TencentServerlessProvider) tencentCapacity(ctx context.Context, placeme
 				ptrVal(config.DiskType) == serverlessDiskType && ptrVal(config.DiskChargeType) == serverlessCharge &&
 				uint64(pkg.StorageSizeGB) >= ptrVal(config.MinDiskSize) && uint64(pkg.StorageSizeGB) <= ptrVal(config.MaxDiskSize)
 		})
-		nodeReady := slices.ContainsFunc(nodes.Items, func(node corev1.Node) bool {
-			return !node.Spec.Unschedulable && node.Labels[corev1.LabelTopologyZone] == zone &&
-				slices.ContainsFunc(node.Status.Conditions, func(condition corev1.NodeCondition) bool {
-					return condition.Type == corev1.NodeReady && condition.Status == corev1.ConditionTrue
-				})
-		})
+		nodeReady := superNodeReadyInZone(nodes.Items, zone)
 		if !storageReady || !nodeReady {
 			zoneAvailability = append(zoneAvailability, ServerlessCapacityZone{Zone: zone})
 			continue
@@ -155,28 +200,7 @@ func (p *TencentServerlessProvider) tencentCapacity(ctx context.Context, placeme
 		if image == "" {
 			return nil, ErrServerlessUnavailable
 		}
-		cpuType := pkg.CPUType
-		if cpuType == "" && pkg.GPUCount == 0 {
-			cpuType = "amd"
-		}
-		spec := tkeapply.Placement{CPUType: cpuType, GPUType: pkg.GPUType, GPUCount: pkg.GPUCount,
-			AvailabilityZones: []string{zone}, NetworkIsolationMode: target.NetworkIsolationMode, PodSecurityGroupIDs: target.PodSecurityGroupIDs, EgressEIPAttributes: target.EgressEIPAttributes}
-		resources := corev1.ResourceList{
-			corev1.ResourceCPU:    *resource.NewQuantity(int64(pkg.CPU), resource.DecimalSI),
-			corev1.ResourceMemory: *resource.NewQuantity(int64(pkg.MemoryGB)<<30, resource.BinarySI),
-		}
-		if pkg.GPUCount > 0 {
-			resources["nvidia.com/gpu"] = *resource.NewQuantity(int64(pkg.GPUCount), resource.DecimalSI)
-		}
-		pod := &corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{GenerateName: "opl-capacity-", Annotations: tkeapply.SuperNodeAnnotations(spec)},
-			Spec: corev1.PodSpec{
-				AutomountServiceAccountToken: common.BoolPtr(false),
-				NodeSelector:                 map[string]string{"node.kubernetes.io/instance-type": "eklet", corev1.LabelTopologyZone: zone},
-				Tolerations:                  []corev1.Toleration{{Key: "eks.tke.cloud.tencent.com/eklet", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoSchedule}},
-				Containers:                   []corev1.Container{{Name: "capacity", Image: image, Resources: corev1.ResourceRequirements{Requests: resources, Limits: resources}}},
-			},
-		}
+		pod := buildServerlessCapacityDryRunPod(image, pkg, target, zone)
 		_, err := client.CoreV1().Pods(target.Namespace).Create(ctx, pod, metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}})
 		zoneAvailability = append(zoneAvailability, ServerlessCapacityZone{Zone: zone, Available: err == nil})
 	}
