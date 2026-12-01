@@ -96,33 +96,35 @@ export function WorkspaceApplicationCredentialsPanel({ session, workspaceId }: P
 
   return <section className="panel" aria-label="应用登录凭据">
     <div className="panel-title"><h2>应用登录凭据</h2></div>
-    {current?.error ? <Alert color="warning" title="应用登录凭据暂不可用" description={current.error} /> : null}
-    {session ? <>
-      <p>{current?.credentials ? `当前页面临时显示，${remainingSeconds} 秒后自动隐藏。` : "用于登录应用；查看后 60 秒或离开页面会自动隐藏。"}</p>
-      {current?.credentials ? <dl className="data-list workspace-credentials-list">
-        <div>
-          <dt>登录用户名</dt>
-          <dd className="workspace-credential-value">
-            <code>{current.credentials.username}</code>
-            <Button aria-label="复制登录用户名" onClick={() => void copyField("username", current.credentials!.username)} size="sm" variant="ghost">
-              {copiedField === "username" ? <><Check aria-hidden size={14} />已复制</> : <><Copy aria-hidden size={14} />复制</>}
-            </Button>
-          </dd>
+    <div className="panel-body">
+      {current?.error ? <Alert color="warning" title="应用登录凭据暂不可用" description={current.error} /> : null}
+      {session ? <>
+        <p>{current?.credentials ? `当前页面临时显示，${remainingSeconds} 秒后自动隐藏。` : "用于登录应用；查看后 60 秒或离开页面会自动隐藏。"}</p>
+        {current?.credentials ? <dl className="data-list workspace-credentials-list">
+          <div>
+            <dt>登录用户名</dt>
+            <dd className="workspace-credential-value">
+              <code>{current.credentials.username}</code>
+              <Button aria-label="复制登录用户名" onClick={() => void copyField("username", current.credentials!.username)} size="sm" variant="ghost">
+                {copiedField === "username" ? <><Check aria-hidden size={14} />已复制</> : <><Copy aria-hidden size={14} />复制</>}
+              </Button>
+            </dd>
+          </div>
+          <div>
+            <dt>登录密码</dt>
+            <dd className="workspace-credential-value">
+              <code>{current.credentials.password}</code>
+              <Button aria-label="复制登录密码" onClick={() => void copyField("password", current.credentials!.password)} size="sm" variant="ghost">
+                {copiedField === "password" ? <><Check aria-hidden size={14} />已复制</> : <><Copy aria-hidden size={14} />复制</>}
+              </Button>
+            </dd>
+          </div>
+        </dl> : null}
+        <div className="panel-actions">
+          {current?.credentials || current?.busy ? <Button onClick={hide} variant="outline">隐藏登录凭据</Button> : <Button onClick={() => void reveal()} variant="outline">查看登录凭据</Button>}
+          {current?.busy ? <span role="status">正在领取应用登录凭据…</span> : null}
         </div>
-        <div>
-          <dt>登录密码</dt>
-          <dd className="workspace-credential-value">
-            <code>{current.credentials.password}</code>
-            <Button aria-label="复制登录密码" onClick={() => void copyField("password", current.credentials!.password)} size="sm" variant="ghost">
-              {copiedField === "password" ? <><Check aria-hidden size={14} />已复制</> : <><Copy aria-hidden size={14} />复制</>}
-            </Button>
-          </dd>
-        </div>
-      </dl> : null}
-      <div className="workspace-actions">
-        {current?.credentials || current?.busy ? <Button onClick={hide} variant="outline">隐藏登录凭据</Button> : <Button onClick={() => void reveal()} variant="outline">查看登录凭据</Button>}
-        {current?.busy ? <span role="status">正在领取应用登录凭据…</span> : null}
-      </div>
-    </> : <p>请先登录。</p>}
+      </> : <p>请先登录。</p>}
+    </div>
   </section>;
 }

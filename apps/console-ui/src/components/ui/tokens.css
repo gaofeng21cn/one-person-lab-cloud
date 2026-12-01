@@ -98,8 +98,8 @@
   --color-text-info: #0369a1;
   --color-border-info: #bae6fd;
 
-  --font-sans: "Inter Variable", Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
-  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --font-sans: "Inter Variable", Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
@@ -109,15 +109,38 @@
   --font-text-md: 0.9375rem;
   --font-text-lg: 1.0625rem;
   --font-heading-sm: 1.125rem;
-  --font-heading-md: 1.375rem;
-  --font-heading-lg: 1.75rem;
+  --font-heading-md: 1.25rem;
+  --font-heading-lg: 1.5rem;
+
+  /* 桥接 @openai/apps-sdk-ui 字体刻度，确保 SegmentedControl / Badge / Button 与全站字阶统一 */
+  --font-text-xs-size: var(--font-text-xs);
+  --font-text-xs-line-height: 1.45;
+  --font-text-sm-size: var(--font-text-sm);
+  --font-text-sm-line-height: 1.5;
+  --font-text-md-size: var(--font-text-md);
+  --font-text-md-line-height: 1.5;
+  --font-text-lg-size: var(--font-text-lg);
+  --font-text-lg-line-height: 1.5;
 
   --leading-tight: 1.25;
   --leading-snug: 1.4;
   --leading-normal: 1.5;
-  --space-panel-x: 18px;
-  --space-panel-y: 12px;
-  --space-stack: 16px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-page-x: 32px;
+  --space-page-y: 24px;
+  --space-page-bottom: 56px;
+  --space-panel-x: 24px;
+  --space-panel-y: 16px;
+  --space-panel-body: 20px 24px;
+  --space-stack: 20px;
+  --space-grid: 20px;
+  --content-max-width: 1440px;
 
   --radius-xs: 0.25rem;
   --radius-sm: 0.375rem;
@@ -170,4 +193,18 @@
   --amber: var(--orange-500);
   --amber-soft: #fef3c7;
   --red: var(--red-600);
+}
+
+@media (max-width: 820px) {
+  :root,
+  :where([data-theme]) {
+    --space-page-x: 20px;
+    --space-page-y: 16px;
+    --space-page-bottom: 88px;
+    --space-panel-x: 16px;
+    --space-panel-y: 14px;
+    --space-panel-body: 16px;
+    --space-stack: 16px;
+    --space-grid: 16px;
+  }
 }

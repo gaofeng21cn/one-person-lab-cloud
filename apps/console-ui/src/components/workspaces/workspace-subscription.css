@@ -29,7 +29,7 @@
 
 .billing-subscription-row__heading h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-text-md);
 }
 
 .billing-subscription-row > .workspace-subscription-panel > .workspace-primary-facts,

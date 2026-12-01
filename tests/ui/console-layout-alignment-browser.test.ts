@@ -299,3 +299,127 @@ test("Admin account controls keep a stable narrow-screen rhythm", { timeout: 90_
     await demo.close();
   }
 });
+
+test("Typography, header alignment and container inset stay within design-system bounds", { timeout: 240_000 }, async () => {
+  const demo = await startConsoleDemoServer({ port: 0, log: false });
+  const browser = await launchBrowser({ headless: true });
+  const issues: string[] = [];
+  const EXTRA_ROUTES: Array<{ path: string; surface: "public" | "customer" | "admin" }> = [
+    { path: "/", surface: "public" },
+    { path: "/login", surface: "public" },
+    { path: "/console/workspaces/ws-1?tab=billing", surface: "customer" },
+    { path: "/console/workspaces/ws-1?tab=security", surface: "customer" },
+    ...ROUTES.map((route) => ({ path: route.path, surface: route.admin ? "admin" as const : "customer" as const }))
+  ];
+  try {
+    for (const viewport of [
+      { name: "desktop", width: 1440, height: 950 },
+      { name: "mobile", width: 390, height: 844 }
+    ]) {
+      const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
+      try {
+        for (const surface of ["public", "customer", "admin"] as const) {
+          const page = await context.newPage();
+          if (surface !== "public") await login(page, demo.origin, surface === "admin");
+          for (const route of EXTRA_ROUTES) {
+            if (route.surface !== surface) continue;
+            await page.goto(`${demo.origin}${route.path}`, { waitUntil: "networkidle" });
+            await page.waitForTimeout(150);
+            const check = await page.evaluate((vpName) => {
+              const problems: string[] = [];
+              const visible = (el: Element) => {
+                const style = getComputedStyle(el);
+                if (style.display === "none" || style.visibility === "hidden" || parseFloat(style.opacity) === 0) return false;
+                const rect = el.getBoundingClientRect();
+                return rect.width > 0.5 && rect.height > 0.5;
+              };
+              const desc = (el: Element) => {
+                const cls = typeof el.className === "string" ? el.className.split(/\s+/).filter(Boolean).slice(0, 2).join(".") : "";
+                return el.tagName.toLowerCase() + (cls ? `.${cls}` : "");
+              };
+
+              // 1. Readable font-size (>=13px) and standard weights (400/500/600/700)
+              const seen = new Set<Element>();
+              const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+              let textNode: Node | null;
+              while ((textNode = walker.nextNode())) {
+                if (!textNode.textContent?.trim()) continue;
+                const el = textNode.parentElement;
+                if (!el || seen.has(el) || !visible(el) || el.closest("[aria-hidden='true']") || el.classList.contains("sr-only")) continue;
+                seen.add(el);
+                const style = getComputedStyle(el);
+                const fs = parseFloat(style.fontSize);
+                const fw = parseInt(style.fontWeight, 10);
+                if (fs < 12.9) problems.push(`font-size=${fs}px on ${desc(el)} ("${textNode.textContent.trim().slice(0, 20)}")`);
+                if (![400, 500, 600, 700].includes(fw)) problems.push(`odd font-weight=${fw} on ${desc(el)}`);
+              }
+
+              // 2. Desktop topbar and main page content share identical left edge
+              if (vpName === "desktop") {
+                const h1 = document.querySelector(".topbar h1");
+                const crumb = document.querySelector(".topbar-surface-crumb");
+                const pc = document.querySelector(".page-content");
+                const firstBlock = pc ? Array.from(pc.children).find(visible) : null;
+                const tbLeft = crumb && visible(crumb) ? crumb : h1;
+                if (tbLeft && firstBlock && visible(tbLeft)) {
+                  const delta = Math.abs(tbLeft.getBoundingClientRect().left - firstBlock.getBoundingClientRect().left);
+                  if (delta > 2) problems.push(`topbar-content left misalignment delta=${delta.toFixed(1)}px`);
+                }
+              }
+
+              // 3. No text or interactive button hugging bordered panel edges (< 12px)
+              for (const box of document.querySelectorAll(".panel, .overview-summary")) {
+                if (!visible(box)) continue;
+                const bs = getComputedStyle(box);
+                if (bs.borderTopWidth === "0px" && bs.borderLeftWidth === "0px") continue;
+                const br = box.getBoundingClientRect();
+                if (br.width < 120 || br.height < 40) continue;
+
+                const boxWalker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+                let tn: Node | null;
+                while ((tn = boxWalker.nextNode())) {
+                  if (!tn.textContent?.trim()) continue;
+                  const parent = tn.parentElement;
+                  if (!parent || !visible(parent) || parent.closest("[aria-hidden='true']") || parent.classList.contains("sr-only")) continue;
+                  const scrollHost = parent.closest(".table-wrap, .ss-filter-bar, .operator-accounts-segments, [role='radiogroup']");
+                  if (scrollHost && scrollHost.scrollWidth > scrollHost.clientWidth + 2) continue;
+                  const range = document.createRange();
+                  range.selectNodeContents(tn);
+                  const rect = range.getBoundingClientRect();
+                  if (rect.width <= 0.5 || rect.height <= 0.5) continue;
+                  const dL = rect.left - br.left;
+                  const dR = br.right - rect.right;
+                  if ((dL >= -1 && dL < 11.5) || (dR >= -1 && dR < 11.5)) {
+                    problems.push(`tight text inside ${desc(box)} (dL=${dL.toFixed(1)}, dR=${dR.toFixed(1)}): "${tn.textContent.trim().slice(0, 20)}"`);
+                  }
+                }
+                for (const btn of box.querySelectorAll(":scope > button, :scope > .panel-body > .panel-actions > button, :scope > .workspace-actions > button")) {
+                  if (!visible(btn)) continue;
+                  const rect = btn.getBoundingClientRect();
+                  const dL = rect.left - br.left;
+                  const dR = br.right - rect.right;
+                  if ((dL >= -1 && dL < 11.5) || (dR >= -1 && dR < 11.5)) {
+                    problems.push(`tight button inside ${desc(box)} (dL=${dL.toFixed(1)}, dR=${dR.toFixed(1)}): "${(btn.textContent || "").trim().slice(0, 20)}"`);
+                  }
+                }
+              }
+
+              return problems;
+            }, viewport.name);
+
+            for (const item of check) {
+              issues.push(`${viewport.name} ${route.path}: ${item}`);
+            }
+          }
+          await page.close();
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    await demo.close();
+  }
+  assert.deepEqual(issues, []);
+});

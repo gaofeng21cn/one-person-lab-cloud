@@ -1149,10 +1149,12 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
 function RetiredBillingPage({ controller }: { controller: ConsoleController }) {
   return <section className="panel">
     <div className="panel-title"><div><h2>计费复核已下线</h2><span>原有人工复核队列已收归只读账本回执与调账流水审计</span></div></div>
-    <p className="workspace-launch-note">如需排查历史扣款、退款或调账记录，请前往「流水与回执」查看不可变账本回执。</p>
-    <div className="retired-billing-actions">
-      <Button color="primary" onClick={() => controller.navigate("/admin/receipts")}>前往流水与回执</Button>
-      <Button onClick={() => controller.navigate("/admin/overview")} variant="outline">返回运维概览</Button>
+    <div className="panel-body">
+      <p className="workspace-launch-note">如需排查历史扣款、退款或调账记录，请前往「流水与回执」查看不可变账本回执。</p>
+      <div className="retired-billing-actions">
+        <Button color="primary" onClick={() => controller.navigate("/admin/receipts")}>前往流水与回执</Button>
+        <Button onClick={() => controller.navigate("/admin/overview")} variant="outline">返回运维概览</Button>
+      </div>
     </div>
   </section>;
 }
