@@ -184,7 +184,7 @@ func (s *Service) confirmOriginalResourceCloseout(ctx context.Context, op owners
 		return false, s.checkpointDeletion(ctx, op, token, "read_resources", "storage_deletion", "awaiting_confirmation", "unknown", order.ResourceSetID, "DEPENDENCY_UNAVAILABLE", result)
 	}
 	if result.DeletedAt == "" {
-		result.DeletedAt = time.Now().UTC().Format(time.RFC3339Nano)
+		result.DeletedAt = s.lifecycleNow().Format(time.RFC3339Nano)
 	}
 	if err = s.checkpointDeletion(ctx, op, token, "read_resources", "compute_deletion", "running", "confirmed", order.ResourceSetID, "", result); err != nil {
 		return false, err

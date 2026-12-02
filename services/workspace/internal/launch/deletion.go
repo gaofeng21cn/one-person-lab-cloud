@@ -905,7 +905,7 @@ func (s *Service) confirmDeletedResources(ctx context.Context, op ownerstore.Ope
 		// any refund is computed, so a retry of the refund settles the same hour
 		// bucket instead of re-deriving a different amount.
 		if result.DeletedAt == "" {
-			result.DeletedAt = time.Now().UTC().Format(time.RFC3339Nano)
+			result.DeletedAt = s.lifecycleNow().Format(time.RFC3339Nano)
 		}
 		if err = s.checkpointDeletion(ctx, op, token, "read_resources", "compute_deletion", "running", "confirmed", order.ResourceSetID, "", result); err != nil {
 			return false, err
@@ -1166,7 +1166,7 @@ func validateDeletionReceipt(op ownerstore.Operation, receipt *api.Receipt) erro
 // that explicitly instead of inventing a zero-value wallet action.
 func (s *Service) refundConfirmedDeletion(ctx context.Context, op ownerstore.Operation, token string, order deletionOrder, result *deletionResult, receiptID string) error {
 	if result.DeletedAt == "" {
-		result.DeletedAt = time.Now().UTC().Format(time.RFC3339Nano)
+		result.DeletedAt = s.lifecycleNow().Format(time.RFC3339Nano)
 	}
 	if strings.TrimSpace(receiptID) == "" {
 		// A settlement always names the confirmed deletion evidence it is issued
