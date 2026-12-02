@@ -65,6 +65,7 @@ test("Admin Runtime management uses immutable admission and owner readback only"
         if (!path.startsWith("/api/")) return route.continue();
         if (path === "/api/v2/auth/session") return json({ actorId: "admin-1", displayName: "Admin", permissions: options.member ? [] : ["createPublisherNamespace", "registerRuntimeVersion"], csrfToken: "csrf-admin", expiresAt: "2099-01-01T00:00:00Z" });
         if (path === "/api/v2/operator/health") return json({ source: "control-plane", status: "unavailable", available: false, fetchedAt: "2026-11-12T00:00:00Z", reasonCode: "owner_unavailable" });
+        if (path === "/api/v2/admin/system/update-status") return json({ currentVersion: "dev", updateMode: "readonly", updateAvailable: false, previousVersions: [], checkedAt: "2026-11-12T00:00:00Z" });
         requests.push({ method, path, ...(method !== "GET" ? { body: request.postDataJSON(), key: request.headers()["idempotency-key"], csrf: request.headers()["x-csrf-token"] } : {}) });
         if (options.navigation && method === "GET" && path === "/api/v2/operator/workspaces") {
           return json({ source: "workspace", status: "empty", available: true, fetchedAt: "2026-11-30T00:00:00Z",
