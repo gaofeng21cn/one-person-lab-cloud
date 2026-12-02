@@ -103,15 +103,6 @@ func localDockerApplicationComponentNameForInput(input WorkspaceApplicationRunti
 	}
 	return localDockerApplicationComponentName(identity, component)
 }
-func applicationPersistentSubPath(input WorkspaceApplicationRuntimeInput, mount contracts.WorkspaceApplicationMount) string {
-	if input.SchemaVersion == 0 || input.DataLayout == "legacy_application" {
-		return "main/" + mount.Name
-	}
-	if input.DataLayout == "legacy_opl" {
-		return mount.Name
-	}
-	return contracts.WorkspaceApplicationDataDirectory(input.DataBindingID) + "/" + mount.Name
-}
 func (s *Service) validateApplicationDataLayout(ctx context.Context, input WorkspaceApplicationRuntimeInput) error {
 	if _, err := s.applicationCredentialSource(ctx, input); err != nil {
 		return err

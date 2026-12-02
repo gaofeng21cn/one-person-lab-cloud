@@ -1,34 +1,8 @@
-// Command deadcode enforces the machine-checkable dead-code boundary for the
-// Cloud production packages using Go's official Rapid Type Analysis (RTA)
-// call-graph analyzer (golang.org/x/tools/cmd/deadcode).
+// Command deadcode audits Cloud owner packages with Go's Rapid Type Analysis
+// analyzer. From the repository root, run npm run audit:go:deadcode.
 //
-// The boundary is declared, not implied. tools/go/deadcode/targets.txt lists
-// the production packages the check covers, one Go import path per line. The
-// tool reads that declared list, runs the analyzer over the whole module, keeps
-// only production declarations (non-*_test.go files) in the declared packages,
-// and compares the unreachable set against the explicit allowlist.
-//
-// The analyzer's reachability is computed over the whole module, so the tool
-// runs from the repository root:
-//
-//	go run ./tools/go/deadcode
-//
-// A symbol key is package-qualified, because a bare name can collide across
-// packages: a package-level symbol is "<import path>.<Symbol>" and a method is
-// "<import path>.<ReceiverType>.<name>".
-//
-// The declared list must stay equal to the packages the tree actually
-// contains. The derivation rule is: every package under opl-cloud/services/...
-// and every package under opl-cloud/apps/console-bff/..., except a cmd/
-// entry-point package, which is a program root rather than a subject, and
-// except opl-cloud/packages/contracts/go/..., which is the generated contract
-// client rather than an owner implementation. A package that leaves or joins
-// that set without a matching declared entry fails the check, so the boundary
-// cannot silently shrink.
-//
-// Exits non-zero when any unexpected unreachable production function exists,
-// when any allowlist entry is stale, when an allowlist entry carries no reason,
-// or when the declared target list no longer matches the tree.
+// All tracked module packages supply roots, including test binaries. Findings
+// are limited to owner implementations under services and apps/console-bff.
 package main
 
 import (
@@ -40,13 +14,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 )
 
 const (
-	modulePath       = "opl-cloud"
 	servicesPrefix   = "opl-cloud/services/"
 	consoleBFFPrefix = "opl-cloud/apps/console-bff"
 	contractsPrefix  = "opl-cloud/packages/contracts/go"
@@ -72,27 +44,18 @@ type deadcodePosition struct {
 }
 
 func main() {
-	targetsPath := flag.String("targets", "tools/go/deadcode/targets.txt", "declared target package list")
 	allowlistPath := flag.String("allowlist", "tools/go/deadcode/allowlist.txt", "allowlist file")
-	targetPattern := flag.String("pattern", "./...", "package pattern passed to golang.org/x/tools/cmd/deadcode")
 	flag.Parse()
 
-	targets, err := readTargets(*targetsPath)
+	packages, err := analysisPackages()
 	if err != nil {
 		fail(err)
 	}
-	packages, err := analysisPackages(*targetPattern)
+	raw, err := runOfficialDeadcode(packages)
 	if err != nil {
 		fail(err)
 	}
-	if err := checkTargetsMatchTree(targets, packages); err != nil {
-		fail(err)
-	}
-	raw, err := runOfficialDeadcode(targets, packages)
-	if err != nil {
-		fail(err)
-	}
-	dead, err := parseProductionDeadcode(raw, targets)
+	dead, err := parseProductionDeadcode(raw)
 	if err != nil {
 		fail(err)
 	}
@@ -102,7 +65,7 @@ func main() {
 	}
 	unexpected, stale := diffDeadcode(dead, allow)
 	if len(unexpected) == 0 && len(stale) == 0 {
-		fmt.Printf("deadcode: %d declared target package(s) covered, no unreachable production function (verified by golang.org/x/tools/cmd/deadcode)\n", len(targets))
+		fmt.Println("deadcode: all unreachable owner functions are accounted for")
 		return
 	}
 	for _, key := range unexpected {
@@ -141,99 +104,8 @@ func targetPackage(importPath string) bool {
 	return false
 }
 
-// readTargets loads the declared target package list. Every line is one Go
-// import path; a trailing "#" comment documents the entry.
-func readTargets(path string) ([]string, error) {
-	lines, err := readLines(path)
-	if err != nil {
-		return nil, err
-	}
-	targets := []string{}
-	seen := map[string]bool{}
-	for _, line := range lines {
-		target := line
-		if i := strings.Index(target, "#"); i >= 0 {
-			target = strings.TrimSpace(target[:i])
-		}
-		if target == "" {
-			continue
-		}
-		if !strings.HasPrefix(target, modulePath+"/") {
-			return nil, fmt.Errorf("declared target %q is not a package of the %s module", target, modulePath)
-		}
-		if seen[target] {
-			return nil, fmt.Errorf("declared target %q is listed twice", target)
-		}
-		seen[target] = true
-		targets = append(targets, target)
-	}
-	if len(targets) == 0 {
-		return nil, fmt.Errorf("declared target list %s is empty", path)
-	}
-	sort.Strings(targets)
-	return targets, nil
-}
-
-// checkTargetsMatchTree fails when the declared list no longer equals the set
-// of covered packages the tree actually contains. The declared list is the
-// boundary; without this check a package could leave the boundary unnoticed.
-// checkTargetsMatchTree compares the declared target list with the packages
-// the tree actually contains.
-func checkTargetsMatchTree(declared []string, packages []string) error {
-	derived := []string{}
-	for _, pkg := range packages {
-		if targetPackage(pkg) {
-			derived = append(derived, pkg)
-		}
-	}
-	sort.Strings(derived)
-	return compareTargets(declared, derived)
-}
-
-// compareTargets reports every covered package that is not declared and every
-// declared package that is not in the tree.
-func compareTargets(declared, derived []string) error {
-	declaredSet := map[string]bool{}
-	for _, target := range declared {
-		declaredSet[target] = true
-	}
-	derivedSet := map[string]bool{}
-	for _, target := range derived {
-		derivedSet[target] = true
-	}
-	missing := []string{}
-	for _, target := range derived {
-		if !declaredSet[target] {
-			missing = append(missing, target)
-		}
-	}
-	extra := []string{}
-	for _, target := range declared {
-		if !derivedSet[target] {
-			extra = append(extra, target)
-		}
-	}
-	if len(missing) == 0 && len(extra) == 0 {
-		return nil
-	}
-	var report strings.Builder
-	report.WriteString("declared target list does not match the packages the tree contains")
-	for _, target := range missing {
-		report.WriteString("\n  covered package is not declared: " + target)
-	}
-	for _, target := range extra {
-		report.WriteString("\n  declared package is not in the tree: " + target)
-	}
-	return fmt.Errorf("%s", report.String())
-}
-
-func runOfficialDeadcode(targets []string, packages []string) ([]byte, error) {
-	quoted := make([]string, 0, len(targets))
-	for _, target := range targets {
-		quoted = append(quoted, regexp.QuoteMeta(target))
-	}
-	filter := "^(" + strings.Join(quoted, "|") + ")$"
-	args := []string{"tool", "deadcode", "-json", "-test", "-filter=" + filter}
+func runOfficialDeadcode(packages []string) ([]byte, error) {
+	args := []string{"tool", "deadcode", "-json", "-test", "-filter=^opl-cloud/"}
 	args = append(args, packages...)
 	cmd := exec.Command("go", args...)
 	var stdout, stderr bytes.Buffer
@@ -260,7 +132,7 @@ func runOfficialDeadcode(targets []string, packages []string) ([]byte, error) {
 // inside the tree, and a scratch program that does not compile would otherwise
 // be loaded and fail the whole check with a file that is not part of the
 // repository.
-func analysisPackages(pattern string) ([]string, error) {
+func analysisPackages() ([]string, error) {
 	root, err := repositoryRoot()
 	if err != nil {
 		return nil, err
@@ -269,7 +141,7 @@ func analysisPackages(pattern string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	listed, err := listModulePackages(pattern)
+	listed, err := listModulePackages()
 	if err != nil {
 		return nil, err
 	}
@@ -312,8 +184,8 @@ type listedPackage struct {
 // listModulePackages lists the module's packages. A package that does not load
 // is reported rather than fatal: the boundary is decided by the tracked
 // packages, and an untracked package that does not compile is not one of them.
-func listModulePackages(pattern string) ([]listedPackage, error) {
-	cmd := exec.Command("go", "list", "-e", "-f", "{{.ImportPath}}\t{{.Name}}\t{{.Dir}}", pattern)
+func listModulePackages() ([]listedPackage, error) {
+	cmd := exec.Command("go", "list", "-e", "-f", "{{.ImportPath}}\t{{.Name}}\t{{.Dir}}", "./...")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -380,10 +252,10 @@ func trackedGoDirectories(root string) (map[string]bool, error) {
 }
 
 // parseProductionDeadcode keeps the unreachable production declarations of the
-// declared target packages. A key is package-qualified: "<import path>.<Symbol>"
+// Cloud owner packages. A key is package-qualified: "<import path>.<Symbol>"
 // for a package-level symbol and "<import path>.<ReceiverType>.<name>" for a
 // method.
-func parseProductionDeadcode(raw []byte, targets []string) (map[string]string, error) {
+func parseProductionDeadcode(raw []byte) (map[string]string, error) {
 	dead := map[string]string{}
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 {
@@ -393,12 +265,8 @@ func parseProductionDeadcode(raw []byte, targets []string) (map[string]string, e
 	if err := json.Unmarshal(trimmed, &packages); err != nil {
 		return nil, fmt.Errorf("decode deadcode json: %w", err)
 	}
-	declared := map[string]bool{}
-	for _, target := range targets {
-		declared[target] = true
-	}
 	for _, pkg := range packages {
-		if !declared[pkg.Path] {
+		if !targetPackage(pkg.Path) {
 			continue
 		}
 		for _, fn := range pkg.Funcs {

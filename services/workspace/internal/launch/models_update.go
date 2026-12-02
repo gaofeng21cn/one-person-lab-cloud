@@ -139,21 +139,6 @@ func (s *Service) modelConfigurationWorkspace(ctx context.Context, workspaceID s
 	return tenant, applied, nil
 }
 
-// latestModelConfigurationVersion reports the version the caller's next write would
-// follow: the highest recorded configuration, or the applied version when no change
-// has been recorded yet. It also returns that recorded row, so the update path can
-// revoke exactly the key binding it supersedes.
-func (s *Service) latestModelConfigurationVersion(ctx context.Context, workspaceID string, appliedVersion int64) (int64, modelConfigurationRow, error) {
-	latest, found, err := s.latestModelConfiguration(ctx, workspaceID)
-	if err != nil {
-		return 0, modelConfigurationRow{}, err
-	}
-	if !found {
-		return appliedVersion, modelConfigurationRow{}, nil
-	}
-	return latest.version, latest, nil
-}
-
 // latestModelConfigurationTx reads the highest recorded configuration under the
 // caller's transaction, so the write path decides the next version from the same
 // locked snapshot it writes against.

@@ -1537,10 +1537,6 @@ func namespace() string {
 	return strings.TrimSpace(os.Getenv("OPL_K8S_NAMESPACE"))
 }
 
-func workspaceDomain() string {
-	return normalizeWorkspaceDomain(os.Getenv("OPL_WORKSPACE_DOMAIN"))
-}
-
 func b64(value string) string {
 	if value == "" {
 		return ""

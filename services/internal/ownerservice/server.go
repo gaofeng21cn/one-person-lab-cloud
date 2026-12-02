@@ -8,12 +8,10 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
-	"google.golang.org/grpc/keepalive"
 
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
@@ -305,22 +303,5 @@ func identityInterceptor(config Config) grpc.UnaryServerInterceptor {
 			return nil, err
 		}
 		return handler(WithPeerOwner(ctx, peer), request)
-	}
-}
-
-// OutboundIdentityInterceptor presents the calling owner's identity and token on
-// every outbound call. The token is the caller's own identity token; the target
-// verifies it against its allowlist. It delegates to the shared wire convention so
-// every in-repo caller presents the identical headers.
-func OutboundIdentityInterceptor(owner Owner, token string) grpc.UnaryClientInterceptor {
-	return owneridentity.OutboundInterceptor(owner.Service(), token)
-}
-
-// DialOptions returns the client-side credentials for calling one owner from
-// another.
-func DialOptions(owner Owner, token string) []grpc.DialOption {
-	return []grpc.DialOption{
-		grpc.WithUnaryInterceptor(OutboundIdentityInterceptor(owner, token)),
-		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: 30 * time.Second, Timeout: 10 * time.Second}),
 	}
 }

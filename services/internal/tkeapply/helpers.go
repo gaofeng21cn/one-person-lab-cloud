@@ -24,15 +24,6 @@ import (
 	contracts "opl-cloud/packages/contracts/go"
 )
 
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return value
-		}
-	}
-	return ""
-}
-
 func mustJSON(value any) []byte {
 	body, _ := json.Marshal(value)
 	return body

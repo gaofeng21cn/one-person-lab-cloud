@@ -58,16 +58,6 @@ func newMobyDockerClient() *mobyDockerClient {
 	return &mobyDockerClient{}
 }
 
-func newMobyDockerClientFromAPI(api *mobyclient.Client) *mobyDockerClient {
-	c := &mobyDockerClient{api: api}
-	c.once.Do(func() {
-		if c.api == nil {
-			c.initErr = fmt.Errorf("docker_client_unavailable")
-		}
-	})
-	return c
-}
-
 func (c *mobyDockerClient) client() (*mobyclient.Client, error) {
 	c.once.Do(func() {
 		cli, err := mobyclient.New(mobyclient.FromEnv, mobyclient.WithAPIVersionNegotiation())

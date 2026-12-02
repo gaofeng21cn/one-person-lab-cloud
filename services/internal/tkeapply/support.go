@@ -33,15 +33,6 @@ func validateWorkspaceApplicationConfiguration(input WorkspaceApplicationRuntime
 	return contracts.ValidateWorkspaceApplicationRuntimeConfiguration(input)
 }
 
-// workspaceApplicationRequiresDerivedCredentials reports whether the revision
-// asks the installation to derive a credential for it. Deriving needs the
-// installation seed and the credential version, so the executor resolves those
-// only for an application that declared the requirement.
-func workspaceApplicationRequiresDerivedCredentials(revision contracts.WorkspaceApplicationRevision) bool {
-	return contracts.WorkspaceApplicationCredentialKind(revision, contracts.WorkspaceApplicationCredentialWorkspaceAdminPassword) ||
-		contracts.WorkspaceApplicationCredentialKind(revision, contracts.WorkspaceApplicationCredentialWorkspaceSessionSecret)
-}
-
 // workspaceApplicationGatewayBinding resolves the Secret binding named by the
 // revision's declared Gateway credential. The credential's name is the
 // application's choice; the platform only requires that the binding points at the

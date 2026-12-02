@@ -50,21 +50,8 @@ func validatePaidFundingEvidence(op ownerstore.Operation, accepted *api.QuoteAcc
 	return nil
 }
 
-// fundingProof resolves the owner-authoritative proof that released this order's
-// resources. A Local no-charge order is released by its Ledger zero-charge receipt;
-// a paid order is released by the Ledger WALLET_ACTION receipt for its confirmed
-// Gateway charge. Both are read from the durable result, so recovery replays the
-// exact identity Fabric consumed instead of re-deriving one.
-func (s *Service) fundingProof(op ownerstore.Operation, accepted *api.QuoteAcceptance, result *orderResult) (*api.Receipt, *api.WalletActionReceiptEvidence, error) {
-	commit, err := evidence(op)
-	if err != nil {
-		return nil, nil, err
-	}
-	return s.fundingProofFor(op, accepted, result, commit)
-}
-
-// fundingProofFor is fundingProof with the owner commit evidence already resolved,
-// so a caller that holds the commit does not re-derive it.
+// fundingProofFor reads the durable Ledger receipt that released the order:
+// a zero-charge receipt for Local or a WALLET_ACTION receipt for a paid order.
 func (s *Service) fundingProofFor(op ownerstore.Operation, accepted *api.QuoteAcceptance, result *orderResult, commit *api.OwnerCommitEvidence) (*api.Receipt, *api.WalletActionReceiptEvidence, error) {
 	if localNoCharge(accepted) {
 		zero := &api.LocalNoChargeReceiptEvidence{}

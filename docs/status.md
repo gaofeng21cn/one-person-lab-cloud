@@ -16,42 +16,12 @@ chronological snapshots.
   live under the single root Go module `go.mod` (`module opl-cloud`), backed by
   typed `database/sql` PostgreSQL stores and `services/internal/postgresmigrate`
   (`ent` ORM has been retired).
-- **Dead-Code Boundary Over The Owner Packages**: The repository's dead-code
-  boundary is the tool `tools/go/deadcode`, not a service artifact. It runs
-  `golang.org/x/tools/cmd/deadcode` over the whole module from the repository
-  root, keeps only production declarations in the packages
-  `tools/go/deadcode/targets.txt` declares, and compares the unreachable set
-  against `tools/go/deadcode/allowlist.txt`. The declared list covers the 44
-  production packages under `services/` and `apps/console-bff` (including the
-  ten in-process `*/module` entry packages and the exported
-  `services/cloud-composition/composition`) — every owner package, not one
-  service — and the tool refuses to run when that list no longer equals the
-  packages the tree contains, so a package cannot leave the boundary unnoticed.
-  Allowlist keys are package-qualified
-  (`<import path>.<Symbol>` for a package-level symbol,
-  `<import path>.<ReceiverType>.<name>` for a method) and every entry carries
-  the reason its declaration cannot simply be deleted. The HTTP surface scanners
-  the owner-topology contract tests read live in `tools/go/http-surface-scan` and
-  `tools/go/route-scan`.
-- **Control Plane Retirement Residue Gate**: The retirement of
-  `services/control-plane` is proved by one instrument,
-  `tools/verify-no-control-plane.ts`, which runs in the `source` group of
-  `npm run verify:local`. It declares thirteen assertions, one per retirement
-  slice, and runs the assertions whose slice has arrived; an assertion whose
-  slice has not arrived stays pending and is reported as pending rather than as
-  a pass. The declared stage table is checked against the assertions'
-  `fromSlice` markers, so a check cannot be postponed by editing one copy of
-  the plan. The gate scans the bridge implementation surface, the Local-Docker
-  gateway label, the published portable deployment surface, the product image
-  pipeline, the retired service directory, the local verification targets, the
-  compose files, the retired Control Plane environment variables, the retired
-  internal bridge prefix and every repository path that still names the retired
-  source directory; it does not scan the documentation layer. The retirement has
-  reached its last slice: all thirteen assertions are active and none is
-  pending, and the gate is green. The route ownership guard reads the browser
-  facing process that survives: `tests/contracts/browser-route-client-ownership.test.ts`
-  derives the Console BFF's own registrations, the clients that reach them and the
-  owners the contracts declare for the rest.
+- **On-demand Go audits**: `npm run audit:go:deadcode` discovers tracked Go
+  packages across the module, reports unreachable owner functions under
+  `services/` and `apps/console-bff/`, and checks the documented exceptions in
+  `tools/go/deadcode/allowlist.txt`. `npm run test:audit:routes` compares the
+  Console BFF's registered routes with their clients and the owner topology
+  contract. Both scans run on demand.
 - **Single-Binary In-Process Backend & 3-Container Portable Topology (P1)**:
   `Dockerfile` compiles **4** stamped Go binaries (`cmd/opl-cloud` ->
   `/usr/local/bin/opl-cloud` plus CLI helpers `opl-tencent-provisioner`,

@@ -45,6 +45,10 @@ test("source evidence binds exact completed CI and entry bytes without claiming 
     assert.equal(result.customerReadsExecuted, false);
     assert.equal(result.paths.length, RELEASE_SOURCE_PATHS.length);
     assert.equal(result.paths[0].digest, hash("fixture source\n"));
+    for (const name of ["workspace-qualification-j0-ready.ts", "workspace-qualification-tencent-tke.ts"]) {
+      await writeFile(join(f.root, "tools", name), "unrelated legacy CVM qualification source\n");
+    }
+    assert.deepEqual(await verifyReleaseSourcePaths(f.input), result);
     for (const patch of [{ head_sha: "f".repeat(40) }, { conclusion: "failure" }, { status: "in_progress" },
       { path: ".github/workflows/build-opl-cloud-candidate.yml" }, { event: "workflow_dispatch" }, { id: 0 },
       { repository: { full_name: "other/repo" } }]) {

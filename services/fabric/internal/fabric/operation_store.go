@@ -2364,29 +2364,6 @@ func (s *PostgresOperationStore) queryOperations(ctx context.Context, clause str
 	return operations, nil
 }
 
-func scanPostgresMachineOwnership(row postgresRowScanner) (MachineOwnership, error) {
-	var ownership MachineOwnership
-	var instanceID sql.NullString
-	var releasedAt sql.NullTime
-	err := row.Scan(
-		&ownership.ID, &ownership.ResourceID, &ownership.AccountID, &ownership.WorkspaceID,
-		&ownership.PackageID, &ownership.NodePoolID, &ownership.MachineID, &instanceID,
-		&ownership.NodeName, &ownership.Status, &ownership.ProviderRequestID, &ownership.ClaimedAt, &releasedAt,
-	)
-	if err != nil {
-		return MachineOwnership{}, err
-	}
-	ownership.ClaimedAt = ownership.ClaimedAt.UTC()
-	if instanceID.Valid {
-		ownership.InstanceID = instanceID.String
-	}
-	if releasedAt.Valid {
-		t := releasedAt.Time.UTC()
-		ownership.ReleasedAt = &t
-	}
-	return ownership, nil
-}
-
 func nullableTime(t time.Time) sql.NullTime {
 	return sql.NullTime{Time: t, Valid: !t.IsZero()}
 }

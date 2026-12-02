@@ -4,13 +4,11 @@ import { resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { validateCloudCandidateReceipt } from "./cloud-candidate-receipt.ts";
 
-// These are the existing product entry points, not substitute business owners.
+// Bind the protected business evidence to its direct entry points and Workspace owner.
 export const RELEASE_SOURCE_PATHS = Object.freeze([
   "tools/protected-business-qualification.ts",
   "tools/deployed-workspace-purchase.ts",
   "tools/deployed-workspace-delete.ts",
-  "tools/workspace-qualification-j0-ready.ts",
-  "tools/workspace-qualification-tencent-tke.ts",
   ".github/workflows/cloud-business-readback.yml",
   "services/workspace/internal/launch/service.go",
   "tests/tools/protected-business-qualification.test.ts",

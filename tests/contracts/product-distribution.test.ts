@@ -28,39 +28,6 @@ test("portable Compose isolates service credentials and databases", async () => 
   }
 });
 
-test("Cloud Release builds forward from checked source and promotes only the assembled digest", async () => {
-  const workflow = YAML.parse(await readFile(".github/workflows/release-opl-cloud-image.yml", "utf8"));
-  const { plan, build_platform: build, assemble_bundle: assemble, clean_host_qualification: qualify, publish } = workflow.jobs;
-  assert.deepEqual(Object.keys(workflow.on), ["push", "workflow_dispatch"]);
-  assert.deepEqual(workflow.on.push.branches, ["main"]);
-  assert.deepEqual(workflow.on.push.tags, ["v0.*"]);
-  assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs), ["version", "ref", "skip_clean_host"]);
-  assert.equal(workflow.on.workflow_dispatch.inputs.skip_clean_host.default, false);
-  const commands = (job: any) => job.steps.map((step: any) => step.run || "").join("\n");
-  assert.match(commands(plan), /merge-base --is-ancestor "\$product_sha" origin\/main/);
-  assert.match(commands(plan), /git tag -l/);
-  assert.match(commands(plan), /verify:local -- --group source/);
-  assert.doesNotMatch(commands(plan), /git (?:commit|push)/);
-  assert.deepEqual(build.strategy.matrix.include.map((row: any) => row.platform), ["linux/amd64", "linux/arm64"]);
-  assert.match(commands(build), /OPL_BUILD_TYPE=release/);
-  assert.match(commands(build), /docker cp.*\/usr\/local\/bin\/opl-cloud/);
-  assert.match(commands(assemble), /assemble-release/);
-  assert.match(commands(assemble), /bundle-installability\.ts verify/);
-  assert.deepEqual(qualify.needs, ["plan", "assemble_bundle"]);
-  assert.equal(qualify.uses, "./.github/workflows/clean-host-qualification.yml");
-  assert.match(qualify.with.cloud_image_ref, /@.*needs\.assemble_bundle\.outputs\.image_digest/);
-  assert.deepEqual(publish.needs, ["plan", "assemble_bundle", "clean_host_qualification"]);
-  assert.match(publish.if, /github\.event_name == 'workflow_dispatch'.*skip_clean_host/);
-  assert.equal(publish.environment, "cloud-release");
-  assert.deepEqual(publish.concurrency, { group: "opl-cloud-publication-global", "cancel-in-progress": false });
-  assert.equal(publish.permissions["id-token"], "write");
-  assert.match(commands(publish), /validateLocalV2ReadyReceipt/);
-  assert.match(commands(publish), /imagetools create --tag "\$IMAGE:\$VERSION" "\$IMAGE@\$DIGEST"/);
-  assert.match(commands(publish), /imagetools create --tag "\$IMAGE:latest" "\$IMAGE@\$DIGEST"/);
-  assert.doesNotMatch(commands(publish), /docker buildx build/);
-  assert.doesNotMatch(JSON.stringify(workflow), /deployment_verified|OPL_GITHUB_RELEASE_ADMIN_TOKEN/);
-});
-
 test("Instance evidence credential remains confined to the two protected readbacks", async () => {
   const { readdir } = await import("node:fs/promises");
   const uses: string[] = [];
@@ -80,31 +47,6 @@ test("Instance evidence credential remains confined to the two protected readbac
     }
   }
   assert.deepEqual(uses.sort(), [...expected.keys()].sort());
-});
-
-test("Distribution defines versioned assets and the downstream Instance release input", async () => {
-  const contract = JSON.parse(await readFile("packages/contracts/opl-cloud-distribution-contract.json", "utf8"));
-  assert.equal(contract.distribution.releaseManifestSchemaVersion, 5);
-  assert.equal(contract.distribution.publication.promotionMode, "forward_build_and_qualified_digest");
-  assert.deepEqual(contract.distribution.publication.requiredEvidence, {
-    source: ["source_ci"], cleanHost: ["clean_host_qualification"], bundle: ["bundle_installability"]
-  });
-  assert.deepEqual(contract.bundleFormats.forwardRelease, {
-    additionalAssets: ["opl-cloud-entrypoint.sh"],
-    binaries: ["opl-cloud-linux-amd64.tar.gz", "opl-cloud-linux-arm64.tar.gz"]
-  });
-  assert.deepEqual(contract.instanceHandoff.inputs, ["release_tag", "candidate_receipt_b64"]);
-});
-
-test("Public readback warms the verifier before parallel attestations", async () => {
-  const workflow = YAML.parse(await readFile(".github/workflows/release-opl-cloud-public-readback.yml", "utf8"));
-  assert.deepEqual(workflow.on.workflow_run, { workflows: ["Release OPL Cloud"], types: ["completed"] });
-  const job = workflow.jobs["public-readback"];
-  const step = job.steps.find((step: any) => step.name === "Verify public asset attestations");
-  assert.match(step.run, /verify_asset artifacts\/public-readback\/opl-cloud-release\.json[\s\S]*xargs.*-P 4/);
-  const commands = job.steps.map((step: any) => step.run || "").join("\n");
-  assert.match(commands, /sha256sum --check --strict SHA256SUMS/);
-  assert.match(commands, /imagetools inspect "\$IMAGE_REPOSITORY:latest"/);
 });
 
 test("Candidate build admits a write-access dispatcher instead of only the repository owner", async () => {
