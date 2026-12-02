@@ -93,7 +93,7 @@ func (s *Service) resume(ctx context.Context, r *api.EnsureResourcesCommand, ope
 			return current, nil
 		}
 		intent.Plan.FabricTargetId = &preflight.TargetID
-		intent.CapacityZones = preflight.Zones
+		intent.CapacityZones = availableCapacityZones(preflight)
 		if _, err = tx.ExecContext(ctx, `UPDATE fabric.resource_sets SET fabric_target_id=$2 WHERE id=$1`, intent.ResourceSetID, preflight.TargetID); err != nil {
 			return nil, persistenceError(err)
 		}
@@ -379,4 +379,19 @@ func readResourceResult(ctx context.Context, tx *sql.Tx, setID string) (*Resourc
 		return nil, err
 	}
 	return &result, nil
+}
+
+// availableCapacityZones filters preflight.ZoneAvailability to currently available
+// zones and falls back to preflight.Zones only when per-zone availability was omitted.
+func availableCapacityZones(preflight CapacityPreflightResult) []string {
+	if len(preflight.ZoneAvailability) == 0 {
+		return preflight.Zones
+	}
+	var zones []string
+	for _, zone := range preflight.ZoneAvailability {
+		if zone.Available {
+			zones = append(zones, zone.Zone)
+		}
+	}
+	return zones
 }
