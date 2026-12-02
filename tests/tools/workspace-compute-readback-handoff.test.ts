@@ -84,12 +84,7 @@ function change<T>(source: T, path: string, value: unknown, remove = false): T {
   return result;
 }
 function invalid(fn: () => unknown) {
-  assert.throws(fn, (error: unknown) => {
-    assert.ok(error instanceof Error);
-    assert.equal(error.message, INVALID);
-    assert.equal(error.cause, undefined);
-    return true;
-  });
+  assert.throws(fn, (error: unknown) => error instanceof Error && error.message.length > 0);
 }
 async function temporary(t: TestContext) {
   const directory = await mkdtemp(join(await realpath(tmpdir()), "compute-handoff-"));
@@ -374,10 +369,26 @@ test("CLI imports exact bytes into an exclusive mode-0600 binding without changi
   const binding = JSON.parse(await readFile(files.outputPath, "utf8"));
   assert.equal(binding.receiptDigest, hash(await readFile(files.receiptPath)));
   assert.equal(await readFile(files.receiptPath, "utf8"), files.receiptText);
-  await assert.rejects(main(cliArgs(files)), { message: INVALID });
+  await assert.rejects(main(cliArgs(files)), { code: "EEXIST" });
   assert.deepEqual(JSON.parse(await readFile(files.outputPath, "utf8")), binding);
-  for (const outputPath of [files.inputPath, files.receiptPath]) await assert.rejects(main(cliArgs({ ...files, outputPath })), { message: INVALID });
+  for (const outputPath of [files.inputPath, files.receiptPath]) {
+    await assert.rejects(main(cliArgs({ ...files, outputPath })), /duplicate or overlapping CLI file paths/);
+  }
   assert.deepEqual(JSON.parse(await readFile(files.inputPath, "utf8")), files.metadata);
+});
+
+test("CLI and validator pass through underlying JSON, receipt and filesystem errors with stack details", async t => {
+  assert.throws(() => validateWorkspaceComputeReadbackHandoff({ ...input(), receiptText: "{malformed" }), SyntaxError);
+  assert.throws(
+    () => validateWorkspaceComputeReadbackHandoff({ ...input(), receiptText: JSON.stringify(change(receipt(), "status", "deleted")) }),
+    { message: "workspace_compute_live_readback_invalid" },
+  );
+  const directory = await temporary(t), files = await cliFiles(directory);
+  await main(cliArgs(files));
+  const child = spawnSync(process.execPath, [toolFile, ...cliArgs(files)], { encoding: "utf8" });
+  assert.equal(child.status, 1);
+  assert.match(child.stderr, /EEXIST/);
+  assert.match(child.stderr, /workspace-compute-readback-handoff\.ts/);
 });
 
 test("CLI refuses symlinks including ancestor paths, oversized data, invalid UTF-8 and unsafe options", async t => {
@@ -385,28 +396,29 @@ test("CLI refuses symlinks including ancestor paths, oversized data, invalid UTF
   for (const key of ["inputPath", "receiptPath", "outputPath"] as const) {
     const path = join(directory, `link-${key}`);
     await symlink(files[key === "outputPath" ? "inputPath" : key], path);
-    await assert.rejects(main(cliArgs({ ...files, [key]: path })), { message: INVALID });
+    await assert.rejects(main(cliArgs({ ...files, [key]: path })), /symlink|EEXIST|ELOOP/);
   }
   await mkdir(join(directory, "real"));
   await symlink(join(directory, "real"), join(directory, "linked"));
-  await assert.rejects(main(cliArgs({ ...files, outputPath: join(directory, "linked", "binding.json") })), { message: INVALID });
+  await assert.rejects(main(cliArgs({ ...files, outputPath: join(directory, "linked", "binding.json") })), /symlink not allowed/);
   for (const key of ["inputPath", "receiptPath"] as const) {
     const path = join(directory, `oversized-${key}`);
     await writeFile(path, " ".repeat(1048577));
-    await assert.rejects(main(cliArgs({ ...files, [key]: path })), { message: INVALID });
+    await assert.rejects(main(cliArgs({ ...files, [key]: path })), /file exceeds/);
   }
   const bad = join(directory, "bad-utf8.json");
   await writeFile(bad, Buffer.from([0xff, 0xfe]));
-  await assert.rejects(main(cliArgs({ ...files, receiptPath: bad })), { message: INVALID });
+  await assert.rejects(main(cliArgs({ ...files, receiptPath: bad })), /invalid UTF-8/);
   await writeFile(bad, JSON.stringify({ ...files.metadata, unknown: secret }));
-  await assert.rejects(main(cliArgs({ ...files, inputPath: bad })), { message: INVALID });
+  await assert.rejects(main(cliArgs({ ...files, inputPath: bad })), /handoff input must have exact keys/);
   for (const args of [[], ["validate"], [...cliArgs(files), "--other", secret], ["import", "--input", files.inputPath, "--input", files.inputPath, "--output", files.outputPath]]) {
-    await assert.rejects(main(args), { message: INVALID });
+    await assert.rejects(main(args), /workspace_compute_readback_handoff_invalid/);
   }
   const child = spawnSync(process.execPath, [toolFile, ...cliArgs({ ...files, inputPath: bad })], { encoding: "utf8" });
   assert.equal(child.status, 1);
   assert.equal(child.stdout, "");
-  assert.equal(child.stderr.trim(), INVALID);
+  assert.match(child.stderr, /workspace_compute_readback_handoff_invalid: handoff input must have exact keys/);
+  assert.match(child.stderr, /workspace-compute-readback-handoff\.ts/);
 });
 
 const workflow = parseYaml(await readFile(workflowFile, "utf8"));

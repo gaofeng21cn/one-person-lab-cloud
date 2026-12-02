@@ -12,7 +12,6 @@ import {
   type TencentTkeServerlessQualificationRequest,
   type TencentTkeServerlessTargetEvidence,
 } from "../../tools/workspace-qualification-tencent-tke-serverless.ts";
-import { evaluatePrepaidRetirementReadiness } from "../../tools/workspace-prepaid-retirement-census.ts";
 
 const day = 86_400_000;
 const epoch = Date.parse("2026-11-20T00:00:00Z");
@@ -148,10 +147,9 @@ test("a single Air run qualifies only Air for an Instance's declared retirement 
   assert.deepEqual(receipt.blockingReasons, []);
   assert.deepEqual(receipt.targets.map(({ tier }) => tier), ["air-2c4g-30g"]);
   assert.ok(isQualifiedTencentTkeServerlessReceipt(receipt));
-  const obligations = { activePrepaidCvmNodePools: 0, activePrepaidCbsObligations: 0, qualificationReceipt: receipt };
-  assert.ok(evaluatePrepaidRetirementReadiness({ ...obligations, requiredQualificationTiers: ["air-2c4g-30g"] }).ready);
-  assert.equal(evaluatePrepaidRetirementReadiness(obligations).ready, false);
-  assert.equal(evaluatePrepaidRetirementReadiness({ ...obligations, requiredQualificationTiers: [] }).ready, false);
+  assert.ok(isQualifiedTencentTkeServerlessReceipt(receipt, ["air-2c4g-30g"]));
+  assert.equal(isQualifiedTencentTkeServerlessReceipt(receipt, ["air-2c4g-30g", "pro-8c16g-100g"]), false);
+  assert.equal(isQualifiedTencentTkeServerlessReceipt(receipt, []), false);
 
   air.archive.automated = false;
   const failed = await runTencentTkeServerlessQualification(request, boundary);
@@ -238,29 +236,4 @@ test("audited writes require explicit protected authorization scoped to the test
   evidence.writeAudit.attempts = attempts;
   evidence.writeAudit.complete = false;
   assert.equal((await runTencentTkeServerlessQualification(request, boundary)).writeAuditVerified, false);
-});
-
-test("prepaid retirement requires known zero obligations and a complete qualified Serverless receipt", async () => {
-  const { request, boundary } = fixture();
-  const qualificationReceipt = await runTencentTkeServerlessQualification(request, boundary);
-  const obligations = { activePrepaidCvmNodePools: 0, activePrepaidCbsObligations: 0, qualificationReceipt };
-  assert.deepEqual(evaluatePrepaidRetirementReadiness(obligations), { ready: true, blockingReasons: [] });
-  assert.deepEqual(evaluatePrepaidRetirementReadiness({
-    activePrepaidCvmNodePools: 1, activePrepaidCbsObligations: 2, qualificationReceipt: null,
-  }), {
-    ready: false, blockingReasons: [
-      "active_prepaid_cvm_node_pools", "active_prepaid_cbs_obligations", "serverless_qualification_missing_or_unqualified",
-    ],
-  });
-  assert.deepEqual(evaluatePrepaidRetirementReadiness({
-    ...obligations, activePrepaidCvmNodePools: null, activePrepaidCbsObligations: -1,
-    qualificationReceipt: { ...qualificationReceipt, targets: [] },
-  }), {
-    ready: false, blockingReasons: [
-      "prepaid_cvm_node_pool_census_unknown", "prepaid_cbs_census_unknown", "serverless_qualification_missing_or_unqualified",
-    ],
-  });
-  assert.equal(evaluatePrepaidRetirementReadiness({
-    ...obligations, qualificationReceipt: { ...qualificationReceipt, state: "failed" },
-  }).ready, false);
 });

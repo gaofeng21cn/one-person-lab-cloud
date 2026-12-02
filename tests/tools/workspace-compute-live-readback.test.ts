@@ -105,7 +105,7 @@ test("v2 custody preserves exact journal bytes and rejects detached journal iden
     (r: Record<string, unknown>) => { r.status = STATUS.BLOCKED; r.errorCode = ERROR.JOURNAL_BINDING; r.observation = null; r.installation = null; r.httpStatus = null; },
   ]) {
     const altered = structuredClone(receipt); change(altered as unknown as Record<string, unknown>);
-    assert.throws(() => handoff(altered), /workspace_compute_readback_handoff_invalid/);
+    assert.throws(() => handoff(altered), /workspace_compute_live_readback_invalid/);
   }
 });
 

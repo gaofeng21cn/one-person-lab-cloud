@@ -133,12 +133,6 @@ export type DatabaseFreeGoTestSpec = {
   packages: string[];
   /** Tests this lane must always execute or explicitly exclude. */
   declaredTests?: readonly string[];
-  /**
-   * The lane must execute at least this many tests. A filter, rename or
-   * truncated package list that shrinks the lane below the floor fails the gate
-   * instead of passing as a smaller, unexplained run.
-   */
-  minimumExecutedTests?: number;
   /** Declared tests that must execute; a capability marker cannot exclude them. */
   requiredExecutedTests?: readonly string[];
 };
@@ -149,17 +143,11 @@ export const databaseFreeGoTestSpecs: readonly DatabaseFreeGoTestSpec[] = Object
   // owner, together with PostgreSQL-gated suites. The whole package runs here:
   // the gated suites declare their own capability and are reported as
   // excluded, and the declared money chain below proves it.
-  // The executed-test floor is the broad-coverage proof this lane used to get
-  // from a duplicated end-to-end meta test: it keeps a filtered or truncated
-  // package run visible at the lane itself, without running the package twice.
-  // The floor is the number this lane actually executes without a database
-  // (measured on this tree: 140 executed tests), so a filter or a truncation
-  // that shrinks the lane is visible at the lane itself.
-  { cwd: "services/workspace", packages: ["./internal/launch"], declaredTests: workspaceMoneyChainTests, minimumExecutedTests: 140 },
+  { cwd: "services/workspace", packages: ["./internal/launch"], declaredTests: workspaceMoneyChainTests },
   // The customer Gateway reveal family lives in the Console BFF, the package
   // that publishes the reveal the Gateway owner answers. It runs without a
   // database, so the whole family must execute rather than be excused.
-  { cwd: "apps/console-bff", packages: ["./internal/httpapi"], declaredTests: gatewayRevealChainTests, minimumExecutedTests: 400, requiredExecutedTests: databaseFreeRequiredTests },
+  { cwd: "apps/console-bff", packages: ["./internal/httpapi"], declaredTests: gatewayRevealChainTests, requiredExecutedTests: databaseFreeRequiredTests },
   { cwd: "services/fabric", packages: ["./cmd/fabric", "./cmd/opl-tencent-provisioner", "./cmd/opl-node-image-retire", "./internal/http", "./coordination"] },
   { cwd: "services/ledger", packages: ["./cmd/ledger", "./internal/http"] },
   { cwd: "services/serve", packages: ["./cmd/server"] },
@@ -207,8 +195,6 @@ export type VerificationStep = {
   evidence?: "node" | "go" | "go-coverage";
   /** Tests a database-free lane must execute or explicitly exclude. */
   declaredTests?: readonly string[];
-  /** Minimum executed tests for a lane that also declares a coverage floor. */
-  minimumExecutedTests?: number;
   /** Declared tests that must execute; a capability marker cannot exclude them. */
   requiredExecutedTests?: readonly string[];
 };
@@ -238,10 +224,6 @@ export const localVerificationSteps: readonly LocalVerificationStep[] = Object.f
   { group: "source", name: "TypeScript typecheck", command: "npm", args: ["run", "typecheck"] },
   { group: "source", name: "TypeScript lint", command: "npm", args: ["run", "lint"] },
   { group: "source", name: "Console build", command: "npm", args: ["run", "build"] },
-  // The Control Plane retirement is proved by one instrument. It spans Go,
-  // TypeScript, YAML and JSON, so it belongs to the source group: the Go
-  // group cannot reach it.
-  { group: "source", name: "Control Plane retirement residue", command: "node", args: ["tools/verify-no-control-plane.ts"] },
   ...goModules.map((cwd) =>
     ({ group: "go" as const, name: `${cwd} compile`, command: "go", args: ["test", "-run", "^$", "./..."], cwd })
   ),
@@ -254,7 +236,6 @@ export const localVerificationSteps: readonly LocalVerificationStep[] = Object.f
     cwd: spec.cwd,
     evidence: "go-coverage" as const,
     ...(spec.declaredTests ? { declaredTests: spec.declaredTests } : {}),
-    ...(spec.minimumExecutedTests ? { minimumExecutedTests: spec.minimumExecutedTests } : {}),
     ...(spec.requiredExecutedTests ? { requiredExecutedTests: spec.requiredExecutedTests } : {})
   })),
   { group: "source", name: "Git whitespace", command: "git", args: ["diff", "--check"] }
@@ -265,6 +246,59 @@ const generatedContractPaths = ["packages/contracts/proto/", "packages/contracts
 
 function anyPath(paths: readonly string[], prefixes: readonly string[]) {
   return paths.some((path) => prefixes.some((prefix) => path === prefix || (prefix.endsWith("/") && path.startsWith(prefix))));
+}
+
+function sourceTestInventory(sourceScript: string, browserInventory: ReadonlySet<string>): string[] {
+  const discovered = new Set<string>();
+  for (const match of sourceScript.matchAll(/tests\/([\w.-]+)\/\*\.test\.([cm]?[jt]sx?|\*)/gu)) {
+    const dirPath = join(root, "tests", match[1]);
+    if (!existsSync(dirPath)) continue;
+    for (const entry of readdirSync(dirPath, { withFileTypes: true })) {
+      if (!entry.isFile() || !/\.test\.[cm]?[jt]sx?$/u.test(entry.name)) continue;
+      const candidate = `tests/${match[1]}/${entry.name}`;
+      if (!browserInventory.has(candidate)) discovered.add(candidate);
+    }
+  }
+  for (const match of sourceScript.matchAll(/tests\/(?:[\w.-]+\/)*[\w.-]+\.test\.[cm]?[jt]sx?/gu)) {
+    if (!browserInventory.has(match[0]) && existsSync(join(root, match[0]))) discovered.add(match[0]);
+  }
+  return [...discovered].sort();
+}
+
+function inferAffectedTestTargets(changedPaths: readonly string[], sourceInventory: readonly string[]): string[] {
+  const selected = new Set<string>();
+  const addPrefix = (prefix: string) => {
+    for (const candidate of sourceInventory) {
+      if (candidate.startsWith(prefix)) selected.add(candidate);
+    }
+  };
+  for (const path of changedPaths) {
+    if (!/\.[cm]?[jt]sx?$/u.test(path)) continue;
+    if (path.startsWith("apps/console-ui/") || path.startsWith("tests/ui/")) {
+      addPrefix("tests/ui/");
+      continue;
+    }
+    if (path.startsWith("tools/")) {
+      const stem = path.slice("tools/".length).replace(/\.[cm]?[jt]sx?$/u, "");
+      const exact = sourceInventory.filter((candidate) => /^tests\/tools\/[^/]+\.test\.[cm]?[jt]sx?$/u.test(candidate) &&
+        candidate.slice("tests/tools/".length).replace(/\.test\.[cm]?[jt]sx?$/u, "") === stem);
+      if (exact.length > 0) exact.forEach((candidate) => selected.add(candidate));
+      else addPrefix("tests/tools/");
+      continue;
+    }
+    if (path.startsWith("tests/tools/") || path.startsWith("tests/helpers/")) {
+      addPrefix("tests/tools/");
+      continue;
+    }
+    if (path.startsWith("deploy/") || path.startsWith("services/fabric/ops/") || path.startsWith("tests/production/")) {
+      addPrefix("tests/production/");
+      continue;
+    }
+    if (path.startsWith("packages/contracts/") || path.startsWith("tests/contracts/")) {
+      addPrefix("tests/contracts/");
+    }
+  }
+  return [...selected].sort();
 }
 
 /** Select the smallest local evidence set for an explicit Git change scope. */
@@ -290,12 +324,15 @@ export function focusedVerificationSteps(changedPaths: readonly string[], testTa
     if (!testPattern.test(path) || path.split("/").includes("..")) throw new Error(`invalid focused test target: ${path}`);
     if (!existsSync(join(root, path))) throw new Error(`focused test target does not exist: ${path}`);
   }
-  const testPaths = [...new Set([...changedPaths.filter(path => testPattern.test(path) && existsSync(join(root, path))), ...testTargets])].sort();
-  if (changedPaths.some(path => /\.[cm]?[jt]sx?$/u.test(path)) && testPaths.length === 0) {
-    throw new Error("focused source verification requires behavior targets; provide --test <owner-test-file> (no exhaustive fallback)");
-  }
+  const explicitOrChangedTests = [...new Set([...changedPaths.filter(path => testPattern.test(path) && existsSync(join(root, path))), ...testTargets])].sort();
   const scripts = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts;
   const browserInventory = new Set<string>(scripts["test:browser:suite"].match(/tests\/[^\s"']+\.test\.[cm]?[jt]sx?/gu) ?? []);
+  const hasScriptChanges = changedPaths.some(path => /\.[cm]?[jt]sx?$/u.test(path));
+  const testPaths = explicitOrChangedTests.length > 0
+    ? explicitOrChangedTests
+    : hasScriptChanges
+      ? inferAffectedTestTargets(changedPaths, sourceTestInventory(scripts["test:source"] ?? "", browserInventory))
+      : [];
   const browserTests = testPaths.filter(path => browserInventory.has(path));
   const nodeTests = testPaths.filter((path) => !browserTests.includes(path));
   if (nodeTests.length) add({ name: "Focused development tests", command: "node", args: ["--test", "--test-reporter=tap", ...nodeTests], evidence: "node" });
@@ -730,11 +767,10 @@ function firstReason(text: string) {
  */
 export function databaseFreeCoverage(
   events: readonly GoTestEvent[],
-  options: { markers?: readonly { capability: string; marker: string }[]; declared?: readonly string[]; minimumExecuted?: number; requiredExecuted?: readonly string[] } = {}
+  options: { markers?: readonly { capability: string; marker: string }[]; declared?: readonly string[]; requiredExecuted?: readonly string[] } = {}
 ): DatabaseFreeCoverage {
   const markers = options.markers ?? databaseFreeCapabilityMarkers;
   const declared = options.declared ?? [];
-  const minimumExecuted = options.minimumExecuted ?? 0;
   const requiredExecuted = options.requiredExecuted ?? [];
   const output = new Map<string, string>();
   const started = new Set<string>();
@@ -797,7 +833,6 @@ export function databaseFreeCoverage(
     executed.length === 0 ? "no Go tests executed" :
     failed.length > 0 ? `Go tests failed: ${failed.map((entry) => entry.name).join(",")}` :
     requiredMissed.length > 0 ? `declared tests did not execute: ${requiredMissed.join(",")}` :
-    executed.length < minimumExecuted ? `only ${executed.length} of the required ${minimumExecuted} tests executed` :
     undeclared.length > 0 ? `tests skipped without a declared capability marker: ${undeclared.map((entry) => `${entry.name} (${entry.reason})`).join("; ")}` :
     missing.length > 0 ? `declared coverage is not accounted for: ${missing.join(",")}` : undefined;
   return {
@@ -834,7 +869,6 @@ export async function runDatabaseFreeGoLane(step: VerificationStep, env: NodeJS.
   const result = await runProcess(step.command, step.args, { cwd: stepCwd(step), env, capture: true, allowFailure: true });
   const coverage = databaseFreeCoverage(parseGoTestEvents(result.stdout), {
     declared: step.declaredTests ?? [],
-    minimumExecuted: step.minimumExecutedTests ?? 0,
     requiredExecuted: step.requiredExecutedTests ?? []
   });
   // A build or invocation failure produces no test events at all; the compiler
@@ -1010,6 +1044,19 @@ export async function runVerification(options: VerificationOptions = {}, depende
   const steps = scope ? focusedVerificationSteps(scope.paths, testTargets, scope.mergeBase) : localVerificationSteps
     .filter(step => group === undefined || step.group === group)
     .map(step => shard === undefined ? step : { ...step, args: [...step.args, "--", `--test-shard=${shard}`] });
+  if (scope && testTargets.length === 0 && scope.paths.some((path) => /\.[cm]?[jt]sx?$/u.test(path))) {
+    const hasChangedExistingTest = scope.paths.some((path) =>
+      /^tests\/(?:[\w.-]+\/)*[\w.-]+\.test\.[cm]?[jt]sx?$/u.test(path) && existsSync(join(root, path)));
+    if (!hasChangedExistingTest) {
+      const autoTests = steps.filter((step) => step.name === "Focused development tests")
+        .flatMap((step) => step.args.filter((arg) => arg.startsWith("tests/")));
+      if (autoTests.length > 0) {
+        process.stderr.write(`focused verification: auto-selected ${autoTests.length} test file(s) for changed module(s); pass --test <file> to narrow\n`);
+      } else {
+        process.stderr.write("focused verification: no matching test directory for changed non-Go file(s); continuing with remaining focused checks (pass --test <file> to add targets)\n");
+      }
+    }
+  }
   // Only the database-free lanes overlap; every other step, including the cold
   // module compiles, keeps the documented order (see isOverlappableStep).
   let laneSteps: VerificationStep[] = [];

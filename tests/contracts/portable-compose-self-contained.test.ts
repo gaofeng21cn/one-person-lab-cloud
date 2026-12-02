@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import YAML from "yaml";
 
 const COMPOSE = "deploy/portable/compose.cloud.yaml";
 const QUALIFICATION_COMPOSE = "compose.local-v2.yaml";
@@ -324,6 +326,141 @@ test("the published compose resolves to the complete owner topology", async () =
         ),
       );
     assert.deepEqual(qualificationFacts, []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+const skippedComposeDirectories = new Set([
+  ".codegraph", ".git", ".gstack", ".runtime", ".worktrees",
+  "__pycache__", "dist", "node_modules", "output", "tmp",
+]);
+
+function repositoryComposeFiles(root: string): string[] {
+  const files: string[] = [];
+  const walk = (directory: string) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.isSymbolicLink()) continue;
+      const absolute = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (!skippedComposeDirectories.has(entry.name)) walk(absolute);
+        continue;
+      }
+      if (entry.isFile() && /^compose[^/]*\.ya?ml$/u.test(entry.name)) {
+        files.push(relative(root, absolute).split(sep).join("/"));
+      }
+    }
+  };
+  walk(root);
+  return files.sort();
+}
+
+function isRootComposeUser(user: unknown): boolean {
+  if (user === 0) return true;
+  if (typeof user !== "string") return false;
+  const uid = user.trim().split(":")[0]?.trim();
+  return uid === "root" || uid === "0";
+}
+
+function bindsDockerSocket(volumes: unknown): boolean {
+  if (!Array.isArray(volumes)) return false;
+  return volumes.some((entry) => {
+    if (typeof entry === "string") {
+      return /^.+:\/var\/run\/docker\.sock(?::[^:]*)?$/u.test(entry.trim());
+    }
+    if (entry && typeof entry === "object") {
+      return (entry as Record<string, unknown>).target === "/var/run/docker.sock";
+    }
+    return false;
+  });
+}
+
+function declaresLocalDockerFabricProvider(environment: unknown): boolean {
+  if (Array.isArray(environment)) {
+    return environment.some((entry) => typeof entry === "string" && entry.trim() === "OPL_FABRIC_PROVIDER=local-docker");
+  }
+  if (environment && typeof environment === "object") {
+    return (environment as Record<string, unknown>).OPL_FABRIC_PROVIDER === "local-docker";
+  }
+  return false;
+}
+
+function isApprovedLocalDockerDriver(service: Record<string, unknown>): boolean {
+  const hasSysAdmin = Array.isArray(service.cap_add) &&
+    service.cap_add.some((cap) => typeof cap === "string" && cap.trim() === "SYS_ADMIN");
+  return hasSysAdmin && bindsDockerSocket(service.volumes) && declaresLocalDockerFabricProvider(service.environment);
+}
+
+type ComposeRootFinding = { file: string; line: number; text: string };
+
+function checkComposeRootUsers(root: string, files: readonly string[]): ComposeRootFinding[] {
+  const findings: ComposeRootFinding[] = [];
+  for (const file of files) {
+    const text = readFileSync(join(root, file), "utf8");
+    let parsed: unknown;
+    try {
+      parsed = YAML.parse(text, { merge: true });
+    } catch (error) {
+      findings.push({ file, line: 1, text: `invalid compose YAML: ${error instanceof Error ? error.message : String(error)}`.slice(0, 200) });
+      continue;
+    }
+    if (!parsed || typeof parsed !== "object") continue;
+    const services = (parsed as Record<string, unknown>).services;
+    if (!services || typeof services !== "object" || Array.isArray(services)) continue;
+    const lines = text.split("\n");
+    for (const [serviceName, rawService] of Object.entries(services)) {
+      if (!rawService || typeof rawService !== "object" || Array.isArray(rawService)) continue;
+      const service = rawService as Record<string, unknown>;
+      if (!isRootComposeUser(service.user) || isApprovedLocalDockerDriver(service)) continue;
+      const escaped = serviceName.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+      const pattern = new RegExp(`^\\s*${escaped}:\\s*(?:#.*)?$`, "u");
+      const lineIndex = lines.findIndex((line) => pattern.test(line));
+      findings.push({
+        file,
+        line: lineIndex >= 0 ? lineIndex + 1 : 1,
+        text: `service ${serviceName} runs as root (${String(service.user)}) without approved local-docker driver capability`,
+      });
+    }
+  }
+  return findings;
+}
+
+test("no compose file starts a service as root unless it is an approved local-docker driver", () => {
+  const files = repositoryComposeFiles(process.cwd());
+  assert.ok(files.includes(COMPOSE), `missing ${COMPOSE}`);
+  assert.deepEqual(checkComposeRootUsers(process.cwd(), files), []);
+});
+
+test("compose root-user check rejects ordinary root services while admitting local-docker fabric", async () => {
+  const root = await mkdtemp(join(tmpdir(), "opl-compose-root-gate-"));
+  try {
+    await writeFile(join(root, "compose.allowed.yaml"), [
+      "services:",
+      "  fabric:",
+      "    user: root",
+      "    cap_add:",
+      "      - SYS_ADMIN",
+      "    environment:",
+      "      OPL_FABRIC_PROVIDER: local-docker",
+      "    volumes:",
+      "      - /var/run/docker.sock:/var/run/docker.sock",
+      "  app:",
+      "    user: opl",
+      "",
+    ].join("\n"), "utf8");
+    assert.deepEqual(checkComposeRootUsers(root, ["compose.allowed.yaml"]), []);
+
+    await writeFile(join(root, "compose.disallowed.yaml"), [
+      "services:",
+      "  app:",
+      "    user: root",
+      "",
+    ].join("\n"), "utf8");
+    assert.deepEqual(checkComposeRootUsers(root, ["compose.disallowed.yaml"]), [{
+      file: "compose.disallowed.yaml",
+      line: 2,
+      text: "service app runs as root (root) without approved local-docker driver capability",
+    }]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
