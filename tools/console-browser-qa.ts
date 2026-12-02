@@ -986,6 +986,21 @@ export async function apiFixture(route, state, session = state) {
   if (path === "/api/v2/operator/software-packages" && method === "GET") {
     return fulfillJson(route, source({ configured: true, items: [] }, "gateway"));
   }
+  if (path === "/api/v2/admin/system/update-status" && method === "GET") {
+    return fulfillJson(route, {
+      currentVersion: "v0.1.32",
+      currentSha: "61a9a7b3492ef75b74ce8fbe83a46d618cbcda0f",
+      buildType: "release",
+      updateMode: "readonly",
+      latestVersion: "v0.1.32",
+      hasUpdate: false,
+      cached: false,
+      needRestart: false,
+      backupAvailable: false,
+      rollbackVersions: [],
+      upgradeCommandHint: "gh workflow run install-upgrade.yml --repo gaofeng21cn/opl-instance-medopl --ref main -f installation_mode=upgrade -f release_tag=v0.1.32"
+    });
+  }
   if (path === "/api/v2/admin/announcements" && method === "POST") {
     const idempotencyKey = request.headers()["idempotency-key"] || "";
     if (!idempotencyKey) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
