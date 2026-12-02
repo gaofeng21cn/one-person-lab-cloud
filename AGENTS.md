@@ -29,13 +29,6 @@ repository (`opl-cloud` package, image, service and runner). Instance
   wallet, Gateway, registry, lock or orchestration framework. Preserve failed or
   unknown readbacks without hiding them behind fallbacks or weaker assertions.
 
-<!-- CODEGRAPH_START -->
-## CodeGraph And Context
-
-- Use `.codegraph/` for symbols/callers and `rg` for literals; refresh
-  `.codegraph/` after edits and keep it untracked.
-<!-- CODEGRAPH_END -->
-
 <!-- TESTING_RULES_START -->
 ## Verification
 
