@@ -121,6 +121,43 @@ func TestValidateTLSAllowsExplicitPrivatePilotDisableOnly(t *testing.T) {
 	}
 }
 
+func TestPostgresAdmissionAllowsClusterLocalServiceWithSSLDisabled(t *testing.T) {
+	t.Setenv("NODE_ENV", "production")
+	for _, tc := range []struct {
+		name        string
+		databaseURL string
+		sslModeEnv  string
+		wantAccept  bool
+	}{
+		{"explicit_disable", "postgresql://user:pass@opl-postgres.opl-cloud.svc.cluster.local:5432/opl_capability?sslmode=disable", "disable", true},
+		{"inherited_disable", "postgresql://user:pass@opl-postgres.opl-cloud.svc.cluster.local/opl", "disable", true},
+		{"keyword_dsn", "host=opl-postgres.opl-cloud.svc.cluster.local dbname=opl sslmode=disable", "disable", true},
+		{"label_length_boundaries", "host=1." + strings.Repeat("a", 63) + ".svc.cluster.local dbname=opl sslmode=disable", "disable", true},
+		{"suffix_lookalike", "postgresql://user:pass@opl-postgres.opl-cloud.svc.cluster.local.example.com/opl?sslmode=disable", "disable", false},
+		{"extra_label", "postgresql://user:pass@pod.opl-postgres.opl-cloud.svc.cluster.local/opl?sslmode=disable", "disable", false},
+		{"missing_namespace", "postgresql://user:pass@opl-postgres.svc.cluster.local/opl?sslmode=disable", "disable", false},
+		{"empty_service", "postgresql://user:pass@.opl-cloud.svc.cluster.local/opl?sslmode=disable", "disable", false},
+		{"leading_hyphen", "postgresql://user:pass@-bad.opl-cloud.svc.cluster.local/opl?sslmode=disable", "disable", false},
+		{"trailing_hyphen", "host=opl-postgres.opl-cloud-.svc.cluster.local dbname=opl sslmode=disable", "disable", false},
+		{"underscore", "host=opl-postgres.opl_cloud.svc.cluster.local dbname=opl sslmode=disable", "disable", false},
+		{"uppercase", "postgresql://user:pass@OPL-POSTGRES.opl-cloud.svc.cluster.local/opl?sslmode=disable", "disable", false},
+		{"label_too_long", "host=" + strings.Repeat("a", 64) + ".opl-cloud.svc.cluster.local dbname=opl sslmode=disable", "disable", false},
+		{"sslmode_require", "postgresql://user:pass@opl-postgres.opl-cloud.svc.cluster.local:5432/opl?sslmode=require", "disable", false},
+		{"fallback_host", "host=opl-postgres.opl-cloud.svc.cluster.local,10.0.0.1 dbname=opl sslmode=disable", "disable", false},
+		{"missing_opt_in", "postgresql://user:pass@opl-postgres.opl-cloud.svc.cluster.local:5432/opl?sslmode=disable", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PGSSLMODE", tc.sslModeEnv)
+			if err := ValidateTLS(tc.databaseURL); (err == nil) != tc.wantAccept {
+				t.Errorf("ValidateTLS(%q) = %v, want acceptance %t", tc.databaseURL, err, tc.wantAccept)
+			}
+			if err := AdmitDatabaseURL(os.Getenv, tc.databaseURL); (err == nil) != tc.wantAccept {
+				t.Errorf("AdmitDatabaseURL(%q) = %v, want acceptance %t", tc.databaseURL, err, tc.wantAccept)
+			}
+		})
+	}
+}
+
 func TestNormalizePostgresDSNPreservesAuthAndAdmissionSemantics(t *testing.T) {
 	t.Run("password with literal at and sslmode disable", func(t *testing.T) {
 		t.Setenv("PGSSLMODE", "disable")

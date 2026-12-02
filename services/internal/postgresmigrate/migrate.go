@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS opl_schema_migrations (
 	PRIMARY KEY (service, version)
 )`
 
-const errTLSAdmissionMessage = "PostgreSQL DATABASE_URL must set sslmode=verify-full and an explicit TCP host, or use PGSSLMODE=disable with one RFC1918 IPv4 host"
+const errTLSAdmissionMessage = "PostgreSQL DATABASE_URL must set sslmode=verify-full and an explicit TCP host, or use PGSSLMODE=disable with one RFC1918 IPv4 or cluster-local Kubernetes Service host"
 
 type Migration struct {
 	Version string
@@ -164,7 +164,8 @@ func StringArrayScanner(dest *[]string) sql.Scanner {
 
 // ValidateTLS validates a PostgreSQL DSN using pgx/v5's official libpq parser
 // (pgconn.ParseConfig), requiring either explicit sslmode=verify-full on explicit
-// TCP host(s) or explicit PGSSLMODE=disable on a single RFC1918 IPv4 host.
+// TCP host(s) or explicit PGSSLMODE=disable on a single RFC1918 IPv4 or
+// cluster-local Kubernetes Service host, with no TLS configuration or fallbacks.
 func ValidateTLS(databaseURL string) error {
 	databaseURL = normalizePostgresDSN(databaseURL)
 	if databaseURL == "" {
@@ -183,7 +184,7 @@ func ValidateTLS(databaseURL string) error {
 	if os.Getenv("PGSSLMODE") == "disable" &&
 		len(cfg.Fallbacks) == 0 &&
 		cfg.TLSConfig == nil &&
-		postgresPrivateIPv4(cfg.Host) &&
+		postgresPrivateHost(cfg.Host) &&
 		explicitSSLModeAllowsDisable(databaseURL) {
 		return nil
 	}
@@ -325,6 +326,36 @@ func postgresTCPHost(value string) bool {
 func postgresPrivateIPv4(host string) bool {
 	address, err := netip.ParseAddr(host)
 	return err == nil && address.Is4() && address.IsPrivate()
+}
+
+func postgresPrivateHost(host string) bool {
+	return postgresPrivateIPv4(host) || postgresClusterLocalService(host)
+}
+
+func postgresClusterLocalService(host string) bool {
+	trimmed, ok := strings.CutSuffix(host, ".svc.cluster.local")
+	if !ok {
+		return false
+	}
+	service, namespace, hasDot := strings.Cut(trimmed, ".")
+	if !hasDot || strings.Contains(namespace, ".") {
+		return false
+	}
+	return validK8sDNSLabel(service) && validK8sDNSLabel(namespace)
+}
+
+func validK8sDNSLabel(label string) bool {
+	if len(label) == 0 || len(label) > 63 {
+		return false
+	}
+	for i := 0; i < len(label); i++ {
+		c := label[i]
+		isAlnum := (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+		if !isAlnum && (c != '-' || i == 0 || i == len(label)-1) {
+			return false
+		}
+	}
+	return true
 }
 
 // Apply records migration history in the connection's default schema. It is the
@@ -608,11 +639,8 @@ func (s *oplJournalStore) ListMigrations(ctx context.Context, db database.DBTxCo
 }
 
 // AdmitDatabaseURL is the single accepted admission rule for an owner's
-// PostgreSQL DSN. Production requires sslmode=verify-full on an explicit TCP
-// host. The one local exception is an explicit OPL_POSTGRES_TESTS=1 with
-// sslmode=disable against a loopback host, which only an isolated test database
-// may use. Every Cloud owner applies this same rule, so no service invents its own
-// weaker or stronger variant.
+// PostgreSQL DSN. It applies ValidateTLS and also allows sslmode=disable on a
+// loopback host for isolated, non-production tests with OPL_POSTGRES_TESTS=1.
 func AdmitDatabaseURL(getenv func(string) string, databaseURL string) error {
 	databaseURL = normalizePostgresDSN(databaseURL)
 	if databaseURL == "" {
