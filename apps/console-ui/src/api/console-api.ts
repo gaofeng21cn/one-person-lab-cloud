@@ -1,3 +1,5 @@
+import { clearConsoleViewCache } from "../app/console-read-cache.ts";
+
 export type JsonObject = Record<string, unknown>;
 
 export type ApiError = Error & { payload?: unknown; status?: number };
@@ -37,6 +39,10 @@ async function responsePayload(response: Response, signal?: AbortSignal): Promis
 }
 
 function throwApiError(payload: unknown, status: number): never {
+  if (status === 401 || status === 403) {
+    clearConsoleReadPrefetches();
+    clearConsoleViewCache();
+  }
   const error: ApiError = new Error(customerSafeMessage(payload));
   error.payload = payload;
   error.status = status;
@@ -45,6 +51,7 @@ function throwApiError(payload: unknown, status: number): never {
 
 async function writeJson<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body: unknown, csrfToken: string, idempotencyKey: string, timeoutMs: number, signal?: AbortSignal): Promise<T> {
   clearConsoleReadPrefetches();
+  clearConsoleViewCache();
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;

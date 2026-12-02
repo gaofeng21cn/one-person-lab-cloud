@@ -22,6 +22,7 @@ import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 
 import { presentAccountStatus } from "../app/customer-experience-model.ts";
 import { hasCloudTenantAccess } from "../app/authorization-error.ts";
+import { consoleSessionCacheKey } from "../app/console-read-cache.ts";
 import type { ConsoleNavigationId, ConsoleRoute } from "../app/console-router.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { adminMenu, customerMenu } from "../console-model.ts";
@@ -51,6 +52,10 @@ function mobileNavigationLabel(item: (typeof customerMenu)[number] | (typeof adm
   return "mobileLabel" in item && typeof item.mobileLabel === "string" ? item.mobileLabel : item.label;
 }
 
+function prefetchConsoleRoute(controller: Pick<ConsoleController, "navigate"> & Partial<Pick<ConsoleController, "prefetchRoute">>, path: string) {
+  if (typeof controller.prefetchRoute === "function") void controller.prefetchRoute(path);
+}
+
 function NavigationLink({ controller, item, muted = false }: { controller: ConsoleController; item: (typeof customerMenu)[number] | (typeof adminMenu)[number]; muted?: boolean }) {
   const Icon = icons[item.icon] || LayoutDashboard;
   const active = isNavigationActive(controller.route, item.id);
@@ -60,8 +65,8 @@ function NavigationLink({ controller, item, muted = false }: { controller: Conso
       className={active ? "active" : ""}
       data-nav-muted={muted ? "true" : undefined}
       href={item.path}
-      onFocus={() => void controller.prefetchRoute(item.path)}
-      onMouseEnter={() => void controller.prefetchRoute(item.path)}
+      onFocus={() => prefetchConsoleRoute(controller, item.path)}
+      onMouseEnter={() => prefetchConsoleRoute(controller, item.path)}
       onClick={(event) => {
         event.preventDefault();
         controller.navigate(item.path);
@@ -174,8 +179,8 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
               className={!adminSurface ? "active" : ""}
               href="/console/overview"
               onClick={(event) => { event.preventDefault(); controller.navigate("/console/overview"); }}
-              onFocus={() => void controller.prefetchRoute("/console/overview")}
-              onMouseEnter={() => void controller.prefetchRoute("/console/overview")}
+              onFocus={() => prefetchConsoleRoute(controller, "/console/overview")}
+              onMouseEnter={() => prefetchConsoleRoute(controller, "/console/overview")}
             >
               个人工作台
             </a>
@@ -184,8 +189,8 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
               className={adminSurface ? "active" : ""}
               href="/admin/overview"
               onClick={(event) => { event.preventDefault(); controller.navigate("/admin/overview"); }}
-              onFocus={() => void controller.prefetchRoute("/admin/overview")}
-              onMouseEnter={() => void controller.prefetchRoute("/admin/overview")}
+              onFocus={() => prefetchConsoleRoute(controller, "/admin/overview")}
+              onMouseEnter={() => prefetchConsoleRoute(controller, "/admin/overview")}
             >
               平台管理
             </a>
@@ -235,18 +240,36 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
           </div>
           <div className="topbar-actions">
             {adminSurface && controller.session?.isOperator ? (
-              <AdminVersionBadge csrfToken={controller.session.csrfToken} />
+              <AdminVersionBadge
+                cacheScopeKey={consoleSessionCacheKey(controller.session)}
+                csrfToken={controller.session.csrfToken}
+              />
             ) : null}
             {!adminSurface ? (
               <Tooltip content={unreadAnnouncementCount > 0 ? `消息（${unreadAnnouncementCount} 条未读）` : "消息"}>
-                <Button aria-label="消息" onClick={() => controller.navigate("/console/announcements")} size="sm" uniform variant="ghost">
+                <Button
+                  aria-label="消息"
+                  onClick={() => controller.navigate("/console/announcements")}
+                  onFocus={() => prefetchConsoleRoute(controller, "/console/announcements")}
+                  onMouseEnter={() => prefetchConsoleRoute(controller, "/console/announcements")}
+                  size="sm"
+                  uniform
+                  variant="ghost"
+                >
                   <Megaphone aria-hidden size={17} />
                   {unreadAnnouncementCount > 0 ? <span aria-hidden="true" className="topbar-unread-dot" /> : null}
                 </Button>
               </Tooltip>
             ) : null}
             <Tooltip content="刷新当前页面">
-              <Button aria-label="刷新" onClick={() => void controller.refreshCurrentPage()} size="sm" uniform variant="ghost">
+              <Button
+                aria-label="刷新"
+                className={controller.isRefreshing ? "topbar-refresh-btn is-refreshing" : "topbar-refresh-btn"}
+                onClick={() => void controller.refreshCurrentPage()}
+                size="sm"
+                uniform
+                variant="ghost"
+              >
                 <RefreshCw aria-hidden size={17} />
               </Button>
             </Tooltip>

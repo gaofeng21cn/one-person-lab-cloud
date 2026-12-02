@@ -18,6 +18,12 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import type { GatewayAccountReadController } from "../../app/console-controller-types.ts";
+import {
+  consoleSessionCacheKey,
+  deleteConsoleViewCache,
+  readConsoleViewCache,
+  writeConsoleViewCache
+} from "../../app/console-read-cache.ts";
 import { presentGatewayKeyStatus } from "../../app/customer-experience-model.ts";
 import {
   createGatewayKey,
@@ -49,6 +55,7 @@ import { Alert, Badge, Button, Field, Modal, Select, Tooltip } from "../ui/index
 export interface KeysPanelProps {
   refreshNonce?: number;
   csrfToken: string;
+  cacheScopeKey?: string;
   endpoint: GatewayAccountReadController["endpoint"];
   refreshEndpoint: () => Promise<void>;
 }
@@ -215,14 +222,33 @@ function statusColor(status: GatewayKeySummaryDTO["status"]): "success" | "secon
   return "secondary";
 }
 
+function keysQueryCacheKey(query: KeyQuery) {
+  return `keys:list:${JSON.stringify([
+    query.page,
+    query.pageSize,
+    query.search,
+    query.status,
+    query.groupId,
+    query.sortBy,
+    query.sortOrder
+  ])}`;
+}
+
+const KEYS_GROUPS_CACHE_KEY = "keys:groups";
+
 function groupMetadataLabel(group: GatewayGroupDTO) {
   const status = group.status === "active" ? "可用" : group.status === "disabled" ? "停用" : group.status;
   return `${group.platform} · ${group.rateMultiplier}x · ${status}`;
 }
 
-export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint, refreshNonce = 0 }: KeysPanelProps) {
-  const [source, setSource] = useState<SourceEnvelope<GatewayKeyPageDTO> | null>(null);
-  const [groupsSource, setGroupsSource] = useState<SourceEnvelope<GatewayGroupPageDTO> | null>(null);
+export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, refreshEndpoint, refreshNonce = 0 }: KeysPanelProps) {
+  const scopeKey = cacheScopeKey || consoleSessionCacheKey(csrfToken ? { user: { id: "csrf" }, csrfToken } : null);
+  const [source, setSource] = useState<SourceEnvelope<GatewayKeyPageDTO> | null>(() =>
+    readConsoleViewCache<SourceEnvelope<GatewayKeyPageDTO>>(scopeKey, keysQueryCacheKey(initialQuery))
+  );
+  const [groupsSource, setGroupsSource] = useState<SourceEnvelope<GatewayGroupPageDTO> | null>(() =>
+    readConsoleViewCache<SourceEnvelope<GatewayGroupPageDTO>>(scopeKey, KEYS_GROUPS_CACHE_KEY)
+  );
   const [query, setQuery] = useState<KeyQuery>(initialQuery);
   const [loading, setLoading] = useState(false);
   const [referenceLoading, setReferenceLoading] = useState(false);
@@ -245,11 +271,14 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint,
   const panelRef = useRef<HTMLElement | null>(null);
   const listGeneration = useRef(0);
   const csrfRef = useRef(csrfToken);
+  const scopeKeyRef = useRef(scopeKey);
+  const activeQueryKeyRef = useRef(keysQueryCacheKey(initialQuery));
   const secretTimer = useRef<number | undefined>(undefined);
   const createIntent = useRef<{ signature: string; input: CreateGatewayKeyRequest; key: string } | null>(null);
   const updateIntents = useRef(new Map<string, { signature: string; key: string }>());
   const deleteIntents = useRef(new Map<string, string>());
   csrfRef.current = csrfToken;
+  scopeKeyRef.current = scopeKey;
 
   useEffect(() => {
     const closeMoreMenus = (target?: EventTarget | null) => {
@@ -295,9 +324,19 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint,
 
   const loadKeys = useCallback(async (nextQuery: KeyQuery) => {
     const token = csrfRef.current;
+    const activeScope = scopeKeyRef.current;
     const session = sessionGeneration.current;
     const request = ++listGeneration.current;
+    const entryKey = keysQueryCacheKey(nextQuery);
+    const sameQuery = entryKey === activeQueryKeyRef.current;
+    const cached = readConsoleViewCache<SourceEnvelope<GatewayKeyPageDTO>>(activeScope, entryKey);
+    activeQueryKeyRef.current = entryKey;
     setQuery(nextQuery);
+    if (cached) {
+      setSource(cached);
+    } else if (!sameQuery) {
+      setSource(null);
+    }
     setLoading(true);
     setError("");
     clearSecret();
@@ -305,9 +344,15 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint,
       const result = await getGatewayKeys(nextQuery);
       if (request !== listGeneration.current || !requestIsCurrent(session, token)) return;
       if (result.available && result.data.page !== nextQuery.page) throw new Error("gateway_key_page_mismatch");
+      if (result.status === "unavailable") {
+        deleteConsoleViewCache(activeScope, entryKey);
+      } else {
+        writeConsoleViewCache(activeScope, entryKey, result);
+      }
       setSource(result);
     } catch (value) {
       if (request !== listGeneration.current || !requestIsCurrent(session, token)) return;
+      deleteConsoleViewCache(activeScope, entryKey);
       setSource(gatewayKeyReadFailure(value));
       setError("");
     } finally {
@@ -317,13 +362,24 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint,
 
   const loadReferenceData = useCallback(async () => {
     const token = csrfRef.current;
+    const activeScope = scopeKeyRef.current;
     const session = sessionGeneration.current;
+    const cachedGroups = readConsoleViewCache<SourceEnvelope<GatewayGroupPageDTO>>(activeScope, KEYS_GROUPS_CACHE_KEY);
+    if (cachedGroups) setGroupsSource(cachedGroups);
     setReferenceLoading(true);
     setReferenceError("");
     const [groupResult] = await Promise.allSettled([getGatewayGroups()]);
     if (!requestIsCurrent(session, token)) return;
-    setGroupsSource(groupResult.status === "fulfilled" ? groupResult.value : gatewayKeyReadFailure(groupResult.reason));
-    if (groupResult.status === "rejected") {
+    if (groupResult.status === "fulfilled") {
+      if (groupResult.value.status === "unavailable") {
+        deleteConsoleViewCache(activeScope, KEYS_GROUPS_CACHE_KEY);
+      } else {
+        writeConsoleViewCache(activeScope, KEYS_GROUPS_CACHE_KEY, groupResult.value);
+      }
+      setGroupsSource(groupResult.value);
+    } else {
+      deleteConsoleViewCache(activeScope, KEYS_GROUPS_CACHE_KEY);
+      setGroupsSource(gatewayKeyReadFailure(groupResult.reason));
       setReferenceError("部分 API 配置暂不可用，可刷新后重试");
     }
     setReferenceLoading(false);
@@ -346,8 +402,10 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint,
   useEffect(() => {
     sessionGeneration.current += 1;
     listGeneration.current += 1;
-    setSource(null);
-    setGroupsSource(null);
+    const initialKey = keysQueryCacheKey(initialQuery);
+    activeQueryKeyRef.current = initialKey;
+    setSource(readConsoleViewCache<SourceEnvelope<GatewayKeyPageDTO>>(scopeKey, initialKey));
+    setGroupsSource(readConsoleViewCache<SourceEnvelope<GatewayGroupPageDTO>>(scopeKey, KEYS_GROUPS_CACHE_KEY));
     setQuery(initialQuery);
     setLoading(false);
     setReferenceLoading(false);
@@ -374,7 +432,7 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint,
       listGeneration.current += 1;
       clearSecret();
     };
-  }, [clearSecret, csrfToken, loadKeys, loadReferenceData]);
+  }, [clearSecret, csrfToken, loadKeys, loadReferenceData, scopeKey]);
 
   const copyText = async (value: string, success: string) => {
     if (!value) return;
@@ -781,7 +839,7 @@ export function KeysPanel({ csrfToken, endpoint: endpointState, refreshEndpoint,
         </div>
         <div className="keys-panel__header-actions">
           <Tooltip compact content="刷新 API 密钥">
-            <Button aria-label="刷新 API 密钥" disabled={loading || referenceLoading} onClick={() => void refreshAll()} size="sm" uniform variant="outline">
+            <Button aria-label="刷新 API 密钥" className={loading || referenceLoading ? "topbar-refresh-btn is-refreshing" : "topbar-refresh-btn"} disabled={loading || referenceLoading} onClick={() => void refreshAll()} size="sm" uniform variant="outline">
               <RefreshCw aria-hidden="true" size={16} />
             </Button>
           </Tooltip>

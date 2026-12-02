@@ -15,6 +15,7 @@ import {
 import { useEffect, useRef, type ReactNode } from "react";
 import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 
+import { consoleSessionCacheKey } from "../app/console-read-cache.ts";
 import type { BillingController, CustomerAnnouncementController } from "../app/console-controller-types.ts";
 import type { CustomerConsoleRoute } from "../app/console-router.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
@@ -298,8 +299,17 @@ function DesktopCapabilitiesSummaryCard({ controller }: { controller: ConsoleCon
   );
 }
 
-function PageLink({ children, controller, path, className = "" }: { children: ReactNode; controller: ConsoleController; path: string; className?: string }) {
-  return <a className={className} href={path} onClick={(event) => { event.preventDefault(); controller.navigate(path); }}>{children}</a>;
+function PageLink({ children, controller, path, className = "" }: { children: ReactNode; controller: Pick<ConsoleController, "navigate"> & Partial<Pick<ConsoleController, "prefetchRoute">>; path: string; className?: string }) {
+  const prefetch = () => {
+    if (typeof controller.prefetchRoute === "function") void controller.prefetchRoute(path);
+  };
+  return <a
+    className={className}
+    href={path}
+    onFocus={prefetch}
+    onMouseEnter={prefetch}
+    onClick={(event) => { event.preventDefault(); controller.navigate(path); }}
+  >{children}</a>;
 }
 
 function Pagination({ current, pages, onChange, label }: { current: number; pages: number; onChange: (page: number) => void; label: string }) {
@@ -562,7 +572,7 @@ function ApiPage({ controller, route }: { controller: ConsoleController; route: 
       content = <GatewayUsagePage controller={controller.gatewayUsage} onCopyRequestId={(requestId) => void controller.copyText(requestId, "请求 ID 已复制")} onOpenKeys={() => controller.navigate("/console/api/keys")} />;
       break;
     case "customer.api.keys":
-      content = <KeysPanel refreshNonce={controller.refreshNonce} csrfToken={controller.session?.csrfToken || ""} endpoint={controller.gatewayAccountRead.endpoint} refreshEndpoint={controller.gatewayAccountRead.refresh} />;
+      content = <KeysPanel cacheScopeKey={consoleSessionCacheKey(controller.session)} refreshNonce={controller.refreshNonce} csrfToken={controller.session?.csrfToken || ""} endpoint={controller.gatewayAccountRead.endpoint} refreshEndpoint={controller.gatewayAccountRead.refresh} />;
       break;
     default:
       return assertNever(route);

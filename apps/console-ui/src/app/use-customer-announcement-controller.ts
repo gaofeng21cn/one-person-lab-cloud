@@ -8,6 +8,12 @@ import type {
 } from "../api/dtos.ts";
 import type { CustomerAnnouncementController, RemoteState } from "./console-controller-types.ts";
 import {
+  consoleSessionCacheKey,
+  deleteConsoleViewCache,
+  readConsoleViewCache,
+  writeConsoleViewCache
+} from "./console-read-cache.ts";
+import {
   announcementReadReceiptMatches,
   announcementReadbackPreservesReceipts,
   resolveAnnouncementReadIntent,
@@ -15,6 +21,7 @@ import {
 } from "./customer-announcement-controller-model.ts";
 
 export type CustomerAnnouncementScope = "overview" | "list" | "";
+type ActiveAnnouncementScope = Exclude<CustomerAnnouncementScope, "">;
 
 interface CustomerAnnouncementDependencies {
   scope: CustomerAnnouncementScope;
@@ -24,10 +31,7 @@ interface CustomerAnnouncementDependencies {
   unavailableSource: <T>(source: string) => SourceEnvelope<T>;
 }
 
-interface AnnouncementProjection {
-  scope: CustomerAnnouncementScope;
-  remote: RemoteState<SourceEnvelope<AnnouncementPageDTO>>;
-}
+type AnnouncementProjections = Record<ActiveAnnouncementScope, RemoteState<SourceEnvelope<AnnouncementPageDTO>>>;
 
 type ScopeRead =
   | { state: "committed" }
@@ -41,11 +45,19 @@ export interface CustomerAnnouncementCapability extends CustomerAnnouncementCont
 }
 
 const emptyRemote = <T,>(): RemoteState<T> => ({ value: null, loading: false, error: "" });
+const emptyProjections = (): AnnouncementProjections => ({
+  overview: emptyRemote(),
+  list: emptyRemote()
+});
 
 function pageSizeForScope(scope: CustomerAnnouncementScope) {
   if (scope === "overview") return 3;
   if (scope === "list") return 20;
   return 0;
+}
+
+function announcementCacheKey(scope: ActiveAnnouncementScope): string {
+  return `announcements:${scope}`;
 }
 
 export function useCustomerAnnouncementController({
@@ -55,7 +67,7 @@ export function useCustomerAnnouncementController({
   friendlyError,
   unavailableSource
 }: CustomerAnnouncementDependencies): CustomerAnnouncementCapability {
-  const [projection, setProjection] = useState<AnnouncementProjection>({ scope: "", remote: emptyRemote() });
+  const [projections, setProjections] = useState<AnnouncementProjections>(emptyProjections);
   const [busyAnnouncementId, setBusyAnnouncementId] = useState("");
 
   const scopeRef = useRef(scope);
@@ -98,7 +110,7 @@ export function useCustomerAnnouncementController({
     confirmedReadAnnouncementIds.current.clear();
     claim.current = null;
     setBusyAnnouncementId("");
-    setProjection({ scope: "", remote: emptyRemote() });
+    setProjections(emptyProjections());
   }, []);
 
   useEffect(() => {
@@ -109,21 +121,24 @@ export function useCustomerAnnouncementController({
   useEffect(() => reset, [reset]);
 
   const readScope = useCallback(async (
-    expectedScope: CustomerAnnouncementScope,
+    expectedScope: ActiveAnnouncementScope,
     session: AuthSession,
     expectedReadAnnouncementId?: string
   ): Promise<ScopeRead> => {
     const pageSize = pageSizeForScope(expectedScope);
     if (!pageSize || scopeRef.current !== expectedScope) return { state: "stale" };
 
+    const sk = consoleSessionCacheKey(session);
+    const cacheKey = announcementCacheKey(expectedScope);
+    const cached = readConsoleViewCache<SourceEnvelope<AnnouncementPageDTO>>(sk, cacheKey);
     const generation = ++queryGeneration.current;
     const boundary = scopeGeneration.current;
     const userId = session.user.id;
     const csrfToken = session.csrfToken;
-    setProjection((current) => ({
-      scope: expectedScope,
-      remote: {
-        value: current.scope === expectedScope ? current.remote.value : null,
+    setProjections((current) => ({
+      ...current,
+      [expectedScope]: {
+        value: current[expectedScope].value ?? cached,
         loading: true,
         error: ""
       }
@@ -135,38 +150,50 @@ export function useCustomerAnnouncementController({
         throw new Error("customer_announcement_page_mismatch");
       }
       if (!result.available && expectedReadAnnouncementId !== undefined) {
-        setProjection((current) => current.scope === expectedScope
-          ? { scope: expectedScope, remote: { ...current.remote, loading: false } }
-          : current);
+        setProjections((current) => ({
+          ...current,
+          [expectedScope]: { ...current[expectedScope], loading: false }
+        }));
         return { state: "failed" };
       }
       if (result.available && !announcementReadbackPreservesReceipts(
         result.data,
         confirmedReadAnnouncementIds.current
       )) {
-        setProjection((current) => current.scope === expectedScope
-          ? { scope: expectedScope, remote: { ...current.remote, loading: false } }
-          : current);
+        setProjections((current) => ({
+          ...current,
+          [expectedScope]: { ...current[expectedScope], loading: false }
+        }));
         return { state: "conflict" };
       }
-      setProjection({ scope: expectedScope, remote: { value: result, loading: false, error: "" } });
+      if (result.status === "unavailable") {
+        deleteConsoleViewCache(sk, cacheKey);
+      } else {
+        writeConsoleViewCache(sk, cacheKey, result);
+      }
+      setProjections((current) => ({
+        ...current,
+        [expectedScope]: { value: result, loading: false, error: "" }
+      }));
       return { state: "committed" };
     } catch (error) {
       if (!requestOwnsScope(generation, boundary, expectedScope, userId, csrfToken)) return { state: "stale" };
       if (expectedReadAnnouncementId !== undefined) {
-        setProjection((current) => current.scope === expectedScope
-          ? { scope: expectedScope, remote: { ...current.remote, loading: false } }
-          : current);
+        setProjections((current) => ({
+          ...current,
+          [expectedScope]: { ...current[expectedScope], loading: false }
+        }));
         return { state: "failed" };
       }
-      setProjection({
-        scope: expectedScope,
-        remote: {
+      deleteConsoleViewCache(sk, cacheKey);
+      setProjections((current) => ({
+        ...current,
+        [expectedScope]: {
           value: unavailableSource("control-plane"),
           loading: false,
           error: friendlyError(error)
         }
-      });
+      }));
       return { state: "failed" };
     }
   }, [friendlyError, requestOwnsScope, unavailableSource]);
@@ -187,21 +214,23 @@ export function useCustomerAnnouncementController({
   const projectReceipt = useCallback((announcementId: string) => {
     const currentScope = scopeRef.current;
     if (!currentScope) return;
-    setProjection((current) => {
-      if (current.scope !== currentScope || !current.remote.value?.available) return current;
+    setProjections((current) => {
+      const target = current[currentScope];
+      if (!target.value?.available) return current;
+      const updatedSource: SourceEnvelope<AnnouncementPageDTO> = {
+        ...target.value,
+        data: {
+          ...target.value.data,
+          items: target.value.data.items.map((announcement) => announcement.id === announcementId
+            ? { ...announcement, read: true }
+            : announcement)
+        }
+      };
       return {
-        scope: current.scope,
-        remote: {
-          ...current.remote,
-          value: {
-            ...current.remote.value,
-            data: {
-              ...current.remote.value.data,
-              items: current.remote.value.data.items.map((announcement) => announcement.id === announcementId
-                ? { ...announcement, read: true }
-                : announcement)
-            }
-          }
+        ...current,
+        [currentScope]: {
+          ...target,
+          value: updatedSource
         }
       };
     });
@@ -252,7 +281,9 @@ export function useCustomerAnnouncementController({
     }
   }, [currentSession, flash, friendlyError, projectReceipt, readScope, releaseClaim, requestOwnsSession]);
 
-  const announcements = projection.scope === scope ? projection.remote : emptyRemote<SourceEnvelope<AnnouncementPageDTO>>();
+  const announcements = scope
+    ? projections[scope]
+    : emptyRemote<SourceEnvelope<AnnouncementPageDTO>>();
   return {
     announcements,
     busyAnnouncementId,

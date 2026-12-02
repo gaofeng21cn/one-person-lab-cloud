@@ -1088,6 +1088,10 @@ body .topbar {
   color: var(--color-text);
 }
 
+.topbar-refresh-btn.is-refreshing svg {
+  animation: spin 0.9s linear infinite;
+}
+
 .topbar-unread-dot {
   position: absolute;
   top: 6px;
@@ -1230,10 +1234,42 @@ body .gateway-detail {
 }
 
 .panel > .console-alert,
-.panel > .ui-alert {
+.panel > .ui-alert,
+.keys-results > .console-alert,
+.keys-results > .ui-alert,
+.keys-results > .source-notice {
   width: calc(100% - var(--space-panel-x) * 2);
   max-width: 100%;
   margin: var(--space-4) var(--space-panel-x);
+}
+
+.source-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 112px;
+  padding: 24px var(--space-panel-x);
+  color: var(--color-text-secondary);
+  font-size: var(--font-text-sm);
+  line-height: 1.5;
+}
+
+.source-loading .spinner {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border-width: 2.5px;
+}
+
+.panel > .pagination {
+  margin: 0;
+  border-top: 1px solid var(--color-border);
+  padding: 14px var(--space-panel-x);
+}
+
+.panel > .api-balance-mobile {
+  padding: var(--space-4) var(--space-panel-x);
 }
 
 .panel-actions {
@@ -2990,9 +3026,24 @@ table {
     padding: 0 8px;
     gap: 4px;
   }
+
+  .source-loading {
+    min-height: 96px;
+    padding: 20px var(--space-panel-x);
+  }
+
+  .panel > .pagination {
+    justify-content: space-between;
+    margin: 0;
+    padding: 14px var(--space-panel-x);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .topbar-refresh-btn.is-refreshing svg {
+    animation: none;
+  }
+
   .health-card,
   .announcement-item,
   .ss-filter-chip,
