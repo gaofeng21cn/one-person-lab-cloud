@@ -22,6 +22,7 @@ import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 
 import { presentAccountStatus } from "../app/customer-experience-model.ts";
 import { hasCloudTenantAccess } from "../app/authorization-error.ts";
+import { consoleSessionCacheKey } from "../app/console-read-cache.ts";
 import type { ConsoleNavigationId, ConsoleRoute } from "../app/console-router.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { adminMenu, customerMenu } from "../console-model.ts";
@@ -235,18 +236,36 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
           </div>
           <div className="topbar-actions">
             {adminSurface && controller.session?.isOperator ? (
-              <AdminVersionBadge csrfToken={controller.session.csrfToken} />
+              <AdminVersionBadge
+                cacheScopeKey={consoleSessionCacheKey(controller.session)}
+                csrfToken={controller.session.csrfToken}
+              />
             ) : null}
             {!adminSurface ? (
               <Tooltip content={unreadAnnouncementCount > 0 ? `消息（${unreadAnnouncementCount} 条未读）` : "消息"}>
-                <Button aria-label="消息" onClick={() => controller.navigate("/console/announcements")} size="sm" uniform variant="ghost">
+                <Button
+                  aria-label="消息"
+                  onClick={() => controller.navigate("/console/announcements")}
+                  onFocus={() => void controller.prefetchRoute("/console/announcements")}
+                  onMouseEnter={() => void controller.prefetchRoute("/console/announcements")}
+                  size="sm"
+                  uniform
+                  variant="ghost"
+                >
                   <Megaphone aria-hidden size={17} />
                   {unreadAnnouncementCount > 0 ? <span aria-hidden="true" className="topbar-unread-dot" /> : null}
                 </Button>
               </Tooltip>
             ) : null}
             <Tooltip content="刷新当前页面">
-              <Button aria-label="刷新" onClick={() => void controller.refreshCurrentPage()} size="sm" uniform variant="ghost">
+              <Button
+                aria-label="刷新"
+                className={controller.isRefreshing ? "topbar-refresh-btn is-refreshing" : "topbar-refresh-btn"}
+                onClick={() => void controller.refreshCurrentPage()}
+                size="sm"
+                uniform
+                variant="ghost"
+              >
                 <RefreshCw aria-hidden size={17} />
               </Button>
             </Tooltip>

@@ -21,6 +21,12 @@ import {
   type AgentCredentialMetadataDTO,
   type IssuedAgentCredentialDTO
 } from "../api/account-entitlements-api.ts";
+import {
+  consoleSessionCacheKey,
+  deleteConsoleViewCache,
+  readConsoleViewCache,
+  writeConsoleViewCache
+} from "../app/console-read-cache.ts";
 import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { Alert, Badge, Button, Field, requestConfirm } from "../components/ui/index.ts";
@@ -116,15 +122,20 @@ function CapabilityRecords<T>({ label, items, rowKey, identity, fields }: {
   );
 }
 
+const AGENT_CREDENTIALS_CACHE_KEY = "desktop:agent-credentials";
+
 export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleController }) {
   const entState = controller.accountEntitlements;
   const entitlements = entState.value;
+  const sessionScope = consoleSessionCacheKey(controller.session);
+  const initialCredentials = readConsoleViewCache<AgentCredentialMetadataDTO[]>(sessionScope, AGENT_CREDENTIALS_CACHE_KEY);
 
-  const [credentials, setCredentials] = useState<{ items: AgentCredentialMetadataDTO[]; loading: boolean; error: string }>({
-    items: [],
+  // Only non-secret credential metadata is cached; issued plaintext secrets remain ephemeral.
+  const [credentials, setCredentials] = useState<{ items: AgentCredentialMetadataDTO[]; loading: boolean; error: string }>(() => ({
+    items: initialCredentials ?? [],
     loading: false,
     error: ""
-  });
+  }));
   const [label, setLabel] = useState("");
   const [busyIssue, setBusyIssue] = useState(false);
   const [revokingId, setRevokingId] = useState("");
@@ -153,16 +164,27 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
       return;
     }
     const abort = new AbortController();
-    setCredentials((current) => ({ ...current, loading: true, error: "" }));
+    const cached = readConsoleViewCache<AgentCredentialMetadataDTO[]>(sessionScope, AGENT_CREDENTIALS_CACHE_KEY);
+    setCredentials((current) => ({
+      items: cached ?? current.items,
+      loading: true,
+      error: ""
+    }));
     void listAgentCredentials(abort.signal)
       .then((page) => {
-        if (!abort.signal.aborted) setCredentials({ items: page.items, loading: false, error: "" });
+        if (!abort.signal.aborted) {
+          writeConsoleViewCache(sessionScope, AGENT_CREDENTIALS_CACHE_KEY, page.items);
+          setCredentials({ items: page.items, loading: false, error: "" });
+        }
       })
       .catch(() => {
-        if (!abort.signal.aborted) setCredentials((current) => ({ ...current, loading: false, error: "本地连接凭据暂不可用，请稍后重试。" }));
+        if (!abort.signal.aborted) {
+          deleteConsoleViewCache(sessionScope, AGENT_CREDENTIALS_CACHE_KEY);
+          setCredentials((current) => ({ ...current, loading: false, error: "本地连接凭据暂不可用，请稍后重试。" }));
+        }
       });
     return () => abort.abort();
-  }, [userId, reloadTick, controller.refreshNonce]);
+  }, [userId, reloadTick, controller.refreshNonce, sessionScope]);
 
   const handleRefresh = async () => {
     await controller.refreshCurrentPage();

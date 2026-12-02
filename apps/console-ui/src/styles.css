@@ -7075,7 +7075,7 @@ textarea:focus-visible,
   gap: 6px;
 }
 
-.gateway-usage-selection-state {
+.gateway-usage-selection-state:not(.source-loading) {
   margin: 18px;
 }
 
@@ -7091,9 +7091,7 @@ textarea:focus-visible,
   padding-top: 18px;
 }
 
-.gateway-usage-summary-section > .source-loading,
 .gateway-usage-summary-section > [role="alert"],
-.gateway-usage-requests-section > .source-loading,
 .gateway-usage-requests-section > .source-empty,
 .gateway-usage-requests-section > [role="alert"] {
   margin: 0 18px 18px;

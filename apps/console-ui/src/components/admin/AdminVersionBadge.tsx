@@ -20,6 +20,11 @@ import {
   triggerAdminSystemUpdate,
   type AdminSystemUpdateStatus
 } from "../../api/admin-system-update-api.ts";
+import {
+  consoleSessionCacheKey,
+  readConsoleViewCache,
+  writeConsoleViewCache
+} from "../../app/console-read-cache.ts";
 import { Button, Tooltip } from "../ui/index.ts";
 import "./admin-version-badge.css";
 
@@ -72,11 +77,16 @@ function activeOperationLabel(status: string): string {
   }
 }
 
-export function AdminVersionBadge({ csrfToken }: { csrfToken: string }) {
+const ADMIN_SYSTEM_UPDATE_CACHE_KEY = "admin:system-update-status";
+
+export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?: string; csrfToken: string }) {
+  const scopeKey = cacheScopeKey || consoleSessionCacheKey(csrfToken ? { user: { id: "csrf" }, csrfToken } : null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState<AdminSystemUpdateStatus | null>(null);
+  const [status, setStatus] = useState<AdminSystemUpdateStatus | null>(() =>
+    readConsoleViewCache<AdminSystemUpdateStatus>(scopeKey, ADMIN_SYSTEM_UPDATE_CACHE_KEY)
+  );
   const [loading, setLoading] = useState(false);
   const [busyAction, setBusyAction] = useState<"" | "update" | "rollback" | "restart">("");
   const [restarting, setRestarting] = useState(false);
@@ -89,19 +99,21 @@ export function AdminVersionBadge({ csrfToken }: { csrfToken: string }) {
     setLoading(true);
     try {
       const next = await fetchAdminSystemUpdateStatus(force, signal);
+      writeConsoleViewCache(scopeKey, ADMIN_SYSTEM_UPDATE_CACHE_KEY, next);
       setStatus(next);
     } catch {
       // Keep the trigger discreet when the endpoint is unavailable in fixture/dev shells.
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [scopeKey]);
 
   useEffect(() => {
+    setStatus(readConsoleViewCache<AdminSystemUpdateStatus>(scopeKey, ADMIN_SYSTEM_UPDATE_CACHE_KEY));
     const controller = new AbortController();
     void loadStatus(false, controller.signal);
     return () => controller.abort();
-  }, [loadStatus]);
+  }, [loadStatus, scopeKey]);
 
   useEffect(() => {
     if (!open || status?.activeOperation?.status !== "in_progress") return;
@@ -208,7 +220,10 @@ export function AdminVersionBadge({ csrfToken }: { csrfToken: string }) {
 
   return (
     <div className="admin-version-wrap" ref={wrapRef}>
-      <Tooltip content={needRestart ? "新版本已就绪，等待重启生效" : hasUpdate ? `发现新版本 ${targetUpdateVersion}` : "系统版本与升级"}>
+      <Tooltip
+        content={needRestart ? "新版本已就绪，等待重启生效" : hasUpdate ? `发现新版本 ${targetUpdateVersion}` : "系统版本与升级"}
+        forceOpen={open ? false : undefined}
+      >
         <button
           aria-expanded={open}
           aria-haspopup="dialog"

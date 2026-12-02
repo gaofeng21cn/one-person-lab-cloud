@@ -3,6 +3,12 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { getAdminReceipt, getAdminReceipts, getAdminWalletAdjustments } from "../api/console-read-api.ts";
 import type { AdminReceiptDTO, AdminWalletOperationDTO } from "../api/dtos.ts";
+import {
+  consoleSessionCacheKey,
+  deleteConsoleViewCache,
+  readConsoleViewCache,
+  writeConsoleViewCache
+} from "../app/console-read-cache.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 import "./admin-directory-tables.css";
@@ -82,18 +88,31 @@ function friendlyErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.trim() ? error.message : fallback;
 }
 
+function receiptsListCacheKey(cursor: string, digestQuery: string): string {
+  return `admin-receipts:list:${cursor}:${digestQuery}`;
+}
+
+function adjustmentsListCacheKey(tenantQuery: string, cursor: string): string {
+  return `admin-receipts:adjustments:${tenantQuery}:${cursor}`;
+}
+
 export function AdminReceiptsPage({ controller }: { controller: ConsoleController }) {
   const isMobile = useMobileViewport();
+  const sessionScope = consoleSessionCacheKey(controller.session);
+  const initialReceiptCache = readConsoleViewCache<{ items: AdminReceiptDTO[]; nextCursor?: string }>(
+    sessionScope,
+    receiptsListCacheKey("", "")
+  );
   const [activeTab, setActiveTab] = useState<ReceiptsTab>("receipts");
 
-  const [receiptItems, setReceiptItems] = useState<AdminReceiptDTO[]>([]);
+  const [receiptItems, setReceiptItems] = useState<AdminReceiptDTO[]>(() => initialReceiptCache?.items ?? []);
   const [receiptCursor, setReceiptCursor] = useState("");
   const [receiptCursorHistory, setReceiptCursorHistory] = useState<string[]>([]);
-  const [receiptNextCursor, setReceiptNextCursor] = useState<string | undefined>(undefined);
+  const [receiptNextCursor, setReceiptNextCursor] = useState<string | undefined>(() => initialReceiptCache?.nextCursor);
   const [digestDraft, setDigestDraft] = useState("");
   const [digestQuery, setDigestQuery] = useState("");
   const [groupFilter, setGroupFilter] = useState<ReceiptGroupFilter>("all");
-  const [receiptLoading, setReceiptLoading] = useState(true);
+  const [receiptLoading, setReceiptLoading] = useState(!initialReceiptCache);
   const [receiptError, setReceiptError] = useState("");
   const [receiptNonce, setReceiptNonce] = useState(0);
 
@@ -115,6 +134,12 @@ export function AdminReceiptsPage({ controller }: { controller: ConsoleControlle
 
   useEffect(() => {
     const abort = new AbortController();
+    const cacheKey = receiptsListCacheKey(receiptCursor, digestQuery);
+    const cached = readConsoleViewCache<{ items: AdminReceiptDTO[]; nextCursor?: string }>(sessionScope, cacheKey);
+    if (cached) {
+      setReceiptItems(cached.items);
+      setReceiptNextCursor(cached.nextCursor);
+    }
     setReceiptLoading(true);
     setReceiptError("");
     void getAdminReceipts({
@@ -125,31 +150,44 @@ export function AdminReceiptsPage({ controller }: { controller: ConsoleControlle
     })
       .then((page) => {
         if (abort.signal.aborted) return;
+        writeConsoleViewCache(sessionScope, cacheKey, { items: page.items, nextCursor: page.nextCursor });
         setReceiptItems(page.items);
         setReceiptNextCursor(page.nextCursor);
         setReceiptLoading(false);
       })
       .catch((error: unknown) => {
         if (abort.signal.aborted) return;
+        deleteConsoleViewCache(sessionScope, cacheKey);
         setReceiptError(friendlyErrorMessage(error, "暂时无法读取回执记录，请稍后重试。"));
         setReceiptLoading(false);
       });
     return () => abort.abort();
-  }, [receiptCursor, digestQuery, receiptNonce, controller.refreshNonce]);
+  }, [receiptCursor, digestQuery, receiptNonce, controller.refreshNonce, sessionScope]);
 
   useEffect(() => {
     if (activeTab !== "adjustments") return;
     const abort = new AbortController();
+    const cacheKey = adjustmentsListCacheKey(tenantQuery, adjustmentCursor);
+    const cached = readConsoleViewCache<{ items: AdminWalletOperationDTO[]; nextCursor?: string }>(sessionScope, cacheKey);
+    if (cached) {
+      setAdjustmentItems(cached.items);
+      setAdjustmentNextCursor(cached.nextCursor);
+    }
     setAdjustmentLoading(true);
     setAdjustmentError("");
     void getAdminWalletAdjustments(tenantQuery, adjustmentCursor, abort.signal)
       .then((envelope) => {
         if (abort.signal.aborted) return;
         if (envelope.status === "unavailable") {
+          deleteConsoleViewCache(sessionScope, cacheKey);
           setAdjustmentItems([]);
           setAdjustmentNextCursor(undefined);
           setAdjustmentError(envelope.reasonCode || "调账流水暂不可用");
         } else {
+          writeConsoleViewCache(sessionScope, cacheKey, {
+            items: envelope.data.items,
+            nextCursor: envelope.data.nextCursor
+          });
           setAdjustmentItems(envelope.data.items);
           setAdjustmentNextCursor(envelope.data.nextCursor);
         }
@@ -157,11 +195,12 @@ export function AdminReceiptsPage({ controller }: { controller: ConsoleControlle
       })
       .catch((error: unknown) => {
         if (abort.signal.aborted) return;
+        deleteConsoleViewCache(sessionScope, cacheKey);
         setAdjustmentError(friendlyErrorMessage(error, "暂时无法读取余额调账流水，请稍后重试。"));
         setAdjustmentLoading(false);
       });
     return () => abort.abort();
-  }, [activeTab, tenantQuery, adjustmentCursor, adjustmentNonce, controller.refreshNonce]);
+  }, [activeTab, tenantQuery, adjustmentCursor, adjustmentNonce, controller.refreshNonce, sessionScope]);
 
   useEffect(() => {
     if (!drawerOpen || !selectedSummary) return;
@@ -226,12 +265,12 @@ export function AdminReceiptsPage({ controller }: { controller: ConsoleControlle
         <div className="band-metrics operator-metrics">
           <div className="band-metric">
             <span>当前页回执</span>
-            <strong>{receiptLoading ? "读取中" : formatCount(filteredReceipts.length)}</strong>
+            <strong>{receiptLoading && receiptItems.length === 0 ? "读取中" : formatCount(filteredReceipts.length)}</strong>
             <small>{groupFilter === "all" ? "全部类型" : groupFilter === "billing" ? "钱包与结算" : "发布与基础设施"}</small>
           </div>
           <div className="band-metric">
             <span>调账流水</span>
-            <strong>{activeTab === "adjustments" ? (adjustmentLoading ? "读取中" : formatCount(adjustmentItems.length)) : "待查询"}</strong>
+            <strong>{activeTab === "adjustments" ? (adjustmentLoading && adjustmentItems.length === 0 ? "读取中" : formatCount(adjustmentItems.length)) : "待查询"}</strong>
             <small>{tenantQuery ? `租户：${tenantQuery}` : "全平台记录"}</small>
           </div>
           <div className="band-metric">

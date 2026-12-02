@@ -4,6 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { getJson } from "../api/console-api.ts";
 import type { AuthSession } from "../api/dtos.ts";
 import { hasCloudTenantAccess, isPermissionDeniedError } from "../app/authorization-error.ts";
+import {
+  consoleSessionCacheKey,
+  deleteConsoleViewCache,
+  readConsoleViewCache,
+  writeConsoleViewCache
+} from "../app/console-read-cache.ts";
 import type { CustomerConsoleRoute } from "../app/console-router.ts";
 import { presentAgentStatus } from "../app/workspace-experience-model.ts";
 import { Alert, Badge, Button } from "../components/ui/index.ts";
@@ -73,9 +79,24 @@ function AgentStatus({ value }: { value?: string }) {
 
 type AgentController = { navigate: (path: string) => void; session?: AuthSession | null; refreshNonce?: number };
 
+type AgentDetailSnapshot = {
+  agent: Package;
+  packageVersions: PackageVersion[];
+  capabilityVersions: CapabilityVersion[];
+  builds: Record<string, BuildJob>;
+};
+
+const AGENTS_LIST_CACHE_KEY = "agents:list";
+
+function agentDetailCacheKey(packageId: string): string {
+  return `agents:detail:${packageId}`;
+}
+
 function AgentDirectory({ controller }: { controller: AgentController }) {
-  const [packages, setPackages] = useState<Package[]>([]);
-  const [loading, setLoading] = useState(true);
+  const sessionScope = consoleSessionCacheKey(controller.session);
+  const initialPackages = readConsoleViewCache<Package[]>(sessionScope, AGENTS_LIST_CACHE_KEY);
+  const [packages, setPackages] = useState<Package[]>(() => initialPackages ?? []);
+  const [loading, setLoading] = useState(!initialPackages);
   const [error, setError] = useState("");
   const [restricted, setRestricted] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -84,22 +105,27 @@ function AgentDirectory({ controller }: { controller: AgentController }) {
   const load = () => {
     abortRef.current?.abort();
     if (!tenantAllowed) {
+      deleteConsoleViewCache(sessionScope, AGENTS_LIST_CACHE_KEY);
       setPackages([]);
       setError("");
       setRestricted(true);
       setLoading(false);
       return;
     }
+    const cached = readConsoleViewCache<Package[]>(sessionScope, AGENTS_LIST_CACHE_KEY);
+    if (cached) setPackages(cached);
     const abort = new AbortController();
     abortRef.current = abort;
     setRestricted(false);
     setLoading(true);
     setError("");
     void pages<Package>(`${base}/packages`, abort.signal).then((items) => {
+      writeConsoleViewCache(sessionScope, AGENTS_LIST_CACHE_KEY, items);
       setPackages(items);
       setLoading(false);
     }).catch((reason: unknown) => {
       if (!abort.signal.aborted) {
+        deleteConsoleViewCache(sessionScope, AGENTS_LIST_CACHE_KEY);
         if (isPermissionDeniedError(reason)) {
           setRestricted(true);
           setError("");
@@ -114,7 +140,7 @@ function AgentDirectory({ controller }: { controller: AgentController }) {
   useEffect(() => {
     load();
     return () => abortRef.current?.abort();
-  }, [tenantAllowed, controller.refreshNonce]);
+  }, [tenantAllowed, controller.refreshNonce, sessionScope]);
 
   return <section className="panel agents-page">
     <div className="panel-title">
@@ -157,11 +183,14 @@ function AgentDirectory({ controller }: { controller: AgentController }) {
 }
 
 function AgentDetail({ route, controller }: { route: AgentDetailRoute; controller: AgentController }) {
-  const [agent, setAgent] = useState<Package | null>(null);
-  const [packageVersions, setPackageVersions] = useState<PackageVersion[]>([]);
-  const [capabilityVersions, setCapabilityVersions] = useState<CapabilityVersion[]>([]);
-  const [builds, setBuilds] = useState<Record<string, BuildJob>>({});
-  const [loading, setLoading] = useState(true);
+  const sessionScope = consoleSessionCacheKey(controller.session);
+  const detailKey = agentDetailCacheKey(route.packageId);
+  const initialDetail = readConsoleViewCache<AgentDetailSnapshot>(sessionScope, detailKey);
+  const [agent, setAgent] = useState<Package | null>(() => initialDetail?.agent ?? null);
+  const [packageVersions, setPackageVersions] = useState<PackageVersion[]>(() => initialDetail?.packageVersions ?? []);
+  const [capabilityVersions, setCapabilityVersions] = useState<CapabilityVersion[]>(() => initialDetail?.capabilityVersions ?? []);
+  const [builds, setBuilds] = useState<Record<string, BuildJob>>(() => initialDetail?.builds ?? {});
+  const [loading, setLoading] = useState(!initialDetail);
   const [error, setError] = useState("");
   const [restricted, setRestricted] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -170,11 +199,19 @@ function AgentDetail({ route, controller }: { route: AgentDetailRoute; controlle
   const load = () => {
     abortRef.current?.abort();
     if (!tenantAllowed) {
+      deleteConsoleViewCache(sessionScope, detailKey);
       setAgent(null);
       setError("");
       setRestricted(true);
       setLoading(false);
       return;
+    }
+    const cached = readConsoleViewCache<AgentDetailSnapshot>(sessionScope, detailKey);
+    if (cached) {
+      setAgent(cached.agent);
+      setPackageVersions(cached.packageVersions);
+      setCapabilityVersions(cached.capabilityVersions);
+      setBuilds(cached.builds);
     }
     const abort = new AbortController();
     abortRef.current = abort;
@@ -194,13 +231,21 @@ function AgentDetail({ route, controller }: { route: AgentDetailRoute; controlle
           return [version.id, build] as const;
         }));
         if (abort.signal.aborted) return;
+        const buildMap = Object.fromEntries(buildEntries);
+        writeConsoleViewCache<AgentDetailSnapshot>(sessionScope, detailKey, {
+          agent: packageRead,
+          packageVersions: packageVersionRead,
+          capabilityVersions: capabilityRead,
+          builds: buildMap
+        });
         setAgent(packageRead);
         setPackageVersions(packageVersionRead);
         setCapabilityVersions(capabilityRead);
-        setBuilds(Object.fromEntries(buildEntries));
+        setBuilds(buildMap);
         setLoading(false);
       } catch (reason) {
         if (!abort.signal.aborted) {
+          deleteConsoleViewCache(sessionScope, detailKey);
           if (isPermissionDeniedError(reason)) {
             setRestricted(true);
             setError("");
@@ -216,7 +261,7 @@ function AgentDetail({ route, controller }: { route: AgentDetailRoute; controlle
   useEffect(() => {
     load();
     return () => abortRef.current?.abort();
-  }, [route.packageId, tenantAllowed, controller.refreshNonce]);
+  }, [route.packageId, tenantAllowed, controller.refreshNonce, sessionScope]);
 
   return <section className="panel agents-page agent-detail-page">
     <div className="panel-title">

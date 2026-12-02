@@ -9,4 +9,4 @@ export { SegmentedControl } from "./SegmentedControl.tsx";
 export { Select } from "./Select.tsx";
 export { Switch, type SwitchProps } from "./Switch.tsx";
 export { Tabs, type TabItem, type TabsProps } from "./Tabs.tsx";
-export { Tooltip, type TooltipProps } from "@openai/apps-sdk-ui/components/Tooltip";
+export { Tooltip, type TooltipProps } from "./Tooltip.tsx";

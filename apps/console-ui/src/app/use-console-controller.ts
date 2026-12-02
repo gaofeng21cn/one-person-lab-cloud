@@ -15,6 +15,13 @@ import type {
 } from "../api/dtos.ts";
 import { clearConsoleReadPrefetches, consoleReadPrefetchTTL, prefetchConsoleRead } from "../api/console-api.ts";
 import { authorizationFailureState, hasCloudTenantAccess } from "./authorization-error.ts";
+import {
+  clearConsoleViewCache,
+  consoleSessionCacheKey,
+  deleteConsoleViewCache,
+  readConsoleViewCache,
+  writeConsoleViewCache
+} from "./console-read-cache.ts";
 import { parseConsoleRoute, useConsoleRouter, type ConsoleRoute } from "./console-router.ts";
 import type {
   AdminWalletController,
@@ -52,16 +59,25 @@ import { useWorkspaceLaunchController } from "./use-workspace-launch-controller.
 import { useWorkspaceModelsController } from "./use-workspace-models-controller.ts";
 
 const emptyRemote = <T,>(): RemoteState<T> => ({ value: null, loading: false, error: "" });
+const BACKGROUND_WARMUP_DELAY_MS = 1_200;
+const VISIBILITY_REVALIDATE_MIN_AGE_MS = 30_000;
+const ACCOUNT_ENTITLEMENTS_CACHE_KEY = "account:entitlements";
 
 const routePrefetchReads: Readonly<Record<string, readonly string[]>> = {
   "/admin/overview": ["/api/v2/operator/overview", "/api/v2/operator/announcements?page=1&pageSize=20"],
   "/admin/accounts": ["/api/v2/operator/accounts?page=1&pageSize=20&segment=external_commercial", "/api/v2/operator/software-packages"],
   "/admin/resources": ["/api/v2/operator/workspaces?page=1&pageSize=20"],
   "/admin/receipts": ["/api/v2/admin/receipts?limit=30"],
+  "/admin/announcements": ["/api/v2/operator/announcements?page=1&pageSize=20"],
+  "/admin/tenants": ["/api/v2/admin/tenants"],
   "/admin/system": ["/api/v2/operator/health"],
   "/console/overview": ["/api/v2/workspaces?limit=100", "/api/v2/wallet", "/api/v2/announcements?page=1&pageSize=3", "/api/v2/account/entitlements", "/api/v2/tenant/transactions?limit=5", "/api/v2/tenant/transactions/trend"],
   "/console/workspaces": ["/api/v2/workspaces?limit=100"],
-  "/console/api": ["/api/v2/wallet", "/api/v2/usage/summary?period=month", "/api/v2/gateway/balance-history?page=1&pageSize=20", "/api/v2/gateway/endpoint"]
+  "/console/announcements": ["/api/v2/announcements?page=1&pageSize=20"],
+  "/console/billing": ["/api/v2/wallet", "/api/v2/gateway/balance-history?page=1&pageSize=20", "/api/v2/workspaces?limit=100"],
+  "/console/api": ["/api/v2/wallet", "/api/v2/usage/summary?period=month", "/api/v2/gateway/balance-history?page=1&pageSize=20", "/api/v2/gateway/endpoint"],
+  "/console/api/keys": ["/api/v2/gateway/keys?page=1&pageSize=20&sortBy=createdAt&sortOrder=desc", "/api/v2/gateway/groups", "/api/v2/gateway/endpoint"],
+  "/console/api/usage": ["/api/v2/gateway/keys?page=1&pageSize=20"]
 };
 
 function initialSources(): ConsoleSources {
@@ -171,8 +187,11 @@ export function useConsoleController() {
   const [sources, setSources] = useState<ConsoleSources>(initialSources);
   const [toast, setToast] = useState<{ text: string; tone: "good" | "danger" }>({ text: "", tone: "good" });
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const prefetches = useRef(new Map<string, number>());
   const prefetchSession = useRef<AbortController | null>(null);
+  const warmupTimer = useRef<number | undefined>(undefined);
+  const lastRouteLoadAtRef = useRef(0);
   const [globalSlide, setGlobalSlide] = useState<GlobalSlide>("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [accountEntitlements, setAccountEntitlements] = useState<RemoteState<AccountEntitlementsDTO>>(emptyRemote);
@@ -204,11 +223,22 @@ export function useConsoleController() {
     toastTimer.current = window.setTimeout(() => setToast({ text: "", tone: "good" }), 3200);
   };
 
+  const cancelBackgroundWarmup = () => {
+    if (warmupTimer.current !== undefined) {
+      window.clearTimeout(warmupTimer.current);
+      warmupTimer.current = undefined;
+    }
+  };
+
   const resetConsoleState = () => {
+    cancelBackgroundWarmup();
     prefetchSession.current?.abort();
     prefetchSession.current = null;
     prefetches.current.clear();
     clearConsoleReadPrefetches();
+    clearConsoleViewCache();
+    lastRouteLoadAtRef.current = 0;
+    setIsRefreshing(false);
     setSources(initialSources());
     setGlobalSlide("");
     workspaceLaunchCapability.reset();
@@ -440,13 +470,17 @@ export function useConsoleController() {
 
   const loadAccountEntitlements = async (generation: number, activeSession: AuthSession) => {
     const entGen = ++entitlementsGeneration.current;
-    setAccountEntitlements((current) => ({ ...current, loading: true, error: "" }));
+    const sessionKey = consoleSessionCacheKey(activeSession);
+    const cached = readConsoleViewCache<AccountEntitlementsDTO>(sessionKey, ACCOUNT_ENTITLEMENTS_CACHE_KEY);
+    setAccountEntitlements((current) => ({ ...current, value: current.value ?? cached, loading: true, error: "" }));
     try {
       const value = await getAccountEntitlements();
       if (entGen !== entitlementsGeneration.current || !isRequestCurrent(generation, activeSession.user.id)) return;
+      writeConsoleViewCache(sessionKey, ACCOUNT_ENTITLEMENTS_CACHE_KEY, value);
       setAccountEntitlements({ value, loading: false, error: "" });
     } catch (error) {
       if (entGen !== entitlementsGeneration.current || !isRequestCurrent(generation, activeSession.user.id)) return;
+      deleteConsoleViewCache(sessionKey, ACCOUNT_ENTITLEMENTS_CACHE_KEY);
       setAccountEntitlements((current) => ({ ...current, ...authorizationFailureState(error), loading: false, error: friendlyError(error) }));
     }
   };
@@ -532,11 +566,13 @@ export function useConsoleController() {
 
   useEffect(() => {
     if (route?.kind !== "public.login") invalidateLoginAttempt();
+    cancelBackgroundWarmup();
     const generation = ++requestGeneration.current;
     setSidebarOpen(false);
     setGlobalSlide("");
     if (logoutState.current !== "idle") return;
     if (!route?.requiresSession) {
+      setIsRefreshing(false);
       setAuthStatus("public");
       setAuthError("");
       return;
@@ -563,12 +599,41 @@ export function useConsoleController() {
         setAuthStatus("ready");
       } catch (error) {
         if (generation === requestGeneration.current) {
+          setIsRefreshing(false);
           setAuthStatus("error");
           setAuthError(friendlyError(error));
         }
         return;
       }
-      await loadRoute(generation, activeSession, route);
+      setIsRefreshing(true);
+      try {
+        await loadRoute(generation, activeSession, route);
+      } finally {
+        if (generation === requestGeneration.current) {
+          lastRouteLoadAtRef.current = Date.now();
+          setIsRefreshing(false);
+        }
+      }
+      if (
+        generation === requestGeneration.current
+        && route.kind === "customer.overview"
+        && logoutState.current === "idle"
+      ) {
+        warmupTimer.current = window.setTimeout(() => {
+          warmupTimer.current = undefined;
+          if (
+            generation !== requestGeneration.current
+            || currentRouteRef.current?.kind !== "customer.overview"
+            || sessionRef.current?.user.id !== activeSession.user.id
+            || logoutState.current !== "idle"
+          ) return;
+          void Promise.allSettled([
+            prefetchRoute("/console/api"),
+            prefetchRoute("/console/api/keys"),
+            prefetchRoute("/console/announcements")
+          ]);
+        }, BACKGROUND_WARMUP_DELAY_MS);
+      }
     };
     void run().catch((error: unknown) => {
       if (generation === requestGeneration.current) flash(friendlyError(error), "danger");
@@ -587,11 +652,41 @@ export function useConsoleController() {
     const branch = prefetchSession.current ??= new AbortController();
     const foreground = routePrefetchReads[current.path === "/admin" || current.path === "/console" ? `${current.path}/overview` : current.path];
     const eligibleReads = reads.filter((read) => !foreground?.includes(read)
-      && ((!read.startsWith("/api/v2/workspaces?") && !read.startsWith("/api/v2/tenant/")) || hasCloudTenantAccess(activeSession)));
+      && ((!read.startsWith("/api/v2/workspaces") && !read.startsWith("/api/v2/tenant/")) || hasCloudTenantAccess(activeSession)));
     await Promise.all(eligibleReads.map((read) => prefetchConsoleRead(read, branch.signal)));
   };
 
+  const loadRouteRef = useRef(loadRoute);
+  loadRouteRef.current = loadRoute;
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      if (logoutState.current !== "idle") return;
+      const activeSession = sessionRef.current;
+      const activeRoute = currentRouteRef.current;
+      if (!activeSession || !activeRoute?.requiresSession) return;
+      if (Date.now() - lastRouteLoadAtRef.current < VISIBILITY_REVALIDATE_MIN_AGE_MS) return;
+      const activeElement = document.activeElement;
+      if (activeElement?.matches('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return;
+      if (document.querySelector("dialog[open]")) return;
+      const generation = ++requestGeneration.current;
+      setIsRefreshing(true);
+      void loadRouteRef.current(generation, activeSession, activeRoute)
+        .catch(() => {})
+        .finally(() => {
+          if (generation === requestGeneration.current) {
+            lastRouteLoadAtRef.current = Date.now();
+            setIsRefreshing(false);
+          }
+        });
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, []);
+
   useEffect(() => () => {
+    cancelBackgroundWarmup();
     invalidateLoginAttempt();
     logoutAttemptGeneration.current += 1;
     logoutInFlight.current = false;
@@ -662,7 +757,15 @@ export function useConsoleController() {
     clearConsoleReadPrefetches();
     setRefreshNonce((current) => current + 1);
     const generation = ++requestGeneration.current;
-    await loadRoute(generation, session, route);
+    setIsRefreshing(true);
+    try {
+      await loadRoute(generation, session, route);
+    } finally {
+      if (generation === requestGeneration.current) {
+        lastRouteLoadAtRef.current = Date.now();
+        setIsRefreshing(false);
+      }
+    }
   };
 
   const copyText = async (value: string | undefined, message: string) => {
@@ -699,6 +802,7 @@ export function useConsoleController() {
     signOut,
     refreshCurrentPage,
     refreshNonce,
+    isRefreshing,
     prefetchRoute,
     gatewayAccountRead,
     customerWorkspaceRead,

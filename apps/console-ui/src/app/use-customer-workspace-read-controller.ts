@@ -13,6 +13,12 @@ import {
 import { hasCloudTenantAccess, isPermissionDeniedError } from "./authorization-error.ts";
 import type { CustomerWorkspaceReadController, WorkspaceSourceProjectionLease } from "./console-controller-types.ts";
 import {
+  consoleSessionCacheKey,
+  deleteConsoleViewCache,
+  readConsoleViewCache,
+  writeConsoleViewCache
+} from "./console-read-cache.ts";
+import {
   CUSTOMER_WORKSPACE_LIST_PAGE_SIZE,
   applyCustomerWorkspaceAccessDenied,
   applyCustomerWorkspaceCompletion,
@@ -56,6 +62,14 @@ const customerWorkspaceSourceOwner: CustomerWorkspaceSourceOwner = "workspace";
 
 function sessionKey(session: AuthSession | null): string {
   return session ? `${session.user.id}\u0000${session.csrfToken}` : "";
+}
+
+function workspaceListCacheKey(page: number, pageSize: number): string {
+  return `workspaces:list:${page}:${pageSize}`;
+}
+
+function workspaceDetailCacheKey(workspaceId: string): string {
+  return `workspaces:detail:${workspaceId}`;
 }
 
 export function useCustomerWorkspaceReadController({
@@ -254,7 +268,17 @@ export function useCustomerWorkspaceReadController({
     listRequestedPageSizeRef.current = requestedPageSize;
     const userId = activeSession.user.id;
     const csrfToken = activeSession.csrfToken;
-    beginProjection("list");
+    const cacheScope = consoleSessionCacheKey(activeSession);
+    const listCacheKey = workspaceListCacheKey(requestedPage, requestedPageSize);
+    const cachedList = readConsoleViewCache<SourceEnvelope<WorkspaceListData>>(cacheScope, listCacheKey);
+    if (cachedList) {
+      setState((current) => ({
+        ...current,
+        workspaces: { value: cachedList, loading: true, error: "" }
+      }));
+    } else {
+      beginProjection("list");
+    }
 
     try {
       const result = await readCustomerWorkspaceOwnerList(requestedPage, requestedPageSize);
@@ -266,6 +290,11 @@ export function useCustomerWorkspaceReadController({
         source: result
       })) {
         throw new Error("customer_workspace_list_identity_mismatch");
+      }
+      if (result.status === "unavailable") {
+        deleteConsoleViewCache(cacheScope, listCacheKey);
+      } else {
+        writeConsoleViewCache(cacheScope, listCacheKey, result);
       }
       commitList(requestScope, result);
       const settled = settleCustomerWorkspacePage(
@@ -279,6 +308,7 @@ export function useCustomerWorkspaceReadController({
       setPage(settled.page);
     } catch (error) {
       if (!requestOwnsScope(requestScope, userId, csrfToken, requestRouteKey)) return;
+      deleteConsoleViewCache(cacheScope, listCacheKey);
       listRequestedPageRef.current = committedPageRef.current;
       if (isPermissionDeniedError(error)) {
         commitListAccessDenied(requestScope, hasCloudTenantAccess(activeSession) ? "forbidden" : "not_enabled");
@@ -311,7 +341,17 @@ export function useCustomerWorkspaceReadController({
     }
     const userId = activeSession.user.id;
     const csrfToken = activeSession.csrfToken;
-    beginProjection("detail");
+    const cacheScope = consoleSessionCacheKey(activeSession);
+    const detailCacheKey = workspaceDetailCacheKey(workspaceId);
+    const cachedDetail = readConsoleViewCache<SourceEnvelope<WorkspaceDTO | null>>(cacheScope, detailCacheKey);
+    if (cachedDetail) {
+      setState((current) => ({
+        ...current,
+        detail: { value: cachedDetail, loading: true, error: "" }
+      }));
+    } else {
+      beginProjection("detail");
+    }
 
     try {
       const result = await readCustomerWorkspaceOwnerDetail(workspaceId);
@@ -324,10 +364,16 @@ export function useCustomerWorkspaceReadController({
       })) {
         throw new Error("customer_workspace_detail_identity_mismatch");
       }
+      if (result.status === "unavailable") {
+        deleteConsoleViewCache(cacheScope, detailCacheKey);
+      } else {
+        writeConsoleViewCache(cacheScope, detailCacheKey, result);
+      }
       commitDetail(requestScope, result);
       return result;
     } catch (error) {
       if (!requestOwnsScope(requestScope, userId, csrfToken, requestRouteKey)) return null;
+      deleteConsoleViewCache(cacheScope, detailCacheKey);
       if (isPermissionDeniedError(error)) {
         commitDetailAccessDenied(requestScope, hasCloudTenantAccess(activeSession) ? "forbidden" : "not_enabled");
         return null;
@@ -414,6 +460,7 @@ export function useCustomerWorkspaceReadController({
     })) return false;
 
     const workspace = readback.data;
+    writeConsoleViewCache(consoleSessionCacheKey(currentSession()), workspaceDetailCacheKey(workspace.id), readback);
     setState((current) => {
       const list = current.workspaces.value;
       const workspaces = list?.available
@@ -437,16 +484,31 @@ export function useCustomerWorkspaceReadController({
     return true;
   }, [currentEpoch]);
 
+  const cacheScope = consoleSessionCacheKey(currentSession());
+  const detailWorkspaceId = scope.kind === "detail" || scope.kind === "models" ? scope.workspaceId : "";
+  const cachedDetail = detailWorkspaceId && !state.detail.value && !state.detail.error
+    ? readConsoleViewCache<SourceEnvelope<WorkspaceDTO | null>>(cacheScope, workspaceDetailCacheKey(detailWorkspaceId))
+    : null;
+  const effectiveDetail = cachedDetail
+    ? { value: cachedDetail, loading: state.detail.loading, error: "" }
+    : state.detail;
   const activeWorkspace = scope.kind === "detail"
-    && state.detail.value?.available
-    && state.detail.value.data?.id === scope.workspaceId
-    ? state.detail.value.data
+    && effectiveDetail.value?.available
+    && effectiveDetail.value.data?.id === scope.workspaceId
+    ? effectiveDetail.value.data
     : null;
   const plan = customerWorkspaceRouteReadPlan(scope, committedPageRef.current);
   const list = state.workspaces.value;
   const matchesList = plan?.kind === "list" && (!list?.available ||
     (list.data.page === plan.page && list.data.pageSize === plan.pageSize));
-  const workspaces = matchesList ? state.workspaces : { value: null, loading: state.workspaces.loading, error: "" };
+  const cachedPlanList = !matchesList && plan?.kind === "list"
+    ? readConsoleViewCache<SourceEnvelope<WorkspaceListData>>(cacheScope, workspaceListCacheKey(plan.page, plan.pageSize))
+    : null;
+  const workspaces = matchesList
+    ? state.workspaces
+    : cachedPlanList
+      ? { value: cachedPlanList, loading: state.workspaces.loading, error: "" }
+      : { value: null, loading: state.workspaces.loading, error: "" };
   const pages = workspaces.value?.available
     ? Math.ceil(workspaces.value.data.total / workspaces.value.data.pageSize)
     : 0;
@@ -454,7 +516,7 @@ export function useCustomerWorkspaceReadController({
   return {
     access: state.access,
     workspaces,
-    detail: state.detail,
+    detail: effectiveDetail,
     page,
     pages,
     activeWorkspace,

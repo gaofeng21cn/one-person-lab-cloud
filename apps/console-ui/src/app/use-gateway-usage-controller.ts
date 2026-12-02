@@ -17,6 +17,12 @@ import type {
   SourceEnvelope
 } from "../api/dtos.ts";
 import type { GatewayUsageController, RemoteState } from "./console-controller-types.ts";
+import {
+  consoleSessionCacheKey,
+  deleteConsoleViewCache,
+  readConsoleViewCache,
+  writeConsoleViewCache
+} from "./console-read-cache.ts";
 
 interface GatewayUsageDependencies {
   active: boolean;
@@ -30,8 +36,40 @@ export interface GatewayUsageCapability extends GatewayUsageController {
 }
 
 const emptyRemote = <T,>(): RemoteState<T> => ({ value: null, loading: false, error: "" });
+const USAGE_PERIODS: readonly GatewayUsagePeriod[] = ["today", "week", "month"];
 
 type KeySelectionStatus = GatewayUsageController["selection"]["status"];
+
+interface LoadOptions {
+  allowCache?: boolean;
+  preserveExisting?: boolean;
+}
+
+function keysCacheKey(page: number, search: string): string {
+  return `gateway-usage:keys:${page}:${search}`;
+}
+
+function summaryCacheKey(keyId: string, period: GatewayUsagePeriod): string {
+  return `gateway-usage:summary:${keyId}:${period}`;
+}
+
+function usageCacheKey(keyId: string, period: GatewayUsagePeriod, page: number): string {
+  return `gateway-usage:page:${keyId}:${period}:${page}`;
+}
+
+function evictKeyUsageCaches(sessionKey: string, keyId: string, pagesUpTo: number): void {
+  if (!sessionKey || !keyId) return;
+  for (const p of USAGE_PERIODS) {
+    deleteConsoleViewCache(sessionKey, summaryCacheKey(keyId, p));
+    for (let page = 1; page <= Math.max(1, pagesUpTo); page += 1) {
+      deleteConsoleViewCache(sessionKey, usageCacheKey(keyId, p, page));
+    }
+  }
+}
+
+function isCacheableEnvelope<T>(source: SourceEnvelope<T> | null | undefined): source is SourceEnvelope<T> {
+  return Boolean(source && (source.available || source.status === "empty"));
+}
 
 function apiErrorCode(error: unknown) {
   const payload = error && typeof error === "object" && "payload" in error
@@ -62,7 +100,11 @@ export function useGatewayUsageController({
   const periodRef = useRef<GatewayUsagePeriod>("month");
   const keyQueryRef = useRef({ page: 1, search: "" });
   const usageTargetPageRef = useRef(1);
+  const summaryValueRef = useRef(summary.value);
+  const usageValueRef = useRef(usage.value);
   activeRef.current = active;
+  summaryValueRef.current = summary.value;
+  usageValueRef.current = usage.value;
 
   const requestOwnsScope = useCallback((userId: string, csrfToken: string) => {
     const session = currentSession();
@@ -118,21 +160,38 @@ export function useGatewayUsageController({
   const loadSummary = useCallback(async (
     session: AuthSession,
     keyId: string,
-    requestedPeriod: GatewayUsagePeriod
+    requestedPeriod: GatewayUsagePeriod,
+    options: LoadOptions = {}
   ) => {
     if (!activeRef.current || !keyId) return;
+    const { allowCache = true, preserveExisting = false } = options;
+    const sessionKey = consoleSessionCacheKey(session);
+    const cacheKey = summaryCacheKey(keyId, requestedPeriod);
+    const cached = allowCache
+      ? readConsoleViewCache<SourceEnvelope<GatewayUsageSummaryDTO>>(sessionKey, cacheKey)
+      : null;
     const generation = ++summaryGeneration.current;
     const userId = session.user.id;
     const csrfToken = session.csrfToken;
-    setSummary({ value: null, loading: true, error: "" });
+    setSummary((current) => ({
+      value: preserveExisting ? (current.value ?? cached) : cached,
+      loading: true,
+      error: ""
+    }));
     try {
       const result = await getGatewayKeyUsageSummary(keyId, requestedPeriod);
       if (generation !== summaryGeneration.current
         || !usageRequestOwnsScope(userId, csrfToken, keyId, requestedPeriod)) return;
+      if (isCacheableEnvelope(result)) {
+        writeConsoleViewCache(sessionKey, cacheKey, result);
+      } else {
+        deleteConsoleViewCache(sessionKey, cacheKey);
+      }
       setSummary({ value: result, loading: false, error: "" });
     } catch (error) {
       if (generation !== summaryGeneration.current
         || !usageRequestOwnsScope(userId, csrfToken, keyId, requestedPeriod)) return;
+      deleteConsoleViewCache(sessionKey, cacheKey);
       setSummary({
         value: gatewayKeyReadFailure(error),
         loading: false,
@@ -145,14 +204,26 @@ export function useGatewayUsageController({
     session: AuthSession,
     keyId: string,
     requestedPage: number,
-    requestedPeriod: GatewayUsagePeriod
+    requestedPeriod: GatewayUsagePeriod,
+    options: LoadOptions = {}
   ) => {
     if (!activeRef.current || !keyId) return;
+    const { allowCache = true, preserveExisting = false } = options;
+    const sessionKey = consoleSessionCacheKey(session);
+    const cacheKey = usageCacheKey(keyId, requestedPeriod, requestedPage);
+    const cached = allowCache
+      ? readConsoleViewCache<SourceEnvelope<GatewayKeyUsagePageDTO>>(sessionKey, cacheKey)
+      : null;
     const generation = ++usageGeneration.current;
     const userId = session.user.id;
     const csrfToken = session.csrfToken;
     usageTargetPageRef.current = requestedPage;
-    setUsage({ value: null, loading: true, error: "" });
+    if (cached?.available) setPage(requestedPage);
+    setUsage((current) => ({
+      value: preserveExisting ? (current.value ?? cached) : cached,
+      loading: true,
+      error: ""
+    }));
     try {
       const result = await getGatewayKeyUsage(keyId, requestedPage, 20, requestedPeriod);
       if (generation !== usageGeneration.current
@@ -160,11 +231,17 @@ export function useGatewayUsageController({
       if (result.available && (result.data.page !== requestedPage || result.data.pageSize !== 20)) {
         throw new Error("gateway_usage_page_mismatch");
       }
+      if (isCacheableEnvelope(result)) {
+        writeConsoleViewCache(sessionKey, cacheKey, result);
+      } else {
+        deleteConsoleViewCache(sessionKey, cacheKey);
+      }
       setUsage({ value: result, loading: false, error: "" });
       if (result.available) setPage(requestedPage);
     } catch (error) {
       if (generation !== usageGeneration.current
         || !usageRequestOwnsScope(userId, csrfToken, keyId, requestedPeriod)) return;
+      deleteConsoleViewCache(sessionKey, cacheKey);
       setUsage({
         value: gatewayKeyReadFailure(error),
         loading: false,
@@ -176,13 +253,19 @@ export function useGatewayUsageController({
   const loadScope = useCallback(async (
     session: AuthSession,
     keyId: string,
-    requestedPeriod: GatewayUsagePeriod
+    requestedPeriod: GatewayUsagePeriod,
+    options: { page?: number; preserveExisting?: boolean } = {}
   ) => {
-    setPage(1);
-    usageTargetPageRef.current = 1;
+    const targetPage = options.page && options.page >= 1 ? options.page : 1;
+    setPage(targetPage);
+    usageTargetPageRef.current = targetPage;
+    const loadOptions: LoadOptions = {
+      allowCache: true,
+      preserveExisting: Boolean(options.preserveExisting)
+    };
     await Promise.all([
-      loadSummary(session, keyId, requestedPeriod),
-      loadUsage(session, keyId, 1, requestedPeriod)
+      loadSummary(session, keyId, requestedPeriod, loadOptions),
+      loadUsage(session, keyId, targetPage, requestedPeriod, loadOptions)
     ]);
   }, [loadSummary, loadUsage]);
 
@@ -190,20 +273,29 @@ export function useGatewayUsageController({
     const session = currentSession();
     if (!activeRef.current || !session) return null;
     const query = { page: nextQuery.page, search: nextQuery.search.trim() };
+    const sessionKey = consoleSessionCacheKey(session);
+    const cacheKey = keysCacheKey(query.page, query.search);
+    const cached = readConsoleViewCache<SourceEnvelope<GatewayKeyPageDTO>>(sessionKey, cacheKey);
     const generation = ++keysGeneration.current;
     const userId = session.user.id;
     const csrfToken = session.csrfToken;
     keyQueryRef.current = query;
     setKeySearch(query.search);
-    setKeys({ value: null, loading: true, error: "" });
+    setKeys({ value: cached, loading: true, error: "" });
     try {
       const result = await getGatewayKeys({ page: query.page, pageSize: 20, search: query.search });
       if (generation !== keysGeneration.current || !requestOwnsScope(userId, csrfToken)) return null;
       if (result.available && result.data.page !== query.page) throw new Error("gateway_key_page_mismatch");
+      if (isCacheableEnvelope(result)) {
+        writeConsoleViewCache(sessionKey, cacheKey, result);
+      } else {
+        deleteConsoleViewCache(sessionKey, cacheKey);
+      }
       setKeys({ value: result, loading: false, error: "" });
       return result;
     } catch (error) {
       if (generation !== keysGeneration.current || !requestOwnsScope(userId, csrfToken)) return null;
+      deleteConsoleViewCache(sessionKey, cacheKey);
       setKeys({
         value: gatewayKeyReadFailure(error),
         loading: false,
@@ -216,45 +308,97 @@ export function useGatewayUsageController({
   const load = useCallback(async () => {
     const session = currentSession();
     if (!activeRef.current || !session) return;
+    const sessionKey = consoleSessionCacheKey(session);
     const selectedKey = selectedKeyRef.current;
     if (!selectedKey) {
+      const userId = session.user.id;
+      const csrfToken = session.csrfToken;
+      const keysGenBefore = keysGeneration.current;
+      let hydratedFromCache = false;
+      const cachedKeys = readConsoleViewCache<SourceEnvelope<GatewayKeyPageDTO>>(sessionKey, keysCacheKey(1, ""));
+      if (cachedKeys?.available && cachedKeys.data.items.length > 0) {
+        const cachedFirstKey = cachedKeys.data.items[0];
+        const cachedSummary = readConsoleViewCache<SourceEnvelope<GatewayUsageSummaryDTO>>(
+          sessionKey,
+          summaryCacheKey(cachedFirstKey.id, periodRef.current)
+        );
+        const cachedUsage = readConsoleViewCache<SourceEnvelope<GatewayKeyUsagePageDTO>>(
+          sessionKey,
+          usageCacheKey(cachedFirstKey.id, periodRef.current, 1)
+        );
+        if (cachedSummary) setSummary({ value: cachedSummary, loading: true, error: "" });
+        if (cachedUsage) setUsage({ value: cachedUsage, loading: true, error: "" });
+        if (cachedSummary || cachedUsage) {
+          hydratedFromCache = true;
+          selectedKeyRef.current = cachedFirstKey;
+          setSelection({ key: cachedFirstKey, status: "ready" });
+        }
+      }
       const result = await loadKeys({ page: 1, search: "" });
-      if (!result?.available || result.data.items.length === 0) {
-        if (result?.available) clearSelection();
+      if (!result) {
+        if (hydratedFromCache
+          && keysGeneration.current === keysGenBefore + 1
+          && requestOwnsScope(userId, csrfToken)) {
+          clearSelection();
+        }
+        return;
+      }
+      if (!result.available || result.data.items.length === 0) {
+        clearSelection();
         return;
       }
       const firstKey = result.data.items[0];
+      const sameKey = selectedKeyRef.current?.id === firstKey.id;
       selectedKeyRef.current = firstKey;
       setSelection({ key: firstKey, status: "ready" });
-      await loadScope(session, firstKey.id, periodRef.current);
+      await loadScope(session, firstKey.id, periodRef.current, { preserveExisting: sameKey });
       return;
     }
 
     const generation = ++selectionGeneration.current;
     const userId = session.user.id;
     const csrfToken = session.csrfToken;
-    clearResults();
-    setSelection({ key: selectedKey, status: "confirming" });
+    const targetPage = Math.max(1, usageTargetPageRef.current);
+    const cachedSummary = summaryValueRef.current
+      ?? readConsoleViewCache<SourceEnvelope<GatewayUsageSummaryDTO>>(sessionKey, summaryCacheKey(selectedKey.id, periodRef.current));
+    const cachedUsage = usageValueRef.current
+      ?? readConsoleViewCache<SourceEnvelope<GatewayKeyUsagePageDTO>>(sessionKey, usageCacheKey(selectedKey.id, periodRef.current, targetPage));
+    const hasWarmData = Boolean(isCacheableEnvelope(cachedSummary) || isCacheableEnvelope(cachedUsage));
+    if (hasWarmData) {
+      setSelection({ key: selectedKey, status: "ready" });
+      if (cachedSummary) setSummary({ value: cachedSummary, loading: true, error: "" });
+      if (cachedUsage) setUsage({ value: cachedUsage, loading: true, error: "" });
+    } else {
+      clearResults();
+      setSelection({ key: selectedKey, status: "confirming" });
+    }
     try {
       const result = await getGatewayKey(selectedKey.id);
       if (generation !== selectionGeneration.current
         || selectedKeyRef.current?.id !== selectedKey.id
         || !requestOwnsScope(userId, csrfToken)) return;
       if (!result.available || result.data.id !== selectedKey.id) {
+        evictKeyUsageCaches(sessionKey, selectedKey.id, targetPage);
+        clearResults();
         setSelection({ key: selectedKey, status: "unavailable" });
         return;
       }
       selectedKeyRef.current = result.data;
       setSelection({ key: result.data, status: "ready" });
-      await loadScope(session, result.data.id, periodRef.current);
+      await loadScope(session, result.data.id, periodRef.current, {
+        page: targetPage,
+        preserveExisting: hasWarmData
+      });
     } catch (error) {
       if (generation !== selectionGeneration.current
         || selectedKeyRef.current?.id !== selectedKey.id
         || !requestOwnsScope(userId, csrfToken)) return;
+      evictKeyUsageCaches(sessionKey, selectedKey.id, targetPage);
       if (apiErrorCode(error) === "gateway_key_not_found" || apiErrorCode(error) === "NOT_FOUND") {
         clearSelection("missing");
         return;
       }
+      clearResults();
       setSelection({ key: selectedKey, status: gatewayKeyReadFailure(error).reasonCode === "REAUTHENTICATION_REQUIRED" ? "reauthentication_required" : "unavailable" });
     }
   }, [clearResults, clearSelection, currentSession, loadKeys, loadScope, requestOwnsScope]);
@@ -311,14 +455,17 @@ export function useGatewayUsageController({
     const session = currentSession();
     const keyId = selectedKeyRef.current?.id;
     if (!activeRef.current || !session || !keyId) return;
-    await loadSummary(session, keyId, periodRef.current);
+    await loadSummary(session, keyId, periodRef.current, { allowCache: false, preserveExisting: false });
   }, [currentSession, loadSummary]);
 
   const retryUsage = useCallback(async () => {
     const session = currentSession();
     const keyId = selectedKeyRef.current?.id;
     if (!activeRef.current || !session || !keyId) return;
-    await loadUsage(session, keyId, usageTargetPageRef.current, periodRef.current);
+    await loadUsage(session, keyId, usageTargetPageRef.current, periodRef.current, {
+      allowCache: false,
+      preserveExisting: false
+    });
   }, [currentSession, loadUsage]);
 
   return {
