@@ -64,9 +64,7 @@ enforces all 13 `S10` assertions on `main`. Open follow-up obligations:
 - **PostgreSQL Role-Isolation Coverage**: Extend PostgreSQL role-isolation
   tests to cover all 10 extracted owners (including `ledger`) and verify
   stateless `apps/console-bff` has zero direct PostgreSQL ownership.
-- **Single-Binary Instance Rollout**: Roll out the converged 10-module
-  `opl-cloud-composition` Candidate to `opl-instance-medopl` and retire the
-  legacy root `compose.yaml` once open obligations close.
+- **Single-Binary Instance Rollout & Forward Release Activation**: Land and verify the first forward automated `release-opl-cloud-image.yml` cutover plus `opl-instance-medopl` `release_tag` upgrade rollout (`OPL_SYSTEM_UPDATE_MODE=github_workflow` / `readonly`), and retire the legacy root `compose.yaml` once open obligations close.
 
 ## P1: Customer UX Coherence, Ecosystem Symmetry & Hot-Path Optimization
 

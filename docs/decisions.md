@@ -21,15 +21,17 @@ Git log.
   composed deployment unit while keeping separate database roles, single-writer
   boundaries, idempotency fences and privileged BuildKit / running Workspace
   execution outside the ordinary backend trust boundary.
-- **Slim Go-only runtime image & single-binary packaging**: `Dockerfile`
-  compiles **4** stamped Go binaries in a single shared `go-build` stage
+- **Slim Go-only runtime image & embedded-UI single-binary packaging**: `Dockerfile`
+  builds the Console SPA (`npm run build`), embeds `dist/` directly into the Go
+  binary under `-tags embed_console_ui` (`apps/console-bff/internal/webdist`,
+  while still honoring an explicit `OPL_CONSOLE_DIST_DIR` override for dev/tests),
+  stamps `ProductVersion`, `ProductSourceSHA` and `ProductBuildType`, compiles
+  **4** Go binaries in a single shared `go-build` stage
   (`/usr/local/bin/opl-cloud` from `cmd/opl-cloud`, plus `opl-tencent-provisioner`,
   `opl-node-image-retire` and `opl-owner-probe`) and **11** BusyBox-style
   symlinks (`opl-cloud-composition` and every `opl-<service>` -> `opl-cloud`),
-  packaging `debian:bookworm-slim` without Node.js or `node_modules` while baking
-  `/app/dist` and `/app/contracts/opl-cloud-owner-topology.json`. The image's
-  entry point is the owner topology contract
-  (`CMD ["/usr/local/bin/opl-cloud", "--topology", "/app/contracts/opl-cloud-owner-topology.json"]`).
+  packaging `debian:bookworm-slim` without Node.js or `node_modules` alongside
+  `/app/contracts/opl-cloud-owner-topology.json` and `/usr/local/bin/opl-cloud-entrypoint.sh`.
 - **Single-binary in-process backend convergence (P1)**: `opl-cloud-composition`
   runs all 10 declared modules (`services/*/module`, `apps/console-bff/module`)
   in-process as concurrent goroutines inside **1 OS PID / 1 Go runtime** via
@@ -504,3 +506,20 @@ financial paths and Instance configuration retain explicit owner authorization.
   require fresh customer authorization via explicit `ReviveWorkspace`
   (`purpose=revive` quote -> single charge -> `RenewResources` -> `ResumeResources`
   -> managed key reactivation -> fresh `[now, now+periodMonths]` period).
+- **Forward Automated Release & Dual-Mode In-Console Self-Update/Rollback**:
+  Public Cloud Releases no longer wait in a reverse loop for private
+  `opl-instance-medopl` `deployment_verified` receipts before tagging.
+  Instead, `release-opl-cloud-image.yml` executes a unified forward pipeline on
+  `main` delivery-path pushes, `v0.*` tags, or manual dispatches: auto-assigning
+  the next patch tag without dirtying `main` with version-bump commits, building
+  multi-arch OCI images and embedded-UI single-binary tarballs (`opl-cloud-linux-{amd64,arm64}.tar.gz`),
+  running Clean Host `local-v2` qualification on the exact image digest, and
+  publishing GHCR/GitHub Release Latest + OIDC provenance attestations +
+  `release-opl-cloud-public-readback.yml`. Platform administrators manage
+  upgrades and rollbacks through Console topbar `AdminVersionBadge` (`/api/v2/admin/system/*`):
+  portable Docker hosts run Sub2API-style SHA-256 verified atomic binary
+  swaps on persistent `/var/lib/opl/bin/opl-cloud` with `.backup` retention and
+  `os.Exit(0)` container restart (`in_place`), while managed TKE clusters either
+  dispatch `install-upgrade.yml` (`release_tag`) via an optional scoped secret
+  (`github_workflow`, preserving `automountServiceAccountToken: false`) or render
+  an exact copyable CLI command (`readonly`).

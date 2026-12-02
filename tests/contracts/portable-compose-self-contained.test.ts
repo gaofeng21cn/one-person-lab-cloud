@@ -27,6 +27,7 @@ const expectedVolumes = [
   "opl-cloud-local-v2-fabric",
   "opl-cloud-local-v2-objects",
   "opl-cloud-local-v2-postgres",
+  "opl-cloud-local-v2-system",
 ];
 const expectedNetworks = ["opl-cloud-local-v2"];
 const expectedConfigs = ["opl-local-v2-postgres-init"];
@@ -88,7 +89,6 @@ const expectedEnvironment: Record<string, string[]> = {
     "OPL_CLOUD_IDENTITY_URL",
     "OPL_CLOUD_IMAGE",
     "OPL_CLOUD_OWNER_TOPOLOGY",
-    "OPL_CONSOLE_DIST_DIR",
     "OPL_DEPLOYMENT_MODE",
     "OPL_FABRIC_ADDR",
     "OPL_FABRIC_APPLICATION_URL",
@@ -135,7 +135,12 @@ const expectedEnvironment: Record<string, string[]> = {
     "OPL_PUBLIC_URL",
     "OPL_PUBLISHER_SCHEMA_DIGEST",
     "OPL_PUBLISHER_SCHEMA_PATH",
+    "OPL_INSTANCE_UPGRADE_REPO",
+    "OPL_INSTANCE_UPGRADE_TOKEN",
+    "OPL_INSTANCE_UPGRADE_WORKFLOW",
     "OPL_RELEASE_SHA",
+    "OPL_SYSTEM_BIN_DIR",
+    "OPL_SYSTEM_UPDATE_MODE",
     "OPL_RESOURCE_CATALOG_ADDR",
     "OPL_RESOURCE_CATALOG_DATABASE_URL",
     "OPL_RESOURCE_CATALOG_PEER_TOKENS",
@@ -306,7 +311,7 @@ test("the published compose resolves to the complete owner topology", async () =
     for (const name of expectedServices) {
       assert.deepEqual(
         Object.keys(model.services[name].environment).sort(),
-        expectedEnvironment[name],
+        expectedEnvironment[name].sort(),
         `environment of ${name}`,
       );
     }

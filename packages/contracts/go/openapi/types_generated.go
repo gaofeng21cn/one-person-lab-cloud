@@ -5355,6 +5355,68 @@ type AdminOperationPage struct {
 	NextCursor *OpaqueId `json:"nextCursor,omitempty"`
 }
 
+// AdminSystemOperation defines model for AdminSystemOperation.
+type AdminSystemOperation struct {
+	Kind          string    `json:"kind"`
+	Message       string    `json:"message"`
+	StartedAt     time.Time `json:"startedAt"`
+	Status        string    `json:"status"`
+	TargetVersion string    `json:"targetVersion"`
+	WorkflowUrl   *string   `json:"workflowUrl,omitempty"`
+}
+
+// AdminSystemRelease defines model for AdminSystemRelease.
+type AdminSystemRelease struct {
+	Body        *string   `json:"body,omitempty"`
+	HtmlUrl     string    `json:"htmlUrl"`
+	Name        string    `json:"name"`
+	PublishedAt time.Time `json:"publishedAt"`
+	TagName     string    `json:"tagName"`
+}
+
+// AdminSystemRestartResult defines model for AdminSystemRestartResult.
+type AdminSystemRestartResult struct {
+	Message string `json:"message"`
+	Status  string `json:"status"`
+}
+
+// AdminSystemRollbackRequest defines model for AdminSystemRollbackRequest.
+type AdminSystemRollbackRequest struct {
+	Version *string `json:"version,omitempty"`
+}
+
+// AdminSystemUpdateRequest defines model for AdminSystemUpdateRequest.
+type AdminSystemUpdateRequest struct {
+	TargetVersion *string `json:"targetVersion,omitempty"`
+}
+
+// AdminSystemUpdateResult defines model for AdminSystemUpdateResult.
+type AdminSystemUpdateResult struct {
+	Message       string  `json:"message"`
+	NeedRestart   bool    `json:"needRestart"`
+	Status        string  `json:"status"`
+	TargetVersion string  `json:"targetVersion"`
+	WorkflowUrl   *string `json:"workflowUrl,omitempty"`
+}
+
+// AdminSystemUpdateStatus defines model for AdminSystemUpdateStatus.
+type AdminSystemUpdateStatus struct {
+	ActiveOperation    *AdminSystemOperation `json:"activeOperation,omitempty"`
+	BackupAvailable    bool                  `json:"backupAvailable"`
+	BuildType          string                `json:"buildType"`
+	Cached             bool                  `json:"cached"`
+	CurrentSha         string                `json:"currentSha"`
+	CurrentVersion     string                `json:"currentVersion"`
+	HasUpdate          bool                  `json:"hasUpdate"`
+	LatestVersion      string                `json:"latestVersion"`
+	NeedRestart        bool                  `json:"needRestart"`
+	ReleaseInfo        *AdminSystemRelease   `json:"releaseInfo,omitempty"`
+	RollbackVersions   []AdminSystemRelease  `json:"rollbackVersions"`
+	UpdateMode         string                `json:"updateMode"`
+	UpgradeCommandHint *string               `json:"upgradeCommandHint,omitempty"`
+	Warning            *string               `json:"warning,omitempty"`
+}
+
 // AdoptWorkspaceRequest 只用于已迁移legacy_resource_only Workspace；检查当前已付套餐/资源/数据兼容，不创建报价扣费、不重新采购。
 type AdoptWorkspaceRequest struct {
 	// CapabilityVersionId 不透明string；新旧ID原样保留，不假定UUID。
@@ -10022,6 +10084,29 @@ type ListRechargeRecordsParams struct {
 	TenantId *OpaqueId `form:"tenantId,omitempty" json:"tenantId,omitempty"`
 }
 
+// RestartAdminSystemParams defines parameters for RestartAdminSystem.
+type RestartAdminSystemParams struct {
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// RollbackAdminSystemParams defines parameters for RollbackAdminSystem.
+type RollbackAdminSystemParams struct {
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// UpdateAdminSystemParams defines parameters for UpdateAdminSystem.
+type UpdateAdminSystemParams struct {
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// GetAdminSystemUpdateStatusParams defines parameters for GetAdminSystemUpdateStatus.
+type GetAdminSystemUpdateStatusParams struct {
+	Force *bool `form:"force,omitempty" json:"force,omitempty"`
+}
+
 // ListTenantsParams defines parameters for ListTenants.
 type ListTenantsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -10875,6 +10960,12 @@ type ReconcileOperationJSONRequestBody = ReconcileOperationRequest
 
 // PublishOfficialPackageJSONRequestBody defines body for PublishOfficialPackage for application/json ContentType.
 type PublishOfficialPackageJSONRequestBody = PublishPackageRequest
+
+// RollbackAdminSystemJSONRequestBody defines body for RollbackAdminSystem for application/json ContentType.
+type RollbackAdminSystemJSONRequestBody = AdminSystemRollbackRequest
+
+// UpdateAdminSystemJSONRequestBody defines body for UpdateAdminSystem for application/json ContentType.
+type UpdateAdminSystemJSONRequestBody = AdminSystemUpdateRequest
 
 // CreateTenantJSONRequestBody defines body for CreateTenant for application/json ContentType.
 type CreateTenantJSONRequestBody = CreateTenantRequest

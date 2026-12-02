@@ -39,8 +39,6 @@ if (unexpectedWorkflows.length > 0) {
 // require. Keep every reference behind the existing main-only owner gate and
 // its exact protected environment; never expose it to Candidate or PR jobs.
 const credentialEnvironments = {
-  "release-opl-cloud-image.yml:admission": "cloud-release",
-  "daily-release.yml:continue": "cloud-release",
   "cloud-business-readback.yml:readback": "cloud-business-qualification",
   "workspace-compute-readback-handoff.yml:admission": "cloud-release"
 };
@@ -53,11 +51,7 @@ for (const name of workflows) {
     if (!JSON.stringify(job).includes("secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN")) continue;
     const environment = credentialEnvironments[`${name}:${id}`];
     const manualGate = "${{ github.ref == 'refs/heads/main' && github.actor == github.triggering_actor && (github.actor == github.repository_owner || github.actor == 'RenDeHuang') }}";
-    const gates = {
-      "release-opl-cloud-image.yml:admission": "${{ github.ref == 'refs/heads/main' && github.actor == github.triggering_actor && (github.actor == github.repository_owner || github.actor == 'RenDeHuang' || (github.actor == 'github-actions[bot]' && inputs.automation_source_run_id != '')) }}",
-      "daily-release.yml:continue": "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
-    };
-    if (!environment || job.environment !== environment || job.if !== (gates[`${name}:${id}`] || manualGate)) {
+    if (!environment || job.environment !== environment || job.if !== manualGate) {
       throw new Error(`Cloud publisher credential requires its protected environment and owner gate: ${name}:${id}`);
     }
   }
@@ -83,59 +77,41 @@ if (JSON.stringify(Object.keys(webuiWorkflow.on || {})) !== JSON.stringify(["wor
 
 const release = await readFile(new URL(".github/workflows/release-opl-cloud-image.yml", root), "utf8");
 const releaseWorkflow = YAML.parse(release);
-const releaseAdmission = releaseWorkflow.jobs?.admission;
-const releasePublish = releaseWorkflow.jobs?.publish;
 const readback = await readFile(new URL(".github/workflows/release-opl-cloud-public-readback.yml", root), "utf8");
 const readbackWorkflow = YAML.parse(readback);
-const readbackJob = readbackWorkflow.jobs?.["public-readback"];
-if (JSON.stringify(Object.keys(releaseWorkflow.jobs || {})) !== JSON.stringify(["admission", "publish"]) ||
-    releaseWorkflow.concurrency !== undefined || releaseAdmission?.environment !== "cloud-release" || releaseAdmission?.concurrency !== undefined ||
-    releasePublish?.environment !== "cloud-release" || releasePublish?.needs !== "admission" ||
-    releasePublish?.concurrency?.group !== "opl-cloud-publication-global" ||
-    JSON.stringify(Object.keys(readbackWorkflow.jobs || {})) !== JSON.stringify(["public-readback"]) ||
+const releaseJobs = Object.keys(releaseWorkflow.jobs || {});
+if (JSON.stringify(releaseJobs) !== JSON.stringify(["plan", "build_platform", "assemble_bundle", "clean_host_qualification", "publish"]) ||
+    !releaseWorkflow.on?.push?.branches?.includes("main") || !releaseWorkflow.on?.push?.tags?.includes("v0.*") ||
+    !releaseWorkflow.on?.workflow_dispatch?.inputs?.version || !releaseWorkflow.on?.workflow_dispatch?.inputs?.ref ||
+    !releaseWorkflow.on?.workflow_dispatch?.inputs?.skip_clean_host ||
+    releaseWorkflow.jobs.plan?.outputs?.product_sha === undefined ||
+    releaseWorkflow.jobs.build_platform?.needs?.[0] !== "plan" ||
+    releaseWorkflow.jobs.assemble_bundle?.needs?.[1] !== "build_platform" ||
+    releaseWorkflow.jobs.clean_host_qualification?.needs?.[1] !== "assemble_bundle" ||
+    releaseWorkflow.jobs.publish?.needs?.[1] !== "assemble_bundle" ||
+    releaseWorkflow.jobs.publish?.environment !== "cloud-release" ||
+    releaseWorkflow.jobs.publish?.concurrency?.group !== "opl-cloud-publication-global" ||
     JSON.stringify(readbackWorkflow.on?.workflow_run?.workflows) !== JSON.stringify(["Release OPL Cloud"]) ||
     JSON.stringify(readbackWorkflow.on?.workflow_run?.types) !== JSON.stringify(["completed"]) ||
-    readbackWorkflow.on?.workflow_dispatch?.inputs?.publication_run_id?.required !== true ||
-    readbackJob?.environment !== undefined || readbackJob?.concurrency !== undefined ||
-    readbackJob?.permissions?.contents !== "read" || readbackJob?.permissions?.actions !== "read" ||
-    readbackJob?.permissions?.attestations !== "read") {
-  throw new Error("Cloud Release stage and publication serialization boundary is invalid");
+    readbackWorkflow.on?.workflow_dispatch?.inputs?.publication_run_id?.required !== true) {
+  throw new Error("Cloud Release forward workflow boundary is invalid");
+}
+for (const [id, job] of Object.entries(releaseWorkflow.jobs || {})) {
+  if (JSON.stringify(job).includes("OPL_GITHUB_RELEASE_ADMIN_TOKEN") || JSON.stringify(job).includes("deployment_verified")) {
+    throw new Error(`Cloud Release must not gate publication on Instance deployment evidence: ${id}`);
+  }
 }
 const releaseCommands = Object.values(releaseWorkflow.jobs || {}).flatMap((job) => job.steps || []).map((step) => step.run || "").join("\n");
-const readbackCommands = (readbackJob?.steps || []).map((step) => step.run || "").join("\n");
-if (releaseCommands.includes("docker buildx build")) {
-  throw new Error("Cloud Release must promote qualified Candidate bytes without rebuilding them");
-}
-for (const required of ["ghcr.io/${{ github.repository }}", "docker buildx imagetools create", "gh release create", "--clobber"]) {
+const readbackCommands = Object.values(readbackWorkflow.jobs || {}).flatMap((job) => job.steps || []).map((step) => step.run || "").join("\n");
+for (const required of ["docker buildx build", "docker buildx imagetools create", "gh release create", "opl-cloud-linux-$ARCH.tar.gz", "SHA256SUMS", "opl.release-receipt.v1"]) {
   if (!release.includes(required)) throw new Error("Cloud release is missing: " + required);
 }
-const releaseInputs = releaseWorkflow.on?.workflow_dispatch?.inputs || {};
-const expectedReleaseInputs = ["version", "ref", "candidate_run_id", "local_qualification_run_id", "instance_deployment_verification_run_id", "source_verification_run_id"];
-if (JSON.stringify(Object.keys(releaseInputs)) !== JSON.stringify([...expectedReleaseInputs, "automation_source_run_id"]) || expectedReleaseInputs.some((name) => releaseInputs[name]?.required !== true)) {
-  throw new Error("Cloud Release requires exact Candidate, local installation, Instance installation and source CI evidence");
+if (!releaseCommands.includes("bundle-installability") || !releaseCommands.includes("OPL_BUILD_TYPE=release") || !releaseCommands.includes("OPL_VERSION")) {
+  throw new Error("Cloud Release must build and verify the forward distribution bundle");
 }
-const installationDownload = (releaseAdmission?.steps || []).find((step) => step.name === "Download exact Instance installation verification");
-if (installationDownload?.with?.repository !== "gaofeng21cn/opl-instance-medopl" ||
-    installationDownload?.with?.["github-token"] !== "${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}" ||
-    installationDownload?.with?.["run-id"] !== "${{ inputs.instance_deployment_verification_run_id }}") {
-  throw new Error("Cloud Release must download the original protected Instance installation receipt");
+if (!readbackCommands.includes("gh attestation verify") || !readbackCommands.includes("sha256sum --check --strict SHA256SUMS")) {
+  throw new Error("Cloud public readback must warm the verifier and validate public checksums");
 }
-const installationStep = String((releaseAdmission?.steps || []).find((step) => step.id === "installation")?.run || "");
-if (!installationStep.includes("deployment-verification-receipt.mjs") || !installationStep.includes("validateReleaseInstallationReadback")) {
-  throw new Error("Cloud Release must keep native Instance validation and exact Candidate binding");
-}
-const sourceStep = String((releaseAdmission?.steps || []).find((step) => step.id === "source_paths")?.run || "");
-const sealStep = String((releaseAdmission?.steps || []).find((step) => step.id === "release_bundle")?.run || "");
-const publishValidate = String((releasePublish?.steps || []).find((step) => step.name === "Validate exact release bundle")?.run || "");
-if (!sourceStep.includes("verifyReleaseSourcePaths") || !sealStep.includes("installation_and_source_paths") ||
-    !publishValidate.includes("paidBusinessExecuted == false") || !publishValidate.includes("customerReadsExecuted == false") ||
-    !readbackCommands.includes("paidBusinessExecuted == false")) {
-  throw new Error("Cloud Release and public readback must disclose source-only business acceptance");
-}
-if (releasePublish?.steps?.some((step) => String(step.run || "").includes("curl -fsSL")) || !readbackCommands.includes("gh attestation verify")) {
-  throw new Error("Cloud public readback must remain in its independent follower");
-}
-
 const candidate = await readFile(new URL(".github/workflows/build-opl-cloud-candidate.yml", root), "utf8");
 const candidateWorkflow = YAML.parse(candidate);
 const candidateInputs = Object.keys(candidateWorkflow.on?.workflow_dispatch?.inputs || {});
@@ -225,8 +201,6 @@ const contract = JSON.parse(await readFile(new URL("packages/contracts/opl-cloud
 const candidateContract = JSON.parse(await readFile(new URL("packages/contracts/opl-cloud-candidate-receipt-contract.json", root), "utf8"));
 const candidateReceipt = candidateContract.candidateReceiptV2;
 const requiredEvidence = contract.distribution?.publication?.requiredEvidence || {};
-const requiredEvidenceClasses = Object.keys(requiredEvidence);
-const requiredEvidenceNames = Object.values(requiredEvidence).flat();
 const bundleFormats = contract.bundleFormats;
 const currentFormat = bundleFormats?.formats?.[bundleFormats?.current];
 const legacyFormat = bundleFormats?.formats?.["legacy-v2"];
@@ -239,12 +213,11 @@ if (!currentFormat || !legacyFormat ||
     JSON.stringify(legacyFormat.candidateAssets) !== JSON.stringify(candidateReceipt?.portableAssets) ||
     !candidateCommands.includes("cloud-portable-assets.ts copy-candidate") ||
     !candidateCommands.includes("cloud-portable-assets.ts checksums") ||
-    !sealStep.includes("cloud-portable-assets.ts prepare-release") ||
-    !sealStep.includes("cloud-portable-assets.ts checksums") ||
-    !publishValidate.includes("cloud-portable-assets.ts validate-release") ||
+    !releaseCommands.includes("cloud-portable-assets.ts assemble-release") ||
+    !releaseCommands.includes("cloud-portable-assets.ts validate-release") ||
     !readbackCommands.includes("cloud-portable-assets.ts release-names") ||
     !readbackCommands.includes("cloud-portable-assets.ts validate-release") ||
-    (releasePublish?.steps || []).find(step => step.name === "Attest release assets")?.with?.["subject-path"] !== "artifacts/publication/release/*") {
+    (releaseWorkflow.jobs.publish?.steps || []).find(step => step.name === "Attest release assets")?.with?.["subject-path"] !== "artifacts/publication/release/*") {
   throw new Error("distribution asset contract must own all bundle producers and consumers");
 }
 if (candidateContract.schemaVersion !== 2 || candidateReceipt?.schemaVersion !== 2 ||
@@ -254,55 +227,27 @@ if (candidateContract.schemaVersion !== 2 || candidateReceipt?.schemaVersion !==
     candidateReceipt?.checksumManifest !== "SHA256SUMS") {
   throw new Error("Candidate receipt contract boundary is invalid");
 }
-if (contract.schemaVersion !== 8 || contract.productRepository !== "gaofeng21cn/one-person-lab-cloud" ||
+if (contract.schemaVersion !== 9 || contract.productRepository !== "gaofeng21cn/one-person-lab-cloud" ||
     contract.instanceHandoff?.repository !== "gaofeng21cn/opl-instance-medopl" ||
-    contract.candidate?.formalPublication !== false ||
-    contract.candidate?.instanceDeployment !== false ||
+    contract.candidate?.formalPublication !== false || contract.candidate?.instanceDeployment !== false ||
     contract.portableInstallation?.providerSelection !== "instance_or_installer_owned" ||
     contract.portableInstallation?.composeScope !== "owner_topology_processes_only" ||
-    contract.candidate?.contract !== "packages/contracts/opl-cloud-candidate-receipt-contract.json#candidateReceiptV2" ||
-    JSON.stringify(Object.keys(contract.candidate || {}).sort()) !== JSON.stringify([
-      "artifactLocator", "contract", "formalPublication", "instanceDeployment", "registry", "workflow"
-    ]) ||
-    contract.candidate?.artifactLocator?.kind !== "github_actions_artifact" ||
-    JSON.stringify(contract.candidate?.artifactLocator?.exactKeys) !== JSON.stringify(["workflowRunId", "workflowRunAttempt", "artifactName"]) ||
-    contract.candidate?.artifactLocator?.workflowRunIdField !== "provenance.workflowRunId" ||
-    contract.candidate?.artifactLocator?.workflowRunAttemptField !== "provenance.workflowRunAttempt" ||
-    contract.candidate?.artifactLocator?.artifactNameTemplate !== "opl-cloud-candidate-{product.sha}-{provenance.workflowRunAttempt}" ||
-    contract.candidate?.artifactLocator?.artifactNameProductShaField !== "product.sha" ||
-    contract.candidate?.artifactLocator?.artifactNameRunAttemptField !== "provenance.workflowRunAttempt" ||
-    contract.distribution?.publication?.promotionMode !== "qualified_candidate_digest_without_rebuild" ||
-    JSON.stringify(requiredEvidenceClasses) !== JSON.stringify(["candidate", "localInstallation", "instanceDeployment", "businessSourcePaths"]) ||
-    JSON.stringify(requiredEvidenceNames) !== JSON.stringify(["candidate", "local_qualification", "instance_deployment_verified", "business_source_paths_verified"]) ||
-    contract.distribution?.releaseManifestSchemaVersion !== 4 ||
-    JSON.stringify(contract.distribution?.publication?.businessSourcePaths) !== JSON.stringify({
-      owner: contract.productRepository, workflow: ".github/workflows/pull-request-ci.yml", status: "source_verified",
-      paidBusinessExecuted: false, customerReadsExecuted: false, binds: ["productSha", "productTree", "ciRun", "entryPathHashes"]
+    contract.distribution?.publication?.promotionMode !== "forward_build_and_qualified_digest" ||
+    JSON.stringify(requiredEvidence) !== JSON.stringify({
+      source: ["source_ci"], cleanHost: ["clean_host_qualification"], bundle: ["bundle_installability"]
     }) ||
-    JSON.stringify(contract.distribution?.publication?.instanceDeployment) !== JSON.stringify({
-      owner: contract.instanceHandoff?.repository,
-      workflow: ".github/workflows/deployment-verify.yml",
-      receiptStatus: "deployment_verified",
-      binds: ["receiptDigest", "candidateReceiptDigest", "productSha", "productTree", "cloudImageDigest"]
-    }) ||
-    contract.distribution?.publication?.instanceEvidenceReader?.secret !== "OPL_GITHUB_RELEASE_ADMIN_TOKEN" ||
-    contract.distribution?.publication?.instanceEvidenceReader?.repository !== "gaofeng21cn/opl-instance-medopl" ||
-    JSON.stringify(contract.distribution?.publication?.instanceEvidenceReader?.permissions) !== JSON.stringify(["actions:read", "contents:read"]) ||
-    contract.distribution?.publication?.serialization?.concurrencyGroup !== "opl-cloud-publication-global" ||
-    contract.distribution?.publication?.serialization?.ownerJob !== "publish" ||
-    JSON.stringify(contract.distribution?.publication?.serialization?.unlockedJobs) !== JSON.stringify(["admission"]) ||
-    contract.distribution?.publication?.recovery?.sameTagAssetReplacement !== true ||
-    contract.distribution?.publication?.recovery?.versionBumpRequiredForPublicationFailure !== false ||
+    contract.distribution?.releaseManifestSchemaVersion !== 5 ||
+    contract.distribution?.publication?.instanceDeployment !== undefined ||
+    contract.distribution?.publication?.instanceEvidenceReader !== undefined ||
     contract.distribution?.publicReadback?.workflow !== ".github/workflows/release-opl-cloud-public-readback.yml" ||
     contract.distribution?.publicReadback?.job !== "public-readback" ||
     contract.distribution?.publicReadback?.trigger !== "workflow_run" ||
     contract.distribution?.publicReadback?.manualRetryInput !== "publication_run_id" ||
     contract.distribution?.publicReadback?.nonBlocking !== true ||
-    JSON.stringify(contract.distribution?.exactByteBinding) !== JSON.stringify([
-      "releaseTag", "productSha", "imageDigest", "releaseAssetSha256", "releaseAssetProvenance"
-    ]) ||
+    contract.bundleFormats?.forwardRelease?.binaries?.length !== 2 ||
+    !contract.bundleFormats.forwardRelease.additionalAssets.includes("opl-cloud-entrypoint.sh") ||
     contract.instanceHandoff?.artifactLocatorContract !== "packages/contracts/opl-cloud-distribution-contract.json#candidate.artifactLocator" ||
-    JSON.stringify(contract.instanceHandoff?.inputs) !== JSON.stringify(["candidate_manifest_b64"])) {
+    JSON.stringify(contract.instanceHandoff?.inputs) !== JSON.stringify(["release_tag", "candidate_receipt_b64"])) {
   throw new Error("distribution owner boundary is invalid");
 }
 

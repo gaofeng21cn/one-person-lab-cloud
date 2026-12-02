@@ -206,7 +206,6 @@ services:
       OPL_WORKSPACE_DOMAIN: ${OPL_WORKSPACE_DOMAIN:?Set OPL_WORKSPACE_DOMAIN}
       OPL_WORKSPACE_APPLICATION_DOMAIN: ${OPL_WORKSPACE_APPLICATION_DOMAIN:-}
       OPL_WORKSPACE_APPLICATION_INGRESS_PEERS: ${OPL_WORKSPACE_APPLICATION_INGRESS_PEERS:-}
-      OPL_CONSOLE_DIST_DIR: /app/dist
       OPL_SOFTWARE_PACKAGES_JSON: ${OPL_SOFTWARE_PACKAGES_JSON:-}
       OPL_SOFTWARE_REGISTRY_USERNAME: ${OPL_SOFTWARE_REGISTRY_USERNAME:-}
       OPL_SOFTWARE_REGISTRY_TOKEN: ${OPL_SOFTWARE_REGISTRY_TOKEN:-}
@@ -214,6 +213,11 @@ services:
       OPL_CLOUD_IMAGE: ${OPL_CLOUD_IMAGE}
       OPL_WORKSPACE_IMAGE: ${OPL_WORKSPACE_IMAGE:?Set OPL_WORKSPACE_IMAGE to the approved Workspace image digest}
       OPL_RELEASE_SHA: ${OPL_RELEASE_SHA:?Set OPL_RELEASE_SHA}
+      OPL_SYSTEM_UPDATE_MODE: ${OPL_SYSTEM_UPDATE_MODE:-in_place}
+      OPL_SYSTEM_BIN_DIR: /var/lib/opl/bin
+      OPL_INSTANCE_UPGRADE_REPO: ${OPL_INSTANCE_UPGRADE_REPO:-}
+      OPL_INSTANCE_UPGRADE_WORKFLOW: ${OPL_INSTANCE_UPGRADE_WORKFLOW:-install-upgrade.yml}
+      OPL_INSTANCE_UPGRADE_TOKEN: ${OPL_INSTANCE_UPGRADE_TOKEN:-}
       OPL_FABRIC_LOCAL_DOCKER_HOST: ${OPL_FABRIC_LOCAL_DOCKER_HOST:-127.0.0.1}
       OPL_FABRIC_LOCAL_DOCKER_PUBLISH_HOST: ${OPL_FABRIC_LOCAL_DOCKER_PUBLISH_HOST:-127.0.0.1}
       OPL_FABRIC_LOCAL_DOCKER_PROBE_IMAGE: ${OPL_CLOUD_IMAGE}
@@ -231,6 +235,7 @@ services:
       - opl-cloud-local-v2-objects:/var/lib/opl/objects
       - opl-cloud-local-v2-build:/var/lib/opl/build
       - opl-cloud-local-v2-fabric:/var/lib/opl/fabric
+      - opl-cloud-local-v2-system:/var/lib/opl/bin
       - type: bind
         source: /var/run/docker.sock
         target: /var/run/docker.sock
@@ -285,6 +290,7 @@ volumes:
   opl-cloud-local-v2-objects: {}
   opl-cloud-local-v2-build: {}
   opl-cloud-local-v2-fabric: {}
+  opl-cloud-local-v2-system: {}
 
 networks:
   opl-cloud-local-v2:

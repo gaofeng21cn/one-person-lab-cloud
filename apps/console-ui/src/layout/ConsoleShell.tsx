@@ -25,6 +25,7 @@ import { hasCloudTenantAccess } from "../app/authorization-error.ts";
 import type { ConsoleNavigationId, ConsoleRoute } from "../app/console-router.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { adminMenu, customerMenu } from "../console-model.ts";
+import { AdminVersionBadge } from "../components/admin/AdminVersionBadge.tsx";
 import { Button, Tooltip } from "../components/ui/index.ts";
 
 const icons: Record<string, ComponentType<{ size?: number; "aria-hidden"?: boolean }>> = {
@@ -233,6 +234,9 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
             </div>
           </div>
           <div className="topbar-actions">
+            {adminSurface && controller.session?.isOperator ? (
+              <AdminVersionBadge csrfToken={controller.session.csrfToken} />
+            ) : null}
             {!adminSurface ? (
               <Tooltip content={unreadAnnouncementCount > 0 ? `消息（${unreadAnnouncementCount} 条未读）` : "消息"}>
                 <Button aria-label="消息" onClick={() => controller.navigate("/console/announcements")} size="sm" uniform variant="ghost">

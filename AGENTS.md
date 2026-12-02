@@ -149,16 +149,18 @@ Cloud publishes a portable product; Instance owns installation configuration,
 Secrets, deployment, rollback and deployment receipts. Before a Candidate or
 Release action, read [release operations](docs/runtime/release.md).
 
-- A write-access collaborator may build a replaceable Candidate from the exact
-  head of its pushed, workflow-admitted branch, self-attributed. The build guard
-  has no actor allowlist; publication has separate authority.
-- Formal Release requires the qualified exact source on canonical `main` and
-  promotes the same Candidate digest without rebuilding. The repository owner
-  and `RenDeHuang` may dispatch it directly. The main-only daily continuation
-  may dispatch it through `github-actions[bot]` with its verified parent run and
-  frozen canonical tag; the original publisher stays the actor.
-  Local development, Candidate construction and retries authorize neither
-  formal publication nor Instance deployment.
+- Formal Cloud Releases publish forward from qualified `main` commits through
+  `release-opl-cloud-image.yml` (push to `main` delivery paths, `v0.*` tags,
+  or authorized `workflow_dispatch`), qualifying the assembled image digest via
+  Clean Host `local-v2` before promoting immutable GHCR tags, GitHub Release
+  assets/binaries, and build provenance attestations.
+- `build-opl-cloud-candidate.yml` remains available for ad-hoc pre-merge or
+  branch Candidate builds (`github.sha == inputs.product_sha`), self-attributed.
+- Public Cloud Releases do not gate on private Instance `deployment_verified`
+  receipts; `opl-instance-medopl` consumes published `release_tag` artifacts (or
+  explicit `candidate_receipt_b64` overrides) downstream and retains independent
+  deployment/rollback authority. Local development and Candidate builds never
+  authorize Instance deployment.
 
 <!-- RECEIPT_RULES_START -->
 ## Receipt And Evidence Persistence

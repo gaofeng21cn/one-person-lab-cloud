@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from "node:fs/promises";
+import { access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import YAML from "yaml";
+import { assembleRelease } from "../../tools/cloud-portable-assets.ts";
 import { canonicalJson, PORTABLE_ASSETS } from "../../tools/cloud-candidate-receipt.ts";
 
 const IMAGE_DIGEST = `sha256:${"a".repeat(64)}`;
@@ -436,47 +437,44 @@ async function writePkiFixture(installDir: string) {
   for (const name of names) await writeFile(join(pki, name), `fixture-${name}`);
 }
 
-test("current release admission verifies a frozen bundle that predates the installability gate", async () => {
-  const oldContract = JSON.parse(await readFile("packages/contracts/opl-cloud-distribution-contract.json", "utf8"));
-  delete oldContract.bundleFormats.formats[oldContract.bundleFormats.current].installability;
-  await withBundle(async (bundle, root) => {
-    const originalContract = await readFile(join(bundle, "opl-cloud-distribution-contract.json"), "utf8");
+test("forward Release bundle installs offline and rejects platform archive drift", async () => {
+  const root = await mkdtemp(join(tmpdir(), "opl-cloud-forward-install-"));
+  try {
+    const platforms = join(root, "platforms");
+    const publication = join(root, "artifacts/publication");
+    const bundle = join(publication, "release");
+    await mkdir(platforms);
+    for (const [arch, digest] of [["amd64", AMD64_DIGEST], ["arm64", ARM64_DIGEST]]) {
+      await writeFile(join(platforms, `image-${arch}.digest`), digest + "\n");
+      const binary = join(platforms, "opl-cloud");
+      await writeFile(binary, "fixture " + arch);
+      const archive = spawnSync("tar", ["-czf", join(platforms, `opl-cloud-linux-${arch}.tar.gz`), "-C", platforms, "opl-cloud"]);
+      assert.equal(archive.status, 0, String(archive.stderr));
+    }
+    await assembleRelease(process.cwd(), platforms, bundle, {
+      VERSION: "v0.1.33", PRODUCT_SHA: SOURCE_SHA, PRODUCT_TREE: SOURCE_TREE, IMAGE_REF: IMAGE_REFERENCE,
+      GITHUB_REPOSITORY: "gaofeng21cn/one-person-lab-cloud", GITHUB_SHA: SOURCE_SHA, GITHUB_REF: "refs/heads/main",
+      GITHUB_RUN_ID: "44", GITHUB_RUN_ATTEMPT: "1"
+    });
     const mock = await writeDockerMock(root);
-    await symlink(process.cwd(), join(root, "release-authority"), "dir");
-    await mkdir(join(root, "product-source"));
-    await mkdir(join(root, "evidence"));
-    await symlink(bundle, join(root, "evidence/candidate"), "dir");
-    await mkdir(join(root, "runner-temp"));
+    await symlink(join(process.cwd(), "tools"), join(root, "tools"), "dir");
+    await symlink(join(process.cwd(), "packages"), join(root, "packages"), "dir");
     const release = YAML.parse(await readFile(".github/workflows/release-opl-cloud-image.yml", "utf8"));
-    const script = release.jobs.admission.steps.find((step: any) => step.id === "installability").run;
+    const script = release.jobs.assemble_bundle.steps.find((step: any) => step.name === "Verify portable bundle installation dry run").run;
     const result = spawnSync("bash", ["-c", script], { cwd: root, encoding: "utf8",
-      env: { ...process.env, PATH: `${mock.bin}:${process.env.PATH}`, RUNNER_TEMP: join(root, "runner-temp"), GITHUB_OUTPUT: join(root, "output") } });
+      env: { ...process.env, PATH: `${mock.bin}:${process.env.PATH}`, RUNNER_TEMP: root } });
     assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
-    const receipt = JSON.parse(await readFile(join(root, "artifacts/installability/opl-cloud-bundle-installability.json"), "utf8"));
+    const receipt = JSON.parse(await readFile(join(publication, "opl-cloud-bundle-installability.json"), "utf8"));
     assert.equal(receipt.productSha, SOURCE_SHA);
+    assert.equal(receipt.productTree, SOURCE_TREE);
     assert.equal(receipt.imageRef, IMAGE_REFERENCE);
     assert.equal(receipt.dryRun, "verified");
-    const verifyStep = release.jobs.admission.steps.find((step: any) => step.name === "Verify the bundle installability receipt");
-    assert.ok(verifyStep?.run, "release workflow must verify the bundle installability receipt");
-    if (spawnSync("jq", ["--version"]).status === 0 && spawnSync("sha256sum", ["--version"]).status === 0) {
-      const outputText = await readFile(join(root, "output"), "utf8");
-      const digestLine = outputText.split(/\r?\n/).find((line) => line.startsWith("receipt_digest="));
-      assert.ok(digestLine, "installability step must emit receipt_digest");
-      const verifyResult = spawnSync("bash", ["-c", verifyStep.run], {
-        cwd: root,
-        encoding: "utf8",
-        env: {
-          ...process.env,
-          PRODUCT_SHA: SOURCE_SHA,
-          CANDIDATE_IMAGE_REF: IMAGE_REFERENCE,
-          INSTALLABILITY_DIGEST: digestLine.slice("receipt_digest=".length).trim(),
-        },
-      });
-      assert.equal(verifyResult.status, 0, `${verifyResult.stdout}${verifyResult.stderr}`);
-    }
-    assert.equal(await readFile(join(bundle, "opl-cloud-distribution-contract.json"), "utf8"), originalContract);
     assert.ok(!(await mock.calls()).some(args => args.includes("pull") || args.includes("up")));
-  }, { "opl-cloud-distribution-contract.json": `${JSON.stringify(oldContract)}\n` });
+    await writeFile(join(bundle, "opl-cloud-linux-arm64.tar.gz"), "tampered");
+    const tampered = run(bundle, join(root, "tampered"), ["--dry-run"]);
+    assert.notEqual(tampered.status, 0);
+    assert.match(tampered.stderr, /cloud_installation_bundle_invalid/);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
 // A Sub2API authority stub that accepts a TCP connection and speaks nothing.
 async function startSub2apiStub() {

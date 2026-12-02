@@ -1,8 +1,6 @@
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { resolve } from 'node:path';
-import { assetNames, canonicalJson, parseStrictJson, readInstallationBundle, releaseAssetNames, selectAssetFormat, sha256, validateRelease } from '../deploy/portable/installer-manifest.mjs';
+import { assetNames, canonicalJson, forwardReleaseNames, parseStrictJson, readInstallationBundle, releaseAssetNames, selectAssetFormat, sha256, validateRelease } from '../deploy/portable/installer-manifest.mjs';
 import { distributionContract as contract, validateCandidateBundle, validateCloudCandidateReceipt } from './cloud-candidate-receipt.ts';
 
 export function releasePayload(candidate: unknown): string[] {
@@ -34,6 +32,32 @@ export async function prepareRelease(candidateDirectory: string, releaseDirector
     ...(format === 'legacy-v2' ? {} : { assetFormat: format, assetDigests: digests })
   };
 }
+export async function assembleRelease(source: string, platformDir: string, directory: string, env = process.env) {
+  await mkdir(directory, { recursive: true });
+  const copyAsset = async (path: string, name: string) => {
+    const dest = join(directory, name);
+    await cp(path, dest, { dereference: false });
+    return { name, sha256: sha256(await readFile(dest)) };
+  };
+  const assets = await Promise.all(forwardReleaseNames(contract).map((name: string) =>
+    copyAsset(join(source, contract.bundleFormats.assetSources[name] ?? `${contract.bundleFormats.defaultAssetSourceDirectory}/${name}`), name)));
+  const binaries = await Promise.all(contract.bundleFormats.forwardRelease.binaries.map((name: string) =>
+    copyAsset(join(platformDir, name), name)));
+  const platforms = await Promise.all(['amd64', 'arm64'].map(async arch => ({
+    platform: `linux/${arch}`, digest: (await readFile(join(platformDir, `image-${arch}.digest`), 'utf8')).trim()
+  })));
+  const manifest = validateRelease({
+    schemaVersion: 5, version: env.VERSION,
+    source: { sha: env.PRODUCT_SHA, tree: env.PRODUCT_TREE },
+    cloudImage: { indexRef: env.IMAGE_REF, indexDigest: env.IMAGE_REF?.split('@')[1], platforms },
+    assets, binaries,
+    provenance: { workflowRepository: env.GITHUB_REPOSITORY, workflowSha: env.GITHUB_SHA, workflowRef: env.GITHUB_REF,
+      workflowRunId: env.GITHUB_RUN_ID, workflowRunAttempt: env.GITHUB_RUN_ATTEMPT }
+  }, contract);
+  await writeFile(join(directory, contract.bundleFormats.releaseManifest), `${canonicalJson(manifest)}
+`);
+  await writeBundleChecksums(directory, 'release');
+}
 export async function writeBundleChecksums(directory: string, kind: 'candidate' | 'release') {
   const manifestName = contract.bundleFormats[`${kind}Manifest`];
   const manifest = parseStrictJson(await readFile(join(directory, manifestName)));
@@ -45,11 +69,13 @@ export async function writeBundleChecksums(directory: string, kind: 'candidate' 
   await readInstallationBundle(directory, contract);
 }
 export async function main(args = process.argv.slice(2)) {
-  const [command, first, second] = args;
+  const [command, first, second, third] = args;
   if (command === 'copy-candidate') {
     process.stdout.write(`${canonicalJson(await copyCandidateAssets(first, second))}\n`);
   } else if (command === 'prepare-release') {
     process.stdout.write(`${canonicalJson(await prepareRelease(first, second))}\n`);
+  } else if (command === 'assemble-release') {
+    await assembleRelease(first, second, third);
   } else if (command === 'checksums') {
     if (second !== 'candidate' && second !== 'release') throw new Error('bundle_kind_invalid');
     await writeBundleChecksums(first, second);

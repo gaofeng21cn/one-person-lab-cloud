@@ -1,9 +1,9 @@
 {
-  "schemaVersion": 8,
+  "schemaVersion": 9,
   "owner": "OPL Cloud",
   "purpose": "Portable product distribution and instance handoff boundary.",
   "state": "current",
-  "machineBoundary": "Cloud promotes qualified digest-addressed Candidate bytes into portable product artifacts; the instance owner selects the provider and performs deployment.",
+  "machineBoundary": "Cloud builds, qualifies and publishes portable product artifacts. The Instance owner selects and deploys a release.",
   "lifecycle": {
     "type": "long_term_contract",
     "removalCondition": "Replace only with a newer current contract for the same distribution and instance-handoff boundary."
@@ -48,72 +48,36 @@
       "signerWorkflow": ".github/workflows/release-opl-cloud-image.yml"
     },
     "publication": {
-      "promotionMode": "qualified_candidate_digest_without_rebuild",
+      "promotionMode": "forward_build_and_qualified_digest",
       "requiredEvidence": {
-        "candidate": [
-          "candidate"
+        "source": [
+          "source_ci"
         ],
-        "localInstallation": [
-          "local_qualification"
+        "cleanHost": [
+          "clean_host_qualification"
         ],
-        "instanceDeployment": [
-          "instance_deployment_verified"
-        ],
-        "businessSourcePaths": [
-          "business_source_paths_verified"
-        ]
-      },
-      "instanceDeployment": {
-        "owner": "gaofeng21cn/opl-instance-medopl",
-        "workflow": ".github/workflows/deployment-verify.yml",
-        "receiptStatus": "deployment_verified",
-        "binds": [
-          "receiptDigest",
-          "candidateReceiptDigest",
-          "productSha",
-          "productTree",
-          "cloudImageDigest"
-        ]
-      },
-      "instanceEvidenceReader": {
-        "secret": "OPL_GITHUB_RELEASE_ADMIN_TOKEN",
-        "repository": "gaofeng21cn/opl-instance-medopl",
-        "permissions": [
-          "actions:read",
-          "contents:read"
+        "bundle": [
+          "bundle_installability"
         ]
       },
       "serialization": {
         "concurrencyGroup": "opl-cloud-publication-global",
         "ownerJob": "publish",
         "unlockedJobs": [
-          "admission"
+          "plan",
+          "build_platform",
+          "assemble_bundle",
+          "clean_host_qualification"
         ]
       },
       "recovery": {
-        "sameTagAssetReplacement": true,
+        "sameTagAssetReplacement": false,
         "versionBumpRequiredForPublicationFailure": false
-      },
-      "businessSourcePaths": {
-        "owner": "gaofeng21cn/one-person-lab-cloud",
-        "workflow": ".github/workflows/pull-request-ci.yml",
-        "status": "source_verified",
-        "paidBusinessExecuted": false,
-        "customerReadsExecuted": false,
-        "binds": [
-          "productSha",
-          "productTree",
-          "ciRun",
-          "entryPathHashes"
-        ]
       },
       "automation": {
         "workflow": ".github/workflows/daily-release.yml",
-        "protectedExecutionRef": "refs/heads/main",
-        "sourceSelection": "immutable_product_tag_reachable_from_main",
-        "reusesCandidateAndQualification": true,
-        "instanceDeploymentDispatched": false,
-        "missingQualificationStatus": "qualification_pending"
+        "sourceSelection": "canonical_main_or_existing_tag",
+        "instanceDeploymentDispatched": false
       }
     },
     "publicReadback": {
@@ -130,7 +94,7 @@
       "releaseAssetSha256",
       "releaseAssetProvenance"
     ],
-    "releaseManifestSchemaVersion": 4
+    "releaseManifestSchemaVersion": 5
   },
   "portableInstallation": {
     "entrypoint": "compose.cloud.yaml",
@@ -163,7 +127,8 @@
     "contract": "packages/contracts/opl-cloud-candidate-receipt-contract.json#candidateReceiptV2",
     "artifactLocatorContract": "packages/contracts/opl-cloud-distribution-contract.json#candidate.artifactLocator",
     "inputs": [
-      "candidate_manifest_b64"
+      "release_tag",
+      "candidate_receipt_b64"
     ]
   },
   "evidenceOwners": {
@@ -173,7 +138,7 @@
   "bundleFormats": {
     "current": "portable-v1",
     "candidateSchemaVersion": 2,
-    "releaseSchemaVersion": 4,
+    "releaseSchemaVersion": 5,
     "candidateOnlyAssets": [
       "opl-cloud-owner-topology.json"
     ],
@@ -265,6 +230,15 @@
     "releaseManifest": "opl-cloud-release.json",
     "checksumManifest": "SHA256SUMS",
     "selection": "exact_ordered_asset_names_no_subsets",
-    "instanceEnvelope": "schema2_unchanged; asset format is selected by the exact ordered assets, not a new envelope schema"
+    "instanceEnvelope": "schema2_unchanged; asset format is selected by the exact ordered assets, not a new envelope schema",
+    "forwardRelease": {
+      "additionalAssets": [
+        "opl-cloud-entrypoint.sh"
+      ],
+      "binaries": [
+        "opl-cloud-linux-amd64.tar.gz",
+        "opl-cloud-linux-arm64.tar.gz"
+      ]
+    }
   }
 }

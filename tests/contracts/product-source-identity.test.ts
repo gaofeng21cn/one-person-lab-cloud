@@ -50,9 +50,10 @@ test("every product binary in the image carries the build-time product revision"
   // remaining 12 opl-* names are symlinks to opl-cloud.
   assert.equal(productBuilds.length, 4, `expected four product build commands, saw ${productBuilds.length}`);
 
+  assert.ok(dockerfile.includes(STAMP));
   for (const command of productBuilds) {
     assert.ok(
-      command.includes(STAMP),
+      command.includes('-ldflags "$ldflags"'),
       `a product binary is built without the product revision stamp: ${command}`
     );
   }
@@ -75,7 +76,7 @@ test("every product binary in the image carries the build-time product revision"
   const goBuilds = [...goBuildStage.matchAll(/go (?:-C [^ ]+ )?build[^\n]*/g)].map((match) => match[0]);
   assert.ok(goBuilds.length >= 4, "the go-build stage must build all product binaries");
   for (const command of goBuilds) {
-    assert.ok(command.includes(STAMP), `the go-build stage builds a binary without the stamp: ${command}`);
+    assert.ok(command.includes('-ldflags "$ldflags"'), `the go-build stage builds a binary without the stamp: ${command}`);
   }
 });
 

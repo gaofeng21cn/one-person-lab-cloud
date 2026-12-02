@@ -806,12 +806,13 @@ if (enabled) test("the Cloud backend container is one deployable business unit",
       `the composed container listens on an address the contract does not declare: ${undeclared.map((entry) => `${entry.port} at ${entry.local} (${socketOwner.get(entry.inode)})`).join(", ")}`);
 
     // Single-binary in-process convergence: inside the composed Cloud backend
-    // container, exactly one long-lived backend OS process runs
-    // (/usr/local/bin/opl-cloud-composition) with zero spawned child owner PIDs
-    // and zero undeclared workloads, and that single PID owns every declared
-    // listening socket. Per-module environment allowlist isolation is enforced
-    // in-memory by composition.InProcStarter (verified in inproc_starter_test.go
-    // and module-physical-boundaries.test.ts).
+    // container, exactly one long-lived backend OS process runs (either
+    // /var/lib/opl/bin/opl-cloud under in_place self-update seeding or
+    // /usr/local/bin/opl-cloud-composition otherwise) with zero spawned child
+    // owner PIDs and zero undeclared workloads, and that single PID owns
+    // every declared listening socket. Per-module environment allowlist
+    // isolation is enforced in-memory by composition.InProcStarter (verified in
+    // inproc_starter_test.go and module-physical-boundaries.test.ts).
     const ephemeralProbeBinaries = new Set<string>([
       "sh", "dash", "basename", "dirname", "cat", "tr", "sed", "readlink", "curl", "opl-owner-probe"
     ]);
@@ -824,10 +825,14 @@ if (enabled) test("the Cloud backend container is one deployable business unit",
       1,
       `expected exactly one long-lived backend OS process inside cloud-backend, saw: ${longLivedProcesses.join(" | ")}`
     );
+    const expectedEntrypointBinary =
+      shared.OPL_SYSTEM_UPDATE_MODE === "in_place"
+        ? `${shared.OPL_SYSTEM_BIN_DIR || "/var/lib/opl/bin"}/opl-cloud`
+        : "/usr/local/bin/opl-cloud-composition";
     const [singleBackendPid, singleBackendBinary] = longLivedProcesses[0].split(/\s+/);
     assert.equal(
       singleBackendBinary,
-      "/usr/local/bin/opl-cloud-composition",
+      expectedEntrypointBinary,
       `the single backend OS process must be the composition entrypoint, saw: ${longLivedProcesses[0]}`
     );
     for (const entry of listeningSockets) {

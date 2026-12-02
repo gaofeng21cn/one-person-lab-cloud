@@ -97,7 +97,27 @@ export function validateCandidate(value, contract) {
   if (!validHashes(value.assets, assetNames(contract, format, 'candidate'))) fail();
   return value;
 }
+export function forwardReleaseNames(contract) {
+  const format = contract.bundleFormats;
+  return [...assetNames(contract, format.current, 'release'), ...format.forwardRelease.additionalAssets];
+}
+function validateForwardRelease(value, contract) {
+  if (!exactKeys(value, ['schemaVersion', 'version', 'source', 'cloudImage', 'assets', 'binaries', 'provenance'])) fail();
+  const { source, cloudImage: image, provenance } = value;
+  if (!/^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(value.version) ||
+      !exactKeys(source, ['sha', 'tree']) || !SHA.test(source.sha) || !SHA.test(source.tree) ||
+      !exactKeys(image, ['indexRef', 'indexDigest', 'platforms']) || !DIGEST.test(image.indexDigest) ||
+      image.indexRef !== `${IMAGE}@${image.indexDigest}` || !validPlatforms(image.platforms, image.indexDigest) ||
+      !validHashes(value.assets, forwardReleaseNames(contract)) ||
+      !validHashes(value.binaries, contract.bundleFormats.forwardRelease.binaries) ||
+      !exactKeys(provenance, ['workflowRepository', 'workflowSha', 'workflowRef', 'workflowRunId', 'workflowRunAttempt']) ||
+      provenance.workflowRepository !== REPO || !SHA.test(provenance.workflowSha) ||
+      (provenance.workflowRef !== 'refs/heads/main' && provenance.workflowRef !== `refs/tags/${value.version}`) ||
+      !DECIMAL.test(provenance.workflowRunId) || !DECIMAL.test(provenance.workflowRunAttempt)) fail();
+  return value;
+}
 export function validateRelease(value, contract) {
+  if (value?.schemaVersion === 5) return validateForwardRelease(value, contract);
   const keys = ['schemaVersion','product','productRepository','releaseTag','source','acceptance','candidate','installation','qualifications','assets'];
   if (!value || !Array.isArray(value.assets)) fail();
   const format = selectAssetFormat(value.assets.slice(0, -1), contract, 'release');
@@ -116,7 +136,10 @@ export function validateRelease(value, contract) {
 }
 export function releaseAssetNames(manifest, contract) {
   validateRelease(manifest, contract);
-  return [...manifest.assets.slice(0, -1), contract.bundleFormats.releaseManifest, contract.bundleFormats.checksumManifest];
+  const names = manifest.schemaVersion === 5
+    ? [...manifest.assets, ...manifest.binaries].map(asset => asset.name)
+    : manifest.assets.slice(0, -1);
+  return [...names, contract.bundleFormats.releaseManifest, contract.bundleFormats.checksumManifest];
 }
 
 // Optional contract is for source-side historical validation. Distributed callers
@@ -135,7 +158,7 @@ export async function readInstallationBundle(bundleDir, suppliedContract) {
     const bytes = await readFile(join(bundleDir, manifestName));
     const manifest = isCandidate ? validateCandidate(parseStrictJson(bytes), contract) : validateRelease(parseStrictJson(bytes), contract);
     if (isCandidate && bytes.toString('utf8') !== `${canonicalJson(manifest)}\n`) fail();
-    const names = isCandidate ? manifest.assets.map(a => a.name) : manifest.assets.slice(0, -1);
+    const names = isCandidate ? manifest.assets.map(a => a.name) : releaseAssetNames(manifest, contract).slice(0, -2);
     const expected = [...names, manifestName, spec.checksumManifest];
     if (JSON.stringify(entries.map(e => e.name).sort()) !== JSON.stringify(expected.sort())) fail();
     const checksums = await readFile(join(bundleDir, spec.checksumManifest), 'utf8');
@@ -151,9 +174,10 @@ export async function readInstallationBundle(bundleDir, suppliedContract) {
       if (match[1] !== digest) fail();
       if (i < names.length) assets.push({ name: covered[i], sha256: digest });
     }
-    const mapping = isCandidate ? manifest.assets : manifest.assetDigests;
+    const forward = !isCandidate && manifest.schemaVersion === 5;
+    const mapping = isCandidate ? manifest.assets : forward ? [...manifest.assets, ...manifest.binaries] : manifest.assetDigests;
     if (mapping && canonicalJson(mapping) !== canonicalJson(assets)) fail();
-    const imageRef = isCandidate ? manifest.cloudImage.indexRef : manifest.candidate.image.ref;
+    const imageRef = isCandidate || forward ? manifest.cloudImage.indexRef : manifest.candidate.image.ref;
     const source = isCandidate ? manifest.product : manifest.source;
     return { manifest, imageRef, sourceSha: source.sha, sourceTree: source.tree, assets };
   } catch {

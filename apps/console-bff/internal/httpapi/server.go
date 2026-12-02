@@ -17,6 +17,8 @@ import (
 	"sync"
 
 	"opl-cloud/apps/console-bff/internal/clients"
+	"opl-cloud/apps/console-bff/internal/sysupdate"
+	contracts "opl-cloud/packages/contracts/go"
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/owneridentity"
 	"opl-cloud/packages/contracts/go/publicjson"
@@ -48,6 +50,7 @@ type Server struct {
 	getenv              func(string) string
 	softwareStore       softwareBlobStore
 	softwareHTTPClient  *http.Client
+	systemUpdater       *sysupdate.Manager
 }
 
 // OwnerReader is the typed read surface the BFF needs. It is satisfied by the
@@ -70,6 +73,10 @@ func NewServerWithEnv(reader OwnerReader, identity IdentityReader, getenv func(s
 		getenv = os.Getenv
 	}
 	s := &Server{reader: reader, identity: identity, getenv: getenv}
+	s.systemUpdater = sysupdate.New(sysupdate.Config{
+		Env: getenv, RunningVersion: contracts.BakedProductVersion(),
+		RunningSHA: contracts.BakedProductSourceSHA(), BuildType: contracts.BakedProductBuildType(),
+	})
 	if a, ok := reader.(AnnouncementReader); ok {
 		s.announcements = a
 	}
@@ -137,6 +144,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerClientServiceGrantRoutes(mux)
 	s.registerOperatorPlatformAdminRoutes(mux)
 	s.registerOperatorLinkRelayRoutes(mux)
+	s.registerAdminSystemRoutes(mux)
 	s.registerSoftwareDeliveryRoutes(mux)
 	s.registerAccountEntitlementRoutes(mux)
 	s.registerPersonalGatewayReadRoutes(mux)

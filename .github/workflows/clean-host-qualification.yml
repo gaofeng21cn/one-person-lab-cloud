@@ -45,11 +45,22 @@ on:
           - content-provenance
           - artifact-identity
 
+  workflow_call:
+    inputs:
+      ref: {required: true, type: string}
+      cloud_image_ref: {required: true, type: string}
+      workspace_image_ref: {type: string}
+      mode: {type: string, default: local-v2}
+      customer_package_dir: {type: string}
+      customer_package_url: {type: string}
+      customer_probe_path: {type: string, default: agent/provenance/probe.txt}
+      customer_evidence_level: {type: string, default: content-provenance}
+
 permissions:
   contents: read
 
 concurrency:
-  group: clean-host-qualification-${{ inputs.ref }}
+  group: clean-host-qualification-${{ inputs.ref }}-${{ inputs.cloud_image_ref }}
   cancel-in-progress: false
 
 jobs:

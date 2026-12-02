@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"io"
+	"io/fs"
 	"mime"
 	"net/http"
 	"os"
@@ -11,12 +12,18 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"opl-cloud/apps/console-bff/internal/webdist"
 )
 
 // handleConsoleStatic serves the compiled Console SPA bundle for the cloud
 // identity so Console BFF no longer depends on the retained Control Plane for
 // static assets or browser root requests.
 func (s *Server) handleConsoleStatic(w http.ResponseWriter, r *http.Request) {
+	s.serveConsoleStatic(w, r, webdist.EmbeddedFS())
+}
+
+func (s *Server) serveConsoleStatic(w http.ResponseWriter, r *http.Request, builtIn fs.FS) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.NotFound(w, r)
 		return
@@ -25,22 +32,22 @@ func (s *Server) handleConsoleStatic(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	dist := s.consoleDistDir()
+	dist := s.consoleStaticSource(builtIn)
 	if strings.HasPrefix(r.URL.Path, "/assets/") {
 		rel := strings.TrimPrefix(r.URL.Path, "/assets/")
-		if !filepath.IsLocal(rel) || !serveConsoleStaticFile(w, r, filepath.Join(dist, "assets", rel), "public,max-age=31536000,immutable") {
+		if !filepath.IsLocal(rel) || !serveConsoleStaticFile(w, r, dist, filepath.Join("assets", rel), "public,max-age=31536000,immutable") {
 			http.NotFound(w, r)
 		}
 		return
 	}
 	if filepath.Ext(r.URL.Path) != "" {
 		rel := strings.TrimPrefix(r.URL.Path, "/")
-		if !filepath.IsLocal(rel) || !serveConsoleStaticFile(w, r, filepath.Join(dist, rel), "public,max-age=86400") {
+		if !filepath.IsLocal(rel) || !serveConsoleStaticFile(w, r, dist, rel, "public,max-age=86400") {
 			http.NotFound(w, r)
 		}
 		return
 	}
-	if serveConsoleStaticFile(w, r, filepath.Join(dist, "index.html"), "no-cache") {
+	if serveConsoleStaticFile(w, r, dist, "index.html", "no-cache") {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-cache")
@@ -62,33 +69,53 @@ func containsDotDotSegment(rawPath string) bool {
 	return false
 }
 
-func (s *Server) consoleDistDir() string {
-	for _, dir := range []string{strings.TrimSpace(s.env("OPL_CONSOLE_DIST_DIR")), "/app/dist", "dist", "../../dist", "../../../../dist"} {
-		if dir == "" {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(dir, "index.html")); err == nil {
-			return dir
+func (s *Server) consoleStaticSource(embedded fs.FS) fs.FS {
+	explicit := strings.TrimSpace(s.env("OPL_CONSOLE_DIST_DIR"))
+	if explicit != "" {
+		if info, err := os.Stat(filepath.Join(explicit, "index.html")); err == nil && info.Mode().IsRegular() {
+			return os.DirFS(explicit)
 		}
 	}
-	return "dist"
+	if embedded != nil {
+		if info, err := fs.Stat(embedded, "index.html"); err == nil && info.Mode().IsRegular() {
+			return embedded
+		}
+	}
+	for _, dir := range []string{"/app/dist", "dist", "../../dist", "../../../../dist"} {
+		if info, err := os.Stat(filepath.Join(dir, "index.html")); err == nil && info.Mode().IsRegular() {
+			return os.DirFS(dir)
+		}
+	}
+	return nil
 }
 
-func serveConsoleStaticFile(w http.ResponseWriter, r *http.Request, path string, cacheControl string) bool {
-	file, err := os.Open(path)
+func serveConsoleStaticFile(w http.ResponseWriter, r *http.Request, dist fs.FS, rel string, cacheControl string) bool {
+	rel = filepath.ToSlash(rel)
+	if dist == nil || !fs.ValidPath(rel) {
+		return false
+	}
+	opened, err := dist.Open(rel)
 	if err != nil {
 		return false
 	}
-	defer file.Close()
-	info, err := file.Stat()
+	defer opened.Close()
+	info, err := opened.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
+	file, seekable := opened.(io.ReadSeeker)
+	if !seekable {
+		data, err := io.ReadAll(opened)
+		if err != nil {
+			return false
+		}
+		file = bytes.NewReader(data)
+	}
 	w.Header().Set("Cache-Control", cacheControl)
-	if contentType := mime.TypeByExtension(filepath.Ext(path)); contentType != "" {
+	if contentType := mime.TypeByExtension(filepath.Ext(rel)); contentType != "" {
 		w.Header().Set("Content-Type", contentType)
 	}
-	if !compressibleConsoleStaticAsset(path) {
+	if !compressibleConsoleStaticAsset(rel) {
 		http.ServeContent(w, r, info.Name(), info.ModTime(), file)
 		return true
 	}

@@ -129,6 +129,7 @@ status=['// Code generated from the canonical API success codes; DO NOT EDIT.','
 for methods in api['paths'].values():
  for x in methods.values():
   if not isinstance(x,dict) or 'operationId' not in x: continue
+  if x.get('x-response-status-owner') == 'admin_system_handler': continue
   codes=sorted(int(c) for c in x.get('responses',{}) if str(c).startswith('2'))
   if not codes: continue
   action=x['operationId']
