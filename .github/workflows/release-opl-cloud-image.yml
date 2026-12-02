@@ -392,8 +392,15 @@ jobs:
           if ! gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$PRODUCT_SHA" --draft \
               --title "OPL Cloud $VERSION" --notes "Portable Cloud installation and Linux binaries for $PRODUCT_SHA. Verify SHA256SUMS before installation."
+          elif [ "$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
+            gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$PRODUCT_SHA" \
+              --title "OPL Cloud $VERSION" --notes "Portable Cloud installation and Linux binaries for $PRODUCT_SHA. Verify SHA256SUMS before installation."
           fi
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION" --jq .sha 2>/dev/null || printf '%s' "$PRODUCT_SHA")" = "$PRODUCT_SHA"
+          if [ "$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
+            test "$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)" = "$PRODUCT_SHA"
+          else
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION" --jq .sha)" = "$PRODUCT_SHA"
+          fi
           if current="$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}' 2>"$RUNNER_TEMP/registry-error")"; then
             test "$current" = "$DIGEST"
           else
