@@ -299,12 +299,15 @@ function DesktopCapabilitiesSummaryCard({ controller }: { controller: ConsoleCon
   );
 }
 
-function PageLink({ children, controller, path, className = "" }: { children: ReactNode; controller: ConsoleController; path: string; className?: string }) {
+function PageLink({ children, controller, path, className = "" }: { children: ReactNode; controller: Pick<ConsoleController, "navigate"> & Partial<Pick<ConsoleController, "prefetchRoute">>; path: string; className?: string }) {
+  const prefetch = () => {
+    if (typeof controller.prefetchRoute === "function") void controller.prefetchRoute(path);
+  };
   return <a
     className={className}
     href={path}
-    onFocus={() => void controller.prefetchRoute(path)}
-    onMouseEnter={() => void controller.prefetchRoute(path)}
+    onFocus={prefetch}
+    onMouseEnter={prefetch}
     onClick={(event) => { event.preventDefault(); controller.navigate(path); }}
   >{children}</a>;
 }

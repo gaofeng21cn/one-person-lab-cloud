@@ -52,6 +52,10 @@ function mobileNavigationLabel(item: (typeof customerMenu)[number] | (typeof adm
   return "mobileLabel" in item && typeof item.mobileLabel === "string" ? item.mobileLabel : item.label;
 }
 
+function prefetchConsoleRoute(controller: Pick<ConsoleController, "navigate"> & Partial<Pick<ConsoleController, "prefetchRoute">>, path: string) {
+  if (typeof controller.prefetchRoute === "function") void controller.prefetchRoute(path);
+}
+
 function NavigationLink({ controller, item, muted = false }: { controller: ConsoleController; item: (typeof customerMenu)[number] | (typeof adminMenu)[number]; muted?: boolean }) {
   const Icon = icons[item.icon] || LayoutDashboard;
   const active = isNavigationActive(controller.route, item.id);
@@ -61,8 +65,8 @@ function NavigationLink({ controller, item, muted = false }: { controller: Conso
       className={active ? "active" : ""}
       data-nav-muted={muted ? "true" : undefined}
       href={item.path}
-      onFocus={() => void controller.prefetchRoute(item.path)}
-      onMouseEnter={() => void controller.prefetchRoute(item.path)}
+      onFocus={() => prefetchConsoleRoute(controller, item.path)}
+      onMouseEnter={() => prefetchConsoleRoute(controller, item.path)}
       onClick={(event) => {
         event.preventDefault();
         controller.navigate(item.path);
@@ -175,8 +179,8 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
               className={!adminSurface ? "active" : ""}
               href="/console/overview"
               onClick={(event) => { event.preventDefault(); controller.navigate("/console/overview"); }}
-              onFocus={() => void controller.prefetchRoute("/console/overview")}
-              onMouseEnter={() => void controller.prefetchRoute("/console/overview")}
+              onFocus={() => prefetchConsoleRoute(controller, "/console/overview")}
+              onMouseEnter={() => prefetchConsoleRoute(controller, "/console/overview")}
             >
               个人工作台
             </a>
@@ -185,8 +189,8 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
               className={adminSurface ? "active" : ""}
               href="/admin/overview"
               onClick={(event) => { event.preventDefault(); controller.navigate("/admin/overview"); }}
-              onFocus={() => void controller.prefetchRoute("/admin/overview")}
-              onMouseEnter={() => void controller.prefetchRoute("/admin/overview")}
+              onFocus={() => prefetchConsoleRoute(controller, "/admin/overview")}
+              onMouseEnter={() => prefetchConsoleRoute(controller, "/admin/overview")}
             >
               平台管理
             </a>
@@ -246,8 +250,8 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
                 <Button
                   aria-label="消息"
                   onClick={() => controller.navigate("/console/announcements")}
-                  onFocus={() => void controller.prefetchRoute("/console/announcements")}
-                  onMouseEnter={() => void controller.prefetchRoute("/console/announcements")}
+                  onFocus={() => prefetchConsoleRoute(controller, "/console/announcements")}
+                  onMouseEnter={() => prefetchConsoleRoute(controller, "/console/announcements")}
                   size="sm"
                   uniform
                   variant="ghost"
