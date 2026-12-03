@@ -127,21 +127,43 @@ jobs:
         if: steps.plan.outputs.already_published != 'true'
         with:
           node-version: "26"
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+          cache: npm
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        if: steps.plan.outputs.already_published != 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: packages/contracts/proto/requirements.txt
+      - id: go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         if: steps.plan.outputs.already_published != 'true'
         with:
           go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+      - name: Restore contract generator binaries
+        if: steps.plan.outputs.already_published != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/go/bin/protoc-gen-go
+            ~/go/bin/protoc-gen-go-grpc
+          key: release-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go.outputs.go-version }}-contract-generators-v1.36.6-v1.5.1
       - name: Verify exact source
         if: steps.plan.outputs.already_published != 'true'
         run: |
-          python3 -m venv "$RUNNER_TEMP/contract-python"
-          "$RUNNER_TEMP/contract-python/bin/pip" install -r packages/contracts/proto/requirements.txt
-          export PYTHON="$RUNNER_TEMP/contract-python/bin/python"
-          export GOBIN="$RUNNER_TEMP/contract-generators"
+          python3 -m pip install -r packages/contracts/proto/requirements.txt
+          export PYTHON="$(command -v python3)"
+          export GOBIN="$(go env GOPATH)/bin"
+          mkdir -p "$GOBIN"
           export PATH="$GOBIN:$PATH"
-          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.6
-          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
-          npm ci --no-audit --no-fund
+          if [ ! -x "$GOBIN/protoc-gen-go" ]; then
+            go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.6
+          fi
+          if [ ! -x "$GOBIN/protoc-gen-go-grpc" ]; then
+            go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
+          fi
+          npm ci --prefer-offline --no-audit --no-fund
           npm run verify:local -- --group source
   build_platform:
     needs: [plan]
@@ -185,6 +207,7 @@ jobs:
           docker buildx build --platform "$PLATFORM" --build-arg VITE_CONSOLE_IDENTITY=cloud \
             --build-arg OPL_VERSION="$OPL_VERSION" --build-arg OPL_BUILD_TYPE=release --build-arg OPL_SOURCE_SHA="$OPL_SOURCE_SHA" \
             --label "org.opencontainers.image.revision=$OPL_SOURCE_SHA" --label "org.opencontainers.image.version=$OPL_VERSION" \
+            --cache-from "type=gha,scope=opl-cloud-$ARCH" --cache-to "type=gha,mode=max,scope=opl-cloud-$ARCH" \
             --provenance=false --sbom=false --metadata-file "$metadata" \
             --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true" .
           digest="$(jq -r '.["containerimage.digest"]' "$metadata")"
@@ -204,6 +227,7 @@ jobs:
           path: |
             image-${{ matrix.arch }}.digest
             opl-cloud-linux-${{ matrix.arch }}.tar.gz
+          compression-level: 0
           if-no-files-found: error
           retention-days: 30
   assemble_bundle:

@@ -24,18 +24,22 @@ import (
 )
 
 type sysupdateFixture struct {
-	t              *testing.T
-	server         *httptest.Server
-	latest         githubRelease
-	releases       []githubRelease
-	assets         map[string][]byte
-	workflowRuns   []workflowRun
-	dispatchBody   []byte
-	dispatchAuth   string
-	requestCounts  map[string]int
-	blockTag       <-chan struct{}
-	tagStarted     chan<- struct{}
-	tagStartedOnce sync.Once
+	t                *testing.T
+	server           *httptest.Server
+	latest           githubRelease
+	releases         []githubRelease
+	releasesETag     string
+	releasesStatus   int
+	lastIfNoneMatch  string
+	assets           map[string][]byte
+	workflowRuns     []workflowRun
+	workflowRunsAuth string
+	dispatchBody     []byte
+	dispatchAuth     string
+	requestCounts    map[string]int
+	blockTag         <-chan struct{}
+	tagStarted       chan<- struct{}
+	tagStartedOnce   sync.Once
 }
 
 func newSysupdateFixture(t *testing.T, latest githubRelease, releases []githubRelease) *sysupdateFixture {
@@ -59,6 +63,18 @@ func (f *sysupdateFixture) handler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/repos/cloud/releases" {
+		f.lastIfNoneMatch = r.Header.Get("If-None-Match")
+		if f.releasesStatus != 0 {
+			w.WriteHeader(f.releasesStatus)
+			return
+		}
+		if f.releasesETag != "" {
+			w.Header().Set("ETag", f.releasesETag)
+			if f.lastIfNoneMatch == f.releasesETag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+		}
 		writeSysupdateJSON(w, f.releases)
 		return
 	}
@@ -86,6 +102,7 @@ func (f *sysupdateFixture) handler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/runs") {
+		f.workflowRunsAuth = r.Header.Get("Authorization")
 		writeSysupdateJSON(w, struct {
 			WorkflowRuns []workflowRun `json:"workflow_runs"`
 		}{WorkflowRuns: f.workflowRuns})
@@ -277,23 +294,26 @@ func TestManagerStatusCachesReleasesAndComputesRollbackVersions(t *testing.T) {
 	if !second.Cached {
 		t.Fatalf("second status=%+v, want cached", second)
 	}
-	if got := fixture.requestCounts["GET /repos/cloud/releases/latest"]; got != 1 {
-		t.Fatalf("latest calls=%d, want 1 while cached", got)
+	if got := fixture.requestCounts["GET /repos/cloud/releases"]; got != 1 {
+		t.Fatalf("releases calls=%d, want 1 while cached", got)
+	}
+	if got := fixture.requestCounts["GET /repos/cloud/releases/latest"]; got != 0 {
+		t.Fatalf("releases/latest calls=%d, want 0", got)
 	}
 	forced, err := manager.Status(context.Background(), true)
 	if err != nil {
 		t.Fatalf("forced status: %v", err)
 	}
-	if forced.Cached || fixture.requestCounts["GET /repos/cloud/releases/latest"] != 2 {
-		t.Fatalf("forced status=%+v calls=%d", forced, fixture.requestCounts["GET /repos/cloud/releases/latest"])
+	if forced.Cached || fixture.requestCounts["GET /repos/cloud/releases"] != 2 {
+		t.Fatalf("forced status=%+v calls=%d", forced, fixture.requestCounts["GET /repos/cloud/releases"])
 	}
 	setNow(time.Date(2026, 12, 2, 0, 21, 0, 0, time.UTC))
 	expired, err := manager.Status(context.Background(), false)
 	if err != nil {
 		t.Fatalf("expired status: %v", err)
 	}
-	if expired.Cached || fixture.requestCounts["GET /repos/cloud/releases/latest"] != 3 {
-		t.Fatalf("expired status=%+v calls=%d", expired, fixture.requestCounts["GET /repos/cloud/releases/latest"])
+	if expired.Cached || fixture.requestCounts["GET /repos/cloud/releases"] != 3 {
+		t.Fatalf("expired status=%+v calls=%d", expired, fixture.requestCounts["GET /repos/cloud/releases"])
 	}
 }
 
@@ -466,15 +486,15 @@ func TestManagerPrepareRestartUsesInjectedExitAndRejectsOtherModes(t *testing.T)
 
 func TestManagerGitHubWorkflowDispatchAndActiveRunReadback(t *testing.T) {
 	latest := sysupdateRelease("v0.2.0")
-	fixture := newSysupdateFixture(t, latest, []githubRelease{latest})
-	fixture.workflowRuns = []workflowRun{{Status: "in_progress", HTMLURL: "https://github.com/org/instance/actions/runs/42", Created: "2026-12-02T00:00:00Z"}}
+	fixture := newSysupdateFixture(t, latest, []githubRelease{latest, sysupdateRelease("v0.0.9")})
+	now, setNow := sysupdateClock(time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC))
 	values := map[string]string{
 		"OPL_SYSTEM_UPDATE_MODE":        ModeGitHub,
 		"OPL_INSTANCE_UPGRADE_REPO":     "org/instance",
 		"OPL_INSTANCE_UPGRADE_TOKEN":    "token-1",
 		"OPL_INSTANCE_UPGRADE_WORKFLOW": "install-upgrade.yml",
 	}
-	manager := New(Config{Env: sysupdateEnv(values), BaseURL: fixture.server.URL, ReleaseRepo: "cloud", RunningVersion: "v0.1.0", Now: time.Now})
+	manager := New(Config{Env: sysupdateEnv(values), BaseURL: fixture.server.URL, ReleaseRepo: "cloud", RunningVersion: "v0.1.0", Now: now})
 	result, err := manager.Update(context.Background(), "")
 	if err != nil || result.Status != "dispatched" || result.WorkflowURL == "" {
 		t.Fatalf("dispatch result=%+v error=%v", result, err)
@@ -486,15 +506,103 @@ func TestManagerGitHubWorkflowDispatchAndActiveRunReadback(t *testing.T) {
 	if err := json.Unmarshal(fixture.dispatchBody, &payload); err != nil {
 		t.Fatalf("dispatch payload: %v", err)
 	}
-	if payload.Ref != "main" || payload.Inputs["installation_mode"] != "upgrade" || payload.Inputs["release_tag"] != "v0.2.0" || fixture.dispatchAuth != "Bearer token-1" {
+	if payload.Ref != "main" || payload.Inputs["installation_mode"] != "upgrade" || payload.Inputs["release_tag"] != "v0.2.0" || payload.Inputs["allow_downgrade"] != "" || fixture.dispatchAuth != "Bearer token-1" {
 		t.Fatalf("dispatch payload=%+v auth=%q", payload, fixture.dispatchAuth)
 	}
+
+	// Optimistic readback during webhook registration gap (empty /runs).
+	optimistic, err := manager.Status(context.Background(), false)
+	if err != nil {
+		t.Fatalf("optimistic status: %v", err)
+	}
+	if optimistic.ActiveOperation == nil || optimistic.ActiveOperation.Status != "dispatched" || optimistic.ActiveOperation.TargetVersion != "v0.2.0" {
+		t.Fatalf("optimistic status=%+v", optimistic.ActiveOperation)
+	}
+	if fixture.workflowRunsAuth != "Bearer token-1" {
+		t.Fatalf("workflow status auth=%q, want Bearer token-1", fixture.workflowRunsAuth)
+	}
+
+	// Duplicate Update for same target is refused while within dedup/grace window.
+	if _, err := manager.Update(context.Background(), "v0.2.0"); sysupdateErrorCode(t, err) != "update_in_progress" {
+		t.Fatalf("duplicate dispatch error=%v, want update_in_progress", err)
+	}
+
+	// Once GitHub registers the queued run, Status preserves targetVersion during grace window.
+	fixture.workflowRuns = []workflowRun{{Status: "queued", HTMLURL: "https://github.com/org/instance/actions/runs/42", Created: "2026-12-03T00:00:02Z"}}
+	queuedStatus, err := manager.Status(context.Background(), false)
+	if err != nil {
+		t.Fatalf("queued status: %v", err)
+	}
+	if queuedStatus.ActiveOperation == nil || queuedStatus.ActiveOperation.Status != "queued" || queuedStatus.ActiveOperation.TargetVersion != "v0.2.0" || queuedStatus.ActiveOperation.WorkflowURL != fixture.workflowRuns[0].HTMLURL {
+		t.Fatalf("queued status=%+v", queuedStatus.ActiveOperation)
+	}
+
+	// Transitions cleanly to in_progress and blocks concurrent Update / Rollback.
+	fixture.workflowRuns[0].Status = "in_progress"
 	status, err := manager.Status(context.Background(), false)
 	if err != nil {
 		t.Fatalf("workflow status: %v", err)
 	}
 	if status.UpdateMode != ModeGitHub || status.ActiveOperation == nil || status.ActiveOperation.Status != "in_progress" || status.ActiveOperation.WorkflowURL != fixture.workflowRuns[0].HTMLURL {
 		t.Fatalf("workflow status=%+v", status)
+	}
+	if _, err := manager.Update(context.Background(), ""); sysupdateErrorCode(t, err) != "update_in_progress" {
+		t.Fatalf("overlapping update error=%v, want update_in_progress", err)
+	}
+	if _, err := manager.Rollback(context.Background(), "v0.0.9"); sysupdateErrorCode(t, err) != "update_in_progress" {
+		t.Fatalf("overlapping rollback error=%v, want update_in_progress", err)
+	}
+
+	// Once workflow finishes and grace window elapses, Rollback passes allow_downgrade=true.
+	fixture.workflowRuns[0].Status = "completed"
+	setNow(now().Add(dispatchGraceWindow + time.Second))
+	cleared, err := manager.Status(context.Background(), false)
+	if err != nil || cleared.ActiveOperation != nil {
+		t.Fatalf("cleared status=%+v err=%v", cleared.ActiveOperation, err)
+	}
+	rollbackResult, err := manager.Rollback(context.Background(), "v0.0.9")
+	if err != nil || rollbackResult.Status != "dispatched" {
+		t.Fatalf("rollback result=%+v err=%v", rollbackResult, err)
+	}
+	if err := json.Unmarshal(fixture.dispatchBody, &payload); err != nil {
+		t.Fatalf("rollback payload: %v", err)
+	}
+	if payload.Inputs["release_tag"] != "v0.0.9" || payload.Inputs["allow_downgrade"] != "true" {
+		t.Fatalf("rollback inputs=%+v", payload.Inputs)
+	}
+}
+
+func TestManagerReleasesUsesETag304AndStaleCacheFallback(t *testing.T) {
+	latest := sysupdateRelease("v0.4.0")
+	fixture := newSysupdateFixture(t, latest, []githubRelease{latest, sysupdateRelease("v0.2.0")})
+	fixture.releasesETag = `W/"rel-v040"`
+	now, setNow := sysupdateClock(time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC))
+	manager := New(Config{
+		Env:            sysupdateEnv(map[string]string{"OPL_SYSTEM_UPDATE_MODE": ModeReadonly}),
+		BaseURL:        fixture.server.URL,
+		ReleaseRepo:    "cloud",
+		RunningVersion: "v0.3.0",
+		Now:            now,
+	})
+
+	first, err := manager.Status(context.Background(), false)
+	if err != nil || first.LatestVersion != "v0.4.0" || !first.HasUpdate || first.Cached {
+		t.Fatalf("first status=%+v err=%v", first, err)
+	}
+	forced, err := manager.Status(context.Background(), true)
+	if err != nil || forced.LatestVersion != "v0.4.0" || forced.Cached || fixture.lastIfNoneMatch != `W/"rel-v040"` {
+		t.Fatalf("forced 304 status=%+v ifNoneMatch=%q err=%v", forced, fixture.lastIfNoneMatch, err)
+	}
+
+	// Expire TTL and simulate GitHub 503; stale cache preserves LatestVersion & RollbackVersions with a warning.
+	setNow(now().Add(releaseCacheTTL + time.Minute))
+	fixture.releasesStatus = http.StatusServiceUnavailable
+	degraded, err := manager.Status(context.Background(), false)
+	if err != nil {
+		t.Fatalf("degraded status err=%v", err)
+	}
+	if degraded.LatestVersion != "v0.4.0" || !degraded.HasUpdate || !degraded.Cached || degraded.Warning == "" || len(degraded.RollbackVersions) != 1 {
+		t.Fatalf("degraded status=%+v", degraded)
 	}
 }
 

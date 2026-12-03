@@ -1083,7 +1083,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                             ) : null}
                             <span className={`account-avatar ${isAdmin ? "account-avatar--admin" : ""}`} aria-hidden="true">{(account.email[0] || "?").toUpperCase()}</span>
                             <span className="operator-account-identity__text">
-                              <strong>{account.email}</strong>
+                              <strong title={account.email}>{account.email}</strong>
                               <small className="account-identity-meta">
                                 {isAdmin ? <span className="account-role-pill account-role-pill--admin">管理员</span> : null}
                                 <Badge color={segmentTone(account.segment)}>{segmentLabel(account.segment)}</Badge>
@@ -1236,7 +1236,7 @@ function WorkspacePlan({ workspace }: { workspace: WorkspaceDTO | null }) {
   const rate = workspace?.dailyUSDMicros ? "日封顶 " + formatDailyUsdPrice(workspace.dailyUSDMicros)
     : workspace?.totalUsdMicros !== undefined ? formatUsdMicros(workspace.totalUsdMicros) + " / 月" : "";
   return <div className="workspace-cell-stack">
-    <span>{plan || "—"}</span>
+    <span className="workspace-identifier" title={plan || undefined}>{plan || "—"}</span>
     {rate ? <small>{rate}</small> : null}
     {workspace?.paidThrough ? <small>至 {formatDate(workspace.paidThrough)}</small> : null}
   </div>;

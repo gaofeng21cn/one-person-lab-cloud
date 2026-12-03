@@ -40,10 +40,17 @@
   color: var(--color-text-warning);
 }
 
-.admin-version-trigger.needs-restart {
+.admin-version-trigger.needs-restart,
+.admin-version-trigger.is-updating {
   border-color: var(--color-border-primary);
   background: var(--color-background-primary-soft);
   color: var(--color-text-primary);
+}
+
+.admin-version-trigger.version-advanced {
+  border-color: var(--color-border-success);
+  background: var(--color-background-success-soft);
+  color: var(--color-text-success);
 }
 
 .admin-version-dot {
@@ -58,6 +65,29 @@
 
 .admin-version-dot.restart {
   background: var(--blue-500);
+}
+
+.admin-version-dot.updating {
+  background: var(--blue-500);
+  animation: adminVersionPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes adminVersionPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-version-dot.updating {
+    animation: none;
+  }
 }
 
 .admin-version-popover {
@@ -169,6 +199,13 @@
   border-color: var(--color-border-success);
   background: var(--color-background-success-soft);
   color: var(--color-text-success);
+}
+
+.admin-version-banner-row {
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .admin-version-card {
