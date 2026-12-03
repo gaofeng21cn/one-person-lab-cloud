@@ -1551,6 +1551,12 @@ table {
   background: var(--color-border);
 }
 
+@media (max-width: 1560px) {
+  .accounts-master-detail.has-inspector .operator-accounts-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .operator-accounts-summary__cell {
   display: grid;
   min-width: 0;
@@ -1595,6 +1601,11 @@ table {
   border-bottom: 1px solid var(--color-border);
   background: var(--gray-25);
   padding: 14px var(--space-panel-x);
+}
+
+.operator-accounts-toolbar--form {
+  align-items: flex-end;
+  justify-content: flex-start;
 }
 
 .operator-accounts-search {
@@ -2785,11 +2796,11 @@ table {
 .operator-accounts-batchbar {
   display: grid;
   gap: 12px;
-  margin: 14px var(--space-panel-x);
-  border: 1px solid var(--color-border);
+  margin: 12px var(--space-panel-x);
+  border: 1px solid var(--color-border-info);
   border-radius: 10px;
-  background: var(--gray-25);
-  padding: 14px 18px;
+  background: color-mix(in srgb, var(--action) 4%, var(--color-surface));
+  padding: 12px 16px;
 }
 
 .operator-accounts-batchbar__head {
@@ -2800,17 +2811,58 @@ table {
   gap: 8px 12px;
 }
 
+.operator-accounts-batchbar__head-left {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
 .operator-accounts-batchbar__controls {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 10px 12px;
+}
+
+.operator-accounts-batchbar__controls > .console-field {
+  flex: 1 1 200px;
+  max-width: 280px;
+}
+
+.operator-accounts-batchbar__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.operator-account-th-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.operator-account-table tbody tr:hover td:first-child {
+  background: var(--gray-25);
+}
+
+.operator-account-table tbody tr.is-selected td:first-child {
+  background: var(--blue-25);
 }
 
 .account-select-box {
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
+}
+
+.operator-account-mobile-card__identity {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 10px;
 }
 
 .account-heuristic-tag {
@@ -3167,7 +3219,11 @@ table {
   align-items: center;
   flex-wrap: wrap;
   max-inline-size: 100%;
-  gap: 6px;
+  gap: 5px;
+}
+
+.operator-account-table .capability-icon-matrix {
+  flex-wrap: nowrap;
 }
 
 .capability-icon-slot {
@@ -3198,7 +3254,9 @@ table {
   color: var(--color-text-success);
 }
 
-.capability-icon-slot__override {
+.capability-icon-slot__override,
+.capability-icon-slot.is-override::after {
+  content: "";
   position: absolute;
   top: 3px;
   right: 3px;
@@ -3287,7 +3345,8 @@ table {
   padding: 10px 12px;
 }
 
-.inspector-ledger-item__row {
+.inspector-ledger-item__row,
+.inspector-ledger-item__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3296,6 +3355,10 @@ table {
 }
 
 .inspector-ledger-item__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   color: var(--color-text-tertiary);
   font-size: var(--font-text-xs);
   overflow: hidden;

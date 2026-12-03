@@ -31,7 +31,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes("node_modules")) return "vendor";
+          if (id.includes("node_modules") && !/\.(?:css|less|sass|scss|styl|stylus|pcss|postcss)(?:$|\?)/.test(id)) {
+            return "vendor";
+          }
           return undefined;
         }
       }

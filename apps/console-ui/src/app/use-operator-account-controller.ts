@@ -33,7 +33,7 @@ import type {
 } from "../api/dtos.ts";
 import { authorizationFailureState } from "./authorization-error.ts";
 import { requestConfirm, requestPrompt } from "./confirm-dialog-store.ts";
-import type { OperatorAccountController, RemoteState } from "./console-controller-types.ts";
+import type { BatchAccountCapabilityKey, OperatorAccountController, RemoteState } from "./console-controller-types.ts";
 import {
   accountCommandSucceeded,
   accountIdentity,
@@ -865,14 +865,14 @@ export function useOperatorAccountController({
 
   const setAccountClassification = useCallback(async (
     accountId: string,
-    input: { segment: OperatorAccountSegment; billingGroup?: string; notes?: string; reason: string }
+    input: { segment: OperatorAccountSegment; billingGroup?: string; notes?: string; reason?: string }
   ) => {
     const session = currentSession();
     const account = currentAccount(accountId);
     if (!session || !activeRef.current || !account) return false;
-    const reason = input.reason.trim();
-    if (!reason || Array.from(reason).length > 200) {
-      flash("请填写 1 至 200 字的分类变更原因", "danger");
+    const reason = (input.reason ?? "").trim() || "operator_console";
+    if (Array.from(reason).length > 200) {
+      flash("分类变更备注不能超过 200 字", "danger");
       return false;
     }
     const targetId = String(account.sub2apiUserId || accountId).trim();
@@ -914,13 +914,13 @@ export function useOperatorAccountController({
 
   const batchSetAccountClassifications = useCallback(async (
     actorIds: string[],
-    input: { segment: OperatorAccountSegment; billingGroup?: string; reason: string }
+    input: { segment: OperatorAccountSegment; billingGroup?: string; reason?: string }
   ) => {
     const session = currentSession();
     if (!session || !activeRef.current || batchClaim.current !== null || actorIds.length === 0) return false;
-    const reason = input.reason.trim();
-    if (!reason || Array.from(reason).length > 200) {
-      flash("请填写 1 至 200 字的批量分类原因", "danger");
+    const reason = (input.reason ?? "").trim() || "operator_batch_console";
+    if (Array.from(reason).length > 200) {
+      flash("批量分类备注不能超过 200 字", "danger");
       return false;
     }
     const confirmed = await requestConfirm({
@@ -971,18 +971,93 @@ export function useOperatorAccountController({
         setBatchBusy(false);
       }
     }
-  }, [currentSession, flash, loadPage, mutationError, requestOwnsScope]);
+  }, [currentAccount, currentSession, flash, loadPage, mutationError, requestOwnsScope]);
+
+  const batchSetAccountCapability = useCallback(async (
+    accountIds: string[],
+    capability: BatchAccountCapabilityKey,
+    enabled: boolean
+  ) => {
+    const session = currentSession();
+    if (!session || !activeRef.current || batchClaim.current !== null || accountIds.length === 0) return false;
+    const capabilityLabels: Record<BatchAccountCapabilityKey, string> = {
+      workspace_purchase: "Workspace 新购资格",
+      link_relay: "OPL Link 云端中转",
+      link_remote: "OPL Link 直连",
+      llm_gateway: "OPL Gateway",
+      netfleet_cloud: "OPL NetFleet Cloud"
+    };
+    const capabilityLabel = capabilityLabels[capability];
+    const actionVerb = enabled ? "开启" : "关闭";
+    const confirmed = await requestConfirm({
+      title: `批量${actionVerb}「${capabilityLabel}」（${accountIds.length} 位）`,
+      description: `确认为选中的 ${accountIds.length} 位用户批量${actionVerb}「${capabilityLabel}」权限？`,
+      confirmLabel: `确认批量${actionVerb}`,
+      tone: enabled ? "primary" : "danger"
+    });
+    if (!confirmed) return false;
+    const claim = Symbol("batch-capability");
+    batchClaim.current = claim;
+    setBatchBusy(true);
+    const scope = scopeGeneration.current;
+    const userId = session.user.id;
+    const csrfToken = session.csrfToken;
+    const activeSegment = segmentRef.current;
+    const activePage = pageRef.current;
+    try {
+      const resolvedTargetIds = Array.from(new Set(accountIds.map((id) => {
+        const account = currentAccount(id);
+        return String(account?.sub2apiUserId || account?.actorId || id).trim();
+      }).filter(Boolean)));
+      const reason = "operator_batch_console";
+      let updatedCount = 0;
+      for (const targetId of resolvedTargetIds) {
+        const idempotencyKey = `batch-capability:${capability}:${targetId}:${crypto.randomUUID()}`;
+        if (capability === "workspace_purchase") {
+          const result = await setOperatorWorkspacePurchaseEligibilityCommand(targetId, enabled, reason, csrfToken, idempotencyKey);
+          if (!eligibilityCommandSucceeded(result, targetId, enabled)) {
+            throw new Error("operator_account_eligibility_identity_mismatch");
+          }
+        } else if (capability === "link_relay") {
+          const result = await setOperatorLinkRelayEntitlementCommand(targetId, enabled, reason, csrfToken, idempotencyKey);
+          if (!linkRelayCommandSucceeded(result, targetId, enabled)) {
+            throw new Error("operator_account_link_relay_identity_mismatch");
+          }
+        } else {
+          const result = await setOperatorServiceEntitlementCommand(targetId, capability, enabled, reason, csrfToken, idempotencyKey);
+          if (!serviceEntitlementCommandSucceeded(result, targetId, capability, enabled)) {
+            throw new Error("operator_account_service_entitlement_identity_mismatch");
+          }
+        }
+        updatedCount += 1;
+      }
+      if (batchClaim.current !== claim || !requestOwnsScope(scope, userId, csrfToken)) return false;
+      await loadPage(session, activePage, activeSegment);
+      flash(`已批量${actionVerb} ${updatedCount} 位用户的「${capabilityLabel}」`);
+      return true;
+    } catch (error) {
+      if (batchClaim.current === claim && requestOwnsScope(scope, userId, csrfToken)) {
+        flash(mutationError(error), "danger");
+      }
+      return false;
+    } finally {
+      if (batchClaim.current === claim) {
+        batchClaim.current = null;
+        setBatchBusy(false);
+      }
+    }
+  }, [currentAccount, currentSession, flash, loadPage, mutationError, requestOwnsScope]);
 
   const enrollGatewayAccount = useCallback(async (
     accountId: string,
-    input: { segment: EnrollableAccountSegment; name?: string; billingGroup?: string; notes?: string; reason: string }
+    input: { segment: EnrollableAccountSegment; name?: string; billingGroup?: string; notes?: string; reason?: string }
   ) => {
     const session = currentSession();
     const account = currentAccount(accountId);
     if (!session || !activeRef.current || !account) return false;
-    const reason = input.reason.trim();
-    if (!reason || Array.from(reason).length > 200) {
-      flash("请填写 1 至 200 字的纳管原因", "danger");
+    const reason = (input.reason ?? "").trim() || "operator_enroll_cloud";
+    if (Array.from(reason).length > 200) {
+      flash("纳管备注不能超过 200 字", "danger");
       return false;
     }
     const targetId = String(account.sub2apiUserId || accountId).trim();
@@ -1033,7 +1108,9 @@ export function useOperatorAccountController({
         ? "确认停用该用户的个人租户？停用后其工作空间将同步受限，记录由所有者写审计留痕。"
         : "确认恢复该用户的个人租户？仅恢复随本次停用受限的个人工作空间。",
       label: "原因",
-      placeholder: action === "suspend" ? "例如：账户风控或欠费暂停" : "例如：已完成核查恢复正常",
+      optional: true,
+      defaultValue: "operator_console",
+      placeholder: action === "suspend" ? "可选备注，例如：账户风控或欠费暂停" : "可选备注，例如：已完成核查恢复正常",
       confirmLabel: action === "suspend" ? "确认停用" : "确认恢复"
     }))?.trim() || "";
     if (!reason) return false;
@@ -1114,6 +1191,7 @@ export function useOperatorAccountController({
     setPackageEntitlement,
     setAccountClassification,
     batchSetAccountClassifications,
+    batchSetAccountCapability,
     enrollGatewayAccount,
     suspendTenantLifecycle,
     reenableTenantLifecycle,

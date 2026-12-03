@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"google.golang.org/protobuf/proto"
 
@@ -44,6 +45,13 @@ func validAccountSegment(segment string) bool {
 	}
 }
 
+func defaultOperatorReason(raw, fallback string) string {
+	if trimmed := strings.TrimSpace(raw); trimmed != "" {
+		return trimmed
+	}
+	return fallback
+}
+
 func (s *Server) registerOperatorAccountClassificationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v2/operator/accounts/{actorId}/classification", operatorAccountCommand(
 		s, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETACCOUNTCLASSIFICATION, true,
@@ -51,7 +59,7 @@ func (s *Server) registerOperatorAccountClassificationRoutes(mux *http.ServeMux)
 			return s.tenant.SetAccountClassification(ctx, &api.SetAccountClassificationRpcRequest{
 				Context: call, TargetActorId: actorID, Body: &api.SetAccountClassificationRequest{
 					ConfirmationAccountId: input.ConfirmationAccountID, Segment: input.Segment,
-					BillingGroup: input.BillingGroup, Notes: input.Notes, Reason: input.Reason,
+					BillingGroup: input.BillingGroup, Notes: input.Notes, Reason: defaultOperatorReason(input.Reason, "operator_console"),
 				},
 			})
 		}))
@@ -60,7 +68,7 @@ func (s *Server) registerOperatorAccountClassificationRoutes(mux *http.ServeMux)
 		func(ctx context.Context, call *api.CallContext, _ string, input operatorBatchClassificationInput) (proto.Message, error) {
 			return s.tenant.BatchSetAccountClassifications(ctx, &api.BatchSetAccountClassificationsRpcRequest{
 				Context: call, Body: &api.BatchSetAccountClassificationsRequest{
-					ActorIds: input.ActorIDs, Segment: input.Segment, BillingGroup: input.BillingGroup, Reason: input.Reason,
+					ActorIds: input.ActorIDs, Segment: input.Segment, BillingGroup: input.BillingGroup, Reason: defaultOperatorReason(input.Reason, "operator_batch_console"),
 				},
 			})
 		}))
@@ -70,7 +78,7 @@ func (s *Server) registerOperatorAccountClassificationRoutes(mux *http.ServeMux)
 			return s.tenant.EnrollGatewayAccount(ctx, &api.EnrollGatewayAccountRpcRequest{
 				Context: call, TargetActorId: actorID, Body: &api.EnrollGatewayAccountRequest{
 					ConfirmationAccountId: input.ConfirmationAccountID, Segment: input.Segment, Name: input.Name,
-					BillingGroup: input.BillingGroup, Notes: input.Notes, Reason: input.Reason,
+					BillingGroup: input.BillingGroup, Notes: input.Notes, Reason: defaultOperatorReason(input.Reason, "operator_enroll_cloud"),
 				},
 			})
 		}))

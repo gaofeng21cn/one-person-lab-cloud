@@ -18,6 +18,8 @@ export interface PromptDialogOptions {
   placeholder?: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  optional?: boolean;
+  defaultValue?: string;
 }
 
 export type ActiveConfirmRequest =

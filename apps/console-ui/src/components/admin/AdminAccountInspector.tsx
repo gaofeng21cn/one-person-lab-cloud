@@ -303,26 +303,22 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
 
   const submitClassification = (event: FormEvent) => {
     event.preventDefault();
-    if (busy || !classForm.reason.trim()) return;
+    if (busy) return;
     void controller.operatorAccounts.setAccountClassification(account.accountId, {
       segment: classForm.segment,
       billingGroup: classForm.billingGroup,
-      notes: classForm.notes,
-      reason: classForm.reason
-    }).then((ok) => {
-      if (ok) setClassForm((cur) => ({ ...cur, reason: "" }));
+      notes: classForm.notes
     });
   };
 
   const submitEnroll = (event: FormEvent) => {
     event.preventDefault();
-    if (busy || !enrollForm.reason.trim()) return;
+    if (busy) return;
     void controller.operatorAccounts.enrollGatewayAccount(account.accountId, {
       segment: enrollForm.segment,
       ...(enrollForm.name.trim() ? { name: enrollForm.name.trim() } : {}),
       billingGroup: enrollForm.billingGroup,
-      notes: enrollForm.notes,
-      reason: enrollForm.reason
+      notes: enrollForm.notes
     }).then((ok) => {
       if (ok) setEnrollOpen(false);
     });
@@ -483,18 +479,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                     value={classForm.notes}
                   />
                   <div className="inspector-classification-actions">
-                    <Field
-                      label="分类变更原因"
-                      maxLength={200}
-                      onChange={(event) => {
-                        const value = event.currentTarget.value;
-                        setClassForm((cur) => ({ ...cur, reason: value }));
-                      }}
-                      placeholder="填写变更原因"
-                      required
-                      value={classForm.reason}
-                    />
-                    <Button busy={busy} color="primary" disabled={busy || !classForm.reason.trim()} size="sm" type="submit">
+                    <Button busy={busy} color="primary" disabled={busy} size="sm" type="submit">
                       保存分组
                     </Button>
                   </div>
@@ -541,17 +526,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                           />
                         </div>
                         <div className="inspector-classification-actions">
-                          <Field
-                            label="绑定原因"
-                            maxLength={200}
-                            onChange={(event) => {
-                              const value = event.currentTarget.value;
-                              setEnrollForm((cur) => ({ ...cur, reason: value }));
-                            }}
-                            required
-                            value={enrollForm.reason}
-                          />
-                          <Button busy={busy} color="primary" disabled={busy || !enrollForm.reason.trim()} size="sm" type="submit">
+                          <Button busy={busy} color="primary" disabled={busy} size="sm" type="submit">
                             确认绑定
                           </Button>
                         </div>
@@ -955,17 +930,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                             />
                           </div>
                           <div className="inspector-classification-actions">
-                            <Field
-                              label="绑定原因"
-                              maxLength={200}
-                              onChange={(event) => {
-                                const value = event.currentTarget.value;
-                                setEnrollForm((cur) => ({ ...cur, reason: value }));
-                              }}
-                              required
-                              value={enrollForm.reason}
-                            />
-                            <Button busy={busy} color="primary" disabled={busy || !enrollForm.reason.trim()} size="sm" type="submit">
+                            <Button busy={busy} color="primary" disabled={busy} size="sm" type="submit">
                               确认绑定
                             </Button>
                           </div>

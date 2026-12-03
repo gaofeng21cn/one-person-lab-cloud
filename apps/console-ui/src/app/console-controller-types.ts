@@ -198,6 +198,13 @@ export interface BillingController {
   previousPage: () => Promise<void>;
 }
 
+export type BatchAccountCapabilityKey =
+  | "workspace_purchase"
+  | "link_relay"
+  | "link_remote"
+  | "llm_gateway"
+  | "netfleet_cloud";
+
 export interface OperatorAccountController {
   accounts: RemoteState<SourceEnvelope<OperatorAccountPageDTO>>;
   softwarePackages: RemoteState<SourceEnvelope<OperatorSoftwarePackageCatalogDTO>>;
@@ -233,15 +240,20 @@ export interface OperatorAccountController {
   setPackageEntitlement: (accountId: string, packageId: string, enabled: boolean) => Promise<boolean>;
   setAccountClassification: (
     accountId: string,
-    input: { segment: OperatorAccountSegment; billingGroup?: string; notes?: string; reason: string }
+    input: { segment: OperatorAccountSegment; billingGroup?: string; notes?: string; reason?: string }
   ) => Promise<boolean>;
   batchSetAccountClassifications: (
     actorIds: string[],
-    input: { segment: OperatorAccountSegment; billingGroup?: string; reason: string }
+    input: { segment: OperatorAccountSegment; billingGroup?: string; reason?: string }
+  ) => Promise<boolean>;
+  batchSetAccountCapability: (
+    accountIds: string[],
+    capability: BatchAccountCapabilityKey,
+    enabled: boolean
   ) => Promise<boolean>;
   enrollGatewayAccount: (
     accountId: string,
-    input: { segment: EnrollableAccountSegment; name?: string; billingGroup?: string; notes?: string; reason: string }
+    input: { segment: EnrollableAccountSegment; name?: string; billingGroup?: string; notes?: string; reason?: string }
   ) => Promise<boolean>;
   suspendTenantLifecycle: (tenantId: string, accountId: string, reason: string) => Promise<boolean>;
   reenableTenantLifecycle: (tenantId: string, accountId: string, reason: string) => Promise<boolean>;

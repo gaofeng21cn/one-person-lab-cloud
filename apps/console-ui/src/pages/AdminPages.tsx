@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
-import type { OperatorAnnouncementController, OperatorResourceReadController } from "../app/console-controller-types.ts";
+import type { BatchAccountCapabilityKey, OperatorAnnouncementController, OperatorResourceReadController } from "../app/console-controller-types.ts";
 import {
   activePackageEntitlementIds,
   heuristicClassificationSuggestion,
@@ -533,10 +533,12 @@ function AccountCapabilityIcons({ account }: { account: OperatorAccountDTO }) {
   );
 }
 
-function OperatorAccountMobileCard({ account, selected, onInspect }: {
+function OperatorAccountMobileCard({ account, checked, selected, onInspect, onToggleSelect }: {
   account: OperatorAccountDTO;
+  checked: boolean;
   selected: boolean;
   onInspect: (account: OperatorAccountDTO) => void;
+  onToggleSelect: (accountId: string, checked: boolean) => void;
 }) {
   const isAdmin = isOperatorPlatformAdmin(account);
   const suggestion = heuristicClassificationSuggestion(account);
@@ -546,13 +548,22 @@ function OperatorAccountMobileCard({ account, selected, onInspect }: {
       onClick={() => onInspect(account)}
     >
       <header className="operator-object-card__header">
-        <span>
-          <strong>{account.email}</strong>
-          <small className="account-identity-meta">
-            {isAdmin ? <span className="account-role-pill account-role-pill--admin">管理员</span> : null}
-            <Badge color={segmentTone(account.segment)}>{segmentLabel(account.segment)}</Badge>
-            {suggestion ? <span className="account-heuristic-tag">{suggestion.badge}</span> : null}
-          </small>
+        <span className="operator-account-mobile-card__identity">
+          <span className="account-select-box" onClick={(event) => event.stopPropagation()}>
+            <Checkbox
+              checked={checked}
+              label={<span className="sr-only">选择 {account.email}</span>}
+              onChange={(nextChecked) => onToggleSelect(account.accountId, nextChecked)}
+            />
+          </span>
+          <span>
+            <strong>{account.email}</strong>
+            <small className="account-identity-meta">
+              {isAdmin ? <span className="account-role-pill account-role-pill--admin">管理员</span> : null}
+              <Badge color={segmentTone(account.segment)}>{segmentLabel(account.segment)}</Badge>
+              {suggestion ? <span className="account-heuristic-tag">{suggestion.badge}</span> : null}
+            </small>
+          </span>
         </span>
         <Badge color={statusTone(account.status)}>
           <span aria-hidden="true" className={`ss-dot ${account.status === "active" ? "ss-dot--ok" : "ss-dot--bad"}`} />
@@ -834,9 +845,10 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [permissionFilter, setPermissionFilter] = useState<PermissionFilter>("all");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [batchMode, setBatchMode] = useState<"segment" | "capability">("segment");
   const [batchSegment, setBatchSegment] = useState<OperatorAccountSegment>("internal_staff");
   const [batchBillingGroup, setBatchBillingGroup] = useState("");
-  const [batchReason, setBatchReason] = useState("");
+  const [batchCapability, setBatchCapability] = useState<BatchAccountCapabilityKey>("workspace_purchase");
   const accountController = controller.operatorAccounts;
   const pageData = sourceData(accountController.accounts.value);
   const accounts = pageData?.items || [];
@@ -871,16 +883,21 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
   };
   const submitBatchClassification = async (event: FormEvent) => {
     event.preventDefault();
-    if (selectedIds.length === 0 || !batchReason.trim() || accountController.batchBusy) return;
+    if (selectedIds.length === 0 || accountController.batchBusy) return;
     const ok = await accountController.batchSetAccountClassifications(selectedIds, {
       segment: batchSegment,
-      ...(batchBillingGroup.trim() ? { billingGroup: batchBillingGroup.trim() } : {}),
-      reason: batchReason.trim()
+      ...(batchBillingGroup.trim() ? { billingGroup: batchBillingGroup.trim() } : {})
     });
     if (ok) {
       setSelectedIds([]);
-      setBatchReason("");
       setBatchBillingGroup("");
+    }
+  };
+  const submitBatchCapability = async (enabled: boolean) => {
+    if (selectedIds.length === 0 || accountController.batchBusy) return;
+    const ok = await accountController.batchSetAccountCapability(selectedIds, batchCapability, enabled);
+    if (ok) {
+      setSelectedIds([]);
     }
   };
 
@@ -967,7 +984,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
               });
               const selectableIds = filteredItems.map((item) => item.accountId);
               const allVisibleSelected = selectableIds.length > 0 && selectableIds.every((id) => selectedIds.includes(id));
-              const showBatchControls = accountController.segment === "other" || accountController.segment === "unclassified" || selectedIds.length > 0;
+              const showBatchControls = selectedIds.length > 0;
 
               return <>
                 <div className="operator-accounts-summary">
@@ -996,14 +1013,28 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                 {showBatchControls ? (
                   <form className="operator-accounts-batchbar" onSubmit={submitBatchClassification}>
                     <div className="operator-accounts-batchbar__head">
-                      <Checkbox
-                        checked={allVisibleSelected}
-                        label={`全选当前筛选 (${formatCount(filteredItems.length)})`}
-                        onChange={(checked) => setSelectedIds(checked ? selectableIds : [])}
-                      />
-                      <span className="ss-telemetry-note">已选 {formatCount(selectedIds.length)} 位</span>
+                      <div className="operator-accounts-batchbar__head-left">
+                        <Checkbox
+                          checked={allVisibleSelected}
+                          label={`全选当前筛选 (${formatCount(filteredItems.length)})`}
+                          onChange={(checked) => setSelectedIds(checked ? selectableIds : [])}
+                        />
+                        <Badge color="info">已选 {formatCount(selectedIds.length)} 位</Badge>
+                        <SegmentedControl
+                          ariaLabel="批量操作模式"
+                          onChange={(mode) => setBatchMode(mode as "segment" | "capability")}
+                          options={[
+                            { value: "segment", label: "批量改分组" },
+                            { value: "capability", label: "批量改权限" }
+                          ]}
+                          value={batchMode}
+                        />
+                      </div>
+                      <Button onClick={() => setSelectedIds([])} size="sm" variant="ghost" type="button">
+                        清空选择
+                      </Button>
                     </div>
-                    {selectedIds.length > 0 ? (
+                    {batchMode === "segment" ? (
                       <div className="operator-accounts-batchbar__controls">
                         <Select
                           label="目标商业分组"
@@ -1023,24 +1054,50 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                           placeholder="例如：内部研发"
                           value={batchBillingGroup}
                         />
-                        <Field
-                          label="批处理原因"
-                          maxLength={200}
-                          onChange={(event) => setBatchReason(event.currentTarget.value)}
-                          placeholder="例如：核对存量高余额账号"
-                          required
-                          value={batchReason}
-                        />
-                        <div className="table-actions">
-                          <Button busy={accountController.batchBusy} color="primary" disabled={accountController.batchBusy || !batchReason.trim()} size="sm" type="submit">
+                        <div className="operator-accounts-batchbar__actions">
+                          <Button busy={accountController.batchBusy} color="primary" disabled={accountController.batchBusy} size="sm" type="submit">
                             批量确认分类（{formatCount(selectedIds.length)}）
-                          </Button>
-                          <Button onClick={() => setSelectedIds([])} size="sm" variant="ghost" type="button">
-                            清空选择
                           </Button>
                         </div>
                       </div>
-                    ) : null}
+                    ) : (
+                      <div className="operator-accounts-batchbar__controls">
+                        <Select
+                          label="目标能力权限"
+                          onChange={(value) => setBatchCapability(value as BatchAccountCapabilityKey)}
+                          options={[
+                            { value: "workspace_purchase", label: "Workspace 新购资格" },
+                            { value: "link_relay", label: "OPL Link 云端中转" },
+                            { value: "link_remote", label: "OPL Link 直连" },
+                            { value: "llm_gateway", label: "OPL Gateway" },
+                            { value: "netfleet_cloud", label: "OPL NetFleet Cloud" }
+                          ]}
+                          value={batchCapability}
+                        />
+                        <div className="operator-accounts-batchbar__actions">
+                          <Button
+                            busy={accountController.batchBusy}
+                            color="primary"
+                            disabled={accountController.batchBusy}
+                            onClick={() => void submitBatchCapability(true)}
+                            size="sm"
+                            type="button"
+                          >
+                            批量开启（{formatCount(selectedIds.length)}）
+                          </Button>
+                          <Button
+                            busy={accountController.batchBusy}
+                            disabled={accountController.batchBusy}
+                            onClick={() => void submitBatchCapability(false)}
+                            size="sm"
+                            type="button"
+                            variant="outline"
+                          >
+                            批量关闭（{formatCount(selectedIds.length)}）
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                   </form>
                 ) : null}
 
@@ -1103,13 +1160,12 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                     <Button onClick={resetFilters} size="sm" variant="outline">重置筛选</Button>
                   </div>
                 ) : <>
-                  <div aria-label="用户与权限列表" className="table-wrap operator-account-table" role="region" tabIndex={0}><table className="ops-table"><thead><tr><th>用户</th><th>已开放能力</th><th>余额与消费</th><th>状态</th><th>操作</th></tr></thead><tbody>{filteredItems.map((account) => {
+                  <div aria-label="用户与权限列表" className="table-wrap operator-account-table" role="region" tabIndex={0}><table className="ops-table"><thead><tr><th><span className="operator-account-th-user"><span className="account-select-box" onClick={(event) => event.stopPropagation()}><Checkbox checked={allVisibleSelected} label={<span className="sr-only">全选当前筛选用户</span>} onChange={(checked) => setSelectedIds(checked ? selectableIds : [])} /></span><span>用户</span></span></th><th>已开放能力</th><th>余额与消费</th><th>状态</th><th>操作</th></tr></thead><tbody>{filteredItems.map((account) => {
                     const isAdmin = isOperatorPlatformAdmin(account);
                     const selected = inspectedAccount?.accountId === account.accountId;
                     const checked = selectedIds.includes(account.accountId);
                     const active = account.status === "active";
                     const suggestion = heuristicClassificationSuggestion(account);
-                    const showCheckbox = accountController.segment === "other" || accountController.segment === "unclassified" || account.segment === "other" || account.segment === "unclassified" || !account.segment;
                     return (
                       <tr
                         className={selected ? "is-selected" : undefined}
@@ -1119,15 +1175,13 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                       >
                         <td>
                           <span className="operator-account-identity">
-                            {showCheckbox ? (
-                              <span className="account-select-box" onClick={(event) => event.stopPropagation()}>
-                                <Checkbox
-                                  checked={checked}
-                                  label={<span className="sr-only">选择 {account.email}</span>}
-                                  onChange={(nextChecked) => toggleSelected(account.accountId, nextChecked)}
-                                />
-                              </span>
-                            ) : null}
+                            <span className="account-select-box" onClick={(event) => event.stopPropagation()}>
+                              <Checkbox
+                                checked={checked}
+                                label={<span className="sr-only">选择 {account.email}</span>}
+                                onChange={(nextChecked) => toggleSelected(account.accountId, nextChecked)}
+                              />
+                            </span>
                             <span className={`account-avatar ${isAdmin ? "account-avatar--admin" : ""}`} aria-hidden="true">{(account.email[0] || "?").toUpperCase()}</span>
                             <span className="operator-account-identity__text">
                               <strong title={account.email}>{account.email}</strong>
@@ -1170,8 +1224,10 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                   <div className="operator-account-mobile-list">{filteredItems.map((account) => (
                     <OperatorAccountMobileCard
                       account={account}
+                      checked={selectedIds.includes(account.accountId)}
                       key={account.accountId}
                       onInspect={openInspector}
+                      onToggleSelect={toggleSelected}
                       selected={inspectedAccount?.accountId === account.accountId}
                     />
                   ))}</div>

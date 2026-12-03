@@ -1057,6 +1057,44 @@ test("Operator Console supports commercial segmentation tabs, Overview classific
           }
         }));
       }
+      const singleClassMatch = /^\/api\/v2\/operator\/accounts\/([^/]+)\/classification$/.exec(url.pathname);
+      if (singleClassMatch && route.request().method() === "POST") {
+        const actorId = decodeURIComponent(singleClassMatch[1]);
+        const body = route.request().postDataJSON() as { segment: OperatorAccountDTO["segment"]; billingGroup?: string; reason: string };
+        batchPayloads.push({ actorIds: [actorId], segment: String(body.segment), reason: body.reason });
+        unclassifiedGatewayUser = {
+          ...unclassifiedGatewayUser,
+          segment: body.segment,
+          segmentExplicit: true,
+          billingGroup: body.billingGroup
+        };
+        return fulfill(route, {
+          operationId: "single-class-op-102",
+          accountId: actorId,
+          actorId,
+          segment: body.segment,
+          cloudAdoption: unclassifiedGatewayUser.cloudAdoption || "gateway_only_unactivated",
+          walletBindingActive: Boolean(unclassifiedGatewayUser.walletBindingActive),
+          status: "succeeded"
+        });
+      }
+      const relayBatchMatch = /^\/api\/v2\/operator\/accounts\/([^/]+)\/link-relay-entitlement$/.exec(url.pathname);
+      if (relayBatchMatch && route.request().method() === "POST") {
+        const actorId = decodeURIComponent(relayBatchMatch[1]);
+        const body = route.request().postDataJSON() as { enabled: boolean; reason: string };
+        assert.ok(body.reason.length > 0);
+        if (actorId === "101") {
+          commercialCustomer.linkRelayEnabled = body.enabled;
+        } else {
+          unclassifiedGatewayUser = { ...unclassifiedGatewayUser, linkRelayEnabled: body.enabled };
+        }
+        return fulfill(route, {
+          operationId: `relay-batch-${actorId}`,
+          accountId: actorId,
+          status: "succeeded",
+          linkRelayEnabled: body.enabled
+        });
+      }
       if (url.pathname === "/api/v2/operator/accounts/classifications/batch" && route.request().method() === "POST") {
         const body = route.request().postDataJSON() as { actorIds: string[]; segment: "other"; reason: string };
         batchPayloads.push(body);
@@ -1104,6 +1142,8 @@ test("Operator Console supports commercial segmentation tabs, Overview classific
         return fulfill(route, { items: [] });
       }
       if (url.pathname === "/api/v2/admin/tenants/tenant-102/suspend" && route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as { reason: string };
+        assert.equal(body.reason, "operator_console");
         suspendCalls.push("tenant-102");
         unclassifiedGatewayUser = { ...unclassifiedGatewayUser, tenantStatus: "suspended" };
         return fulfill(route, {
@@ -1130,38 +1170,55 @@ test("Operator Console supports commercial segmentation tabs, Overview classific
     assert.equal(await otherTab.getAttribute("aria-selected"), "true");
     await accountRow(page, "big-test@example.com").getByText(/建议：归入其他（高余额/).waitFor({ state: "visible" });
 
-    // Batch classify the high-balance Gateway user into other.
+    // Batch classify the high-balance Gateway user into other without requiring any reason input.
     await accountRow(page, "big-test@example.com").getByRole("checkbox", { name: "选择 big-test@example.com" }).click();
+    assert.equal(await page.getByLabel("批处理原因").count(), 0);
     await page.locator(".operator-accounts-batchbar .console-field")
       .filter({ has: page.getByText("目标商业分组", { exact: true }) })
       .locator(".console-select")
       .getByRole("button")
       .click();
     await page.getByRole("option", { name: "其他", exact: true }).click();
-    await page.getByLabel("批处理原因").fill("confirm test wallet");
     await page.getByRole("button", { name: "批量确认分类（1）", exact: true }).click();
     await page.getByRole("dialog", { name: "批量归类 1 位用户" }).getByRole("button", { name: "确认批量归类", exact: true }).click();
     await accountRow(page, "big-test@example.com").getByText("其他", { exact: true }).waitFor({ state: "visible" });
     assert.equal(await page.getByText(/建议：归入其他（高余额/).count(), 0);
 
-    // Open Inspector inside 其他 tab: capabilities tab suppresses wallet warning for non-commercial user and places details in InfoPopover, while wallet tab allows on-demand binding.
+    // Batch capability toggle works on selected users too.
+    await accountRow(page, "big-test@example.com").getByRole("checkbox", { name: "选择 big-test@example.com" }).click();
+    await page.getByRole("radio", { name: "批量改权限", exact: true }).click();
+    await page.locator(".operator-accounts-batchbar .console-field")
+      .filter({ has: page.getByText("目标能力权限", { exact: true }) })
+      .locator(".console-select")
+      .getByRole("button")
+      .click();
+    await page.getByRole("option", { name: "OPL Link 云端中转", exact: true }).click();
+    await page.getByRole("button", { name: "批量开启（1）", exact: true }).click();
+    await page.getByRole("dialog", { name: /批量开启「OPL Link 云端中转」/ }).getByRole("button", { name: "确认批量开启", exact: true }).click();
+    await page.getByText("已批量开启 1 位用户的「OPL Link 云端中转」", { exact: true }).waitFor({ state: "visible" });
+
+    // Open Inspector inside 其他 tab: single-account classification & wallet binding require zero reason input.
     const inspector = await openInspector(page, "big-test@example.com");
+    assert.equal(await inspector.getByLabel("分类变更原因").count(), 0);
+    assert.equal(await inspector.getByRole("button", { name: "保存分组", exact: true }).isDisabled(), false);
     assert.equal(await inspector.getByText("需要绑定个人租户钱包（用于 Workspace 扣费与 Cloud 调账）").count(), 0);
     await inspector.getByRole("button", { name: "查看商业分组与纳管规则", exact: true }).click();
     await page.getByRole("dialog", { name: "查看商业分组与纳管规则", exact: true }).getByText(/纯 API 与 OPL Link 无需绑定个人租户钱包/).waitFor({ state: "visible" });
     await inspector.getByRole("button", { name: "查看商业分组与纳管规则", exact: true }).click();
     await inspector.getByRole("tab", { name: "余额与账本", exact: true }).click();
     await inspector.getByRole("button", { name: "按需绑定租户钱包", exact: true }).click();
+    assert.equal(await inspector.getByLabel("绑定原因").count(), 0);
     await inspector.locator(".inspector-empty-guidance .console-field")
       .filter({ has: page.getByText("绑定归属分组", { exact: true }) })
       .locator(".console-select")
       .getByRole("button")
       .click();
     await page.getByRole("option", { name: "OPL Cloud 客户", exact: true }).click();
-    await inspector.getByLabel("绑定原因").fill("upgrade customer");
     await inspector.getByRole("button", { name: "确认绑定", exact: true }).click();
 
     await page.getByRole("tab", { name: /OPL Cloud 客户/ }).click();
+    // Commercial segment rows also expose multi-select checkboxes now.
+    await accountRow(page, "paying@example.com").getByRole("checkbox", { name: "选择 paying@example.com" }).waitFor({ state: "attached" });
     const enrolledInspector = await openInspector(page, "big-test@example.com");
     await enrolledInspector.getByRole("tab", { name: "余额与账本", exact: true }).click();
     await enrolledInspector.getByText("tenant-102", { exact: true }).first().waitFor({ state: "visible" });
@@ -1169,13 +1226,13 @@ test("Operator Console supports commercial segmentation tabs, Overview classific
     await enrolledInspector.getByRole("tab", { name: "生命周期", exact: true }).click();
     await enrolledInspector.getByRole("button", { name: "停用个人租户", exact: true }).click();
     const suspendDialog = page.getByRole("dialog", { name: "停用个人租户" });
-    await suspendDialog.getByLabel("原因").fill("risk hold");
+    assert.equal(await suspendDialog.getByRole("button", { name: "确认停用", exact: true }).isDisabled(), false);
     await suspendDialog.getByRole("button", { name: "确认停用", exact: true }).click();
     await enrolledInspector.getByRole("button", { name: "恢复个人租户", exact: true }).waitFor({ state: "visible" });
 
     assert.equal(batchPayloads.length, 1);
-    assert.deepEqual(batchPayloads[0], { actorIds: ["102"], segment: "other", reason: "confirm test wallet" });
-    assert.deepEqual(enrollPayloads, [{ actorId: "102", segment: "external_commercial", reason: "upgrade customer" }]);
+    assert.deepEqual(batchPayloads[0], { actorIds: ["102"], segment: "other", reason: "operator_batch_console" });
+    assert.deepEqual(enrollPayloads, [{ actorId: "102", segment: "external_commercial", reason: "operator_enroll_cloud" }]);
     assert.deepEqual(suspendCalls, ["tenant-102"]);
   } finally {
     await browser.close();

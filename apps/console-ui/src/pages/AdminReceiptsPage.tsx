@@ -474,7 +474,7 @@ export function AdminReceiptsPage({ controller }: { controller: ConsoleControlle
             </div>
           </div>
 
-          <form className="operator-accounts-toolbar" onSubmit={submitTenantSearch}>
+          <form className="operator-accounts-toolbar operator-accounts-toolbar--form" onSubmit={submitTenantSearch}>
             <Field
               label="按租户 ID 筛选（可选）"
               onChange={(event) => setTenantDraft(event.currentTarget.value)}

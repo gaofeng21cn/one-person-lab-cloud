@@ -11,7 +11,7 @@ import { useWorkspacePlanChange } from "../../app/use-workspace-plan-change.ts";
 import { useWorkspaceSubscription } from "../../app/use-workspace-subscription.ts";
 import { useWorkspaceSubscriptionPlans, type WorkspaceSubscriptionPlans } from "../../app/use-workspace-subscription-plans.ts";
 import { formatDate } from "../../console-model.ts";
-import { Alert, Badge, Button, Switch } from "../ui/index.ts";
+import { Alert, Badge, Button } from "../ui/index.ts";
 import { WorkspacePlanChangeModal } from "./WorkspacePlanChangeModal.tsx";
 import { WorkspacePlanChangeSection } from "./WorkspacePlanChangeSection.tsx";
 import "./workspace-subscription.css";
@@ -188,21 +188,7 @@ export function WorkspaceSubscriptionPanel({ session, workspace, layout = "detai
         )}
         <div><dt>计费周期</dt><dd>{formatDate(subscription.currentPeriodStart)} 至 {formatDate(subscription.currentPeriodEnd)}</dd></div>
         <div><dt>订阅状态</dt><dd><Badge color={statusTone}>{statusLabels[subscription.status]}</Badge></dd></div>
-        <div>
-          <dt>续费方式</dt>
-          <dd>
-            {canToggleMode ? (
-              <Switch
-                ariaLabel="自动续费开关"
-                busy={settingsBusy}
-                checked={subscription.renewalMode === "automatic"}
-                disabled={actionBusy}
-                label={renewalLabels[subscription.renewalMode]}
-                onChange={(next) => void switchRenewalMode(next ? "automatic" : "manual", subscription.renewalSettingsVersion)}
-              />
-            ) : renewalLabels[subscription.renewalMode]}
-          </dd>
-        </div>
+        <div><dt>续费方式</dt><dd>{renewalLabels[subscription.renewalMode]}</dd></div>
       </dl>
       {canManualRenew || canReviveWorkspace || canResizePlan || canToggleMode ? (
         <div className="workspace-actions">

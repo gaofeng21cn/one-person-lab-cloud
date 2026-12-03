@@ -5061,9 +5061,9 @@ select:focus-visible,
 
 .keys-filters {
   display: grid;
-  grid-template-columns: minmax(150px, 1.4fr) repeat(5, minmax(84px, 0.8fr)) max-content;
+  grid-template-columns: minmax(180px, 1.5fr) repeat(5, minmax(104px, 0.9fr)) max-content;
   align-items: end;
-  gap: 12px;
+  gap: 10px;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface-secondary);
   padding: 14px var(--space-panel-x);

@@ -75,12 +75,22 @@ export function ConfirmDialogHost() {
     );
   }
 
-  const { title, description, label, placeholder, confirmLabel = "确认", cancelLabel = "取消" } = request.options;
+  const {
+    title,
+    description,
+    label,
+    placeholder,
+    confirmLabel = "确认",
+    cancelLabel = "取消",
+    optional = false,
+    defaultValue = "operator_console"
+  } = request.options;
   const trimmed = inputValue.trim();
+  const canSubmit = optional || Boolean(trimmed);
   const submitPrompt = (event?: FormEvent) => {
     event?.preventDefault();
-    if (!trimmed) return;
-    settleConfirmDialog(request, trimmed);
+    if (!canSubmit) return;
+    settleConfirmDialog(request, trimmed || defaultValue);
   };
 
   return (
@@ -89,7 +99,7 @@ export function ConfirmDialogHost() {
       footer={
         <>
           <Button onClick={cancel} variant="outline">{cancelLabel}</Button>
-          <Button color="primary" disabled={!trimmed} onClick={() => submitPrompt()}>{confirmLabel}</Button>
+          <Button color="primary" disabled={!canSubmit} onClick={() => submitPrompt()}>{confirmLabel}</Button>
         </>
       }
       onClose={cancel}
@@ -99,11 +109,12 @@ export function ConfirmDialogHost() {
       <form className="console-confirm-form" onSubmit={submitPrompt}>
         {description ? <p className="console-confirm-description">{description}</p> : null}
         <Field
-          autoFocus
+          autoFocus={!optional}
           label={label}
           onChange={(event) => setInputValue(event.currentTarget.value)}
+          optional={optional}
           placeholder={placeholder}
-          required
+          required={!optional}
           value={inputValue}
         />
       </form>

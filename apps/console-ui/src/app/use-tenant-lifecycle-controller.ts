@@ -145,14 +145,17 @@ export function useTenantLifecycleController({
     const reason = (await requestPrompt({
       title: action === "suspend" ? "停用租户" : "恢复租户",
       description: action === "suspend"
-        ? "停用后该租户的成员将立即失去访问权限。请填写本次停用的原因。"
-        : "恢复后该租户的成员可以重新登录并恢复访问。请填写本次恢复的原因。",
+        ? "停用后该租户的成员将立即失去访问权限。可填写备注原因，或留空直接确认。"
+        : "恢复后该租户的成员可以重新登录并恢复访问。可填写备注原因，或留空直接确认。",
       label: "原因",
-      placeholder: "例如：客户申请暂停服务",
-      confirmLabel: action === "suspend" ? "确认停用" : "确认恢复"
-    }) || "").trim();
+      placeholder: "可选：例如客户申请暂停服务",
+      confirmLabel: action === "suspend" ? "确认停用" : "确认恢复",
+      optional: true,
+      defaultValue: "operator_console"
+    }))?.trim() || "";
+    if (!reason) return;
     if (!tenantLifecycleReasonValid(reason)) {
-      flash("请填写本次操作的原因", "danger");
+      flash("原因需为 1 至 200 个字符", "danger");
       return;
     }
     const resolved = resolveTenantLifecycleIntent(
