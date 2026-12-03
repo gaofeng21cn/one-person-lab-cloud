@@ -9,6 +9,7 @@ import {
   readConsoleViewCache,
   writeConsoleViewCache
 } from "../app/console-read-cache.ts";
+import { resolveOperatorSubjectDisplay } from "../app/operator-account-controller-model.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 import "./admin-directory-tables.css";
@@ -525,6 +526,8 @@ export function AdminReceiptsPage({ controller }: { controller: ConsoleControlle
                     <tbody>
                       {adjustmentItems.map((op) => {
                         const statusMeta = walletOpStatuses[op.status] || { label: op.status, tone: "secondary" as const };
+                        const cachedAccounts = controller.operatorAccounts?.accounts?.value?.available ? controller.operatorAccounts.accounts.value.data.items : [];
+                        const actorDisplay = resolveOperatorSubjectDisplay(op.actorId, cachedAccounts, controller.session);
                         return (
                           <tr key={op.id}>
                             <td>
@@ -537,7 +540,9 @@ export function AdminReceiptsPage({ controller }: { controller: ConsoleControlle
                               <span>{op.reason || "-"}</span>
                               {op.receiptId ? <small className="mono-wrap">{op.receiptId}</small> : null}
                             </td>
-                            <td><code>{op.actorId || "-"}</code></td>
+                            <td>
+                              {actorDisplay.name ? <><strong>{actorDisplay.name}</strong><small className="mono-wrap">#{op.actorId}</small></> : <code>{op.actorId || "-"}</code>}
+                            </td>
                             <td>{formatDate(op.createdAt, true)}</td>
                           </tr>
                         );
@@ -549,6 +554,8 @@ export function AdminReceiptsPage({ controller }: { controller: ConsoleControlle
                 <div className="operator-receipt-mobile-list">
                   {adjustmentItems.map((op) => {
                     const statusMeta = walletOpStatuses[op.status] || { label: op.status, tone: "secondary" as const };
+                    const cachedAccounts = controller.operatorAccounts?.accounts?.value?.available ? controller.operatorAccounts.accounts.value.data.items : [];
+                    const actorDisplay = resolveOperatorSubjectDisplay(op.actorId, cachedAccounts, controller.session);
                     return (
                       <article className="operator-object-card" key={op.id}>
                         <header className="operator-object-card__header">
@@ -559,7 +566,7 @@ export function AdminReceiptsPage({ controller }: { controller: ConsoleControlle
                           <Badge color={statusMeta.tone}>{statusMeta.label}</Badge>
                         </header>
                         <dl className="operator-object-card__facts">
-                          <div><dt>操作人</dt><dd><code>{op.actorId || "-"}</code></dd></div>
+                          <div><dt>操作人</dt><dd>{actorDisplay.name ? `${actorDisplay.name} (#${op.actorId})` : <code>{op.actorId || "-"}</code>}</dd></div>
                           <div><dt>时间</dt><dd>{formatDate(op.createdAt, true)}</dd></div>
                           {op.reason ? <div className="operator-object-card__wide"><dt>说明</dt><dd>{op.reason}</dd></div> : null}
                           {op.receiptId ? <div className="operator-object-card__wide"><dt>关联回执</dt><dd className="mono-wrap">{op.receiptId}</dd></div> : null}

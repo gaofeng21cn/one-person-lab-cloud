@@ -25,9 +25,10 @@ import (
 )
 
 type GatewayIdentity struct {
-	ID     int64  `json:"id"`
-	Email  string `json:"email"`
-	Status string `json:"status"`
+	ID       int64  `json:"id"`
+	Email    string `json:"email"`
+	Username string `json:"username"`
+	Status   string `json:"status"`
 }
 
 type GatewayBalance struct {
@@ -47,6 +48,7 @@ type GatewayUsageStats struct {
 type GatewayDirectoryUser struct {
 	ID                 int64
 	Email              string
+	Username           string
 	Status             string
 	BalanceUSDMicros   int64
 	BalanceUnavailable bool
@@ -808,6 +810,7 @@ func (g *Gateway) DirectoryUsers(ctx context.Context, page, pageSize int, search
 		Items []struct {
 			ID        int64           `json:"id"`
 			Email     string          `json:"email"`
+			Username  string          `json:"username"`
 			Balance   json.RawMessage `json:"balance"`
 			Status    string          `json:"status"`
 			CreatedAt time.Time       `json:"created_at"`
@@ -860,6 +863,7 @@ func (g *Gateway) DirectoryUsers(ctx context.Context, page, pageSize int, search
 		out.Items = append(out.Items, GatewayDirectoryUser{
 			ID:                 item.ID,
 			Email:              email,
+			Username:           strings.TrimSpace(item.Username),
 			Status:             item.Status,
 			BalanceUSDMicros:   micros,
 			BalanceUnavailable: balErr != nil,

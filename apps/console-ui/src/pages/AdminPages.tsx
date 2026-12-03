@@ -26,7 +26,9 @@ import {
   activePackageEntitlementIds,
   heuristicClassificationSuggestion,
   isOperatorPlatformAdmin,
+  operatorAccountPrimaryName,
   operatorSegmentFilterOptions,
+  resolveOperatorSubjectDisplay,
   segmentLabel,
   segmentTone
 } from "../app/operator-account-controller-model.ts";
@@ -48,6 +50,7 @@ import {
 import type {
   AnnouncementDTO,
   AnnouncementDraftRequest,
+  AuthSession,
   EnrollableAccountSegment,
   OperatorAccountDTO,
   OperatorAccountSegment,
@@ -169,12 +172,27 @@ function WorkspaceOwnerFacts({ item }: { item: OperatorWorkspaceDTO }) {
   </div>)}</>;
 }
 
-function OwnershipSources({ item }: { item: OperatorWorkspaceDTO }) {
+function OwnershipSources({
+  item,
+  accounts = [],
+  session = null
+}: {
+  item: OperatorWorkspaceDTO;
+  accounts?: ReadonlyArray<OperatorAccountDTO>;
+  session?: AuthSession | null;
+}) {
   const owner = sourceData(item.tenant)?.id;
   const creator = sourceData(item.createdBy)?.id;
+  const ownerResolved = resolveOperatorSubjectDisplay(owner, accounts, session);
+  const creatorResolved = resolveOperatorSubjectDisplay(creator, accounts, session);
+  const ownerLabel = ownerResolved.name ? `${ownerResolved.name} · ${owner}` : (owner || "归属未知");
+  const creatorLabel = creator
+    ? (creatorResolved.name ? `${creatorResolved.name} (#${creator})` : creator)
+    : "";
   return <div className="workspace-cell-stack">
-    <span className="workspace-identifier" title={owner}>{owner || "归属未知"}</span>
-    {creator ? <small className="workspace-identifier" title={creator}>创建者 <span>{creator}</span></small> : null}
+    <span className="workspace-identifier" title={ownerLabel}>{ownerResolved.name || owner || "归属未知"}</span>
+    {ownerResolved.name && owner ? <small className="workspace-identifier" title={owner}>{owner}</small> : null}
+    {creator ? <small className="workspace-identifier" title={creatorLabel}>创建者 <span>{creatorLabel}</span></small> : null}
   </div>;
 }
 
@@ -542,6 +560,7 @@ function OperatorAccountMobileCard({ account, checked, selected, onInspect, onTo
 }) {
   const isAdmin = isOperatorPlatformAdmin(account);
   const suggestion = heuristicClassificationSuggestion(account);
+  const primaryName = operatorAccountPrimaryName(account);
   return (
     <article
       className={`operator-object-card operator-account-mobile-card ${selected ? "is-selected" : ""}`}
@@ -557,7 +576,11 @@ function OperatorAccountMobileCard({ account, checked, selected, onInspect, onTo
             />
           </span>
           <span>
-            <strong>{account.email}</strong>
+            <strong>{primaryName}</strong>
+            <span className="account-identity-sub">
+              <span>{account.email}</span>
+              {account.sub2apiUserId ? <code>#{account.sub2apiUserId}</code> : null}
+            </span>
             <small className="account-identity-meta">
               {isAdmin ? <span className="account-role-pill account-role-pill--admin">管理员</span> : null}
               <Badge color={segmentTone(account.segment)}>{segmentLabel(account.segment)}</Badge>
@@ -778,10 +801,11 @@ function WalletAdjustmentModal({ account, controller, onClose }: { account: Oper
   const valid = Boolean(account && boundReady && body);
   const records = wallet.records.value?.available ? wallet.records.value.data.items : [];
   const activeOperation = wallet.operation && wallet.operation.resourceId === tenantId ? wallet.operation : null;
+  const targetName = account ? operatorAccountPrimaryName(account) : "";
   return (
     <Modal
       className="modal wallet-adjustment-modal"
-      description={account ? (tenantId ? `目标账户：${account.email} · 租户 ${tenantId}` : `目标 Account ID：${account.accountId}`) : undefined}
+      description={account ? `目标用户：${targetName}（${account.email} · #${account.sub2apiUserId || account.accountId}）` : undefined}
       footer={<><Button disabled={wallet.busy} onClick={reset} variant="outline">关闭</Button>{activeOperation ? null : <Button busy={wallet.busy} color="primary" disabled={!valid} form="wallet-adjustment-form" type="submit">确认操作</Button>}</>}
       onClose={reset}
       open={open}
@@ -791,7 +815,7 @@ function WalletAdjustmentModal({ account, controller, onClose }: { account: Oper
         <div data-slide="A-ACC-03">
           {activeOperation ? null : <>
             <div className="wallet-target-card">
-              <div className="wallet-target-card__id"><small>{tenantId ? "绑定租户" : "目标账户"}</small><code>{tenantId || account.accountId}</code></div>
+              <div className="wallet-target-card__id"><small>{tenantId ? "目标用户 / 绑定租户" : "目标用户"}</small><strong>{targetName}</strong><code>{tenantId ? `${account.email} · ${tenantId}` : `${account.email} · #${account.sub2apiUserId || account.accountId}`}</code></div>
               <div className="wallet-target-card__balance"><AccountFact source={account.wallet}>{(data) => <><small>当前余额</small><strong>{formatUsdMicros(data.usdMicros)}</strong></>}</AccountFact></div>
             </div>
             <form id="wallet-adjustment-form" onSubmit={submit}>
@@ -979,7 +1003,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                 if (permissionFilter === "admin" && !isOperatorPlatformAdmin(item)) return false;
                 if (permissionFilter === "disabled" && item.status === "active") return false;
                 if (!normalizedQuery) return true;
-                return [item.email, item.accountId, item.consoleUserId, item.sub2apiUserId]
+                return [item.displayName, item.tenantName, operatorAccountPrimaryName(item), item.email, item.accountId, item.consoleUserId, item.sub2apiUserId]
                   .some((value) => String(value || "").toLowerCase().includes(normalizedQuery));
               });
               const selectableIds = filteredItems.map((item) => item.accountId);
@@ -1118,7 +1142,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                           setSearchQuery(next);
                           if (!next && accountController.searchQuery) void accountController.searchAccounts("");
                         }}
-                        placeholder="搜索邮箱或 Gateway ID"
+                        placeholder="搜索显示名称、邮箱或用户 ID"
                         type="search"
                         value={searchQuery}
                       />
@@ -1182,9 +1206,13 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                                 onChange={(nextChecked) => toggleSelected(account.accountId, nextChecked)}
                               />
                             </span>
-                            <span className={`account-avatar ${isAdmin ? "account-avatar--admin" : ""}`} aria-hidden="true">{(account.email[0] || "?").toUpperCase()}</span>
+                            <span className={`account-avatar ${isAdmin ? "account-avatar--admin" : ""}`} aria-hidden="true">{(operatorAccountPrimaryName(account)[0] || account.email[0] || "?").toUpperCase()}</span>
                             <span className="operator-account-identity__text">
-                              <strong title={account.email}>{account.email}</strong>
+                              <strong title={`${operatorAccountPrimaryName(account)} (${account.email})`}>{operatorAccountPrimaryName(account)}</strong>
+                              <span className="account-identity-sub">
+                                <span>{account.email}</span>
+                                {account.sub2apiUserId ? <code>#{account.sub2apiUserId}</code> : null}
+                              </span>
                               <small className="account-identity-meta">
                                 {isAdmin ? <span className="account-role-pill account-role-pill--admin">管理员</span> : null}
                                 <Badge color={segmentTone(account.segment)}>{segmentLabel(account.segment)}</Badge>
@@ -1341,7 +1369,17 @@ function WorkspacePlan({ workspace }: { workspace: WorkspaceDTO | null }) {
   </div>;
 }
 
-function ResourceDetail({ controller, onClose }: { controller: OperatorResourceReadController; onClose: () => void }) {
+function ResourceDetail({
+  controller,
+  accounts,
+  session,
+  onClose
+}: {
+  controller: OperatorResourceReadController;
+  accounts: ReadonlyArray<OperatorAccountDTO>;
+  session: AuthSession | null;
+  onClose: () => void;
+}) {
   const selected = controller.selectedWorkspaceId;
   return <section className="unifi-drawer__panel" data-slide="A-RES-02">
     <div className="panel-title">
@@ -1355,7 +1393,7 @@ function ResourceDetail({ controller, onClose }: { controller: OperatorResourceR
         return <>
           <dl className="data-list">
             <div><dt>Workspace</dt><dd><SourceValue source={detail.workspace}>{(value) => [value.name, value.id].filter(Boolean).join(" · ")}</SourceValue></dd></div>
-            <div><dt>归属</dt><dd><OwnershipSources item={detail} /></dd></div>
+            <div><dt>归属</dt><dd><OwnershipSources accounts={accounts} item={detail} session={session} /></dd></div>
             <WorkspaceOwnerFacts item={detail} />
             <div><dt>规格 / 周期</dt><dd><WorkspacePlan workspace={workspace} /></dd></div>
             {workspace?.url ? <div><dt>访问入口</dt><dd><a href={workspace.url} rel="noreferrer" target="_blank">打开 Workspace <ExternalLink aria-hidden size={12} /></a></dd></div> : null}
@@ -1373,8 +1411,20 @@ function ResourceDetail({ controller, onClose }: { controller: OperatorResourceR
   </section>;
 }
 
-function WorkspaceRegisterItem({ item, mobile, selected, onSelect }: {
-  item: OperatorWorkspaceDTO; mobile: boolean; selected: boolean; onSelect: (id: string) => void;
+function WorkspaceRegisterItem({
+  item,
+  accounts,
+  session,
+  mobile,
+  selected,
+  onSelect
+}: {
+  item: OperatorWorkspaceDTO;
+  accounts: ReadonlyArray<OperatorAccountDTO>;
+  session: AuthSession | null;
+  mobile: boolean;
+  selected: boolean;
+  onSelect: (id: string) => void;
 }) {
   const workspace = sourceData(item.workspace);
   const id = workspace?.id;
@@ -1393,19 +1443,27 @@ function WorkspaceRegisterItem({ item, mobile, selected, onSelect }: {
   if (mobile) return <article className="operator-object-card operator-workspace-mobile-card" data-state={workspace?.state}>
     <header className="operator-object-card__header">{identity}{details}</header>
     <dl className="operator-object-card__facts">
-      <div><dt>归属</dt><dd><OwnershipSources item={item} /></dd></div>
+      <div><dt>归属</dt><dd><OwnershipSources accounts={accounts} item={item} session={session} /></dd></div>
       <div><dt>规格 / 周期</dt><dd><WorkspacePlan workspace={workspace} /></dd></div>
       <div><dt>Workspace 状态</dt><dd>{status}</dd></div>
       <div><dt>Fabric 观测</dt><dd><WorkspaceFabricSummary item={item} /></dd></div>
     </dl>
   </article>;
   return <tr className={selected ? "is-selected" : undefined} data-state={workspace?.state || ""} onClick={() => id && onSelect(id)}>
-    <td>{identity}</td><td><OwnershipSources item={item} /></td><td><WorkspacePlan workspace={workspace} /></td>
+    <td>{identity}</td><td><OwnershipSources accounts={accounts} item={item} session={session} /></td><td><WorkspacePlan workspace={workspace} /></td>
     <td>{status}</td><td><WorkspaceFabricSummary item={item} /></td><td>{details}</td>
   </tr>;
 }
 
-function ResourcesPage({ controller }: { controller: OperatorResourceReadController }) {
+function ResourcesPage({
+  controller,
+  accounts = [],
+  session = null
+}: {
+  controller: OperatorResourceReadController;
+  accounts?: ReadonlyArray<OperatorAccountDTO>;
+  session?: AuthSession | null;
+}) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const mobile = useMobileViewport();
   const workspaces = sourceData(controller.workspaces.value)?.items || [];
@@ -1436,7 +1494,7 @@ function ResourcesPage({ controller }: { controller: OperatorResourceReadControl
             {(data) => {
               const records = data.items.map((item, index) => {
                 const id = sourceData(item.workspace)?.id;
-                return <WorkspaceRegisterItem key={id || index} item={item} mobile={mobile} selected={drawerOpen && controller.selectedWorkspaceId === id} onSelect={openResourceDrawer} />;
+                return <WorkspaceRegisterItem accounts={accounts} key={id || index} item={item} mobile={mobile} selected={drawerOpen && controller.selectedWorkspaceId === id} session={session} onSelect={openResourceDrawer} />;
               });
               if (mobile) return <div className="workspace-register-cards">{records}</div>;
               return <div aria-label="Workspace 资源列表" className="table-wrap operator-workspace-table workspace-register" role="region" tabIndex={0}>
@@ -1454,7 +1512,7 @@ function ResourcesPage({ controller }: { controller: OperatorResourceReadControl
           <>
             <div className="account-inspector-scrim" onClick={() => setDrawerOpen(false)} />
             <aside aria-label="资源详情" className="account-inspector-drawer resource-inspector-drawer" data-slide="A-RES-02" role="dialog">
-              <ResourceDetail controller={controller} onClose={() => setDrawerOpen(false)} />
+              <ResourceDetail accounts={accounts} controller={controller} onClose={() => setDrawerOpen(false)} session={session} />
             </aside>
           </>
         ) : null}
@@ -1606,7 +1664,7 @@ export function AdminPages({ controller, route }: { controller: ConsoleControlle
     case "admin.billing":
       return <RetiredBillingPage controller={controller} />;
     case "admin.resources":
-      return <ResourcesPage controller={controller.operatorResourceRead} />;
+      return <ResourcesPage accounts={sourceData(controller.operatorAccounts?.accounts?.value)?.items || []} controller={controller.operatorResourceRead} session={controller.session ?? null} />;
     case "admin.receipts":
       return <AdminReceiptsPage controller={controller} />;
     case "admin.system":

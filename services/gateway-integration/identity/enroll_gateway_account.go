@@ -99,7 +99,10 @@ func (s *Service) EnrollGatewayAccount(ctx context.Context, r *api.EnrollGateway
 		err := tx.QueryRowContext(ctx, `
 			INSERT INTO tenant.customer_accounts(id,actor_id,email,display_name,admission)
 			VALUES($1,$2,$3,$4,$5)
-			ON CONFLICT (actor_id) DO UPDATE SET admission=EXCLUDED.admission, updated_at=now()
+			ON CONFLICT (actor_id) DO UPDATE SET
+				admission=EXCLUDED.admission,
+				display_name=CASE WHEN btrim(EXCLUDED.display_name) <> '' THEN EXCLUDED.display_name ELSE tenant.customer_accounts.display_name END,
+				updated_at=now()
 			RETURNING id`, provisionAccountID(email), actorID, email, name, accountAdmissionFullCloudCustomer).Scan(&accountID)
 		if err != nil {
 			return nil, persistence(err)

@@ -1012,6 +1012,7 @@ export interface OperatorAccount {
   role: string;
   sub2apiUserId: string;
   email: string;
+  displayName?: string;
   status: "active" | "disabled";
   tenantId?: string;
   tenantStatus?: string;
@@ -1048,7 +1049,7 @@ export interface OperatorUsageCostDTO {
 }
 
 export interface OperatorAccountDTO extends OperatorAccount {
-  gatewayIdentity: SourceEnvelope<{ userId: string; email: string; status: "active" | "disabled" }>;
+  gatewayIdentity: SourceEnvelope<{ userId: string; email: string; displayName?: string; status: "active" | "disabled" }>;
   wallet: SourceEnvelope<GatewayWalletDTO>;
   keyCount: SourceEnvelope<number>;
   usage: SourceEnvelope<OperatorUsageCostDTO>;

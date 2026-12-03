@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -76,11 +77,19 @@ func (s *Server) readOperatorAccounts(w http.ResponseWriter, r *http.Request, ct
 			role = "admin"
 		}
 		updatedAt := operatorTime(entry.GetGatewayUpdatedAt())
-		gatewayIdentity := operatorSource("sub2api", map[string]any{
+		displayName := ""
+		if entry.TenantName != nil {
+			displayName = strings.TrimSpace(entry.GetTenantName())
+		}
+		gatewayIdentityData := map[string]any{
 			"userId": actorID,
 			"email":  entry.GetEmail(),
 			"status": entry.GetStatus(),
-		}, "", updatedAt)
+		}
+		if displayName != "" {
+			gatewayIdentityData["displayName"] = displayName
+		}
+		gatewayIdentity := operatorSource("sub2api", gatewayIdentityData, "", updatedAt)
 
 		var wallet map[string]any
 		if entry.GetWalletAvailable() {
@@ -171,12 +180,15 @@ func (s *Server) readOperatorAccounts(w http.ResponseWriter, r *http.Request, ct
 		}
 		if entry.GetTenantId() != "" {
 			accountPayload["tenantId"] = entry.GetTenantId()
+			if entry.TenantName != nil {
+				accountPayload["tenantName"] = entry.GetTenantName()
+			}
 		}
 		if entry.TenantStatus != nil {
 			accountPayload["tenantStatus"] = entry.GetTenantStatus()
 		}
-		if entry.TenantName != nil {
-			accountPayload["tenantName"] = entry.GetTenantName()
+		if displayName != "" {
+			accountPayload["displayName"] = displayName
 		}
 		items = append(items, accountPayload)
 	}

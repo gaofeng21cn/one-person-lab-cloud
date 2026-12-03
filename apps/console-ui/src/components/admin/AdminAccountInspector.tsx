@@ -25,6 +25,8 @@ import {
   cloudAdoptionLabel,
   isOperatorBootstrapAdmin,
   isOperatorPlatformAdmin,
+  operatorAccountExplicitDisplayName,
+  operatorAccountPrimaryName,
   packageEntitlementIdPattern,
   segmentLabel,
   segmentTone
@@ -369,10 +371,11 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
         <header className="account-inspector-drawer__header">
           <div className="account-inspector-drawer__identity">
             <span aria-hidden="true" className={`account-avatar account-avatar--lg ${isAdmin ? "account-avatar--admin" : ""}`}>
-              {(account.email[0] || "?").toUpperCase()}
+              {(operatorAccountPrimaryName(account)[0] || account.email[0] || "?").toUpperCase()}
             </span>
             <div className="account-inspector-drawer__title">
-              <strong title={account.email}>{account.email}</strong>
+              <strong title={`${operatorAccountPrimaryName(account)} (${account.email})`}>{operatorAccountPrimaryName(account)}</strong>
+              <span className="account-inspector-drawer__sub" title={account.email}>{account.email}</span>
               <span className="account-identity-meta">
                 <Badge color={segmentTone(effectiveSegment)}>{segmentLabel(effectiveSegment)}</Badge>
                 <span className={`account-role-pill ${isAdmin ? "account-role-pill--admin" : ""}`}>
@@ -942,7 +945,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
               ) : (
                 <div className="inspector-wallet-inline">
                   <div className="wallet-target-card">
-                    <div className="wallet-target-card__id"><small>绑定租户</small><code>{activeTenantId}</code></div>
+                    <div className="wallet-target-card__id"><small>目标用户 / 绑定租户</small><strong>{operatorAccountPrimaryName(account)}</strong><code>{activeTenantId}</code></div>
                     <div className="wallet-target-card__balance">
                       <AccountFact source={account.wallet}>{(data) => <><small>当前余额</small><strong>{formatUsdMicros(data.usdMicros)}</strong></>}</AccountFact>
                     </div>
@@ -1050,6 +1053,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                 <small>{activeTenantId || "未开通"}</small>
               </div>
               <dl className="data-list">
+                <div><dt>显示名称</dt><dd>{operatorAccountExplicitDisplayName(account) || operatorAccountPrimaryName(account)}</dd></div>
                 <div><dt>Cloud 纳管状态</dt><dd>{cloudAdoptionLabel(account.cloudAdoption)}</dd></div>
                 <div><dt>个人租户 ID</dt><dd>{activeTenantId || "未创建"}</dd></div>
                 <div><dt>租户名称</dt><dd>{account.tenantName || "—"}</dd></div>

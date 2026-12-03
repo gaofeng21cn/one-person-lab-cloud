@@ -211,13 +211,24 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
         </nav>
 
         <div className="sidebar-account">
-          <span className="sidebar-account__avatar" aria-hidden="true">
-            {(controller.session?.user.email?.[0] || "?").toUpperCase()}
-          </span>
-          <span>
-            <strong title={controller.session?.user.email || "-"}>{controller.session?.user.email || "-"}</strong>
-            <small>{controller.session?.isOperator ? "管理员" : "客户"}</small>
-          </span>
+          {(() => {
+            const email = controller.session?.user.email || "";
+            const explicitName = controller.session?.user.name?.trim() || "";
+            const displayName = (explicitName && explicitName.toLowerCase() !== email.toLowerCase())
+              ? explicitName
+              : (email.includes("@") ? email.split("@")[0] || email : (email || "-"));
+            const roleLabel = controller.session?.isOperator ? "管理员" : "客户";
+            const subline = email ? `${roleLabel} · ${email}` : roleLabel;
+            return <>
+              <span className="sidebar-account__avatar" aria-hidden="true">
+                {(displayName[0] || email[0] || "?").toUpperCase()}
+              </span>
+              <span>
+                <strong title={email ? `${displayName} (${email})` : displayName}>{displayName}</strong>
+                <small title={subline}>{subline}</small>
+              </span>
+            </>;
+          })()}
           <Tooltip content="账号信息">
             <button aria-controls="console-account" aria-expanded={Boolean(globalSlide)} aria-label="账号信息" onClick={toggleAccount}>
               <ChevronDown aria-hidden size={17} />
@@ -309,6 +320,7 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
               <Button aria-label="关闭账号信息" onClick={() => setGlobalSlide("")} size="sm" uniform variant="ghost"><X aria-hidden size={16} /></Button>
             </div>
             <dl className="data-list">
+              <div><dt>显示名称</dt><dd>{controller.session?.user.name?.trim() || (controller.session?.user.email?.includes("@") ? controller.session.user.email.split("@")[0] : controller.session?.user.email) || "-"}</dd></div>
               <div><dt>邮箱</dt><dd>{controller.session?.user.email || "-"}</dd></div>
               <div><dt>身份</dt><dd>{controller.session?.isOperator ? "管理员" : "客户"}</dd></div>
               <div><dt>账户状态</dt><dd>{accountStatus.label}</dd></div>

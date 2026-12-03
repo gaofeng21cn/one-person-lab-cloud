@@ -238,9 +238,10 @@ function operatorAccount(accountId, status, overrides = {}) {
   const disabled = status === "disabled";
   const userId = overrides.sub2apiUserId || (disabled ? "11" : "9");
   const email = overrides.email || (disabled ? "stopped@example.com" : "pilot@example.com");
+  const displayName = overrides.displayName ?? (disabled ? "Stopped Demo" : "Pilot Customer");
   const segment = overrides.segment ?? "external_commercial";
   return {
-    accountId, consoleUserId: overrides.consoleUserId || (disabled ? "user-stopped" : "user-customer"), role: "owner", sub2apiUserId: userId, email, status,
+    accountId, consoleUserId: overrides.consoleUserId || (disabled ? "user-stopped" : "user-customer"), role: "owner", sub2apiUserId: userId, email, ...(displayName ? { displayName } : {}), status,
     workspacePurchaseEnabled: overrides.workspacePurchaseEnabled ?? (!disabled && segment === "external_commercial"),
     workspacePurchaseExplicit: overrides.workspacePurchaseExplicit ?? false,
     linkRelayEnabled: overrides.linkRelayEnabled ?? (!disabled && (segment === "external_commercial" || segment === "internal_staff")),
@@ -250,7 +251,7 @@ function operatorAccount(accountId, status, overrides = {}) {
     billingGroup: overrides.billingGroup ?? "",
     classificationNotes: overrides.classificationNotes ?? "",
     cloudAdoption: overrides.cloudAdoption ?? "cloud_activated",
-    gatewayIdentity: source({ userId, email, status }, "sub2api"),
+    gatewayIdentity: source({ userId, email, ...(displayName ? { displayName } : {}), status }, "sub2api"),
     wallet: source({ userId, currency: "USD", usdMicros: disabled ? "0" : "50000000", status: "active" }, "sub2api"),
     keyCount: source(disabled ? 0 : 2, "sub2api"),
     usage: source({ todayActualCostUsdMicros: disabled ? 0 : 10_000, totalActualCostUsdMicros: disabled ? 0 : 25_000 }, "sub2api"),

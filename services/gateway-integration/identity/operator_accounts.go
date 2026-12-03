@@ -154,16 +154,32 @@ func (s *Service) ListOperatorAccounts(ctx context.Context, r *api.ListOperatorA
 			WalletAvailable:           !user.BalanceUnavailable,
 			WalletUsdMicros:           user.BalanceUSDMicros,
 		}
+		displayName := strings.TrimSpace(profile.displayName)
+		if displayName == "" {
+			displayName = strings.TrimSpace(profile.name)
+		}
+		if displayName == "" {
+			displayName = strings.TrimSpace(user.Username)
+		}
 		if profile.tenantID != "" {
 			account.TenantId = proto.String(profile.tenantID)
-			account.TenantName = proto.String(profile.name)
+			tenantName := strings.TrimSpace(profile.name)
+			if tenantName == "" {
+				tenantName = displayName
+			}
+			account.TenantName = proto.String(tenantName)
 			if profile.status == "active" || profile.status == "suspended" {
 				account.TenantStatus = proto.String(profile.status)
 			}
 			account.WalletBindingActive = profile.tenantID == boundTenantID
-		} else if boundTenantID != "" {
-			account.TenantId = proto.String(boundTenantID)
-			account.WalletBindingActive = true
+		} else {
+			if boundTenantID != "" {
+				account.TenantId = proto.String(boundTenantID)
+				account.WalletBindingActive = true
+			}
+			if displayName != "" {
+				account.TenantName = proto.String(displayName)
+			}
 		}
 		if !user.UpdatedAt.IsZero() {
 			account.GatewayUpdatedAt = timestamppb.New(user.UpdatedAt)
@@ -265,17 +281,18 @@ func (s *Service) scanOperatorDirectory(ctx context.Context, search, filter stri
 }
 
 type operatorAccountProfile struct {
-	tenantID, name, status string
-	hasCloudFact           bool
+	tenantID, name, status, displayName string
+	hasCloudFact                        bool
 }
 
 func (s *Service) queryOperatorAccountProfiles(ctx context.Context, actorIDs []string) (map[string]operatorAccountProfile, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT actors.id, t.id, t.name, t.status,
+		SELECT actors.id, t.id, t.name, t.status, ca.display_name,
 			EXISTS(SELECT 1 FROM tenant.customer_accounts WHERE actor_id=actors.id)
 			OR EXISTS(SELECT 1 FROM tenant.service_entitlements WHERE actor_id=actors.id)
 			OR EXISTS(SELECT 1 FROM tenant.platform_admins WHERE actor_id=actors.id)
 		FROM unnest($1::text[]) AS actors(id)
+		LEFT JOIN tenant.customer_accounts ca ON ca.actor_id=actors.id
 		LEFT JOIN tenant.tenant_members m ON m.actor_id=actors.id AND m.role='owner' AND m.revoked_at IS NULL
 		LEFT JOIN tenant.tenants t ON t.id=m.tenant_id`, actorIDs)
 	if err != nil {
@@ -285,12 +302,12 @@ func (s *Service) queryOperatorAccountProfiles(ctx context.Context, actorIDs []s
 	out := make(map[string]operatorAccountProfile, len(actorIDs))
 	for rows.Next() {
 		var actorID string
-		var id, name, tenantStatus sql.NullString
+		var id, name, tenantStatus, displayName sql.NullString
 		var hasCloudFact bool
-		if err := rows.Scan(&actorID, &id, &name, &tenantStatus, &hasCloudFact); err != nil {
+		if err := rows.Scan(&actorID, &id, &name, &tenantStatus, &displayName, &hasCloudFact); err != nil {
 			return nil, persistence(err)
 		}
-		out[actorID] = operatorAccountProfile{id.String, name.String, tenantStatus.String, hasCloudFact}
+		out[actorID] = operatorAccountProfile{id.String, name.String, tenantStatus.String, displayName.String, hasCloudFact}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, persistence(err)

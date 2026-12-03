@@ -4,7 +4,8 @@ import { getJson, postJson } from "./console-api.ts";
 type CloudSession = OpenAPISession;
 function fromCloudSession(value: CloudSession): AuthSession {
   if (!value.actorId || !value.csrfToken) throw new Error("session_check_failed");
-  return { user: { id: value.actorId, accountId: value.tenantId || "", email: value.displayName, role: value.role || "", status: "active" }, isOperator: value.permissions.includes("createPublisherNamespace"), csrfToken: value.csrfToken, expiresAt: value.expiresAt };
+  const name = value.tenantName?.trim() || undefined;
+  return { user: { id: value.actorId, accountId: value.tenantId || "", email: value.displayName, ...(name ? { name } : {}), role: value.role || "", status: "active" }, isOperator: value.permissions.includes("createPublisherNamespace"), csrfToken: value.csrfToken, expiresAt: value.expiresAt };
 }
 
 export async function currentSession(): Promise<AuthSession | null> {

@@ -1,5 +1,6 @@
 import type {
   AccountClassificationCommandDTO,
+  AuthSession,
   BatchAccountClassificationCommandDTO,
   EnrollGatewayAccountCommandDTO,
   OperatorAccountCloudAdoption,
@@ -348,4 +349,64 @@ export function enrollCommandSucceeded(
     && Boolean(command.accountId.trim())
     && Boolean(command.tenantId.trim())
     && command.walletBindingActive === true;
+}
+
+export function operatorAccountExplicitDisplayName(
+  account: Pick<OperatorAccountDTO, "displayName" | "tenantName" | "email" | "gatewayIdentity">
+): string {
+  const emailLower = (account.email || "").trim().toLowerCase();
+  const candidates = [
+    account.displayName,
+    account.tenantName,
+    account.gatewayIdentity?.available ? account.gatewayIdentity.data.displayName : undefined
+  ];
+  for (const raw of candidates) {
+    const trimmed = (raw || "").trim();
+    if (trimmed && trimmed.toLowerCase() !== emailLower) {
+      return trimmed;
+    }
+  }
+  return "";
+}
+
+export function operatorAccountPrimaryName(
+  account: Pick<OperatorAccountDTO, "displayName" | "tenantName" | "email" | "gatewayIdentity" | "sub2apiUserId" | "accountId">
+): string {
+  const explicit = operatorAccountExplicitDisplayName(account);
+  if (explicit) return explicit;
+  const email = (account.email || "").trim();
+  if (email.includes("@")) {
+    const localPart = email.split("@")[0]?.trim();
+    if (localPart) return localPart;
+  }
+  return email || account.sub2apiUserId || account.accountId;
+}
+
+export function resolveOperatorSubjectDisplay(
+  subjectId: string | undefined | null,
+  accounts: ReadonlyArray<OperatorAccountDTO>,
+  session: AuthSession | null | undefined
+): { name: string; detail: string } {
+  const id = (subjectId || "").trim();
+  if (!id) return { name: "", detail: "" };
+  const matched = accounts.find(
+    (item) => item.sub2apiUserId === id || item.actorId === id || item.accountId === id || item.tenantId === id
+  );
+  if (matched) {
+    const name = operatorAccountPrimaryName(matched);
+    return {
+      name,
+      detail: `${matched.email}${matched.sub2apiUserId ? ` · #${matched.sub2apiUserId}` : ""}`
+    };
+  }
+  if (session?.user && (session.user.id === id || session.user.accountId === id)) {
+    const email = (session.user.email || "").trim();
+    const fallback = email.includes("@") ? email.split("@")[0] || email : email;
+    const name = session.user.name?.trim() || fallback;
+    return {
+      name,
+      detail: email ? `${email} · #${session.user.id}` : `#${session.user.id}`
+    };
+  }
+  return { name: "", detail: id };
 }

@@ -21,6 +21,7 @@
   border-radius: var(--radius-sm);
   padding: 0 0.875rem;
   background: transparent;
+  box-shadow: none;
   color: var(--color-text);
   font-size: var(--font-text-sm);
   font-weight: var(--font-weight-semibold);
@@ -30,7 +31,12 @@
   white-space: nowrap;
 }
 
-.ui-button[data-size="sm"] { min-height: var(--control-size-sm); padding-inline: 0.625rem; font-size: var(--font-text-xs); }
+.ui-button::before,
+.ui-button::after {
+  display: none !important;
+}
+
+.ui-button[data-size="sm"] { min-height: var(--control-size-sm); padding-inline: 0.6875rem; font-size: var(--font-text-xs); }
 .ui-button[data-size="lg"] { min-height: var(--control-size-lg); padding-inline: 1rem; font-size: var(--font-text-md); }
 .ui-button[data-block="true"] { width: 100%; }
 .ui-button[data-variant="solid"][data-color="primary"] { background: var(--color-background-primary-solid); color: var(--color-text-inverse); }
@@ -44,7 +50,7 @@
 .ui-button[data-variant="soft"][data-color="success"] { background: var(--color-background-success-soft); color: var(--color-text-success); }
 .ui-button[data-variant="soft"][data-color="warning"] { background: var(--color-background-warning-soft); color: var(--color-text-warning); }
 .ui-button[data-variant="soft"][data-color="danger"] { background: var(--color-background-danger-soft); color: var(--color-text-danger); }
-.ui-button[data-variant="outline"] { border-color: var(--color-border); background: var(--color-surface); }
+.ui-button[data-variant="outline"] { border-color: var(--color-border-strong); background: var(--color-surface); }
 .ui-button[data-variant="outline"]:hover:not(:disabled) { border-color: var(--color-border-strong); background: var(--color-surface-secondary); }
 .ui-button[data-variant="outline"][data-color="primary"] { border-color: var(--color-border-primary); background: var(--color-surface); color: var(--color-text-primary); }
 .ui-button[data-variant="outline"][data-color="primary"]:hover:not(:disabled) { border-color: var(--action); background: var(--color-background-primary-soft); }
@@ -75,6 +81,7 @@
   border-radius: var(--radius-xs);
   padding: 0 0.4375rem;
   background: var(--color-surface-tertiary);
+  box-shadow: none !important;
   color: var(--color-text-secondary);
   font-size: var(--font-text-xs);
   font-weight: var(--font-weight-semibold);
@@ -105,6 +112,7 @@
   border-radius: var(--radius-md);
   padding: 0.875rem 1rem;
   background: var(--color-background-info-soft);
+  box-shadow: none !important;
   color: var(--color-text-info);
   font-size: var(--font-text-sm);
   line-height: 1.5;
