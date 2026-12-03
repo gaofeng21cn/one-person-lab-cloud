@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	cbs "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cbs/v20170312"
@@ -14,6 +15,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 	"opl-cloud/services/internal/tkeapply"
 )
 
@@ -172,6 +174,11 @@ func (p *TencentServerlessProvider) tencentCapacity(ctx context.Context, placeme
 	if err != nil {
 		return nil, err
 	}
+	quota, quotaErr := describeServerlessDiskConfigQuota(ctx, credential, target)
+	return p.checkServerlessCapacityZones(ctx, placement, client, nodes.Items, quota, quotaErr)
+}
+
+func describeServerlessDiskConfigQuota(ctx context.Context, credential *common.Credential, target TencentServerlessTarget) (*cbs.DescribeDiskConfigQuotaResponse, error) {
 	cbsClient, err := cbs.NewClient(credential, target.Region, profile.NewClientProfile())
 	if err != nil {
 		return nil, err
@@ -179,20 +186,33 @@ func (p *TencentServerlessProvider) tencentCapacity(ctx context.Context, placeme
 	req := cbs.NewDescribeDiskConfigQuotaRequest()
 	req.InquiryType, req.DiskChargeType, req.DiskUsage = common.StringPtr("INQUIRY_CBS_CONFIG"), common.StringPtr(serverlessCharge), common.StringPtr("DATA_DISK")
 	req.DiskTypes, req.Zones = common.StringPtrs([]string{serverlessDiskType}), common.StringPtrs(target.Zones)
-	configs, err := cbsClient.DescribeDiskConfigQuotaWithContext(ctx, req)
-	if err != nil || configs == nil || configs.Response == nil {
-		return nil, ErrServerlessUnavailable
+	return cbsClient.DescribeDiskConfigQuotaWithContext(ctx, req)
+}
+
+func diskConfigQuotaAllowsZone(configs []*cbs.DiskConfig, zone string, sizeGB uint64) bool {
+	// With no CBS evidence, the caller still requires a ready node and a successful dry run.
+	if len(configs) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(configs, func(config *cbs.DiskConfig) bool {
+		return config != nil && ptrVal(config.Available) && ptrVal(config.Zone) == zone &&
+			ptrVal(config.DiskType) == serverlessDiskType && ptrVal(config.DiskChargeType) == serverlessCharge &&
+			sizeGB >= ptrVal(config.MinDiskSize) && sizeGB <= ptrVal(config.MaxDiskSize)
+	})
+}
+
+func (p *TencentServerlessProvider) checkServerlessCapacityZones(ctx context.Context, placement ServerlessPlacement, client kubernetes.Interface, nodes []corev1.Node, quota *cbs.DescribeDiskConfigQuotaResponse, quotaErr error) ([]ServerlessCapacityZone, error) {
+	target, pkg := placement.Target, placement.Package
+	var configs []*cbs.DiskConfig
+	if quotaErr == nil && quota != nil && quota.Response != nil {
+		configs = quota.Response.DiskConfigSet
+	}
+	if len(configs) == 0 {
+		slog.WarnContext(ctx, "CBS disk configuration quota unavailable, checking Super Node readiness and pod dry run", "region", target.Region, "error", quotaErr)
 	}
 	zoneAvailability := make([]ServerlessCapacityZone, 0, len(target.Zones))
 	for _, zone := range target.Zones {
-		pkg := placement.Package
-		storageReady := slices.ContainsFunc(configs.Response.DiskConfigSet, func(config *cbs.DiskConfig) bool {
-			return config != nil && ptrVal(config.Available) && ptrVal(config.Zone) == zone &&
-				ptrVal(config.DiskType) == serverlessDiskType && ptrVal(config.DiskChargeType) == serverlessCharge &&
-				uint64(pkg.StorageSizeGB) >= ptrVal(config.MinDiskSize) && uint64(pkg.StorageSizeGB) <= ptrVal(config.MaxDiskSize)
-		})
-		nodeReady := superNodeReadyInZone(nodes.Items, zone)
-		if !storageReady || !nodeReady {
+		if !diskConfigQuotaAllowsZone(configs, zone, uint64(pkg.StorageSizeGB)) || !superNodeReadyInZone(nodes, zone) {
 			zoneAvailability = append(zoneAvailability, ServerlessCapacityZone{Zone: zone})
 			continue
 		}
