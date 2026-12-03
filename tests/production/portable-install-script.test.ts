@@ -63,7 +63,7 @@ test("portable asset set includes the one-command installer and product topology
   assert.notEqual(result.status, 0, "the source tree is not a downloaded bundle");
 });
 
-test("installer manifest rejects checksum and extra-file drift before execution", async () => {
+test("installer manifest rejects a tampered declared asset before execution", async () => {
   await withBundle(async (bundle, root) => {
     await writeFile(join(bundle, "compose.cloud.yaml"), `${await readFile(join(bundle, "compose.cloud.yaml"), "utf8")}\n# tampered\n`);
     const result = run(bundle, join(root, "install"), ["--dry-run"]);
@@ -111,6 +111,17 @@ test("installation state retains operator facts while updates replace only immut
     assert.equal(updated.values.OPL_WORKSPACE_DOMAIN, "ws.example.test");
     assert.equal(updated.values.OPL_SUB2API_BASE_URL, "https://sub2api.example.test");
     assert.equal(updated.values.OPL_CLOUD_IMAGE, IMAGE_REFERENCE);
+
+    const ownerPassword = Object.keys(updated.values).find(name => name.endsWith("_DATABASE_PASSWORD"));
+    assert.ok(ownerPassword);
+    updated.values[ownerPassword] = updated.values.OPL_POSTGRES_ADMIN_PASSWORD;
+    await writeFile(path, JSON.stringify(updated));
+    const local = run(bundle, installDir, ["--dry-run"]);
+    assert.equal(local.status, 0, local.stderr);
+    assert.match(local.stderr, /warning: database_secrets_must_be_distinct/);
+    const strict = run(bundle, installDir, ["--dry-run", "--strict-database-secrets"]);
+    assert.equal(strict.status, 1, strict.stdout);
+    assert.match(strict.stderr, /^install\.mjs: database_secrets_must_be_distinct/m);
   });
 });
 

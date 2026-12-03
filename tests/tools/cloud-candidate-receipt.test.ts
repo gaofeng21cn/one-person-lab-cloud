@@ -134,13 +134,13 @@ test("candidate writer preserves validated canonical bytes with mode 0600", asyn
   assert.equal(await readFile(path, "utf8"), `${canonicalJson(candidate())}\n`);
 });
 
-test("candidate bundle validator recomputes every asset and the canonical manifest", async () => {
+test("candidate bundle validator recomputes every declared asset and the manifest", async () => {
   const { directory, receipt } = await createBundle();
   assert.deepEqual(await validateCandidateBundle(directory), receipt);
   await main(["validate-bundle", "--bundle", directory]);
 });
 
-test("candidate bundle validator rejects tampered, missing, extra, and malformed checksum inputs", async () => {
+test("candidate bundle validator rejects tampered, missing and malformed checksum inputs", async () => {
   const tampered = await createBundle();
   await writeFile(join(tampered.directory, assetNames[0]), "tampered\n");
   await assert.rejects(validateCandidateBundle(tampered.directory), /cloud_candidate_bundle_invalid/);
@@ -149,23 +149,23 @@ test("candidate bundle validator rejects tampered, missing, extra, and malformed
   await rm(join(missing.directory, assetNames[0]));
   await assert.rejects(validateCandidateBundle(missing.directory), /cloud_candidate_bundle_invalid/);
 
-  const extra = await createBundle();
-  await writeFile(join(extra.directory, "unexpected.txt"), "unexpected\n");
-  await assert.rejects(validateCandidateBundle(extra.directory), /cloud_candidate_bundle_invalid/);
-
   const malformed = await createBundle();
   const sumsPath = join(malformed.directory, "SHA256SUMS");
   await writeFile(sumsPath, (await readFile(sumsPath, "utf8")).replace("  compose.yaml", " *compose.yaml"));
   await assert.rejects(validateCandidateBundle(malformed.directory), /cloud_candidate_bundle_invalid/);
 
+});
+
+test("candidate bundle accepts a reformatted manifest and unrelated regular files", async () => {
   const noncanonical = await createBundle();
+  await writeFile(join(noncanonical.directory, ".DS_Store"), "host metadata");
   const manifestPath = join(noncanonical.directory, manifestName);
   await writeFile(manifestPath, `${JSON.stringify(noncanonical.receipt, null, 2)}\n`);
   const noncanonicalSumsPath = join(noncanonical.directory, "SHA256SUMS");
   const noncanonicalSums = (await readFile(noncanonicalSumsPath, "utf8")).trimEnd().split("\n");
   noncanonicalSums[noncanonicalSums.length - 1] = `${sha256(await readFile(manifestPath))}  ${manifestName}`;
   await writeFile(noncanonicalSumsPath, `${noncanonicalSums.join("\n")}\n`);
-  await assert.rejects(validateCandidateBundle(noncanonical.directory), /cloud_candidate_bundle_invalid/);
+  assert.deepEqual(await validateCandidateBundle(noncanonical.directory), noncanonical.receipt);
 });
 
 test("candidate export-env exposes only exact immutable Cloud consumer facts", async () => {

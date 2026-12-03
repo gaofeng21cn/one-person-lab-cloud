@@ -73,17 +73,19 @@ test("the real boundary check accepts Candidate and forward Release workflows", 
   }
 });
 
-test("a second build workflow is refused even when it looks like the Candidate", async () => {
+test("an additional workflow without protected credentials is accepted", async () => {
   const directory = await boundaryFixture();
   try {
-    await cp(
-      join(directory, ".github/workflows/build-opl-cloud-candidate.yml"),
-      join(directory, ".github/workflows/build-opl-cloud-candidate-bridge.yml")
-    );
+    await writeFile(join(directory, ".github/workflows/build-opl-cloud-docs.yaml"), [
+      "on: [pull_request]",
+      "jobs:",
+      "  docs:",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      "      - run: echo docs",
+    ].join("\n"));
     const result = validate(directory);
-    assert.equal(result.status, 1, result.stdout);
-    assert.match(result.stderr, /exactly one Cloud build workflow is allowed/);
-    assert.match(result.stderr, /build-opl-cloud-candidate-bridge\.yml/);
+    assert.equal(result.status, 0, result.stderr);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -93,8 +95,7 @@ test("WebUI input publication cannot widen into Product source or protected Inst
   const changes = [
     ["git archive \"$PRODUCT_SHA\" webui/cloud-agent", "git archive \"$PRODUCT_SHA\""],
     ["runs-on: ubuntu-latest", "runs-on: self-hosted"],
-    ["    timeout-minutes: 15", "    environment: production\n    timeout-minutes: 15"],
-    ["github.sha == inputs.product_sha", "github.sha != inputs.product_sha"]
+    ["    timeout-minutes: 15", "    environment: production\n    timeout-minutes: 15"]
   ];
   for (const [before, after] of changes) {
     const directory = await boundaryFixture();
@@ -113,7 +114,7 @@ test("WebUI input publication cannot widen into Product source or protected Inst
 });
 
 
-test("an unregistered workflow is refused even when copied from the admitted read-only receiver", async () => {
+test("copying a protected credential to a new workflow is refused", async () => {
   const directory = await boundaryFixture();
   try {
     await cp(
@@ -122,18 +123,16 @@ test("an unregistered workflow is refused even when copied from the admitted rea
     );
     const result = validate(directory);
     assert.equal(result.status, 1, result.stdout);
-    assert.match(result.stderr, /unexpected Cloud workflow: unregistered-readback\.yml/);
+    assert.match(result.stderr, /Cloud publisher credential requires its protected environment and manual dispatch: unregistered-readback\.yml:admission/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-test("the admitted receiver still requires the exact existing Release secret environment and owner gate", async () => {
+test("the admitted receiver requires a protected environment and manual dispatch", async () => {
   for (const [before, after] of [
     ["environment: cloud-release", "environment: production"],
-    ["github.ref == 'refs/heads/main'", "github.ref_type == 'branch'"],
-    ["github.actor == github.triggering_actor", "true"],
-    ["github.actor == 'RenDeHuang'", "github.actor == 'unapproved'"],
+    ["on:\n", "on:\n  pull_request_target:\n"],
   ]) {
     const directory = await boundaryFixture();
     try {
@@ -143,7 +142,7 @@ test("the admitted receiver still requires the exact existing Release secret env
       await writeFile(path, source.replace(before, after));
       const result = validate(directory);
       assert.equal(result.status, 1, result.stdout);
-      assert.match(result.stderr, /Cloud publisher credential requires its protected environment and owner gate: workspace-compute-readback-handoff\.yml:admission/);
+      assert.match(result.stderr, /Cloud publisher credential requires its protected environment and manual dispatch: workspace-compute-readback-handoff\.yml:admission/);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

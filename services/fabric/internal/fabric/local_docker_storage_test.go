@@ -338,6 +338,79 @@ func TestLocalDockerReadinessRejectsLegacyStorageBeforeLaunch(t *testing.T) {
 	}
 }
 
+func TestLocalDockerStorageInventoryToleratesHostFilesAndRepairsLock(t *testing.T) {
+	root := localDockerStorageTestRoot(t)
+	lock := filepath.Join(root, localDockerStorageQuotaLockFile)
+	if err := os.Mkdir(filepath.Join(root, "lost+found"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{".DS_Store", "lost+found/recovered", localDockerStorageQuotaLockFile} {
+		if err := os.WriteFile(filepath.Join(root, name), nil, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config := localDockerStorageTestConfig(root)
+	config.GatewaySecretRoot = localDockerSecretTestRoot(t)
+	provider := newLocalDockerProvider(config, &recordingDockerRunner{})
+	for _, check := range []struct {
+		name string
+		mode os.FileMode
+		run  func() error
+	}{
+		{"readiness", 0644, func() error { _, err := provider.Readiness(context.Background()); return err }},
+		{"quota lock", 0000, func() error { return provider.withStorageQuotaLock(context.Background(), func() error { return nil }) }},
+	} {
+		t.Run(check.name, func(t *testing.T) {
+			if err := os.Chmod(lock, check.mode); err != nil {
+				t.Fatal(err)
+			}
+			if err := check.run(); err != nil {
+				t.Fatal(err)
+			}
+			info, err := os.Stat(lock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode().Perm() != 0600 {
+				t.Fatalf("lock mode = %o, want 0600", info.Mode().Perm())
+			}
+		})
+	}
+}
+
+func TestLocalDockerStorageRejectsInventorySymlinks(t *testing.T) {
+	for _, name := range []string{".DS_Store", "lost+found", localDockerStorageQuotaLockFile} {
+		t.Run(name, func(t *testing.T) {
+			root := localDockerStorageTestRoot(t)
+			target := filepath.Join(root, "ordinary-file")
+			if err := os.WriteFile(target, nil, 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, filepath.Join(root, name)); err != nil {
+				t.Fatal(err)
+			}
+			config := localDockerStorageTestConfig(root)
+			config.GatewaySecretRoot = localDockerSecretTestRoot(t)
+			provider := newLocalDockerProvider(config, &recordingDockerRunner{})
+			if _, err := provider.Readiness(context.Background()); err == nil || err.Error() != "local_docker_storage_inventory_conflict" {
+				t.Fatalf("readiness inventory symlink err=%v", err)
+			}
+			if name == localDockerStorageQuotaLockFile {
+				if err := provider.withStorageQuotaLock(context.Background(), func() error {
+					t.Fatal("lock operation ran through a symlink")
+					return nil
+				}); err == nil {
+					t.Fatal("accepted a symlink as the quota lock")
+				}
+				info, err := os.Stat(target)
+				if err != nil || info.Mode().Perm() != 0644 {
+					t.Fatalf("target permissions changed: %v, %v", info, err)
+				}
+			}
+		})
+	}
+}
+
 func TestLocalDockerStoragePreflightRejectsUnavailableProjectQuota(t *testing.T) {
 	root := localDockerStorageTestRoot(t)
 	provider := newLocalDockerProvider(LocalDockerProviderConfig{

@@ -35,6 +35,10 @@ Re-running `bash install.sh` against an existing directory upgrades the stack
 to the bundle's pinned `OPL_CLOUD_IMAGE` digest and `OPL_RELEASE_SHA` while
 preserving PostgreSQL volumes and existing secrets.
 
+The portable installer generates independent database passwords on first
+install. If existing passwords are reused across databases, the installer
+warns. Pass `--strict-database-secrets` to require distinct passwords.
+
 ## Shipped Runtime Topology (`compose.cloud.yaml`)
 
 - **3-Container Portable Host Stack**:
