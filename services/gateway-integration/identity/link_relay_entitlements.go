@@ -148,9 +148,6 @@ func (s *Service) SetLinkRelayEntitlement(ctx context.Context, r *api.SetLinkRel
 		return nil, status.Error(codes.InvalidArgument, "reason must be between 1 and 200 characters")
 	}
 	enabled := body.GetEnabled()
-	if !enabled && s.isBootstrapAdmin(targetActorID) {
-		return nil, status.Error(codes.PermissionDenied, "bootstrap platform administrator link relay access is reserved")
-	}
 	if _, err := s.Gateway.directoryIdentity(ctx, targetActorID); err != nil {
 		return nil, err
 	}

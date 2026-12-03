@@ -614,16 +614,32 @@ export function useOperatorAccountController({
     }
   }, [claimAccount, commitPage, currentAccount, currentSession, findAccountProjection, flash, mutationError, releaseAccount, requestOwnsScope]);
 
+  const serviceDisplayName = useCallback((serviceId: string) => {
+    switch (serviceId) {
+      case "llm_gateway":
+        return "OPL Gateway";
+      case "link_remote":
+        return "OPL Link 直连";
+      case "link_relay":
+        return "OPL Link 云端中转";
+      case "netfleet_cloud":
+        return "OPL NetFleet Cloud";
+      default:
+        return serviceId;
+    }
+  }, []);
+
   const setServiceEntitlement = useCallback(async (accountId: string, serviceId: string, enabled: boolean) => {
     const session = currentSession();
     const account = currentAccount(accountId);
     if (!session || !activeRef.current || !account) return;
+    const label = serviceDisplayName(serviceId);
     const confirmed = await requestConfirm({
-      title: enabled ? `开通 ${serviceId} 服务` : `停用 ${serviceId} 服务`,
+      title: enabled ? `启用 ${label}` : `停用 ${label}`,
       description: enabled
-        ? `确认为该账户开通 ${serviceId} 服务权限？`
-        : `确认停用该账户的 ${serviceId} 服务权限？已接入设备仍保持 Fail-Open，新登录与新接入将被拒绝。`,
-      confirmLabel: enabled ? "确认开通" : "确认停用",
+        ? `确认为 ${account.email} 启用「${label}」权限？`
+        : `确认停用 ${account.email} 的「${label}」权限？新登录与新签发连接将立即受限。`,
+      confirmLabel: enabled ? "确认启用" : "确认停用",
       tone: enabled ? "primary" : "danger"
     });
     if (!confirmed) return;
@@ -681,7 +697,7 @@ export function useOperatorAccountController({
         commitPage(readback.visibleResult);
       }
       if (serviceEntitlementIntents.current.get(intentKey) === intent) serviceEntitlementIntents.current.delete(intentKey);
-      flash(enabled ? `已开通 ${serviceId}` : `已停用 ${serviceId}`);
+      flash(enabled ? `已启用 ${label}` : `已停用 ${label}`);
     } catch (error) {
       if (accountClaims.current.get(accountId) === claim && requestOwnsScope(scope, userId, csrfToken)) {
         flash(mutationError(error), "danger");
@@ -689,7 +705,7 @@ export function useOperatorAccountController({
     } finally {
       releaseAccount(accountId, claim);
     }
-  }, [claimAccount, commitPage, currentAccount, currentSession, findAccountProjection, flash, mutationError, releaseAccount, requestOwnsScope]);
+  }, [claimAccount, commitPage, currentAccount, currentSession, findAccountProjection, flash, mutationError, releaseAccount, requestOwnsScope, serviceDisplayName]);
 
   const setWorkspacePurchaseEligibility = useCallback(async (accountId: string, enabled: boolean) => {
     await executeToggle({

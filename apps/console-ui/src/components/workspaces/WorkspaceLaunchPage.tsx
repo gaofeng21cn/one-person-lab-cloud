@@ -16,7 +16,7 @@ import {
   presentWorkspaceResourceReadiness
 } from "../../app/workspace-experience-model.ts";
 import { resizeInterruptionText } from "../../app/workspace-plan-change-model.ts";
-import { Alert, Badge, Button, Checkbox, Field, SegmentedControl } from "../ui/index.ts";
+import { Alert, Badge, Button, Checkbox, Field, InfoPopover, SegmentedControl } from "../ui/index.ts";
 import { formatDate, formatUsdMicros } from "../../console-model.ts";
 
 function launchInterruptionText(value: string): string {
@@ -256,9 +256,13 @@ function AgentLaunchPage({
                 </div>
               ) : null}
               {isServerlessOffer ? (
-                <p className="workspace-launch-note">
-                  包含算力与存储一体化交付，无需单独选购挂载磁盘。运行中 7×24 持续在线不自动休眠；手动关机按整天原路退回剩余费用（热保留 24 小时后自动转入 90 天冷归档）。
-                </p>
+                <div className="inspector-capability-row__title">
+                  <small className="workspace-launch-note">算力与存储一体化交付 · 7×24 常驻运行 · 关机按整天退费</small>
+                  <InfoPopover label="计费与数据托管规则" title="计费与数据托管">
+                    <p>套餐已含高速存储，无需单独选购磁盘。</p>
+                    <p>运行期间 7×24 在线不自动休眠；手动关机按整天退还剩余费用，热数据保留 24 小时后自动转入 90 天免费冷归档。</p>
+                  </InfoPopover>
+                </div>
               ) : null}
               {!controller.agentSourceLoading && !controller.agentComputePlans.length && !controller.agentSourceError ? <p className="workspace-launch-note">暂无可用套餐，请联系管理员。</p> : null}
             </fieldset>

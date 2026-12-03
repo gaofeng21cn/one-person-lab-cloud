@@ -2068,7 +2068,7 @@ table {
 
 .account-inspector-drawer {
   position: fixed;
-  top: 60px;
+  top: var(--topbar-height, 60px);
   right: 0;
   bottom: 0;
   z-index: 60;
@@ -2095,12 +2095,13 @@ table {
 
   .account-inspector-drawer.resource-inspector-drawer {
     position: sticky;
-    top: 76px;
+    top: calc(var(--topbar-height, 60px) + 16px);
     right: auto;
     bottom: auto;
     z-index: auto;
     width: 100%;
-    max-height: calc(100dvh - 96px);
+    height: calc(100dvh - var(--topbar-height, 60px) - 32px);
+    max-height: calc(100dvh - var(--topbar-height, 60px) - 32px);
     border: 1px solid var(--color-border);
     border-radius: 12px;
     box-shadow: none;
@@ -2116,12 +2117,13 @@ table {
 
   .account-inspector-drawer:not(.resource-inspector-drawer) {
     position: sticky;
-    top: 76px;
+    top: calc(var(--topbar-height, 60px) + 16px);
     right: auto;
     bottom: auto;
     z-index: auto;
     width: 100%;
-    max-height: calc(100dvh - 96px);
+    height: calc(100dvh - var(--topbar-height, 60px) - 32px);
+    max-height: calc(100dvh - var(--topbar-height, 60px) - 32px);
     border: 1px solid var(--color-border);
     border-radius: 12px;
     box-shadow: none;
@@ -2138,12 +2140,14 @@ table {
 
 .account-inspector-drawer__header {
   display: flex;
+  flex: 0 0 auto;
+  flex-shrink: 0;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
-  padding: 20px 24px 16px;
+  padding: 16px 20px 14px;
 }
 
 .account-inspector-drawer__identity {
@@ -2516,7 +2520,7 @@ table {
 @media (max-width: 1100px) {
   .account-inspector-scrim {
     position: fixed;
-    top: 58px;
+    top: var(--topbar-height, 60px);
     right: 0;
     bottom: 0;
     left: 0;
@@ -2526,7 +2530,7 @@ table {
   }
 
   .account-inspector-drawer {
-    top: 58px;
+    top: var(--topbar-height, 60px);
     width: min(480px, 100vw);
   }
 }
@@ -2832,12 +2836,17 @@ table {
 
 .account-inspector-tabs {
   display: flex;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  min-height: 44px;
+  align-items: center;
   gap: 20px;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
-  padding: 0 24px;
+  padding: 0 20px;
 }
 
 .account-inspector-tabs::-webkit-scrollbar {
@@ -2846,13 +2855,18 @@ table {
 
 .account-inspector-tab {
   position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  min-height: 44px;
+  align-items: center;
   border: 0;
   background: transparent;
   color: var(--color-text-secondary);
-  padding: 12px 2px;
+  padding: 0 2px;
   font: inherit;
   font-size: var(--font-text-sm);
   font-weight: var(--font-weight-medium);
+  line-height: 1.35;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -2879,7 +2893,7 @@ table {
 .inspector-classification-form {
   display: grid;
   min-width: 0;
-  gap: 10px;
+  gap: 12px;
 }
 
 .inspector-classification-grid {
@@ -2897,22 +2911,23 @@ table {
 }
 
 .account-inspector-drawer .console-select button {
+  width: 100%;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .inspector-classification-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 10px;
 }
 
-.inspector-classification-actions > :first-child {
-  flex: 1 1 200px;
-  min-width: 0;
+.inspector-classification-actions > .ui-button {
+  justify-self: end;
+  min-height: var(--control-size-md);
+  padding-inline: 16px;
 }
 
 .inspector-enroll-box {
@@ -3073,11 +3088,11 @@ table {
 
 .unifi-drawer {
   position: fixed;
-  inset: 0 0 0 auto;
+  inset: var(--topbar-height, 60px) 0 0 auto;
   z-index: 80;
   display: flex;
   width: min(500px, 100vw);
-  max-height: 100dvh;
+  max-height: calc(100dvh - var(--topbar-height, 60px));
   flex-direction: column;
   border-left: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -3091,6 +3106,8 @@ table {
 
 .unifi-drawer__header {
   display: flex;
+  flex: 0 0 auto;
+  flex-shrink: 0;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
@@ -3110,6 +3127,7 @@ table {
 .unifi-drawer__panel {
   display: grid;
   flex: 1;
+  min-height: 0;
   align-content: start;
   gap: var(--space-4);
   overflow-y: auto;
@@ -3135,9 +3153,154 @@ table {
 }
 
 .unifi-drawer__panel > .panel-title {
+  position: sticky;
+  top: -20px;
+  z-index: 3;
   margin: -20px calc(var(--space-panel-x) * -1) 0;
   padding: 16px var(--space-panel-x);
   background: var(--gray-25);
+}
+
+/* UniFi-style 6-slot capability icon matrix & compact capability rows */
+.capability-icon-matrix {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+  gap: 6px;
+}
+
+.capability-icon-slot {
+  position: relative;
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gray-400);
+  opacity: 0.34;
+  transition: opacity var(--motion-fast) ease, color var(--motion-fast) ease, background-color var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+
+.capability-icon-slot.is-enabled {
+  opacity: 1;
+  border-color: var(--color-border-info);
+  background: var(--color-background-info-soft);
+  color: var(--action);
+}
+
+.capability-icon-slot.is-enabled.is-emerald {
+  border-color: var(--color-border-success);
+  background: var(--color-background-success-soft);
+  color: var(--color-text-success);
+}
+
+.capability-icon-slot__override {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--action);
+}
+
+.capability-icon-slot__count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--action);
+  padding: 0 3px;
+  color: var(--color-text-inverse);
+  font-size: var(--font-text-xs);
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+.inspector-section__title-group,
+.inspector-capability-row__title {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.inspector-capability-row--compact {
+  flex-wrap: nowrap;
+  padding-top: 11px;
+  gap: 12px;
+}
+
+.inspector-capability-row--compact:first-of-type {
+  border-top: 0;
+  padding-top: 2px;
+}
+
+.inspector-capability-row--compact .inspector-capability-row__copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: 1 1 auto;
+  gap: 6px;
+}
+
+.inspector-capability-row--compact .console-switch__copy {
+  display: none;
+}
+
+.inspector-capability-row--compact .console-switch__row {
+  gap: 0;
+}
+
+.inspector-override-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4px;
+  background: var(--blue-25);
+  padding: 1px 6px;
+  color: var(--action);
+  font-size: var(--font-text-xs);
+  font-weight: 500;
+}
+
+.inspector-ledger-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inspector-ledger-item {
+  display: grid;
+  gap: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--gray-25);
+  padding: 10px 12px;
+}
+
+.inspector-ledger-item__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--font-text-xs);
+}
+
+.inspector-ledger-item__meta {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .receipts-alert-wrap {
@@ -3257,6 +3420,37 @@ table {
     margin: 0;
     padding: 14px var(--space-panel-x);
   }
+}
+
+/* Prevent inline <details> inside narrow table columns from crushing row widths */
+.keys-table td .key-technical-details,
+.tx-table-desktop td details,
+.runtime-versions-desktop td details {
+  position: relative;
+}
+
+.keys-table td .key-technical-details > summary,
+.tx-table-desktop td details > summary,
+.runtime-versions-desktop td details > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-text-xs);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.keys-table td .key-technical-details[open] > .key-technical-details__body,
+.tx-table-desktop td details[open] > .data-list,
+.runtime-versions-desktop td details[open] > .data-list {
+  min-width: 280px;
+  max-width: min(420px, 78vw);
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-secondary);
 }
 
 @media (prefers-reduced-motion: reduce) {

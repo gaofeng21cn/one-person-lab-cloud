@@ -107,9 +107,6 @@ func (s *Service) SetWorkspacePurchaseEligibility(ctx context.Context, r *api.Se
 	if decision.GetResult() != api.AuthorizationResult_AUTHORIZATION_RESULT_ALLOWED {
 		return nil, status.Error(codes.PermissionDenied, "platform administrator authorization required")
 	}
-	if s.admins[targetActorID] {
-		return nil, status.Error(codes.PermissionDenied, "platform administrator purchase eligibility is reserved")
-	}
 	if _, err := s.Gateway.directoryIdentity(ctx, targetActorID); err != nil {
 		return nil, err
 	}

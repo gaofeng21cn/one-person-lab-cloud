@@ -52,7 +52,6 @@ export function WorkspaceTransactionsPanel({ session, workspaceId }: { session: 
     <div className="panel-title"><h2>团队交易记录</h2>{allowed ? <Button size="sm" variant="outline" onClick={() => setRevision((value) => value + 1)}>刷新交易</Button> : null}</div>
     {allowed ? <WorkspaceTransactionTrendView session={session} workspaceId={workspaceId} revision={revision} /> : null}
     {!allowed ? <Alert color="info" title="无权查看团队交易" description="团队交易仅向本团队管理员和所有者开放。" /> : current?.error ? <Alert color="warning" title="交易记录暂不可用" description={current.error} /> : !current?.page ? <div className="source-loading" role="status">正在读取交易记录…</div> : <>
-      <p>按记录创建时间排列；未确认交易仍需核实，不能视为已扣款或已退款。有收据的交易可进一步读取原始财务详情；尚无收据时会明确提示。</p>
       {current.page.items.length === 0 ? <p>暂无交易记录。</p> : (isMobile ? (
       <div className="tx-list-mobile">
         {current.page.items.map((item) => (
@@ -198,8 +197,8 @@ function WorkspaceTransactionTrendView({ session, workspaceId, revision }: { ses
         </div>
       ) : null}
       </div>
-      <p className="trend-note">本窗口创建、结果未知的交易：扣款 {formatWorkspaceTransactionAmount(value.unknownChargeUSDMicros)}；退款 {formatWorkspaceTransactionAmount(value.unknownRefundUSDMicros)}。</p>
-      <p className="trend-note">本窗口创建、等待确认的交易：扣款 {formatWorkspaceTransactionAmount(value.requestedChargeUSDMicros)}；退款 {formatWorkspaceTransactionAmount(value.requestedRefundUSDMicros)}。以上金额均未计入已确认统计。</p>
+      {(BigInt(value.unknownChargeUSDMicros || "0") > 0n || BigInt(value.unknownRefundUSDMicros || "0") > 0n) ? <p className="trend-note trend-note--warning">待核实：扣款 {formatWorkspaceTransactionAmount(value.unknownChargeUSDMicros)} · 退款 {formatWorkspaceTransactionAmount(value.unknownRefundUSDMicros)}</p> : null}
+      {(BigInt(value.requestedChargeUSDMicros || "0") > 0n || BigInt(value.requestedRefundUSDMicros || "0") > 0n) ? <p className="trend-note">处理中：扣款 {formatWorkspaceTransactionAmount(value.requestedChargeUSDMicros)} · 退款 {formatWorkspaceTransactionAmount(value.requestedRefundUSDMicros)}</p> : null}
       <details className="workspace-trend-details">
         <summary>查看 14 天每日明细（UTC）</summary>
         <div className="table-wrap"><table><thead><tr><th>日期（UTC）</th><th>已确认扣款</th><th>已确认退款</th></tr></thead><tbody>{value.days.map((day) => <tr key={day.date}><td>{day.date}</td><td>{formatWorkspaceTransactionAmount(day.confirmedChargeUSDMicros)}</td><td>{formatWorkspaceTransactionAmount(day.confirmedRefundUSDMicros)}</td></tr>)}</tbody></table></div>

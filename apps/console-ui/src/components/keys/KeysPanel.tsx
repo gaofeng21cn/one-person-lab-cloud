@@ -116,7 +116,7 @@ function friendlyError(value: unknown) {
   if (/upstream_unavailable|failed to fetch|networkerror|gateway_key_unavailable/i.test(message)) {
     return "服务暂不可用，请稍后重试";
   }
-  if (/gateway_key_readback_unavailable/i.test(message)) return "无法确认权威回读，请刷新后再操作";
+  if (/gateway_key_readback_unavailable/i.test(message)) return "密钥状态同步未确认，请刷新后重试";
   if (/gateway_key_reserved/i.test(message)) return "工作空间系统 API 密钥不允许修改或删除";
   if (/金额格式无效|表单信息无效/.test(message)) return message;
   if (failureCode(value)) return "请求失败，请稍后重试";
@@ -613,7 +613,7 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
       if (!requestIsCurrent(session, token)) return;
       if (!secret || !secret.available || secret.data.id !== created.data.id || !secret.data.value) {
         setNoticeTone("warning");
-        setNotice(`API 密钥「${created.data.name}」已创建，但完整密钥未取回。已创建的事实已经权威回读确认；请在列表中点击「显示 API 密钥」重新取回，若仍无法取回，请删除该密钥后重新创建。`);
+        setNotice(`API 密钥「${created.data.name}」已创建，暂未取回明文；请在列表中点击「显示 API 密钥」重试。`);
         return;
       }
       setRevealed(secret.data);
@@ -853,7 +853,7 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
       {referenceError ? <Alert actions={<Button onClick={() => void loadReferenceData()} size="sm" variant="ghost">重试</Button>} color="warning" description={referenceError} title="参考配置部分不可用" /> : null}
       {groupsSource?.status === "unavailable" ? <Alert color="warning" description="暂时无法读取服务分组，已暂停创建和调整，可刷新后重试。" title="服务配置暂不可用" /> : null}
       {endpointSource?.status === "unavailable" ? <Alert color="warning" description="暂时无法读取 API 地址，请稍后重试。" title="API 地址暂不可用" /> : null}
-      {source?.status === "unavailable" || groupsSource?.status === "unavailable" || endpointSource?.status === "unavailable" ? <details className="keys-source-technical-details"><summary>技术详情</summary><dl className="data-list"><div><dt>keys source reason</dt><dd><code>{source?.status === "unavailable" ? source.reasonCode : "-"}</code></dd></div><div><dt>groups source reason</dt><dd><code>{groupsSource?.status === "unavailable" ? groupsSource.reasonCode : "-"}</code></dd></div><div><dt>endpoint source reason</dt><dd><code>{endpointSource?.status === "unavailable" ? endpointSource.reasonCode : "-"}</code></dd></div></dl></details> : null}
+      {source?.status === "unavailable" || groupsSource?.status === "unavailable" || endpointSource?.status === "unavailable" ? <details className="keys-source-technical-details"><summary>诊断代码</summary><dl className="data-list"><div><dt>密钥列表</dt><dd><code>{source?.status === "unavailable" ? source.reasonCode : "-"}</code></dd></div><div><dt>服务分组</dt><dd><code>{groupsSource?.status === "unavailable" ? groupsSource.reasonCode : "-"}</code></dd></div><div><dt>API 地址</dt><dd><code>{endpointSource?.status === "unavailable" ? endpointSource.reasonCode : "-"}</code></dd></div></dl></details> : null}
       {notice ? <Alert actions={<Button aria-label="关闭提示" onClick={() => setNotice("")} size="sm" variant="ghost">知道了</Button>} color={noticeTone === "warning" ? "warning" : "success"} description={notice} title={noticeTone === "warning" ? "密钥已创建，明文未取回" : "操作完成"} /> : null}
       {error ? <Alert actions={<Button onClick={() => void refreshAll()} size="sm" variant="ghost">刷新确认</Button>} color="danger" description={error} title="操作未确认" /> : null}
 

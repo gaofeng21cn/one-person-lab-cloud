@@ -34,11 +34,26 @@ const (
 	serviceGrantDefaultTTL                          = 120 * time.Second
 	maxServiceEntitlementReasonRune                 = 200
 	maxServiceEntitlementBatchSize                  = 100
+	LLMGatewayServiceID                             = "llm_gateway"
+	LinkRemoteServiceID                             = "link_remote"
 	LinkRelayServiceID                              = "link_relay"
 	AdmissionAllowlistOnly                          = "allowlist_only"
 	AdmissionActiveGatewayDefault                   = "active_gateway_default_with_overrides"
 	AdmissionCommercialCustomerDefaultWithOverrides = "commercial_customer_default_with_overrides"
 )
+
+var builtinCoreServices = map[string]ServiceCatalogEntry{
+	LLMGatewayServiceID: {
+		DefaultOrigin: "",
+		Audience:      "opl-gateway",
+		AdmissionMode: AdmissionActiveGatewayDefault,
+	},
+	LinkRemoteServiceID: {
+		DefaultOrigin: "",
+		Audience:      "opl-link-remote",
+		AdmissionMode: AdmissionActiveGatewayDefault,
+	},
+}
 
 var (
 	serviceIDPattern   = regexp.MustCompile(`^[a-z][a-z0-9_]{1,63}$`)
@@ -383,9 +398,24 @@ func limitsFromRawJSON(raw []byte) (map[string]any, error) {
 	return out, nil
 }
 
+func (s *Service) resolveCatalogEntry(serviceID string) (ServiceCatalogEntry, bool) {
+	if entry, ok := s.serviceCatalog[serviceID]; ok {
+		return entry, true
+	}
+	entry, ok := builtinCoreServices[serviceID]
+	return entry, ok
+}
+
 func (s *Service) sortedCatalogServiceIDs() []string {
-	ids := make([]string, 0, len(s.serviceCatalog))
+	seen := make(map[string]struct{}, len(s.serviceCatalog)+len(builtinCoreServices))
+	for id := range builtinCoreServices {
+		seen[id] = struct{}{}
+	}
 	for id := range s.serviceCatalog {
+		seen[id] = struct{}{}
+	}
+	ids := make([]string, 0, len(seen))
+	for id := range seen {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
@@ -499,6 +529,19 @@ func (s *Service) IssueServiceGrant(ctx context.Context, r *api.IssueServiceGran
 	limits := cloneAndMergeLimits(entry.DefaultLimits, nil)
 
 	if serviceID == LinkRelayServiceID {
+		var remoteEnabled bool
+		var remoteExpires sql.NullTime
+		remoteErr := s.DB.QueryRowContext(ctx, `
+			SELECT enabled, expires_at
+			FROM tenant.service_entitlements
+			WHERE actor_id=$1 AND service_id=$2`, actorID, LinkRemoteServiceID).
+			Scan(&remoteEnabled, &remoteExpires)
+		if remoteErr != nil && !errors.Is(remoteErr, sql.ErrNoRows) {
+			return nil, persistence(remoteErr)
+		}
+		if remoteErr == nil && (!remoteEnabled || (remoteExpires.Valid && !remoteExpires.Time.After(now))) {
+			return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
+		}
 		relayEnabled, _, _, relayErr := s.readActorLinkRelayEntitlement(ctx, actorID, user.Email)
 		if relayErr != nil {
 			return nil, relayErr
@@ -605,11 +648,11 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 	if !serviceIDPattern.MatchString(serviceID) || serviceID != r.GetServiceId() {
 		return nil, status.Error(codes.InvalidArgument, "a valid service id is required")
 	}
-	if len(s.serviceCatalog) == 0 {
-		return nil, status.Error(codes.FailedPrecondition, "service catalog is not configured")
-	}
-	entry, ok := s.serviceCatalog[serviceID]
+	entry, ok := s.resolveCatalogEntry(serviceID)
 	if !ok {
+		if len(s.serviceCatalog) == 0 {
+			return nil, status.Error(codes.FailedPrecondition, "service catalog is not configured")
+		}
 		return nil, status.Error(codes.NotFound, "unknown companion service")
 	}
 
@@ -666,9 +709,6 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 	dirUser, err := s.Gateway.directoryIdentity(ctx, targetActorID)
 	if err != nil {
 		return nil, err
-	}
-	if serviceID == LinkRelayServiceID && !body.GetEnabled() && s.isBootstrapAdmin(targetActorID) {
-		return nil, status.Error(codes.PermissionDenied, "bootstrap platform administrator link relay access is reserved")
 	}
 
 	canonicalBody := proto.Clone(body).(*api.SetServiceEntitlementRequest)
@@ -897,7 +937,7 @@ func (s *Service) ListCallerServiceEntitlements(ctx context.Context, r *api.List
 }
 
 func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []string, includeAdminMetadata, gatewayActive bool, knownEmails map[string]string) (*api.ServiceEntitlementList, error) {
-	if len(rawIDs) == 0 || len(s.serviceCatalog) == 0 {
+	if len(rawIDs) == 0 {
 		return &api.ServiceEntitlementList{}, nil
 	}
 	seen := make(map[string]bool, len(rawIDs))
@@ -1002,7 +1042,7 @@ func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []stri
 		isAdmin := s.isBootstrapAdmin(actorID) || admins[actorID]
 		segment, _ := s.resolveEffectiveSegment(classifications[actorID], isAdmin, email)
 		for _, serviceID := range serviceIDs {
-			entry := s.serviceCatalog[serviceID]
+			entry, _ := s.resolveCatalogEntry(serviceID)
 			row, found := stored[actorID+":"+serviceID]
 			if serviceID == LinkRelayServiceID {
 				lrRow, hasExplicit := linkRelayRows[actorID]

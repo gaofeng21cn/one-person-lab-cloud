@@ -101,13 +101,20 @@ func TestLinkRelayEntitlementLifecycleAndSeedPostgres(t *testing.T) {
 		t.Fatalf("revoke 202 failed: %v", err)
 	}
 
-	// Bootstrap admin revocation is refused; forged caller actor & disabled bearer are refused.
+	// Manual override is allowed even on bootstrap admin accounts; forged caller actor & disabled bearer are refused.
 	if _, err := sys.bffClient.SetLinkRelayEntitlement(ctx, &api.SetLinkRelayEntitlementRpcRequest{
 		Context:       platformCall(rootSession.GetActorId(), rootSessionID, "req-relay-revoke-root", "idem-relay-revoke-root"),
 		TargetActorId: "103",
 		Body:          &api.SetLinkRelayEntitlementRequest{ConfirmationAccountId: "103", Enabled: false, Reason: "revoke_root"},
-	}); status.Code(err) != codes.PermissionDenied {
-		t.Fatalf("bootstrap revoke got %v want PermissionDenied", err)
+	}); err != nil {
+		t.Fatalf("bootstrap manual revoke failed: %v", err)
+	}
+	if _, err := sys.bffClient.SetLinkRelayEntitlement(ctx, &api.SetLinkRelayEntitlementRpcRequest{
+		Context:       platformCall(rootSession.GetActorId(), rootSessionID, "req-relay-restore-root", "idem-relay-restore-root"),
+		TargetActorId: "103",
+		Body:          &api.SetLinkRelayEntitlementRequest{ConfirmationAccountId: "103", Enabled: true, Reason: "restore_root"},
+	}); err != nil {
+		t.Fatalf("bootstrap manual restore failed: %v", err)
 	}
 	if _, err := sys.bffClient.ReadCallerLinkRelayEntitlement(ctx, &api.ReadCallerLinkRelayEntitlementRpcRequest{
 		Context: &api.CallContext{ActorId: "103", SessionId: userCall.SessionId},
@@ -121,7 +128,7 @@ func TestLinkRelayEntitlementLifecycleAndSeedPostgres(t *testing.T) {
 	}
 
 	// 4. Seed active Gateway users (53 active out of 54 total: 103, 201, 202, 300..349).
-	// User 202 already has an explicit false row -> ON CONFLICT DO NOTHING leaves it false!
+	// Users 103 (explicit true) and 202 (explicit false) already have rows -> ON CONFLICT DO NOTHING leaves both untouched!
 	seedResp, err := sys.bffClient.SeedActiveGatewayLinkRelayEntitlements(ctx, &api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest{
 		Context: platformCall(rootSession.GetActorId(), rootSessionID, "req-seed-active-1", "idem-seed-active-1"),
 		Body:    &api.SeedActiveGatewayLinkRelayEntitlementsRequest{Reason: "initial_backfill"},
@@ -129,7 +136,7 @@ func TestLinkRelayEntitlementLifecycleAndSeedPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SeedActiveGatewayLinkRelayEntitlements: %v", err)
 	}
-	if seedResp.GetScannedCount() != 53 || seedResp.GetSeededCount() != 52 || seedResp.GetExistingCount() != 1 {
+	if seedResp.GetScannedCount() != 53 || seedResp.GetSeededCount() != 51 || seedResp.GetExistingCount() != 2 {
 		t.Fatalf("unexpected seed counts: %+v", seedResp)
 	}
 

@@ -463,7 +463,7 @@ test("Operator Account eligibility retains its key across command and readback m
     assert.ok(keys[0]);
     assert.deepEqual(keys, [keys[0], keys[0], keys[0]]);
     assert.equal(reads, 4);
-    await accountRow(page, eligible.email).getByText("不可新购 Workspace", { exact: true }).waitFor({ state: "visible" });
+    await accountRow(page, eligible.email).locator('[data-capability="workspace"][data-enabled="false"]').waitFor({ state: "visible" });
   } finally {
     await browser.close();
     await demo.close();
@@ -823,11 +823,22 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
 
     await openAccounts(page, demo.origin);
 
-    // Bootstrap root admin is immutable, and a bound Cloud tenant allows wallet adjustments + recharge readback.
+    // Bootstrap root admin role switch is locked while functional capabilities remain manually toggleable, and a bound Cloud tenant allows wallet adjustments + recharge readback.
     const rootInspector = await openInspector(page, rootAdmin.email);
     await rootInspector.getByText("引导根管理员", { exact: true }).first().waitFor({ state: "visible" });
-    await rootInspector.getByText("根管理员不可撤销", { exact: true }).waitFor({ state: "visible" });
-    assert.equal(await rootInspector.getByRole("button", { name: "撤销管理员", exact: true }).count(), 0);
+    assert.equal(await rootInspector.getByRole("switch", { name: "平台管理员角色", exact: true }).isDisabled(), true);
+    assert.equal(await rootInspector.getByRole("switch", { name: "云端 Workspace 新购权限", exact: true }).isDisabled(), false);
+    assert.equal(await rootInspector.getByRole("switch", { name: "OPL Link Relay 转发准入", exact: true }).isDisabled(), false);
+
+    // Verify inspector tabs are never vertically clipped and InfoPopover opens on click.
+    const tabGeom = await rootInspector.locator(".account-inspector-tabs").evaluate((el) => ({
+      clientHeight: el.clientHeight,
+      scrollHeight: el.scrollHeight
+    }));
+    assert.ok(tabGeom.clientHeight >= 40 && tabGeom.scrollHeight <= tabGeom.clientHeight + 2, `inspector tabs clipped: ${JSON.stringify(tabGeom)}`);
+    await rootInspector.getByRole("button", { name: "平台管理员说明", exact: true }).click();
+    await page.getByRole("dialog", { name: "平台管理员说明", exact: true }).getByText(/引导根管理员由实例配置固定/).waitFor({ state: "visible" });
+    await rootInspector.getByRole("button", { name: "平台管理员说明", exact: true }).click();
 
     await rootInspector.getByRole("button", { name: "余额操作", exact: true }).click();
     const walletModal = page.getByRole("dialog", { name: "余额操作" });
@@ -840,22 +851,23 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
     await walletModal.getByRole("button", { name: "关闭", exact: true }).first().click();
     await rootInspector.getByRole("button", { name: "关闭详情", exact: true }).click();
 
-    // Gateway-only user omits legacy Control Plane mapping ids, keeps wallet disabled with contextual non-alarming guidance, and allows granting delegated admin & Link Relay.
+    // Gateway-only user omits legacy Control Plane mapping ids, keeps wallet disabled with concise note + InfoPopover, and allows manual switches across all capabilities.
     const gwInspector = await openInspector(page, gatewayUser.email);
     assert.equal(await gwInspector.getByRole("button", { name: "余额操作", exact: true }).isDisabled(), true);
     assert.equal(await gwInspector.getByText("尚未完成 Cloud 钱包绑定").count(), 0);
     assert.equal(await gwInspector.getByText("需要绑定个人租户钱包（用于 Workspace 扣费与 Cloud 调账）").count(), 0);
-    await gwInspector.getByText("当前未绑定个人租户钱包（纯 API 与 OPL Link 无需绑定；如需通过 Cloud 审计调账或开通 Workspace，可在「余额与账本」标签页按需绑定）。", { exact: true }).waitFor({ state: "visible" });
-    await gwInspector.getByText("OPL Link Remote（控制面与直连）", { exact: true }).waitFor({ state: "visible" });
-    await gwInspector.getByText("OPL Link 云端中转（Relay / TURN）", { exact: true }).waitFor({ state: "visible" });
+    await gwInspector.getByText("未绑定租户钱包", { exact: true }).waitFor({ state: "visible" });
+    await gwInspector.getByRole("switch", { name: "OPL Gateway 准入", exact: true }).waitFor({ state: "visible" });
+    await gwInspector.getByRole("switch", { name: "OPL Link 直连准入", exact: true }).waitFor({ state: "visible" });
+    await gwInspector.getByText("OPL Link 云端中转", { exact: true }).waitFor({ state: "visible" });
     await gwInspector.getByText("技术映射与来源读回").click();
     await gwInspector.getByText("OPL Gateway 主体映射", { exact: true }).waitFor({ state: "visible" });
     assert.equal(await gwInspector.getByText("Control Plane 映射", { exact: true }).count(), 0);
 
-    await gwInspector.getByRole("button", { name: "授予管理员", exact: true }).click();
+    await gwInspector.getByRole("switch", { name: "平台管理员角色", exact: true }).click();
     await page.getByRole("dialog", { name: "授予平台管理员角色" }).getByRole("button", { name: "确认授予", exact: true }).click();
     await page.getByText("已授予平台管理员权限", { exact: true }).waitFor({ state: "visible" });
-    await gwInspector.getByRole("button", { name: "撤销管理员", exact: true }).waitFor({ state: "visible" });
+    assert.equal(await gwInspector.getByRole("switch", { name: "平台管理员角色", exact: true }).isChecked(), true);
     assert.equal(await gwInspector.getByRole("switch", { name: "云端 Workspace 新购权限", exact: true }).isChecked(), false);
 
     // Grant & revoke Link Relay entitlement from the Inspector Drawer.
@@ -868,14 +880,14 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
     await page.getByRole("dialog", { name: "撤销 OPL Link Relay 转发准入" }).getByRole("button", { name: "确认撤销", exact: true }).click();
     await page.getByText("已撤销 OPL Link Relay 转发准入", { exact: true }).waitFor({ state: "visible" });
 
-    // Obsolete software-whitelist placeholder note is gone, while companion service catalog fallback and private software whitelist controls are live.
+    // Obsolete software-whitelist placeholder note is gone, while private software whitelist controls and UniFi 6-slot icons are live.
     assert.equal(await gwInspector.getByText("私有软件（如 occ）白名单接入后，将统一在此管理。", { exact: true }).count(), 0);
     await gwInspector.getByText("私有软件白名单", { exact: true }).waitFor({ state: "visible" });
     await gwInspector.getByRole("switch", { name: "occ 软件包准入", exact: true }).click();
     await page.getByRole("dialog", { name: "授予软件「occ」白名单" }).getByRole("button", { name: "确认授予", exact: true }).click();
     await page.getByText("已授予 occ 准入", { exact: true }).waitFor({ state: "visible" });
     assert.equal(await gwInspector.getByRole("switch", { name: "occ 软件包准入", exact: true }).isChecked(), true);
-    await accountRow(page, gatewayUser.email).getByText("occ", { exact: true }).waitFor({ state: "visible" });
+    await accountRow(page, gatewayUser.email).locator('[data-capability="packages"][data-enabled="true"]').waitFor({ state: "visible" });
 
     const customPackageInput = gwInspector.getByRole("textbox", { name: "自定义受限软件包 ID" });
     await customPackageInput.fill("Bad Pack!");
@@ -1132,10 +1144,12 @@ test("Operator Console supports commercial segmentation tabs, Overview classific
     await accountRow(page, "big-test@example.com").getByText("其他", { exact: true }).waitFor({ state: "visible" });
     assert.equal(await page.getByText(/建议：归入其他（高余额/).count(), 0);
 
-    // Open Inspector inside 其他 tab: capabilities tab suppresses wallet warning for non-commercial user, while wallet tab allows on-demand binding.
+    // Open Inspector inside 其他 tab: capabilities tab suppresses wallet warning for non-commercial user and places details in InfoPopover, while wallet tab allows on-demand binding.
     const inspector = await openInspector(page, "big-test@example.com");
     assert.equal(await inspector.getByText("需要绑定个人租户钱包（用于 Workspace 扣费与 Cloud 调账）").count(), 0);
-    await inspector.getByText("纯 Gateway 主体 · 无需 Cloud 钱包绑定即可使用 API 与 OPL Link（仅开通 Workspace 或使用 Cloud 调账时需按需绑定）。", { exact: true }).waitFor({ state: "visible" });
+    await inspector.getByRole("button", { name: "查看商业分组与纳管规则", exact: true }).click();
+    await page.getByRole("dialog", { name: "查看商业分组与纳管规则", exact: true }).getByText(/纯 API 与 OPL Link 无需绑定个人租户钱包/).waitFor({ state: "visible" });
+    await inspector.getByRole("button", { name: "查看商业分组与纳管规则", exact: true }).click();
     await inspector.getByRole("tab", { name: "余额与账本", exact: true }).click();
     await inspector.getByRole("button", { name: "按需绑定租户钱包", exact: true }).click();
     await inspector.locator(".inspector-empty-guidance .console-field")

@@ -25,7 +25,8 @@ export function Field(props: FieldProps) {
   const descriptionId = props.description ? `${id}-description` : undefined;
   const errorId = props.error ? `${id}-error` : undefined;
   const describedBy = [descriptionId, errorId].filter(Boolean).join(" ") || undefined;
-  const { label, description, error, optional, multiline, ...controlProps } = props;
+  const { label, description, error, optional, multiline, className, ...controlProps } = props;
+  const mergedClassName = ["ui-field__control", className].filter(Boolean).join(" ");
 
   return (
     <label className="console-field" htmlFor={id}>
@@ -38,6 +39,7 @@ export function Field(props: FieldProps) {
           {...(controlProps as Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "size">)}
           aria-describedby={describedBy}
           aria-invalid={Boolean(error)}
+          className={mergedClassName}
           id={id}
           invalid={Boolean(error)}
         />
@@ -46,6 +48,7 @@ export function Field(props: FieldProps) {
           {...(controlProps as Omit<InputHTMLAttributes<HTMLInputElement>, "size">)}
           aria-describedby={describedBy}
           aria-invalid={Boolean(error)}
+          className={mergedClassName}
           id={id}
           invalid={Boolean(error)}
           pill={false}

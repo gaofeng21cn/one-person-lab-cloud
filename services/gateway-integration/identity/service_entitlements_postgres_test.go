@@ -313,7 +313,7 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 	listCall.AuthorizationContextId = *issueContext(api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORACCOUNTS,
 		api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM)
 	listResp, err := client.ListServiceEntitlements(ctx, &api.ListServiceEntitlementsRpcRequest{Context: listCall, ActorIds: []string{"201"}})
-	if err != nil || len(listResp.GetItems()) != 4 {
+	if err != nil || len(listResp.GetItems()) != 6 {
 		t.Fatalf("ListServiceEntitlements failed: resp=%+v err=%v", listResp, err)
 	}
 	listCall.AuthorizationContextId = *issueContext(api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTTENANTS,
@@ -338,7 +338,7 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 	callerResp, err := client.ListCallerServiceEntitlements(ctx, &api.ListCallerServiceEntitlementsRpcRequest{
 		Context: &api.CallContext{ActorId: "201", SessionId: proto.String(custSession), RequestId: "req-caller-se"},
 	})
-	if err != nil || len(callerResp.GetItems()) != 4 {
+	if err != nil || len(callerResp.GetItems()) != 6 {
 		t.Fatalf("ListCallerServiceEntitlements failed: resp=%+v err=%v", callerResp, err)
 	}
 	bySvc := map[string]*api.ServiceEntitlementReadback{}
@@ -497,9 +497,22 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 		},
 		TargetActorId: "103",
 		ServiceId:     "link_relay",
-		Body:          &api.SetServiceEntitlementRequest{ConfirmationAccountId: "103", Enabled: false, Reason: "try_disable_root"},
-	}); status.Code(err) != codes.PermissionDenied {
-		t.Fatalf("expected bootstrap admin link_relay protection via SetServiceEntitlement, got err=%v", err)
+		Body:          &api.SetServiceEntitlementRequest{ConfirmationAccountId: "103", Enabled: false, Reason: "manual_disable_root"},
+	}); err != nil {
+		t.Fatalf("expected manual disable of link_relay via SetServiceEntitlement to succeed, got err=%v", err)
+	}
+	if _, err := client.SetServiceEntitlement(ctx, &api.SetServiceEntitlementRpcRequest{
+		Context: &api.CallContext{
+			ActorId: "103", SessionId: proto.String(adminSession),
+			Scope:          &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}},
+			RequestId:      "req-se-restore-root-103",
+			IdempotencyKey: "idem-se-restore-root-103",
+		},
+		TargetActorId: "103",
+		ServiceId:     "link_relay",
+		Body:          &api.SetServiceEntitlementRequest{ConfirmationAccountId: "103", Enabled: true, Reason: "manual_restore_root"},
+	}); err != nil {
+		t.Fatalf("expected manual restore of link_relay via SetServiceEntitlement to succeed, got err=%v", err)
 	}
 	// The operator list, customer list and grant issuance must all enforce the
 	// same segment and override semantics for companion services.

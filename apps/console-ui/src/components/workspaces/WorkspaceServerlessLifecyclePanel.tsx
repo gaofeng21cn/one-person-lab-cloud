@@ -149,7 +149,7 @@ export function WorkspaceServerlessLifecyclePanel({
       </div>
 
       <Modal
-        description="按实际已使用整天（向上取整，至少 1 天）扣费，剩余整天费用将原路退回账户余额；停机期间热数据保留 24 小时，超时自动转入 90 天冷归档。"
+        description="按已运行整天数结算，剩余整天费用原路退回账户余额。"
         footer={(
           <>
             <Button disabled={lifecycle.actionBusy} onClick={lifecycle.closeModal} variant="outline">取消</Button>
@@ -164,19 +164,19 @@ export function WorkspaceServerlessLifecyclePanel({
           {lifecycle.stopRefundPreview ? (
             <dl className="data-list">
               <div><dt>当前封顶周期</dt><dd>{lifecycle.stopRefundPreview.periodDays} 天</dd></div>
-              <div><dt>已计费天数（按整天向上取整）</dt><dd>第 {lifecycle.stopRefundPreview.usedDays} 天</dd></div>
-              <div><dt>预计退回整天数</dt><dd>{lifecycle.stopRefundPreview.refundedDays} 天</dd></div>
+              <div><dt>已计费天数</dt><dd>第 {lifecycle.stopRefundPreview.usedDays} 天</dd></div>
+              <div><dt>预计退回天数</dt><dd>{lifecycle.stopRefundPreview.refundedDays} 天</dd></div>
               <div><dt>预计原路退回金额</dt><dd><strong>{formatUsdMicros(lifecycle.stopRefundPreview.refundUsdMicros)}</strong></dd></div>
             </dl>
           ) : (
             <Alert
               color="info"
-              description="当前未能预读周期起点时间，实际退费将由后台结算引擎按「usedDays = ceil(已运行时间 / 24h)」精确核定并原路退回。"
+              description="实际退费按已运行整天数（不足 24 小时按 1 天计）核定并原路退回账户余额。"
               title="按整天精确退费"
             />
           )}
           <p className="workspace-launch-note">
-            关机后访问入口将立即关闭以保证安全；24 小时内可随时一键秒级开机，逾期将自动打包校验并转入 90 天免费冷归档。
+            停机后热数据保留 24 小时可秒级开机，超时自动转入 90 天免费冷归档。
           </p>
           {lifecycle.modalError ? <Alert color="danger" description={lifecycle.modalError} title="无法执行关机" /> : null}
         </div>

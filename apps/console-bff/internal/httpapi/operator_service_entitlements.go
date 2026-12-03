@@ -29,6 +29,7 @@ var operatorServiceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{1,63}$`)
 
 type operatorServiceEntitlementInput struct {
 	ConfirmationAccountID *string        `json:"confirmationAccountId"`
+	ServiceID             *string        `json:"serviceId,omitempty"`
 	Enabled               *bool          `json:"enabled"`
 	Role                  *string        `json:"role"`
 	OriginOverride        *string        `json:"originOverride"`
@@ -147,9 +148,12 @@ func decodeServiceEntitlementInput(w http.ResponseWriter, r *http.Request, actor
 	}
 	var input operatorServiceEntitlementInput
 	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.DisallowUnknownFields()
 	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
 		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "invalid request body")
+		return operatorServiceEntitlementInput{}, nil, nil, false
+	}
+	if input.ServiceID != nil && strings.TrimSpace(*input.ServiceID) != "" && strings.TrimSpace(*input.ServiceID) != r.PathValue("serviceId") {
+		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "serviceId must match route parameter")
 		return operatorServiceEntitlementInput{}, nil, nil, false
 	}
 	if input.ConfirmationAccountID == nil || strings.TrimSpace(*input.ConfirmationAccountID) != actorID || input.Enabled == nil || input.Reason == nil {

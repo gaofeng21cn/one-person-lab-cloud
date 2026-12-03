@@ -1,16 +1,22 @@
 import {
   Activity,
+  Boxes,
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
   Database,
   ExternalLink,
+  KeyRound,
+  MonitorSmartphone,
+  PackageCheck,
   Plus,
+  Radar,
   RefreshCw,
   Search,
   Server,
   ShieldCheck,
   WalletCards,
+  Waypoints,
   X
 } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -18,7 +24,6 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { OperatorAnnouncementController, OperatorResourceReadController } from "../app/console-controller-types.ts";
 import {
   activePackageEntitlementIds,
-  cloudAdoptionLabel,
   heuristicClassificationSuggestion,
   isOperatorPlatformAdmin,
   operatorSegmentFilterOptions,
@@ -57,7 +62,7 @@ import type {
 } from "../api/dtos.ts";
 import { AccountFact, AdminAccountInspector, WalletOperationReadback } from "../components/admin/AdminAccountInspector.tsx";
 import { SourceState } from "../components/source/SourceState.tsx";
-import { Badge, Button, Checkbox, Field, Modal, SegmentedControl, Select, Tabs, type TabItem } from "../components/ui/index.ts";
+import { Badge, Button, Checkbox, Field, InfoPopover, Modal, SegmentedControl, Select, Tabs, Tooltip, type TabItem } from "../components/ui/index.ts";
 
 import { formatCount, formatDate, formatUsdMicros } from "../console-model.ts";
 import { AdminReceiptsPage } from "./AdminReceiptsPage.tsx";
@@ -456,33 +461,74 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
 
 type AccountDialog = "provision" | "wallet" | "";
 
-function AccountCapabilityTags({ account }: { account: OperatorAccountDTO }) {
+function AccountCapabilityIcons({ account }: { account: OperatorAccountDTO }) {
+  const active = account.status === "active";
+  const serviceById = new Map((account.serviceEntitlements ?? []).map((item) => [item.serviceId, item]));
+  const gatewayEnt = serviceById.get("llm_gateway");
+  const linkRemoteEnt = serviceById.get("link_remote");
+  const netfleetEnt = serviceById.get("netfleet_cloud");
   const activePackages = activePackageEntitlementIds(account);
-  const visiblePackages = activePackages.slice(0, 2);
-  const overflowPackages = activePackages.length - visiblePackages.length;
+
+  const slots = [
+    {
+      key: "gateway",
+      icon: KeyRound,
+      enabled: active && (gatewayEnt ? gatewayEnt.effectiveEnabled : true),
+      override: Boolean(gatewayEnt?.hasExplicitOverride),
+      tip: `OPL Gateway：${active && (gatewayEnt ? gatewayEnt.effectiveEnabled : true) ? "已启用" : "已停用"}`
+    },
+    {
+      key: "workspace",
+      icon: Boxes,
+      enabled: active && Boolean(account.workspacePurchaseEnabled),
+      override: Boolean(account.workspacePurchaseExplicit),
+      tip: `Workspace 新购：${active && account.workspacePurchaseEnabled ? "可新购 Workspace" : "不可新购 Workspace"}`
+    },
+    {
+      key: "link_remote",
+      icon: MonitorSmartphone,
+      enabled: active && (linkRemoteEnt ? linkRemoteEnt.effectiveEnabled : true),
+      override: Boolean(linkRemoteEnt?.hasExplicitOverride),
+      tip: `OPL Link 直连：${active && (linkRemoteEnt ? linkRemoteEnt.effectiveEnabled : true) ? "已启用" : "已停用"}`
+    },
+    {
+      key: "link_relay",
+      icon: Waypoints,
+      enabled: active && Boolean(account.linkRelayEnabled),
+      override: Boolean(account.linkRelayExplicit),
+      tip: `OPL Link 云端中转：${active && account.linkRelayEnabled ? "已启用" : "仅直连"}`
+    },
+    {
+      key: "netfleet",
+      icon: Radar,
+      enabled: active && Boolean(netfleetEnt ? netfleetEnt.effectiveEnabled : true),
+      override: Boolean(netfleetEnt?.hasExplicitOverride),
+      tip: `OPL NetFleet：${active && (netfleetEnt ? netfleetEnt.effectiveEnabled : true) ? "已启用" : "已停用"}`
+    },
+    {
+      key: "packages",
+      icon: PackageCheck,
+      enabled: active && activePackages.length > 0,
+      override: activePackages.length > 0,
+      tip: activePackages.length > 0 ? `私有软件白名单：${activePackages.join("、")}` : "私有软件白名单：未授权"
+    }
+  ] as const;
+
   return (
-    <span className="account-capabilities-stack">
-      <span className="capability-pill">
-        <span aria-hidden="true" className="ss-dot ss-dot--sky" />
-        Gateway
-      </span>
-      <Badge color={account.workspacePurchaseEnabled ? "success" : "secondary"}>
-        <span aria-hidden="true" className={`ss-dot ${account.workspacePurchaseEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-        {account.workspacePurchaseEnabled ? "可新购 Workspace" : "不可新购 Workspace"}
-      </Badge>
-      {typeof account.linkRelayEnabled === "boolean" ? (
-        <Badge color={account.linkRelayEnabled ? "success" : "secondary"}>
-          <span aria-hidden="true" className={`ss-dot ${account.linkRelayEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-          {account.linkRelayEnabled ? "Link 中转" : "Link 仅直连"}
-        </Badge>
-      ) : null}
-      {visiblePackages.map((packageId) => (
-        <Badge color="info" key={packageId}>
-          <span aria-hidden="true" className="ss-dot ss-dot--sky" />
-          {packageId}
-        </Badge>
+    <span aria-label="已开放能力" className="capability-icon-matrix" role="list">
+      {slots.map(({ key, icon: Icon, enabled, override, tip }) => (
+        <Tooltip compact content={tip} key={key}>
+          <span
+            aria-label={tip}
+            className={`capability-icon-slot ${enabled ? "is-enabled" : "is-disabled"} ${override ? "is-override" : ""}`}
+            data-capability={key}
+            data-enabled={enabled ? "true" : "false"}
+            role="listitem"
+          >
+            <Icon aria-hidden size={14} />
+          </span>
+        </Tooltip>
       ))}
-      {overflowPackages > 0 ? <Badge color="secondary">+{overflowPackages} 软件</Badge> : null}
     </span>
   );
 }
@@ -505,11 +551,7 @@ function OperatorAccountMobileCard({ account, selected, onInspect }: {
           <small className="account-identity-meta">
             {isAdmin ? <span className="account-role-pill account-role-pill--admin">管理员</span> : null}
             <Badge color={segmentTone(account.segment)}>{segmentLabel(account.segment)}</Badge>
-            {account.cloudAdoption === "gateway_only_unactivated" ? (
-              <Badge color="secondary">{cloudAdoptionLabel(account.cloudAdoption)}</Badge>
-            ) : null}
             {suggestion ? <span className="account-heuristic-tag">{suggestion.badge}</span> : null}
-            <code className="account-subject-chip">#{account.sub2apiUserId}</code>
           </small>
         </span>
         <Badge color={statusTone(account.status)}>
@@ -518,9 +560,9 @@ function OperatorAccountMobileCard({ account, selected, onInspect }: {
         </Badge>
       </header>
       <dl className="operator-object-card__facts operator-account-mobile-facts">
-        <div className="operator-object-card__wide"><dt>已开放能力</dt><dd><AccountCapabilityTags account={account} /></dd></div>
+        <div className="operator-object-card__wide"><dt>已开放能力</dt><dd><AccountCapabilityIcons account={account} /></dd></div>
         <div><dt>可用余额</dt><dd><AccountFact source={account.wallet}>{(wallet) => <strong>{formatUsdMicros(wallet.usdMicros)}</strong>}</AccountFact></dd></div>
-        <div title="Gateway 的累计实际消费统计范围为近 30 天。"><dt>近 30 天 API 消费</dt><dd><AccountFact source={account.usage}>{(usage) => <strong>{formatUsdMicros(usage.totalActualCostUsdMicros)}</strong>}</AccountFact></dd></div>
+        <div title="近 30 天实际消费"><dt>近 30 天 API 消费</dt><dd><AccountFact source={account.usage}>{(usage) => <strong>{formatUsdMicros(usage.totalActualCostUsdMicros)}</strong>}</AccountFact></dd></div>
       </dl>
       <div className="operator-card-actions">
         <Button
@@ -643,17 +685,24 @@ function ProvisionAccountModal({ controller, onClose, open }: { controller: Cons
           <Field autoComplete="new-password" label="初始密码" onChange={(event) => updateForm("password", event.currentTarget.value)} required type="password" value={form.password} />
           <Field label="姓名" onChange={(event) => updateForm("name", event.currentTarget.value)} optional value={form.name} />
           <div className="provision-admission-field">
+            <div className="inspector-capability-row__title">
+              <span>商业运营分组</span>
+              <InfoPopover label="查看分组默认权限策略" title="商业分组默认策略">
+                <p><strong>OPL Cloud 客户</strong>：计入商业汇总，默认开放全部自助能力。</p>
+                <p><strong>内部用户</strong>：不计入商业汇总，默认开放 Gateway 与 Link 中转。</p>
+                <p><strong>其他</strong>：默认开放 Gateway 与 Link 直连，可在用户详情按需覆写。</p>
+              </InfoPopover>
+            </div>
             <Select
-              label="商业运营分组"
+              aria-label="商业运营分组"
               onChange={(value) => updateForm("segment", value as EnrollableAccountSegment)}
               options={[
-                { value: "external_commercial", label: "OPL Cloud 客户（计入商业汇总 · 默认全自助权益）" },
-                { value: "internal_staff", label: "内部用户（不计入商业汇总 · 默认 Gateway + Link 中转）" },
-                { value: "other", label: "其他（测试 / 非付费外部 / 试用 · 默认 Gateway + Link 仅直连）" }
+                { value: "external_commercial", label: "OPL Cloud 客户" },
+                { value: "internal_staff", label: "内部用户" },
+                { value: "other", label: "其他" }
               ]}
               value={form.segment}
             />
-            <small className="provision-segment-hint">内部用户默认开放 Gateway API 与 OPL Link 中转（不含 Workspace 新购）；「其他」默认仅开放 Gateway API 与 OPL Link 直连，可按需在详情抽屉调整。</small>
           </div>
           <div className="provision-admission-field">
             <span>产品范围</span>
@@ -1085,16 +1134,12 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                               <small className="account-identity-meta">
                                 {isAdmin ? <span className="account-role-pill account-role-pill--admin">管理员</span> : null}
                                 <Badge color={segmentTone(account.segment)}>{segmentLabel(account.segment)}</Badge>
-                                {account.cloudAdoption === "gateway_only_unactivated" ? (
-                                  <Badge color="secondary">{cloudAdoptionLabel(account.cloudAdoption)}</Badge>
-                                ) : null}
                                 {suggestion ? <span className="account-heuristic-tag">{suggestion.badge}</span> : null}
-                                <code className="account-subject-chip">#{account.sub2apiUserId}</code>
                               </small>
                             </span>
                           </span>
                         </td>
-                        <td><AccountCapabilityTags account={account} /></td>
+                        <td><AccountCapabilityIcons account={account} /></td>
                         <td>
                           <span className="account-balance-merged">
                             <AccountFact source={account.wallet}>{(wallet) => <strong>{formatUsdMicros(wallet.usdMicros)}</strong>}</AccountFact>

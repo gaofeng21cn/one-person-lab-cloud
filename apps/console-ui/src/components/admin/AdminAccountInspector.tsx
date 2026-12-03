@@ -2,8 +2,6 @@ import {
   ChevronDown,
   Plus,
   RefreshCw,
-  ShieldCheck,
-  ShieldOff,
   UserCheck,
   WalletCards,
   X
@@ -32,7 +30,7 @@ import {
   segmentTone
 } from "../../app/operator-account-controller-model.ts";
 import type { ConsoleController } from "../../app/use-console-controller.ts";
-import { Alert, Badge, Button, Field, SegmentedControl, Select, Switch } from "../ui/index.ts";
+import { Alert, Badge, Button, Field, InfoPopover, SegmentedControl, Select, Switch } from "../ui/index.ts";
 import { formatCount, formatDate, formatUsdMicros } from "../../console-model.ts";
 
 type BadgeTone = "danger" | "info" | "secondary" | "success" | "warning";
@@ -89,17 +87,17 @@ function serviceEntitlementMeta(serviceId: string): { title: string; subtitle: s
     case "netfleet_cloud":
       return {
         title: "OPL NetFleet Cloud",
-        subtitle: "多站点网络监视与加密订阅同步控制面，支持 OPL Gateway 账号免地址自动纳管。"
+        subtitle: "多站点网络监视与加密订阅同步控制面，支持 Gateway 账号自动纳管。"
       };
     case "link_relay":
       return {
         title: "OPL Link Relay（服务目录 Grant）",
-        subtitle: "伴生服务目录发现与 Ed25519 短期 Grant 令牌准入控制。"
+        subtitle: "伴生服务目录发现与 Ed25519 短期令牌签发。"
       };
     default:
       return {
         title: serviceId,
-        subtitle: "受 CloudIdentity 统一准入控制的伴生服务。"
+        subtitle: "受 CloudIdentity 统一准入控制的扩展服务。"
       };
   }
 }
@@ -147,8 +145,8 @@ export function WalletOperationReadback({ controller, tenantId }: { controller: 
     : outcome === "failed"
       ? "余额操作被拒绝"
       : outcome === "needs_attention"
-        ? "余额结果待所有者核对"
-        : "余额操作已提交，等待所有者确认";
+        ? "余额结果待核对"
+        : "余额操作处理中";
   const facts = [
     { label: "操作 ID", value: operation.operationId },
     { label: "租户 ID", value: operation.resourceId || tenantId || "—" },
@@ -164,7 +162,7 @@ export function WalletOperationReadback({ controller, tenantId }: { controller: 
       <div className="wallet-readback-banner" data-status={operation.status}>
         <div className="wallet-readback-banner__main">
           <strong>{bannerTitle}</strong>
-          <small>操作 ID {operation.operationId} · 当前状态：{statusLabel(operation.status)}</small>
+          <small>操作 ID {operation.operationId} · {statusLabel(operation.status)}</small>
         </div>
         {settled ? null : (
           <div className="table-actions">
@@ -294,6 +292,15 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
   const needsEnrollment = account.cloudAdoption !== "cloud_activated" || !canAdjustWallet;
   const needsCloudWalletNow = effectiveSegment === "external_commercial" || account.workspacePurchaseEnabled;
 
+  const serviceById = new Map((account.serviceEntitlements ?? []).map((item) => [item.serviceId, item]));
+  const gatewayEntitlement = serviceById.get("llm_gateway");
+  const gatewayEnabled = gatewayEntitlement ? gatewayEntitlement.effectiveEnabled : active;
+  const linkRemoteEntitlement = serviceById.get("link_remote");
+  const linkRemoteEnabled = linkRemoteEntitlement ? linkRemoteEntitlement.effectiveEnabled : active;
+  const companionServices = (account.serviceEntitlements ?? []).filter(
+    (item) => !["link_relay", "llm_gateway", "link_remote"].includes(item.serviceId)
+  );
+
   const submitClassification = (event: FormEvent) => {
     event.preventDefault();
     if (busy || !classForm.reason.trim()) return;
@@ -342,18 +349,22 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
     });
   };
 
-  const workspaceDefaultCopy = account.workspacePurchaseExplicit
-    ? (account.workspacePurchaseEnabled ? "已显式授予" : "已显式撤销")
-    : (effectiveSegment === "external_commercial" ? "OPL Cloud 默认开放" : "非商业默认关闭");
-  const linkRelayDefaultCopy = account.linkRelayExplicit
-    ? (account.linkRelayEnabled ? "已显式允许" : "已显式撤销")
+  const workspaceStrategyText = account.workspacePurchaseExplicit
+    ? (account.workspacePurchaseEnabled ? "单人显式开启" : "单人显式关闭")
+    : (effectiveSegment === "external_commercial" ? "商业客户默认开启" : "非商业分组默认关闭");
+  const linkRelayStrategyText = account.linkRelayExplicit
+    ? (account.linkRelayEnabled ? "单人显式开启" : "单人显式关闭")
     : (isAdmin
-      ? "管理员默认开放"
-      : effectiveSegment === "external_commercial"
-        ? "OPL Cloud 默认开放"
-        : effectiveSegment === "internal_staff"
-          ? "内部用户默认开放"
-          : "「其他」组默认关闭（仅直连）");
+      ? "管理员默认开启"
+      : effectiveSegment === "external_commercial" || effectiveSegment === "internal_staff"
+        ? "当前分组默认开启"
+        : "「其他」分组默认关闭");
+
+  const adminLockReason = bootstrapAdmin
+    ? "引导根管理员由实例配置固定，不支持在控制台移除"
+    : isAdmin && selfAccount
+      ? "不可移除当前登录账户自身的管理员角色"
+      : "";
 
   return (
     <>
@@ -365,13 +376,13 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
               {(account.email[0] || "?").toUpperCase()}
             </span>
             <div className="account-inspector-drawer__title">
-              <strong>{account.email}</strong>
+              <strong title={account.email}>{account.email}</strong>
               <span className="account-identity-meta">
                 <Badge color={segmentTone(effectiveSegment)}>{segmentLabel(effectiveSegment)}</Badge>
                 <span className={`account-role-pill ${isAdmin ? "account-role-pill--admin" : ""}`}>
                   {bootstrapAdmin ? "引导根管理员" : isAdmin ? "管理员" : "普通用户"}
                 </span>
-                <code className="account-subject-chip">Sub2API #{account.sub2apiUserId}</code>
+                <code className="account-subject-chip">#{account.sub2apiUserId}</code>
                 <Badge color={statusTone(account.status)}>
                   <span aria-hidden="true" className={`ss-dot ${active ? "ss-dot--ok" : "ss-dot--bad"}`} />
                   {statusLabel(account.status)}
@@ -419,7 +430,15 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
             <>
               <section className="inspector-section">
                 <div className="inspector-section__head">
-                  <h3>商业分组与 Cloud 纳管</h3>
+                  <div className="inspector-capability-row__title">
+                    <h3>商业分组</h3>
+                    <InfoPopover label="查看商业分组与纳管规则" title="商业分组与 Cloud 纳管">
+                      <p><strong>OPL Cloud 客户</strong>：计入商业汇总，默认开放全部自助能力。</p>
+                      <p><strong>内部用户</strong>：不计入商业汇总，默认开放 Gateway 与 Link 中转。</p>
+                      <p><strong>其他</strong>：测试或试用账号，默认开放 Gateway 与 Link 直连。</p>
+                      <p>纯 API 与 OPL Link 无需绑定个人租户钱包；仅开通 Workspace 或执行 Cloud 调账时按需绑定。</p>
+                    </InfoPopover>
+                  </div>
                   <small>{cloudAdoptionLabel(account.cloudAdoption)}</small>
                 </div>
                 <form className="inspector-classification-form" onSubmit={submitClassification}>
@@ -428,14 +447,14 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                       label="商业运营分组"
                       onChange={(value) => setClassForm((cur) => ({ ...cur, segment: value as OperatorAccountSegment }))}
                       options={[
-                        { value: "external_commercial", label: "OPL Cloud 客户（计入商业汇总 · 默认全自助权益）" },
-                        { value: "internal_staff", label: "内部用户（不计入商业汇总 · 默认 Gateway + Link 中转）" },
-                        { value: "other", label: "其他（测试 / 非付费外部 / 试用 · 默认 Gateway + Link 仅直连）" },
+                        { value: "external_commercial", label: "OPL Cloud 客户" },
+                        { value: "internal_staff", label: "内部用户" },
+                        { value: "other", label: "其他" },
                         ...(classForm.segment === "sandbox_test" || account.segment === "sandbox_test"
-                          ? [{ value: "sandbox_test", label: "其他 · 历史测试分组" }]
+                          ? [{ value: "sandbox_test", label: "其他 · 历史测试" }]
                           : []),
                         ...(classForm.segment === "unclassified" || account.segment === "unclassified"
-                          ? [{ value: "unclassified", label: "其他 · 未归类（按邮箱域名规则自动判别）" }]
+                          ? [{ value: "unclassified", label: "其他 · 未归类" }]
                           : [])
                       ]}
                       value={classForm.segment}
@@ -448,7 +467,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                         setClassForm((cur) => ({ ...cur, billingGroup: value }));
                       }}
                       optional
-                      placeholder="例如：企业客户 A、内部研发"
+                      placeholder="如：企业客户 A、内部研发"
                       value={classForm.billingGroup}
                     />
                   </div>
@@ -460,7 +479,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                       setClassForm((cur) => ({ ...cur, notes: value }));
                     }}
                     optional
-                    placeholder="记录客户来源、测试用途或特殊说明"
+                    placeholder="客户来源或用途备注"
                     value={classForm.notes}
                   />
                   <div className="inspector-classification-actions">
@@ -471,7 +490,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                         const value = event.currentTarget.value;
                         setClassForm((cur) => ({ ...cur, reason: value }));
                       }}
-                      placeholder="例如：确认首笔充值转入 OPL Cloud 商业客户"
+                      placeholder="填写变更原因"
                       required
                       value={classForm.reason}
                     />
@@ -484,13 +503,15 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                 {needsCloudWalletNow && needsEnrollment && active ? (
                   <div className="inspector-enroll-box">
                     <div className="inspector-enroll-box__head">
-                      <div>
-                        <strong>需要绑定个人租户钱包（用于 Workspace 扣费与 Cloud 调账）</strong>
-                        <small>为已有 OPL Gateway 主体补建 Cloud 账户与 1:1 个人租户钱包（不重复创建上游 Sub2API 用户）。</small>
+                      <div className="inspector-capability-row__title">
+                        <strong>待绑定租户钱包</strong>
+                        <InfoPopover label="查看租户钱包绑定说明" title="个人租户钱包绑定">
+                          <p>为已有 Gateway 主体补建 Cloud 账户与 1:1 个人租户钱包，用于 Workspace 扣费与 Cloud 调账（不重复创建上游 Sub2API 用户）。</p>
+                        </InfoPopover>
                       </div>
                       <Button onClick={() => setEnrollOpen((open) => !open)} size="sm" variant="outline">
                         <UserCheck aria-hidden size={14} />
-                        {enrollOpen ? "收起" : "完成租户与钱包绑定"}
+                        {enrollOpen ? "收起" : "绑定租户钱包"}
                       </Button>
                     </div>
                     {enrollOpen ? (
@@ -503,7 +524,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                               { value: "external_commercial", label: "OPL Cloud 客户" },
                               { value: "internal_staff", label: "内部用户" },
                               { value: "other", label: "其他" },
-                              ...(enrollForm.segment === "sandbox_test" ? [{ value: "sandbox_test", label: "其他 · 历史测试分组" }] : [])
+                              ...(enrollForm.segment === "sandbox_test" ? [{ value: "sandbox_test", label: "其他 · 历史测试" }] : [])
                             ]}
                             value={enrollForm.segment}
                           />
@@ -537,183 +558,155 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                       </form>
                     ) : null}
                   </div>
-                ) : !needsCloudWalletNow && needsEnrollment ? (
-                  <p className="account-read-only">纯 Gateway 主体 · 无需 Cloud 钱包绑定即可使用 API 与 OPL Link（仅开通 Workspace 或使用 Cloud 调账时需按需绑定）。</p>
                 ) : null}
               </section>
 
               <section className="inspector-section">
                 <div className="inspector-section__head">
-                  <h3>能力与权限</h3>
-                  <small>按商业分组默认策略 + 单人显式覆写控制；高敏白名单永不自动开放</small>
+                  <div className="inspector-capability-row__title">
+                    <h3>能力与权限</h3>
+                    <InfoPopover label="查看权限控制说明" title="手动覆写与默认策略">
+                      <p>所有功能权限均支持管理员按单用户手动开启或关闭，手动覆写优先于商业分组默认策略。</p>
+                      <p>平台管理员与私有软件白名单为严格白名单，不随分组自动开放。</p>
+                    </InfoPopover>
+                  </div>
+                  {!active ? <Badge color="danger">账户已停用</Badge> : null}
                 </div>
 
-                <div className="inspector-capability-row">
-                  <div className="inspector-capability-row__copy">
+                <div className="inspector-capability-row inspector-capability-row--compact">
+                  <div className="inspector-capability-row__title">
                     <strong>OPL Gateway</strong>
-                    <small>API 密钥、模型用量与账户余额随 Gateway 主体默认可用（非商业账号余额仅可用于 LLM API）。</small>
+                    {gatewayEntitlement?.hasExplicitOverride ? <Badge color="info">手动覆写</Badge> : null}
+                    <InfoPopover label="OPL Gateway 权限说明" title="OPL Gateway">
+                      <p>控制 API 密钥、模型网关接入与关联服务统一身份准入。</p>
+                      <p>当前状态：{gatewayEntitlement?.hasExplicitOverride ? (gatewayEnabled ? "已手动开启" : "已手动关闭") : "活跃账号默认开启"}。</p>
+                    </InfoPopover>
                   </div>
-                  <Badge color="success">
-                    <span aria-hidden="true" className="ss-dot ss-dot--ok" />
-                    已开通
-                  </Badge>
+                  <div className="inspector-capability-row__control">
+                    <Switch
+                      ariaLabel="OPL Gateway 准入"
+                      busy={busy}
+                      checked={gatewayEnabled}
+                      disabled={!active}
+                      onChange={(next) => void controller.operatorAccounts.setServiceEntitlement(account.accountId, "llm_gateway", next)}
+                    />
+                  </div>
                 </div>
 
-                <div className="inspector-capability-row">
-                  <div className="inspector-capability-row__copy">
+                <div className="inspector-capability-row inspector-capability-row--compact">
+                  <div className="inspector-capability-row__title">
                     <strong>Workspace 新购资格</strong>
-                    <small>控制是否可新购云端 Workspace（当前策略：{workspaceDefaultCopy}）。已有工作空间不受撤销影响。</small>
+                    {account.workspacePurchaseExplicit ? <Badge color="info">手动覆写</Badge> : null}
+                    <InfoPopover label="Workspace 新购资格说明" title="Workspace 新购资格">
+                      <p>控制是否允许新购云端 Workspace；关闭后不影响已运行的工作空间。</p>
+                      <p>当前策略：{workspaceStrategyText}。</p>
+                    </InfoPopover>
                   </div>
                   <div className="inspector-capability-row__control">
-                    {bootstrapAdmin ? (
-                      <>
-                        <Badge color={account.workspacePurchaseEnabled ? "success" : "secondary"}>
-                          <span aria-hidden="true" className={`ss-dot ${account.workspacePurchaseEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                          {account.workspacePurchaseEnabled ? "可新购 Workspace" : "不可新购 Workspace"}
-                        </Badge>
-                        <span className="account-read-only">默认拥有平台权限</span>
-                      </>
-                    ) : active ? (
-                      <Switch
-                        ariaLabel="云端 Workspace 新购权限"
-                        busy={busy}
-                        checked={account.workspacePurchaseEnabled}
-                        label={account.workspacePurchaseEnabled ? "已允许新购" : "不可新购"}
-                        onChange={(next) => void controller.operatorAccounts.setWorkspacePurchaseEligibility(account.accountId, next)}
-                      />
-                    ) : (
-                      <>
-                        <Badge color={account.workspacePurchaseEnabled ? "success" : "secondary"}>
-                          <span aria-hidden="true" className={`ss-dot ${account.workspacePurchaseEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                          {account.workspacePurchaseEnabled ? "可新购 Workspace" : "不可新购 Workspace"}
-                        </Badge>
-                        <span className="account-read-only">账户已停用</span>
-                      </>
-                    )}
+                    <Switch
+                      ariaLabel="云端 Workspace 新购权限"
+                      busy={busy}
+                      checked={account.workspacePurchaseEnabled}
+                      disabled={!active}
+                      onChange={(next) => void controller.operatorAccounts.setWorkspacePurchaseEligibility(account.accountId, next)}
+                    />
                   </div>
                 </div>
 
-                <div className="inspector-capability-row">
-                  <div className="inspector-capability-row__copy">
-                    <strong>OPL Link Remote（控制面与直连）</strong>
-                    <small>所有活跃 Gateway 账号默认开放：支持电脑登记、同账号发现与局域网 / P2P 直连协商。</small>
-                  </div>
-                  <Badge color={active ? "success" : "secondary"}>
-                    <span aria-hidden="true" className={`ss-dot ${active ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                    {active ? "已默认开放" : "账户已停用"}
-                  </Badge>
-                </div>
-
-                <div className="inspector-capability-row">
-                  <div className="inspector-capability-row__copy">
-                    <strong>OPL Link 云端中转（Relay / TURN）</strong>
-                    <small>控制直连/P2P 不可达时的服务器中转（TURN 与 WSS 流量转发，含网页端访问；当前策略：{linkRelayDefaultCopy}）。</small>
+                <div className="inspector-capability-row inspector-capability-row--compact">
+                  <div className="inspector-capability-row__title">
+                    <strong>OPL Link 直连</strong>
+                    {linkRemoteEntitlement?.hasExplicitOverride ? <Badge color="info">手动覆写</Badge> : null}
+                    <InfoPopover label="OPL Link 直连说明" title="OPL Link Remote（控制面与直连）">
+                      <p>控制设备登记、同账号发现与局域网 / P2P 直连协商。关闭后将同步阻断云端中转签发。</p>
+                      <p>当前状态：{linkRemoteEntitlement?.hasExplicitOverride ? (linkRemoteEnabled ? "已手动开启" : "已手动关闭") : "活跃账号默认开启"}。</p>
+                    </InfoPopover>
                   </div>
                   <div className="inspector-capability-row__control">
-                    {bootstrapAdmin && account.linkRelayEnabled ? (
-                      <>
-                        <Badge color="success">
-                          <span aria-hidden="true" className="ss-dot ss-dot--ok" />
-                          已允许中转
-                        </Badge>
-                        <span className="account-read-only">默认拥有平台权限</span>
-                      </>
-                    ) : active ? (
-                      <Switch
-                        ariaLabel="OPL Link Relay 转发准入"
-                        busy={busy}
-                        checked={account.linkRelayEnabled}
-                        label={account.linkRelayEnabled ? "已允许中转" : "仅直连（无中转）"}
-                        onChange={(next) => void controller.operatorAccounts.setLinkRelayEntitlement(account.accountId, next)}
-                      />
-                    ) : (
-                      <>
-                        <Badge color={account.linkRelayEnabled ? "success" : "secondary"}>
-                          <span aria-hidden="true" className={`ss-dot ${account.linkRelayEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                          {account.linkRelayEnabled ? "已允许中转" : "仅直连（无中转）"}
-                        </Badge>
-                        <span className="account-read-only">账户已停用</span>
-                      </>
-                    )}
+                    <Switch
+                      ariaLabel="OPL Link 直连准入"
+                      busy={busy}
+                      checked={linkRemoteEnabled}
+                      disabled={!active}
+                      onChange={(next) => void controller.operatorAccounts.setServiceEntitlement(account.accountId, "link_remote", next)}
+                    />
                   </div>
                 </div>
 
-                {(account.serviceEntitlements ?? []).filter((item) => item.serviceId !== "link_relay").map((item) => {
+                <div className="inspector-capability-row inspector-capability-row--compact">
+                  <div className="inspector-capability-row__title">
+                    <strong>OPL Link 云端中转</strong>
+                    {account.linkRelayExplicit ? <Badge color="info">手动覆写</Badge> : null}
+                    <InfoPopover label="OPL Link 云端中转说明" title="OPL Link 云端中转（Relay / TURN）">
+                      <p>控制 P2P 不可达时的服务器 TURN / WSS 流量转发与网页端远程访问。</p>
+                      <p>当前策略：{linkRelayStrategyText}。</p>
+                    </InfoPopover>
+                  </div>
+                  <div className="inspector-capability-row__control">
+                    <Switch
+                      ariaLabel="OPL Link Relay 转发准入"
+                      busy={busy}
+                      checked={Boolean(account.linkRelayEnabled)}
+                      disabled={!active}
+                      onChange={(next) => void controller.operatorAccounts.setLinkRelayEntitlement(account.accountId, next)}
+                    />
+                  </div>
+                </div>
+
+                {companionServices.map((item) => {
                   const meta = serviceEntitlementMeta(item.serviceId);
                   const modeHint = item.admissionMode === "allowlist_only"
-                    ? "严格白名单（永不自动开放）"
+                    ? "严格白名单"
                     : item.admissionMode === "commercial_customer_default_with_overrides"
-                      ? (effectiveSegment === "external_commercial" ? "商业默认开放" : "非商业默认关闭")
-                      : "默认开放";
-                  const statusText = item.effectiveEnabled
-                    ? (item.hasExplicitOverride ? "已开通" : "默认开通")
-                    : "已停用";
+                      ? (effectiveSegment === "external_commercial" ? "商业默认开启" : "非商业默认关闭")
+                      : "默认开启";
                   return (
-                    <div className="inspector-capability-row" key={item.serviceId}>
-                      <div className="inspector-capability-row__copy">
+                    <div className="inspector-capability-row inspector-capability-row--compact" key={item.serviceId}>
+                      <div className="inspector-capability-row__title">
                         <strong>{meta.title}</strong>
-                        <small>{meta.subtitle} · 策略：{modeHint}</small>
+                        {item.hasExplicitOverride ? <Badge color="info">手动覆写</Badge> : null}
+                        <InfoPopover label={`${meta.title} 权限说明`} title={meta.title}>
+                          <p>{meta.subtitle}</p>
+                          <p>准入策略：{modeHint}{item.origin ? ` · 入口 ${item.origin}` : ""}。</p>
+                        </InfoPopover>
                       </div>
                       <div className="inspector-capability-row__control">
-                        {active ? (
-                          <Switch
-                            ariaLabel={`${meta.title}准入`}
-                            busy={busy}
-                            checked={item.effectiveEnabled}
-                            label={statusText}
-                            onChange={(next) => void controller.operatorAccounts.setServiceEntitlement(account.accountId, item.serviceId, next)}
-                          />
-                        ) : (
-                          <>
-                            <Badge color={item.effectiveEnabled ? "success" : "secondary"}>
-                              <span aria-hidden="true" className={`ss-dot ${item.effectiveEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                              {statusText}
-                            </Badge>
-                            <span className="account-read-only">账户已停用</span>
-                          </>
-                        )}
+                        <Switch
+                          ariaLabel={`${meta.title}准入`}
+                          busy={busy}
+                          checked={item.effectiveEnabled}
+                          disabled={!active}
+                          onChange={(next) => void controller.operatorAccounts.setServiceEntitlement(account.accountId, item.serviceId, next)}
+                        />
                       </div>
                     </div>
                   );
                 })}
 
-                {!(account.serviceEntitlements && account.serviceEntitlements.some((item) => item.serviceId !== "link_relay")) && (
-                  <p className="inspector-roadmap-note">
-                    当前实例尚未配置伴生服务目录；接入 Service Catalog 后将自动在此展示与控制各服务准入。
-                  </p>
-                )}
-
-                <div className="inspector-capability-row">
-                  <div className="inspector-capability-row__copy">
-                    <strong>平台角色（高敏白名单 · 永不自动开放）</strong>
-                    <small>{bootstrapAdmin ? "引导根管理员（环境配置固定，不可撤销）。" : isAdmin ? "委派平台管理员：拥有平台管理界面与操作委派权限。" : "普通 OPL Gateway 用户，绝不随商业分组自动升级。"}</small>
+                <div className="inspector-capability-row inspector-capability-row--compact">
+                  <div className="inspector-capability-row__title">
+                    <strong>平台管理员</strong>
+                    {bootstrapAdmin ? <Badge color="warning">根管理员</Badge> : null}
+                    <InfoPopover label="平台管理员说明" title="平台管理员角色">
+                      <p>拥有运营控制台访问、用户分组、余额调账与权限委派能力，永不随商业分组自动开放。</p>
+                      {adminLockReason ? <p>{adminLockReason}。</p> : null}
+                    </InfoPopover>
                   </div>
                   <div className="inspector-capability-row__control">
-                    <span className={`account-role-pill ${isAdmin ? "account-role-pill--admin" : ""}`}>{bootstrapAdmin ? "引导根管理员" : isAdmin ? "管理员" : "普通用户"}</span>
-                    {bootstrapAdmin
-                      ? <span className="account-read-only">根管理员不可撤销</span>
-                      : isAdmin && selfAccount
-                        ? <span className="account-read-only">不可撤销当前登录账户</span>
-                        : active
-                          ? <Button
-                              className="account-permission-toggle"
-                              color={isAdmin ? "danger" : "secondary"}
-                              disabled={busy}
-                              onClick={() => void controller.operatorAccounts.setPlatformAdmin(account.accountId, !isAdmin)}
-                              size="sm"
-                              variant="outline"
-                            >
-                              {isAdmin ? <ShieldOff aria-hidden size={14} /> : <ShieldCheck aria-hidden size={14} />}
-                              {isAdmin ? "撤销管理员" : "授予管理员"}
-                            </Button>
-                          : <span className="account-read-only">账户已停用</span>}
+                    <Switch
+                      ariaLabel="平台管理员角色"
+                      busy={busy}
+                      checked={isAdmin}
+                      disabled={!active || Boolean(adminLockReason)}
+                      onChange={(next) => void controller.operatorAccounts.setPlatformAdmin(account.accountId, next)}
+                    />
                   </div>
                 </div>
 
                 {(() => {
                   const catalogState = controller.operatorAccounts.softwarePackages;
                   const catalogUnavailable = catalogState.value?.available === false;
-                  const catalogError = catalogState.error || (catalogUnavailable ? "软件包目录暂不可用，可先查看已授权项或手动输入包 ID。" : "");
+                  const catalogError = catalogState.error || (catalogUnavailable ? "目录暂不可用，仍可手动输入包 ID 授权。" : "");
                   const catalogItems = catalogState.value?.available ? catalogState.value.data.items : [];
                   const entitlementByPackage = new Map((account.packageEntitlements || []).map((entry) => [entry.packageId, entry]));
                   const packageRows: Array<{
@@ -757,7 +750,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                     packageRows.push({
                       packageId: entry.packageId,
                       displayName: entry.packageId,
-                      summary: "已按软件包 ID 单独授权（实例目录暂无说明）",
+                      summary: "",
                       version: "",
                       expiresAt: entry.expiresAt || "",
                       entitled: isEntryActive(entry.enabled, entry.expiresAt),
@@ -779,15 +772,18 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                         }
                       });
                   };
+                  const entitledCount = packageRows.filter((row) => row.entitled).length;
                   return (
                     <div className="inspector-package-panel">
-                      <div className="inspector-capability-row">
-                        <div className="inspector-capability-row__copy">
+                      <div className="inspector-capability-row inspector-capability-row--compact">
+                        <div className="inspector-capability-row__title">
                           <strong>私有软件白名单</strong>
-                          <small>控制软件中心仅授权包（如 occ）的可见性与签名归档下载准入（永不自动开放）。</small>
+                          <InfoPopover label="私有软件白名单说明" title="私有软件白名单">
+                            <p>控制受限客户端与工具包（如 occ）在软件中心的可见性与签名归档下载权限。</p>
+                          </InfoPopover>
                         </div>
-                        <Badge color={packageRows.some((row) => row.entitled) ? "info" : "secondary"}>
-                          {`已授权 ${packageRows.filter((row) => row.entitled).length} 项`}
+                        <Badge color={entitledCount > 0 ? "info" : "secondary"}>
+                          {`${entitledCount} 项已授权`}
                         </Badge>
                       </div>
                       {catalogError ? <Alert color="warning" description={catalogError} title="软件目录暂不可用" /> : null}
@@ -800,37 +796,30 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                                   <strong>{pkg.displayName}</strong>
                                   {pkg.displayName !== pkg.packageId ? <code className="account-subject-chip">{pkg.packageId}</code> : null}
                                   {pkg.version ? <small className="inspector-package-item__version">{pkg.version}</small> : null}
+                                  {pkg.expired ? <Badge color="warning">已过期</Badge> : null}
+                                  {pkg.summary || pkg.expiresAt ? (
+                                    <InfoPopover label={`${pkg.displayName} 说明`} title={pkg.displayName}>
+                                      {pkg.summary ? <p>{pkg.summary}</p> : null}
+                                      {pkg.expiresAt ? <p>到期时间：{formatDate(pkg.expiresAt, true)}</p> : null}
+                                    </InfoPopover>
+                                  ) : null}
                                 </span>
-                                {pkg.summary ? <small className="inspector-package-item__summary">{pkg.summary}</small> : null}
-                                {pkg.expiresAt ? <small className="inspector-package-item__summary">到期：{formatDate(pkg.expiresAt, true)}</small> : null}
                               </div>
                               <div className="inspector-package-item__control">
-                                {active ? (
-                                  <Switch
-                                    ariaLabel={`${pkg.packageId} 软件包准入`}
-                                    busy={busy}
-                                    checked={pkg.entitled}
-                                    label={pkg.entitled ? "已授权" : pkg.expired ? "已过期" : "未授权"}
-                                    onChange={(next) => void controller.operatorAccounts.setPackageEntitlement(account.accountId, pkg.packageId, next)}
-                                  />
-                                ) : (
-                                  <>
-                                    <Badge color={pkg.entitled ? "success" : pkg.expired ? "warning" : "secondary"}>
-                                      <span aria-hidden="true" className={`ss-dot ${pkg.entitled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                                      {pkg.entitled ? "已授权" : pkg.expired ? "已过期" : "未授权"}
-                                    </Badge>
-                                    <span className="account-read-only">账户已停用</span>
-                                  </>
-                                )}
+                                <Switch
+                                  ariaLabel={`${pkg.packageId} 软件包准入`}
+                                  busy={busy}
+                                  checked={pkg.entitled}
+                                  disabled={!active}
+                                  onChange={(next) => void controller.operatorAccounts.setPackageEntitlement(account.accountId, pkg.packageId, next)}
+                                />
                               </div>
                             </li>
                           ))}
                         </ul>
-                      ) : (
-                        <p className="inspector-package-empty">
-                          {catalogState.loading ? "正在读取实例软件包目录…" : "当前实例暂未预设受限软件目录；可直接在下方输入软件包 ID 授予白名单。"}
-                        </p>
-                      )}
+                      ) : catalogState.loading ? (
+                        <p className="inspector-package-empty">正在读取软件目录…</p>
+                      ) : null}
                       {active ? (
                         <>
                           <form className="inspector-package-custom" onSubmit={submitCustomPackage}>
@@ -846,7 +835,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                                   setPackageTouched(false);
                                 }
                               }}
-                              placeholder="输入受限包 ID（如 occ）"
+                              placeholder="输入软件包 ID（如 occ）"
                               value={customPackageId}
                             />
                             <Button
@@ -874,12 +863,19 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
 
               <section className="inspector-section">
                 <div className="inspector-section__head">
-                  <h3>账户概览与操作</h3>
+                  <div className="inspector-capability-row__title">
+                    <h3>用量与快捷操作</h3>
+                    {!canAdjustWallet ? (
+                      <InfoPopover label="余额操作前置说明" title="未绑定租户钱包">
+                        <p>当前账号尚未绑定个人租户钱包。如需执行 Cloud 审计调账，请切换至「余额与账本」标签页按需绑定。</p>
+                      </InfoPopover>
+                    ) : null}
+                  </div>
                 </div>
                 <div className="account-detail-metrics">
                   <div><span>钱包余额</span><strong><AccountFact source={account.wallet}>{(data) => formatUsdMicros(data.usdMicros)}</AccountFact></strong></div>
-                  <div><span>今日 API 费用</span><strong><AccountFact source={account.usage}>{(data) => formatUsdMicros(data.todayActualCostUsdMicros)}</AccountFact></strong></div>
-                  <div title="Gateway 的累计实际消费统计范围为近 30 天。"><span>近 30 天 API 费用</span><strong><AccountFact source={account.usage}>{(data) => formatUsdMicros(data.totalActualCostUsdMicros)}</AccountFact></strong></div>
+                  <div><span>今日 API</span><strong><AccountFact source={account.usage}>{(data) => formatUsdMicros(data.todayActualCostUsdMicros)}</AccountFact></strong></div>
+                  <div title="近 30 天实际消费"><span>近 30 天 API</span><strong><AccountFact source={account.usage}>{(data) => formatUsdMicros(data.totalActualCostUsdMicros)}</AccountFact></strong></div>
                   <div><span>API 密钥</span><strong><AccountFact source={account.keyCount}>{formatCount}</AccountFact></strong></div>
                 </div>
                 <div className="inspector-actions-bar">
@@ -887,10 +883,8 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                     <WalletCards aria-hidden size={14} />
                     余额操作
                   </Button>
+                  {!canAdjustWallet ? <small className="account-read-only">未绑定租户钱包</small> : null}
                 </div>
-                {!canAdjustWallet ? (
-                  <p className="account-read-only">当前未绑定个人租户钱包（纯 API 与 OPL Link 无需绑定；如需通过 Cloud 审计调账或开通 Workspace，可在「余额与账本」标签页按需绑定）。</p>
-                ) : null}
               </section>
 
               <details className="inspector-tech-details">
@@ -923,11 +917,11 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
             <section className="inspector-section">
               <div className="inspector-section__head">
                 <h3>余额调整与账本记录</h3>
-                <small>{activeTenantId ? `绑定租户 ${activeTenantId}` : "未绑定租户钱包"}</small>
+                <small>{activeTenantId ? `租户 ${activeTenantId}` : "未绑定租户钱包"}</small>
               </div>
               {!canAdjustWallet ? (
                 <div className="inspector-empty-guidance">
-                  <p className="account-read-only">该账户尚未绑定 Cloud 个人租户钱包。纯 API 与 OPL Link 使用无需绑定；仅在使用 Cloud 审计调账或开通 Workspace 时需要按需绑定。</p>
+                  <p className="account-read-only">尚未绑定个人租户钱包；绑定后可执行 Cloud 审计调账与开通 Workspace。</p>
                   {active ? (
                     <>
                       <Button onClick={() => setEnrollOpen((open) => !open)} size="sm" variant="outline">
@@ -944,7 +938,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                                 { value: "external_commercial", label: "OPL Cloud 客户" },
                                 { value: "internal_staff", label: "内部用户" },
                                 { value: "other", label: "其他" },
-                                ...(enrollForm.segment === "sandbox_test" ? [{ value: "sandbox_test", label: "其他 · 历史测试分组" }] : [])
+                                ...(enrollForm.segment === "sandbox_test" ? [{ value: "sandbox_test", label: "其他 · 历史测试" }] : [])
                               ]}
                               value={enrollForm.segment}
                             />
@@ -1058,22 +1052,25 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                     {inlineWallet.records.error ? <p className="account-read-only">{inlineWallet.records.error}</p> : null}
                     {!inlineWallet.records.loading && !inlineWallet.records.error && walletRecords.length === 0 ? <p className="account-read-only">暂无充值与调账流水</p> : null}
                     {walletRecords.length > 0 ? (
-                      <div className="table-wrap">
-                        <table>
-                          <thead><tr><th>时间</th><th>类型</th><th>金额</th><th>状态</th><th>原因</th></tr></thead>
-                          <tbody>
-                            {walletRecords.map((item) => (
-                              <tr key={item.id}>
-                                <td>{formatDate(item.createdAt, true)}</td>
-                                <td>{walletOperationKindLabel(item.kind)}</td>
-                                <td>{formatUsdMicros(item.amountUSDMicros)}</td>
-                                <td>{walletOperationStatusLabel(item.status)}</td>
-                                <td>{item.reason || "—"}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                      <ul className="inspector-ledger-list" aria-label="最近充值与调账记录">
+                        {walletRecords.map((item) => (
+                          <li className="inspector-ledger-item" key={item.id}>
+                            <div className="inspector-ledger-item__top">
+                              <span>
+                                <strong>{walletOperationKindLabel(item.kind)}</strong>
+                                <Badge color={item.status === "confirmed" ? "success" : item.status === "rejected" ? "danger" : "warning"}>
+                                  {walletOperationStatusLabel(item.status)}
+                                </Badge>
+                              </span>
+                              <strong className="mono-num">{formatUsdMicros(item.amountUSDMicros)}</strong>
+                            </div>
+                            <div className="inspector-ledger-item__meta">
+                              <small>{formatDate(item.createdAt, true)}</small>
+                              <small title={item.reason || ""}>{item.reason || "—"}</small>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
                     ) : null}
                   </details>
                 </div>
@@ -1085,7 +1082,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
             <section className="inspector-section">
               <div className="inspector-section__head">
                 <h3>个人租户生命周期</h3>
-                <small>{activeTenantId || "未开通个人租户"}</small>
+                <small>{activeTenantId || "未开通"}</small>
               </div>
               <dl className="data-list">
                 <div><dt>Cloud 纳管状态</dt><dd>{cloudAdoptionLabel(account.cloudAdoption)}</dd></div>
@@ -1120,7 +1117,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                   )}
                 </div>
               ) : (
-                <p className="account-read-only">该账户为仅 Gateway 主体，尚无 Cloud 个人租户；完成纳管后可管理其租户启停生命周期。</p>
+                <p className="account-read-only">尚未创建个人租户，在「余额与账本」绑定后可管理租户启停。</p>
               )}
             </section>
           ) : null}

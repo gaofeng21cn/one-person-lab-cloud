@@ -29,11 +29,13 @@ import {
 } from "../app/console-read-cache.ts";
 import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
-import { Alert, Badge, Button, Field, requestConfirm } from "../components/ui/index.ts";
+import { Alert, Badge, Button, Field, InfoPopover, requestConfirm } from "../components/ui/index.ts";
 import { formatDate } from "../console-model.ts";
 
 function presentServiceName(serviceId: string): string {
   return ({
+    llm_gateway: "OPL Gateway API 网关",
+    link_remote: "OPL Link 局域网与 P2P 直连",
     netfleet_cloud: "OPL NetFleet 算力与设备网络",
     link_relay: "OPL Link Relay 远程桌面中继",
     console: "OPL Cloud 控制台"
@@ -262,8 +264,12 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
           <Button onClick={() => controller.navigate("/console/overview")} size="sm" variant="ghost">
             <ChevronLeft aria-hidden size={16} />返回概览
           </Button>
-          <h2>桌面与本地能力</h2>
-          <span>管理 OPL Link Relay、配套云服务、受限软件白名单与 OPL App / Codex MCP 连接凭据</span>
+          <div className="inspector-capability-row__title">
+            <h2>桌面与本地能力</h2>
+            <InfoPopover label="桌面与本地能力说明" title="能力与凭据">
+              <p>汇总当前账号已授权的 OPL Link 中继、配套云服务、受限软件包与本地 OPL App / Codex MCP 连接凭据。</p>
+            </InfoPopover>
+          </div>
         </div>
         <Button disabled={entState.loading || credentials.loading} onClick={() => void handleRefresh()} size="sm" variant="outline">
           <RefreshCw aria-hidden size={15} />刷新状态
@@ -420,18 +426,18 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
           </form>
 
           {issuedSecret ? (
-            <Alert
-              actions={
-                <div className="workspace-actions">
-                  <Button onClick={handleDownloadSecret} size="sm" variant="outline"><Download aria-hidden size={14} />下载 JSON</Button>
-                  <Button onClick={() => void controller.copyText(issuedSecret.credential, "连接凭据已复制")} size="sm" variant="outline"><Copy aria-hidden size={14} />复制凭据</Button>
-                  <Button aria-label="关闭凭据展示" onClick={() => setIssuedSecret(null)} size="sm" variant="ghost"><X aria-hidden size={14} />关闭</Button>
-                </div>
-              }
-              color="success"
-              description={`已为「${issuedSecret.label}」生成凭据（有效期至 ${formatDate(issuedSecret.expiresAt, true)}）。该明文仅显示一次，请立即下载或复制导入；切勿发送到聊天窗口。`}
-              title="连接凭据已就绪"
-            />
+            <div className="keys-secret" role="status">
+              <div>
+                <span><strong>连接凭据已就绪</strong> · {issuedSecret.label}</span>
+                <code>{issuedSecret.credential}</code>
+                <small>有效期至 {formatDate(issuedSecret.expiresAt, true)} · 明文仅显示一次，请立即下载或复制</small>
+              </div>
+              <div className="keys-secret__actions">
+                <Button onClick={handleDownloadSecret} size="sm" variant="outline"><Download aria-hidden size={14} />下载 JSON</Button>
+                <Button onClick={() => void controller.copyText(issuedSecret.credential, "连接凭据已复制")} size="sm" variant="outline"><Copy aria-hidden size={14} />复制凭据</Button>
+                <Button aria-label="关闭凭据展示" onClick={() => setIssuedSecret(null)} size="sm" variant="ghost"><X aria-hidden size={14} />关闭</Button>
+              </div>
+            </div>
           ) : null}
 
           {credentials.error ? (

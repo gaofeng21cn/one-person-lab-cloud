@@ -4,7 +4,7 @@ import { parseRuntimeAdmission, type AdminRuntimeVersion, type RuntimeAdmissionD
 import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 import "./admin-directory-tables.css";
 import { useAdminRuntimeController } from "../app/use-admin-runtime-controller.ts";
-import { Alert, Badge, Button, Field, Modal, SegmentedControl, requestConfirm } from "../components/ui/index.ts";
+import { Alert, Badge, Button, Field, InfoPopover, Modal, SegmentedControl, requestConfirm } from "../components/ui/index.ts";
 import { formatDate } from "../console-model.ts";
 
 type RuntimeFilter = "approved" | "all";
@@ -59,13 +59,17 @@ export function AdminRuntimeManager({ csrfToken, refreshNonce }: { csrfToken: st
 
   return <section className="panel" aria-label="Agent 构建 Runtime 目录">
     <div className="panel-title">
-      <div><h2>Agent 构建 Runtime 目录</h2></div>
+      <div className="inspector-capability-row__title">
+        <h2>Agent 构建 Runtime 目录</h2>
+        <InfoPopover label="Runtime 目录说明" title="Runtime 准入目录">
+          <p>管理自定义智能体镜像构建获准使用的基础 Runtime 镜像；运行中实例版本由各服务独立报告。</p>
+        </InfoPopover>
+      </div>
       <div className="table-actions">
         <Button busy={controller.loading} disabled={controller.busy} onClick={() => void controller.refresh()} size="sm" variant="outline">刷新版本目录</Button>
         <Button color="primary" disabled={controller.busy} onClick={() => setAdmitOpen(true)} size="sm"><Plus aria-hidden size={15} />准入新 Runtime 版本</Button>
       </div>
     </div>
-    <p>这里管理自定义智能体镜像构建获准使用的基础 Runtime 镜像。正在运行的服务版本由各服务单独报告。</p>
     {controller.readError ? <Alert color="danger" description={`目录读取失败：${controller.readError}`} title="Runtime 目录暂不可用" /> : null}
     <SegmentedControl<RuntimeFilter> ariaLabel="Runtime 版本筛选" options={runtimeFilters} value={filter} onChange={setFilter} />
     {controller.managementResult.error ? <Alert color="danger" title="目录操作未确认" description={controller.managementResult.error} /> : null}

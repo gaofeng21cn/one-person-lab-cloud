@@ -19,14 +19,14 @@ export interface SelectProps {
   placeholder?: string;
 }
 
-export function Select({ block, label, description, error, id: suppliedId, onChange, ...props }: SelectProps) {
+export function Select({ block = true, label, description, error, id: suppliedId, onChange, ...props }: SelectProps) {
   const generatedId = useId();
   const id = suppliedId || generatedId;
 
   return (
-    <div className="console-field">
+    <div className="console-field" data-select-block={block ? "true" : "false"}>
       {label ? <label className="console-field__label" htmlFor={id}>{label}</label> : null}
-      <div aria-invalid={Boolean(error)} className="console-select" data-invalid={Boolean(error)}>
+      <div aria-invalid={Boolean(error)} className="console-select" data-block={block ? "true" : "false"} data-invalid={Boolean(error)}>
         <AppsSelect {...props} block={block} id={id} onChange={(option) => onChange(option.value)} pill={false} />
       </div>
       {description ? <span className="console-field__description">{description}</span> : null}

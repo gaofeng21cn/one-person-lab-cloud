@@ -3,7 +3,7 @@ import { useId, type ReactNode } from "react";
 export interface SwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
-  label: ReactNode;
+  label?: ReactNode;
   description?: ReactNode;
   disabled?: boolean;
   busy?: boolean;
@@ -33,14 +33,16 @@ export function Switch({
   return (
     <div className="console-switch" data-busy={busy} data-disabled={disabled}>
       <label className="console-switch__row" htmlFor={id} title={title}>
-        <span className="console-switch__copy">
-          <span className="console-switch__label">{label}</span>
-          {description ? (
-            <span className="console-switch__description" id={descriptionId}>
-              {description}
-            </span>
-          ) : null}
-        </span>
+        {label || description ? (
+          <span className="console-switch__copy">
+            {label ? <span className="console-switch__label">{label}</span> : null}
+            {description ? (
+              <span className="console-switch__description" id={descriptionId}>
+                {description}
+              </span>
+            ) : null}
+          </span>
+        ) : null}
         <input
           {...switchAttribute}
           aria-busy={busy || undefined}

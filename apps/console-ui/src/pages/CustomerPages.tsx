@@ -123,16 +123,10 @@ function TrendChart({ trend }: { trend: WorkspaceSettlementTrend }) {
       （按资金发生日 · {mixedLabel}）
     </p>
     {trend.unconfirmedCount > 0
-      ? <p className="trend-note trend-note--warning">另有 {trend.unconfirmedCount} 笔资金结果待确认（请求已发出，钱包记录尚不可用），未计入上述汇总；这些笔可能已经发生扣款或退款。</p>
+      ? <p className="trend-note trend-note--warning">另有 {trend.unconfirmedCount} 笔资金结果待确认，暂未计入汇总。</p>
       : null}
     {trend.inFlightCount > 0
-      ? <p className="trend-note">另有 {trend.inFlightCount} 笔开通或续费仍在处理中，尚未发出扣款请求。</p>
-      : null}
-    {trend.unattributedCount > 0
-      ? <p className="trend-note">另有 {trend.unattributedCount} 笔人工余额调整没有工作空间订单归属，不属于本趋势范围。</p>
-      : null}
-    {trend.outOfWindowCount > 0
-      ? <p className="trend-note">另有 {trend.outOfWindowCount} 笔已确认的资金变动发生在这 14 天之前，未计入上述汇总。</p>
+      ? <p className="trend-note">另有 {trend.inFlightCount} 笔订单处理中。</p>
       : null}
   </>;
 }

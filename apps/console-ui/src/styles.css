@@ -1130,6 +1130,12 @@ tbody tr:last-child td {
   padding: 18px 22px;
 }
 
+.spend-strip > div:has(> .ui-button, > button) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .spend-strip > div + div {
   border-left: 1px solid var(--color-border);
   padding-left: 22px;
@@ -1339,15 +1345,27 @@ tbody tr:last-child td {
 
 .gateway-tabs {
   display: flex;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
   min-height: 46px;
-  align-items: end;
+  align-items: stretch;
   gap: 28px;
+  overflow-x: auto;
+  overflow-y: hidden;
   border-bottom: 1px solid var(--color-border);
+  scrollbar-width: none;
+}
+
+.gateway-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .gateway-tabs a {
   display: inline-flex;
-  height: 46px;
+  min-height: 46px;
+  padding-block: 10px;
+  white-space: nowrap;
   align-items: center;
   border-bottom: 2px solid transparent;
   color: var(--color-text-secondary);
@@ -7716,7 +7734,10 @@ textarea:focus-visible,
 }
 
 .workspace-serverless-panel__facts {
-  margin-top: 14px;
+  margin: 14px 0 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
 }
 
 .workspace-serverless-panel__progress {

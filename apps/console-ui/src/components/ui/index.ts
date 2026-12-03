@@ -4,6 +4,7 @@ export { Button } from "./Button.tsx";
 export { Checkbox } from "./Checkbox.tsx";
 export { ConfirmDialogHost, requestConfirm, requestPrompt } from "./ConfirmDialog.tsx";
 export { Field } from "./Field.tsx";
+export { InfoPopover, type InfoPopoverProps } from "./InfoPopover.tsx";
 export { Modal } from "./Modal.tsx";
 export { SegmentedControl } from "./SegmentedControl.tsx";
 export { Select } from "./Select.tsx";

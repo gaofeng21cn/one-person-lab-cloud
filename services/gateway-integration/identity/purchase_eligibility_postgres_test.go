@@ -232,18 +232,30 @@ func TestWorkspacePurchaseEligibilityPostgresLifecycle(t *testing.T) {
 		t.Fatalf("expected PermissionDenied for non-admin write, got %v", err)
 	}
 
-	// 3. Platform admin cannot target a reserved platform admin or nonexistent Gateway subject.
+	// 3. Platform admin can manually override any valid Gateway subject (including admin accounts), while nonexistent subjects fail.
 	_, err = sys.bffClient.SetWorkspacePurchaseEligibility(ctx, &api.SetWorkspacePurchaseEligibilityRpcRequest{
 		Context: &api.CallContext{
 			ActorId: "103", SessionId: proto.String(adminSession),
 			Scope: &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}},
-			RequestId: "req-deny-admin-target", IdempotencyKey: "key-deny-admin",
+			RequestId: "req-override-admin-target-off", IdempotencyKey: "key-override-admin-off",
 		},
 		TargetActorId: "103",
-		Body:          &api.SetWorkspacePurchaseEligibilityRequest{ConfirmationAccountId: "103", Enabled: false, Reason: "operator_requested"},
+		Body:          &api.SetWorkspacePurchaseEligibilityRequest{ConfirmationAccountId: "103", Enabled: false, Reason: "operator_manual_disable"},
 	})
-	if status.Code(err) != codes.PermissionDenied {
-		t.Fatalf("expected PermissionDenied for reserved admin target, got %v", err)
+	if err != nil {
+		t.Fatalf("expected manual override on admin target to succeed, got %v", err)
+	}
+	_, err = sys.bffClient.SetWorkspacePurchaseEligibility(ctx, &api.SetWorkspacePurchaseEligibilityRpcRequest{
+		Context: &api.CallContext{
+			ActorId: "103", SessionId: proto.String(adminSession),
+			Scope: &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}},
+			RequestId: "req-override-admin-target-on", IdempotencyKey: "key-override-admin-on",
+		},
+		TargetActorId: "103",
+		Body:          &api.SetWorkspacePurchaseEligibilityRequest{ConfirmationAccountId: "103", Enabled: true, Reason: "operator_manual_restore"},
+	})
+	if err != nil {
+		t.Fatalf("expected manual restore on admin target to succeed, got %v", err)
 	}
 	_, err = sys.bffClient.SetWorkspacePurchaseEligibility(ctx, &api.SetWorkspacePurchaseEligibilityRpcRequest{
 		Context: &api.CallContext{
