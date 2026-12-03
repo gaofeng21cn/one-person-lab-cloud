@@ -141,7 +141,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(docker buildx imagetools inspect "$IMAGE_REPOSITORY:$RELEASE_TAG" --format '{{.Manifest.Digest}}')" = "$EXPECTED_IMAGE_DIGEST"
-          latest="$(curl -fsSL "https://api.github.com/repos/$PRODUCT_REPOSITORY/releases/latest" | jq -er '.tag_name')"
+          latest="$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$PRODUCT_REPOSITORY/releases/latest" | awk -F/ '{print $NF}')"
+          test -n "$latest"
           if [ "$latest" = "$RELEASE_TAG" ]; then
             latest_digest="$EXPECTED_IMAGE_DIGEST"
           else
@@ -153,12 +154,13 @@ jobs:
           test "$(docker buildx imagetools inspect "$IMAGE_REPOSITORY:latest" --format '{{.Manifest.Digest}}')" = "$latest_digest"
       - name: Read back public GitHub Release bytes anonymously
         if: steps.authority.outputs.artifact_name != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          api="https://api.github.com/repos/$PRODUCT_REPOSITORY"
-          curl -fsSL -H 'Accept: application/vnd.github+json' "$api/releases/tags/$RELEASE_TAG" > "$RUNNER_TEMP/public-release.json"
-          curl -fsSL -H 'Accept: application/vnd.github+json' "$api/commits/$RELEASE_TAG" > "$RUNNER_TEMP/public-tag-commit.json"
+          gh api "repos/$PRODUCT_REPOSITORY/releases/tags/$RELEASE_TAG" > "$RUNNER_TEMP/public-release.json"
+          gh api "repos/$PRODUCT_REPOSITORY/commits/$RELEASE_TAG" > "$RUNNER_TEMP/public-tag-commit.json"
           test "$(jq -r .sha "$RUNNER_TEMP/public-tag-commit.json")" = "$(jq -r .source.sha artifacts/publication/release/opl-cloud-release.json)"
           expected_names="$(node distribution-authority/tools/cloud-portable-assets.ts release-names artifacts/publication/release/opl-cloud-release.json | sort)"
           actual_names="$(jq -r '.assets[].name' "$RUNNER_TEMP/public-release.json" | sort)"
