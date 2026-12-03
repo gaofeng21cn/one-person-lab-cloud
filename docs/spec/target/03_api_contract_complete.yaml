@@ -6428,6 +6428,7 @@ paths:
           - unclassified
           - internal_and_test
           - internal_staff
+          - other
           - sandbox_test
           default: all
       responses:
@@ -6453,6 +6454,7 @@ paths:
                               enum:
                               - external_commercial
                               - internal_staff
+                              - other
                               - sandbox_test
                               - unclassified
                             segmentExplicit:
@@ -9533,12 +9535,14 @@ components:
       enum:
       - external_commercial
       - internal_staff
+      - other
       - sandbox_test
     OperatorAccountSegment:
       type: string
       enum:
       - external_commercial
       - internal_staff
+      - other
       - sandbox_test
       - unclassified
     OperatorAccountSegmentSummary:
@@ -9554,6 +9558,9 @@ components:
         internalStaffCount:
           type: integer
           minimum: 0
+        otherCount:
+          type: integer
+          minimum: 0
         sandboxTestCount:
           type: integer
           minimum: 0
@@ -9567,6 +9574,7 @@ components:
       - externalCommercialCount
       - unclassifiedCount
       - internalStaffCount
+      - otherCount
       - sandboxTestCount
       - unclassifiedWithBalanceCount
       - totalGatewayUsers

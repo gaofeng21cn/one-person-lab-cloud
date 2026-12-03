@@ -24,8 +24,8 @@ func (s *Service) readActorPurchaseEligibility(ctx context.Context, actorID stri
 	var enabled bool
 	err := s.DB.QueryRowContext(ctx, `SELECT workspace_purchase_enabled FROM tenant.workspace_purchase_eligibility WHERE actor_id=$1`, actorID).Scan(&enabled)
 	if errors.Is(err, sql.ErrNoRows) {
-		segment, _, admin, err := s.readActorClassificationDefaults(ctx, s.DB, actorID)
-		return effectiveBundleEntitlement(false, false, admin, segment), err
+		segment, _, admin, err := s.readActorClassificationDefaults(ctx, s.DB, actorID, "")
+		return effectiveWorkspacePurchaseEntitlement(false, false, admin, segment), err
 	}
 	if err != nil {
 		return false, persistence(err)
@@ -233,11 +233,21 @@ func (s *Service) ListWorkspacePurchaseEligibility(ctx context.Context, r *api.L
 	if err != nil {
 		return nil, err
 	}
+	var needEmail []string
+	if s.hasSegmentEmailRules() {
+		for _, actorID := range unique {
+			if _, found := stored[actorID]; !found && !s.isBootstrapAdmin(actorID) && !adminStates[actorID] && classifications[actorID].segment == "" {
+				needEmail = append(needEmail, actorID)
+			}
+		}
+	}
+	emails := s.resolveActorEmails(ctx, s.DB, needEmail)
 	items := make([]*api.WorkspacePurchaseEligibilityReadback, 0, len(unique))
 	for _, actorID := range unique {
 		enabled, found := stored[actorID]
-		segment, _ := resolveEffectiveSegment(classifications[actorID], adminStates[actorID])
-		enabled = effectiveBundleEntitlement(enabled, found, adminStates[actorID], segment)
+		isAdmin := s.isBootstrapAdmin(actorID) || adminStates[actorID]
+		segment, _ := s.resolveEffectiveSegment(classifications[actorID], isAdmin, emails[actorID])
+		enabled = effectiveWorkspacePurchaseEntitlement(enabled, found, isAdmin, segment)
 		items = append(items, &api.WorkspacePurchaseEligibilityReadback{
 			ActorId:                  actorID,
 			AccountId:                actorID,

@@ -23,8 +23,8 @@ const linkRelaySeedDirectoryPageSize = 50
 
 // readActorLinkRelayEntitlement resolves fail-closed Link Relay admission for one actor:
 // an explicit row in tenant.link_relay_entitlements always wins, while missing rows
-// fall back to platform administrator or commercial segment admission.
-func (s *Service) readActorLinkRelayEntitlement(ctx context.Context, actorID string) (bool, string, *time.Time, error) {
+// fall back to platform administrator, commercial segment, or internal staff admission.
+func (s *Service) readActorLinkRelayEntitlement(ctx context.Context, actorID, email string) (bool, string, *time.Time, error) {
 	var enabled bool
 	var reason string
 	var updatedAt time.Time
@@ -34,7 +34,7 @@ func (s *Service) readActorLinkRelayEntitlement(ctx context.Context, actorID str
 		actorID,
 	).Scan(&enabled, &reason, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		segment, _, admin, adminErr := s.readActorClassificationDefaults(ctx, s.DB, actorID)
+		segment, _, admin, adminErr := s.readActorClassificationDefaults(ctx, s.DB, actorID, email)
 		if adminErr != nil {
 			return false, "", nil, adminErr
 		}
@@ -43,6 +43,9 @@ func (s *Service) readActorLinkRelayEntitlement(ctx context.Context, actorID str
 		}
 		if segment == segmentExternalCommercial {
 			return true, "external_commercial_default", nil, nil
+		}
+		if segment == segmentInternalStaff {
+			return true, "internal_staff_default", nil, nil
 		}
 		return false, "", nil, nil
 	}
@@ -402,7 +405,7 @@ func (s *Service) buildLinkRelayReadback(ctx context.Context, actorID, email str
 			Reason:           "gateway_account_inactive",
 		}, nil
 	}
-	enabled, reason, updatedAt, err := s.readActorLinkRelayEntitlement(ctx, actorID)
+	enabled, reason, updatedAt, err := s.readActorLinkRelayEntitlement(ctx, actorID, email)
 	if err != nil {
 		return nil, err
 	}

@@ -334,7 +334,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
   const unclassifiedCount = overview?.accounts.available ? (overview.accounts.data.unclassifiedCount ?? 0) : 0;
   const unclassifiedWithBalance = overview?.accounts.available ? (overview.accounts.data.unclassifiedWithBalanceCount ?? 0) : 0;
   const healthOk = health.label === "正常";
-  const attentionPath = !healthOk ? "/admin/system" : unclassifiedCount > 0 ? "/admin/accounts?segment=unclassified" : "";
+  const attentionPath = !healthOk ? "/admin/system" : unclassifiedWithBalance > 0 ? "/admin/accounts?segment=other" : "";
   const rows = overview ? [
     { label: "OPL Cloud 客户", source: overview.accounts },
     { label: "对外付费客户余额池", source: overview.wallet },
@@ -346,16 +346,14 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
   ] : [];
   const attentionItems = [
     !healthOk ? { key: "health", tone: "danger", title: `系统健康：${health.label}`, description: "四个服务域按最差真实状态汇总。", actionLabel: "看详情", path: "/admin/system" } : null,
-    unclassifiedCount > 0
+    unclassifiedWithBalance > 0
       ? {
           key: "unclassified",
           tone: "warning",
-          title: unclassifiedWithBalance > 0
-            ? `${formatCount(unclassifiedWithBalance)} 位有余额账号待分类`
-            : `${formatCount(unclassifiedCount)} 位 Gateway 账号待分类`,
-          description: "待分类与内部/测试账号不计入对外付费汇总，请核对归属商业客户、内部团队或测试账号。",
-          actionLabel: "去分类",
-          path: "/admin/accounts?segment=unclassified"
+          title: `${formatCount(unclassifiedWithBalance)} 位未归类高余额账号待核对`,
+          description: "「其他」与内部用户不计入对外商业客户余额池；请核对有余额的未归类账号归属。",
+          actionLabel: "去核对",
+          path: "/admin/accounts?segment=other"
         }
       : null,
     rows.some(({ source }) => source.status === "unavailable") ? { key: "sources", tone: "warning", title: "部分权威来源暂不可用", description: "相关值未显示为零，避免误读。", actionLabel: "", path: "" } : null
@@ -370,7 +368,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
             label="OPL Cloud 客户"
             note={accountsTotal === null
               ? "来源暂不可用"
-              : `正常 ${formatCount(accountsActive ?? 0)} · 停用 ${formatCount(accountsDisabled ?? 0)}${unclassifiedCount > 0 ? ` · 待分类 ${formatCount(unclassifiedCount)}` : ""}`}
+              : `正常 ${formatCount(accountsActive ?? 0)} · 停用 ${formatCount(accountsDisabled ?? 0)}${unclassifiedCount > 0 ? ` · 未归类 ${formatCount(unclassifiedCount)}` : ""}`}
             value={accountsTotal === null ? "暂不可用" : formatCount(accountsTotal)}
           />
           <Metric label="Workspace" note="Workspace owner" value={overview?.workspaces.available ? formatCount(overview.workspaces.data.total) : "暂不可用"} />
@@ -382,7 +380,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
         {(data) => (
           <>
             <section className="metric-row">
-              <article className="metric-card--sky"><WalletCards aria-hidden size={20} /><span>对外付费客户余额池<strong>{data.wallet.available ? formatUsdMicros(data.wallet.data.usdMicros) : "暂不可用"}</strong><small>{accountsTotal !== null ? `仅统计 ${formatCount(accountsTotal)} 位对外商业客户 · 不含内部/测试账户` : "仅统计对外商业客户 · 不含内部/测试账户"}</small>{data.wallet.status === "unavailable" ? <small>{observationReason(data.wallet.reasonCode)}</small> : null}</span></article>
+              <article className="metric-card--sky"><WalletCards aria-hidden size={20} /><span>对外付费客户余额池<strong>{data.wallet.available ? formatUsdMicros(data.wallet.data.usdMicros) : "暂不可用"}</strong><small>{accountsTotal !== null ? `仅统计 ${formatCount(accountsTotal)} 位对外商业客户 · 不含内部与其他账户` : "仅统计对外商业客户 · 不含内部与其他账户"}</small>{data.wallet.status === "unavailable" ? <small>{observationReason(data.wallet.reasonCode)}</small> : null}</span></article>
               <article><Server aria-hidden size={20} /><span>Key 总数<strong>{data.keys.available ? formatCount(data.keys.data.total) : "暂不可用"}</strong><small>OPL 账户 · Gateway Key 汇总</small>{data.keys.status === "unavailable" ? <small>{observationReason(data.keys.reasonCode)}</small> : null}</span></article>
               <article><CircleDollarSign aria-hidden size={20} /><span>对外客户 API 实际消费<strong>{data.usage.available ? formatUsdMicros(data.usage.data.totalActualCostUsdMicros) : "暂不可用"}</strong><small>对外商业客户 · {data.usage.available ? `今日 ${formatUsdMicros(data.usage.data.todayActualCostUsdMicros)}` : data.usage.status === "unavailable" ? observationReason(data.usage.reasonCode) : "暂不可用"}</small></span></article>
               <article className={healthOk ? "metric-ok" : "metric-warn"}><Activity aria-hidden size={20} /><span>总体健康<strong>{health.label}</strong><small>四个服务域的最差真实状态</small><span className="metric-gauge" aria-hidden="true"><span className={`metric-gauge__fill ${healthOk ? "is-ok" : "is-warn"}`} style={{ width: `${healthOk ? 100 : healthRatio}%` }} /></span></span></article>
@@ -475,7 +473,7 @@ function AccountCapabilityTags({ account }: { account: OperatorAccountDTO }) {
       {typeof account.linkRelayEnabled === "boolean" ? (
         <Badge color={account.linkRelayEnabled ? "success" : "secondary"}>
           <span aria-hidden="true" className={`ss-dot ${account.linkRelayEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-          {account.linkRelayEnabled ? "Link Relay" : "无 Relay"}
+          {account.linkRelayEnabled ? "Link 中转" : "Link 仅直连"}
         </Badge>
       ) : null}
       {visiblePackages.map((packageId) => (
@@ -650,12 +648,12 @@ function ProvisionAccountModal({ controller, onClose, open }: { controller: Cons
               onChange={(value) => updateForm("segment", value as EnrollableAccountSegment)}
               options={[
                 { value: "external_commercial", label: "OPL Cloud 客户（计入商业汇总 · 默认全自助权益）" },
-                { value: "internal_staff", label: "内部团队（不计入商业汇总 · 默认仅 Gateway）" },
-                { value: "sandbox_test", label: "测试与沙盒（不计入商业汇总 · 默认仅 Gateway）" }
+                { value: "internal_staff", label: "内部用户（不计入商业汇总 · 默认 Gateway + Link 中转）" },
+                { value: "other", label: "其他（测试 / 非付费外部 / 试用 · 默认 Gateway + Link 仅直连）" }
               ]}
               value={form.segment}
             />
-            <small className="provision-segment-hint">内部团队与测试账号默认仅开放 Gateway API，可按需在详情抽屉手动开放额外服务权限。</small>
+            <small className="provision-segment-hint">内部用户默认开放 Gateway API 与 OPL Link 中转（不含 Workspace 新购）；「其他」默认仅开放 Gateway API 与 OPL Link 直连，可按需在详情抽屉调整。</small>
           </div>
           <div className="provision-admission-field">
             <span>产品范围</span>
@@ -842,10 +840,10 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
     switch (id) {
       case "external_commercial":
         return summary.externalCommercialCount;
-      case "unclassified":
-        return summary.unclassifiedCount;
-      case "internal_and_test":
-        return summary.internalStaffCount + summary.sandboxTestCount;
+      case "internal_staff":
+        return summary.internalStaffCount;
+      case "other":
+        return (summary.otherCount ?? 0) + summary.sandboxTestCount + summary.unclassifiedCount;
       case "all":
         return summary.totalGatewayUsers;
       default:
@@ -903,7 +901,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
               const filterOptions: Array<{ id: PermissionFilter; label: string; count: number }> = [
                 { id: "all", label: "全部", count: items.length },
                 { id: "eligible", label: "已开放 Workspace", count: eligibleCount },
-                { id: "relay" as const, label: "Link Relay", count: relayCount },
+                { id: "relay" as const, label: "Link 中转", count: relayCount },
                 { id: "restricted", label: "仅 Gateway", count: restrictedCount },
                 { id: "admin", label: "管理员", count: adminCount },
                 { id: "disabled", label: "已停用", count: disabledCount }
@@ -920,7 +918,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
               });
               const selectableIds = filteredItems.map((item) => item.accountId);
               const allVisibleSelected = selectableIds.length > 0 && selectableIds.every((id) => selectedIds.includes(id));
-              const showBatchControls = accountController.segment === "unclassified" || selectedIds.length > 0;
+              const showBatchControls = accountController.segment === "other" || accountController.segment === "unclassified" || selectedIds.length > 0;
 
               return <>
                 <div className="operator-accounts-summary">
@@ -937,12 +935,12 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                   <div className="operator-accounts-summary__cell">
                     <span className="operator-accounts-summary__label">Workspace 白名单</span>
                     <strong className="operator-accounts-summary__value">{formatCount(eligibleCount)} / {formatCount(items.length)}</strong>
-                    <span className="ss-telemetry-note"><span aria-hidden="true" className="ss-dot ss-dot--ok" />Relay {formatCount(relayCount)} 位</span>
+                    <span className="ss-telemetry-note"><span aria-hidden="true" className="ss-dot ss-dot--ok" />中转 {formatCount(relayCount)} 位</span>
                   </div>
                   <div className="operator-accounts-summary__cell">
-                    <span className="operator-accounts-summary__label">待分类 / 平台管理员</span>
+                    <span className="operator-accounts-summary__label">未归类 / 平台管理员</span>
                     <strong className="operator-accounts-summary__value">{formatCount(data.summary?.unclassifiedCount ?? 0)} / {formatCount(adminCount)}</strong>
-                    <span className="ss-telemetry-note"><span aria-hidden="true" className="ss-dot ss-dot--sky" />有余额待分类 {formatCount(data.summary?.unclassifiedWithBalanceCount ?? 0)} 位</span>
+                    <span className="ss-telemetry-note"><span aria-hidden="true" className="ss-dot ss-dot--sky" />有余额未归类 {formatCount(data.summary?.unclassifiedWithBalanceCount ?? 0)} 位</span>
                   </div>
                 </div>
 
@@ -963,8 +961,8 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                           onChange={(value) => setBatchSegment(value as OperatorAccountSegment)}
                           options={[
                             { value: "external_commercial", label: "OPL Cloud 客户" },
-                            { value: "internal_staff", label: "内部团队" },
-                            { value: "sandbox_test", label: "测试与沙盒" }
+                            { value: "internal_staff", label: "内部用户" },
+                            { value: "other", label: "其他" }
                           ]}
                           value={batchSegment}
                         />
@@ -1062,7 +1060,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                     const checked = selectedIds.includes(account.accountId);
                     const active = account.status === "active";
                     const suggestion = heuristicClassificationSuggestion(account);
-                    const showCheckbox = accountController.segment === "unclassified" || account.segment === "unclassified" || !account.segment;
+                    const showCheckbox = accountController.segment === "other" || accountController.segment === "unclassified" || account.segment === "other" || account.segment === "unclassified" || !account.segment;
                     return (
                       <tr
                         className={selected ? "is-selected" : undefined}

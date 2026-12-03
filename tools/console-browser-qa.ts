@@ -243,7 +243,7 @@ function operatorAccount(accountId, status, overrides = {}) {
     accountId, consoleUserId: overrides.consoleUserId || (disabled ? "user-stopped" : "user-customer"), role: "owner", sub2apiUserId: userId, email, status,
     workspacePurchaseEnabled: overrides.workspacePurchaseEnabled ?? (!disabled && segment === "external_commercial"),
     workspacePurchaseExplicit: overrides.workspacePurchaseExplicit ?? false,
-    linkRelayEnabled: overrides.linkRelayEnabled ?? (!disabled && segment === "external_commercial"),
+    linkRelayEnabled: overrides.linkRelayEnabled ?? (!disabled && (segment === "external_commercial" || segment === "internal_staff")),
     linkRelayExplicit: overrides.linkRelayExplicit ?? false,
     segment,
     segmentExplicit: overrides.segmentExplicit ?? true,
@@ -801,6 +801,7 @@ export async function apiFixture(route, state, session = state) {
     const unclassified = state.operatorAccounts.filter((item) => item.segment === "unclassified");
     const unclassifiedWithBalanceCount = unclassified.filter((item) => item.wallet?.available && Number(item.wallet.data.usdMicros) > 0).length;
     const internalAndTestCount = state.operatorAccounts.filter((item) => item.segment === "internal_staff" || item.segment === "sandbox_test").length;
+    const otherCount = state.operatorAccounts.filter((item) => item.segment === "other" || item.segment === "sandbox_test" || item.segment === "unclassified").length;
     return fulfillJson(route, source({
       accounts: source({
         total: commercial.length,
@@ -810,7 +811,8 @@ export async function apiFixture(route, state, session = state) {
         totalGatewayUsers: state.operatorAccounts.length,
         unclassifiedCount: unclassified.length,
         unclassifiedWithBalanceCount,
-        internalAndTestCount
+        internalAndTestCount,
+        otherCount
       }),
       wallet: source({ currency: "USD", usdMicros: "50000000" }, "gateway"),
       keys: source({ total: state.keys.length }),
@@ -830,6 +832,7 @@ export async function apiFixture(route, state, session = state) {
       unclassifiedCount: state.operatorAccounts.filter((item) => item.segment === "unclassified").length,
       internalStaffCount: state.operatorAccounts.filter((item) => item.segment === "internal_staff").length,
       sandboxTestCount: state.operatorAccounts.filter((item) => item.segment === "sandbox_test").length,
+      otherCount: state.operatorAccounts.filter((item) => item.segment === "other").length,
       unclassifiedWithBalanceCount: state.operatorAccounts.filter((item) => item.segment === "unclassified" && item.wallet?.available && Number(item.wallet.data.usdMicros) > 0).length,
       totalGatewayUsers: state.operatorAccounts.length
     };
@@ -837,6 +840,7 @@ export async function apiFixture(route, state, session = state) {
       const itemSegment = item.segment || "external_commercial";
       if (segment === "external_commercial" && itemSegment !== "external_commercial") return false;
       if (segment === "unclassified" && itemSegment !== "unclassified") return false;
+      if (segment === "other" && itemSegment !== "other" && itemSegment !== "sandbox_test" && itemSegment !== "unclassified") return false;
       if (segment === "internal_and_test" && itemSegment !== "internal_staff" && itemSegment !== "sandbox_test") return false;
       if (segment === "internal_staff" && itemSegment !== "internal_staff") return false;
       if (segment === "sandbox_test" && itemSegment !== "sandbox_test") return false;
@@ -880,7 +884,7 @@ export async function apiFixture(route, state, session = state) {
     target.billingGroup = input.billingGroup || "";
     target.classificationNotes = input.notes || "";
     if (!target.workspacePurchaseExplicit) target.workspacePurchaseEnabled = input.segment === "external_commercial";
-    if (!target.linkRelayExplicit) target.linkRelayEnabled = input.segment === "external_commercial";
+    if (!target.linkRelayExplicit) target.linkRelayEnabled = input.segment === "external_commercial" || input.segment === "internal_staff";
     return fulfillJson(route, {
       operationId: `classification-${actorId}`,
       accountId: target.accountId,
@@ -900,7 +904,7 @@ export async function apiFixture(route, state, session = state) {
         target.segmentExplicit = true;
         target.billingGroup = input.billingGroup || "";
         if (!target.workspacePurchaseExplicit) target.workspacePurchaseEnabled = input.segment === "external_commercial";
-        if (!target.linkRelayExplicit) target.linkRelayEnabled = input.segment === "external_commercial";
+        if (!target.linkRelayExplicit) target.linkRelayEnabled = input.segment === "external_commercial" || input.segment === "internal_staff";
         updatedAccountIds.push(target.accountId);
       }
     }

@@ -32609,6 +32609,7 @@ type OperatorAccountSegmentSummary struct {
 	SandboxTestCount             int64                  `protobuf:"varint,4,opt,name=sandbox_test_count,json=sandboxTestCount,proto3" json:"sandbox_test_count,omitempty"`
 	UnclassifiedWithBalanceCount int64                  `protobuf:"varint,5,opt,name=unclassified_with_balance_count,json=unclassifiedWithBalanceCount,proto3" json:"unclassified_with_balance_count,omitempty"`
 	TotalGatewayUsers            int64                  `protobuf:"varint,6,opt,name=total_gateway_users,json=totalGatewayUsers,proto3" json:"total_gateway_users,omitempty"`
+	OtherCount                   int64                  `protobuf:"varint,7,opt,name=other_count,json=otherCount,proto3" json:"other_count,omitempty"`
 	unknownFields                protoimpl.UnknownFields
 	sizeCache                    protoimpl.SizeCache
 }
@@ -32681,6 +32682,13 @@ func (x *OperatorAccountSegmentSummary) GetUnclassifiedWithBalanceCount() int64 
 func (x *OperatorAccountSegmentSummary) GetTotalGatewayUsers() int64 {
 	if x != nil {
 		return x.TotalGatewayUsers
+	}
+	return 0
+}
+
+func (x *OperatorAccountSegmentSummary) GetOtherCount() int64 {
+	if x != nil {
+		return x.OtherCount
 	}
 	return 0
 }
@@ -57073,14 +57081,16 @@ const file_internal_proto_rawDesc = "" +
 	"\n" +
 	"_tenant_idB\x10\n" +
 	"\x0e_tenant_statusB\x0e\n" +
-	"\f_tenant_name\"\xe1\x02\n" +
+	"\f_tenant_name\"\x82\x03\n" +
 	"\x1dOperatorAccountSegmentSummary\x12:\n" +
 	"\x19external_commercial_count\x18\x01 \x01(\x03R\x17externalCommercialCount\x12-\n" +
 	"\x12unclassified_count\x18\x02 \x01(\x03R\x11unclassifiedCount\x120\n" +
 	"\x14internal_staff_count\x18\x03 \x01(\x03R\x12internalStaffCount\x12,\n" +
 	"\x12sandbox_test_count\x18\x04 \x01(\x03R\x10sandboxTestCount\x12E\n" +
 	"\x1funclassified_with_balance_count\x18\x05 \x01(\x03R\x1cunclassifiedWithBalanceCount\x12.\n" +
-	"\x13total_gateway_users\x18\x06 \x01(\x03R\x11totalGatewayUsers\"\xe8\x01\n" +
+	"\x13total_gateway_users\x18\x06 \x01(\x03R\x11totalGatewayUsers\x12\x1f\n" +
+	"\vother_count\x18\a \x01(\x03R\n" +
+	"otherCount\"\xe8\x01\n" +
 	"\x1aOperatorGatewayAccountPage\x12;\n" +
 	"\x05items\x18\x01 \x03(\v2%.opl.cloud.api.OperatorGatewayAccountR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05total\x12\x12\n" +

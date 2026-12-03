@@ -131,7 +131,7 @@ func TestEnrollGatewayAccountReusesActorAndPersonalWalletPostgres(t *testing.T) 
 	}
 	enrolled, err := sys.client.EnrollGatewayAccount(ctx, req)
 	if err != nil || enrolled.GetTenantId() == "" || enrolled.GetActorId() != "201" || !enrolled.GetWalletBindingActive() ||
-		enrolled.GetWorkspacePurchaseEnabled() || enrolled.GetLinkRelayEnabled() || enrolled.GetCloudAdoption() != "cloud_activated" {
+		enrolled.GetWorkspacePurchaseEnabled() || !enrolled.GetLinkRelayEnabled() || enrolled.GetCloudAdoption() != "cloud_activated" {
 		t.Fatalf("internal enrollment=%v err=%v", enrolled, err)
 	}
 	replay, err := sys.client.EnrollGatewayAccount(ctx, req)

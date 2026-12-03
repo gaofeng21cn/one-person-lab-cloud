@@ -75,6 +75,7 @@ type Service struct {
 
 	serviceCatalog map[string]ServiceCatalogEntry
 	grantSigner    *GrantSigner
+	segmentRules   SegmentDefaultRules
 }
 
 // Platform administrators are explicit deployment-owned Gateway subject IDs,
@@ -93,7 +94,15 @@ func New(db *sql.DB, gateway *Gateway, signing []byte, admins []string, invitati
 	if e != nil {
 		return nil, e
 	}
-	s := &Service{DB: db, store: store, Gateway: gateway, InvitationTTL: invitationTTL, signing: append([]byte(nil), signing...), admins: map[string]bool{}}
+	s := &Service{
+		DB:            db,
+		store:         store,
+		Gateway:       gateway,
+		InvitationTTL: invitationTTL,
+		signing:       append([]byte(nil), signing...),
+		admins:        map[string]bool{},
+		segmentRules:  DefaultSegmentDefaultRules(),
+	}
 	for _, a := range admins {
 		n, e := strconv.ParseInt(a, 10, 64)
 		if e != nil || n <= 0 {

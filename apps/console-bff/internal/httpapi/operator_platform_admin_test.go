@@ -66,7 +66,7 @@ func TestOperatorAccountsGatewayDirectReadAndSearch(t *testing.T) {
 			Total:    1,
 			Page:     2,
 			PageSize: 5,
-			Summary:  &api.OperatorAccountSegmentSummary{TotalGatewayUsers: 3, UnclassifiedCount: 2, UnclassifiedWithBalanceCount: 1, InternalStaffCount: 1},
+			Summary:  &api.OperatorAccountSegmentSummary{TotalGatewayUsers: 4, UnclassifiedCount: 2, UnclassifiedWithBalanceCount: 1, InternalStaffCount: 1, OtherCount: 1},
 			Items: []*api.OperatorGatewayAccount{
 				{
 					ActorId:                  "45",
@@ -120,6 +120,7 @@ func TestOperatorAccountsGatewayDirectReadAndSearch(t *testing.T) {
 			Summary  struct {
 				TotalGatewayUsers            int64 `json:"totalGatewayUsers"`
 				UnclassifiedWithBalanceCount int64 `json:"unclassifiedWithBalanceCount"`
+				OtherCount                   int64 `json:"otherCount"`
 			} `json:"summary"`
 			Items []struct {
 				Segment              string `json:"segment"`
@@ -158,7 +159,7 @@ func TestOperatorAccountsGatewayDirectReadAndSearch(t *testing.T) {
 	}
 	got := env.Data.Items[0]
 	if got.Segment != "unclassified" || got.CloudAdoption != "cloud_activated" ||
-		env.Data.Summary.TotalGatewayUsers != 3 || env.Data.Summary.UnclassifiedWithBalanceCount != 1 {
+		env.Data.Summary.TotalGatewayUsers != 4 || env.Data.Summary.UnclassifiedWithBalanceCount != 1 || env.Data.Summary.OtherCount != 1 {
 		t.Fatalf("classification projection or summary missing: %+v", env)
 	}
 	if got.AccountID != "45" || got.Sub2APIUserID != "45" || got.ConsoleUserID != "" || got.Role != "user" || !got.Wallet.Available || got.Wallet.Data.UsdMicros != "1234000" || got.Usage.Available || !got.KeyCount.Available || got.KeyCount.Data != 3 {

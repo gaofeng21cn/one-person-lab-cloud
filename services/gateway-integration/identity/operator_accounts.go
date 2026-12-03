@@ -46,7 +46,7 @@ func (s *Service) ListOperatorAccounts(ctx context.Context, r *api.ListOperatorA
 	}
 	segment := strings.TrimSpace(r.GetSegment())
 	switch segment {
-	case "", "all", "internal_and_test", segmentExternalCommercial, segmentInternalStaff, segmentSandboxTest, segmentUnclassified:
+	case "", "all", "internal_and_test", segmentExternalCommercial, segmentInternalStaff, segmentOther, segmentSandboxTest, segmentUnclassified:
 	default:
 		return nil, status.Error(codes.InvalidArgument, "invalid segment filter")
 	}
@@ -126,7 +126,7 @@ func (s *Service) ListOperatorAccounts(ctx context.Context, r *api.ListOperatorA
 		isAdmin := isBootstrap || adminMap[actorID]
 		purchaseEnabled, hasPurchaseRow := purchaseMap[actorID]
 		classification := classifications[actorID]
-		effectiveSegment, explicit := resolveEffectiveSegment(classification, isAdmin)
+		effectiveSegment, explicit := s.resolveEffectiveSegment(classification, isAdmin, user.Email)
 		relayEnabled, hasRelayRow := relayMap[actorID]
 		profile := profiles[actorID]
 		boundTenantID := walletBindings[actorID]
@@ -139,11 +139,11 @@ func (s *Service) ListOperatorAccounts(ctx context.Context, r *api.ListOperatorA
 			ActorId:                   actorID,
 			Email:                     user.Email,
 			Status:                    user.Status,
-			WorkspacePurchaseEnabled:  effectiveBundleEntitlement(purchaseEnabled, hasPurchaseRow, isAdmin, effectiveSegment),
+			WorkspacePurchaseEnabled:  effectiveWorkspacePurchaseEntitlement(purchaseEnabled, hasPurchaseRow, isAdmin, effectiveSegment),
 			WorkspacePurchaseExplicit: hasPurchaseRow,
 			PlatformAdminEnabled:      isAdmin,
 			IsBootstrapAdmin:          isBootstrap,
-			LinkRelayEnabled:          effectiveBundleEntitlement(relayEnabled, hasRelayRow, isAdmin, effectiveSegment),
+			LinkRelayEnabled:          effectiveLinkRelayEntitlement(relayEnabled, hasRelayRow, isAdmin, effectiveSegment),
 			LinkRelayExplicit:         hasRelayRow,
 			Segment:                   effectiveSegment,
 			SegmentExplicit:           explicit,
@@ -227,12 +227,15 @@ func (s *Service) scanOperatorDirectory(ctx context.Context, search, filter stri
 		}
 		for i, user := range directory.Items {
 			actorID := actorIDs[i]
-			segment, _ := resolveEffectiveSegment(classifications[actorID], admins[actorID])
+			isAdmin := s.isBootstrapAdmin(actorID) || admins[actorID]
+			segment, _ := s.resolveEffectiveSegment(classifications[actorID], isAdmin, user.Email)
 			switch segment {
 			case segmentExternalCommercial:
 				summary.ExternalCommercialCount++
 			case segmentInternalStaff:
 				summary.InternalStaffCount++
+			case segmentOther:
+				summary.OtherCount++
 			case segmentSandboxTest:
 				summary.SandboxTestCount++
 			case segmentUnclassified:
@@ -242,6 +245,7 @@ func (s *Service) scanOperatorDirectory(ctx context.Context, search, filter stri
 				}
 			}
 			if filter == "" || filter == "all" || filter == segment ||
+				(filter == segmentOther && (segment == segmentOther || segment == segmentSandboxTest || segment == segmentUnclassified)) ||
 				(filter == "internal_and_test" && (segment == segmentInternalStaff || segment == segmentSandboxTest)) {
 				if matched >= offset && len(items) < size {
 					items = append(items, user)

@@ -160,14 +160,31 @@ test("Retired billing keeps a bookmarked route without a menu entry", () => {
 
 test("Operator segment filter parser and classification heuristics classify Gateway accounts accurately", () => {
   assert.equal(parseOperatorSegmentFilter(null), "external_commercial");
+  assert.equal(parseOperatorSegmentFilter("other"), "other");
+  assert.equal(parseOperatorSegmentFilter("internal_staff"), "internal_staff");
   assert.equal(parseOperatorSegmentFilter("unclassified"), "unclassified");
   assert.equal(parseOperatorSegmentFilter("internal_and_test"), "internal_and_test");
   assert.equal(parseOperatorSegmentFilter("invalid_segment"), "external_commercial");
 
   assert.equal(segmentLabel("external_commercial"), "OPL Cloud 客户");
-  assert.equal(segmentLabel("internal_staff"), "内部团队");
-  assert.equal(segmentLabel("sandbox_test"), "测试与沙盒");
-  assert.equal(segmentLabel("unclassified"), "待分类");
+  assert.equal(segmentLabel("internal_staff"), "内部用户");
+  assert.equal(segmentLabel("other"), "其他");
+  assert.equal(segmentLabel("sandbox_test"), "其他 · 测试");
+  assert.equal(segmentLabel("unclassified"), "其他 · 未归类");
+
+  const commercialIgnoredHint = heuristicClassificationSuggestion({
+    email: "vip@vip.fenggaolab.org",
+    segment: "unclassified",
+    wallet: { source: "sub2api", status: "available", available: true, fetchedAt: "2026-11-30T00:00:00Z", data: { userId: "0", currency: "USD", usdMicros: "0", status: "active" } }
+  });
+  assert.equal(commercialIgnoredHint, null);
+
+  const staffDomainHint = heuristicClassificationSuggestion({
+    email: "caidu@fenggaolab.org",
+    segment: "unclassified",
+    wallet: { source: "sub2api", status: "available", available: true, fetchedAt: "2026-11-30T00:00:00Z", data: { userId: "3", currency: "USD", usdMicros: "0", status: "active" } }
+  });
+  assert.equal(staffDomainHint?.segment, "internal_staff");
 
   const internalHint = heuristicClassificationSuggestion({
     email: "ops@onepersonlab.com",
@@ -181,6 +198,6 @@ test("Operator segment filter parser and classification heuristics classify Gate
     segment: "unclassified",
     wallet: { source: "sub2api", status: "available", available: true, fetchedAt: "2026-11-30T00:00:00Z", data: { userId: "2", currency: "USD", usdMicros: "5000000000", status: "active" } }
   });
-  assert.equal(highBalanceHint?.segment, "sandbox_test");
+  assert.equal(highBalanceHint?.segment, "other");
   assert.match(highBalanceHint?.badge ?? "", /高余额/);
 });

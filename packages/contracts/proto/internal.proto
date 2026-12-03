@@ -2303,6 +2303,7 @@ message OperatorAccountSegmentSummary {
  int64 sandbox_test_count = 4;
  int64 unclassified_with_balance_count = 5;
  int64 total_gateway_users = 6;
+ int64 other_count = 7;
 }
 
 message OperatorGatewayAccountPage {
