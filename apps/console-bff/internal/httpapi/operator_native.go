@@ -639,6 +639,7 @@ func (s *Server) readOperatorOverview(ctx context.Context, caller Caller) (map[s
 			accounts["unclassifiedCount"] = summary.GetUnclassifiedCount()
 			accounts["unclassifiedWithBalanceCount"] = summary.GetUnclassifiedWithBalanceCount()
 			accounts["internalAndTestCount"] = summary.GetInternalStaffCount() + summary.GetSandboxTestCount()
+			accounts["otherCount"] = summary.GetOtherCount() + summary.GetSandboxTestCount() + summary.GetUnclassifiedCount()
 		}
 		data["accounts"] = operatorSource("tenant", accounts, "", "")
 		if totals.walletComplete {

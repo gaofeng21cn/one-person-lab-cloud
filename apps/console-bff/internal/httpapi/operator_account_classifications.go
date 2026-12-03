@@ -37,7 +37,7 @@ type operatorEnrollmentInput struct {
 
 func validAccountSegment(segment string) bool {
 	switch segment {
-	case operatorCommercialSegment, "internal_staff", "sandbox_test", "unclassified":
+	case operatorCommercialSegment, "internal_staff", "other", "sandbox_test", "unclassified":
 		return true
 	default:
 		return false

@@ -191,6 +191,7 @@ func (s *Server) readOperatorAccounts(w http.ResponseWriter, r *http.Request, ct
 			"externalCommercialCount":      summary.GetExternalCommercialCount(),
 			"unclassifiedCount":            summary.GetUnclassifiedCount(),
 			"internalStaffCount":           summary.GetInternalStaffCount(),
+			"otherCount":                   summary.GetOtherCount(),
 			"sandboxTestCount":             summary.GetSandboxTestCount(),
 			"unclassifiedWithBalanceCount": summary.GetUnclassifiedWithBalanceCount(),
 			"totalGatewayUsers":            summary.GetTotalGatewayUsers(),

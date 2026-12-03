@@ -3129,13 +3129,14 @@ export interface components {
         /** @enum {string} */
         AccountGovernanceCommandStatus: "succeeded";
         /** @enum {string} */
-        EnrollableAccountSegment: "external_commercial" | "internal_staff" | "sandbox_test";
+        EnrollableAccountSegment: "external_commercial" | "internal_staff" | "other" | "sandbox_test";
         /** @enum {string} */
-        OperatorAccountSegment: "external_commercial" | "internal_staff" | "sandbox_test" | "unclassified";
+        OperatorAccountSegment: "external_commercial" | "internal_staff" | "other" | "sandbox_test" | "unclassified";
         OperatorAccountSegmentSummary: {
             externalCommercialCount: number;
             unclassifiedCount: number;
             internalStaffCount: number;
+            otherCount: number;
             sandboxTestCount: number;
             unclassifiedWithBalanceCount: number;
             totalGatewayUsers: number;
@@ -10029,7 +10030,7 @@ export interface operations {
                 page?: number;
                 pageSize?: number;
                 search?: string;
-                segment?: "all" | "external_commercial" | "unclassified" | "internal_and_test" | "internal_staff" | "sandbox_test";
+                segment?: "all" | "external_commercial" | "unclassified" | "internal_and_test" | "internal_staff" | "other" | "sandbox_test";
             };
             header?: never;
             path?: never;
@@ -10047,7 +10048,7 @@ export interface operations {
                         data?: {
                             items: ({
                                 /** @enum {string} */
-                                segment: "external_commercial" | "internal_staff" | "sandbox_test" | "unclassified";
+                                segment: "external_commercial" | "internal_staff" | "other" | "sandbox_test" | "unclassified";
                                 segmentExplicit: boolean;
                                 billingGroup: string;
                                 classificationNotes: string;

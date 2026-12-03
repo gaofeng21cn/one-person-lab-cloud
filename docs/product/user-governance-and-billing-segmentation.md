@@ -63,55 +63,40 @@ and runtime authorization:
 | Axis | Source Of Truth | Allowed Values | Purpose |
 | --- | --- | --- | --- |
 | **1. Identity & Cloud Adoption** (Derived) | `Sub2API` directory + `opl_tenant` (`customer_accounts`, `tenants`, entitlement tables) | `cloud_activated` (has `customer_accounts` or active personal `tenant` + wallet binding or explicit Cloud entitlement) vs `gateway_only_unactivated` (exists only in `Sub2API` directory) | Controls whether the user uses Cloud billing/Workspaces or only upstream Gateway; determines whether Cloud wallet/tenant actions are immediately available. |
-| **2. Commercial Account Segment** (Explicit Owner Fact) | Proposed canonical table `tenant.account_classifications` in `opl_tenant` | `external_commercial` \| `internal_staff` \| `sandbox_test` \| `unclassified` (mutually exclusive) | Controls financial reporting, overview balance/spend pools, external customer cohort visibility, **and the default template for standard commercial self-service capabilities**. |
-| **3. Product Entitlements & Per-User Overrides** (Fail-Closed Gates) | Existing `opl_tenant` tables (`platform_admins`, `workspace_purchase_eligibility`, `link_relay_entitlements`, `package_entitlements`, `service_entitlements`) | Per-capability boolean / scoped overrides | Enforces runtime authorization (`Workspace` purchase, `Link Relay`, `NetFleet`, restricted Software Center packages, admin delegation) and explicit per-user overrides. |
+| **2. Commercial Account Segment** (Explicit Owner Fact) | Proposed canonical table `tenant.account_classifications` in `opl_tenant` (+ email domain rules) | `external_commercial` \| `internal_staff` \| `other` \| `sandbox_test` \| `unclassified` (mutually exclusive) | Controls financial reporting, overview balance/spend pools, external customer cohort visibility, **and the default template for standard commercial self-service capabilities** (`sandbox_test` and `unclassified` appear under the `其他` UI cohort alongside `other`). |
+| **3. Product Entitlements & Per-User Overrides** (Fail-Closed Gates) | Existing `opl_tenant` tables (`platform_admins`, `workspace_purchase_eligibility`, `link_relay_entitlements`, `package_entitlements`, `service_entitlements`) | Per-capability boolean / scoped overrides | Enforces runtime authorization (`Workspace` purchase, two-tier `OPL Link` Relay/TURN vs Remote control plane, `NetFleet`, restricted Software Center packages, admin delegation) and explicit per-user overrides. |
 
 ### Fail-Closed Financial, Classification & Default-Entitlement Invariants
 
 1. **Zero Silent Mixing of Internal/Test Credits**: Only accounts explicitly
-   classified as `external_commercial` contribute to the **External Customer
+   or domain-default classified as `external_commercial` contribute to the **External Customer
    Balance Pool** and **External Customer API Spend** shown on the operator
    overview.
-2. **Default Classification Rules (Fail-Closed)**:
+2. **Default Classification Rules (Fail-Closed + Email Domain Defaults)**:
+   - Explicit rows in `tenant.account_classifications` always take highest priority.
    - Bootstrap or delegated `platform_admins` default to `internal_staff`
      unless explicitly overridden by a platform administrator.
+   - Domain-based default rules (`OPL_SEGMENT_COMMERCIAL_EMAIL_DOMAINS`, default `vip.fenggaolab.org`; `OPL_SEGMENT_INTERNAL_EMAIL_DOMAINS`, default empty; `-` / `none` disables a rule): matching active `Sub2API` subjects automatically resolve into `external_commercial` (or `internal_staff`) without requiring manual triage, while non-matching external subjects fall back to `unclassified` (surfaced under `其他` / `全部 Gateway 用户`).
    - Accounts opened via `ProvisionOperatorAccount` require an explicit segment
-     selection (`external_commercial`, `internal_staff`, or `sandbox_test`).
-   - Existing pre-classification `Sub2API` users with no row in
-     `tenant.account_classifications` resolve as `unclassified`. They remain
-     visible and manageable under the `待分类` / `全部 Gateway 用户` views and
-     **never** auto-enter `external_commercial` totals.
-3. **Approved Segment-to-Entitlement Default Policy (With Explicit Exceptions)**:
-   - **`external_commercial` (`OPL Cloud 客户`) — Real Paying Customers**:
-     - Because `external_commercial` users pay with real funds and Workspace
-       launches require upfront ceiling prepayment, admission into
-       `external_commercial` **defaults to opening the standard commercial
-       self-service bundle**: `OPL Gateway API`, `Workspace` new purchase, and
-       standard multi-tenant companion services (`link_relay`, `netfleet_cloud`,
-       converged under a proposed `commercial_customer_default_with_overrides`
-       mode in `services/gateway-integration/identity/service_entitlements.go`).
-     - Operators retain per-user explicit revoke/override (`enabled = false` or
-       custom `limits_json`) for risk control or suspension.
+     selection (`external_commercial`, `internal_staff`, or `other`; `sandbox_test` accepted as legacy alias).
+   - Existing pre-classification `Sub2API` users with no matching rule resolve as `unclassified`, remain visible and manageable under the `其他` / `全部 Gateway 用户` views, and **never** auto-enter `external_commercial` totals.
+3. **Approved Segment-to-Entitlement Default Policy & Two-Tier OPL Link Model**:
+   - **OPL Link Two-Tier Authorization (Active Gateway Default vs Metered Relay/TURN)**:
+     - **Layer 1 — Remote Control Plane (`active_gateway_default`)**: Device registration, account host discovery, enrollment, WSS control channel, and LAN/P2P WebRTC signaling (plus public STUN) are **enabled by default for all active Gateway accounts**. `POST /api/v2/client/service-grant` for `service: "link_relay"` always issues a signed grant for active users carrying explicit data-plane limits: `limits.relay_data_enabled` and `limits.turn_enabled`.
+     - **Layer 2 — Cloud Data Relay / TURN (`relay_data_enabled` / `turn_enabled`)**: Cloud WSS byte forwarding, TURN relay credentials, and browser Web relay access are gated by the user's segment/override entitlement (`external_commercial` and `internal_staff` default ON; `other` / `sandbox_test` / `unclassified` default OFF unless explicitly granted).
+   - **`external_commercial` (`OPL Cloud 客户`, including default `*@vip.fenggaolab.org`) — Real Paying Customers**:
+     - Admission into `external_commercial` **defaults to opening the standard commercial self-service bundle**: `OPL Gateway API`, `Workspace` new purchase, `OPL Link Relay/TURN` data forwarding, and `netfleet_cloud` (with explicit per-user overrides retained).
      - **Three Mandatory `allowlist_only` Exceptions (NEVER Auto-Opened)**:
        1. `platform_admins` (operator delegation)
        2. Restricted private software packages (`tenant.package_entitlements`,
           such as `occ`)
        3. Scarce, high-risk, or beta capacity (e.g., quota-limited GPU tiers or
           custom origin overrides)
-   - **`internal_staff` (`内部团队`), `sandbox_test` (`测试与沙盒`), and
-     `unclassified` (`待分类 / 纯 API 试用`)**:
-     - Upstream `OPL Gateway API` remains usable; however, real-cost cloud
-       resources (`Workspace` new purchase) and platform companion services
-       (`link_relay`, `netfleet_cloud`) stay **fail-closed (default off)** so
-       synthetic test credits or trial grants cannot generate real cloud
-       compute/storage spend.
-     - Classifying someone as `internal_staff` or `sandbox_test` isolates
-       their balance from commercial metrics without preventing an operator from
-       explicitly granting `Workspace`, `Link Relay`, or `NetFleet` per user with
-       an audit reason.
-     - Conversely, manually granting a permission to an `unclassified`,
-       `internal_staff`, or `sandbox_test` user does **not** promote them into
-       `external_commercial`.
+   - **`internal_staff` (`内部用户`)**:
+     - `OPL Gateway API` and **`OPL Link Relay/TURN` (`relay_data_enabled = true`, `turn_enabled = true`) are enabled by default**, while `Workspace` new purchase and `netfleet_cloud` stay **fail-closed (default OFF)** unless explicitly granted per user, and internal balances remain excluded from commercial totals.
+   - **`other` (`其他`, encompassing `other`, legacy `sandbox_test`, and `unclassified` / pure API or temporary trial users)**:
+     - Upstream `OPL Gateway API` and Layer 1 `OPL Link Remote` (LAN/P2P) remain usable; real-cost cloud resources (`Workspace` new purchase) and metered `OPL Link Relay/TURN` forwarding + `netfleet_cloud` stay **fail-closed (default OFF)** so synthetic test credits or external trial grants cannot generate unapproved cloud compute/bandwidth spend.
+     - Manually granting an entitlement to an `internal_staff` or `other` user does **not** promote them into `external_commercial`.
 
 ## 3. Target Data Model & Ownership (`CloudIdentity` / `opl_tenant`)
 
@@ -125,6 +110,7 @@ CREATE TABLE tenant.account_classifications (
   segment       text NOT NULL CHECK (segment IN (
                   'external_commercial',
                   'internal_staff',
+                  'other',
                   'sandbox_test',
                   'unclassified'
                 )),
@@ -156,17 +142,17 @@ segment-scoped financial indicators:
 1. **对外付费客户余额池 (`External Customer Balance Pool`)**:
    - Sum of `Sub2API` spendable USD balance across accounts where
      `segment = 'external_commercial'` (with explicit active/total commercial
-     headcount caption, e.g. `"仅统计 18 位对外商业客户 · 不含内部/测试账户"`).
+     headcount caption, e.g. `"仅统计 18 位对外商业客户 · 不含内部/其他账户"`).
    - Fail-closed behavior: if any `external_commercial` account's balance fails
      readback, report the card as `unavailable` (never partial sum as full
      total).
 2. **对外客户 API 实际消费 (`External Customer API Spend`)**:
    - Actual USD cost today and over the Gateway dashboard’s 30-day window, summed across
      `segment = 'external_commercial'`.
-3. **待分类预警 (`Unclassified Accounts Notice`)**:
+3. **未归类高余额核对提示 (`Unclassified High-Balance Triage`)**:
    - Surface a non-blocking triage badge/banner when `unclassified` accounts
-     exist (especially those holding non-zero `Sub2API` balance), linking directly
-     to `/admin/accounts?segment=unclassified`.
+     hold non-zero `Sub2API` balance, linking directly
+     to `/admin/accounts?segment=other`.
 4. **Performance Advantage**:
    - Because `external_commercial` is typically a well-bounded subset of total
      `Sub2API` directory rows, reading Gateway details/keys/usage scoped to
@@ -230,55 +216,66 @@ minimal three-layer monetary boundary with **zero duplicate balance book**:
      balances live) and `/admin/tenants` (which only displays opaque `tenant.id`
      and `name` without user email or permissions).
 2. **Converged Flow Inside `/admin/accounts` Inspector Drawer**:
-   - Every Cloud-activated user exposes their **商业分类**, **产品权限**,
+   - Every Cloud-activated user exposes their **商业分类**, **产品权限** (including two-tier `OPL Link Remote` control-plane openness vs `OPL Link Relay / TURN` toggle),
      **余额操作（充值 / 扣减 / 业务退款 + 流水回执）**, and **账户生命周期
      （停用 / 恢复）** inside one unified Inspector Drawer on `/admin/accounts`.
    - `/admin/tenants` is retired as a primary navigation item (retained only as a
      redirect/alias or secondary view if multi-member enterprise tenants are
      introduced later).
-3. **Handling Gateway-Only Accounts Without A Cloud Tenant Wallet**:
-   - Pure `Sub2API` accounts that do not yet have a `tenant_id` /
-     `wallet_binding` cannot participate in Cloud `Ledger`-backed wallet
-     adjustments or Workspace billing until onboarded into Cloud.
-   - Instead of silently showing a disabled button with confusing copy, the
-     Inspector offers a clear status explanation and (subject to Decision Q3
-     below) an explicit action to **admit/enroll the Gateway subject into OPL
-     Cloud** (creating their `customer_accounts` record, personal `tenant`, and
-     `gateway` wallet binding without duplicating the upstream `Sub2API` user).
+3. **Contextual On-Demand Wallet Binding For Gateway-Only Accounts**:
+   - Pure `Sub2API` / `OPL Link` accounts that do not yet have a `tenant_id` /
+     `wallet_binding` do **not** require a personal tenant wallet unless they purchase
+     `Workspace` or need Cloud Ledger-backed wallet adjustments.
+   - Accordingly, the `capabilities` tab suppresses false-alarm warnings when
+     `!needsCloudWalletNow` (`effectiveSegment !== "external_commercial" && !workspacePurchaseEnabled`),
+     showing a calm informational note instead; only `external_commercial` or
+     `Workspace`-enabled accounts without a wallet binding surface the explicit
+     `尚未完成 Cloud 钱包绑定` / `完成租户与钱包绑定` prompt.
+   - Inside the `wallet` tab, operators can still perform explicit inline
+     on-demand wallet binding (`"按需绑定租户钱包"` -> `EnrollGatewayAccount`)
+     while **preserving the user's current segment** (e.g., an `internal_staff`
+     user stays `internal_staff` after wallet binding).
 
-## 5. Approved Product Decisions (Locked For Phase B)
+## 5. Approved Product Decisions (Evolved & Locked)
 
-All four bounded governance decisions below were confirmed by the repository
-owner on `2026-11-30` and are locked for Phase B implementation:
+The initial 2026-11-30 baseline was refined with operator feedback into the
+following active rules:
 
-1. **Decision Q1 — Default View Scope Of `/admin/accounts` (`Option A Approved`)**:
+1. **Decision Q1 — Default View Scope & Refined Segment Tabs Of `/admin/accounts`**:
    - Default tab displays **`OPL Cloud 客户`** (`external_commercial`), with
-     segmented filter tabs for **`待分类` (`unclassified`)**, **`内部与测试`
-     (`internal_staff` + `sandbox_test`)**, and **`全部 Gateway 用户`**,
-     keeping commercial operations focused while preserving full Gateway
-     governance.
-2. **Decision Q2 — Cold-Start Backfill For Existing Sub2API Subjects (`Option A Approved`)**:
-   - Fail-closed backfill: existing subjects without a classification row start
-     as `unclassified` (except `platform_admins` -> `internal_staff`). The UI
-     surfaces heuristic tags (e.g., high test balance `>= $1,000` or internal
-     email domains) as **explicit one-click batch confirmation suggestions** that
-     never auto-commit silently.
-3. **Decision Q3 — Gateway-Only Subject Enrollment Into Cloud Commercial Billing (`Option A Approved`)**:
-   - Provide an explicit idempotent operator command (`EnrollGatewayAccount` /
-     `"纳管为 Cloud 客户"`) that binds an existing `Sub2API` user to a
-     `customer_accounts` record, personal `tenant`, `gateway` wallet binding,
-     and chosen `segment` (`external_commercial` / `internal_staff` /
-     `sandbox_test`) without duplicating the upstream `Sub2API` user.
-4. **Decision Q4 — Default Entitlement Bundle & API-Only Balance Isolation (`Approved`)**:
+     segmented filter tabs for **`内部用户` (`internal_staff`)**, **`其他`
+     (`other`, encompassing `other`, legacy `sandbox_test`, and `unclassified`)**,
+     and **`全部 Gateway 用户`**, keeping commercial operations focused while
+     preserving full Gateway governance.
+2. **Decision Q2 — Domain-Default Classification & Cold-Start Backfill**:
+   - Explicit rows in `tenant.account_classifications` always win.
+   - Platform admins default to `internal_staff`.
+   - Configurable email domain rules (`OPL_SEGMENT_COMMERCIAL_EMAIL_DOMAINS`
+     defaulting to `vip.fenggaolab.org`; `OPL_SEGMENT_INTERNAL_EMAIL_DOMAINS`
+     defaulting empty) automatically place matching subjects into
+     `external_commercial` (or `internal_staff`).
+   - Remaining unmapped external/trial/test subjects fall back to
+     `unclassified` / `other` and **never** auto-enter commercial balance pools.
+3. **Decision Q3 — Contextual Gateway-Only Subject Wallet Binding**:
+   - Provide an explicit idempotent operator command (`EnrollGatewayAccount`) that
+     binds an existing `Sub2API` user to a `customer_accounts` record, personal
+     `tenant`, `gateway` wallet binding, and explicit or preserved `segment`
+     (`external_commercial` / `internal_staff` / `other`) without duplicating the
+     upstream `Sub2API` user, surfaced contextually only when needed or requested
+     in the `wallet` tab.
+4. **Decision Q4 — Default Entitlement Bundle, Two-Tier OPL Link, & API-Only Balance Isolation**:
    - Maintain single-wallet authority in `Sub2API` with **no** OPL Cloud shadow
      "cash vs bonus" ledger.
-   - `external_commercial` accounts receive default admission for the standard
-     commercial self-service bundle (`OPL Gateway API`, `Workspace` purchase,
-     and standard companion services `link_relay` / `netfleet_cloud`) while
-     preserving explicit per-user overrides and keeping `platform_admins`,
-     restricted software packages (`occ`), and scarce/beta capacity strictly
-     `allowlist_only`.
-   - Non-commercial segments (`internal_staff`, `sandbox_test`, `unclassified`)
-     keep `OPL Gateway API` usable while holding `Workspace` purchase and
-     companion services fail-closed by default, guaranteeing synthetic/trial
-     balances remain API-only until promoted or explicitly authorized.
+   - `OPL Link` splits into **Layer 1 Remote Control Plane** (host registration,
+     discovery, enrollment, WSS control, LAN/P2P WebRTC/STUN — open by default
+     for all active Gateway accounts) and **Layer 2 Relay/TURN Data Plane**
+     (`limits.relay_data_enabled` / `limits.turn_enabled` in the signed grant).
+   - `external_commercial` (including `*@vip.fenggaolab.org`) opens the commercial
+     self-service bundle (`OPL Gateway API`, `Workspace`, `OPL Link Relay/TURN`,
+     `netfleet_cloud`) while keeping `platform_admins`, restricted packages (`occ`),
+     and scarce capacity `allowlist_only`.
+   - `internal_staff` opens `OPL Gateway API` and **`OPL Link Relay/TURN` by default**
+     while holding `Workspace` purchase and commercial billing totals isolated/off.
+   - `other` (`other` / `sandbox_test` / `unclassified`) keeps `OPL Gateway API`
+     and Layer 1 `OPL Link Remote` (LAN/P2P) open while keeping `Workspace`
+     purchase, `OPL Link Relay/TURN`, and `netfleet_cloud` fail-closed (default OFF).

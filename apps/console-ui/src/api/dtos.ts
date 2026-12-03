@@ -980,14 +980,15 @@ export interface OperatorServiceEntitlementDTO {
   updatedAt?: string;
 }
 
-export type OperatorAccountSegment = "external_commercial" | "internal_staff" | "sandbox_test" | "unclassified";
+export type OperatorAccountSegment = "external_commercial" | "internal_staff" | "other" | "sandbox_test" | "unclassified";
 
 export type OperatorAccountSegmentFilter =
   | "all"
   | "external_commercial"
+  | "internal_staff"
+  | "other"
   | "unclassified"
   | "internal_and_test"
-  | "internal_staff"
   | "sandbox_test";
 
 export type EnrollableAccountSegment = Exclude<OperatorAccountSegment, "unclassified">;
@@ -998,6 +999,7 @@ export interface OperatorAccountSegmentSummaryDTO {
   externalCommercialCount: number;
   unclassifiedCount: number;
   internalStaffCount: number;
+  otherCount?: number;
   sandboxTestCount: number;
   unclassifiedWithBalanceCount: number;
   totalGatewayUsers: number;
@@ -1366,6 +1368,7 @@ export interface OperatorOverviewAccountsDTO {
   unclassifiedCount?: number;
   unclassifiedWithBalanceCount?: number;
   internalAndTestCount?: number;
+  otherCount?: number;
 }
 
 export interface OperatorOverviewDTO {

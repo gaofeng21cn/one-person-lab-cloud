@@ -224,11 +224,17 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 		t.Fatal("minted JWT failed verification")
 	}
 
-	if deniedResp, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+	// Unclassified customer still receives a Layer-1 Remote control-plane grant for link_relay, with Layer-2 Relay/TURN disabled in limits.
+	unentitledRelayGrant, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
 		BearerToken: "gw-customer@example.test",
 		Body:        &api.ServiceGrantRequest{Service: "link_relay", Scope: proto.String("console:login")},
-	}); status.Code(err) != codes.PermissionDenied || deniedResp != nil {
-		t.Fatalf("expected fail-closed allowlist_only denial, got resp=%+v err=%v", deniedResp, err)
+	})
+	if err != nil || !unentitledRelayGrant.GetEnabled() || unentitledRelayGrant.GetOrigin() != "https://link.example.test" ||
+		!verifyGrantEd25519(t, unentitledRelayGrant.GetGrantToken(), pub, "opl-link-relay", "201", "console:login") {
+		t.Fatalf("expected Layer-1 Remote link_relay grant for active customer, got resp=%+v err=%v", unentitledRelayGrant, err)
+	}
+	if limits := unentitledRelayGrant.GetLimits().AsMap(); limits["relay_data_enabled"] != false || limits["turn_enabled"] != false {
+		t.Fatalf("expected relay_data_enabled=false and turn_enabled=false in unentitled grant limits, got %+v", limits)
 	}
 
 	// Seed admin session row in DB for SetServiceEntitlement / ListServiceEntitlements calls.
@@ -382,6 +388,9 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 	if err != nil || !relayGrant.GetEnabled() || relayGrant.GetOrigin() != "https://link.example.test" || !verifyGrantEd25519(t, relayGrant.GetGrantToken(), pub, "opl-link-relay", "201", "console:login") {
 		t.Fatalf("expected link_relay grant after SetLinkRelayEntitlement, got resp=%+v err=%v", relayGrant, err)
 	}
+	if limits := relayGrant.GetLimits().AsMap(); limits["relay_data_enabled"] != true || limits["turn_enabled"] != true {
+		t.Fatalf("expected relay_data_enabled=true and turn_enabled=true after grant, got %+v", limits)
+	}
 	listedAfterGrant, err := client.ListServiceEntitlements(ctx, &api.ListServiceEntitlementsRpcRequest{
 		Context: &api.CallContext{
 			ActorId: "103", SessionId: proto.String(adminSession),
@@ -415,11 +424,15 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SetLinkRelayEntitlement revoke failed: %v", err)
 	}
-	if denied, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+	revokedRelayGrant, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
 		BearerToken: "gw-customer@example.test",
 		Body:        &api.ServiceGrantRequest{Service: "link_relay"},
-	}); status.Code(err) != codes.PermissionDenied || denied != nil {
-		t.Fatalf("expected denial after link_relay revoke, got resp=%+v err=%v", denied, err)
+	})
+	if err != nil || !revokedRelayGrant.GetEnabled() {
+		t.Fatalf("expected Layer-1 Remote grant still enabled after relay revoke, got resp=%+v err=%v", revokedRelayGrant, err)
+	}
+	if limits := revokedRelayGrant.GetLimits().AsMap(); limits["relay_data_enabled"] != false || limits["turn_enabled"] != false {
+		t.Fatalf("expected relay_data_enabled=false and turn_enabled=false after link_relay revoke, got %+v", limits)
 	}
 
 	if _, err := client.SeedActiveGatewayLinkRelayEntitlements(ctx, &api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest{
@@ -433,11 +446,15 @@ func TestServiceEntitlementsAndEd25519GrantPostgres(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SeedActiveGatewayLinkRelayEntitlements failed: %v", err)
 	}
-	if denied, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+	preservedRevokeGrant, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
 		BearerToken: "gw-customer@example.test",
 		Body:        &api.ServiceGrantRequest{Service: "link_relay"},
-	}); status.Code(err) != codes.PermissionDenied || denied != nil {
-		t.Fatalf("expected explicit revoke on 201 preserved after seed, got resp=%+v err=%v", denied, err)
+	})
+	if err != nil || !preservedRevokeGrant.GetEnabled() {
+		t.Fatalf("expected Layer-1 Remote grant still enabled after seed, got resp=%+v err=%v", preservedRevokeGrant, err)
+	}
+	if limits := preservedRevokeGrant.GetLimits().AsMap(); limits["relay_data_enabled"] != false || limits["turn_enabled"] != false {
+		t.Fatalf("expected explicit revoke on 201 preserved in relay limits after seed, got %+v", limits)
 	}
 	peer2Grant, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
 		BearerToken: "gw-peer2@example.test",

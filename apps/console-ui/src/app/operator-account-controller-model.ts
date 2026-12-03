@@ -80,17 +80,18 @@ export const HIGH_TEST_BALANCE_USD_MICROS = 1_000_000_000n;
 
 export const operatorSegmentFilterOptions: ReadonlyArray<{ id: OperatorAccountSegmentFilter; label: string }> = [
   { id: "external_commercial", label: "OPL Cloud 客户" },
-  { id: "unclassified", label: "待分类" },
-  { id: "internal_and_test", label: "内部与测试" },
+  { id: "internal_staff", label: "内部用户" },
+  { id: "other", label: "其他" },
   { id: "all", label: "全部 Gateway 用户" }
 ];
 
 export function parseOperatorSegmentFilter(value: string | null | undefined): OperatorAccountSegmentFilter {
   switch (value) {
     case "external_commercial":
+    case "internal_staff":
+    case "other":
     case "unclassified":
     case "internal_and_test":
-    case "internal_staff":
     case "sandbox_test":
     case "all":
       return value;
@@ -104,12 +105,14 @@ export function segmentLabel(segment?: OperatorAccountSegment | string): string 
     case "external_commercial":
       return "OPL Cloud 客户";
     case "internal_staff":
-      return "内部团队";
+      return "内部用户";
+    case "other":
+      return "其他";
     case "sandbox_test":
-      return "测试与沙盒";
+      return "其他 · 测试";
     case "unclassified":
     default:
-      return "待分类";
+      return "其他 · 未归类";
   }
 }
 
@@ -118,9 +121,9 @@ export function segmentTone(segment?: OperatorAccountSegment | string): "info" |
     case "external_commercial":
       return "info";
     case "internal_staff":
+    case "other":
       return "secondary";
     case "sandbox_test":
-      return "warning";
     case "unclassified":
     default:
       return "warning";
@@ -128,24 +131,24 @@ export function segmentTone(segment?: OperatorAccountSegment | string): "info" |
 }
 
 export function cloudAdoptionLabel(adoption?: OperatorAccountCloudAdoption | string): string {
-  return adoption === "cloud_activated" ? "已纳管 Cloud 账户" : "仅 Gateway 未纳管";
+  return adoption === "cloud_activated" ? "已绑定 Cloud 账户" : "纯 Gateway 主体";
 }
 
 export function heuristicClassificationSuggestion(
   account: Pick<OperatorAccountDTO, "email" | "wallet" | "segment">
-): { segment: "internal_staff" | "sandbox_test"; badge: string } | null {
+): { segment: "internal_staff" | "other"; badge: string } | null {
   if (account.segment && account.segment !== "unclassified") return null;
   const email = account.email.trim().toLowerCase();
   const domain = email.split("@")[1] || "";
-  if (domain.includes("onepersonlab") || domain.includes("opl.")) {
-    return { segment: "internal_staff", badge: "建议：内部团队（内部邮箱域名）" };
+  if (domain.includes("onepersonlab") || domain.includes("opl.") || domain === "fenggaolab.org") {
+    return { segment: "internal_staff", badge: "建议：内部用户（内部邮箱域名）" };
   }
   if (email.includes("+test") || email.startsWith("test") || email.startsWith("qa") || email.startsWith("sandbox")) {
-    return { segment: "sandbox_test", badge: "建议：测试与沙盒（测试命名）" };
+    return { segment: "other", badge: "建议：归入其他（测试命名）" };
   }
   if (account.wallet.available && /^\d+$/.test(account.wallet.data.usdMicros)) {
     if (BigInt(account.wallet.data.usdMicros) >= HIGH_TEST_BALANCE_USD_MICROS) {
-      return { segment: "sandbox_test", badge: "建议：测试账号（高余额 ≥ $1,000）" };
+      return { segment: "other", badge: "建议：归入其他（高余额 ≥ $1,000）" };
     }
   }
   return null;

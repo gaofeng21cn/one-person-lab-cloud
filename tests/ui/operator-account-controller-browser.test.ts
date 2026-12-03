@@ -840,10 +840,14 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
     await walletModal.getByRole("button", { name: "关闭", exact: true }).first().click();
     await rootInspector.getByRole("button", { name: "关闭详情", exact: true }).click();
 
-    // Gateway-only user omits legacy Control Plane mapping ids, keeps wallet disabled with binding guidance, and allows granting delegated admin & Link Relay.
+    // Gateway-only user omits legacy Control Plane mapping ids, keeps wallet disabled with contextual non-alarming guidance, and allows granting delegated admin & Link Relay.
     const gwInspector = await openInspector(page, gatewayUser.email);
     assert.equal(await gwInspector.getByRole("button", { name: "余额操作", exact: true }).isDisabled(), true);
-    await gwInspector.getByText("该账户尚未绑定工作空间租户钱包，开通云工作空间并完成租户钱包绑定后可调整余额。", { exact: true }).waitFor({ state: "visible" });
+    assert.equal(await gwInspector.getByText("尚未完成 Cloud 钱包绑定").count(), 0);
+    assert.equal(await gwInspector.getByText("需要绑定个人租户钱包（用于 Workspace 扣费与 Cloud 调账）").count(), 0);
+    await gwInspector.getByText("当前未绑定个人租户钱包（纯 API 与 OPL Link 无需绑定；如需通过 Cloud 审计调账或开通 Workspace，可在「余额与账本」标签页按需绑定）。", { exact: true }).waitFor({ state: "visible" });
+    await gwInspector.getByText("OPL Link Remote（控制面与直连）", { exact: true }).waitFor({ state: "visible" });
+    await gwInspector.getByText("OPL Link 云端中转（Relay / TURN）", { exact: true }).waitFor({ state: "visible" });
     await gwInspector.getByText("技术映射与来源读回").click();
     await gwInspector.getByText("OPL Gateway 主体映射", { exact: true }).waitFor({ state: "visible" });
     assert.equal(await gwInspector.getByText("Control Plane 映射", { exact: true }).count(), 0);
@@ -898,7 +902,7 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
     await page.getByRole("button", { name: "补录存量 Relay 白名单", exact: true }).click();
     await page.getByRole("dialog", { name: "补录存量 Gateway 用户 Link Relay 白名单" }).getByRole("button", { name: "确认补录", exact: true }).click();
     await page.getByText("已扫描 2 位活跃用户：新增 1 位，已有 1 位", { exact: true }).waitFor({ state: "visible" });
-    await page.getByRole("button", { name: /Link Relay/ }).click();
+    await page.getByRole("button", { name: /Link 中转/ }).click();
     await accountRow(page, gatewayUser.email).waitFor({ state: "visible" });
 
     // Search input submits server search in Cloud mode.
@@ -986,6 +990,7 @@ test("Operator Console supports commercial segmentation tabs, Overview classific
       }
       if (url.pathname === "/api/v2/operator/overview") {
         const unclassifiedCount = unclassifiedGatewayUser.segment === "unclassified" ? 1 : 0;
+        const otherCount = ["other", "sandbox_test", "unclassified"].includes(unclassifiedGatewayUser.segment || "") ? 1 : 0;
         const overview: OperatorOverviewDTO = {
           accounts: source({
             total: 1,
@@ -995,7 +1000,8 @@ test("Operator Console supports commercial segmentation tabs, Overview classific
             totalGatewayUsers: 2,
             unclassifiedCount,
             unclassifiedWithBalanceCount: unclassifiedCount,
-            internalAndTestCount: unclassifiedGatewayUser.segment === "sandbox_test" ? 1 : 0
+            internalAndTestCount: unclassifiedGatewayUser.segment === "sandbox_test" ? 1 : 0,
+            otherCount
           }),
           wallet: source({ currency: "USD", usdMicros: "12000000" }),
           keys: source({ total: 2 }),
@@ -1019,6 +1025,7 @@ test("Operator Console supports commercial segmentation tabs, Overview classific
         const items = all.filter((entry) => {
           if (segment === "external_commercial") return entry.segment === "external_commercial";
           if (segment === "unclassified") return entry.segment === "unclassified";
+          if (segment === "other") return entry.segment === "other" || entry.segment === "sandbox_test" || entry.segment === "unclassified";
           if (segment === "internal_and_test") return entry.segment === "internal_staff" || entry.segment === "sandbox_test";
           return true;
         });
@@ -1032,13 +1039,14 @@ test("Operator Console supports commercial segmentation tabs, Overview classific
             unclassifiedCount: all.filter((entry) => entry.segment === "unclassified").length,
             internalStaffCount: all.filter((entry) => entry.segment === "internal_staff").length,
             sandboxTestCount: all.filter((entry) => entry.segment === "sandbox_test").length,
+            otherCount: all.filter((entry) => entry.segment === "other").length,
             unclassifiedWithBalanceCount: all.filter((entry) => entry.segment === "unclassified").length,
             totalGatewayUsers: all.length
           }
         }));
       }
       if (url.pathname === "/api/v2/operator/accounts/classifications/batch" && route.request().method() === "POST") {
-        const body = route.request().postDataJSON() as { actorIds: string[]; segment: "sandbox_test"; reason: string };
+        const body = route.request().postDataJSON() as { actorIds: string[]; segment: "other"; reason: string };
         batchPayloads.push(body);
         unclassifiedGatewayUser = {
           ...unclassifiedGatewayUser,
@@ -1102,39 +1110,42 @@ test("Operator Console supports commercial segmentation tabs, Overview classific
     });
 
     await page.goto(`${demo.origin}/admin/overview`, { waitUntil: "domcontentloaded" });
-    await page.getByText("1 位有余额账号待分类", { exact: true }).waitFor({ state: "visible" });
-    await page.getByRole("button", { name: "去分类", exact: true }).click();
-    await page.waitForFunction(() => window.location.pathname === "/admin/accounts" && window.location.search.includes("segment=unclassified"));
+    await page.getByText("1 位未归类高余额账号待核对", { exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("button", { name: "去核对", exact: true }).click();
+    await page.waitForFunction(() => window.location.pathname === "/admin/accounts" && window.location.search.includes("segment=other"));
 
-    const unclassifiedTab = page.getByRole("tab", { name: /待分类/ });
-    assert.equal(await unclassifiedTab.getAttribute("aria-selected"), "true");
-    await accountRow(page, "big-test@example.com").getByText(/建议：测试账号（高余额/).waitFor({ state: "visible" });
+    const otherTab = page.getByRole("tab", { name: /其他/ });
+    assert.equal(await otherTab.getAttribute("aria-selected"), "true");
+    await accountRow(page, "big-test@example.com").getByText(/建议：归入其他（高余额/).waitFor({ state: "visible" });
 
-    // Batch classify the high-balance Gateway user into sandbox_test.
+    // Batch classify the high-balance Gateway user into other.
     await accountRow(page, "big-test@example.com").getByRole("checkbox", { name: "选择 big-test@example.com" }).click();
     await page.locator(".operator-accounts-batchbar .console-field")
       .filter({ has: page.getByText("目标商业分组", { exact: true }) })
       .locator(".console-select")
       .getByRole("button")
       .click();
-    await page.getByRole("option", { name: "测试与沙盒", exact: true }).click();
+    await page.getByRole("option", { name: "其他", exact: true }).click();
     await page.getByLabel("批处理原因").fill("confirm test wallet");
     await page.getByRole("button", { name: "批量确认分类（1）", exact: true }).click();
     await page.getByRole("dialog", { name: "批量归类 1 位用户" }).getByRole("button", { name: "确认批量归类", exact: true }).click();
-    await page.getByText("当前没有待分类用户", { exact: true }).waitFor({ state: "visible" });
+    await accountRow(page, "big-test@example.com").getByText("其他", { exact: true }).waitFor({ state: "visible" });
+    assert.equal(await page.getByText(/建议：归入其他（高余额/).count(), 0);
 
-    // Switch to 内部与测试 tab, enroll the Gateway user, then verify Wallet & Lifecycle tabs.
-    await page.getByRole("tab", { name: /内部与测试/ }).click();
+    // Open Inspector inside 其他 tab: capabilities tab suppresses wallet warning for non-commercial user, while wallet tab allows on-demand binding.
     const inspector = await openInspector(page, "big-test@example.com");
-    await inspector.getByRole("button", { name: "纳管为 Cloud 客户", exact: true }).click();
-    await inspector.locator(".inspector-enroll-box .console-field")
-      .filter({ has: page.getByText("纳管目标分组", { exact: true }) })
+    assert.equal(await inspector.getByText("需要绑定个人租户钱包（用于 Workspace 扣费与 Cloud 调账）").count(), 0);
+    await inspector.getByText("纯 Gateway 主体 · 无需 Cloud 钱包绑定即可使用 API 与 OPL Link（仅开通 Workspace 或使用 Cloud 调账时需按需绑定）。", { exact: true }).waitFor({ state: "visible" });
+    await inspector.getByRole("tab", { name: "余额与账本", exact: true }).click();
+    await inspector.getByRole("button", { name: "按需绑定租户钱包", exact: true }).click();
+    await inspector.locator(".inspector-empty-guidance .console-field")
+      .filter({ has: page.getByText("绑定归属分组", { exact: true }) })
       .locator(".console-select")
       .getByRole("button")
       .click();
     await page.getByRole("option", { name: "OPL Cloud 客户", exact: true }).click();
-    await inspector.getByLabel("纳管原因").fill("upgrade customer");
-    await inspector.getByRole("button", { name: "确认纳管", exact: true }).click();
+    await inspector.getByLabel("绑定原因").fill("upgrade customer");
+    await inspector.getByRole("button", { name: "确认绑定", exact: true }).click();
 
     await page.getByRole("tab", { name: /OPL Cloud 客户/ }).click();
     const enrolledInspector = await openInspector(page, "big-test@example.com");
@@ -1149,7 +1160,7 @@ test("Operator Console supports commercial segmentation tabs, Overview classific
     await enrolledInspector.getByRole("button", { name: "恢复个人租户", exact: true }).waitFor({ state: "visible" });
 
     assert.equal(batchPayloads.length, 1);
-    assert.deepEqual(batchPayloads[0], { actorIds: ["102"], segment: "sandbox_test", reason: "confirm test wallet" });
+    assert.deepEqual(batchPayloads[0], { actorIds: ["102"], segment: "other", reason: "confirm test wallet" });
     assert.deepEqual(enrollPayloads, [{ actorId: "102", segment: "external_commercial", reason: "upgrade customer" }]);
     assert.deepEqual(suspendCalls, ["tenant-102"]);
   } finally {

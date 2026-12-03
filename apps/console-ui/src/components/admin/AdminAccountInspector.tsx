@@ -236,7 +236,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
         reason: ""
       });
       setEnrollForm({
-        segment: account.segment && account.segment !== "unclassified" ? account.segment : "external_commercial",
+        segment: account.segment && account.segment !== "unclassified" ? account.segment : "other",
         name: "",
         billingGroup: account.billingGroup ?? "",
         notes: account.classificationNotes ?? "",
@@ -292,6 +292,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
   const effectiveSegment = account.segment ?? "unclassified";
   const canAdjustWallet = Boolean(account.tenantId?.trim() && account.walletBindingActive);
   const needsEnrollment = account.cloudAdoption !== "cloud_activated" || !canAdjustWallet;
+  const needsCloudWalletNow = effectiveSegment === "external_commercial" || account.workspacePurchaseEnabled;
 
   const submitClassification = (event: FormEvent) => {
     event.preventDefault();
@@ -343,10 +344,16 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
 
   const workspaceDefaultCopy = account.workspacePurchaseExplicit
     ? (account.workspacePurchaseEnabled ? "已显式授予" : "已显式撤销")
-    : (effectiveSegment === "external_commercial" ? "商业默认开放" : "非商业默认关闭");
+    : (effectiveSegment === "external_commercial" ? "OPL Cloud 默认开放" : "非商业默认关闭");
   const linkRelayDefaultCopy = account.linkRelayExplicit
     ? (account.linkRelayEnabled ? "已显式允许" : "已显式撤销")
-    : (isAdmin ? "管理员默认开放" : effectiveSegment === "external_commercial" ? "商业默认开放" : "默认关闭");
+    : (isAdmin
+      ? "管理员默认开放"
+      : effectiveSegment === "external_commercial"
+        ? "OPL Cloud 默认开放"
+        : effectiveSegment === "internal_staff"
+          ? "内部用户默认开放"
+          : "「其他」组默认关闭（仅直连）");
 
   return (
     <>
@@ -422,9 +429,14 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                       onChange={(value) => setClassForm((cur) => ({ ...cur, segment: value as OperatorAccountSegment }))}
                       options={[
                         { value: "external_commercial", label: "OPL Cloud 客户（计入商业汇总 · 默认全自助权益）" },
-                        { value: "internal_staff", label: "内部团队（不计入商业汇总 · 仅 Gateway 默认）" },
-                        { value: "sandbox_test", label: "测试与沙盒（不计入商业汇总 · 仅 Gateway 默认）" },
-                        { value: "unclassified", label: "待分类 / 纯 API 试用" }
+                        { value: "internal_staff", label: "内部用户（不计入商业汇总 · 默认 Gateway + Link 中转）" },
+                        { value: "other", label: "其他（测试 / 非付费外部 / 试用 · 默认 Gateway + Link 仅直连）" },
+                        ...(classForm.segment === "sandbox_test" || account.segment === "sandbox_test"
+                          ? [{ value: "sandbox_test", label: "其他 · 历史测试分组" }]
+                          : []),
+                        ...(classForm.segment === "unclassified" || account.segment === "unclassified"
+                          ? [{ value: "unclassified", label: "其他 · 未归类（按邮箱域名规则自动判别）" }]
+                          : [])
                       ]}
                       value={classForm.segment}
                     />
@@ -469,28 +481,29 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                   </div>
                 </form>
 
-                {needsEnrollment && active ? (
+                {needsCloudWalletNow && needsEnrollment && active ? (
                   <div className="inspector-enroll-box">
                     <div className="inspector-enroll-box__head">
                       <div>
-                        <strong>尚未完成 Cloud 钱包绑定</strong>
+                        <strong>需要绑定个人租户钱包（用于 Workspace 扣费与 Cloud 调账）</strong>
                         <small>为已有 OPL Gateway 主体补建 Cloud 账户与 1:1 个人租户钱包（不重复创建上游 Sub2API 用户）。</small>
                       </div>
                       <Button onClick={() => setEnrollOpen((open) => !open)} size="sm" variant="outline">
                         <UserCheck aria-hidden size={14} />
-                        {enrollOpen ? "收起" : "纳管为 Cloud 客户"}
+                        {enrollOpen ? "收起" : "完成租户与钱包绑定"}
                       </Button>
                     </div>
                     {enrollOpen ? (
                       <form className="inspector-classification-form" onSubmit={submitEnroll}>
                         <div className="inspector-classification-grid">
                           <Select
-                            label="纳管目标分组"
+                            label="绑定归属分组"
                             onChange={(value) => setEnrollForm((cur) => ({ ...cur, segment: value as EnrollableAccountSegment }))}
                             options={[
                               { value: "external_commercial", label: "OPL Cloud 客户" },
-                              { value: "internal_staff", label: "内部团队" },
-                              { value: "sandbox_test", label: "测试与沙盒" }
+                              { value: "internal_staff", label: "内部用户" },
+                              { value: "other", label: "其他" },
+                              ...(enrollForm.segment === "sandbox_test" ? [{ value: "sandbox_test", label: "其他 · 历史测试分组" }] : [])
                             ]}
                             value={enrollForm.segment}
                           />
@@ -508,7 +521,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                         </div>
                         <div className="inspector-classification-actions">
                           <Field
-                            label="纳管原因"
+                            label="绑定原因"
                             maxLength={200}
                             onChange={(event) => {
                               const value = event.currentTarget.value;
@@ -518,12 +531,14 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                             value={enrollForm.reason}
                           />
                           <Button busy={busy} color="primary" disabled={busy || !enrollForm.reason.trim()} size="sm" type="submit">
-                            确认纳管
+                            确认绑定
                           </Button>
                         </div>
                       </form>
                     ) : null}
                   </div>
+                ) : !needsCloudWalletNow && needsEnrollment ? (
+                  <p className="account-read-only">纯 Gateway 主体 · 无需 Cloud 钱包绑定即可使用 API 与 OPL Link（仅开通 Workspace 或使用 Cloud 调账时需按需绑定）。</p>
                 ) : null}
               </section>
 
@@ -580,15 +595,26 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
 
                 <div className="inspector-capability-row">
                   <div className="inspector-capability-row__copy">
-                    <strong>OPL Link Relay 转发准入</strong>
-                    <small>控制该 Gateway 主体是否可接入 Link 跨网转发控制面（当前策略：{linkRelayDefaultCopy}）。</small>
+                    <strong>OPL Link Remote（控制面与直连）</strong>
+                    <small>所有活跃 Gateway 账号默认开放：支持电脑登记、同账号发现与局域网 / P2P 直连协商。</small>
+                  </div>
+                  <Badge color={active ? "success" : "secondary"}>
+                    <span aria-hidden="true" className={`ss-dot ${active ? "ss-dot--ok" : "ss-dot--muted"}`} />
+                    {active ? "已默认开放" : "账户已停用"}
+                  </Badge>
+                </div>
+
+                <div className="inspector-capability-row">
+                  <div className="inspector-capability-row__copy">
+                    <strong>OPL Link 云端中转（Relay / TURN）</strong>
+                    <small>控制直连/P2P 不可达时的服务器中转（TURN 与 WSS 流量转发，含网页端访问；当前策略：{linkRelayDefaultCopy}）。</small>
                   </div>
                   <div className="inspector-capability-row__control">
                     {bootstrapAdmin && account.linkRelayEnabled ? (
                       <>
                         <Badge color="success">
                           <span aria-hidden="true" className="ss-dot ss-dot--ok" />
-                          已允许转发
+                          已允许中转
                         </Badge>
                         <span className="account-read-only">默认拥有平台权限</span>
                       </>
@@ -597,14 +623,14 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                         ariaLabel="OPL Link Relay 转发准入"
                         busy={busy}
                         checked={account.linkRelayEnabled}
-                        label={account.linkRelayEnabled ? "已允许转发" : "未允许转发"}
+                        label={account.linkRelayEnabled ? "已允许中转" : "仅直连（无中转）"}
                         onChange={(next) => void controller.operatorAccounts.setLinkRelayEntitlement(account.accountId, next)}
                       />
                     ) : (
                       <>
                         <Badge color={account.linkRelayEnabled ? "success" : "secondary"}>
                           <span aria-hidden="true" className={`ss-dot ${account.linkRelayEnabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                          {account.linkRelayEnabled ? "已允许转发" : "未允许转发"}
+                          {account.linkRelayEnabled ? "已允许中转" : "仅直连（无中转）"}
                         </Badge>
                         <span className="account-read-only">账户已停用</span>
                       </>
@@ -863,7 +889,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                   </Button>
                 </div>
                 {!canAdjustWallet ? (
-                  <p className="account-read-only">该账户尚未绑定工作空间租户钱包，开通云工作空间并完成租户钱包绑定后可调整余额。</p>
+                  <p className="account-read-only">当前未绑定个人租户钱包（纯 API 与 OPL Link 无需绑定；如需通过 Cloud 审计调账或开通 Workspace，可在「余额与账本」标签页按需绑定）。</p>
                 ) : null}
               </section>
 
@@ -901,10 +927,58 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
               </div>
               {!canAdjustWallet ? (
                 <div className="inspector-empty-guidance">
-                  <p className="account-read-only">该账户尚未绑定 Cloud 个人租户钱包。请先在「能力与分类」中点击「纳管为 Cloud 客户」完成租户与钱包绑定。</p>
-                  <Button color="primary" onClick={() => { setActiveTab("capabilities"); setEnrollOpen(true); }} size="sm">
-                    <UserCheck aria-hidden size={14} />前往纳管
-                  </Button>
+                  <p className="account-read-only">该账户尚未绑定 Cloud 个人租户钱包。纯 API 与 OPL Link 使用无需绑定；仅在使用 Cloud 审计调账或开通 Workspace 时需要按需绑定。</p>
+                  {active ? (
+                    <>
+                      <Button onClick={() => setEnrollOpen((open) => !open)} size="sm" variant="outline">
+                        <UserCheck aria-hidden size={14} />
+                        {enrollOpen ? "收起绑定表单" : "按需绑定租户钱包"}
+                      </Button>
+                      {enrollOpen ? (
+                        <form className="inspector-classification-form" onSubmit={submitEnroll}>
+                          <div className="inspector-classification-grid">
+                            <Select
+                              label="绑定归属分组"
+                              onChange={(value) => setEnrollForm((cur) => ({ ...cur, segment: value as EnrollableAccountSegment }))}
+                              options={[
+                                { value: "external_commercial", label: "OPL Cloud 客户" },
+                                { value: "internal_staff", label: "内部用户" },
+                                { value: "other", label: "其他" },
+                                ...(enrollForm.segment === "sandbox_test" ? [{ value: "sandbox_test", label: "其他 · 历史测试分组" }] : [])
+                              ]}
+                              value={enrollForm.segment}
+                            />
+                            <Field
+                              label="显示名称"
+                              maxLength={100}
+                              onChange={(event) => {
+                                const value = event.currentTarget.value;
+                                setEnrollForm((cur) => ({ ...cur, name: value }));
+                              }}
+                              optional
+                              placeholder="默认取邮箱前缀"
+                              value={enrollForm.name}
+                            />
+                          </div>
+                          <div className="inspector-classification-actions">
+                            <Field
+                              label="绑定原因"
+                              maxLength={200}
+                              onChange={(event) => {
+                                const value = event.currentTarget.value;
+                                setEnrollForm((cur) => ({ ...cur, reason: value }));
+                              }}
+                              required
+                              value={enrollForm.reason}
+                            />
+                            <Button busy={busy} color="primary" disabled={busy || !enrollForm.reason.trim()} size="sm" type="submit">
+                              确认绑定
+                            </Button>
+                          </div>
+                        </form>
+                      ) : null}
+                    </>
+                  ) : <span className="account-read-only">账户已停用</span>}
                 </div>
               ) : (
                 <div className="inspector-wallet-inline">

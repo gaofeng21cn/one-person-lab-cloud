@@ -218,7 +218,7 @@ var required = map[protoreflect.Name]map[string]bool{
 	"SetPackageEntitlementRequest":                  {"confirmationAccountId": true, "packageId": true, "enabled": true, "reason": true},
 	"PackageEntitlementCommand":                     {"operationId": true, "accountId": true, "packageId": true, "status": true, "enabled": true},
 	"OperatorAccountCommand":                        {"operationId": true, "accountId": true, "status": true, "workspacePurchaseEnabled": true},
-	"OperatorAccountSegmentSummary":                 {"externalCommercialCount": true, "unclassifiedCount": true, "internalStaffCount": true, "sandboxTestCount": true, "unclassifiedWithBalanceCount": true, "totalGatewayUsers": true},
+	"OperatorAccountSegmentSummary":                 {"externalCommercialCount": true, "unclassifiedCount": true, "internalStaffCount": true, "otherCount": true, "sandboxTestCount": true, "unclassifiedWithBalanceCount": true, "totalGatewayUsers": true},
 	"SetAccountClassificationRequest":               {"confirmationAccountId": true, "segment": true, "reason": true},
 	"AccountClassificationCommand":                  {"operationId": true, "accountId": true, "status": true, "segment": true, "billingGroup": true, "notes": true, "workspacePurchaseEnabled": true, "linkRelayEnabled": true},
 	"BatchSetAccountClassificationsRequest":         {"actorIds": true, "segment": true, "reason": true},

@@ -752,8 +752,8 @@ export function useOperatorAccountController({
       confirm: {
         title: enabled ? "授予 OPL Link Relay 转发准入" : "撤销 OPL Link Relay 转发准入",
         description: enabled
-          ? "确认将该 Gateway 用户纳入 OPL Link Relay 允许名单？"
-          : "确认撤销该用户的 OPL Link Relay 转发准入？撤销后将无法新注册设备或绑定主机。",
+          ? "确认开放该用户的 OPL Link 云端中转（Relay / TURN）与网页端访问权限？"
+          : "确认关闭该用户的 OPL Link 云端中转（Relay / TURN）？关闭后仍可使用 Remote 控制面与局域网 / P2P 直连，仅禁止服务器中转与网页端访问。",
         confirmLabel: enabled ? "确认授予" : "确认撤销",
         tone: enabled ? "primary" : "danger"
       },

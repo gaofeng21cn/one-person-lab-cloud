@@ -1346,6 +1346,7 @@ func (e DowngradePlanRulesRequiresConfirmedNextPeriodPayment) Valid() bool {
 const (
 	EnrollableAccountSegmentExternalCommercial EnrollableAccountSegment = "external_commercial"
 	EnrollableAccountSegmentInternalStaff      EnrollableAccountSegment = "internal_staff"
+	EnrollableAccountSegmentOther              EnrollableAccountSegment = "other"
 	EnrollableAccountSegmentSandboxTest        EnrollableAccountSegment = "sandbox_test"
 )
 
@@ -1355,6 +1356,8 @@ func (e EnrollableAccountSegment) Valid() bool {
 	case EnrollableAccountSegmentExternalCommercial:
 		return true
 	case EnrollableAccountSegmentInternalStaff:
+		return true
+	case EnrollableAccountSegmentOther:
 		return true
 	case EnrollableAccountSegmentSandboxTest:
 		return true
@@ -2360,6 +2363,7 @@ func (e OperatorAccountCloudAdoption) Valid() bool {
 const (
 	OperatorAccountSegmentExternalCommercial OperatorAccountSegment = "external_commercial"
 	OperatorAccountSegmentInternalStaff      OperatorAccountSegment = "internal_staff"
+	OperatorAccountSegmentOther              OperatorAccountSegment = "other"
 	OperatorAccountSegmentSandboxTest        OperatorAccountSegment = "sandbox_test"
 	OperatorAccountSegmentUnclassified       OperatorAccountSegment = "unclassified"
 )
@@ -2370,6 +2374,8 @@ func (e OperatorAccountSegment) Valid() bool {
 	case OperatorAccountSegmentExternalCommercial:
 		return true
 	case OperatorAccountSegmentInternalStaff:
+		return true
+	case OperatorAccountSegmentOther:
 		return true
 	case OperatorAccountSegmentSandboxTest:
 		return true
@@ -5176,6 +5182,7 @@ const (
 	ListOperatorAccountsParamsSegmentExternalCommercial ListOperatorAccountsParamsSegment = "external_commercial"
 	ListOperatorAccountsParamsSegmentInternalAndTest    ListOperatorAccountsParamsSegment = "internal_and_test"
 	ListOperatorAccountsParamsSegmentInternalStaff      ListOperatorAccountsParamsSegment = "internal_staff"
+	ListOperatorAccountsParamsSegmentOther              ListOperatorAccountsParamsSegment = "other"
 	ListOperatorAccountsParamsSegmentSandboxTest        ListOperatorAccountsParamsSegment = "sandbox_test"
 	ListOperatorAccountsParamsSegmentUnclassified       ListOperatorAccountsParamsSegment = "unclassified"
 )
@@ -5190,6 +5197,8 @@ func (e ListOperatorAccountsParamsSegment) Valid() bool {
 	case ListOperatorAccountsParamsSegmentInternalAndTest:
 		return true
 	case ListOperatorAccountsParamsSegmentInternalStaff:
+		return true
+	case ListOperatorAccountsParamsSegmentOther:
 		return true
 	case ListOperatorAccountsParamsSegmentSandboxTest:
 		return true
@@ -5222,6 +5231,7 @@ func (e ListOperatorAccounts200JSONResponseBodyDataItemsCloudAdoption) Valid() b
 const (
 	ListOperatorAccounts200JSONResponseBodyDataItemsSegmentExternalCommercial ListOperatorAccounts200JSONResponseBodyDataItemsSegment = "external_commercial"
 	ListOperatorAccounts200JSONResponseBodyDataItemsSegmentInternalStaff      ListOperatorAccounts200JSONResponseBodyDataItemsSegment = "internal_staff"
+	ListOperatorAccounts200JSONResponseBodyDataItemsSegmentOther              ListOperatorAccounts200JSONResponseBodyDataItemsSegment = "other"
 	ListOperatorAccounts200JSONResponseBodyDataItemsSegmentSandboxTest        ListOperatorAccounts200JSONResponseBodyDataItemsSegment = "sandbox_test"
 	ListOperatorAccounts200JSONResponseBodyDataItemsSegmentUnclassified       ListOperatorAccounts200JSONResponseBodyDataItemsSegment = "unclassified"
 )
@@ -5232,6 +5242,8 @@ func (e ListOperatorAccounts200JSONResponseBodyDataItemsSegment) Valid() bool {
 	case ListOperatorAccounts200JSONResponseBodyDataItemsSegmentExternalCommercial:
 		return true
 	case ListOperatorAccounts200JSONResponseBodyDataItemsSegmentInternalStaff:
+		return true
+	case ListOperatorAccounts200JSONResponseBodyDataItemsSegmentOther:
 		return true
 	case ListOperatorAccounts200JSONResponseBodyDataItemsSegmentSandboxTest:
 		return true
@@ -6933,6 +6945,7 @@ type OperatorAccountSegment string
 type OperatorAccountSegmentSummary struct {
 	ExternalCommercialCount      int `json:"externalCommercialCount"`
 	InternalStaffCount           int `json:"internalStaffCount"`
+	OtherCount                   int `json:"otherCount"`
 	SandboxTestCount             int `json:"sandboxTestCount"`
 	TotalGatewayUsers            int `json:"totalGatewayUsers"`
 	UnclassifiedCount            int `json:"unclassifiedCount"`

@@ -17,11 +17,90 @@ import (
 const (
 	segmentExternalCommercial = "external_commercial"
 	segmentInternalStaff      = "internal_staff"
+	segmentOther              = "other"
 	segmentSandboxTest        = "sandbox_test"
 	segmentUnclassified       = "unclassified"
 	cloudActivated            = "cloud_activated"
 	gatewayOnlyUnactivated    = "gateway_only_unactivated"
 )
+
+// SegmentDefaultRules configures automatic default segment matching by
+// normalized email domain when an account has no explicit classification row.
+type SegmentDefaultRules struct {
+	CommercialEmailDomains []string
+	InternalEmailDomains   []string
+}
+
+func DefaultSegmentDefaultRules() SegmentDefaultRules {
+	return SegmentDefaultRules{
+		CommercialEmailDomains: []string{"vip.fenggaolab.org"},
+	}
+}
+
+func parseDomainRuleList(raw string, fallback []string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return slices.Clone(fallback)
+	}
+	if strings.EqualFold(trimmed, "-") || strings.EqualFold(trimmed, "none") {
+		return nil
+	}
+	seen := make(map[string]bool)
+	var out []string
+	for _, part := range strings.Split(trimmed, ",") {
+		domain := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(part)), "@")
+		if domain == "" || seen[domain] {
+			continue
+		}
+		seen[domain] = true
+		out = append(out, domain)
+	}
+	return out
+}
+
+func ParseSegmentDefaultRulesFromEnv(getenv func(string) string) SegmentDefaultRules {
+	defaults := DefaultSegmentDefaultRules()
+	if getenv == nil {
+		return defaults
+	}
+	return SegmentDefaultRules{
+		CommercialEmailDomains: parseDomainRuleList(getenv("OPL_SEGMENT_COMMERCIAL_EMAIL_DOMAINS"), defaults.CommercialEmailDomains),
+		InternalEmailDomains:   parseDomainRuleList(getenv("OPL_SEGMENT_INTERNAL_EMAIL_DOMAINS"), defaults.InternalEmailDomains),
+	}
+}
+
+func (s *Service) ConfigureSegmentDefaultRules(rules SegmentDefaultRules) {
+	normalize := func(domains []string) []string {
+		seen := make(map[string]bool, len(domains))
+		var out []string
+		for _, item := range domains {
+			domain := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(item)), "@")
+			if domain == "" || seen[domain] {
+				continue
+			}
+			seen[domain] = true
+			out = append(out, domain)
+		}
+		return out
+	}
+	s.segmentRules = SegmentDefaultRules{
+		CommercialEmailDomains: normalize(rules.CommercialEmailDomains),
+		InternalEmailDomains:   normalize(rules.InternalEmailDomains),
+	}
+}
+
+func (s *Service) hasSegmentEmailRules() bool {
+	return len(s.segmentRules.InternalEmailDomains) > 0 || len(s.segmentRules.CommercialEmailDomains) > 0
+}
+
+func emailDomain(email string) string {
+	trimmed := strings.ToLower(strings.TrimSpace(email))
+	at := strings.LastIndexByte(trimmed, '@')
+	if at < 0 || at+1 >= len(trimmed) {
+		return ""
+	}
+	return trimmed[at+1:]
+}
 
 type accountClassification struct {
 	segment, billingGroup, notes string
@@ -29,7 +108,7 @@ type accountClassification struct {
 
 func normalizeAccountSegment(raw string) (string, error) {
 	switch segment := strings.TrimSpace(raw); segment {
-	case segmentExternalCommercial, segmentInternalStaff, segmentSandboxTest, segmentUnclassified:
+	case segmentExternalCommercial, segmentInternalStaff, segmentOther, segmentSandboxTest, segmentUnclassified:
 		return segment, nil
 	default:
 		return "", status.Error(codes.InvalidArgument, "invalid account segment")
@@ -49,21 +128,36 @@ func canonicalClassification(segment, billingGroup, notes, reason string) (accou
 	return accountClassification{segment, billingGroup, notes}, reason, nil
 }
 
-func resolveEffectiveSegment(row accountClassification, isAdmin bool) (string, bool) {
+func (s *Service) resolveEffectiveSegment(row accountClassification, isAdmin bool, email string) (string, bool) {
 	if row.segment != "" {
 		return row.segment, true
 	}
 	if isAdmin {
 		return segmentInternalStaff, false
 	}
+	if domain := emailDomain(email); domain != "" {
+		if slices.Contains(s.segmentRules.InternalEmailDomains, domain) {
+			return segmentInternalStaff, false
+		}
+		if slices.Contains(s.segmentRules.CommercialEmailDomains, domain) {
+			return segmentExternalCommercial, false
+		}
+	}
 	return segmentUnclassified, false
 }
 
-func effectiveBundleEntitlement(enabled, explicit, isAdmin bool, segment string) bool {
+func effectiveWorkspacePurchaseEntitlement(enabled, explicit, isAdmin bool, segment string) bool {
 	if explicit {
 		return enabled
 	}
 	return isAdmin || segment == segmentExternalCommercial
+}
+
+func effectiveLinkRelayEntitlement(enabled, explicit, isAdmin bool, segment string) bool {
+	if explicit {
+		return enabled
+	}
+	return isAdmin || segment == segmentExternalCommercial || segment == segmentInternalStaff
 }
 
 func (s *Service) queryAccountClassificationMap(ctx context.Context, actorIDs []string) (map[string]accountClassification, error) {
@@ -92,9 +186,37 @@ func (s *Service) queryAccountClassificationMap(ctx context.Context, actorIDs []
 
 type classificationReader interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
-func (s *Service) readActorClassificationDefaults(ctx context.Context, db classificationReader, actorID string) (segment string, explicit, isAdmin bool, err error) {
+func (s *Service) resolveActorEmails(ctx context.Context, db classificationReader, actorIDs []string) map[string]string {
+	out := make(map[string]string, len(actorIDs))
+	if len(actorIDs) == 0 || !s.hasSegmentEmailRules() {
+		return out
+	}
+	if rows, err := db.QueryContext(ctx, `SELECT actor_id,email FROM tenant.customer_accounts WHERE actor_id = ANY($1::text[])`, actorIDs); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var actorID, email string
+			if scanErr := rows.Scan(&actorID, &email); scanErr == nil && strings.TrimSpace(email) != "" {
+				out[actorID] = email
+			}
+		}
+	}
+	if s.Gateway != nil && s.Gateway.DirectoryConfigured() {
+		for _, actorID := range actorIDs {
+			if out[actorID] != "" {
+				continue
+			}
+			if user, err := s.Gateway.directoryIdentity(ctx, actorID); err == nil && strings.TrimSpace(user.Email) != "" {
+				out[actorID] = user.Email
+			}
+		}
+	}
+	return out
+}
+
+func (s *Service) readActorClassificationDefaults(ctx context.Context, db classificationReader, actorID, email string) (segment string, explicit, isAdmin bool, err error) {
 	var row accountClassification
 	var delegated bool
 	err = db.QueryRowContext(ctx, `
@@ -104,12 +226,15 @@ func (s *Service) readActorClassificationDefaults(ctx context.Context, db classi
 		return "", false, false, persistence(err)
 	}
 	isAdmin = s.isBootstrapAdmin(actorID) || delegated
-	segment, explicit = resolveEffectiveSegment(row, isAdmin)
+	if row.segment == "" && !isAdmin && strings.TrimSpace(email) == "" && s.hasSegmentEmailRules() {
+		email = s.resolveActorEmails(ctx, db, []string{actorID})[actorID]
+	}
+	segment, explicit = s.resolveEffectiveSegment(row, isAdmin, email)
 	return segment, explicit, isAdmin, nil
 }
 
-func (s *Service) readActorEffectiveSegment(ctx context.Context, actorID string) (string, bool, error) {
-	segment, explicit, _, err := s.readActorClassificationDefaults(ctx, s.DB, actorID)
+func (s *Service) readActorEffectiveSegment(ctx context.Context, actorID, email string) (string, bool, error) {
+	segment, explicit, _, err := s.readActorClassificationDefaults(ctx, s.DB, actorID, email)
 	return segment, explicit, err
 }
 
@@ -232,15 +357,16 @@ func upsertAccountClassification(ctx context.Context, tx *sql.Tx, actorID string
 // Read the policy after the classification write using the same transaction so
 // the idempotent receipt and the classification commit together.
 func (s *Service) readBundleEntitlements(ctx context.Context, tx *sql.Tx, actorID string) (purchase, relay bool, err error) {
-	segment, _, isAdmin, err := s.readActorClassificationDefaults(ctx, tx, actorID)
+	segment, _, isAdmin, err := s.readActorClassificationDefaults(ctx, tx, actorID, "")
 	if err != nil {
 		return false, false, err
 	}
-	fallback := effectiveBundleEntitlement(false, false, isAdmin, segment)
+	purchaseFallback := effectiveWorkspacePurchaseEntitlement(false, false, isAdmin, segment)
+	relayFallback := effectiveLinkRelayEntitlement(false, false, isAdmin, segment)
 	err = tx.QueryRowContext(ctx, `
 		SELECT COALESCE((SELECT workspace_purchase_enabled FROM tenant.workspace_purchase_eligibility WHERE actor_id=$1), $2),
-		       COALESCE((SELECT relay_enabled FROM tenant.link_relay_entitlements WHERE actor_id=$1), $2)`,
-		actorID, fallback).Scan(&purchase, &relay)
+		       COALESCE((SELECT relay_enabled FROM tenant.link_relay_entitlements WHERE actor_id=$1), $3)`,
+		actorID, purchaseFallback, relayFallback).Scan(&purchase, &relay)
 	if err != nil {
 		return false, false, persistence(err)
 	}

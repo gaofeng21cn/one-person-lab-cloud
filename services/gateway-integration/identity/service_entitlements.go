@@ -499,19 +499,16 @@ func (s *Service) IssueServiceGrant(ctx context.Context, r *api.IssueServiceGran
 	limits := cloneAndMergeLimits(entry.DefaultLimits, nil)
 
 	if serviceID == LinkRelayServiceID {
-		relayEnabled, _, _, relayErr := s.readActorLinkRelayEntitlement(ctx, actorID)
+		relayEnabled, _, _, relayErr := s.readActorLinkRelayEntitlement(ctx, actorID, user.Email)
 		if relayErr != nil {
 			return nil, relayErr
-		}
-		if !relayEnabled {
-			return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
 		}
 		if scanErr != nil && !errors.Is(scanErr, sql.ErrNoRows) {
 			return nil, persistence(scanErr)
 		}
 		if scanErr == nil {
 			if rowExpiresAt.Valid && !rowExpiresAt.Time.After(now) {
-				return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
+				relayEnabled = false
 			}
 			var err error
 			role, origin, limits, err = applyServiceEntitlementOverrides(rowRole, rowOrigin, rowLimitsRaw, origin, role, limits)
@@ -519,13 +516,18 @@ func (s *Service) IssueServiceGrant(ctx context.Context, r *api.IssueServiceGran
 				return nil, err
 			}
 		}
+		if limits == nil {
+			limits = make(map[string]any, 2)
+		}
+		limits["relay_data_enabled"] = relayEnabled
+		limits["turn_enabled"] = relayEnabled
 	} else {
 		switch {
 		case errors.Is(scanErr, sql.ErrNoRows):
 			var segment string
 			if entry.AdmissionMode == AdmissionCommercialCustomerDefaultWithOverrides {
 				var err error
-				segment, _, err = s.readActorEffectiveSegment(ctx, actorID)
+				segment, _, err = s.readActorEffectiveSegment(ctx, actorID, user.Email)
 				if err != nil {
 					return nil, err
 				}
@@ -661,7 +663,8 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 	if decision.GetResult() != api.AuthorizationResult_AUTHORIZATION_RESULT_ALLOWED {
 		return nil, status.Error(codes.PermissionDenied, "platform administrator authorization required")
 	}
-	if _, err := s.Gateway.directoryIdentity(ctx, targetActorID); err != nil {
+	dirUser, err := s.Gateway.directoryIdentity(ctx, targetActorID)
+	if err != nil {
 		return nil, err
 	}
 	if serviceID == LinkRelayServiceID && !body.GetEnabled() && s.isBootstrapAdmin(targetActorID) {
@@ -699,7 +702,7 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 		case scanErr == nil:
 			prevExists = true
 		case errors.Is(scanErr, sql.ErrNoRows):
-			segment, _, _, err := s.readActorClassificationDefaults(ctx, tx, targetActorID)
+			segment, _, _, err := s.readActorClassificationDefaults(ctx, tx, targetActorID, dirUser.Email)
 			if err != nil {
 				return err
 			}
@@ -716,11 +719,11 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 				prevEnabled = lrEnabled
 			case errors.Is(lrErr, sql.ErrNoRows):
 				if !prevExists {
-					segment, _, isAdmin, err := s.readActorClassificationDefaults(ctx, tx, targetActorID)
+					segment, _, isAdmin, err := s.readActorClassificationDefaults(ctx, tx, targetActorID, dirUser.Email)
 					if err != nil {
 						return err
 					}
-					prevEnabled = effectiveBundleEntitlement(false, false, isAdmin, segment)
+					prevEnabled = effectiveLinkRelayEntitlement(false, false, isAdmin, segment)
 				}
 			default:
 				return persistence(lrErr)
@@ -876,7 +879,7 @@ func (s *Service) ListServiceEntitlements(ctx context.Context, r *api.ListServic
 	if len(rawIDs) > maxServiceEntitlementBatchSize {
 		return nil, status.Error(codes.InvalidArgument, "too many actor ids requested")
 	}
-	return s.evaluateServiceEntitlements(ctx, rawIDs, true, true)
+	return s.evaluateServiceEntitlements(ctx, rawIDs, true, true, nil)
 }
 
 // ListCallerServiceEntitlements returns effective companion service entitlements
@@ -886,14 +889,14 @@ func (s *Service) ListCallerServiceEntitlements(ctx context.Context, r *api.List
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
 		return nil, err
 	}
-	actorID, _, active, err := s.resolveCallerGatewaySubject(ctx, r.GetContext(), "")
+	actorID, email, active, err := s.resolveCallerGatewaySubject(ctx, r.GetContext(), "")
 	if err != nil {
 		return nil, err
 	}
-	return s.evaluateServiceEntitlements(ctx, []string{actorID}, false, active)
+	return s.evaluateServiceEntitlements(ctx, []string{actorID}, false, active, map[string]string{actorID: email})
 }
 
-func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []string, includeAdminMetadata, gatewayActive bool) (*api.ServiceEntitlementList, error) {
+func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []string, includeAdminMetadata, gatewayActive bool, knownEmails map[string]string) (*api.ServiceEntitlementList, error) {
 	if len(rawIDs) == 0 || len(s.serviceCatalog) == 0 {
 		return &api.ServiceEntitlementList{}, nil
 	}
@@ -978,17 +981,32 @@ func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []stri
 		}
 	}
 
+	var needEmail []string
+	if s.hasSegmentEmailRules() {
+		for _, actorID := range unique {
+			if strings.TrimSpace(knownEmails[actorID]) == "" && !s.isBootstrapAdmin(actorID) && !admins[actorID] && classifications[actorID].segment == "" {
+				needEmail = append(needEmail, actorID)
+			}
+		}
+	}
+	resolvedEmails := s.resolveActorEmails(ctx, s.DB, needEmail)
+
 	now := time.Now().UTC()
 	serviceIDs := s.sortedCatalogServiceIDs()
 	items := make([]*api.ServiceEntitlementReadback, 0, len(unique)*len(serviceIDs))
 	for _, actorID := range unique {
-		segment, _ := resolveEffectiveSegment(classifications[actorID], admins[actorID])
+		email := knownEmails[actorID]
+		if email == "" {
+			email = resolvedEmails[actorID]
+		}
+		isAdmin := s.isBootstrapAdmin(actorID) || admins[actorID]
+		segment, _ := s.resolveEffectiveSegment(classifications[actorID], isAdmin, email)
 		for _, serviceID := range serviceIDs {
 			entry := s.serviceCatalog[serviceID]
 			row, found := stored[actorID+":"+serviceID]
 			if serviceID == LinkRelayServiceID {
 				lrRow, hasExplicit := linkRelayRows[actorID]
-				enabled := effectiveBundleEntitlement(lrRow.enabled, hasExplicit, admins[actorID], segment)
+				enabled := effectiveLinkRelayEntitlement(lrRow.enabled, hasExplicit, isAdmin, segment)
 				origin := entry.DefaultOrigin
 				role := "user"
 				mergedLimits := cloneAndMergeLimits(entry.DefaultLimits, nil)
