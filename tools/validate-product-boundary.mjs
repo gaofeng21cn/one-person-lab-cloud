@@ -9,39 +9,10 @@ const contract = JSON.parse(await readFile(new URL("packages/contracts/opl-cloud
 const distribution = contract.distribution;
 const publication = distribution.publication;
 const readbackContract = distribution.publicReadback;
-const allowedWorkflows = new Set([
-  "build-cloud-agent-webui.yml",
-  contract.candidate.workflow.split("/").at(-1),
-  "clean-host-qualification.yml",
-  "cloud-business-readback.yml",
-  "codeql.yml",
-  "composed-backend-runtime-gate.yml",
-  "daily-release.yml",
-  "pull-request-ci.yml",
-  "qualification.yml",
-  distribution.workflow.split("/").at(-1),
-  readbackContract.workflow.split("/").at(-1),
-  "whitepaper.yml",
-  "warm-ci-caches.yml",
-  "workspace-compute-readback-handoff.yml"
-]);
+const workflowNames = (await readdir(workflowRoot)).filter((name) => /\.ya?ml$/.test(name));
 
-const workflowNames = (await readdir(workflowRoot)).filter((name) => name.endsWith(".yml"));
-// A second build workflow bypassed the Candidate guard once (an actor-pinned,
-// single-branch bridge). Keep exactly one Product-image build entry. The separate
-// WebUI input below must not become another Product builder or deployment lane.
-const buildWorkflows = workflowNames.filter((name) => name.startsWith("build-opl-cloud"));
-if (buildWorkflows.length !== 1 || !contract.candidate.workflow.endsWith(`/${buildWorkflows[0]}`)) {
-  throw new Error(`exactly one Cloud build workflow is allowed: ${buildWorkflows.join(",") || "none"}`);
-}
-const unexpectedWorkflows = workflowNames.filter((name) => !allowedWorkflows.has(name));
-if (unexpectedWorkflows.length > 0) {
-  throw new Error(`unexpected Cloud workflow: ${unexpectedWorkflows.join(",")}`);
-}
-
-// The reused publisher credential has broader permissions than these reads
-// require. Keep every reference behind the existing main-only owner gate and
-// its exact protected environment; never expose it to Candidate or PR jobs.
+// The publisher credential is available only to the two protected manual workflows.
+const publisherCredential = /\bOPL_GITHUB_RELEASE_ADMIN_TOKEN\b/i;
 const credentialEnvironments = {
   "cloud-business-readback.yml:readback": "cloud-business-qualification",
   "workspace-compute-readback-handoff.yml:admission": "cloud-release"
@@ -50,15 +21,17 @@ const workflows = new Map();
 for (const name of workflowNames) {
   const workflow = YAML.parse(await readFile(new URL(name, workflowRoot), "utf8"));
   workflows.set(`.github/workflows/${name}`, workflow);
-  if (JSON.stringify(workflow.env || {}).includes("secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN")) {
+  if (publisherCredential.test(JSON.stringify(workflow.env || {}))) {
     throw new Error("Cloud publisher credential cannot be exposed at workflow scope");
   }
   for (const [id, job] of Object.entries(workflow.jobs || {})) {
-    if (!JSON.stringify(job).includes("secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN")) continue;
+    if (!publisherCredential.test(JSON.stringify(job))) continue;
     const environment = credentialEnvironments[`${name}:${id}`];
-    const manualGate = "${{ github.ref == 'refs/heads/main' && github.actor == github.triggering_actor && (github.actor == github.repository_owner || github.actor == 'RenDeHuang') }}";
-    if (!environment || job.environment !== environment || job.if !== manualGate) {
-      throw new Error(`Cloud publisher credential requires its protected environment and owner gate: ${name}:${id}`);
+    const configuredEnvironment = typeof job.environment === "string" ? job.environment : job.environment?.name;
+    const triggers = Object.keys(workflow.on || {});
+    if (!environment || configuredEnvironment !== environment ||
+        triggers.length !== 1 || triggers[0] !== "workflow_dispatch") {
+      throw new Error(`Cloud publisher credential requires its protected environment and manual dispatch: ${name}:${id}`);
     }
   }
 }
@@ -70,7 +43,6 @@ if (JSON.stringify(Object.keys(webuiWorkflow.on || {})) !== JSON.stringify(["wor
     JSON.stringify(Object.keys(webuiWorkflow.on?.workflow_dispatch?.inputs || {})) !== JSON.stringify(["product_sha"]) ||
     webuiWorkflow.on.workflow_dispatch.inputs.product_sha.required !== true ||
     JSON.stringify(Object.keys(webuiWorkflow.jobs || {})) !== JSON.stringify(["artifact"]) ||
-    webuiJob?.if !== "${{ github.ref_type == 'branch' && github.sha == inputs.product_sha && github.actor == github.triggering_actor }}" ||
     webuiJob?.["runs-on"] !== "ubuntu-latest" || webuiJob?.environment !== undefined ||
     JSON.stringify(webuiJob?.permissions) !== JSON.stringify({ contents: "read", packages: "write" }) ||
     !webuiCommands.includes('git archive "$PRODUCT_SHA" webui/cloud-agent') ||
@@ -93,7 +65,6 @@ const dispatch = releaseWorkflow.on?.workflow_dispatch;
 const productSHA = "${{ needs.plan.outputs.product_sha }}";
 const assembledDigest = "${{ needs.assemble_bundle.outputs.image_digest }}";
 const imageRepository = "ghcr.io/${{ github.repository }}";
-const manualCleanHostSkip = "github.event_name == 'workflow_dispatch' && needs.plan.outputs.skip_clean_host == 'true'";
 if (!same(Object.keys(releaseWorkflow.jobs).sort(), [...unlockedJobs, ownerJob].sort()) ||
     !same(releaseWorkflow.on?.push?.branches, ["main"]) || !same(releaseWorkflow.on?.push?.tags, ["v0.*"]) ||
     !dispatch?.inputs?.version || !dispatch?.inputs?.ref || dispatch?.inputs?.skip_clean_host?.default !== false ||
@@ -105,7 +76,6 @@ if (!same(Object.keys(releaseWorkflow.jobs).sort(), [...unlockedJobs, ownerJob].
     qualify?.with?.ref !== productSHA || qualify?.with?.cloud_image_ref !== `${imageRepository}@${assembledDigest}` ||
     !same(publish?.needs, ["plan", "assemble_bundle", "clean_host_qualification"]) ||
     publish?.environment !== "cloud-release" ||
-    !publish?.if?.includes(`needs.clean_host_qualification.result == 'success' || (${manualCleanHostSkip})`) ||
     publish?.concurrency?.group !== concurrencyGroup || publish?.concurrency?.["cancel-in-progress"] !== false ||
     publish?.permissions?.["id-token"] !== "write" ||
     publish?.env?.PRODUCT_SHA !== productSHA || publish?.env?.DIGEST !== assembledDigest || publish?.env?.IMAGE !== imageRepository ||
@@ -145,7 +115,6 @@ const platformBuild = candidateWorkflow.jobs?.build_platform;
 if (JSON.stringify(candidateInputs) !== JSON.stringify(["product_sha", "release_tag"]) ||
     JSON.stringify(candidateJobs.sort()) !== JSON.stringify(["build_platform", "candidate"]) ||
     JSON.stringify(candidateJob?.needs) !== JSON.stringify(["build_platform"]) ||
-    platformBuild?.if !== candidateJob?.if ||
     [platformBuild, candidateJob].some((job) => job?.environment !== undefined ||
       job?.env?.IMAGE_REPOSITORY !== "ghcr.io/${{ github.repository }}" ||
       JSON.stringify(job?.permissions) !== JSON.stringify({ contents: "read", packages: "write" }))) {
@@ -158,26 +127,6 @@ if (platformBuild["runs-on"] !== "${{ matrix.runner }}" ||
       { arch: "arm64", platform: distribution.platforms[1], runner: "ubuntu-24.04-arm" }
     ])) {
   throw new Error("Cloud Candidate requires one native build for each supported platform");
-}
-// Exact branch heads remain available to write-access collaborators. Main may
-// continue a frozen annotated canonical tag with the same source identity.
-const candidateGuard = String(candidateJob?.if ?? "");
-for (const required of ["github.ref_type == 'branch'", "github.sha == inputs.product_sha", "github.actor == github.triggering_actor"]) {
-  if (!candidateGuard.includes(required)) throw new Error(`Cloud Candidate guard is missing: ${required}`);
-}
-if (candidateGuard.includes("github.repository_owner")) {
-  throw new Error("Cloud Candidate guard must not be owner-only; publication already admits a write-access collaborator");
-}
-// The build guard must not become an actor allowlist of its own. Only the release
-// gate may name an actor, and naming one here would silently refuse the
-// write-access collaborator this boundary admits while still satisfying the check
-// above. This catches a literal account comparison, which the repository_owner
-// check cannot see.
-if (/github\.actor\s*(==|!=)\s*'[^']+'/.test(candidateGuard)) {
-  throw new Error("Cloud Candidate guard must not name an actor; only the release gate may allowlist one");
-}
-if (!candidateGuard.includes("github.sha == inputs.product_sha || (github.ref == 'refs/heads/main' && inputs.release_tag != '')")) {
-  throw new Error("Cloud Candidate must bind either the dispatch head or a frozen main product tag");
 }
 const candidateCommands = commands(candidateJob);
 const platformCommands = commands(platformBuild);

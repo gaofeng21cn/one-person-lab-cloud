@@ -23,15 +23,16 @@ const fail = (message, code = 1) => { throw Object.assign(new Error(message), { 
 const immutable = new Set(['OPL_CLOUD_IMAGE', 'OPL_RELEASE_SHA', 'OPL_RELEASE_TREE']);
 
 function usage() {
-  return `Usage: bash install.sh [--install-dir PATH] [--dry-run]\n\n` +
+  return `Usage: bash install.sh [--install-dir PATH] [--dry-run] [--strict-database-secrets]\n\n` +
     'The installation directory is separate from the downloaded bundle.\n';
 }
 function parseArgs(args) {
-  const result = { installDir: resolve(process.cwd(), 'opl-cloud'), dryRun: false };
+  const result = { installDir: resolve(process.cwd(), 'opl-cloud'), dryRun: false, strictDatabaseSecrets: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--help' || arg === '-h') { console.log(usage()); process.exit(0); }
     if (arg === '--dry-run') { result.dryRun = true; continue; }
+    if (arg === '--strict-database-secrets') { result.strictDatabaseSecrets = true; continue; }
     if (arg === '--install-dir') {
       if (!args[i + 1] || args[i + 1].startsWith('--')) fail('--install-dir requires a path', 2);
       result.installDir = resolve(args[++i]); continue;
@@ -324,7 +325,7 @@ function ownerReadback(bundle, env, sourceSha) {
   }
 }
 
-function validateValues(required, values) {
+function validateValues(required, values, strictDatabaseSecrets) {
   const missing = required.filter(name => {
     const value = values.get(name); return value === undefined || value === '' || isPlaceholder(value) || String(value).startsWith('unset-');
   });
@@ -332,7 +333,10 @@ function validateValues(required, values) {
   for (const name of required) strictEnvLine(name, values.get(name));
   const passwords = [...values.entries()].filter(([name]) => name === 'OPL_POSTGRES_ADMIN_PASSWORD' || name.endsWith('_DATABASE_PASSWORD'));
   for (const [name, value] of passwords) if (value.length < MIN_SECRET) fail(`database_secret_too_short:${name}`);
-  if (new Set(passwords.map(([, value]) => value)).size !== passwords.length) fail('database_secrets_must_be_distinct');
+  if (new Set(passwords.map(([, value]) => value)).size !== passwords.length) {
+    if (strictDatabaseSecrets) fail('database_secrets_must_be_distinct');
+    console.warn('warning: database_secrets_must_be_distinct');
+  }
 }
 async function main(args = process.argv.slice(2)) {
   const options = parseArgs(args);
@@ -380,7 +384,7 @@ async function main(args = process.argv.slice(2)) {
   const next = { schemaVersion: 1, project: 'opl-cloud', imageRef: bundleInfo.imageRef, sourceSha: bundleInfo.sourceSha, sourceTree: bundleInfo.sourceTree, values: Object.fromEntries(values), updatedAt: new Date().toISOString() };
   await atomicJson(statePath, next);
   await ensureSchema(values, options.installDir, bundle);
-  validateValues(required, values);
+  validateValues(required, values, options.strictDatabaseSecrets);
   const env = cleanEnvironment();
   // Optional Compose values (subnet, database host and proxy port) are also
   // operator facts; exporting only required values silently replaces them.

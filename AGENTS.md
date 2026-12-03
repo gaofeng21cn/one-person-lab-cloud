@@ -7,7 +7,8 @@ repository (`opl-cloud` package, image, service and runner). Instance
 ## Scope And Ownership
 
 - Keep one bounded objective. Trace input-to-owner, fix the deepest failing
-  owner with the smallest complete change and verify the real consumer.
+  owner with the smallest complete change and verify the real consumer. Reuse
+  the owning entrypoint when repairing bugs and avoid separate guard scripts.
 - Use [docs/README.md](docs/README.md#entrypoints-and-consumers) to locate the
   relevant section in [architecture](docs/architecture.md),
   [implementation-architecture](docs/implementation-architecture.md),

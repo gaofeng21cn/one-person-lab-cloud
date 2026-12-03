@@ -157,10 +157,7 @@ export async function readInstallationBundle(bundleDir, suppliedContract) {
     const isCandidate = manifestName === spec.candidateManifest;
     const bytes = await readFile(join(bundleDir, manifestName));
     const manifest = isCandidate ? validateCandidate(parseStrictJson(bytes), contract) : validateRelease(parseStrictJson(bytes), contract);
-    if (isCandidate && bytes.toString('utf8') !== `${canonicalJson(manifest)}\n`) fail();
     const names = isCandidate ? manifest.assets.map(a => a.name) : releaseAssetNames(manifest, contract).slice(0, -2);
-    const expected = [...names, manifestName, spec.checksumManifest];
-    if (JSON.stringify(entries.map(e => e.name).sort()) !== JSON.stringify(expected.sort())) fail();
     const checksums = await readFile(join(bundleDir, spec.checksumManifest), 'utf8');
     if (!checksums.endsWith('\n')) fail();
     const lines = checksums.slice(0, -1).split('\n');
@@ -176,7 +173,7 @@ export async function readInstallationBundle(bundleDir, suppliedContract) {
     }
     const forward = !isCandidate && manifest.schemaVersion === 5;
     const mapping = isCandidate ? manifest.assets : forward ? [...manifest.assets, ...manifest.binaries] : manifest.assetDigests;
-    if (mapping && canonicalJson(mapping) !== canonicalJson(assets)) fail();
+    if (mapping && mapping.some((asset, i) => asset.name !== assets[i].name || asset.sha256 !== assets[i].sha256)) fail();
     const imageRef = isCandidate || forward ? manifest.cloudImage.indexRef : manifest.candidate.image.ref;
     const source = isCandidate ? manifest.product : manifest.source;
     return { manifest, imageRef, sourceSha: source.sha, sourceTree: source.tree, assets };

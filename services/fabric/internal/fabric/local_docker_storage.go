@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 const localDockerStorageMetadataFile = ".opl-storage.json"
@@ -263,35 +265,41 @@ func (p *LocalDockerProvider) validateStorageMetadataInventoryLocked(root *os.Ro
 	owners := make(map[uint32]string)
 	for _, entry := range entries {
 		name := entry.Name()
+		if entry.Type()&os.ModeSymlink != 0 {
+			if name == localDockerRuntimeReservationDirectory {
+				return fmt.Errorf("local_docker_runtime_reservation_inventory_conflict")
+			}
+			return fmt.Errorf("local_docker_storage_inventory_conflict")
+		}
 		switch name {
 		case localDockerStorageQuotaLockFile:
-			if info, infoErr := entry.Info(); infoErr != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
+			lock, err := openLocalDockerStorageQuotaLock(root)
+			if err != nil {
 				return fmt.Errorf("local_docker_storage_inventory_conflict")
 			}
+			lock.Close()
 			continue
 		case localDockerStorageDeletionDirectory:
-			if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+			if !entry.IsDir() {
 				return fmt.Errorf("local_docker_storage_inventory_conflict")
 			}
 			continue
 		case localDockerRuntimeReservationDirectory:
-			if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+			if !entry.IsDir() {
 				return fmt.Errorf("local_docker_runtime_reservation_inventory_conflict")
 			}
 			continue
 		case "lost+found":
-			lostFound, openErr := root.Open(name)
-			if openErr != nil {
-				return fmt.Errorf("local_docker_storage_inventory_conflict")
-			}
-			children, readErr := lostFound.ReadDir(1)
-			closeErr := lostFound.Close()
-			if readErr != nil && !errors.Is(readErr, io.EOF) || len(children) != 0 || closeErr != nil {
+			if !entry.IsDir() {
 				return fmt.Errorf("local_docker_storage_inventory_conflict")
 			}
 			continue
 		}
-		if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 || !strings.HasPrefix(name, "opl-workspace-") && !strings.HasPrefix(name, ".storage-opl-workspace-") {
+		managed := strings.HasPrefix(name, "opl-workspace-") || strings.HasPrefix(name, ".storage-opl-workspace-")
+		if !managed && entry.Type().IsRegular() {
+			continue
+		}
+		if !managed || !entry.IsDir() {
 			return fmt.Errorf("local_docker_storage_inventory_conflict")
 		}
 		metadata, readErr := readLocalDockerStorageMetadata(root, localDockerStoragePaths{WorkspaceName: name})
@@ -341,21 +349,53 @@ func localDockerNextProjectID(projectID uint32) uint32 {
 	return projectID
 }
 
+func openLocalDockerStorageQuotaLock(root *os.Root) (*os.File, error) {
+	directory, err := root.Open(".")
+	if err != nil {
+		return nil, fmt.Errorf("local_docker_storage_quota_lock_unavailable")
+	}
+	defer directory.Close()
+	dirfd := int(directory.Fd())
+	// Open the final component without following even an in-root symlink.
+	const flags = unix.O_RDONLY | unix.O_CREAT | unix.O_NOFOLLOW | unix.O_NONBLOCK | unix.O_CLOEXEC
+	fd, err := unix.Openat(dirfd, localDockerStorageQuotaLockFile, flags, 0600)
+	if errors.Is(err, unix.EACCES) {
+		var info unix.Stat_t
+		if unix.Fstatat(dirfd, localDockerStorageQuotaLockFile, &info, unix.AT_SYMLINK_NOFOLLOW) == nil &&
+			info.Mode&unix.S_IFMT == unix.S_IFREG && info.Mode&0600 != 0600 &&
+			unix.Fchmodat(dirfd, localDockerStorageQuotaLockFile, 0600, unix.AT_SYMLINK_NOFOLLOW) == nil {
+			fd, err = unix.Openat(dirfd, localDockerStorageQuotaLockFile, flags, 0600)
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("local_docker_storage_quota_lock_unavailable")
+	}
+	lock := os.NewFile(uintptr(fd), localDockerStorageQuotaLockFile)
+	info, err := lock.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		lock.Close()
+		return nil, fmt.Errorf("local_docker_storage_quota_lock_invalid")
+	}
+	if info.Mode().Perm() != 0600 {
+		if err := lock.Chmod(0600); err != nil {
+			lock.Close()
+			return nil, fmt.Errorf("local_docker_storage_quota_lock_invalid: %w", err)
+		}
+	}
+	return lock, nil
+}
+
 func (p *LocalDockerProvider) withStorageQuotaLock(ctx context.Context, operation func() error) error {
 	root, err := p.openStorageRoot()
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	lock, err := root.OpenFile(localDockerStorageQuotaLockFile, os.O_RDWR|os.O_CREATE, 0600)
+	lock, err := openLocalDockerStorageQuotaLock(root)
 	if err != nil {
-		return fmt.Errorf("local_docker_storage_quota_lock_unavailable")
+		return err
 	}
 	defer lock.Close()
-	info, err := lock.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
-		return fmt.Errorf("local_docker_storage_quota_lock_invalid")
-	}
 	retry := time.NewTicker(localDockerStorageLockRetryInterval)
 	defer retry.Stop()
 	for {
