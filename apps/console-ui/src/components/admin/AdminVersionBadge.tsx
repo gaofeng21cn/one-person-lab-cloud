@@ -61,10 +61,28 @@ function formatDate(raw: string | undefined): string {
   });
 }
 
+function isPendingOperationStatus(status: string | undefined): boolean {
+  return (
+    status === "queued" ||
+    status === "in_progress" ||
+    status === "dispatched" ||
+    status === "waiting" ||
+    status === "pending" ||
+    status === "requested"
+  );
+}
+
 function activeOperationLabel(status: string): string {
   switch (status) {
-    case "in_progress":
+    case "queued":
+      return "排队等待中";
+    case "waiting":
+    case "pending":
+    case "requested":
+      return "等待执行";
     case "dispatched":
+      return "已派发流水线";
+    case "in_progress":
       return "升级执行中";
     case "applied":
       return "升级已就绪";
@@ -83,10 +101,16 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
   const scopeKey = cacheScopeKey || consoleSessionCacheKey(csrfToken ? { user: { id: "csrf" }, csrfToken } : null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const initialVersionRef = useRef<string>("");
+  const trackPendingRef = useRef<boolean>(false);
   const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState<AdminSystemUpdateStatus | null>(() =>
-    readConsoleViewCache<AdminSystemUpdateStatus>(scopeKey, ADMIN_SYSTEM_UPDATE_CACHE_KEY)
-  );
+  const [status, setStatus] = useState<AdminSystemUpdateStatus | null>(() => {
+    const cached = readConsoleViewCache<AdminSystemUpdateStatus>(scopeKey, ADMIN_SYSTEM_UPDATE_CACHE_KEY);
+    if (cached?.currentVersion && cached.currentVersion !== "版本") {
+      initialVersionRef.current = cached.currentVersion;
+    }
+    return cached;
+  });
   const [loading, setLoading] = useState(false);
   const [busyAction, setBusyAction] = useState<"" | "update" | "rollback" | "restart">("");
   const [restarting, setRestarting] = useState(false);
@@ -99,6 +123,14 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
     setLoading(true);
     try {
       const next = await fetchAdminSystemUpdateStatus(force, signal);
+      if (!initialVersionRef.current && next.currentVersion && next.currentVersion !== "版本") {
+        initialVersionRef.current = next.currentVersion;
+      }
+      if (isPendingOperationStatus(next.activeOperation?.status)) {
+        trackPendingRef.current = true;
+      } else if (trackPendingRef.current) {
+        trackPendingRef.current = false;
+      }
       writeConsoleViewCache(scopeKey, ADMIN_SYSTEM_UPDATE_CACHE_KEY, next);
       setStatus(next);
     } catch {
@@ -109,19 +141,27 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
   }, [scopeKey]);
 
   useEffect(() => {
-    setStatus(readConsoleViewCache<AdminSystemUpdateStatus>(scopeKey, ADMIN_SYSTEM_UPDATE_CACHE_KEY));
+    const cached = readConsoleViewCache<AdminSystemUpdateStatus>(scopeKey, ADMIN_SYSTEM_UPDATE_CACHE_KEY);
+    if (!initialVersionRef.current && cached?.currentVersion && cached.currentVersion !== "版本") {
+      initialVersionRef.current = cached.currentVersion;
+    }
+    setStatus(cached);
     const controller = new AbortController();
     void loadStatus(false, controller.signal);
     return () => controller.abort();
   }, [loadStatus, scopeKey]);
 
+  const activeOpStatus = status?.activeOperation?.status;
+  const hasPendingOp = isPendingOperationStatus(activeOpStatus);
+
   useEffect(() => {
-    if (!open || status?.activeOperation?.status !== "in_progress") return;
+    const intervalMs = open ? (hasPendingOp ? 10_000 : 0) : (hasPendingOp || trackPendingRef.current ? 15_000 : 0);
+    if (!intervalMs) return;
     const timer = window.setInterval(() => {
       void loadStatus(true);
-    }, 10_000);
+    }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [open, status?.activeOperation?.status, loadStatus]);
+  }, [open, hasPendingOp, status?.currentVersion, loadStatus]);
 
   useEffect(() => {
     if (!open) return;
@@ -163,6 +203,7 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
       const result = action.kind === "update"
         ? await triggerAdminSystemUpdate(csrfToken, action.targetVersion)
         : await triggerAdminSystemRollback(csrfToken, action.version);
+      trackPendingRef.current = true;
       setFeedback({
         tone: "success",
         text: result.message || (action.kind === "update" ? "升级操作已执行" : "回滚操作已执行"),
@@ -214,21 +255,45 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
   const currentVersion = status?.currentVersion || "版本";
   const hasUpdate = Boolean(status?.hasUpdate);
   const needRestart = Boolean(status?.needRestart);
+  const versionAdvanced = Boolean(
+    initialVersionRef.current &&
+    status?.currentVersion &&
+    status.currentVersion !== "版本" &&
+    status.currentVersion !== initialVersionRef.current
+  );
   const readonlyMode = !status || status.updateMode === "readonly";
   const hasRollbackTargets = Boolean(status?.backupAvailable || (status?.rollbackVersions?.length ?? 0) > 0);
   const targetUpdateVersion = status?.releaseInfo?.tagName || status?.latestVersion || "";
+  const triggerTooltip = versionAdvanced
+    ? "新版本已上线，点击刷新页面生效"
+    : hasPendingOp
+      ? "系统升级/回滚流水线执行中"
+      : needRestart
+        ? "新版本已就绪，等待重启生效"
+        : hasUpdate
+          ? `发现新版本 ${targetUpdateVersion}`
+          : "系统版本与升级";
+  const triggerStateClass = versionAdvanced
+    ? "version-advanced"
+    : hasPendingOp
+      ? "is-updating"
+      : needRestart
+        ? "needs-restart"
+        : hasUpdate
+          ? "has-update"
+          : "";
 
   return (
     <div className="admin-version-wrap" ref={wrapRef}>
       <Tooltip
-        content={needRestart ? "新版本已就绪，等待重启生效" : hasUpdate ? `发现新版本 ${targetUpdateVersion}` : "系统版本与升级"}
+        content={triggerTooltip}
         forceOpen={open ? false : undefined}
       >
         <button
           aria-expanded={open}
           aria-haspopup="dialog"
-          aria-label={`系统版本 ${currentVersion}${hasUpdate ? "（有可用更新）" : ""}`}
-          className={`admin-version-trigger ${needRestart ? "needs-restart" : hasUpdate ? "has-update" : ""}`}
+          aria-label={`系统版本 ${currentVersion}${hasPendingOp ? "（流水线执行中）" : hasUpdate ? "（有可用更新）" : ""}`}
+          className={`admin-version-trigger ${triggerStateClass}`}
           onClick={() => {
             setOpen((prev) => !prev);
             setPendingConfirm(null);
@@ -237,9 +302,11 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
           type="button"
         >
           <span>{currentVersion}</span>
-          {needRestart ? (
+          {hasPendingOp ? (
+            <span aria-hidden="true" className="admin-version-dot updating" />
+          ) : needRestart ? (
             <span aria-hidden="true" className="admin-version-dot restart" />
-          ) : hasUpdate ? (
+          ) : hasUpdate || versionAdvanced ? (
             <span aria-hidden="true" className="admin-version-dot" />
           ) : null}
         </button>
@@ -290,6 +357,15 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
             <div className="admin-version-banner warning" role="status">
               <AlertCircle aria-hidden size={16} style={{ flexShrink: 0, marginTop: 2 }} />
               <span>{status.warning}</span>
+            </div>
+          ) : null}
+
+          {versionAdvanced && status?.currentVersion ? (
+            <div className="admin-version-banner success admin-version-banner-row" role="status">
+              <span>后端已切换至 {status.currentVersion}，点击刷新页面加载最新界面。</span>
+              <Button onClick={() => window.location.reload()} size="sm" variant="outline">
+                刷新页面
+              </Button>
             </div>
           ) : null}
 
@@ -395,6 +471,7 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
                       <Button
                         busy={busyAction === "update"}
                         color="primary"
+                        disabled={hasPendingOp}
                         onClick={() => void handleConfirmExecute()}
                         size="sm"
                         variant="solid"
@@ -404,19 +481,28 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
                     </div>
                   </div>
                 ) : (
-                  <Button
-                    busy={busyAction === "update"}
-                    color="primary"
-                    disabled={Boolean(busyAction)}
-                    onClick={() =>
-                      setPendingConfirm({ kind: "update", targetVersion: targetUpdateVersion })
-                    }
-                    size="sm"
-                    variant="solid"
-                  >
-                    <ArrowUpCircle aria-hidden size={15} />
-                    一键升级到 {targetUpdateVersion}
-                  </Button>
+                  <>
+                    <Button
+                      busy={busyAction === "update"}
+                      color="primary"
+                      disabled={Boolean(busyAction) || hasPendingOp}
+                      onClick={() => {
+                        if (!hasPendingOp) {
+                          setPendingConfirm({ kind: "update", targetVersion: targetUpdateVersion });
+                        }
+                      }}
+                      size="sm"
+                      variant="solid"
+                    >
+                      <ArrowUpCircle aria-hidden size={15} />
+                      一键升级到 {targetUpdateVersion}
+                    </Button>
+                    {hasPendingOp ? (
+                      <p className="admin-version-muted">
+                        当前已有升级或回滚流水线在执行，请等待本次任务完成后再操作。
+                      </p>
+                    ) : null}
+                  </>
                 )
               ) : null}
             </div>
@@ -482,6 +568,7 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
                         <Button
                           busy={busyAction === "rollback"}
                           color="primary"
+                          disabled={hasPendingOp}
                           onClick={() => void handleConfirmExecute()}
                           size="sm"
                           variant="solid"
@@ -500,10 +587,12 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
                       </div>
                       <Button
                         busy={busyAction === "rollback"}
-                        disabled={Boolean(busyAction)}
-                        onClick={() =>
-                          setPendingConfirm({ kind: "rollback", label: "本地上一版本备份 (.backup)" })
-                        }
+                        disabled={Boolean(busyAction) || hasPendingOp}
+                        onClick={() => {
+                          if (!hasPendingOp) {
+                            setPendingConfirm({ kind: "rollback", label: "本地上一版本备份 (.backup)" });
+                          }
+                        }}
                         size="sm"
                         variant="outline"
                       >
@@ -522,14 +611,16 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
                       {!readonlyMode ? (
                         <Button
                           busy={busyAction === "rollback"}
-                          disabled={Boolean(busyAction)}
-                          onClick={() =>
-                            setPendingConfirm({
-                              kind: "rollback",
-                              version: rel.tagName,
-                              label: rel.tagName
-                            })
-                          }
+                          disabled={Boolean(busyAction) || hasPendingOp}
+                          onClick={() => {
+                            if (!hasPendingOp) {
+                              setPendingConfirm({
+                                kind: "rollback",
+                                version: rel.tagName,
+                                label: rel.tagName
+                              });
+                            }
+                          }}
                           size="sm"
                           variant="outline"
                         >

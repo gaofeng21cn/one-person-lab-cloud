@@ -253,3 +253,104 @@ test("AdminVersionBadge hides on customer surface and supports in_place upgrade,
     await demo.close();
   }
 });
+
+test("AdminVersionBadge renders queued/dispatched states, locks concurrent actions, and polls silently until version advances", async () => {
+  const demo = await startConsoleDemoServer();
+  const browser = await launchBrowser();
+
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+
+    // Compress >= 10s polling intervals in browser test so closed-popover background polling fires quickly.
+    await page.addInitScript(() => {
+      const nativeSetInterval = window.setInterval.bind(window);
+      window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+        const nextDelay = typeof timeout === "number" && timeout >= 10_000 ? 60 : timeout;
+        return nativeSetInterval(handler, nextDelay, ...(args as []));
+      }) as typeof window.setInterval;
+    });
+
+    let pollCount = 0;
+    let currentState = makeStatus({
+      currentVersion: "v0.1.37",
+      latestVersion: "v0.1.39",
+      updateMode: "github_workflow",
+      backupAvailable: false,
+      releaseInfo: {
+        tagName: "v0.1.39",
+        name: "OPL Cloud v0.1.39",
+        body: "- UniFi drawer & pipeline hardening",
+        publishedAt: "2026-12-03T00:00:00Z",
+        htmlUrl: "https://github.com/gaofeng21cn/one-person-lab-cloud/releases/tag/v0.1.39"
+      },
+      rollbackVersions: [
+        {
+          tagName: "v0.1.36",
+          name: "OPL Cloud v0.1.36",
+          publishedAt: "2026-12-01T00:00:00Z",
+          htmlUrl: "https://github.com/gaofeng21cn/one-person-lab-cloud/releases/tag/v0.1.36"
+        }
+      ],
+      activeOperation: {
+        kind: "update",
+        targetVersion: "v0.1.39",
+        status: "queued",
+        message: "GitHub Actions 已接收一键升级请求（排队等待中），请等待当前运行完成。",
+        workflowUrl: "https://github.com/gaofeng21cn/opl-instance-medopl/actions/runs/555666",
+        startedAt: "2026-12-03T00:05:00Z"
+      }
+    });
+
+    await page.route("**/api/v2/admin/system/update-status*", async (route) => {
+      pollCount += 1;
+      if (pollCount >= 3) {
+        currentState = makeStatus({
+          currentVersion: "v0.1.39",
+          latestVersion: "v0.1.39",
+          hasUpdate: false,
+          updateMode: "github_workflow",
+          backupAvailable: false,
+          rollbackVersions: [],
+          activeOperation: undefined
+        });
+      }
+      return fulfill(route, currentState);
+    });
+
+    await login(page, demo.origin, true);
+    await page.goto(`${demo.origin}/admin/overview`, { waitUntil: "domcontentloaded" });
+
+    const trigger = page.locator(".admin-version-trigger");
+    await trigger.waitFor({ state: "visible" });
+    await trigger.click();
+
+    const popover = page.getByRole("dialog", { name: "系统版本与升级" });
+    await popover.getByText("排队等待中", { exact: true }).waitFor({ state: "visible" });
+
+    const upgradeBtn = popover.getByRole("button", { name: /一键升级到 v0\.1\.39/ });
+    assert.equal(await upgradeBtn.isDisabled(), true, "upgrade button must be disabled while operation is queued");
+    await popover.getByText(/当前已有升级或回滚流水线在执行/).waitFor({ state: "visible" });
+
+    await popover.getByRole("button", { name: /历史版本与回滚/ }).click();
+    const rollbackBtn = popover.getByRole("button", { name: "回滚到此版本", exact: true });
+    assert.equal(await rollbackBtn.isDisabled(), true, "rollback button must be disabled while operation is queued");
+
+    // Close popover and wait for silent background polling to detect backend v0.1.39 arrival.
+    await popover.getByRole("button", { name: "关闭版本面板" }).click();
+    await page.waitForFunction(() => {
+      const btn = document.querySelector(".admin-version-trigger");
+      return btn?.textContent?.includes("v0.1.39") && btn.classList.contains("version-advanced");
+    });
+
+    await page.locator(".admin-version-trigger").click();
+    const upgradedPopover = page.getByRole("dialog", { name: "系统版本与升级" });
+    await upgradedPopover.getByText(/后端已切换至 v0\.1\.39/).waitFor({ state: "visible" });
+    await upgradedPopover.getByRole("button", { name: "刷新页面", exact: true }).waitFor({ state: "visible" });
+
+    await context.close();
+  } finally {
+    await browser.close();
+    await demo.close();
+  }
+});

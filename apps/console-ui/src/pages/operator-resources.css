@@ -8,14 +8,14 @@
   min-width: 0;
   table-layout: fixed;
 }
-.workspace-col-id { width: 21%; }
-.workspace-col-owner { width: 16%; }
-.workspace-col-plan { width: 14%; }
-.workspace-col-status { width: 19%; }
-.workspace-col-action { width: 94px; }
+.workspace-col-id { width: 20%; }
+.workspace-col-owner { width: 15%; }
+.workspace-col-plan { width: 19%; }
+.workspace-col-status { width: 17%; }
+.workspace-col-action { width: 108px; }
 .workspace-register.operator-workspace-table .ops-table :is(td, th) {
   min-width: 0;
-  padding: 12px 14px;
+  padding: 14px 14px;
   white-space: normal;
   overflow-wrap: anywhere;
   vertical-align: middle;
@@ -73,7 +73,7 @@
 @container (max-width: 740px) {
   .workspace-col-owner { width: 14%; }
   .workspace-col-id { width: 19%; }
-  .workspace-col-action { width: 56px; }
+  .workspace-col-action { width: 68px; }
   .workspace-register.operator-workspace-table .ops-table :is(td, th) { padding: 12px 10px; }
   .workspace-register.operator-workspace-table .ops-table :is(td, th):first-child { padding-left: var(--space-panel-x); }
   .workspace-register.operator-workspace-table .ops-table :is(td, th):last-child { padding-right: var(--space-panel-x); }

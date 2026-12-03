@@ -33,10 +33,6 @@ RUN case "$TARGETARCH" in \
 
 ARG TARGETOS
 ARG GOPROXY=https://proxy.golang.org,direct
-ARG OPL_SOURCE_SHA
-ARG OPL_VERSION=dev
-ARG OPL_BUILD_TYPE=source
-RUN printf '%s' "$OPL_SOURCE_SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "opl_source_sha_invalid" >&2; exit 1; }
 
 WORKDIR /src
 COPY go.mod go.sum /src/
@@ -46,6 +42,10 @@ COPY services /src/services
 COPY apps/console-bff /src/apps/console-bff
 COPY cmd/opl-cloud /src/cmd/opl-cloud
 COPY --from=build /app/dist ./apps/console-bff/internal/webdist/dist
+ARG OPL_SOURCE_SHA
+ARG OPL_VERSION=dev
+ARG OPL_BUILD_TYPE=source
+RUN printf '%s' "$OPL_SOURCE_SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "opl_source_sha_invalid" >&2; exit 1; }
 RUN --mount=type=cache,id=opl-gomod,target=/go/pkg/mod --mount=type=cache,id=opl-gobuild-$TARGETARCH,target=/root/.cache/go-build \
     export CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOPROXY \
     && ldflags="-X opl-cloud/packages/contracts/go.ProductVersion=$OPL_VERSION -X opl-cloud/packages/contracts/go.ProductBuildType=$OPL_BUILD_TYPE -X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" \

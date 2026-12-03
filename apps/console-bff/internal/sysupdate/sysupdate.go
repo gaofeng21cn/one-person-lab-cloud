@@ -30,13 +30,15 @@ import (
 )
 
 const (
-	ModeInPlace      = "in_place"
-	ModeGitHub       = "github_workflow"
-	ModeReadonly     = "readonly"
-	defaultAPIBase   = "https://api.github.com"
-	defaultWorkflow  = "install-upgrade.yml"
-	releaseCacheTTL  = 20 * time.Minute
-	maxDownloadBytes = 256 << 20
+	ModeInPlace          = "in_place"
+	ModeGitHub           = "github_workflow"
+	ModeReadonly         = "readonly"
+	defaultAPIBase       = "https://api.github.com"
+	defaultWorkflow      = "install-upgrade.yml"
+	releaseCacheTTL      = 20 * time.Minute
+	dispatchGraceWindow  = 30 * time.Second
+	dispatchDedupWindow  = 15 * time.Second
+	maxDownloadBytes     = 256 << 20
 )
 
 var repoPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$`)
@@ -117,14 +119,16 @@ type Error struct {
 func (e *Error) Error() string { return e.Message }
 
 type Manager struct {
-	cfg    Config
-	mu     sync.Mutex
-	cache  releaseCache
-	active *ActiveOperation
+	cfg            Config
+	mu             sync.Mutex
+	cache          releaseCache
+	active         *ActiveOperation
+	lastDispatched *ActiveOperation
 }
 
 type releaseCache struct {
 	at       time.Time
+	etag     string
 	latest   ReleaseInfo
 	releases []ReleaseInfo
 }
@@ -211,11 +215,31 @@ func (m *Manager) effectiveMode() (string, string) {
 
 func (m *Manager) Status(ctx context.Context, force bool) (Status, error) {
 	mode, warning := m.effectiveMode()
-	latest, releases, cached, err := m.releases(ctx, force)
+	var (
+		latest   ReleaseInfo
+		releases []ReleaseInfo
+		cached   bool
+		err      error
+		active   *ActiveOperation
+		wg       sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		latest, releases, cached, err = m.releases(ctx, force)
+	}()
+	go func() {
+		defer wg.Done()
+		active = m.activeOperation(ctx, mode)
+	}()
+	wg.Wait()
 	if err != nil {
-		warning = strings.Trim(strings.Join([]string{warning, "GitHub release information is unavailable"}, "; "), "; ")
+		msg := "GitHub release information is unavailable"
+		if latest.TagName != "" {
+			msg = "GitHub release refresh failed, showing cached list"
+		}
+		warning = strings.Trim(strings.Join([]string{warning, msg}, "; "), "; ")
 	}
-	active := m.activeOperation(ctx, mode)
 	result := Status{
 		CurrentVersion: m.cfg.RunningVersion, CurrentSHA: m.cfg.RunningSHA,
 		BuildType: m.cfg.BuildType, UpdateMode: mode, LatestVersion: latest.TagName,
@@ -258,12 +282,20 @@ func (m *Manager) Update(ctx context.Context, target string) (Result, error) {
 		return Result{}, &Error{Code: "update_in_progress", Message: "another system update is already in progress"}
 	}
 	defer m.finish()
+	if mode == ModeGitHub {
+		if m.hasRecentSameDispatch("update", target) || m.remoteActiveOperation(ctx) != nil {
+			return Result{}, &Error{Code: "update_in_progress", Message: "another system update is already in progress"}
+		}
+	}
 	latest, releases, _, err := m.releases(ctx, false)
 	if err != nil {
 		return Result{}, err
 	}
 	if strings.TrimSpace(target) == "" {
 		target = latest.TagName
+	}
+	if mode == ModeGitHub && m.hasRecentSameDispatch("update", target) {
+		return Result{}, &Error{Code: "update_in_progress", Message: "another system update is already in progress"}
 	}
 	release, ok := findRelease(releases, target)
 	if !ok && latest.TagName == target {
@@ -277,11 +309,12 @@ func (m *Manager) Update(ctx context.Context, target string) (Result, error) {
 	}
 	m.setTarget(target)
 	if mode == ModeGitHub {
-		workflowURL, err := m.dispatchWorkflow(ctx, target)
+		workflowURL, err := m.dispatchWorkflow(ctx, target, false)
 		if err != nil {
 			return Result{}, err
 		}
 		m.setWorkflowURL(workflowURL)
+		m.recordDispatched("update", target, "Instance upgrade workflow dispatched", workflowURL)
 		return Result{Status: "dispatched", TargetVersion: target, Message: "Instance upgrade workflow dispatched", WorkflowURL: workflowURL}, nil
 	}
 	if err := m.applyRelease(ctx, release); err != nil {
@@ -313,8 +346,13 @@ func (m *Manager) Rollback(ctx context.Context, target string) (Result, error) {
 		}
 		return Result{Status: "applied", TargetVersion: version, NeedRestart: true, Message: "backup binary restored, restart required"}, nil
 	}
-	if mode == ModeGitHub && strings.TrimSpace(target) == "" {
-		return Result{}, &Error{Code: "version_required", Message: "github_workflow rollback requires an explicit version"}
+	if mode == ModeGitHub {
+		if strings.TrimSpace(target) == "" {
+			return Result{}, &Error{Code: "version_required", Message: "github_workflow rollback requires an explicit version"}
+		}
+		if m.remoteActiveOperation(ctx) != nil {
+			return Result{}, &Error{Code: "update_in_progress", Message: "another system update is already in progress"}
+		}
 	}
 	_, releases, _, err := m.releases(ctx, false)
 	if err != nil {
@@ -326,11 +364,12 @@ func (m *Manager) Rollback(ctx context.Context, target string) (Result, error) {
 	}
 	m.setTarget(target)
 	if mode == ModeGitHub {
-		workflowURL, err := m.dispatchWorkflow(ctx, target)
+		workflowURL, err := m.dispatchWorkflow(ctx, target, true)
 		if err != nil {
 			return Result{}, err
 		}
 		m.setWorkflowURL(workflowURL)
+		m.recordDispatched("rollback", target, "Instance rollback workflow dispatched", workflowURL)
 		return Result{Status: "dispatched", TargetVersion: target, Message: "Instance rollback workflow dispatched", WorkflowURL: workflowURL}, nil
 	}
 	if err := m.applyRelease(ctx, release); err != nil {
@@ -375,6 +414,87 @@ func (m *Manager) setWorkflowURL(value string) {
 	}
 }
 
+func (m *Manager) recordDispatched(kind, target, message, workflowURL string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lastDispatched = &ActiveOperation{
+		Kind:          kind,
+		TargetVersion: target,
+		Status:        "dispatched",
+		Message:       message,
+		WorkflowURL:   workflowURL,
+		StartedAt:     m.cfg.Now().UTC(),
+	}
+}
+
+func (m *Manager) hasRecentSameDispatch(kind, target string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.lastDispatched == nil || m.lastDispatched.Kind != kind {
+		return false
+	}
+	if strings.TrimSpace(target) != "" && m.lastDispatched.TargetVersion != target {
+		return false
+	}
+	return m.cfg.Now().Sub(m.lastDispatched.StartedAt) < dispatchDedupWindow
+}
+
+func isPendingRunStatus(status string) bool {
+	switch status {
+	case "queued", "in_progress", "waiting", "pending", "requested":
+		return true
+	default:
+		return false
+	}
+}
+
+func pendingRunMessage(status string) string {
+	switch status {
+	case "queued":
+		return "Instance workflow is queued"
+	case "waiting", "pending", "requested":
+		return "Instance workflow is waiting to start"
+	default:
+		return "Instance workflow is running"
+	}
+}
+
+func (m *Manager) remoteActiveOperation(ctx context.Context) *ActiveOperation {
+	repo := strings.Trim(m.cfg.Env("OPL_INSTANCE_UPGRADE_REPO"), "/")
+	if repo == "" {
+		return nil
+	}
+	workflow := workflowName(m.cfg.Env("OPL_INSTANCE_UPGRADE_WORKFLOW"))
+	path := "/repos/" + repo + "/actions/workflows/" + url.PathEscape(workflow) + "/runs?branch=main&event=workflow_dispatch&per_page=10"
+	var response struct {
+		WorkflowRuns []workflowRun `json:"workflow_runs"`
+	}
+	if err := m.githubJSONWithToken(ctx, path, &response, m.cfg.Env("OPL_INSTANCE_UPGRADE_TOKEN")); err != nil {
+		return nil
+	}
+	for _, run := range response.WorkflowRuns {
+		if !isPendingRunStatus(run.Status) {
+			continue
+		}
+		started, _ := time.Parse(time.RFC3339, run.Created)
+		op := &ActiveOperation{
+			Kind:        "update",
+			Status:      run.Status,
+			Message:     pendingRunMessage(run.Status),
+			WorkflowURL: run.HTMLURL,
+			StartedAt:   started,
+		}
+		m.mu.Lock()
+		if m.lastDispatched != nil && m.cfg.Now().Sub(m.lastDispatched.StartedAt) <= dispatchGraceWindow {
+			op.Kind = m.lastDispatched.Kind
+			op.TargetVersion = m.lastDispatched.TargetVersion
+		}
+		m.mu.Unlock()
+		return op
+	}
+	return nil
+}
+
 func (m *Manager) activeOperation(ctx context.Context, mode string) *ActiveOperation {
 	m.mu.Lock()
 	local := cloneActive(m.active)
@@ -385,83 +505,120 @@ func (m *Manager) activeOperation(ctx context.Context, mode string) *ActiveOpera
 	if mode != ModeGitHub {
 		return nil
 	}
-	workflow := workflowName(m.cfg.Env("OPL_INSTANCE_UPGRADE_WORKFLOW"))
-	path := "/repos/" + strings.Trim(m.cfg.Env("OPL_INSTANCE_UPGRADE_REPO"), "/") + "/actions/workflows/" + url.PathEscape(workflow) + "/runs?branch=main&event=workflow_dispatch&per_page=10"
-	var response struct {
-		WorkflowRuns []workflowRun `json:"workflow_runs"`
+	if remote := m.remoteActiveOperation(ctx); remote != nil {
+		return remote
 	}
-	if err := m.githubJSON(ctx, path, &response); err != nil {
-		return nil
-	}
-	for _, run := range response.WorkflowRuns {
-		if run.Status == "queued" || run.Status == "in_progress" {
-			started, _ := time.Parse(time.RFC3339, run.Created)
-			return &ActiveOperation{Kind: "update", TargetVersion: "", Status: run.Status, Message: "Instance workflow is running", WorkflowURL: run.HTMLURL, StartedAt: started}
-		}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.lastDispatched != nil && m.cfg.Now().Sub(m.lastDispatched.StartedAt) <= dispatchGraceWindow {
+		return cloneActive(m.lastDispatched)
 	}
 	return nil
 }
 
 func (m *Manager) releases(ctx context.Context, force bool) (ReleaseInfo, []ReleaseInfo, bool, error) {
 	m.mu.Lock()
-	if !force && !m.cache.at.IsZero() && m.cfg.Now().Sub(m.cache.at) < releaseCacheTTL {
-		latest, releases := m.cache.latest, append([]ReleaseInfo(nil), m.cache.releases...)
-		m.mu.Unlock()
-		return latest, releases, true, nil
-	}
+	cachedLatest := m.cache.latest
+	cachedReleases := append([]ReleaseInfo(nil), m.cache.releases...)
+	cachedETag := m.cache.etag
+	fresh := !m.cache.at.IsZero() && m.cfg.Now().Sub(m.cache.at) < releaseCacheTTL
 	m.mu.Unlock()
-	var latestRaw githubRelease
-	if err := m.githubJSON(ctx, "/repos/"+m.cfg.ReleaseRepo+"/releases/latest", &latestRaw); err != nil {
-		return ReleaseInfo{}, nil, false, err
+	if !force && fresh && cachedLatest.TagName != "" {
+		return cachedLatest, cachedReleases, true, nil
 	}
+
 	var listRaw []githubRelease
-	if err := m.githubJSON(ctx, "/repos/"+m.cfg.ReleaseRepo+"/releases?per_page=20", &listRaw); err != nil {
+	etag, notModified, err := m.githubJSONConditional(ctx, "/repos/"+m.cfg.ReleaseRepo+"/releases?per_page=20", &listRaw, cachedETag)
+	if err != nil {
+		if len(cachedReleases) > 0 && cachedLatest.TagName != "" {
+			return cachedLatest, cachedReleases, true, err
+		}
 		return ReleaseInfo{}, nil, false, err
 	}
-	latest := convertRelease(latestRaw)
-	if latestRaw.Draft || latestRaw.Prerelease || !validReleaseTag(latest.TagName) {
-		return ReleaseInfo{}, nil, false, &Error{Code: "release_invalid", Message: "GitHub latest release has an invalid version tag"}
+	if notModified && len(cachedReleases) > 0 && cachedLatest.TagName != "" {
+		m.mu.Lock()
+		m.cache.at = m.cfg.Now()
+		if etag != "" {
+			m.cache.etag = etag
+		}
+		m.mu.Unlock()
+		return cachedLatest, cachedReleases, false, nil
 	}
-	releases := make([]ReleaseInfo, 0, 20)
+
+	releases := make([]ReleaseInfo, 0, len(listRaw))
 	for _, raw := range listRaw {
 		if raw.Draft || raw.Prerelease || !validReleaseTag(raw.TagName) {
 			continue
 		}
 		releases = append(releases, convertRelease(raw))
 	}
-	if _, ok := findRelease(releases, latest.TagName); !ok {
-		releases = append([]ReleaseInfo{latest}, releases...)
+	if len(releases) == 0 {
+		err := &Error{Code: "release_invalid", Message: "GitHub releases contain no valid stable tag"}
+		if len(cachedReleases) > 0 && cachedLatest.TagName != "" {
+			return cachedLatest, cachedReleases, true, err
+		}
+		return ReleaseInfo{}, nil, false, err
 	}
-	m.mu.Lock()
 	sort.SliceStable(releases, func(i, j int) bool { return compareVersions(releases[i].TagName, releases[j].TagName) > 0 })
-	m.cache = releaseCache{at: m.cfg.Now(), latest: latest, releases: releases}
+	latest := releases[0]
+
+	m.mu.Lock()
+	m.cache = releaseCache{
+		at:       m.cfg.Now(),
+		etag:     etag,
+		latest:   latest,
+		releases: append([]ReleaseInfo(nil), releases...),
+	}
 	m.mu.Unlock()
 	return latest, releases, false, nil
 }
 
 func (m *Manager) githubJSON(ctx context.Context, path string, target any) error {
+	return m.githubJSONWithToken(ctx, path, target, "")
+}
+
+func (m *Manager) githubJSONWithToken(ctx context.Context, path string, target any, token string) error {
+	_, _, err := m.githubJSONRequest(ctx, path, target, token, "")
+	return err
+}
+
+func (m *Manager) githubJSONConditional(ctx context.Context, path string, target any, ifNoneMatch string) (string, bool, error) {
+	return m.githubJSONRequest(ctx, path, target, "", ifNoneMatch)
+}
+
+func (m *Manager) githubJSONRequest(ctx context.Context, path string, target any, token, ifNoneMatch string) (string, bool, error) {
 	endpoint, err := m.endpoint(path)
 	if err != nil {
-		return err
+		return "", false, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return err
+		return "", false, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "opl-cloud-system-updater")
+	if token = strings.TrimSpace(token); token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if ifNoneMatch = strings.TrimSpace(ifNoneMatch); ifNoneMatch != "" {
+		req.Header.Set("If-None-Match", ifNoneMatch)
+	}
 	response, err := m.cfg.HTTPClient.Do(req)
 	if err != nil {
-		return &Error{Code: "release_unavailable", Message: err.Error()}
+		return "", false, &Error{Code: "release_unavailable", Message: err.Error()}
 	}
 	defer response.Body.Close()
+	etag := strings.TrimSpace(response.Header.Get("ETag"))
+	if response.StatusCode == http.StatusNotModified && ifNoneMatch != "" {
+		return etag, true, nil
+	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return &Error{Code: "release_unavailable", Message: "GitHub release API returned " + response.Status}
+		return "", false, &Error{Code: "release_unavailable", Message: "GitHub release API returned " + response.Status}
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, 2<<20)).Decode(target); err != nil {
-		return &Error{Code: "release_invalid", Message: err.Error()}
+		return "", false, &Error{Code: "release_invalid", Message: err.Error()}
 	}
-	return nil
+	return etag, false, nil
 }
 
 func (m *Manager) endpoint(path string) (string, error) {
@@ -473,14 +630,18 @@ func (m *Manager) endpoint(path string) (string, error) {
 	return joined, nil
 }
 
-func (m *Manager) dispatchWorkflow(ctx context.Context, target string) (string, error) {
+func (m *Manager) dispatchWorkflow(ctx context.Context, target string, allowDowngrade bool) (string, error) {
 	repo := strings.Trim(m.cfg.Env("OPL_INSTANCE_UPGRADE_REPO"), "/")
 	workflow := workflowName(m.cfg.Env("OPL_INSTANCE_UPGRADE_WORKFLOW"))
 	endpoint, err := m.endpoint("/repos/" + repo + "/actions/workflows/" + url.PathEscape(workflow) + "/dispatches")
 	if err != nil {
 		return "", err
 	}
-	payload := map[string]any{"ref": "main", "inputs": map[string]string{"installation_mode": "upgrade", "release_tag": target}}
+	inputs := map[string]string{"installation_mode": "upgrade", "release_tag": target}
+	if allowDowngrade {
+		inputs["allow_downgrade"] = "true"
+	}
+	payload := map[string]any{"ref": "main", "inputs": inputs}
 	body, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(string(body)))
 	if err != nil {
