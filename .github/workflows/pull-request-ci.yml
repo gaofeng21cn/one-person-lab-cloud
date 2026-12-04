@@ -4,13 +4,16 @@ on:
   pull_request:
     branches:
       - main
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
 
 concurrency:
-  group: pull-request-ci-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'pull_request' && format('pull-request-ci-{0}', github.event.pull_request.number) || format('warm-ci-caches-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PROTOC_GEN_GO_VERSION: "1.36.6"
@@ -48,14 +51,16 @@ jobs:
           node-version: "24"
           cache: npm
 
-      - name: Set up Python
+      - &python
+        name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: "pip"
           cache-dependency-path: packages/contracts/proto/requirements.txt
 
-      - name: Install spec generator toolchain
+      - &spec_toolchain
+        name: Install spec generator toolchain
         run: python3 -m pip install -r packages/contracts/proto/requirements.txt
 
       - &go
@@ -67,7 +72,8 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
 
-      - name: Restore contract generator binaries
+      - &restore_generators
+        name: Restore contract generator binaries
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -75,7 +81,8 @@ jobs:
             ~/go/bin/protoc-gen-go-grpc
           key: ${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go.outputs.go-version }}-contract-generators-protoc-gen-go-${{ env.PROTOC_GEN_GO_VERSION }}-protoc-gen-go-grpc-${{ env.PROTOC_GEN_GO_GRPC_VERSION }}
 
-      - name: Install contract generators
+      - &install_generators
+        name: Install contract generators
         run: |
           go_bin="$(go env GOPATH)/bin"
           if [ -x "$go_bin/protoc-gen-go" ] && [ -x "$go_bin/protoc-gen-go-grpc" ]; then
@@ -252,3 +259,22 @@ jobs:
             process.exit(1);
           }
           NODE
+
+  warm_cache:
+    name: warm-cache
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *node
+      - *python
+      - *spec_toolchain
+      - *go
+      - *restore_generators
+      - *install_generators
+      - *dependencies
+      - name: Check generated contracts and warm generator dependencies
+        run: npm run verify:generated-contracts
+      - name: Warm Go compilation and run database-free tests
+        run: npm run verify:local -- --group go

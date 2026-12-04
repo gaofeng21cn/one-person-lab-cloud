@@ -14,8 +14,7 @@ const workflows = [
   "daily-release.yml",
   "pull-request-ci.yml",
   "release-opl-cloud-image.yml",
-  "whitepaper.yml",
-  "warm-ci-caches.yml"
+  "whitepaper.yml"
 ];
 const inputs = [
   "compose.yaml",

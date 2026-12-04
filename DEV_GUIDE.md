@@ -128,17 +128,16 @@ aggregates every required job and fails on failure, cancellation or skipping.
 protection must still be read back independently; preserving check names does
 not prove it is configured.
 
-On pushes to `main`, [Warm CI Caches](.github/workflows/warm-ci-caches.yml)
+On pushes to `main`, the `warm-cache` job in [Pull Request CI](.github/workflows/pull-request-ci.yml)
 prepares npm/pip and pinned generator caches, verifies generated contracts and
 runs the Go group to populate its
 module/build cache. Producer and PR consumers share the exact action inputs and
 cache keys. PR merge-ref caches cannot be restored by other PRs, so the trusted
 main run supplies the default-branch cache new PRs can read. This adds main-run
 compute and cache transfer/storage costs; it does not cache passing test results.
-An active main cache producer is allowed to finish during subsequent merges.
-Cache preparation is a separate workflow and does not report a PR source-gate
-result. Pull Request CI retains its PR-only trigger and existing cancellation
-policy. First-run cache reuse and speedups require actual GitHub readback after adoption,
+An active main cache producer is allowed to finish during subsequent merges, while
+PR validation jobs remain gated to `pull_request` events with in-progress cancellation.
+First-run cache reuse and speedups require actual GitHub readback after adoption,
 including a new PR's first run, a subsequent run and a dependency-change run.
 
 There is no PR-body governance job or `check:pr-body` invocation. Local results
