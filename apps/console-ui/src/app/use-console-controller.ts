@@ -22,6 +22,7 @@ import {
   readConsoleViewCache,
   writeConsoleViewCache
 } from "./console-read-cache.ts";
+import { safeSameOriginReturnTo } from "../console-model.ts";
 import { parseConsoleRoute, useConsoleRouter, type ConsoleRoute } from "./console-router.ts";
 import type {
   AdminWalletController,
@@ -579,6 +580,12 @@ export function useConsoleController() {
       setIsRefreshing(false);
       setAuthStatus("public");
       setAuthError("");
+      if (route?.kind === "public.home") {
+        const safeReturnTo = safeSameOriginReturnTo(new URLSearchParams(window.location.search).get("return_to"), window.location.origin);
+        if (safeReturnTo) {
+          navigate(`/login?return_to=${encodeURIComponent(safeReturnTo)}`, true);
+        }
+      }
       return;
     }
     if (!sessionRef.current) setAuthStatus("checking");
@@ -711,7 +718,13 @@ export function useConsoleController() {
       if (attempt !== loginAttemptGeneration.current || abortController.signal.aborted || logoutState.current !== "idle" || currentRouteRef.current?.kind !== "public.login") return;
       replaceSession(next);
       setAuthStatus("ready");
-      const requested = new URLSearchParams(window.location.search).get("redirect");
+      const params = new URLSearchParams(window.location.search);
+      const safeReturnTo = safeSameOriginReturnTo(params.get("return_to"), window.location.origin);
+      if (safeReturnTo) {
+        window.location.assign(safeReturnTo);
+        return;
+      }
+      const requested = params.get("redirect");
       navigate(authenticatedRedirect(requested, next.isOperator === true) || "/console/overview");
     } catch (error) {
       if (attempt !== loginAttemptGeneration.current || abortController.signal.aborted) return;

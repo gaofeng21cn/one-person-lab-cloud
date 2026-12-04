@@ -1,0 +1,409 @@
+package httpapi
+
+import (
+	"encoding/base64"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	api "opl-cloud/packages/contracts/go/api"
+)
+
+const oidcTokenMaxBodyBytes = 8192
+
+func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /.well-known/openid-configuration", s.oidcDiscoveryHandler)
+	mux.HandleFunc("GET /.well-known/jwks.json", s.oidcJWKSHandler)
+	mux.HandleFunc("GET /oauth2/authorize", s.oidcAuthorizeHandler)
+	mux.HandleFunc("POST /oauth2/token", s.oidcTokenHandler)
+	mux.HandleFunc("GET /oauth2/userinfo", s.oidcUserInfoHandler)
+}
+
+func (s *Server) oidcDiscoveryHandler(w http.ResponseWriter, r *http.Request) {
+	publisherRequestID(r)
+	if r.URL.RawQuery != "" {
+		writeError(w, http.StatusBadRequest, "invalid_request", "query parameters are not accepted")
+		return
+	}
+	if s.tenant == nil {
+		writeError(w, http.StatusServiceUnavailable, "oidc_unconfigured", "OIDC provider is not configured")
+		return
+	}
+	resp, err := s.tenant.GetOIDCMetadata(r.Context(), &api.GetOIDCMetadataRpcRequest{})
+	if err != nil {
+		writeOIDCOwnerError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"issuer":                                resp.GetIssuer(),
+		"authorization_endpoint":                resp.GetAuthorizationEndpoint(),
+		"token_endpoint":                        resp.GetTokenEndpoint(),
+		"userinfo_endpoint":                     resp.GetUserinfoEndpoint(),
+		"jwks_uri":                              resp.GetJwksUri(),
+		"response_types_supported":              resp.GetResponseTypesSupported(),
+		"subject_types_supported":               resp.GetSubjectTypesSupported(),
+		"id_token_signing_alg_values_supported": resp.GetIdTokenSigningAlgValuesSupported(),
+		"code_challenge_methods_supported":      resp.GetCodeChallengeMethodsSupported(),
+		"scopes_supported":                      resp.GetScopesSupported(),
+		"token_endpoint_auth_methods_supported": resp.GetTokenEndpointAuthMethodsSupported(),
+		"grant_types_supported":                 resp.GetGrantTypesSupported(),
+		"claims_supported":                      resp.GetClaimsSupported(),
+	})
+}
+
+func (s *Server) oidcJWKSHandler(w http.ResponseWriter, r *http.Request) {
+	publisherRequestID(r)
+	if r.URL.RawQuery != "" {
+		writeError(w, http.StatusBadRequest, "invalid_request", "query parameters are not accepted")
+		return
+	}
+	if s.tenant == nil {
+		writeError(w, http.StatusServiceUnavailable, "oidc_unconfigured", "OIDC provider is not configured")
+		return
+	}
+	resp, err := s.tenant.GetOIDCJWKS(r.Context(), &api.GetOIDCJWKSRpcRequest{})
+	if err != nil {
+		writeOIDCOwnerError(w, err)
+		return
+	}
+	keys := make([]map[string]string, 0, len(resp.GetKeys()))
+	for _, k := range resp.GetKeys() {
+		keys = append(keys, map[string]string{
+			"kty": k.GetKty(),
+			"alg": k.GetAlg(),
+			"use": k.GetUse(),
+			"kid": k.GetKid(),
+			"n":   k.GetN(),
+			"e":   k.GetE(),
+		})
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	writeJSON(w, http.StatusOK, map[string]any{"keys": keys})
+}
+
+func hasSingleQueryParam(q url.Values, name string) (string, bool) {
+	vals, exists := q[name]
+	if !exists {
+		return "", true
+	}
+	if len(vals) != 1 {
+		return "", false
+	}
+	return vals[0], true
+}
+
+func (s *Server) oidcAuthorizeHandler(w http.ResponseWriter, r *http.Request) {
+	publisherRequestID(r)
+	w.Header().Set("Cache-Control", "no-store")
+	if s.tenant == nil {
+		writeError(w, http.StatusServiceUnavailable, "oidc_unconfigured", "OIDC provider is not configured")
+		return
+	}
+	q := r.URL.Query()
+	clientID, ok1 := hasSingleQueryParam(q, "client_id")
+	redirectURI, ok2 := hasSingleQueryParam(q, "redirect_uri")
+	responseType, ok3 := hasSingleQueryParam(q, "response_type")
+	scope, ok4 := hasSingleQueryParam(q, "scope")
+	state, ok5 := hasSingleQueryParam(q, "state")
+	nonce, ok6 := hasSingleQueryParam(q, "nonce")
+	codeChallenge, ok7 := hasSingleQueryParam(q, "code_challenge")
+	codeChallengeMethod, ok8 := hasSingleQueryParam(q, "code_challenge_method")
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || !ok7 || !ok8 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "duplicate OAuth2 authorization parameters are not allowed")
+		return
+	}
+	if strings.TrimSpace(clientID) == "" || strings.TrimSpace(redirectURI) == "" ||
+		responseType != "code" || codeChallengeMethod != "S256" || strings.TrimSpace(codeChallenge) == "" ||
+		!slices.ContainsOIDCScopeOpenID(scope) {
+		writeError(w, http.StatusBadRequest, "invalid_request", "valid client_id, redirect_uri, response_type=code, scope containing openid, and PKCE S256 challenge are required")
+		return
+	}
+
+	rpcReq := &api.AuthorizeOIDCRequestRpcRequest{
+		ClientId:            clientID,
+		RedirectUri:         redirectURI,
+		ResponseType:        responseType,
+		Scope:               scope,
+		State:               state,
+		Nonce:               nonce,
+		CodeChallenge:       codeChallenge,
+		CodeChallengeMethod: codeChallengeMethod,
+	}
+	if cookie, err := r.Cookie(SessionCookieName); err == nil && strings.TrimSpace(cookie.Value) != "" {
+		rawCookie := strings.TrimSpace(cookie.Value)
+		rpcReq.SessionId = &rawCookie
+	}
+
+	resp, err := s.tenant.AuthorizeOIDCRequest(r.Context(), rpcReq)
+	if err != nil {
+		writeOIDCOwnerError(w, err)
+		return
+	}
+	// Never redirect when client_id, redirect_uri, or request shape is rejected (Open Redirect defense).
+	if !resp.GetClientValid() {
+		errCode := resp.GetErrorCode()
+		if errCode == "" {
+			errCode = "invalid_request"
+		}
+		writeError(w, http.StatusBadRequest, errCode, resp.GetErrorDescription())
+		return
+	}
+	if resp.GetRequiresLogin() {
+		returnTo := "/oauth2/authorize"
+		if r.URL.RawQuery != "" {
+			returnTo += "?" + r.URL.RawQuery
+		}
+		loginRedirect := "/?return_to=" + url.QueryEscape(returnTo)
+		http.Redirect(w, r, loginRedirect, http.StatusFound)
+		return
+	}
+
+	target, parseErr := url.Parse(redirectURI)
+	if parseErr != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", "invalid redirect_uri")
+		return
+	}
+	params := target.Query()
+	if !resp.GetAllowed() {
+		errCode := resp.GetErrorCode()
+		if errCode == "" {
+			errCode = "access_denied"
+		}
+		params.Set("error", errCode)
+		if resp.GetErrorDescription() != "" {
+			params.Set("error_description", resp.GetErrorDescription())
+		}
+		if state != "" {
+			params.Set("state", state)
+		}
+		target.RawQuery = params.Encode()
+		http.Redirect(w, r, target.String(), http.StatusFound)
+		return
+	}
+
+	params.Set("code", resp.GetCode())
+	if state != "" {
+		params.Set("state", state)
+	}
+	target.RawQuery = params.Encode()
+	http.Redirect(w, r, target.String(), http.StatusFound)
+}
+
+func (ns oidcScopeHelper) ContainsOIDCScopeOpenID(scope string) bool {
+	for _, item := range strings.Fields(scope) {
+		if item == "openid" {
+			return true
+		}
+	}
+	return false
+}
+
+type oidcScopeHelper struct{}
+
+var slices oidcScopeHelper
+
+func parseBasicClientCredentials(authHeader string) (clientID, clientSecret string, ok bool) {
+	encoded, found := strings.CutPrefix(authHeader, "Basic ")
+	if !found {
+		return "", "", false
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
+	if err != nil {
+		return "", "", false
+	}
+	idPart, secretPart, hasColon := strings.Cut(string(raw), ":")
+	if !hasColon {
+		return "", "", false
+	}
+	decodedID, err1 := url.QueryUnescape(idPart)
+	decodedSecret, err2 := url.QueryUnescape(secretPart)
+	if err1 != nil || err2 != nil {
+		return idPart, secretPart, true
+	}
+	return decodedID, decodedSecret, true
+}
+
+func (s *Server) oidcTokenHandler(w http.ResponseWriter, r *http.Request) {
+	publisherRequestID(r)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	if r.URL.RawQuery != "" {
+		writeOIDCTokenError(w, http.StatusBadRequest, "invalid_request", "query parameters are not accepted")
+		return
+	}
+	if _, err := r.Cookie(SessionCookieName); err == nil {
+		writeOIDCTokenError(w, http.StatusUnauthorized, "invalid_client", "token endpoint does not accept browser session cookies")
+		return
+	}
+	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || contentType != "application/x-www-form-urlencoded" {
+		writeOIDCTokenError(w, http.StatusBadRequest, "invalid_request", "application/x-www-form-urlencoded content type required")
+		return
+	}
+	rawBody, readErr := io.ReadAll(io.LimitReader(r.Body, oidcTokenMaxBodyBytes+1))
+	if readErr != nil || len(rawBody) == 0 || len(rawBody) > oidcTokenMaxBodyBytes {
+		writeOIDCTokenError(w, http.StatusBadRequest, "invalid_request", "invalid form body")
+		return
+	}
+	form, parseErr := url.ParseQuery(string(rawBody))
+	if parseErr != nil {
+		writeOIDCTokenError(w, http.StatusBadRequest, "invalid_request", "malformed form body")
+		return
+	}
+
+	authHeaders := r.Header.Values("Authorization")
+	if len(authHeaders) > 1 {
+		writeOIDCTokenError(w, http.StatusUnauthorized, "invalid_client", "duplicate Authorization header")
+		return
+	}
+	clientID := strings.TrimSpace(form.Get("client_id"))
+	clientSecret := form.Get("client_secret")
+	if len(authHeaders) == 1 {
+		basicID, basicSecret, ok := parseBasicClientCredentials(authHeaders[0])
+		if !ok || strings.TrimSpace(basicID) == "" {
+			w.Header().Set("WWW-Authenticate", `Basic realm="OPL Cloud OIDC"`)
+			writeOIDCTokenError(w, http.StatusUnauthorized, "invalid_client", "invalid Basic client credentials")
+			return
+		}
+		if (clientID != "" && clientID != basicID) || clientSecret != "" {
+			writeOIDCTokenError(w, http.StatusBadRequest, "invalid_request", "do not mix Basic and form client credentials")
+			return
+		}
+		clientID = basicID
+		clientSecret = basicSecret
+	}
+
+	if s.tenant == nil {
+		writeError(w, http.StatusServiceUnavailable, "oidc_unconfigured", "OIDC provider is not configured")
+		return
+	}
+	resp, err := s.tenant.ExchangeOIDCCode(r.Context(), &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    form.Get("grant_type"),
+		Code:         form.Get("code"),
+		ClientId:     clientID,
+		ClientSecret: clientSecret,
+		RedirectUri:  form.Get("redirect_uri"),
+		CodeVerifier: form.Get("code_verifier"),
+	})
+	clientSecret = ""
+	if err != nil {
+		st, _ := status.FromError(err)
+		switch st.Code() {
+		case codes.FailedPrecondition:
+			writeError(w, http.StatusServiceUnavailable, "oidc_unconfigured", "OIDC provider is not configured")
+		case codes.Unauthenticated:
+			w.Header().Set("WWW-Authenticate", `Basic realm="OPL Cloud OIDC"`)
+			writeOIDCTokenError(w, http.StatusUnauthorized, "invalid_client", "client authentication failed")
+		case codes.InvalidArgument:
+			code := st.Message()
+			if code != "unsupported_grant_type" {
+				code = "invalid_request"
+			}
+			writeOIDCTokenError(w, http.StatusBadRequest, code, "invalid token request")
+		case codes.PermissionDenied:
+			writeOIDCTokenError(w, http.StatusBadRequest, "invalid_grant", "authorization code, PKCE verifier, or entitlement rejected")
+		default:
+			writeError(w, http.StatusServiceUnavailable, "service_unavailable", "OIDC token exchange unavailable")
+		}
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"access_token": resp.GetAccessToken(),
+		"token_type":   resp.GetTokenType(),
+		"expires_in":   resp.GetExpiresIn(),
+		"id_token":     resp.GetIdToken(),
+		"scope":        resp.GetScope(),
+	})
+}
+
+func (s *Server) oidcUserInfoHandler(w http.ResponseWriter, r *http.Request) {
+	publisherRequestID(r)
+	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.RawQuery != "" {
+		writeError(w, http.StatusBadRequest, "invalid_request", "access_token in query parameters is forbidden")
+		return
+	}
+	if _, err := r.Cookie(SessionCookieName); err == nil {
+		writeError(w, http.StatusUnauthorized, "invalid_token", "userinfo endpoint requires Bearer token without session cookies")
+		return
+	}
+	authHeaders := r.Header.Values("Authorization")
+	if len(authHeaders) != 1 {
+		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_request"`)
+		writeError(w, http.StatusUnauthorized, "invalid_token", "Bearer access token required")
+		return
+	}
+	bearer, ok := strings.CutPrefix(authHeaders[0], "Bearer ")
+	bearer = strings.TrimSpace(bearer)
+	if !ok || bearer == "" || strings.ContainsAny(bearer, " \t\r\n") {
+		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		writeError(w, http.StatusUnauthorized, "invalid_token", "valid Bearer access token required")
+		return
+	}
+	if s.tenant == nil {
+		writeError(w, http.StatusServiceUnavailable, "oidc_unconfigured", "OIDC provider is not configured")
+		return
+	}
+	resp, err := s.tenant.GetOIDCUserInfo(r.Context(), &api.GetOIDCUserInfoRpcRequest{AccessToken: bearer})
+	if err != nil {
+		st, _ := status.FromError(err)
+		if st.Code() == codes.FailedPrecondition {
+			writeError(w, http.StatusServiceUnavailable, "oidc_unconfigured", "OIDC provider is not configured")
+			return
+		}
+		if st.Code() == codes.Unauthenticated {
+			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+			writeError(w, http.StatusUnauthorized, "invalid_token", "access token expired, revoked, or unauthorized")
+			return
+		}
+		writeError(w, http.StatusServiceUnavailable, "service_unavailable", "OIDC userinfo unavailable")
+		return
+	}
+	limits := map[string]any{}
+	if resp.GetOplLimits() != nil {
+		limits = resp.GetOplLimits().AsMap()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"sub":                resp.GetSub(),
+		"email":              resp.GetEmail(),
+		"email_verified":     resp.GetEmailVerified(),
+		"name":               resp.GetName(),
+		"preferred_username": resp.GetPreferredUsername(),
+		"opl_role":           resp.GetOplRole(),
+		"opl_limits":         limits,
+	})
+}
+
+func writeOIDCTokenError(w http.ResponseWriter, statusCode int, oauthErr, description string) {
+	writeJSON(w, statusCode, map[string]any{
+		"error":             oauthErr,
+		"error_description": description,
+	})
+}
+
+func writeOIDCOwnerError(w http.ResponseWriter, err error) {
+	st, ok := status.FromError(err)
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "service_unavailable", "CloudIdentity owner unavailable")
+		return
+	}
+	switch st.Code() {
+	case codes.FailedPrecondition:
+		writeError(w, http.StatusServiceUnavailable, "oidc_unconfigured", "OIDC provider is not configured")
+	case codes.InvalidArgument:
+		writeError(w, http.StatusBadRequest, "invalid_request", st.Message())
+	case codes.Unauthenticated:
+		writeError(w, http.StatusUnauthorized, "unauthorized", st.Message())
+	case codes.PermissionDenied:
+		writeError(w, http.StatusForbidden, "access_denied", st.Message())
+	default:
+		writeError(w, http.StatusServiceUnavailable, "service_unavailable", st.Message())
+	}
+}

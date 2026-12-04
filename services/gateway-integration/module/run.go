@@ -134,6 +134,11 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 			return err
 		}
 		s.ConfigureServiceGrants(catalog, grantSigner)
+		oidcProvider, err := identity.ConfigureOIDCFromEnv(env.Env)
+		if err != nil {
+			return err
+		}
+		s.ConfigureOIDC(oidcProvider)
 		s.ConfigureSegmentDefaultRules(identity.ParseSegmentDefaultRulesFromEnv(env.Env))
 		if fabricAddr, fabricToken := strings.TrimSpace(env.Env("OPL_FABRIC_ADDR")), strings.TrimSpace(env.Env("OPL_FABRIC_TOKEN")); fabricAddr != "" && fabricToken != "" {
 			options, err := config.TLS.DialOptions(owneridentity.Tenant.Service(), owneridentity.Fabric.Service(), fabricToken)
