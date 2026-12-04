@@ -126,7 +126,7 @@ func (s *Server) callerAccountEntitlementsHandler(w http.ResponseWriter, r *http
 	if packagesErr != nil {
 		packagesSection = map[string]any{"available": false, "reasonCode": "owner_unavailable", "catalogConfigured": false, "items": []any{}}
 	} else {
-		catalogConfigured, pkgItems := s.projectCallerSoftwareItems(packagesResp)
+		catalogConfigured, pkgItems := s.projectCallerSoftwareItemsContext(r.Context(), packagesResp)
 		packagesSection = map[string]any{
 			"available":         true,
 			"catalogConfigured": catalogConfigured,
