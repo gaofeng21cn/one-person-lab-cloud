@@ -310,10 +310,14 @@ func parseAdditionalOIDCPublicKeys(raw string) ([]*api.OIDCJWK, error) {
 				return nil, fmt.Errorf("decode additional OIDC JWK n: %w", err)
 			}
 			eBytes, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(item.E))
-			if err != nil || len(eBytes) == 0 || len(eBytes) > 8 {
+			if err != nil || len(eBytes) == 0 || len(eBytes) > 4 {
 				return nil, errors.New("invalid additional OIDC JWK exponent")
 			}
-			eVal := int(new(big.Int).SetBytes(eBytes).Int64())
+			eBig := new(big.Int).SetBytes(eBytes)
+			if !eBig.IsInt64() || eBig.Int64() < 3 || eBig.Int64() > (1<<31-1) || eBig.Int64()%2 == 0 {
+				return nil, errors.New("invalid additional OIDC JWK exponent")
+			}
+			eVal := int(eBig.Int64())
 			pub := &rsa.PublicKey{N: new(big.Int).SetBytes(nBytes), E: eVal}
 			jwk, err := rsaPublicJWK(pub, item.Kid)
 			if err != nil {
@@ -493,6 +497,14 @@ func randomURLToken(numBytes int) (string, error) {
 func pkceS256Challenge(verifier string) string {
 	sum := sha256.Sum256([]byte(verifier))
 	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+type oidcSessionRefValidator interface {
+	IsSessionRefActive(ctx context.Context, sessionRef string, actorID int64) (bool, error)
+}
+
+func oidcScopeHas(scopeRaw, target string) bool {
+	return slices.Contains(strings.Fields(scopeRaw), target)
 }
 
 func normalizeOIDCScopes(raw string, allowed []string) []string {
@@ -716,19 +728,23 @@ func (p *OIDCProvider) resolveOIDCSubject(ctx context.Context, actorID int64, cl
 	return profile, role, limits, nil
 }
 
-func (p *OIDCProvider) issueOIDCIDToken(now time.Time, client OIDCClientConfig, profile OIDCSubjectProfile, role string, limits map[string]any, nonce string) (string, error) {
+func (p *OIDCProvider) issueOIDCIDToken(now time.Time, client OIDCClientConfig, profile OIDCSubjectProfile, role string, limits map[string]any, nonce, scope string) (string, error) {
 	idClaims := map[string]any{
-		"iss":                p.issuer,
-		"sub":                strconv.FormatInt(profile.ActorID, 10),
-		"aud":                client.ClientID,
-		"iat":                now.Unix(),
-		"exp":                now.Add(oidcIDTokenTTL).Unix(),
-		"email":              profile.Email,
-		"email_verified":     profile.Email != "",
-		"name":               profile.Name,
-		"preferred_username": profile.PreferredUsername,
-		"opl_role":           role,
-		"opl_limits":         limits,
+		"iss":        p.issuer,
+		"sub":        strconv.FormatInt(profile.ActorID, 10),
+		"aud":        client.ClientID,
+		"iat":        now.Unix(),
+		"exp":        now.Add(oidcIDTokenTTL).Unix(),
+		"opl_role":   role,
+		"opl_limits": limits,
+	}
+	if oidcScopeHas(scope, "email") {
+		idClaims["email"] = profile.Email
+		idClaims["email_verified"] = profile.Email != ""
+	}
+	if oidcScopeHas(scope, "profile") {
+		idClaims["name"] = profile.Name
+		idClaims["preferred_username"] = profile.PreferredUsername
 	}
 	if nonce != "" {
 		idClaims["nonce"] = nonce
@@ -845,7 +861,7 @@ func (p *OIDCProvider) exchangeOIDCRefreshToken(ctx context.Context, r *api.Exch
 	}
 	var idToken string
 	if slices.Contains(strings.Fields(scope), "openid") {
-		idToken, err = p.issueOIDCIDToken(now, client, profile, role, limits, "")
+		idToken, err = p.issueOIDCIDToken(now, client, profile, role, limits, "", scope)
 		if err != nil {
 			return nil, err
 		}
@@ -905,6 +921,17 @@ func (s *Service) ExchangeOIDCCode(ctx context.Context, r *api.ExchangeOIDCCodeR
 	if subtle.ConstantTimeCompare([]byte(expectedChallenge), []byte(codeRec.CodeChallenge)) != 1 {
 		return nil, status.Error(codes.PermissionDenied, "invalid_grant")
 	}
+	if codeRec.SessionID != "" {
+		if validator, ok := p.backend.(oidcSessionRefValidator); ok {
+			sessActive, sessErr := validator.IsSessionRefActive(ctx, codeRec.SessionID, codeRec.ActorID)
+			if sessErr != nil {
+				return nil, status.Error(codes.Unavailable, "failed to verify originating session")
+			}
+			if !sessActive {
+				return nil, status.Error(codes.PermissionDenied, "invalid_grant")
+			}
+		}
+	}
 
 	profile, role, limits, err := p.resolveOIDCSubject(ctx, codeRec.ActorID, client, now)
 	if err != nil {
@@ -924,7 +951,7 @@ func (s *Service) ExchangeOIDCCode(ctx context.Context, r *api.ExchangeOIDCCodeR
 	}
 	var idToken string
 	if slices.Contains(strings.Fields(codeRec.Scope), "openid") {
-		idToken, err = p.issueOIDCIDToken(now, client, profile, role, limits, codeRec.Nonce)
+		idToken, err = p.issueOIDCIDToken(now, client, profile, role, limits, codeRec.Nonce, codeRec.Scope)
 		if err != nil {
 			return nil, err
 		}
@@ -988,15 +1015,20 @@ func (s *Service) GetOIDCUserInfo(ctx context.Context, r *api.GetOIDCUserInfoRpc
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to encode opl_limits")
 	}
-	return &api.OIDCUserInfoResponse{
-		Sub:               strconv.FormatInt(profile.ActorID, 10),
-		Email:             profile.Email,
-		EmailVerified:     profile.Email != "",
-		Name:              profile.Name,
-		PreferredUsername: profile.PreferredUsername,
-		OplRole:           role,
-		OplLimits:         limitsStruct,
-	}, nil
+	resp := &api.OIDCUserInfoResponse{
+		Sub:       strconv.FormatInt(profile.ActorID, 10),
+		OplRole:   role,
+		OplLimits: limitsStruct,
+	}
+	if oidcScopeHas(tokenRec.Scope, "email") {
+		resp.Email = profile.Email
+		resp.EmailVerified = profile.Email != ""
+	}
+	if oidcScopeHas(tokenRec.Scope, "profile") {
+		resp.Name = profile.Name
+		resp.PreferredUsername = profile.PreferredUsername
+	}
+	return resp, nil
 }
 
 type postgresOIDCBackend struct {
@@ -1108,12 +1140,38 @@ func (b *postgresOIDCBackend) ConsumeRefreshToken(ctx context.Context, tokenHash
 		tokenHash,
 	).Scan(&rec.FamilyID, &rec.ClientID, &rec.ActorID, &rec.Scope, &rec.ExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
+		// OAuth 2.1 refresh-token rotation replay defense: if a previously consumed
+		// refresh token is replayed, revoke the entire token family immediately.
+		_, _ = b.svc.DB.ExecContext(ctx, `
+			UPDATE tenant.oidc_refresh_tokens
+			SET revoked_at = NOW()
+			WHERE family_id = (
+				SELECT family_id FROM tenant.oidc_refresh_tokens
+				WHERE token_hash = $1 AND consumed_at IS NOT NULL
+			) AND revoked_at IS NULL`, tokenHash)
 		return OIDCRefreshTokenRecord{}, false, nil
 	}
 	if err != nil {
 		return OIDCRefreshTokenRecord{}, false, err
 	}
 	return rec, true, nil
+}
+
+func (b *postgresOIDCBackend) IsSessionRefActive(ctx context.Context, sessionRef string, actorID int64) (bool, error) {
+	if strings.TrimSpace(sessionRef) == "" {
+		return false, nil
+	}
+	sess, _, _, err := b.svc.session(ctx, sessionRef)
+	if err != nil {
+		switch status.Code(err) {
+		case codes.Unauthenticated, codes.PermissionDenied, codes.NotFound, codes.FailedPrecondition:
+			return false, nil
+		default:
+			return false, err
+		}
+	}
+	gotActor, parseErr := strconv.ParseInt(strings.TrimSpace(sess.GetActorId()), 10, 64)
+	return parseErr == nil && gotActor == actorID, nil
 }
 
 func (b *postgresOIDCBackend) ResolveSessionSubject(ctx context.Context, rawSessionCookie string) (string, OIDCSubjectProfile, bool, error) {
@@ -1359,6 +1417,21 @@ func (m *MemoryOIDCBackend) PutSession(rawCookie string, actorID int64) {
 	m.sessions[owneridentity.SessionReference(rawCookie)] = actorID
 }
 
+// DeleteSession revokes a raw opl_console_session cookie value from the in-memory store.
+func (m *MemoryOIDCBackend) DeleteSession(rawCookie string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.sessions, owneridentity.SessionReference(rawCookie))
+}
+
+// IsSessionRefActive checks whether a previously resolved sessionRef remains active for actorID.
+func (m *MemoryOIDCBackend) IsSessionRefActive(_ context.Context, sessionRef string, actorID int64) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	got, ok := m.sessions[sessionRef]
+	return ok && got == actorID, nil
+}
+
 // SetEntitlement sets an explicit service entitlement row for (actorID, serviceID).
 func (m *MemoryOIDCBackend) SetEntitlement(actorID int64, serviceID string, ent MemoryOIDCEntitlement) {
 	m.mu.Lock()
@@ -1424,7 +1497,19 @@ func (m *MemoryOIDCBackend) ConsumeRefreshToken(_ context.Context, tokenHash str
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	entry, ok := m.refreshTokens[tokenHash]
-	if !ok || entry.consumed || entry.revoked || !entry.rec.ExpiresAt.After(now) {
+	if !ok {
+		return OIDCRefreshTokenRecord{}, false, nil
+	}
+	if entry.consumed {
+		for k, v := range m.refreshTokens {
+			if v.rec.FamilyID == entry.rec.FamilyID && !v.revoked {
+				v.revoked = true
+				m.refreshTokens[k] = v
+			}
+		}
+		return OIDCRefreshTokenRecord{}, false, nil
+	}
+	if entry.revoked || !entry.rec.ExpiresAt.After(now) {
 		return OIDCRefreshTokenRecord{}, false, nil
 	}
 	entry.consumed = true

@@ -212,8 +212,8 @@ func parseBasicClientCredentials(authHeader string) (clientID, clientSecret stri
 	if !hasColon {
 		return "", "", false
 	}
-	decodedID, err1 := url.QueryUnescape(idPart)
-	decodedSecret, err2 := url.QueryUnescape(secretPart)
+	decodedID, err1 := url.PathUnescape(idPart)
+	decodedSecret, err2 := url.PathUnescape(secretPart)
 	if err1 != nil || err2 != nil {
 		return idPart, secretPart, true
 	}

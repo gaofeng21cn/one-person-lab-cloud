@@ -349,6 +349,38 @@ func localDockerNextProjectID(projectID uint32) uint32 {
 	return projectID
 }
 
+func repairLocalDockerQuotaLockPerm(dirfd int) error {
+	var info unix.Stat_t
+	if err := unix.Fstatat(dirfd, localDockerStorageQuotaLockFile, &info, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return err
+	}
+	if info.Mode&unix.S_IFMT != unix.S_IFREG || info.Mode&0600 == 0600 {
+		return fmt.Errorf("local_docker_storage_quota_lock_invalid")
+	}
+	err := unix.Fchmodat(dirfd, localDockerStorageQuotaLockFile, 0600, unix.AT_SYMLINK_NOFOLLOW)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, unix.EOPNOTSUPP) && !errors.Is(err, unix.ENOTSUP) && !errors.Is(err, unix.EINVAL) {
+		return err
+	}
+	// Linux kernels < 6.6 reject AT_SYMLINK_NOFOLLOW in fchmodat; pin the inode via O_PATH|O_NOFOLLOW.
+	const linuxOPath = 0x200000
+	pfd, openErr := unix.Openat(dirfd, localDockerStorageQuotaLockFile, linuxOPath|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if openErr != nil {
+		return openErr
+	}
+	defer unix.Close(pfd)
+	var pinned unix.Stat_t
+	if statErr := unix.Fstat(pfd, &pinned); statErr != nil {
+		return statErr
+	}
+	if pinned.Mode&unix.S_IFMT != unix.S_IFREG || pinned.Dev != info.Dev || pinned.Ino != info.Ino {
+		return fmt.Errorf("local_docker_storage_quota_lock_invalid")
+	}
+	return unix.Chmod(fmt.Sprintf("/proc/self/fd/%d", pfd), 0600)
+}
+
 func openLocalDockerStorageQuotaLock(root *os.Root) (*os.File, error) {
 	directory, err := root.Open(".")
 	if err != nil {
@@ -360,10 +392,7 @@ func openLocalDockerStorageQuotaLock(root *os.Root) (*os.File, error) {
 	const flags = unix.O_RDONLY | unix.O_CREAT | unix.O_NOFOLLOW | unix.O_NONBLOCK | unix.O_CLOEXEC
 	fd, err := unix.Openat(dirfd, localDockerStorageQuotaLockFile, flags, 0600)
 	if errors.Is(err, unix.EACCES) {
-		var info unix.Stat_t
-		if unix.Fstatat(dirfd, localDockerStorageQuotaLockFile, &info, unix.AT_SYMLINK_NOFOLLOW) == nil &&
-			info.Mode&unix.S_IFMT == unix.S_IFREG && info.Mode&0600 != 0600 &&
-			unix.Fchmodat(dirfd, localDockerStorageQuotaLockFile, 0600, unix.AT_SYMLINK_NOFOLLOW) == nil {
+		if repairLocalDockerQuotaLockPerm(dirfd) == nil {
 			fd, err = unix.Openat(dirfd, localDockerStorageQuotaLockFile, flags, 0600)
 		}
 	}

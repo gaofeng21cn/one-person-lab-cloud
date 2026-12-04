@@ -190,6 +190,9 @@ func describeServerlessDiskConfigQuota(ctx context.Context, credential *common.C
 }
 
 func diskConfigQuotaAllowsZone(configs []*cbs.DiskConfig, zone string, sizeGB uint64) bool {
+	if sizeGB == 0 {
+		return false
+	}
 	// With no CBS evidence, the caller still requires a ready node and a successful dry run.
 	if len(configs) == 0 {
 		return true
@@ -203,6 +206,13 @@ func diskConfigQuotaAllowsZone(configs []*cbs.DiskConfig, zone string, sizeGB ui
 
 func (p *TencentServerlessProvider) checkServerlessCapacityZones(ctx context.Context, placement ServerlessPlacement, client kubernetes.Interface, nodes []corev1.Node, quota *cbs.DescribeDiskConfigQuotaResponse, quotaErr error) ([]ServerlessCapacityZone, error) {
 	target, pkg := placement.Target, placement.Package
+	if pkg.StorageSizeGB <= 0 {
+		zoneAvailability := make([]ServerlessCapacityZone, 0, len(target.Zones))
+		for _, zone := range target.Zones {
+			zoneAvailability = append(zoneAvailability, ServerlessCapacityZone{Zone: zone})
+		}
+		return zoneAvailability, nil
+	}
 	var configs []*cbs.DiskConfig
 	if quotaErr == nil && quota != nil && quota.Response != nil {
 		configs = quota.Response.DiskConfigSet
