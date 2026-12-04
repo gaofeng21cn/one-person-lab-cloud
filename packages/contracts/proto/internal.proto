@@ -2164,6 +2164,93 @@ message ServiceGrantJWKSResponse {
  repeated ServiceGrantJWK keys = 1;
 }
 
+message GetOIDCMetadataRpcRequest {
+ optional string issuer_hint = 1;
+}
+
+message OIDCMetadataResponse {
+ string issuer = 1;
+ string authorization_endpoint = 2;
+ string token_endpoint = 3;
+ string userinfo_endpoint = 4;
+ string jwks_uri = 5;
+ repeated string response_types_supported = 6;
+ repeated string subject_types_supported = 7;
+ repeated string id_token_signing_alg_values_supported = 8;
+ repeated string code_challenge_methods_supported = 9;
+ repeated string scopes_supported = 10;
+ repeated string token_endpoint_auth_methods_supported = 11;
+ repeated string grant_types_supported = 12;
+ repeated string claims_supported = 13;
+}
+
+message GetOIDCJWKSRpcRequest {}
+
+message OIDCJWK {
+ string kty = 1;
+ string alg = 2;
+ string use = 3;
+ string kid = 4;
+ string n = 5;
+ string e = 6;
+}
+
+message OIDCJWKSResponse {
+ repeated OIDCJWK keys = 1;
+}
+
+message AuthorizeOIDCRequestRpcRequest {
+ optional string session_id = 1;
+ string client_id = 2;
+ string redirect_uri = 3;
+ string response_type = 4;
+ string scope = 5;
+ string state = 6;
+ string nonce = 7;
+ string code_challenge = 8;
+ string code_challenge_method = 9;
+}
+
+message AuthorizeOIDCResponse {
+ bool client_valid = 1;
+ bool requires_login = 2;
+ bool allowed = 3;
+ string code = 4;
+ string error_code = 5;
+ string error_description = 6;
+}
+
+message ExchangeOIDCCodeRpcRequest {
+ string grant_type = 1;
+ string code = 2;
+ string client_id = 3;
+ string client_secret = 4;
+ string redirect_uri = 5;
+ string code_verifier = 6;
+}
+
+message ExchangeOIDCCodeResponse {
+ string access_token = 1;
+ string token_type = 2;
+ int64 expires_in = 3;
+ string id_token = 4;
+ string scope = 5;
+}
+
+message GetOIDCUserInfoRpcRequest {
+ string access_token = 1;
+}
+
+message OIDCUserInfoResponse {
+ string sub = 1;
+ string email = 2;
+ bool email_verified = 3;
+ string name = 4;
+ string preferred_username = 5;
+ string opl_role = 6;
+ google.protobuf.Struct opl_limits = 7;
+}
+
 message SetServiceEntitlementRequest {
  string confirmation_account_id = 1;
  bool enabled = 2;
@@ -2867,6 +2954,11 @@ service TenantProductService {
  rpc ListWorkspacePurchaseEligibility(ListWorkspacePurchaseEligibilityRpcRequest) returns (WorkspacePurchaseEligibilityList);
  rpc IssueServiceGrant(IssueServiceGrantRpcRequest) returns (ServiceGrantResponse);
  rpc GetServiceGrantJWKS(GetServiceGrantJWKSRpcRequest) returns (ServiceGrantJWKSResponse);
+ rpc GetOIDCMetadata(GetOIDCMetadataRpcRequest) returns (OIDCMetadataResponse);
+ rpc GetOIDCJWKS(GetOIDCJWKSRpcRequest) returns (OIDCJWKSResponse);
+ rpc AuthorizeOIDCRequest(AuthorizeOIDCRequestRpcRequest) returns (AuthorizeOIDCResponse);
+ rpc ExchangeOIDCCode(ExchangeOIDCCodeRpcRequest) returns (ExchangeOIDCCodeResponse);
+ rpc GetOIDCUserInfo(GetOIDCUserInfoRpcRequest) returns (OIDCUserInfoResponse);
  rpc SetServiceEntitlement(SetServiceEntitlementRpcRequest) returns (ServiceEntitlementCommand);
  rpc ListServiceEntitlements(ListServiceEntitlementsRpcRequest) returns (ServiceEntitlementList);
  rpc ListOperatorAccounts(ListOperatorAccountsRpcRequest) returns (OperatorGatewayAccountPage);

@@ -142,6 +142,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerOperatorPurchaseEligibilityRoutes(mux)
 	s.registerOperatorServiceEntitlementRoutes(mux)
 	s.registerClientServiceGrantRoutes(mux)
+	s.registerOIDCRoutes(mux)
 	s.registerOperatorPlatformAdminRoutes(mux)
 	s.registerOperatorLinkRelayRoutes(mux)
 	s.registerAdminSystemRoutes(mux)

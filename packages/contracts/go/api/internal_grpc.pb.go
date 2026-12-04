@@ -51,6 +51,11 @@ const (
 	TenantProductService_ListWorkspacePurchaseEligibility_FullMethodName       = "/opl.cloud.api.TenantProductService/ListWorkspacePurchaseEligibility"
 	TenantProductService_IssueServiceGrant_FullMethodName                      = "/opl.cloud.api.TenantProductService/IssueServiceGrant"
 	TenantProductService_GetServiceGrantJWKS_FullMethodName                    = "/opl.cloud.api.TenantProductService/GetServiceGrantJWKS"
+	TenantProductService_GetOIDCMetadata_FullMethodName                        = "/opl.cloud.api.TenantProductService/GetOIDCMetadata"
+	TenantProductService_GetOIDCJWKS_FullMethodName                            = "/opl.cloud.api.TenantProductService/GetOIDCJWKS"
+	TenantProductService_AuthorizeOIDCRequest_FullMethodName                   = "/opl.cloud.api.TenantProductService/AuthorizeOIDCRequest"
+	TenantProductService_ExchangeOIDCCode_FullMethodName                       = "/opl.cloud.api.TenantProductService/ExchangeOIDCCode"
+	TenantProductService_GetOIDCUserInfo_FullMethodName                        = "/opl.cloud.api.TenantProductService/GetOIDCUserInfo"
 	TenantProductService_SetServiceEntitlement_FullMethodName                  = "/opl.cloud.api.TenantProductService/SetServiceEntitlement"
 	TenantProductService_ListServiceEntitlements_FullMethodName                = "/opl.cloud.api.TenantProductService/ListServiceEntitlements"
 	TenantProductService_ListOperatorAccounts_FullMethodName                   = "/opl.cloud.api.TenantProductService/ListOperatorAccounts"
@@ -107,6 +112,11 @@ type TenantProductServiceClient interface {
 	ListWorkspacePurchaseEligibility(ctx context.Context, in *ListWorkspacePurchaseEligibilityRpcRequest, opts ...grpc.CallOption) (*WorkspacePurchaseEligibilityList, error)
 	IssueServiceGrant(ctx context.Context, in *IssueServiceGrantRpcRequest, opts ...grpc.CallOption) (*ServiceGrantResponse, error)
 	GetServiceGrantJWKS(ctx context.Context, in *GetServiceGrantJWKSRpcRequest, opts ...grpc.CallOption) (*ServiceGrantJWKSResponse, error)
+	GetOIDCMetadata(ctx context.Context, in *GetOIDCMetadataRpcRequest, opts ...grpc.CallOption) (*OIDCMetadataResponse, error)
+	GetOIDCJWKS(ctx context.Context, in *GetOIDCJWKSRpcRequest, opts ...grpc.CallOption) (*OIDCJWKSResponse, error)
+	AuthorizeOIDCRequest(ctx context.Context, in *AuthorizeOIDCRequestRpcRequest, opts ...grpc.CallOption) (*AuthorizeOIDCResponse, error)
+	ExchangeOIDCCode(ctx context.Context, in *ExchangeOIDCCodeRpcRequest, opts ...grpc.CallOption) (*ExchangeOIDCCodeResponse, error)
+	GetOIDCUserInfo(ctx context.Context, in *GetOIDCUserInfoRpcRequest, opts ...grpc.CallOption) (*OIDCUserInfoResponse, error)
 	SetServiceEntitlement(ctx context.Context, in *SetServiceEntitlementRpcRequest, opts ...grpc.CallOption) (*ServiceEntitlementCommand, error)
 	ListServiceEntitlements(ctx context.Context, in *ListServiceEntitlementsRpcRequest, opts ...grpc.CallOption) (*ServiceEntitlementList, error)
 	ListOperatorAccounts(ctx context.Context, in *ListOperatorAccountsRpcRequest, opts ...grpc.CallOption) (*OperatorGatewayAccountPage, error)
@@ -446,6 +456,56 @@ func (c *tenantProductServiceClient) GetServiceGrantJWKS(ctx context.Context, in
 	return out, nil
 }
 
+func (c *tenantProductServiceClient) GetOIDCMetadata(ctx context.Context, in *GetOIDCMetadataRpcRequest, opts ...grpc.CallOption) (*OIDCMetadataResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OIDCMetadataResponse)
+	err := c.cc.Invoke(ctx, TenantProductService_GetOIDCMetadata_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) GetOIDCJWKS(ctx context.Context, in *GetOIDCJWKSRpcRequest, opts ...grpc.CallOption) (*OIDCJWKSResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OIDCJWKSResponse)
+	err := c.cc.Invoke(ctx, TenantProductService_GetOIDCJWKS_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) AuthorizeOIDCRequest(ctx context.Context, in *AuthorizeOIDCRequestRpcRequest, opts ...grpc.CallOption) (*AuthorizeOIDCResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AuthorizeOIDCResponse)
+	err := c.cc.Invoke(ctx, TenantProductService_AuthorizeOIDCRequest_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) ExchangeOIDCCode(ctx context.Context, in *ExchangeOIDCCodeRpcRequest, opts ...grpc.CallOption) (*ExchangeOIDCCodeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ExchangeOIDCCodeResponse)
+	err := c.cc.Invoke(ctx, TenantProductService_ExchangeOIDCCode_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) GetOIDCUserInfo(ctx context.Context, in *GetOIDCUserInfoRpcRequest, opts ...grpc.CallOption) (*OIDCUserInfoResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OIDCUserInfoResponse)
+	err := c.cc.Invoke(ctx, TenantProductService_GetOIDCUserInfo_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *tenantProductServiceClient) SetServiceEntitlement(ctx context.Context, in *SetServiceEntitlementRpcRequest, opts ...grpc.CallOption) (*ServiceEntitlementCommand, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ServiceEntitlementCommand)
@@ -671,6 +731,11 @@ type TenantProductServiceServer interface {
 	ListWorkspacePurchaseEligibility(context.Context, *ListWorkspacePurchaseEligibilityRpcRequest) (*WorkspacePurchaseEligibilityList, error)
 	IssueServiceGrant(context.Context, *IssueServiceGrantRpcRequest) (*ServiceGrantResponse, error)
 	GetServiceGrantJWKS(context.Context, *GetServiceGrantJWKSRpcRequest) (*ServiceGrantJWKSResponse, error)
+	GetOIDCMetadata(context.Context, *GetOIDCMetadataRpcRequest) (*OIDCMetadataResponse, error)
+	GetOIDCJWKS(context.Context, *GetOIDCJWKSRpcRequest) (*OIDCJWKSResponse, error)
+	AuthorizeOIDCRequest(context.Context, *AuthorizeOIDCRequestRpcRequest) (*AuthorizeOIDCResponse, error)
+	ExchangeOIDCCode(context.Context, *ExchangeOIDCCodeRpcRequest) (*ExchangeOIDCCodeResponse, error)
+	GetOIDCUserInfo(context.Context, *GetOIDCUserInfoRpcRequest) (*OIDCUserInfoResponse, error)
 	SetServiceEntitlement(context.Context, *SetServiceEntitlementRpcRequest) (*ServiceEntitlementCommand, error)
 	ListServiceEntitlements(context.Context, *ListServiceEntitlementsRpcRequest) (*ServiceEntitlementList, error)
 	ListOperatorAccounts(context.Context, *ListOperatorAccountsRpcRequest) (*OperatorGatewayAccountPage, error)
@@ -792,6 +857,21 @@ func (UnimplementedTenantProductServiceServer) IssueServiceGrant(context.Context
 }
 func (UnimplementedTenantProductServiceServer) GetServiceGrantJWKS(context.Context, *GetServiceGrantJWKSRpcRequest) (*ServiceGrantJWKSResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetServiceGrantJWKS not implemented")
+}
+func (UnimplementedTenantProductServiceServer) GetOIDCMetadata(context.Context, *GetOIDCMetadataRpcRequest) (*OIDCMetadataResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetOIDCMetadata not implemented")
+}
+func (UnimplementedTenantProductServiceServer) GetOIDCJWKS(context.Context, *GetOIDCJWKSRpcRequest) (*OIDCJWKSResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetOIDCJWKS not implemented")
+}
+func (UnimplementedTenantProductServiceServer) AuthorizeOIDCRequest(context.Context, *AuthorizeOIDCRequestRpcRequest) (*AuthorizeOIDCResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AuthorizeOIDCRequest not implemented")
+}
+func (UnimplementedTenantProductServiceServer) ExchangeOIDCCode(context.Context, *ExchangeOIDCCodeRpcRequest) (*ExchangeOIDCCodeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ExchangeOIDCCode not implemented")
+}
+func (UnimplementedTenantProductServiceServer) GetOIDCUserInfo(context.Context, *GetOIDCUserInfoRpcRequest) (*OIDCUserInfoResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetOIDCUserInfo not implemented")
 }
 func (UnimplementedTenantProductServiceServer) SetServiceEntitlement(context.Context, *SetServiceEntitlementRpcRequest) (*ServiceEntitlementCommand, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetServiceEntitlement not implemented")
@@ -1429,6 +1509,96 @@ func _TenantProductService_GetServiceGrantJWKS_Handler(srv interface{}, ctx cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TenantProductService_GetOIDCMetadata_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetOIDCMetadataRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).GetOIDCMetadata(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_GetOIDCMetadata_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).GetOIDCMetadata(ctx, req.(*GetOIDCMetadataRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_GetOIDCJWKS_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetOIDCJWKSRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).GetOIDCJWKS(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_GetOIDCJWKS_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).GetOIDCJWKS(ctx, req.(*GetOIDCJWKSRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_AuthorizeOIDCRequest_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AuthorizeOIDCRequestRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).AuthorizeOIDCRequest(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_AuthorizeOIDCRequest_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).AuthorizeOIDCRequest(ctx, req.(*AuthorizeOIDCRequestRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_ExchangeOIDCCode_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExchangeOIDCCodeRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).ExchangeOIDCCode(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_ExchangeOIDCCode_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).ExchangeOIDCCode(ctx, req.(*ExchangeOIDCCodeRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_GetOIDCUserInfo_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetOIDCUserInfoRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).GetOIDCUserInfo(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_GetOIDCUserInfo_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).GetOIDCUserInfo(ctx, req.(*GetOIDCUserInfoRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _TenantProductService_SetServiceEntitlement_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SetServiceEntitlementRpcRequest)
 	if err := dec(in); err != nil {
@@ -1901,6 +2071,26 @@ var TenantProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetServiceGrantJWKS",
 			Handler:    _TenantProductService_GetServiceGrantJWKS_Handler,
+		},
+		{
+			MethodName: "GetOIDCMetadata",
+			Handler:    _TenantProductService_GetOIDCMetadata_Handler,
+		},
+		{
+			MethodName: "GetOIDCJWKS",
+			Handler:    _TenantProductService_GetOIDCJWKS_Handler,
+		},
+		{
+			MethodName: "AuthorizeOIDCRequest",
+			Handler:    _TenantProductService_AuthorizeOIDCRequest_Handler,
+		},
+		{
+			MethodName: "ExchangeOIDCCode",
+			Handler:    _TenantProductService_ExchangeOIDCCode_Handler,
+		},
+		{
+			MethodName: "GetOIDCUserInfo",
+			Handler:    _TenantProductService_GetOIDCUserInfo_Handler,
 		},
 		{
 			MethodName: "SetServiceEntitlement",

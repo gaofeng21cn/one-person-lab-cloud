@@ -50,6 +50,8 @@ func isSoftwarePackageDownloadPath(urlPath string) bool {
 func allowsGatewayBearerPath(urlPath string) bool {
 	return urlPath == "/api/v2/mcp" ||
 		urlPath == "/api/v2/client/service-grant" ||
+		urlPath == "/oauth2/token" ||
+		urlPath == "/oauth2/userinfo" ||
 		urlPath == "/api/v2/link-relay/entitlement" ||
 		urlPath == "/api/v2/software/entitlements" ||
 		isSoftwarePackageDownloadPath(urlPath)

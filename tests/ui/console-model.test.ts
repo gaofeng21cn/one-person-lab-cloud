@@ -8,7 +8,8 @@ import {
   customerMenu,
   formatCount,
   formatUsdMicros,
-  hasSufficientWorkspaceLaunchBalance
+  hasSufficientWorkspaceLaunchBalance,
+  safeSameOriginReturnTo
 } from "../../apps/console-ui/src/console-model.ts";
 import {
   heuristicClassificationSuggestion,
@@ -200,4 +201,17 @@ test("Operator segment filter parser and classification heuristics classify Gate
   });
   assert.equal(highBalanceHint?.segment, "other");
   assert.match(highBalanceHint?.badge ?? "", /高余额/);
+});
+
+test("safeSameOriginReturnTo permits relative OAuth2 authorize return paths and blocks open redirects", () => {
+  const origin = "https://cloud.example.test";
+  assert.equal(
+    safeSameOriginReturnTo("/oauth2/authorize?client_id=mailx-web&response_type=code&state=abc", origin),
+    "/oauth2/authorize?client_id=mailx-web&response_type=code&state=abc"
+  );
+  assert.equal(safeSameOriginReturnTo("//evil.example.test/oauth2/authorize", origin), "");
+  assert.equal(safeSameOriginReturnTo("/\\evil.example.test/cb", origin), "");
+  assert.equal(safeSameOriginReturnTo("https://evil.example.test/cb", origin), "");
+  assert.equal(safeSameOriginReturnTo("javascript:alert(1)", origin), "");
+  assert.equal(safeSameOriginReturnTo("/oauth2/authorize\r\nLocation: https://evil.test", origin), "");
 });

@@ -75,6 +75,7 @@ type Service struct {
 
 	serviceCatalog map[string]ServiceCatalogEntry
 	grantSigner    *GrantSigner
+	oidcProvider   *OIDCProvider
 	segmentRules   SegmentDefaultRules
 }
 

@@ -101,3 +101,18 @@ export function localDateTimeInputToIso(value: string): string {
   const date = new Date(trimmed);
   return Number.isNaN(date.getTime()) ? trimmed : date.toISOString();
 }
+
+export function safeSameOriginReturnTo(raw: string | null | undefined, origin: string): string {
+  if (!raw || typeof raw !== "string" || !origin) return "";
+  if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return "";
+  if (/[\u0000-\u001f\u007f]/.test(raw)) return "";
+  try {
+    const parsed = new URL(raw, origin);
+    if (parsed.origin !== origin || !parsed.pathname.startsWith("/") || parsed.pathname.startsWith("//")) {
+      return "";
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return "";
+  }
+}

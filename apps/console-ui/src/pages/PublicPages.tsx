@@ -34,13 +34,19 @@ function PublicBrand({ controller, target = "/" }: { controller?: ConsoleControl
 }
 
 export function PublicHome({ controller }: { controller: ConsoleController }) {
+  const loginTarget = (() => {
+    if (typeof window === "undefined") return "/login";
+    const returnTo = new URLSearchParams(window.location.search).get("return_to");
+    return returnTo ? `/login?return_to=${encodeURIComponent(returnTo)}` : "/login";
+  })();
+
   return (
     <div className="access-page">
       <header className="public-nav-wrap">
         <nav aria-label="公共导航" className="public-nav">
           <PublicBrand controller={controller} />
           <div className="public-nav-actions">
-            <Button onClick={() => controller.navigate("/login")} size="sm" variant="outline">登录</Button>
+            <Button onClick={() => controller.navigate(loginTarget)} size="sm" variant="outline">登录</Button>
           </div>
         </nav>
       </header>
@@ -52,7 +58,7 @@ export function PublicHome({ controller }: { controller: ConsoleController }) {
           </h1>
           <p className="access-lede">统一管理 AI API 密钥与实际用量、云端工作空间及账户余额明细。</p>
           <div className="access-actions">
-            <Button color="primary" onClick={() => controller.navigate("/login")} size="lg">
+            <Button color="primary" onClick={() => controller.navigate(loginTarget)} size="lg">
               登录 OPL Cloud<ArrowRight aria-hidden size={16} />
             </Button>
           </div>
