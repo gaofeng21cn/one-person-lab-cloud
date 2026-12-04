@@ -189,6 +189,13 @@ func decodeServiceEntitlementInput(w http.ResponseWriter, r *http.Request, actor
 func serializeServiceEntitlementReadback(entry *api.ServiceEntitlementReadback) map[string]any {
 	out := map[string]any{
 		"serviceId":           entry.GetServiceId(),
+		"displayName":         entry.GetDisplayName(),
+		"description":         entry.GetDescription(),
+		"homepageUrl":         entry.GetHomepageUrl(),
+		"iconKey":             entry.GetIconKey(),
+		"showInConsole":       entry.GetShowInConsole(),
+		"allowDcr":            entry.GetAllowDcr(),
+		"sortOrder":           entry.GetSortOrder(),
 		"admissionMode":       entry.GetAdmissionMode(),
 		"hasExplicitOverride": entry.GetHasExplicitOverride(),
 		"enabled":             entry.GetEnabled(),

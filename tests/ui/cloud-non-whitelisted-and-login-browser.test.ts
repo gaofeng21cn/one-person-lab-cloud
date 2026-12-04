@@ -117,6 +117,7 @@ async function installCloudRoutes(page: Page, origin: string, options: CloudStub
           items: [
             {
               serviceId: "netfleet_cloud",
+              displayName: "OPL NetFleet 算力与设备网络",
               admissionMode: "active_gateway_default_with_overrides",
               enabled: true,
               effectiveEnabled: true,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { formatDynamicServiceLabel } from "../api/admin-services-api.ts";
 import {
   batchSetOperatorAccountClassifications,
   disableOperatorAccount as disableOperatorAccountCommand,
@@ -615,19 +616,16 @@ export function useOperatorAccountController({
   }, [claimAccount, commitPage, currentAccount, currentSession, findAccountProjection, flash, mutationError, releaseAccount, requestOwnsScope]);
 
   const serviceDisplayName = useCallback((serviceId: string) => {
-    switch (serviceId) {
-      case "llm_gateway":
-        return "OPL Gateway";
-      case "link_remote":
-        return "OPL Link 直连";
-      case "link_relay":
-        return "OPL Link 云端中转";
-      case "netfleet_cloud":
-        return "OPL NetFleet Cloud";
-      default:
-        return serviceId;
+    if (accounts.value?.available) {
+      const catalogHit = accounts.value.data.serviceCatalog?.find((entry) => entry.serviceId === serviceId);
+      if (catalogHit?.displayName?.trim()) return catalogHit.displayName.trim();
+      for (const item of accounts.value.data.items) {
+        const entHit = item.serviceEntitlements?.find((entry) => entry.serviceId === serviceId);
+        if (entHit?.displayName?.trim()) return entHit.displayName.trim();
+      }
     }
-  }, []);
+    return formatDynamicServiceLabel(serviceId);
+  }, [accounts.value]);
 
   const setServiceEntitlement = useCallback(async (accountId: string, serviceId: string, enabled: boolean) => {
     const session = currentSession();
@@ -980,14 +978,11 @@ export function useOperatorAccountController({
   ) => {
     const session = currentSession();
     if (!session || !activeRef.current || batchClaim.current !== null || accountIds.length === 0) return false;
-    const capabilityLabels: Record<BatchAccountCapabilityKey, string> = {
-      workspace_purchase: "Workspace 新购资格",
-      link_relay: "OPL Link 云端中转",
-      link_remote: "OPL Link 直连",
-      llm_gateway: "OPL Gateway",
-      netfleet_cloud: "OPL NetFleet Cloud"
-    };
-    const capabilityLabel = capabilityLabels[capability];
+    const capabilityLabel = capability === "workspace_purchase"
+      ? "Workspace 新购资格"
+      : capability === "link_relay"
+        ? "OPL Link 云端中转"
+        : serviceDisplayName(capability);
     const actionVerb = enabled ? "开启" : "关闭";
     const confirmed = await requestConfirm({
       title: `批量${actionVerb}「${capabilityLabel}」（${accountIds.length} 位）`,
@@ -1046,7 +1041,7 @@ export function useOperatorAccountController({
         setBatchBusy(false);
       }
     }
-  }, [currentAccount, currentSession, flash, loadPage, mutationError, requestOwnsScope]);
+  }, [currentAccount, currentSession, flash, loadPage, mutationError, requestOwnsScope, serviceDisplayName]);
 
   const enrollGatewayAccount = useCallback(async (
     accountId: string,

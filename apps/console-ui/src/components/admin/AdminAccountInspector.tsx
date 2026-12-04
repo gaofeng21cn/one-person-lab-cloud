@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { formatDynamicServiceLabel } from "../../api/admin-services-api.ts";
 import type {
   EnrollableAccountSegment,
   OperatorAccountDTO,
@@ -84,25 +85,7 @@ function walletOperationStatusLabel(status: string) {
   } as Record<string, string>)[status] || status;
 }
 
-function serviceEntitlementMeta(serviceId: string): { title: string; subtitle: string } {
-  switch (serviceId) {
-    case "netfleet_cloud":
-      return {
-        title: "OPL NetFleet Cloud",
-        subtitle: "多站点网络监视与加密订阅同步控制面，支持 Gateway 账号自动纳管。"
-      };
-    case "link_relay":
-      return {
-        title: "OPL Link Relay（服务目录 Grant）",
-        subtitle: "伴生服务目录发现与 Ed25519 短期令牌签发。"
-      };
-    default:
-      return {
-        title: serviceId,
-        subtitle: "受 CloudIdentity 统一准入控制的扩展服务。"
-      };
-  }
-}
+
 
 export function AccountFact<T>({ source, children }: { source: SourceEnvelope<T>; children: (data: T) => ReactNode }) {
   if (!source.available) return <span className="account-fact-unavailable">暂不可用</span>;
@@ -294,14 +277,20 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
   const needsEnrollment = account.cloudAdoption !== "cloud_activated" || !canAdjustWallet;
   const needsCloudWalletNow = effectiveSegment === "external_commercial" || account.workspacePurchaseEnabled;
 
+  const catalogItems = controller.operatorAccounts.accounts.value?.available
+    ? (controller.operatorAccounts.accounts.value.data.serviceCatalog ?? [])
+    : [];
+  const catalogById = new Map(catalogItems.map((entry) => [entry.serviceId, entry]));
   const serviceById = new Map((account.serviceEntitlements ?? []).map((item) => [item.serviceId, item]));
   const gatewayEntitlement = serviceById.get("llm_gateway");
   const gatewayEnabled = gatewayEntitlement ? gatewayEntitlement.effectiveEnabled : active;
   const linkRemoteEntitlement = serviceById.get("link_remote");
   const linkRemoteEnabled = linkRemoteEntitlement ? linkRemoteEntitlement.effectiveEnabled : active;
-  const companionServices = (account.serviceEntitlements ?? []).filter(
-    (item) => !["link_relay", "llm_gateway", "link_remote"].includes(item.serviceId)
-  );
+  const coreManagedIds = new Set(["link_relay", "llm_gateway", "link_remote"]);
+  const companionServiceIds = Array.from(new Set([
+    ...catalogItems.filter((entry) => entry.enabled && !coreManagedIds.has(entry.serviceId)).map((entry) => entry.serviceId),
+    ...(account.serviceEntitlements ?? []).filter((item) => !coreManagedIds.has(item.serviceId)).map((item) => item.serviceId)
+  ]));
 
   const submitClassification = (event: FormEvent) => {
     event.preventDefault();
@@ -631,30 +620,42 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                   </div>
                 </div>
 
-                {companionServices.map((item) => {
-                  const meta = serviceEntitlementMeta(item.serviceId);
-                  const modeHint = item.admissionMode === "allowlist_only"
+                {companionServiceIds.map((serviceId) => {
+                  const item = serviceById.get(serviceId);
+                  const catalogEntry = catalogById.get(serviceId);
+                  const title = formatDynamicServiceLabel(serviceId, item?.displayName || catalogEntry?.displayName);
+                  const subtitle = (item?.description || catalogEntry?.description || "").trim()
+                    || "受 CloudIdentity 统一准入控制的扩展配套服务。";
+                  const admissionMode = item?.admissionMode || catalogEntry?.admissionMode || "active_gateway_default_with_overrides";
+                  const defaultAllowed = admissionMode === "allowlist_only"
+                    ? false
+                    : admissionMode === "commercial_customer_default_with_overrides"
+                      ? effectiveSegment === "external_commercial"
+                      : true;
+                  const effectiveEnabled = item ? item.effectiveEnabled : (active && defaultAllowed);
+                  const origin = item?.origin || catalogEntry?.defaultOrigin || "";
+                  const modeHint = admissionMode === "allowlist_only"
                     ? "严格白名单"
-                    : item.admissionMode === "commercial_customer_default_with_overrides"
+                    : admissionMode === "commercial_customer_default_with_overrides"
                       ? (effectiveSegment === "external_commercial" ? "商业默认开启" : "非商业默认关闭")
                       : "默认开启";
                   return (
-                    <div className="inspector-capability-row inspector-capability-row--compact" key={item.serviceId}>
+                    <div className="inspector-capability-row inspector-capability-row--compact" key={serviceId}>
                       <div className="inspector-capability-row__title">
-                        <strong>{meta.title}</strong>
-                        {item.hasExplicitOverride ? <Badge color="info">手动覆写</Badge> : null}
-                        <InfoPopover label={`${meta.title} 权限说明`} title={meta.title}>
-                          <p>{meta.subtitle}</p>
-                          <p>准入策略：{modeHint}{item.origin ? ` · 入口 ${item.origin}` : ""}。</p>
+                        <strong>{title}</strong>
+                        {item?.hasExplicitOverride ? <Badge color="info">手动覆写</Badge> : null}
+                        <InfoPopover label={`${title} 权限说明`} title={title}>
+                          <p>{subtitle}</p>
+                          <p>准入策略：{modeHint}{origin ? ` · 入口 ${origin}` : ""}。</p>
                         </InfoPopover>
                       </div>
                       <div className="inspector-capability-row__control">
                         <Switch
-                          ariaLabel={`${meta.title}准入`}
+                          ariaLabel={`${title}准入`}
                           busy={busy}
-                          checked={item.effectiveEnabled}
+                          checked={effectiveEnabled}
                           disabled={!active}
-                          onChange={(next) => void controller.operatorAccounts.setServiceEntitlement(account.accountId, item.serviceId, next)}
+                          onChange={(next) => void controller.operatorAccounts.setServiceEntitlement(account.accountId, serviceId, next)}
                         />
                       </div>
                     </div>

@@ -77,6 +77,14 @@ type Service struct {
 	grantSigner    *GrantSigner
 	oidcProvider   *OIDCProvider
 	segmentRules   SegmentDefaultRules
+
+	runtimeMu            sync.RWMutex
+	cachedDBCatalog      map[string]ServiceCatalogEntry
+	cachedDBCatalogAt    time.Time
+	cachedDBOIDCClients  map[string]OIDCClientConfig
+	cachedDBOIDCClientAt time.Time
+	memCatalogRows       map[string]ServiceCatalogEntry
+	memOIDCClientRows    map[string]OIDCClientConfig
 }
 
 // Platform administrators are explicit deployment-owned Gateway subject IDs,

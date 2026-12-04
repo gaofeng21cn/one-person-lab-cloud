@@ -46,13 +46,22 @@ var (
 
 // OIDCClientConfig defines one relying party admitted by OPL_OIDC_CLIENTS_JSON.
 type OIDCClientConfig struct {
-	ClientID           string   `json:"client_id"`
-	ClientSecret       string   `json:"client_secret,omitempty"`
-	ClientSecretSHA256 string   `json:"client_secret_sha256,omitempty"`
-	RedirectURIs       []string `json:"redirect_uris"`
-	Scopes             []string `json:"scopes"`
-	ServiceID          string   `json:"service_id"`
-	Public             bool     `json:"public"`
+	ClientID           string     `json:"client_id"`
+	DisplayName        string     `json:"display_name,omitempty"`
+	ClientSecret       string     `json:"client_secret,omitempty"`
+	ClientSecretSHA256 string     `json:"client_secret_sha256,omitempty"`
+	RedirectURIs       []string   `json:"redirect_uris"`
+	Scopes             []string   `json:"scopes"`
+	ServiceID          string     `json:"service_id"`
+	Public             bool       `json:"public"`
+	RegistrationSource string     `json:"-"`
+	OwnerActorID       string     `json:"-"`
+	Enabled            *bool      `json:"enabled,omitempty"`
+	ConfigSource       string     `json:"-"`
+	ExpiresAt          *time.Time `json:"-"`
+	LastUsedAt         *time.Time `json:"-"`
+	UpdatedBy          string     `json:"-"`
+	UpdatedAt          time.Time  `json:"-"`
 }
 
 // OIDCAuthCodeRecord represents one stored single-use OIDC authorization code.
@@ -209,11 +218,13 @@ func ParseOIDCClientsJSON(raw string) (map[string]OIDCClientConfig, error) {
 		}
 		clients[id] = OIDCClientConfig{
 			ClientID:           id,
+			DisplayName:        strings.TrimSpace(item.DisplayName),
 			ClientSecretSHA256: secretHash,
 			RedirectURIs:       redirects,
 			Scopes:             scopes,
 			ServiceID:          serviceID,
 			Public:             item.Public,
+			Enabled:            item.Enabled,
 		}
 	}
 	return clients, nil
@@ -438,10 +449,15 @@ func ConfigureOIDCFromEnv(getenv func(string) string) (*OIDCProvider, error) {
 // ConfigureOIDC attaches an OIDCProvider to CloudIdentity, defaulting its persistence
 // backend to the Tenant PostgreSQL schema when no explicit backend was injected.
 func (s *Service) ConfigureOIDC(provider *OIDCProvider) {
-	if provider != nil && provider.backend == nil {
-		provider.backend = &postgresOIDCBackend{svc: s}
+	if provider != nil {
+		if provider.backend == nil {
+			provider.backend = &postgresOIDCBackend{svc: s}
+		} else if mb, ok := provider.backend.(*MemoryOIDCBackend); ok && mb.svc == nil {
+			mb.svc = s
+		}
 	}
 	s.oidcProvider = provider
+	s.invalidateRuntimeConfigCache()
 }
 
 func (p *OIDCProvider) signIDToken(claims map[string]any) (string, error) {
@@ -521,8 +537,17 @@ func (s *Service) GetOIDCMetadata(ctx context.Context, _ *api.GetOIDCMetadataRpc
 		return nil, status.Error(codes.FailedPrecondition, "oidc_unconfigured")
 	}
 	iss := s.oidcProvider.issuer
+	dcrEnabled, err := s.hasDCREnabledService(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var registrationEndpoint *string
+	if dcrEnabled {
+		registrationEndpoint = proto.String(iss + "/oauth2/register")
+	}
 	return &api.OIDCMetadataResponse{
 		Issuer:                            iss,
+		RegistrationEndpoint:              registrationEndpoint,
 		AuthorizationEndpoint:             iss + "/oauth2/authorize",
 		TokenEndpoint:                     iss + "/oauth2/token",
 		UserinfoEndpoint:                  iss + "/oauth2/userinfo",
@@ -569,7 +594,11 @@ func (s *Service) AuthorizeOIDCRequest(ctx context.Context, r *api.AuthorizeOIDC
 	}
 	clientID := strings.TrimSpace(r.GetClientId())
 	redirectURI := r.GetRedirectUri()
-	client, ok := p.clients[clientID]
+	now := time.Now().UTC()
+	client, ok, lookupErr := s.lookupActiveOIDCClient(ctx, clientID, now)
+	if lookupErr != nil {
+		return nil, lookupErr
+	}
 	if !ok || !slices.Contains(client.RedirectURIs, redirectURI) {
 		return &api.AuthorizeOIDCResponse{
 			ClientValid:      false,
@@ -630,7 +659,6 @@ func (s *Service) AuthorizeOIDCRequest(ctx context.Context, r *api.AuthorizeOIDC
 		}, nil
 	}
 
-	now := time.Now().UTC()
 	if client.ServiceID != "" {
 		allowed, _, _, err := p.backend.EvaluateServiceAdmission(ctx, profile.ActorID, profile.Email, client.ServiceID, now)
 		if err != nil {
@@ -672,8 +700,11 @@ func (s *Service) AuthorizeOIDCRequest(ctx context.Context, r *api.AuthorizeOIDC
 	}, nil
 }
 
-func (s *Service) authenticateOIDCClient(r *api.ExchangeOIDCCodeRpcRequest) (OIDCClientConfig, error) {
-	client, ok := s.oidcProvider.clients[strings.TrimSpace(r.GetClientId())]
+func (s *Service) authenticateOIDCClient(ctx context.Context, r *api.ExchangeOIDCCodeRpcRequest, now time.Time) (OIDCClientConfig, error) {
+	client, ok, err := s.lookupActiveOIDCClient(ctx, r.GetClientId(), now)
+	if err != nil {
+		return OIDCClientConfig{}, err
+	}
 	if !ok {
 		return OIDCClientConfig{}, status.Error(codes.Unauthenticated, "invalid_client")
 	}
@@ -875,12 +906,17 @@ func (s *Service) ExchangeOIDCCode(ctx context.Context, r *api.ExchangeOIDCCodeR
 	if grantType != "authorization_code" && grantType != "refresh_token" {
 		return nil, status.Error(codes.InvalidArgument, "unsupported_grant_type")
 	}
-	client, err := s.authenticateOIDCClient(r)
+	now := time.Now().UTC()
+	client, err := s.authenticateOIDCClient(ctx, r, now)
 	if err != nil {
 		return nil, err
 	}
 	if grantType == "refresh_token" {
-		return p.exchangeOIDCRefreshToken(ctx, r, client)
+		resp, exErr := p.exchangeOIDCRefreshToken(ctx, r, client)
+		if exErr == nil {
+			s.touchOIDCClientUsage(ctx, client, now)
+		}
+		return resp, exErr
 	}
 
 	rawCode := strings.TrimSpace(r.GetCode())
@@ -889,8 +925,6 @@ func (s *Service) ExchangeOIDCCode(ctx context.Context, r *api.ExchangeOIDCCodeR
 	if rawCode == "" || redirectURI == "" || !oidcPKCEPattern.MatchString(verifier) {
 		return nil, status.Error(codes.InvalidArgument, "invalid_request")
 	}
-
-	now := time.Now().UTC()
 	codeRec, consumed, err := p.backend.ConsumeAuthCode(ctx, hash(rawCode), now)
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "failed to consume authorization code")
@@ -930,6 +964,7 @@ func (s *Service) ExchangeOIDCCode(ctx context.Context, r *api.ExchangeOIDCCodeR
 		}
 	}
 
+	s.touchOIDCClientUsage(ctx, client, now)
 	return &api.ExchangeOIDCCodeResponse{
 		AccessToken:  rawAccessToken,
 		TokenType:    "Bearer",
@@ -961,7 +996,10 @@ func (s *Service) GetOIDCUserInfo(ctx context.Context, r *api.GetOIDCUserInfoRpc
 	if !found {
 		return nil, status.Error(codes.Unauthenticated, "invalid_token")
 	}
-	client, ok := p.clients[tokenRec.ClientID]
+	client, ok, lookupErr := s.lookupActiveOIDCClient(ctx, tokenRec.ClientID, now)
+	if lookupErr != nil {
+		return nil, lookupErr
+	}
 	if !ok {
 		return nil, status.Error(codes.Unauthenticated, "invalid_token")
 	}
@@ -1202,7 +1240,16 @@ func resolveOIDCDisplayName(gatewayUsername, customerDisplayName, email string) 
 
 func (b *postgresOIDCBackend) EvaluateServiceAdmission(ctx context.Context, actorID int64, email, serviceID string, now time.Time) (bool, string, map[string]any, error) {
 	actorStr := strconv.FormatInt(actorID, 10)
-	entry, hasCatalog := b.svc.resolveCatalogEntry(serviceID)
+	allCatalog, activeCatalog, _, catErr := b.svc.mergedServiceCatalog(ctx)
+	if catErr != nil {
+		return false, "", nil, catErr
+	}
+	entry, hasCatalog := activeCatalog[serviceID]
+	if !hasCatalog {
+		if _, tombstoned := allCatalog[serviceID]; tombstoned {
+			return false, "", nil, nil
+		}
+	}
 	admissionMode := AdmissionAllowlistOnly
 	var baseLimits map[string]any
 	baseOrigin := "https://service.invalid"
@@ -1299,6 +1346,7 @@ type MemoryOIDCSubject struct {
 // Console BFF gRPC stack without requiring an external PostgreSQL daemon.
 type MemoryOIDCBackend struct {
 	mu           sync.Mutex
+	svc          *Service
 	catalog      map[string]ServiceCatalogEntry
 	subjects     map[int64]MemoryOIDCSubject
 	sessions     map[string]int64
@@ -1457,10 +1505,28 @@ func (m *MemoryOIDCBackend) ResolveSubjectByActorID(_ context.Context, actorID i
 	return subj.Profile, true, nil
 }
 
-func (m *MemoryOIDCBackend) EvaluateServiceAdmission(_ context.Context, actorID int64, _, serviceID string, now time.Time) (bool, string, map[string]any, error) {
+func (m *MemoryOIDCBackend) EvaluateServiceAdmission(ctx context.Context, actorID int64, _, serviceID string, now time.Time) (bool, string, map[string]any, error) {
+	var svcEntry ServiceCatalogEntry
+	var hasSvcCatalog, svcTombstoned bool
+	if m.svc != nil {
+		if allCat, activeCat, _, err := m.svc.mergedServiceCatalog(ctx); err == nil {
+			if e, ok := activeCat[serviceID]; ok {
+				svcEntry = e
+				hasSvcCatalog = true
+			} else if _, tomb := allCat[serviceID]; tomb {
+				svcTombstoned = true
+			}
+		}
+	}
+	if svcTombstoned {
+		return false, "", nil, nil
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	entry, hasCatalog := m.catalog[serviceID]
+	if !hasCatalog && hasSvcCatalog {
+		entry, hasCatalog = svcEntry, true
+	}
 	if !hasCatalog {
 		entry, hasCatalog = builtinCoreServices[serviceID]
 	}

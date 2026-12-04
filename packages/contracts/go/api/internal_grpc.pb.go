@@ -75,6 +75,14 @@ const (
 	TenantProductService_PublishAnnouncement_FullMethodName                    = "/opl.cloud.api.TenantProductService/PublishAnnouncement"
 	TenantProductService_WithdrawAnnouncement_FullMethodName                   = "/opl.cloud.api.TenantProductService/WithdrawAnnouncement"
 	TenantProductService_ProvisionOperatorAccount_FullMethodName               = "/opl.cloud.api.TenantProductService/ProvisionOperatorAccount"
+	TenantProductService_ListServiceCatalog_FullMethodName                     = "/opl.cloud.api.TenantProductService/ListServiceCatalog"
+	TenantProductService_UpsertServiceCatalogEntry_FullMethodName              = "/opl.cloud.api.TenantProductService/UpsertServiceCatalogEntry"
+	TenantProductService_DeleteServiceCatalogEntry_FullMethodName              = "/opl.cloud.api.TenantProductService/DeleteServiceCatalogEntry"
+	TenantProductService_ListOIDCClients_FullMethodName                        = "/opl.cloud.api.TenantProductService/ListOIDCClients"
+	TenantProductService_UpsertOIDCClient_FullMethodName                       = "/opl.cloud.api.TenantProductService/UpsertOIDCClient"
+	TenantProductService_RotateOIDCClientSecret_FullMethodName                 = "/opl.cloud.api.TenantProductService/RotateOIDCClientSecret"
+	TenantProductService_DeleteOIDCClient_FullMethodName                       = "/opl.cloud.api.TenantProductService/DeleteOIDCClient"
+	TenantProductService_RegisterOIDCClient_FullMethodName                     = "/opl.cloud.api.TenantProductService/RegisterOIDCClient"
 )
 
 // TenantProductServiceClient is the client API for TenantProductService service.
@@ -136,6 +144,14 @@ type TenantProductServiceClient interface {
 	PublishAnnouncement(ctx context.Context, in *PublishAnnouncementRpcRequest, opts ...grpc.CallOption) (*Announcement, error)
 	WithdrawAnnouncement(ctx context.Context, in *WithdrawAnnouncementRpcRequest, opts ...grpc.CallOption) (*Announcement, error)
 	ProvisionOperatorAccount(ctx context.Context, in *ProvisionOperatorAccountRpcRequest, opts ...grpc.CallOption) (*OperatorAccountCommand, error)
+	ListServiceCatalog(ctx context.Context, in *ListServiceCatalogRpcRequest, opts ...grpc.CallOption) (*ServiceCatalogList, error)
+	UpsertServiceCatalogEntry(ctx context.Context, in *UpsertServiceCatalogEntryRpcRequest, opts ...grpc.CallOption) (*ServiceCatalogEntryCommand, error)
+	DeleteServiceCatalogEntry(ctx context.Context, in *DeleteServiceCatalogEntryRpcRequest, opts ...grpc.CallOption) (*DeleteServiceCatalogEntryCommand, error)
+	ListOIDCClients(ctx context.Context, in *ListOIDCClientsRpcRequest, opts ...grpc.CallOption) (*OIDCClientList, error)
+	UpsertOIDCClient(ctx context.Context, in *UpsertOIDCClientRpcRequest, opts ...grpc.CallOption) (*UpsertOIDCClientCommand, error)
+	RotateOIDCClientSecret(ctx context.Context, in *RotateOIDCClientSecretRpcRequest, opts ...grpc.CallOption) (*UpsertOIDCClientCommand, error)
+	DeleteOIDCClient(ctx context.Context, in *DeleteOIDCClientRpcRequest, opts ...grpc.CallOption) (*DeleteOIDCClientCommand, error)
+	RegisterOIDCClient(ctx context.Context, in *RegisterOIDCClientRpcRequest, opts ...grpc.CallOption) (*RegisterOIDCClientResponse, error)
 }
 
 type tenantProductServiceClient struct {
@@ -696,6 +712,86 @@ func (c *tenantProductServiceClient) ProvisionOperatorAccount(ctx context.Contex
 	return out, nil
 }
 
+func (c *tenantProductServiceClient) ListServiceCatalog(ctx context.Context, in *ListServiceCatalogRpcRequest, opts ...grpc.CallOption) (*ServiceCatalogList, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ServiceCatalogList)
+	err := c.cc.Invoke(ctx, TenantProductService_ListServiceCatalog_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) UpsertServiceCatalogEntry(ctx context.Context, in *UpsertServiceCatalogEntryRpcRequest, opts ...grpc.CallOption) (*ServiceCatalogEntryCommand, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ServiceCatalogEntryCommand)
+	err := c.cc.Invoke(ctx, TenantProductService_UpsertServiceCatalogEntry_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) DeleteServiceCatalogEntry(ctx context.Context, in *DeleteServiceCatalogEntryRpcRequest, opts ...grpc.CallOption) (*DeleteServiceCatalogEntryCommand, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteServiceCatalogEntryCommand)
+	err := c.cc.Invoke(ctx, TenantProductService_DeleteServiceCatalogEntry_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) ListOIDCClients(ctx context.Context, in *ListOIDCClientsRpcRequest, opts ...grpc.CallOption) (*OIDCClientList, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OIDCClientList)
+	err := c.cc.Invoke(ctx, TenantProductService_ListOIDCClients_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) UpsertOIDCClient(ctx context.Context, in *UpsertOIDCClientRpcRequest, opts ...grpc.CallOption) (*UpsertOIDCClientCommand, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpsertOIDCClientCommand)
+	err := c.cc.Invoke(ctx, TenantProductService_UpsertOIDCClient_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) RotateOIDCClientSecret(ctx context.Context, in *RotateOIDCClientSecretRpcRequest, opts ...grpc.CallOption) (*UpsertOIDCClientCommand, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpsertOIDCClientCommand)
+	err := c.cc.Invoke(ctx, TenantProductService_RotateOIDCClientSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) DeleteOIDCClient(ctx context.Context, in *DeleteOIDCClientRpcRequest, opts ...grpc.CallOption) (*DeleteOIDCClientCommand, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteOIDCClientCommand)
+	err := c.cc.Invoke(ctx, TenantProductService_DeleteOIDCClient_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) RegisterOIDCClient(ctx context.Context, in *RegisterOIDCClientRpcRequest, opts ...grpc.CallOption) (*RegisterOIDCClientResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RegisterOIDCClientResponse)
+	err := c.cc.Invoke(ctx, TenantProductService_RegisterOIDCClient_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TenantProductServiceServer is the server API for TenantProductService service.
 // All implementations must embed UnimplementedTenantProductServiceServer
 // for forward compatibility.
@@ -755,6 +851,14 @@ type TenantProductServiceServer interface {
 	PublishAnnouncement(context.Context, *PublishAnnouncementRpcRequest) (*Announcement, error)
 	WithdrawAnnouncement(context.Context, *WithdrawAnnouncementRpcRequest) (*Announcement, error)
 	ProvisionOperatorAccount(context.Context, *ProvisionOperatorAccountRpcRequest) (*OperatorAccountCommand, error)
+	ListServiceCatalog(context.Context, *ListServiceCatalogRpcRequest) (*ServiceCatalogList, error)
+	UpsertServiceCatalogEntry(context.Context, *UpsertServiceCatalogEntryRpcRequest) (*ServiceCatalogEntryCommand, error)
+	DeleteServiceCatalogEntry(context.Context, *DeleteServiceCatalogEntryRpcRequest) (*DeleteServiceCatalogEntryCommand, error)
+	ListOIDCClients(context.Context, *ListOIDCClientsRpcRequest) (*OIDCClientList, error)
+	UpsertOIDCClient(context.Context, *UpsertOIDCClientRpcRequest) (*UpsertOIDCClientCommand, error)
+	RotateOIDCClientSecret(context.Context, *RotateOIDCClientSecretRpcRequest) (*UpsertOIDCClientCommand, error)
+	DeleteOIDCClient(context.Context, *DeleteOIDCClientRpcRequest) (*DeleteOIDCClientCommand, error)
+	RegisterOIDCClient(context.Context, *RegisterOIDCClientRpcRequest) (*RegisterOIDCClientResponse, error)
 	mustEmbedUnimplementedTenantProductServiceServer()
 }
 
@@ -929,6 +1033,30 @@ func (UnimplementedTenantProductServiceServer) WithdrawAnnouncement(context.Cont
 }
 func (UnimplementedTenantProductServiceServer) ProvisionOperatorAccount(context.Context, *ProvisionOperatorAccountRpcRequest) (*OperatorAccountCommand, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ProvisionOperatorAccount not implemented")
+}
+func (UnimplementedTenantProductServiceServer) ListServiceCatalog(context.Context, *ListServiceCatalogRpcRequest) (*ServiceCatalogList, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListServiceCatalog not implemented")
+}
+func (UnimplementedTenantProductServiceServer) UpsertServiceCatalogEntry(context.Context, *UpsertServiceCatalogEntryRpcRequest) (*ServiceCatalogEntryCommand, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpsertServiceCatalogEntry not implemented")
+}
+func (UnimplementedTenantProductServiceServer) DeleteServiceCatalogEntry(context.Context, *DeleteServiceCatalogEntryRpcRequest) (*DeleteServiceCatalogEntryCommand, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteServiceCatalogEntry not implemented")
+}
+func (UnimplementedTenantProductServiceServer) ListOIDCClients(context.Context, *ListOIDCClientsRpcRequest) (*OIDCClientList, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListOIDCClients not implemented")
+}
+func (UnimplementedTenantProductServiceServer) UpsertOIDCClient(context.Context, *UpsertOIDCClientRpcRequest) (*UpsertOIDCClientCommand, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpsertOIDCClient not implemented")
+}
+func (UnimplementedTenantProductServiceServer) RotateOIDCClientSecret(context.Context, *RotateOIDCClientSecretRpcRequest) (*UpsertOIDCClientCommand, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RotateOIDCClientSecret not implemented")
+}
+func (UnimplementedTenantProductServiceServer) DeleteOIDCClient(context.Context, *DeleteOIDCClientRpcRequest) (*DeleteOIDCClientCommand, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteOIDCClient not implemented")
+}
+func (UnimplementedTenantProductServiceServer) RegisterOIDCClient(context.Context, *RegisterOIDCClientRpcRequest) (*RegisterOIDCClientResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RegisterOIDCClient not implemented")
 }
 func (UnimplementedTenantProductServiceServer) mustEmbedUnimplementedTenantProductServiceServer() {}
 func (UnimplementedTenantProductServiceServer) testEmbeddedByValue()                              {}
@@ -1941,6 +2069,150 @@ func _TenantProductService_ProvisionOperatorAccount_Handler(srv interface{}, ctx
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TenantProductService_ListServiceCatalog_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListServiceCatalogRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).ListServiceCatalog(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_ListServiceCatalog_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).ListServiceCatalog(ctx, req.(*ListServiceCatalogRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_UpsertServiceCatalogEntry_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpsertServiceCatalogEntryRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).UpsertServiceCatalogEntry(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_UpsertServiceCatalogEntry_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).UpsertServiceCatalogEntry(ctx, req.(*UpsertServiceCatalogEntryRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_DeleteServiceCatalogEntry_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteServiceCatalogEntryRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).DeleteServiceCatalogEntry(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_DeleteServiceCatalogEntry_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).DeleteServiceCatalogEntry(ctx, req.(*DeleteServiceCatalogEntryRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_ListOIDCClients_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListOIDCClientsRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).ListOIDCClients(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_ListOIDCClients_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).ListOIDCClients(ctx, req.(*ListOIDCClientsRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_UpsertOIDCClient_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpsertOIDCClientRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).UpsertOIDCClient(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_UpsertOIDCClient_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).UpsertOIDCClient(ctx, req.(*UpsertOIDCClientRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_RotateOIDCClientSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RotateOIDCClientSecretRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).RotateOIDCClientSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_RotateOIDCClientSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).RotateOIDCClientSecret(ctx, req.(*RotateOIDCClientSecretRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_DeleteOIDCClient_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteOIDCClientRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).DeleteOIDCClient(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_DeleteOIDCClient_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).DeleteOIDCClient(ctx, req.(*DeleteOIDCClientRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_RegisterOIDCClient_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RegisterOIDCClientRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).RegisterOIDCClient(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_RegisterOIDCClient_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).RegisterOIDCClient(ctx, req.(*RegisterOIDCClientRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // TenantProductService_ServiceDesc is the grpc.ServiceDesc for TenantProductService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2167,6 +2439,38 @@ var TenantProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ProvisionOperatorAccount",
 			Handler:    _TenantProductService_ProvisionOperatorAccount_Handler,
+		},
+		{
+			MethodName: "ListServiceCatalog",
+			Handler:    _TenantProductService_ListServiceCatalog_Handler,
+		},
+		{
+			MethodName: "UpsertServiceCatalogEntry",
+			Handler:    _TenantProductService_UpsertServiceCatalogEntry_Handler,
+		},
+		{
+			MethodName: "DeleteServiceCatalogEntry",
+			Handler:    _TenantProductService_DeleteServiceCatalogEntry_Handler,
+		},
+		{
+			MethodName: "ListOIDCClients",
+			Handler:    _TenantProductService_ListOIDCClients_Handler,
+		},
+		{
+			MethodName: "UpsertOIDCClient",
+			Handler:    _TenantProductService_UpsertOIDCClient_Handler,
+		},
+		{
+			MethodName: "RotateOIDCClientSecret",
+			Handler:    _TenantProductService_RotateOIDCClientSecret_Handler,
+		},
+		{
+			MethodName: "DeleteOIDCClient",
+			Handler:    _TenantProductService_DeleteOIDCClient_Handler,
+		},
+		{
+			MethodName: "RegisterOIDCClient",
+			Handler:    _TenantProductService_RegisterOIDCClient_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -1,0 +1,992 @@
+import { Copy, KeyRound, Plus, RefreshCw, RotateCcw, Server, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+
+import {
+  createOperatorOidcClient,
+  createOperatorService,
+  deleteOperatorOidcClient,
+  deleteOperatorService,
+  formatDynamicServiceLabel,
+  listOperatorOidcClients,
+  listOperatorServices,
+  rotateOperatorOidcClientSecret,
+  upsertOperatorOidcClient,
+  upsertOperatorService,
+  type OperatorOidcClientEntryDTO,
+  type OperatorServiceCatalogEntryDTO
+} from "../api/admin-services-api.ts";
+import { useMobileViewport } from "../app/use-mobile-viewport.ts";
+import {
+  Alert,
+  Badge,
+  Button,
+  Field,
+  InfoPopover,
+  Modal,
+  SegmentedControl,
+  Select,
+  Switch,
+  requestConfirm
+} from "../components/ui/index.ts";
+import { formatDate } from "../console-model.ts";
+import "./admin-directory-tables.css";
+
+type ManagerView = "services" | "oidc_clients";
+type ClientSourceFilter = "all" | "operator" | "dcr";
+
+interface ServiceFormState {
+  editingExisting: boolean;
+  serviceId: string;
+  displayName: string;
+  description: string;
+  defaultOrigin: string;
+  audience: string;
+  admissionMode: string;
+  homepageUrl: string;
+  iconKey: string;
+  sortOrder: string;
+  showInConsole: boolean;
+  allowDcr: boolean;
+  dcrHostsText: string;
+  defaultLimitsJson: string;
+  enabled: boolean;
+  reason: string;
+}
+
+interface OidcClientFormState {
+  editingExisting: boolean;
+  clientId: string;
+  displayName: string;
+  serviceId: string;
+  redirectUrisText: string;
+  scopesText: string;
+  publicClient: boolean;
+  enabled: boolean;
+  customSecret: string;
+  reason: string;
+}
+
+const emptyServiceForm = (): ServiceFormState => ({
+  editingExisting: false,
+  serviceId: "",
+  displayName: "",
+  description: "",
+  defaultOrigin: "",
+  audience: "",
+  admissionMode: "active_gateway_default_with_overrides",
+  homepageUrl: "",
+  iconKey: "globe",
+  sortOrder: "100",
+  showInConsole: true,
+  allowDcr: false,
+  dcrHostsText: "",
+  defaultLimitsJson: "{}",
+  enabled: true,
+  reason: "operator_console"
+});
+
+const emptyOidcClientForm = (): OidcClientFormState => ({
+  editingExisting: false,
+  clientId: "",
+  displayName: "",
+  serviceId: "",
+  redirectUrisText: "",
+  scopesText: "openid profile email offline_access",
+  publicClient: false,
+  enabled: true,
+  customSecret: "",
+  reason: "operator_console"
+});
+
+function presentAdmissionMode(mode: string): string {
+  switch (mode) {
+    case "active_gateway_default_with_overrides":
+    case "all_active_users":
+      return "活跃账号默认开放";
+    case "commercial_customer_default_with_overrides":
+      return "商业客户默认开放";
+    case "allowlist_only":
+      return "严格白名单";
+    default:
+      return mode;
+  }
+}
+
+function presentConfigSource(source: string): { label: string; color: "info" | "secondary" | "warning" } {
+  switch (source) {
+    case "database":
+      return { label: "数据库动态配置", color: "info" };
+    case "env_seed":
+      return { label: "环境变量种子", color: "secondary" };
+    default:
+      return { label: "核心默认", color: "secondary" };
+  }
+}
+
+function splitListText(raw: string): string[] {
+  return Array.from(
+    new Set(
+      raw
+        .split(/[\n,\s]+/)
+        .map((item) => item.trim())
+        .filter(Boolean)
+    )
+  );
+}
+
+export function AdminServiceOidcManager({
+  csrfToken,
+  refreshNonce,
+  onCopyText
+}: {
+  csrfToken: string;
+  refreshNonce: number;
+  onCopyText?: (text: string, label: string) => Promise<void> | void;
+}) {
+  const isMobile = useMobileViewport();
+  const [view, setView] = useState<ManagerView>("services");
+  const [clientSourceFilter, setClientSourceFilter] = useState<ClientSourceFilter>("all");
+
+  const [services, setServices] = useState<OperatorServiceCatalogEntryDTO[]>([]);
+  const [clients, setClients] = useState<OperatorOidcClientEntryDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [readError, setReadError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [actionSuccess, setActionSuccess] = useState("");
+
+  const [serviceModalOpen, setServiceModalOpen] = useState(false);
+  const [serviceForm, setServiceForm] = useState<ServiceFormState>(emptyServiceForm);
+  const [serviceFormError, setServiceFormError] = useState("");
+
+  const [clientModalOpen, setClientModalOpen] = useState(false);
+  const [clientForm, setClientForm] = useState<OidcClientFormState>(emptyOidcClientForm);
+  const [clientFormError, setClientFormError] = useState("");
+
+  const [issuedSecretModal, setIssuedSecretModal] = useState<{
+    clientId: string;
+    displayName: string;
+    secret: string;
+  } | null>(null);
+
+  const loadAll = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true);
+    setReadError("");
+    try {
+      const [svcRes, cliRes] = await Promise.all([
+        listOperatorServices(true, signal),
+        listOperatorOidcClients({ includeDisabled: true }, signal)
+      ]);
+      setServices(svcRes.items);
+      setClients(cliRes.items);
+    } catch (error) {
+      if (signal?.aborted) return;
+      setReadError(error instanceof Error ? error.message : "读取服务与 OIDC 配置失败");
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadAll(controller.signal);
+    return () => controller.abort();
+  }, [loadAll, refreshNonce]);
+
+  const copySecret = async (value: string, label: string) => {
+    if (onCopyText) {
+      await onCopyText(value, label);
+      return;
+    }
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(value);
+      setActionSuccess(label);
+    }
+  };
+
+  const openNewServiceModal = () => {
+    setServiceForm(emptyServiceForm());
+    setServiceFormError("");
+    setServiceModalOpen(true);
+  };
+
+  const openEditServiceModal = (entry: OperatorServiceCatalogEntryDTO) => {
+    setServiceForm({
+      editingExisting: true,
+      serviceId: entry.serviceId,
+      displayName: entry.displayName,
+      description: entry.description,
+      defaultOrigin: entry.defaultOrigin,
+      audience: entry.audience,
+      admissionMode: entry.admissionMode,
+      homepageUrl: entry.homepageUrl,
+      iconKey: entry.iconKey || "globe",
+      sortOrder: String(entry.sortOrder || 100),
+      showInConsole: entry.showInConsole,
+      allowDcr: entry.allowDcr,
+      dcrHostsText: (entry.dcrAllowedRedirectHosts || []).join("\n"),
+      defaultLimitsJson: JSON.stringify(entry.defaultLimits || {}, null, 2),
+      enabled: entry.enabled,
+      reason: "operator_console_update"
+    });
+    setServiceFormError("");
+    setServiceModalOpen(true);
+  };
+
+  const submitServiceForm = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    const serviceId = serviceForm.serviceId.trim();
+    if (!/^[a-z][a-z0-9_]{1,63}$/.test(serviceId)) {
+      setServiceFormError("服务标识需匹配 ^[a-z][a-z0-9_]{1,63}$（小写字母开头，仅含小写字母、数字与下划线）。");
+      return;
+    }
+    let parsedLimits: Record<string, unknown> = {};
+    if (serviceForm.defaultLimitsJson.trim()) {
+      try {
+        const candidate = JSON.parse(serviceForm.defaultLimitsJson);
+        if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+          setServiceFormError("默认配额 JSON 必须为对象（例如 {\"max_accounts\": 5}）。");
+          return;
+        }
+        parsedLimits = candidate as Record<string, unknown>;
+      } catch {
+        setServiceFormError("默认配额 JSON 格式无效。");
+        return;
+      }
+    }
+    const hosts = splitListText(serviceForm.dcrHostsText);
+    if (serviceForm.allowDcr && hosts.length === 0) {
+      setServiceFormError("启用受控 DCR 时，至少需填写一个允许动态注册的回调域名。");
+      return;
+    }
+    const sortOrderNum = Number.parseInt(serviceForm.sortOrder.trim() || "100", 10);
+    setBusy(true);
+    setServiceFormError("");
+    setActionError("");
+    setActionSuccess("");
+    try {
+      const payload = {
+        serviceId,
+        displayName: serviceForm.displayName.trim(),
+        description: serviceForm.description.trim(),
+        defaultOrigin: serviceForm.defaultOrigin.trim(),
+        audience: serviceForm.audience.trim(),
+        admissionMode: serviceForm.admissionMode,
+        defaultLimits: parsedLimits,
+        homepageUrl: serviceForm.homepageUrl.trim(),
+        iconKey: serviceForm.iconKey.trim() || "globe",
+        showInConsole: serviceForm.showInConsole,
+        allowDcr: serviceForm.allowDcr,
+        dcrAllowedRedirectHosts: hosts,
+        enabled: serviceForm.enabled,
+        sortOrder: Number.isFinite(sortOrderNum) ? sortOrderNum : 100,
+        reason: serviceForm.reason.trim() || "operator_console"
+      };
+      const idem = `svc-upsert:${serviceId}:${crypto.randomUUID()}`;
+      if (serviceForm.editingExisting) {
+        await upsertOperatorService(serviceId, payload, csrfToken, idem);
+      } else {
+        await createOperatorService(payload, csrfToken, idem);
+      }
+      setServiceModalOpen(false);
+      await loadAll();
+      setActionSuccess(`服务「${formatDynamicServiceLabel(serviceId, payload.displayName)}」已即时生效（零重启）。`);
+    } catch (error) {
+      setServiceFormError(error instanceof Error ? error.message : "保存服务配置失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteService = async (entry: OperatorServiceCatalogEntryDTO) => {
+    if (busy) return;
+    const isSeedOrCore = entry.configSource !== "database";
+    const confirmed = await requestConfirm({
+      title: isSeedOrCore ? `停用种子服务「${entry.displayName || entry.serviceId}」` : `删除或停用服务「${entry.displayName || entry.serviceId}」`,
+      description: isSeedOrCore
+        ? "该服务来自环境变量种子或核心默认，确认后将在数据库写入禁用墓碑（enabled=false）并立即阻断新令牌签发，无需重启。"
+        : "确认移除该动态服务？若底层存在同名环境变量种子，将自动转为禁用墓碑以保持覆盖优先级。",
+      confirmLabel: isSeedOrCore ? "确认写入禁用墓碑" : "确认移除",
+      tone: "danger"
+    });
+    if (!confirmed) return;
+    setBusy(true);
+    setActionError("");
+    setActionSuccess("");
+    try {
+      const res = await deleteOperatorService(
+        entry.serviceId,
+        "operator_console_delete",
+        csrfToken,
+        `svc-del:${entry.serviceId}:${crypto.randomUUID()}`
+      );
+      await loadAll();
+      setActionSuccess(
+        res.tombstoned
+          ? `服务「${entry.serviceId}」已写入数据库禁用墓碑并覆盖种子配置。`
+          : `动态服务「${entry.serviceId}」已删除。`
+      );
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "移除服务失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openNewClientModal = () => {
+    setClientForm(emptyOidcClientForm());
+    setClientFormError("");
+    setClientModalOpen(true);
+  };
+
+  const openEditClientModal = (entry: OperatorOidcClientEntryDTO) => {
+    setClientForm({
+      editingExisting: true,
+      clientId: entry.clientId,
+      displayName: entry.displayName,
+      serviceId: entry.serviceId || "",
+      redirectUrisText: (entry.redirectUris || []).join("\n"),
+      scopesText: (entry.scopes || []).join(" "),
+      publicClient: entry.public,
+      enabled: entry.enabled,
+      customSecret: "",
+      reason: "operator_console_update"
+    });
+    setClientFormError("");
+    setClientModalOpen(true);
+  };
+
+  const submitClientForm = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    const redirectUris = splitListText(clientForm.redirectUrisText);
+    if (redirectUris.length === 0) {
+      setClientFormError("至少需填写一个精确的 HTTPS（或本地回环）回调地址 redirect_uri。");
+      return;
+    }
+    const scopes = splitListText(clientForm.scopesText);
+    setBusy(true);
+    setClientFormError("");
+    setActionError("");
+    setActionSuccess("");
+    try {
+      const clientId = clientForm.clientId.trim();
+      const payload = {
+        ...(clientId ? { clientId } : {}),
+        displayName: clientForm.displayName.trim(),
+        redirectUris,
+        scopes: scopes.length > 0 ? scopes : ["openid", "profile", "email", "offline_access"],
+        serviceId: clientForm.serviceId.trim(),
+        public: clientForm.publicClient,
+        enabled: clientForm.enabled,
+        ...(clientForm.customSecret.trim() && !clientForm.publicClient
+          ? { clientSecret: clientForm.customSecret.trim() }
+          : {}),
+        reason: clientForm.reason.trim() || "operator_console"
+      };
+      const idem = `oidc-upsert:${clientId || "new"}:${crypto.randomUUID()}`;
+      const res = clientForm.editingExisting && clientId
+        ? await upsertOperatorOidcClient(clientId, payload, csrfToken, idem)
+        : await createOperatorOidcClient(payload, csrfToken, idem);
+      setClientModalOpen(false);
+      await loadAll();
+      if (res.issuedClientSecret) {
+        setIssuedSecretModal({
+          clientId: res.client.clientId,
+          displayName: res.client.displayName,
+          secret: res.issuedClientSecret
+        });
+      }
+      setActionSuccess(`OIDC 客户端「${res.client.displayName || res.client.clientId}」已即时生效。`);
+    } catch (error) {
+      setClientFormError(error instanceof Error ? error.message : "保存 OIDC 客户端失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRotateSecret = async (entry: OperatorOidcClientEntryDTO) => {
+    if (busy || entry.public) return;
+    const confirmed = await requestConfirm({
+      title: `轮换密钥 · ${entry.displayName || entry.clientId}`,
+      description: "轮换后旧 client_secret 立即失效，新密钥明文仅展示一次（服务端仅存储 SHA-256 摘要）。确认立即轮换？",
+      confirmLabel: "确认轮换密钥",
+      tone: "danger"
+    });
+    if (!confirmed) return;
+    setBusy(true);
+    setActionError("");
+    setActionSuccess("");
+    try {
+      const res = await rotateOperatorOidcClientSecret(
+        entry.clientId,
+        "operator_console_rotate",
+        csrfToken,
+        `oidc-rot:${entry.clientId}:${crypto.randomUUID()}`
+      );
+      await loadAll();
+      if (res.issuedClientSecret) {
+        setIssuedSecretModal({
+          clientId: res.client.clientId,
+          displayName: res.client.displayName,
+          secret: res.issuedClientSecret
+        });
+      }
+      setActionSuccess(`客户端「${entry.clientId}」密钥已轮换。`);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "轮换客户端密钥失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteClient = async (entry: OperatorOidcClientEntryDTO) => {
+    if (busy) return;
+    const confirmed = await requestConfirm({
+      title: `移除或停用客户端 · ${entry.displayName || entry.clientId}`,
+      description: "确认移除该 OAuth 2.1 / OIDC 客户端？若来自环境变量种子，将自动写入禁用墓碑防止重启回退。",
+      confirmLabel: "确认移除",
+      tone: "danger"
+    });
+    if (!confirmed) return;
+    setBusy(true);
+    setActionError("");
+    setActionSuccess("");
+    try {
+      const res = await deleteOperatorOidcClient(
+        entry.clientId,
+        "operator_console_delete",
+        csrfToken,
+        `oidc-del:${entry.clientId}:${crypto.randomUUID()}`
+      );
+      await loadAll();
+      setActionSuccess(
+        res.tombstoned
+          ? `客户端「${entry.clientId}」已写入数据库禁用墓碑。`
+          : `客户端「${entry.clientId}」已删除。`
+      );
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "移除客户端失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const filteredClients = clients.filter((item) => {
+    if (clientSourceFilter === "all") return true;
+    return item.registrationSource === clientSourceFilter;
+  });
+
+  const dcrActiveCount = services.filter((svc) => svc.enabled && svc.allowDcr && svc.dcrAllowedRedirectHosts.length > 0).length;
+
+  return (
+    <section className="panel" aria-label="配套服务目录与 OIDC 接入">
+      <div className="panel-title">
+        <div className="inspector-capability-row__title">
+          <h2>配套服务目录与 OAuth 2.1 / OIDC 接入</h2>
+          <InfoPopover label="热更新与受控 DCR 说明" title="零重启运行时目录与受控 DCR">
+            <p>所有服务目录与 OIDC 客户端变更由 CloudIdentity 写入 PostgreSQL，优先级为「数据库覆盖 &gt; 环境变量种子 &gt; 核心默认」，无需发版或重启容器。</p>
+            <p>当任一已启用服务开启受控 RFC 7591 DCR 并配置回调域名白名单时，<code>/.well-known/oauth-authorization-server</code> 将自动广播 <code>/oauth2/register</code> 端点（强制公开客户端 + PKCE S256）。</p>
+          </InfoPopover>
+        </div>
+        <div className="table-actions">
+          <Button busy={loading} disabled={busy} onClick={() => void loadAll()} size="sm" variant="outline">
+            <RefreshCw aria-hidden size={15} />刷新配置
+          </Button>
+          {view === "services" ? (
+            <Button color="primary" disabled={busy} onClick={openNewServiceModal} size="sm">
+              <Plus aria-hidden size={15} />注册配套服务
+            </Button>
+          ) : (
+            <Button color="primary" disabled={busy} onClick={openNewClientModal} size="sm">
+              <Plus aria-hidden size={15} />新增 OIDC 客户端
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="table-actions" style={{ justifyContent: "space-between", flexWrap: "wrap", marginBottom: "0.75rem" }}>
+        <SegmentedControl<ManagerView>
+          ariaLabel="服务与客户端视图切换"
+          onChange={setView}
+          options={[
+            { value: "services", label: `配套服务目录 (${services.length})` },
+            { value: "oidc_clients", label: `OAuth 2.1 / OIDC 客户端 (${clients.length})` }
+          ]}
+          value={view}
+        />
+        <Badge color={dcrActiveCount > 0 ? "success" : "secondary"}>
+          {dcrActiveCount > 0 ? `RFC 7591 受控 DCR 已激活（${dcrActiveCount} 项服务）` : "RFC 7591 受控 DCR 未启用"}
+        </Badge>
+      </div>
+
+      {readError ? <Alert color="danger" description={readError} title="读取运行时配置失败" /> : null}
+      {actionError ? <Alert color="danger" description={actionError} title="变更未生效" /> : null}
+      {actionSuccess ? <div role="status"><Alert color="success" description={actionSuccess} title="配置已即时生效" /></div> : null}
+
+      {loading && services.length === 0 && clients.length === 0 ? (
+        <div className="source-loading" role="status"><span className="spinner" />正在读取运行时服务与 OIDC 目录…</div>
+      ) : view === "services" ? (
+        services.length === 0 ? (
+          <div className="empty-panel">当前暂无已注册的配套服务，点击右上角「注册配套服务」即可零重启接入新应用。</div>
+        ) : !isMobile ? (
+          <div className="table-wrap" role="region" aria-label="配套服务目录列表" tabIndex={0}>
+            <table className="ops-table">
+              <thead>
+                <tr>
+                  <th>配套服务</th>
+                  <th>状态 / 来源</th>
+                  <th>默认准入策略</th>
+                  <th>服务入口 / Audience</th>
+                  <th>受控 DCR 白名单</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {services.map((entry) => {
+                  const sourceMeta = presentConfigSource(entry.configSource);
+                  return (
+                    <tr key={entry.serviceId}>
+                      <td>
+                        <strong><Server aria-hidden size={14} style={{ marginRight: 6, verticalAlign: "text-bottom" }} />{entry.displayName || entry.serviceId}</strong>
+                        <div><code>{entry.serviceId}</code>{entry.showInConsole ? <> · <small>控制台可见</small></> : null}</div>
+                        {entry.description ? <small>{entry.description}</small> : null}
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <Badge color={entry.enabled ? "success" : "danger"}>{entry.enabled ? "已启用" : "已停用（墓碑）"}</Badge>
+                          <Badge color={sourceMeta.color}>{sourceMeta.label}</Badge>
+                        </div>
+                      </td>
+                      <td>{presentAdmissionMode(entry.admissionMode)}</td>
+                      <td>
+                        <div><code>{entry.defaultOrigin || "（核心内置）"}</code></div>
+                        <small>aud: <code>{entry.audience}</code></small>
+                      </td>
+                      <td>
+                        {entry.allowDcr ? (
+                          <div>
+                            <Badge color="info">允许公开 PKCE DCR</Badge>
+                            <div><small>{entry.dcrAllowedRedirectHosts.join(", ") || "—"}</small></div>
+                          </div>
+                        ) : (
+                          <small>关闭</small>
+                        )}
+                      </td>
+                      <td>
+                        <div className="runtime-row-actions">
+                          <Button disabled={busy} onClick={() => openEditServiceModal(entry)} size="sm" variant="outline">编辑</Button>
+                          <Button color="danger" disabled={busy} onClick={() => void handleDeleteService(entry)} size="sm" variant="ghost">
+                            <Trash2 aria-hidden size={14} />{entry.configSource === "database" ? "移除" : "停用"}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="runtime-versions-mobile">
+            {services.map((entry) => {
+              const sourceMeta = presentConfigSource(entry.configSource);
+              return (
+                <article className="operator-object-card" key={entry.serviceId}>
+                  <header className="operator-object-card__header">
+                    <span><strong>{entry.displayName || entry.serviceId}</strong> <code>{entry.serviceId}</code></span>
+                    <Badge color={entry.enabled ? "success" : "danger"}>{entry.enabled ? "已启用" : "已停用"}</Badge>
+                  </header>
+                  <dl className="operator-object-card__facts">
+                    <div><dt>配置来源</dt><dd><Badge color={sourceMeta.color}>{sourceMeta.label}</Badge></dd></div>
+                    <div><dt>准入策略</dt><dd>{presentAdmissionMode(entry.admissionMode)}</dd></div>
+                    <div className="operator-object-card__wide"><dt>Origin / Audience</dt><dd><code>{entry.defaultOrigin || "—"}</code> · <code>{entry.audience}</code></dd></div>
+                    <div className="operator-object-card__wide"><dt>受控 DCR</dt><dd>{entry.allowDcr ? `开启（${entry.dcrAllowedRedirectHosts.join(", ")}）` : "关闭"}</dd></div>
+                  </dl>
+                  <div className="operator-card-actions">
+                    <Button disabled={busy} onClick={() => openEditServiceModal(entry)} size="sm" variant="outline">编辑</Button>
+                    <Button color="danger" disabled={busy} onClick={() => void handleDeleteService(entry)} size="sm" variant="ghost">移除</Button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        <>
+          <div style={{ marginBottom: "0.75rem" }}>
+            <SegmentedControl<ClientSourceFilter>
+              ariaLabel="OIDC 客户端注册来源筛选"
+              onChange={setClientSourceFilter}
+              options={[
+                { value: "all", label: "全部客户端" },
+                { value: "operator", label: "管理员配置" },
+                { value: "dcr", label: "DCR 自助注册" }
+              ]}
+              value={clientSourceFilter}
+            />
+          </div>
+          {filteredClients.length === 0 ? (
+            <div className="empty-panel">当前筛选条件下暂无 OIDC 客户端。</div>
+          ) : !isMobile ? (
+            <div className="table-wrap" role="region" aria-label="OIDC 客户端列表" tabIndex={0}>
+              <table className="ops-table">
+                <thead>
+                  <tr>
+                    <th>客户端名称 / Client ID</th>
+                    <th>类型 / 来源</th>
+                    <th>关联服务</th>
+                    <th>允许回调地址 (redirect_uris)</th>
+                    <th>状态 / 最近活跃</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredClients.map((entry) => (
+                    <tr key={entry.clientId}>
+                      <td>
+                        <strong><KeyRound aria-hidden size={14} style={{ marginRight: 6, verticalAlign: "text-bottom" }} />{entry.displayName || entry.clientId}</strong>
+                        <div className="api-endpoint-row">
+                          <code>{entry.clientId}</code>
+                          <Button aria-label={`复制 ${entry.clientId}`} onClick={() => void copySecret(entry.clientId, "Client ID 已复制")} size="sm" variant="ghost">
+                            <Copy aria-hidden size={13} />
+                          </Button>
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <Badge color={entry.public ? "info" : "secondary"}>{entry.public ? "公开 PKCE S256" : "机密客户端"}</Badge>
+                          <Badge color={entry.registrationSource === "dcr" ? "warning" : "secondary"}>
+                            {entry.registrationSource === "dcr" ? "RFC 7591 DCR" : entry.configSource === "env_seed" ? "环境变量种子" : "管理员创建"}
+                          </Badge>
+                        </div>
+                        <small>scopes: {(entry.scopes || []).join(" ")}</small>
+                      </td>
+                      <td>{entry.serviceId ? <code>{entry.serviceId}</code> : "—"}</td>
+                      <td>
+                        {(entry.redirectUris || []).map((uri) => (
+                          <div key={uri}><code className="mono-wrap">{uri}</code></div>
+                        ))}
+                      </td>
+                      <td>
+                        <Badge color={entry.enabled ? "success" : "danger"}>{entry.enabled ? "有效" : "已停用（墓碑）"}</Badge>
+                        {entry.lastUsedAt ? <div><small>活跃：{formatDate(entry.lastUsedAt, true)}</small></div> : null}
+                        {entry.expiresAt ? <div><small>闲置回收：{formatDate(entry.expiresAt)}</small></div> : null}
+                      </td>
+                      <td>
+                        <div className="runtime-row-actions">
+                          <Button disabled={busy} onClick={() => openEditClientModal(entry)} size="sm" variant="outline">编辑</Button>
+                          {!entry.public ? (
+                            <Button disabled={busy} onClick={() => void handleRotateSecret(entry)} size="sm" variant="outline">
+                              <RotateCcw aria-hidden size={14} />轮换密钥
+                            </Button>
+                          ) : null}
+                          <Button color="danger" disabled={busy} onClick={() => void handleDeleteClient(entry)} size="sm" variant="ghost">
+                            <Trash2 aria-hidden size={14} />移除
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="runtime-versions-mobile">
+              {filteredClients.map((entry) => (
+                <article className="operator-object-card" key={entry.clientId}>
+                  <header className="operator-object-card__header">
+                    <span><strong>{entry.displayName || entry.clientId}</strong> <code>{entry.clientId}</code></span>
+                    <Badge color={entry.enabled ? "success" : "danger"}>{entry.enabled ? "有效" : "已停用"}</Badge>
+                  </header>
+                  <dl className="operator-object-card__facts">
+                    <div><dt>客户端类型</dt><dd>{entry.public ? "公开 PKCE S256" : "机密客户端"}</dd></div>
+                    <div><dt>关联服务</dt><dd>{entry.serviceId ? <code>{entry.serviceId}</code> : "—"}</dd></div>
+                    <div className="operator-object-card__wide"><dt>Redirect URIs</dt><dd><code className="mono-wrap">{(entry.redirectUris || []).join(", ")}</code></dd></div>
+                  </dl>
+                  <div className="operator-card-actions">
+                    <Button disabled={busy} onClick={() => openEditClientModal(entry)} size="sm" variant="outline">编辑</Button>
+                    {!entry.public ? <Button disabled={busy} onClick={() => void handleRotateSecret(entry)} size="sm" variant="outline">轮换密钥</Button> : null}
+                    <Button color="danger" disabled={busy} onClick={() => void handleDeleteClient(entry)} size="sm" variant="ghost">移除</Button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      <Modal
+        onClose={() => { if (!busy) setServiceModalOpen(false); }}
+        open={serviceModalOpen}
+        title={serviceForm.editingExisting ? `编辑配套服务 · ${serviceForm.serviceId}` : "注册新配套服务"}
+      >
+        <form className="runtime-admit-modal" onSubmit={(e) => void submitServiceForm(e)}>
+          <fieldset disabled={busy}>
+            <Field
+              disabled={serviceForm.editingExisting}
+              label="服务标识 (service_id)"
+              maxLength={64}
+              onChange={(e) => setServiceForm((cur) => ({ ...cur, serviceId: e.currentTarget.value }))}
+              placeholder="例如：mailx_mcp"
+              required
+              value={serviceForm.serviceId}
+            />
+            <Field
+              label="显示名称"
+              maxLength={120}
+              onChange={(e) => setServiceForm((cur) => ({ ...cur, displayName: e.currentTarget.value }))}
+              placeholder="例如：MailX 邮件与远程 MCP"
+              required
+              value={serviceForm.displayName}
+            />
+            <Field
+              label="服务说明"
+              maxLength={500}
+              onChange={(e) => setServiceForm((cur) => ({ ...cur, description: e.currentTarget.value }))}
+              optional
+              placeholder="展示在用户权限抽屉与能力列表的简短说明"
+              value={serviceForm.description}
+            />
+            <Field
+              label="默认服务入口 (default_origin)"
+              maxLength={253}
+              onChange={(e) => setServiceForm((cur) => ({ ...cur, defaultOrigin: e.currentTarget.value }))}
+              placeholder="https://mail.example.com（无路径与尾斜杠）"
+              value={serviceForm.defaultOrigin}
+            />
+            <Field
+              label="令牌受众标识 (audience)"
+              maxLength={128}
+              onChange={(e) => setServiceForm((cur) => ({ ...cur, audience: e.currentTarget.value }))}
+              placeholder="例如：mailx-mcp 或 https://mail.example.com/mcp"
+              required
+              value={serviceForm.audience}
+            />
+            <Select
+              label="默认准入模式"
+              onChange={(val) => setServiceForm((cur) => ({ ...cur, admissionMode: val }))}
+              options={[
+                { value: "active_gateway_default_with_overrides", label: "活跃账号默认开放（支持按人手动覆写）" },
+                { value: "commercial_customer_default_with_overrides", label: "商业客户默认开放（支持按人手动覆写）" },
+                { value: "allowlist_only", label: "严格白名单（默认关闭，仅显式授权开放）" }
+              ]}
+              value={serviceForm.admissionMode}
+            />
+            <Field
+              label="应用主页链接 (homepage_url)"
+              maxLength={512}
+              onChange={(e) => setServiceForm((cur) => ({ ...cur, homepageUrl: e.currentTarget.value }))}
+              optional
+              placeholder="https://mail.example.com"
+              value={serviceForm.homepageUrl}
+            />
+            <div className="inspector-classification-grid">
+              <Select
+                label="图标键 (icon_key)"
+                onChange={(val) => setServiceForm((cur) => ({ ...cur, iconKey: val }))}
+                options={[
+                  { value: "globe", label: "Globe（通用 Web / MCP）" },
+                  { value: "mail", label: "Mail（邮件与通讯）" },
+                  { value: "network", label: "Network（网络与算力）" },
+                  { value: "cpu", label: "CPU（模型与网关）" },
+                  { value: "monitor", label: "Monitor（远程桌面）" },
+                  { value: "radio", label: "Radio（中继加速）" }
+                ]}
+                value={serviceForm.iconKey}
+              />
+              <Field
+                label="排序权重 (sort_order)"
+                onChange={(e) => setServiceForm((cur) => ({ ...cur, sortOrder: e.currentTarget.value }))}
+                type="number"
+                value={serviceForm.sortOrder}
+              />
+            </div>
+            <div className="inspector-capability-row inspector-capability-row--compact">
+              <div className="inspector-capability-row__title"><strong>在客户控制台展示入口</strong></div>
+              <Switch
+                ariaLabel="在客户控制台展示入口"
+                checked={serviceForm.showInConsole}
+                onChange={(next) => setServiceForm((cur) => ({ ...cur, showInConsole: next }))}
+              />
+            </div>
+            <div className="inspector-capability-row inspector-capability-row--compact">
+              <div className="inspector-capability-row__title"><strong>启用受控 RFC 7591 动态客户端注册 (allow_dcr)</strong></div>
+              <Switch
+                ariaLabel="启用受控 RFC 7591 动态客户端注册"
+                checked={serviceForm.allowDcr}
+                onChange={(next) => setServiceForm((cur) => ({ ...cur, allowDcr: next }))}
+              />
+            </div>
+            {serviceForm.allowDcr ? (
+              <Field
+                description="每行或空格分隔一个精确域名（禁止通配符 *），例如 claude.ai、chatgpt.com、oauth-redirect.googleusercontent.com、127.0.0.1"
+                label="DCR 允许回调域名白名单 (dcr_allowed_redirect_hosts)"
+                multiline
+                onChange={(e) => setServiceForm((cur) => ({ ...cur, dcrHostsText: e.currentTarget.value }))}
+                placeholder={"oauth-redirect.googleusercontent.com\nclaude.ai\nchatgpt.com\n127.0.0.1"}
+                rows={4}
+                value={serviceForm.dcrHostsText}
+              />
+            ) : null}
+            <details>
+              <summary>高级配额与审计原因</summary>
+              <Field
+                label="默认配额 JSON (default_limits)"
+                multiline
+                onChange={(e) => setServiceForm((cur) => ({ ...cur, defaultLimitsJson: e.currentTarget.value }))}
+                rows={3}
+                value={serviceForm.defaultLimitsJson}
+              />
+              <Field
+                label="变更原因"
+                maxLength={200}
+                onChange={(e) => setServiceForm((cur) => ({ ...cur, reason: e.currentTarget.value }))}
+                required
+                value={serviceForm.reason}
+              />
+              <div className="inspector-capability-row inspector-capability-row--compact">
+                <div className="inspector-capability-row__title"><strong>启用此服务目录项</strong></div>
+                <Switch
+                  ariaLabel="启用此服务目录项"
+                  checked={serviceForm.enabled}
+                  onChange={(next) => setServiceForm((cur) => ({ ...cur, enabled: next }))}
+                />
+              </div>
+            </details>
+            {serviceFormError ? <Alert color="danger" description={serviceFormError} title="表单校验未通过" /> : null}
+            <div className="runtime-admit-modal__actions">
+              <Button disabled={busy} onClick={() => setServiceModalOpen(false)} type="button" variant="outline">取消</Button>
+              <Button busy={busy} color="primary" type="submit">保存并即时生效</Button>
+            </div>
+          </fieldset>
+        </form>
+      </Modal>
+
+      <Modal
+        onClose={() => { if (!busy) setClientModalOpen(false); }}
+        open={clientModalOpen}
+        title={clientForm.editingExisting ? `编辑 OIDC 客户端 · ${clientForm.clientId}` : "新增 OAuth 2.1 / OIDC 客户端"}
+      >
+        <form className="runtime-admit-modal" onSubmit={(e) => void submitClientForm(e)}>
+          <fieldset disabled={busy}>
+            <Field
+              disabled={clientForm.editingExisting}
+              label="Client ID（留空自动生成）"
+              maxLength={128}
+              onChange={(e) => setClientForm((cur) => ({ ...cur, clientId: e.currentTarget.value }))}
+              optional={!clientForm.editingExisting}
+              placeholder="例如：mailx-web 或留空自动分配"
+              value={clientForm.clientId}
+            />
+            <Field
+              label="客户端显示名称"
+              maxLength={120}
+              onChange={(e) => setClientForm((cur) => ({ ...cur, displayName: e.currentTarget.value }))}
+              placeholder="例如：MailX Web SSO"
+              required
+              value={clientForm.displayName}
+            />
+            <Select
+              label="关联配套服务（受该服务准入权限约束）"
+              onChange={(val) => setClientForm((cur) => ({ ...cur, serviceId: val }))}
+              options={[
+                { value: "", label: "不绑定特定配套服务（仅验证活跃账号）" },
+                ...services.map((svc) => ({
+                  value: svc.serviceId,
+                  label: `${svc.displayName || svc.serviceId} (${svc.serviceId})`
+                }))
+              ]}
+              value={clientForm.serviceId}
+            />
+            <Field
+              description="每行填写一个完整精确的 HTTPS 回调 URL（或本地 CLI http://127.0.0.1 / http://localhost），不支持通配符。"
+              label="回调地址列表 (redirect_uris)"
+              multiline
+              onChange={(e) => setClientForm((cur) => ({ ...cur, redirectUrisText: e.currentTarget.value }))}
+              placeholder="https://mail.example.com/api/v1/auth/oidc/callback"
+              required
+              rows={3}
+              value={clientForm.redirectUrisText}
+            />
+            <Field
+              label="允许 Scopes（空格分隔）"
+              onChange={(e) => setClientForm((cur) => ({ ...cur, scopesText: e.currentTarget.value }))}
+              required
+              value={clientForm.scopesText}
+            />
+            <div className="inspector-capability-row inspector-capability-row--compact">
+              <div className="inspector-capability-row__title">
+                <strong>公开客户端（无 client_secret，强制 PKCE S256）</strong>
+              </div>
+              <Switch
+                ariaLabel="公开客户端模式"
+                checked={clientForm.publicClient}
+                onChange={(next) => setClientForm((cur) => ({ ...cur, publicClient: next }))}
+              />
+            </div>
+            <div className="inspector-capability-row inspector-capability-row--compact">
+              <div className="inspector-capability-row__title"><strong>客户端启用状态</strong></div>
+              <Switch
+                ariaLabel="客户端启用状态"
+                checked={clientForm.enabled}
+                onChange={(next) => setClientForm((cur) => ({ ...cur, enabled: next }))}
+              />
+            </div>
+            <Field
+              label="变更原因"
+              maxLength={200}
+              onChange={(e) => setClientForm((cur) => ({ ...cur, reason: e.currentTarget.value }))}
+              required
+              value={clientForm.reason}
+            />
+            {clientFormError ? <Alert color="danger" description={clientFormError} title="表单校验未通过" /> : null}
+            <div className="runtime-admit-modal__actions">
+              <Button disabled={busy} onClick={() => setClientModalOpen(false)} type="button" variant="outline">取消</Button>
+              <Button busy={busy} color="primary" type="submit">保存客户端</Button>
+            </div>
+          </fieldset>
+        </form>
+      </Modal>
+
+      <Modal
+        onClose={() => setIssuedSecretModal(null)}
+        open={Boolean(issuedSecretModal)}
+        title="一次性展示客户端密钥 (Client Secret)"
+      >
+        {issuedSecretModal ? (
+          <div className="runtime-admit-modal">
+            <Alert
+              color="warning"
+              description="服务端仅保存该密钥的 SHA-256 单向摘要，关闭此弹窗后无法再次查看明文，请立即复制并妥善保存。"
+              title="请立即保存 Client Secret"
+            />
+            <dl className="data-list" style={{ marginTop: "0.75rem" }}>
+              <div>
+                <dt>Client ID</dt>
+                <dd><code>{issuedSecretModal.clientId}</code></dd>
+              </div>
+              <div>
+                <dt>Client Secret</dt>
+                <dd>
+                  <code className="mono-wrap">{issuedSecretModal.secret}</code>
+                </dd>
+              </div>
+            </dl>
+            <div className="runtime-admit-modal__actions">
+              <Button
+                color="primary"
+                onClick={() => void copySecret(issuedSecretModal.secret, "Client Secret 已复制到剪贴板")}
+                type="button"
+              >
+                <Copy aria-hidden size={15} />复制 Client Secret
+              </Button>
+              <Button onClick={() => setIssuedSecretModal(null)} type="button" variant="outline">我已妥善保存</Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+    </section>
+  );
+}

@@ -6613,6 +6613,10 @@ paths:
                         maximum: 50
                       summary:
                         $ref: '#/components/schemas/OperatorAccountSegmentSummary'
+                      serviceCatalog:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/OperatorServiceCatalogEntry'
                     required:
                     - items
                     - total
@@ -7323,6 +7327,434 @@ paths:
                 $ref: '#/components/schemas/ServiceGrantJWKSResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
+  /oauth2/register:
+    post:
+      operationId: registerOidcClient
+      summary: Controlled RFC 7591 Dynamic Client Registration for public PKCE S256 OAuth 2.1 clients
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OidcClientRegistrationRequest'
+      responses:
+        '201':
+          description: Dynamically registered public OAuth 2.1 client metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OidcClientRegistrationResponse'
+        '400':
+          description: RFC 7591 registration validation error
+          content:
+            application/json:
+              schema:
+                type: object
+        '429':
+          description: RFC 7591 rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/services:
+    get:
+      operationId: listOperatorServices
+      summary: List runtime and seed companion service catalog entries
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.service_catalog
+      parameters:
+      - name: includeDisabled
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: true
+      responses:
+        '200':
+          description: Effective and tombstoned companion service catalog entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorServiceCatalogListResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createOperatorService
+      summary: Create or update a runtime companion service catalog entry
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.service_catalog
+      - tenant.audit_events
+      - tenant.idempotency_records
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorServiceCatalogUpsertRequest'
+      responses:
+        '200':
+          description: Persisted companion service catalog entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorServiceCatalogCommandResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/services/{serviceId}:
+    put:
+      operationId: upsertOperatorService
+      summary: Update a runtime companion service catalog entry by serviceId
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.service_catalog
+      - tenant.audit_events
+      - tenant.idempotency_records
+      parameters:
+      - name: serviceId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{1,63}$
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorServiceCatalogUpsertRequest'
+      responses:
+        '200':
+          description: Persisted companion service catalog entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorServiceCatalogCommandResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOperatorService
+      summary: Delete or tombstone a runtime companion service catalog entry
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.service_catalog
+      - tenant.audit_events
+      - tenant.idempotency_records
+      parameters:
+      - name: serviceId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{1,63}$
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorRuntimeDeleteRequest'
+      responses:
+        '200':
+          description: Deleted or tombstoned companion service catalog entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorServiceCatalogDeleteResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/oidc-clients:
+    get:
+      operationId: listOperatorOidcClients
+      summary: List runtime and seed OAuth 2.1 / OIDC clients
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.oidc_clients
+      parameters:
+      - name: includeDisabled
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: true
+      - name: serviceId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: registrationSource
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Registered OIDC / OAuth 2.1 client entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorOidcClientListResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createOperatorOidcClient
+      summary: Create or update an OAuth 2.1 / OIDC client
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.oidc_clients
+      - tenant.audit_events
+      - tenant.idempotency_records
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorOidcClientUpsertRequest'
+      responses:
+        '200':
+          description: Persisted OIDC client metadata and optional one-time issued secret
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorOidcClientCommandResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/oidc-clients/{clientId}:
+    put:
+      operationId: upsertOperatorOidcClient
+      summary: Update an OAuth 2.1 / OIDC client by clientId
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.oidc_clients
+      - tenant.audit_events
+      - tenant.idempotency_records
+      parameters:
+      - name: clientId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorOidcClientUpsertRequest'
+      responses:
+        '200':
+          description: Persisted OIDC client metadata and optional one-time issued secret
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorOidcClientCommandResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOperatorOidcClient
+      summary: Delete or tombstone an OAuth 2.1 / OIDC client
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.oidc_clients
+      - tenant.audit_events
+      - tenant.idempotency_records
+      parameters:
+      - name: clientId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorRuntimeDeleteRequest'
+      responses:
+        '200':
+          description: Deleted or tombstoned OIDC client entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorOidcClientDeleteResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/oidc-clients/{clientId}/rotate-secret:
+    post:
+      operationId: rotateOperatorOidcClientSecret
+      summary: Rotate confidential OAuth 2.1 / OIDC client secret and return plaintext once
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.oidc_clients
+      - tenant.audit_events
+      - tenant.idempotency_records
+      parameters:
+      - name: clientId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorRuntimeDeleteRequest'
+      responses:
+        '200':
+          description: Rotated confidential OIDC client secret returned once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorOidcClientCommandResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v2/announcements:
     get:
       operationId: listAnnouncements
@@ -8008,6 +8440,391 @@ components:
             minimum: 1
             maximum: 300
   schemas:
+    OperatorServiceCatalogEntry:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - serviceId
+      - displayName
+      - description
+      - defaultOrigin
+      - audience
+      - admissionMode
+      - homepageUrl
+      - iconKey
+      - showInConsole
+      - allowDcr
+      - dcrAllowedRedirectHosts
+      - enabled
+      - sortOrder
+      - configSource
+      properties:
+        serviceId:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{1,63}$
+        displayName:
+          type: string
+        description:
+          type: string
+        defaultOrigin:
+          type: string
+        audience:
+          type: string
+        admissionMode:
+          type: string
+          description: all_active_users or allowlist_only
+        defaultLimits:
+          type: object
+          additionalProperties: true
+        homepageUrl:
+          type: string
+        iconKey:
+          type: string
+        showInConsole:
+          type: boolean
+        allowDcr:
+          type: boolean
+        dcrAllowedRedirectHosts:
+          type: array
+          items:
+            type: string
+        enabled:
+          type: boolean
+        sortOrder:
+          type: integer
+        configSource:
+          type: string
+          description: database, env_seed, or core_fallback
+        updatedBy:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+    OperatorServiceCatalogListResponse:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OperatorServiceCatalogEntry'
+    OperatorServiceCatalogUpsertRequest:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - defaultOrigin
+      - audience
+      - admissionMode
+      - reason
+      properties:
+        serviceId:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{1,63}$
+        displayName:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 500
+        defaultOrigin:
+          type: string
+          maxLength: 512
+        audience:
+          type: string
+          maxLength: 256
+        admissionMode:
+          type: string
+          description: all_active_users or allowlist_only
+        defaultLimits:
+          type: object
+          additionalProperties: true
+        homepageUrl:
+          type: string
+          maxLength: 512
+        iconKey:
+          type: string
+          maxLength: 64
+        showInConsole:
+          type: boolean
+        allowDcr:
+          type: boolean
+        dcrAllowedRedirectHosts:
+          type: array
+          items:
+            type: string
+        enabled:
+          type: boolean
+        sortOrder:
+          type: integer
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+    OperatorServiceCatalogCommandResponse:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - operationId
+      - status
+      - entry
+      properties:
+        operationId:
+          $ref: '#/components/schemas/OpaqueId'
+        status:
+          type: string
+        entry:
+          $ref: '#/components/schemas/OperatorServiceCatalogEntry'
+    OperatorServiceCatalogDeleteResponse:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - operationId
+      - serviceId
+      - status
+      - deleted
+      - tombstoned
+      properties:
+        operationId:
+          $ref: '#/components/schemas/OpaqueId'
+        serviceId:
+          type: string
+        status:
+          type: string
+        deleted:
+          type: boolean
+        tombstoned:
+          type: boolean
+    OperatorRuntimeDeleteRequest:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 200
+    OperatorOidcClientEntry:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - clientId
+      - displayName
+      - redirectUris
+      - scopes
+      - public
+      - registrationSource
+      - enabled
+      - configSource
+      - hasClientSecret
+      properties:
+        clientId:
+          type: string
+        displayName:
+          type: string
+        redirectUris:
+          type: array
+          items:
+            type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        serviceId:
+          type: string
+        public:
+          type: boolean
+        registrationSource:
+          type: string
+          description: operator, dcr, or user_self_service
+        ownerActorId:
+          type: string
+        enabled:
+          type: boolean
+        configSource:
+          type: string
+          description: database or env_seed
+        hasClientSecret:
+          type: boolean
+        expiresAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+    OperatorOidcClientListResponse:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OperatorOidcClientEntry'
+    OperatorOidcClientUpsertRequest:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - redirectUris
+      - reason
+      properties:
+        clientId:
+          type: string
+          maxLength: 128
+        displayName:
+          type: string
+          maxLength: 120
+        redirectUris:
+          type: array
+          items:
+            type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        serviceId:
+          type: string
+        public:
+          type: boolean
+        enabled:
+          type: boolean
+        clientSecret:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        clearExpiresAt:
+          type: boolean
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+    OperatorOidcClientCommandResponse:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - operationId
+      - status
+      - client
+      properties:
+        operationId:
+          $ref: '#/components/schemas/OpaqueId'
+        status:
+          type: string
+        client:
+          $ref: '#/components/schemas/OperatorOidcClientEntry'
+        issuedClientSecret:
+          type: string
+    OperatorOidcClientDeleteResponse:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - operationId
+      - clientId
+      - status
+      - deleted
+      - tombstoned
+      properties:
+        operationId:
+          $ref: '#/components/schemas/OpaqueId'
+        clientId:
+          type: string
+        status:
+          type: string
+        deleted:
+          type: boolean
+        tombstoned:
+          type: boolean
+    OidcClientRegistrationRequest:
+      type: object
+      x-wire-message: false
+      additionalProperties: true
+      required:
+      - redirect_uris
+      properties:
+        client_name:
+          type: string
+        redirect_uris:
+          type: array
+          items:
+            type: string
+        grant_types:
+          type: array
+          items:
+            type: string
+        response_types:
+          type: array
+          items:
+            type: string
+        token_endpoint_auth_method:
+          type: string
+        scope:
+          type: string
+        service_id:
+          type: string
+        resource:
+          type: string
+        client_uri:
+          type: string
+        software_id:
+          type: string
+        software_version:
+          type: string
+    OidcClientRegistrationResponse:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - client_id
+      - redirect_uris
+      - grant_types
+      - response_types
+      - token_endpoint_auth_method
+      - client_id_issued_at
+      - client_secret_expires_at
+      properties:
+        client_id:
+          type: string
+        client_name:
+          type: string
+        redirect_uris:
+          type: array
+          items:
+            type: string
+        grant_types:
+          type: array
+          items:
+            type: string
+        response_types:
+          type: array
+          items:
+            type: string
+        token_endpoint_auth_method:
+          type: string
+        scope:
+          type: string
+        service_id:
+          type: string
+        client_id_issued_at:
+          type: integer
+        client_secret_expires_at:
+          type: integer
     AdminSystemUpdateStatus:
       type: object
       x-wire-message: false
@@ -15330,6 +16147,16 @@ components:
       - restoreServeDelivery
       - refundStoppedWorkspace
       - provisionOperatorAccount
+      - listOperatorServices
+      - createOperatorService
+      - upsertOperatorService
+      - deleteOperatorService
+      - listOperatorOidcClients
+      - createOperatorOidcClient
+      - upsertOperatorOidcClient
+      - rotateOperatorOidcClientSecret
+      - deleteOperatorOidcClient
+      - registerOidcClient
     ServiceIdentity:
       type: string
       enum:
@@ -17641,6 +18468,16 @@ x-service-action-allowlist:
   - setComputePlanAvailability
   - setRuntimeVersionStatus
   - setServiceEntitlement
+  - listOperatorServices
+  - createOperatorService
+  - upsertOperatorService
+  - deleteOperatorService
+  - listOperatorOidcClients
+  - createOperatorOidcClient
+  - upsertOperatorOidcClient
+  - rotateOperatorOidcClientSecret
+  - deleteOperatorOidcClient
+  - registerOidcClient
   - setStoragePlanAvailability
   - setWebuiVersionStatus
   - suspendTenant

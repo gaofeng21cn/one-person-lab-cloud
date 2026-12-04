@@ -561,6 +561,8 @@ export function useConsoleController() {
       case "admin.announcements":
         await operatorAnnouncementCapability.load();
         return;
+      case "admin.services":
+        return;
       case "admin.tenants":
         await tenantLifecycleCapability.load();
         return;

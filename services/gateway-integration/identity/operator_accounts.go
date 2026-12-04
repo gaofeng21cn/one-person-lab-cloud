@@ -73,7 +73,17 @@ func (s *Service) ListOperatorAccounts(ctx context.Context, r *api.ListOperatorA
 			}
 		}
 	}
-	out := &api.OperatorGatewayAccountPage{Total: total, Page: int32(page), PageSize: int32(pageSize), Summary: summary}
+	catalogItems, catErr := s.activeServiceCatalogProtoList(ctx)
+	if catErr != nil {
+		return nil, catErr
+	}
+	out := &api.OperatorGatewayAccountPage{
+		Total:          total,
+		Page:           int32(page),
+		PageSize:       int32(pageSize),
+		Summary:        summary,
+		ServiceCatalog: catalogItems,
+	}
 	if len(users) == 0 {
 		return out, nil
 	}

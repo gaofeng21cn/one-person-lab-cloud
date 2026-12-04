@@ -160,6 +160,13 @@ const CANONICAL_STATIC_ROUTE_DEFINITIONS = {
     requiresSession: true,
     navigationId: "admin.system"
   },
+  "/admin/services": {
+    kind: "admin.services",
+    surface: "admin",
+    title: "服务与 OIDC 接入",
+    requiresSession: true,
+    navigationId: "admin.system"
+  },
   "/admin/tenants": {
     kind: "admin.tenants",
     surface: "admin",

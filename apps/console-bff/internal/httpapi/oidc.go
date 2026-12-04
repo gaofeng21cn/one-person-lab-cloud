@@ -2,11 +2,14 @@ package httpapi
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"mime"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -14,7 +17,25 @@ import (
 	api "opl-cloud/packages/contracts/go/api"
 )
 
-const oidcTokenMaxBodyBytes = 16384
+const (
+	oidcTokenMaxBodyBytes    = 16384
+	oidcRegisterMaxBodyBytes = 16384
+	oidcRegisterMaxPerIP     = 20
+)
+
+type oidcDynamicRegistrationInput struct {
+	ClientName              string   `json:"client_name"`
+	RedirectURIs            []string `json:"redirect_uris"`
+	GrantTypes              []string `json:"grant_types"`
+	ResponseTypes           []string `json:"response_types"`
+	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
+	Scope                   string   `json:"scope"`
+	ServiceID               string   `json:"service_id"`
+	Resource                string   `json:"resource"`
+	ClientURI               string   `json:"client_uri"`
+	SoftwareID              string   `json:"software_id"`
+	SoftwareVersion         string   `json:"software_version"`
+}
 
 func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /.well-known/openid-configuration", s.oidcDiscoveryHandler)
@@ -22,7 +43,10 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /.well-known/jwks.json", s.oidcJWKSHandler)
 	mux.HandleFunc("GET /oauth2/authorize", s.oidcAuthorizeHandler)
 	mux.HandleFunc("POST /oauth2/token", s.oidcTokenHandler)
+	mux.HandleFunc("OPTIONS /oauth2/token", s.oidcCORSOptionsHandler)
 	mux.HandleFunc("GET /oauth2/userinfo", s.oidcUserInfoHandler)
+	mux.HandleFunc("POST /oauth2/register", s.oidcRegisterHandler)
+	mux.HandleFunc("OPTIONS /oauth2/register", s.oidcCORSOptionsHandler)
 }
 
 func (s *Server) oidcDiscoveryHandler(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +66,7 @@ func (s *Server) oidcDiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=300")
-	writeJSON(w, http.StatusOK, map[string]any{
+	metadata := map[string]any{
 		"issuer":                                resp.GetIssuer(),
 		"authorization_endpoint":                resp.GetAuthorizationEndpoint(),
 		"token_endpoint":                        resp.GetTokenEndpoint(),
@@ -56,7 +80,11 @@ func (s *Server) oidcDiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 		"token_endpoint_auth_methods_supported": resp.GetTokenEndpointAuthMethodsSupported(),
 		"grant_types_supported":                 resp.GetGrantTypesSupported(),
 		"claims_supported":                      resp.GetClaimsSupported(),
-	})
+	}
+	if resp.GetRegistrationEndpoint() != "" {
+		metadata["registration_endpoint"] = resp.GetRegistrationEndpoint()
+	}
+	writeJSON(w, http.StatusOK, metadata)
 }
 
 func (s *Server) oidcJWKSHandler(w http.ResponseWriter, r *http.Request) {
@@ -222,6 +250,7 @@ func parseBasicClientCredentials(authHeader string) (clientID, clientSecret stri
 
 func (s *Server) oidcTokenHandler(w http.ResponseWriter, r *http.Request) {
 	publisherRequestID(r)
+	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
 	if r.URL.RawQuery != "" {
@@ -409,4 +438,122 @@ func writeOIDCOwnerError(w http.ResponseWriter, err error) {
 	default:
 		writeError(w, http.StatusServiceUnavailable, "service_unavailable", st.Message())
 	}
+}
+
+func (s *Server) oidcCORSOptionsHandler(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+	w.Header().Set("Access-Control-Max-Age", "600")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// oidcRegisterHandler serves controlled RFC 7591 Dynamic Client Registration for
+// public PKCE S256 OAuth 2.1 / MCP clients gated by per-service redirect host allowlists.
+func (s *Server) oidcRegisterHandler(w http.ResponseWriter, r *http.Request) {
+	publisherRequestID(r)
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+
+	if _, err := r.Cookie(SessionCookieName); err == nil {
+		writeOIDCTokenError(w, http.StatusBadRequest, "invalid_request", "dynamic client registration does not accept browser session cookies")
+		return
+	}
+	q := r.URL.Query()
+	queryServiceID, okSvc := hasSingleQueryParam(q, "service_id")
+	queryResource, okRes := hasSingleQueryParam(q, "resource")
+	if !okSvc || !okRes || len(q) > 2 || (len(q) > 0 && queryServiceID == "" && queryResource == "") {
+		writeOIDCTokenError(w, http.StatusBadRequest, "invalid_request", "unsupported query parameters on registration endpoint")
+		return
+	}
+	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || contentType != "application/json" {
+		writeOIDCTokenError(w, http.StatusBadRequest, "invalid_client_metadata", "application/json content type is required")
+		return
+	}
+	rawBody, readErr := io.ReadAll(io.LimitReader(r.Body, oidcRegisterMaxBodyBytes+1))
+	if readErr != nil || len(rawBody) == 0 || len(rawBody) > oidcRegisterMaxBodyBytes {
+		writeOIDCTokenError(w, http.StatusBadRequest, "invalid_client_metadata", "registration payload must be non-empty JSON up to 16 KB")
+		return
+	}
+	var input oidcDynamicRegistrationInput
+	decoder := json.NewDecoder(strings.NewReader(string(rawBody)))
+	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+		writeOIDCTokenError(w, http.StatusBadRequest, "invalid_client_metadata", "malformed JSON client metadata")
+		return
+	}
+
+	limiter := s.serviceGrantLimiterInstance()
+	if allowed, retryAfter := limiter.allow("dcr-ip:"+clientRateLimitIP(r), oidcRegisterMaxPerIP, time.Now()); !allowed {
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retryAfter.Seconds()+0.999))))
+		writeOIDCTokenError(w, http.StatusTooManyRequests, "rate_limited", "too many dynamic client registration attempts")
+		return
+	}
+
+	if s.tenant == nil {
+		writeError(w, http.StatusServiceUnavailable, "oidc_unconfigured", "OIDC provider is not configured")
+		return
+	}
+	serviceID := strings.TrimSpace(input.ServiceID)
+	if serviceID == "" {
+		serviceID = strings.TrimSpace(queryServiceID)
+	}
+	resource := strings.TrimSpace(input.Resource)
+	if resource == "" {
+		resource = strings.TrimSpace(queryResource)
+	}
+
+	resp, err := s.tenant.RegisterOIDCClient(r.Context(), &api.RegisterOIDCClientRpcRequest{
+		ClientName:              input.ClientName,
+		RedirectUris:            input.RedirectURIs,
+		GrantTypes:              input.GrantTypes,
+		ResponseTypes:           input.ResponseTypes,
+		TokenEndpointAuthMethod: input.TokenEndpointAuthMethod,
+		Scope:                   input.Scope,
+		ServiceId:               serviceID,
+		Resource:                resource,
+		ClientUri:               input.ClientURI,
+		SoftwareId:              input.SoftwareID,
+		SoftwareVersion:         input.SoftwareVersion,
+	})
+	if err != nil {
+		st, _ := status.FromError(err)
+		switch st.Code() {
+		case codes.FailedPrecondition:
+			writeError(w, http.StatusServiceUnavailable, "oidc_unconfigured", "OIDC provider is not configured")
+		case codes.InvalidArgument:
+			msg := st.Message()
+			errCode := "invalid_client_metadata"
+			if prefix, rest, hasColon := strings.Cut(msg, ":"); hasColon {
+				trimmedPrefix := strings.TrimSpace(prefix)
+				if trimmedPrefix == "invalid_redirect_uri" || trimmedPrefix == "invalid_client_metadata" {
+					errCode = trimmedPrefix
+					msg = strings.TrimSpace(rest)
+				}
+			}
+			writeOIDCTokenError(w, http.StatusBadRequest, errCode, msg)
+		case codes.ResourceExhausted:
+			writeOIDCTokenError(w, http.StatusTooManyRequests, "rate_limited", st.Message())
+		default:
+			writeError(w, http.StatusServiceUnavailable, "service_unavailable", "OIDC dynamic client registration unavailable")
+		}
+		return
+	}
+
+	payload := map[string]any{
+		"client_id":                  resp.GetClientId(),
+		"redirect_uris":              resp.GetRedirectUris(),
+		"grant_types":                resp.GetGrantTypes(),
+		"response_types":             resp.GetResponseTypes(),
+		"token_endpoint_auth_method": resp.GetTokenEndpointAuthMethod(),
+		"scope":                      resp.GetScope(),
+		"service_id":                 resp.GetServiceId(),
+		"client_id_issued_at":        resp.GetClientIdIssuedAt(),
+		"client_secret_expires_at":   resp.GetClientSecretExpiresAt(),
+	}
+	if resp.GetClientName() != "" {
+		payload["client_name"] = resp.GetClientName()
+	}
+	writeJSON(w, http.StatusCreated, payload)
 }
