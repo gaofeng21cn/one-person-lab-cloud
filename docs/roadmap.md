@@ -91,6 +91,23 @@ enforces all 13 `S10` assertions on `main`. Open follow-up obligations:
   10-module `opl-cloud-composition` boundary converged without adding parallel
   registries or control processes.
 
+### 3. Runtime Configuration Decoupling & Self-Service OAuth 2.1 / DCR
+Target design, security red lines, schema plan, and wave acceptance gates live
+in [runtime-configuration-and-decoupling.md](runtime-configuration-and-decoupling.md):
+
+- **Wave 1 (`P0` — Zero-Restart Catalog, OIDC Registry, Controlled DCR & UI De-Hardcoding)**:
+  Move `tenant.service_catalog` and `tenant.oidc_clients` into `opl_tenant`
+  (DB overrides startup env seeds), add operator CRUD/secret-rotation console
+  routes, implement host-allowlisted PKCE RFC 7591 `POST /oauth2/register`, and
+  remove the 5 hardcoded service lists in `apps/console-ui`.
+- **Wave 2 (`P1` — Software Package Catalog & Segment Rule De-Hardcoding)**:
+  Persist restricted package metadata (`tenant.software_packages`) and
+  auto-segmentation rules (`tenant.instance_settings`) at runtime, removing
+  private domain/threshold constants from Go and UI source.
+- **Wave 3 (`P2` — Instance Branding & Dynamic Customer App Launcher)**: Render
+  entitled companion apps dynamically on `/console/overview` using runtime
+  service metadata (`show_in_console`, `homepage_url`) and configurable branding.
+
 ## P1 / Wave 3: Serverless Pure-Container Substrate (`tencent-tke-serverless`), Stop-Refund & COS Cold Archive
 
 Target product architecture and billing invariants are defined in
