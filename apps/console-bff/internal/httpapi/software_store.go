@@ -11,8 +11,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,20 +23,27 @@ import (
 
 const (
 	softwarePackagesEnv         = "OPL_SOFTWARE_PACKAGES_JSON"
+	softwareCatalogURLEnv       = "OPL_SOFTWARE_CATALOG_URL"
 	softwareRegistryUsernameEnv = "OPL_SOFTWARE_REGISTRY_USERNAME"
 	softwareRegistryTokenEnv    = "OPL_SOFTWARE_REGISTRY_TOKEN"
 	softwareCacheRootEnv        = "OPL_SOFTWARE_CACHE_ROOT"
 
-	softwareDefaultRegistryHost = "ghcr.io"
-	softwareMaxCatalogBytes     = 256 << 10
-	softwareMaxBlobBytes        = 2 << 30
-	softwareMaxChallengeBytes   = 64 << 10
+	defaultOfficialSoftwareCatalogURL = "https://raw.githubusercontent.com/gaofeng21cn/opl-catalog/main/catalog-index.json"
+	softwareDefaultRegistryHost       = "ghcr.io"
+	softwareMaxCatalogBytes           = 256 << 10
+	softwareMaxRemoteCatalogBytes     = 16 << 20
+	softwareMaxPayloadBytes           = 256 << 10
+	softwareMaxBlobBytes              = 2 << 30
+	softwareMaxChallengeBytes         = 64 << 10
+	defaultSoftwareCatalogTTL         = 5 * time.Minute
+	softwareCatalogFetchTimeout       = 15 * time.Second
 )
 
 var (
-	softwarePackageIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-	softwareSHA256Pattern    = regexp.MustCompile(`^[a-f0-9]{64}$`)
-	bearerParamPattern       = regexp.MustCompile(`([a-zA-Z0-9_]+)="([^"]*)"`)
+	softwarePackageIDPattern         = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+	softwareSHA256Pattern            = regexp.MustCompile(`^[a-f0-9]{64}$`)
+	softwarePayloadManifestRefRegexp = regexp.MustCompile(`^payloads/[a-z0-9][a-z0-9._-]*\.json$`)
+	bearerParamPattern               = regexp.MustCompile(`([a-zA-Z0-9_]+)="([^"]*)"`)
 
 	errSoftwareCatalogInvalid     = errors.New("software package catalog configuration is invalid")
 	errSoftwareCacheUnconfigured  = errors.New("software cache directory is not configured")
@@ -84,8 +93,22 @@ func (e softwareCatalogEntry) publicMetadata() map[string]any {
 }
 
 type softwareBlobStore struct {
-	mu      sync.Mutex
-	flights map[string]*softwareFetchFlight
+	mu             sync.Mutex
+	flights        map[string]*softwareFetchFlight
+	catalogMu      sync.Mutex
+	catalogCache   map[string]cachedRemoteSoftwareCatalog
+	catalogFlights map[string]*softwareCatalogFlight
+}
+
+type cachedRemoteSoftwareCatalog struct {
+	entries   []softwareCatalogEntry
+	fetchedAt time.Time
+}
+
+type softwareCatalogFlight struct {
+	done    chan struct{}
+	entries []softwareCatalogEntry
+	err     error
 }
 
 type softwareFetchFlight struct {
@@ -135,7 +158,26 @@ func (s *Server) allowInsecureSoftwareTestURL(parsed *url.URL) bool {
 	return s != nil && s.softwareHTTPClient != nil && parsed.Scheme == "http"
 }
 
-func (s *Server) loadSoftwareCatalog() (configured bool, entries []softwareCatalogEntry, err error) {
+func (s *Server) resolveSoftwareCatalogURL() string {
+	raw := strings.TrimSpace(s.env(softwareCatalogURLEnv))
+	switch strings.ToLower(raw) {
+	case "off", "none", "disabled", "false":
+		return ""
+	}
+	if raw != "" {
+		return raw
+	}
+	return strings.TrimSpace(s.defaultSoftwareCatalogURL)
+}
+
+func (s *Server) remoteSoftwareCatalogTTL() time.Duration {
+	if s != nil && s.softwareCatalogTTL > 0 {
+		return s.softwareCatalogTTL
+	}
+	return defaultSoftwareCatalogTTL
+}
+
+func (s *Server) parseStaticSoftwareCatalog() (hasStatic bool, entries []softwareCatalogEntry, err error) {
 	raw := strings.TrimSpace(s.env(softwarePackagesEnv))
 	if raw == "" {
 		return false, nil, nil
@@ -225,8 +267,319 @@ func (s *Server) loadSoftwareCatalog() (configured bool, entries []softwareCatal
 	return true, out, nil
 }
 
+type officialCatalogIndex struct {
+	SchemaVersion string `json:"schema_version"`
+	CatalogID     string `json:"catalog_id"`
+	Packages      []struct {
+		PackageID  string `json:"package_id"`
+		Visibility string `json:"visibility"`
+		Manifest   struct {
+			DisplayName  string `json:"display_name"`
+			CodexSurface struct {
+				ConfiguredCodexPluginCarrier struct {
+					PublicationRef string `json:"publication_ref"`
+				} `json:"configured_codex_plugin_carrier"`
+			} `json:"codex_surface"`
+			Presentation struct {
+				DisplayNameI18n map[string]string `json:"display_name_i18n"`
+				DescriptionI18n map[string]string `json:"description_i18n"`
+			} `json:"presentation"`
+			V2Release *struct {
+				Version            string `json:"version"`
+				PayloadManifestRef string `json:"payload_manifest_ref"`
+				PayloadSHA256      string `json:"payload_sha256"`
+			} `json:"v2_release"`
+		} `json:"manifest"`
+	} `json:"packages"`
+}
+
+type officialCatalogPayload struct {
+	PackageFormat  string `json:"package_format"`
+	PackageID      string `json:"package_id"`
+	PackageVersion string `json:"package_version"`
+	ArchiveSHA256  string `json:"archive_sha256"`
+}
+
+func firstNonEmptyText(values ...string) string {
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}
+
+func parseOCIPublicationRef(ref string) (registryHost, repository string, ok bool) {
+	trimmed := strings.TrimSpace(strings.TrimPrefix(ref, "oci://"))
+	slash := strings.IndexByte(trimmed, '/')
+	if slash <= 0 || slash >= len(trimmed)-1 {
+		return "", "", false
+	}
+	registryHost = trimmed[:slash]
+	rest := trimmed[slash+1:]
+	if at := strings.IndexByte(rest, '@'); at > 0 {
+		rest = rest[:at]
+	} else if colon := strings.LastIndexByte(rest, ':'); colon > strings.LastIndexByte(rest, '/') {
+		rest = rest[:colon]
+	}
+	repository = strings.Trim(rest, "/")
+	if registryHost == "" || repository == "" || strings.ContainsAny(registryHost, "/\\ \t\r\n") {
+		return "", "", false
+	}
+	return registryHost, repository, true
+}
+
+func resolveCatalogPayloadURL(catalogBase *url.URL, payloadManifestRef string) (string, error) {
+	if !softwarePayloadManifestRefRegexp.MatchString(payloadManifestRef) || strings.Contains(payloadManifestRef, "..") {
+		return "", errSoftwareCatalogInvalid
+	}
+	baseDir := path.Dir(catalogBase.Path)
+	cloned := *catalogBase
+	if baseDir == "/" || baseDir == "." {
+		cloned.Path = "/packages/" + payloadManifestRef
+	} else {
+		cloned.Path = strings.TrimRight(baseDir, "/") + "/packages/" + payloadManifestRef
+	}
+	cloned.RawPath = ""
+	cloned.RawQuery = ""
+	cloned.Fragment = ""
+	return cloned.String(), nil
+}
+
+func (s *Server) fetchBoundedCatalogDocument(ctx context.Context, targetURL string, maxBytes int64) ([]byte, error) {
+	reqCtx, cancel := context.WithTimeout(ctx, softwareCatalogFetchTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, targetURL, nil)
+	if err != nil {
+		return nil, errSoftwareCatalogInvalid
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := s.softwareHTTP().Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", errSoftwareUpstreamFailed, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%w: catalog HTTP %d", errSoftwareUpstreamFailed, resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", errSoftwareUpstreamFailed, err)
+	}
+	if int64(len(body)) > maxBytes {
+		return nil, errSoftwareCatalogInvalid
+	}
+	return body, nil
+}
+
+func (s *Server) fetchRemoteSoftwareCatalog(ctx context.Context, catalogURL string) ([]softwareCatalogEntry, error) {
+	parsedURL, err := url.Parse(catalogURL)
+	if err != nil || parsedURL.Host == "" || !s.allowInsecureSoftwareTestURL(parsedURL) {
+		return nil, errSoftwareCatalogInvalid
+	}
+	indexBytes, err := s.fetchBoundedCatalogDocument(ctx, parsedURL.String(), softwareMaxRemoteCatalogBytes)
+	if err != nil {
+		return nil, err
+	}
+	var index officialCatalogIndex
+	if err := json.Unmarshal(indexBytes, &index); err != nil {
+		return nil, errSoftwareCatalogInvalid
+	}
+	if index.SchemaVersion != "opl_software_catalog_index.v1" || index.CatalogID != "public-registry:opl" {
+		return nil, errSoftwareCatalogInvalid
+	}
+
+	seen := make(map[string]struct{})
+	entries := make([]softwareCatalogEntry, 0)
+	for _, pkg := range index.Packages {
+		if pkg.Visibility != "authorized_only" {
+			continue
+		}
+		packageID, ok := validSoftwarePackageID(pkg.PackageID)
+		if !ok {
+			return nil, errSoftwareCatalogInvalid
+		}
+		if _, dup := seen[packageID]; dup {
+			return nil, errSoftwareCatalogInvalid
+		}
+		seen[packageID] = struct{}{}
+
+		v2 := pkg.Manifest.V2Release
+		if v2 == nil {
+			continue
+		}
+		version := strings.TrimSpace(v2.Version)
+		expectedPayloadSHA := strings.ToLower(strings.TrimSpace(v2.PayloadSHA256))
+		if version == "" || !strings.HasPrefix(expectedPayloadSHA, "sha256:") || !softwareSHA256Pattern.MatchString(strings.TrimPrefix(expectedPayloadSHA, "sha256:")) {
+			return nil, errSoftwareCatalogInvalid
+		}
+		registryHost, repository, refOK := parseOCIPublicationRef(pkg.Manifest.CodexSurface.ConfiguredCodexPluginCarrier.PublicationRef)
+		if !refOK {
+			continue
+		}
+		payloadURL, err := resolveCatalogPayloadURL(parsedURL, strings.TrimSpace(v2.PayloadManifestRef))
+		if err != nil {
+			return nil, err
+		}
+		payloadBytes, err := s.fetchBoundedCatalogDocument(ctx, payloadURL, softwareMaxPayloadBytes)
+		if err != nil {
+			return nil, err
+		}
+		sum := sha256.Sum256(payloadBytes)
+		if "sha256:"+hex.EncodeToString(sum[:]) != expectedPayloadSHA {
+			return nil, errSoftwareDigestMismatch
+		}
+		var payload officialCatalogPayload
+		if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+			return nil, errSoftwareCatalogInvalid
+		}
+		archiveDigest := strings.ToLower(strings.TrimSpace(payload.ArchiveSHA256))
+		if payload.PackageFormat != "v2" ||
+			payload.PackageID != packageID ||
+			strings.TrimSpace(payload.PackageVersion) != version ||
+			!strings.HasPrefix(archiveDigest, "sha256:") {
+			return nil, errSoftwareCatalogInvalid
+		}
+		archiveHex := strings.TrimPrefix(archiveDigest, "sha256:")
+		if !softwareSHA256Pattern.MatchString(archiveHex) {
+			return nil, errSoftwareCatalogInvalid
+		}
+		filename, fileOK := sanitizeSoftwareFilename("", packageID, version)
+		if !fileOK {
+			return nil, errSoftwareCatalogInvalid
+		}
+		displayName := firstNonEmptyText(
+			pkg.Manifest.Presentation.DisplayNameI18n["zh-CN"],
+			pkg.Manifest.Presentation.DisplayNameI18n["en-US"],
+			pkg.Manifest.DisplayName,
+			packageID,
+		)
+		summary := firstNonEmptyText(
+			pkg.Manifest.Presentation.DescriptionI18n["zh-CN"],
+			pkg.Manifest.Presentation.DescriptionI18n["en-US"],
+		)
+
+		entries = append(entries, softwareCatalogEntry{
+			PackageID:    packageID,
+			DisplayName:  displayName,
+			Summary:      summary,
+			Version:      version,
+			SHA256:       archiveHex,
+			SizeBytes:    0,
+			Filename:     filename,
+			RegistryHost: registryHost,
+			Repository:   repository,
+			BlobDigest:   archiveDigest,
+		})
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].PackageID < entries[j].PackageID
+	})
+	return entries, nil
+}
+
+func (s *Server) getCachedOrFetchRemoteCatalog(ctx context.Context, catalogURL string) ([]softwareCatalogEntry, error) {
+	ttl := s.remoteSoftwareCatalogTTL()
+	s.softwareStore.catalogMu.Lock()
+	cached, hasCached := s.softwareStore.catalogCache[catalogURL]
+	if hasCached && time.Since(cached.fetchedAt) < ttl {
+		out := append([]softwareCatalogEntry(nil), cached.entries...)
+		s.softwareStore.catalogMu.Unlock()
+		return out, nil
+	}
+	if s.softwareStore.catalogFlights == nil {
+		s.softwareStore.catalogFlights = make(map[string]*softwareCatalogFlight)
+	}
+	if active, ok := s.softwareStore.catalogFlights[catalogURL]; ok {
+		s.softwareStore.catalogMu.Unlock()
+		select {
+		case <-active.done:
+			if active.err != nil && hasCached {
+				return append([]softwareCatalogEntry(nil), cached.entries...), nil
+			}
+			return append([]softwareCatalogEntry(nil), active.entries...), active.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	flight := &softwareCatalogFlight{done: make(chan struct{})}
+	s.softwareStore.catalogFlights[catalogURL] = flight
+	s.softwareStore.catalogMu.Unlock()
+
+	entries, err := s.fetchRemoteSoftwareCatalog(ctx, catalogURL)
+	flight.entries = entries
+	flight.err = err
+	close(flight.done)
+
+	s.softwareStore.catalogMu.Lock()
+	delete(s.softwareStore.catalogFlights, catalogURL)
+	if err == nil {
+		if s.softwareStore.catalogCache == nil {
+			s.softwareStore.catalogCache = make(map[string]cachedRemoteSoftwareCatalog)
+		}
+		s.softwareStore.catalogCache[catalogURL] = cachedRemoteSoftwareCatalog{
+			entries:   append([]softwareCatalogEntry(nil), entries...),
+			fetchedAt: time.Now(),
+		}
+	} else if stale, ok := s.softwareStore.catalogCache[catalogURL]; ok {
+		s.softwareStore.catalogMu.Unlock()
+		return append([]softwareCatalogEntry(nil), stale.entries...), nil
+	}
+	s.softwareStore.catalogMu.Unlock()
+
+	if err != nil {
+		return nil, err
+	}
+	return append([]softwareCatalogEntry(nil), entries...), nil
+}
+
+func mergeSoftwareCatalogEntries(remoteEntries, staticEntries []softwareCatalogEntry) []softwareCatalogEntry {
+	byID := make(map[string]softwareCatalogEntry, len(remoteEntries)+len(staticEntries))
+	for _, entry := range remoteEntries {
+		byID[entry.PackageID] = entry
+	}
+	for _, entry := range staticEntries {
+		byID[entry.PackageID] = entry
+	}
+	merged := make([]softwareCatalogEntry, 0, len(byID))
+	for _, entry := range byID {
+		merged = append(merged, entry)
+	}
+	sort.Slice(merged, func(i, j int) bool {
+		return merged[i].PackageID < merged[j].PackageID
+	})
+	return merged
+}
+
+func (s *Server) loadSoftwareCatalog() (configured bool, entries []softwareCatalogEntry, err error) {
+	return s.loadSoftwareCatalogContext(context.Background())
+}
+
+func (s *Server) loadSoftwareCatalogContext(ctx context.Context) (configured bool, entries []softwareCatalogEntry, err error) {
+	hasStatic, staticEntries, staticErr := s.parseStaticSoftwareCatalog()
+	if staticErr != nil {
+		return true, nil, staticErr
+	}
+	catalogURL := s.resolveSoftwareCatalogURL()
+	if catalogURL == "" {
+		return hasStatic, staticEntries, nil
+	}
+	remoteEntries, remoteErr := s.getCachedOrFetchRemoteCatalog(ctx, catalogURL)
+	if remoteErr != nil {
+		if len(staticEntries) > 0 {
+			return true, staticEntries, nil
+		}
+		return true, nil, remoteErr
+	}
+	return true, mergeSoftwareCatalogEntries(remoteEntries, staticEntries), nil
+}
+
 func (s *Server) findSoftwareCatalogEntry(packageID string) (configured bool, entry softwareCatalogEntry, found bool, err error) {
-	configured, entries, err := s.loadSoftwareCatalog()
+	return s.findSoftwareCatalogEntryContext(context.Background(), packageID)
+}
+
+func (s *Server) findSoftwareCatalogEntryContext(ctx context.Context, packageID string) (configured bool, entry softwareCatalogEntry, found bool, err error) {
+	configured, entries, err := s.loadSoftwareCatalogContext(ctx)
 	if err != nil {
 		return configured, softwareCatalogEntry{}, false, err
 	}
@@ -311,7 +664,7 @@ func cachedBlobReady(finalPath string, expectedSize int64) (string, bool) {
 	return finalPath, true
 }
 
-func (e softwareCatalogEntry) sourceBlobURL() (string, error) {
+func (s *Server) sourceBlobURL(e softwareCatalogEntry) (string, error) {
 	if e.BlobURL != "" {
 		return e.BlobURL, nil
 	}
@@ -325,8 +678,12 @@ func (e softwareCatalogEntry) sourceBlobURL() (string, error) {
 		}
 		segments[i] = url.PathEscape(seg)
 	}
+	scheme := "https"
+	if s != nil && s.softwareHTTPClient != nil && (strings.HasPrefix(e.RegistryHost, "127.0.0.1:") || strings.HasPrefix(e.RegistryHost, "localhost:") || strings.HasPrefix(e.RegistryHost, "[::1]:")) {
+		scheme = "http"
+	}
 	return (&url.URL{
-		Scheme: "https",
+		Scheme: scheme,
 		Host:   e.RegistryHost,
 		Path:   "/v2/" + strings.Join(segments, "/") + "/blobs/" + url.PathEscape(e.BlobDigest),
 	}).String(), nil
@@ -336,7 +693,7 @@ func (s *Server) fetchAndCacheSoftwareBlob(ctx context.Context, blobDir, finalPa
 	if err := os.MkdirAll(blobDir, 0o750); err != nil {
 		return "", fmt.Errorf("create software blob cache dir: %w", err)
 	}
-	sourceURL, err := entry.sourceBlobURL()
+	sourceURL, err := s.sourceBlobURL(entry)
 	if err != nil {
 		return "", err
 	}

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -184,9 +185,13 @@ func (s *Server) operatorSoftwarePackagesHandler(w http.ResponseWriter, r *http.
 		writePublisherIdentityError(w, r, err)
 		return
 	}
-	configured, entries, catalogErr := s.loadSoftwareCatalog()
+	configured, entries, catalogErr := s.loadSoftwareCatalogContext(r.Context())
 	if catalogErr != nil {
-		writePublisherError(w, r, http.StatusServiceUnavailable, "software_catalog_invalid", "software catalog configuration is invalid")
+		if errors.Is(catalogErr, errSoftwareCatalogInvalid) {
+			writePublisherError(w, r, http.StatusServiceUnavailable, "software_catalog_invalid", "software catalog configuration is invalid")
+		} else {
+			writePublisherError(w, r, http.StatusBadGateway, "software_catalog_unavailable", "unable to retrieve official software catalog")
+		}
 		return
 	}
 	items := make([]any, 0, len(entries))
@@ -237,7 +242,11 @@ func (s *Server) resolveCallerSoftwareRPC(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) projectCallerSoftwareItems(resp *api.CallerPackageEntitlementsReadback) (bool, []any) {
-	catalogConfigured, catalogEntries, catalogErr := s.loadSoftwareCatalog()
+	return s.projectCallerSoftwareItemsContext(context.Background(), resp)
+}
+
+func (s *Server) projectCallerSoftwareItemsContext(ctx context.Context, resp *api.CallerPackageEntitlementsReadback) (bool, []any) {
+	catalogConfigured, catalogEntries, catalogErr := s.loadSoftwareCatalogContext(ctx)
 	if catalogErr != nil {
 		catalogConfigured = false
 		catalogEntries = nil
@@ -286,7 +295,7 @@ func (s *Server) callerSoftwareEntitlementsHandler(w http.ResponseWriter, r *htt
 		writeOwnerCallFailure(w, r, err)
 		return
 	}
-	catalogConfigured, items := s.projectCallerSoftwareItems(resp)
+	catalogConfigured, items := s.projectCallerSoftwareItemsContext(r.Context(), resp)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"actorId":           resp.GetActorId(),
 		"email":             resp.GetEmail(),
@@ -323,9 +332,13 @@ func (s *Server) callerSoftwarePackageDownloadHandler(w http.ResponseWriter, r *
 		writePublisherError(w, r, http.StatusForbidden, "package_entitlement_denied", "caller is not entitled to download this software package")
 		return
 	}
-	_, entry, found, catalogErr := s.findSoftwareCatalogEntry(pkgID)
+	_, entry, found, catalogErr := s.findSoftwareCatalogEntryContext(r.Context(), pkgID)
 	if catalogErr != nil {
-		writePublisherError(w, r, http.StatusServiceUnavailable, "software_catalog_invalid", "software catalog configuration is invalid")
+		if errors.Is(catalogErr, errSoftwareCatalogInvalid) {
+			writePublisherError(w, r, http.StatusServiceUnavailable, "software_catalog_invalid", "software catalog configuration is invalid")
+		} else {
+			writePublisherError(w, r, http.StatusBadGateway, "software_catalog_unavailable", "unable to retrieve official software catalog")
+		}
 		return
 	}
 	if !found {

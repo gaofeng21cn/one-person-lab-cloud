@@ -336,3 +336,380 @@ func TestStage1SoftwareDeliveryGHCRChallengeCacheAndSecurity(t *testing.T) {
 		t.Fatalf("unconfigured cache status=%d want 503", noCacheRes.Code)
 	}
 }
+
+func TestRemoteSoftwareCatalogAutoDiscoveryVerificationCacheAndDownload(t *testing.T) {
+	glkvmArchive := []byte("OPL-GLKVM-NATIVE-V0.1.9-ARCHIVE\n")
+	glkvmSum := sha256.Sum256(glkvmArchive)
+	glkvmSHA := hex.EncodeToString(glkvmSum[:])
+
+	occArchive := []byte("OPL-OCC-V0.2.7-ARCHIVE\n")
+	occSum := sha256.Sum256(occArchive)
+	occSHA := hex.EncodeToString(occSum[:])
+
+	iphoneArchive := []byte("OPL-IPHONE-STEWARD-V0.2.11-ARCHIVE\n")
+	iphoneSum := sha256.Sum256(iphoneArchive)
+	iphoneSHA := hex.EncodeToString(iphoneSum[:])
+
+	makePayload := func(id, version, archiveHex string) ([]byte, string) {
+		raw, err := json.Marshal(map[string]any{
+			"package_format":  "v2",
+			"package_id":      id,
+			"package_version": version,
+			"archive_sha256":  "sha256:" + archiveHex,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(raw)
+		return raw, "sha256:" + hex.EncodeToString(sum[:])
+	}
+
+	occPayload, occPayloadSHA := makePayload("occ", "0.2.7", occSHA)
+	glkvmPayload, glkvmPayloadSHA := makePayload("glkvm-native", "0.1.9", glkvmSHA)
+	iphonePayload, iphonePayloadSHA := makePayload("iphone-steward", "0.2.11", iphoneSHA)
+
+	var catalogHits atomic.Int32
+	var catalogFail atomic.Bool
+	var tamperPayload atomic.Bool
+	var registryBlobHits atomic.Int32
+
+	var upstream *httptest.Server
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /catalog/catalog-index.json", func(w http.ResponseWriter, r *http.Request) {
+		catalogHits.Add(1)
+		if catalogFail.Load() {
+			http.Error(w, "upstream catalog down", http.StatusBadGateway)
+			return
+		}
+		index := map[string]any{
+			"schema_version": "opl_software_catalog_index.v1",
+			"catalog_id":     "public-registry:opl",
+			"packages": []any{
+				map[string]any{
+					"package_id": "mas",
+					"visibility": "public",
+					"manifest": map[string]any{
+						"display_name": "Med AutoScience",
+						"v2_release": map[string]any{
+							"version":              "0.3.7",
+							"payload_manifest_ref": "payloads/mas-0.3.7.json",
+							"payload_sha256":       "sha256:" + strings.Repeat("b", 64),
+						},
+					},
+				},
+				map[string]any{
+					"package_id": "occ",
+					"visibility": "authorized_only",
+					"manifest": map[string]any{
+						"display_name": "OPL Capital Compass",
+						"codex_surface": map[string]any{
+							"configured_codex_plugin_carrier": map[string]any{
+								"publication_ref": "ghcr.io/gaofeng21cn/one-person-lab-private-packages/occ:latest-stable",
+							},
+						},
+						"presentation": map[string]any{
+							"display_name_i18n": map[string]any{"zh-CN": "OPL Capital Compass"},
+							"description_i18n":  map[string]any{"zh-CN": "个人投资组合诊断与执行"},
+						},
+						"v2_release": map[string]any{
+							"version":              "0.2.7",
+							"payload_manifest_ref": "payloads/occ-0.2.7.json",
+							"payload_sha256":       occPayloadSHA,
+						},
+					},
+				},
+				map[string]any{
+					"package_id": "glkvm-native",
+					"visibility": "authorized_only",
+					"manifest": map[string]any{
+						"display_name": "MAP Desk",
+						"codex_surface": map[string]any{
+							"configured_codex_plugin_carrier": map[string]any{
+								"publication_ref": upstream.URL + "/gaofeng21cn/one-person-lab-private-packages/glkvm-native:latest-stable",
+							},
+						},
+						"presentation": map[string]any{
+							"display_name_i18n": map[string]any{"zh-CN": "MAP Desk"},
+							"description_i18n":  map[string]any{"zh-CN": "GLKVM 硬件控制面板"},
+						},
+						"v2_release": map[string]any{
+							"version":              "0.1.9",
+							"payload_manifest_ref": "payloads/glkvm-native-0.1.9.json",
+							"payload_sha256":       glkvmPayloadSHA,
+						},
+					},
+				},
+				map[string]any{
+					"package_id": "iphone-steward",
+					"visibility": "authorized_only",
+					"manifest": map[string]any{
+						"display_name": "iPhone Steward",
+						"codex_surface": map[string]any{
+							"configured_codex_plugin_carrier": map[string]any{
+								"publication_ref": "ghcr.io/gaofeng21cn/one-person-lab-private-packages/iphone-steward:latest-stable",
+							},
+						},
+						"presentation": map[string]any{
+							"display_name_i18n": map[string]any{"en-US": "iPhone Steward"},
+							"description_i18n":  map[string]any{"en-US": "iPhone workspace steward"},
+						},
+						"v2_release": map[string]any{
+							"version":              "0.2.11",
+							"payload_manifest_ref": "payloads/iphone-steward-0.2.11.json",
+							"payload_sha256":       iphonePayloadSHA,
+						},
+					},
+				},
+			},
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(index)
+	})
+	mux.HandleFunc("GET /catalog/packages/payloads/{file}", func(w http.ResponseWriter, r *http.Request) {
+		switch r.PathValue("file") {
+		case "occ-0.2.7.json":
+			if tamperPayload.Load() {
+				_, _ = w.Write([]byte(`{"package_format":"v2","package_id":"occ","package_version":"0.2.7","archive_sha256":"sha256:` + strings.Repeat("f", 64) + `"}`))
+				return
+			}
+			_, _ = w.Write(occPayload)
+		case "glkvm-native-0.1.9.json":
+			_, _ = w.Write(glkvmPayload)
+		case "iphone-steward-0.2.11.json":
+			_, _ = w.Write(iphonePayload)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	mux.HandleFunc("GET /v2/gaofeng21cn/one-person-lab-private-packages/glkvm-native/blobs/{digest}", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("digest") != "sha256:"+glkvmSHA {
+			http.NotFound(w, r)
+			return
+		}
+		registryBlobHits.Add(1)
+		_, _ = w.Write(glkvmArchive)
+	})
+	upstream = httptest.NewServer(mux)
+	defer upstream.Close()
+
+	// Note: parseOCIPublicationRef expects host/repo; strip http:// from upstream.URL in manifest.
+	upstreamHost := strings.TrimPrefix(upstream.URL, "http://")
+	mux2 := http.NewServeMux()
+	mux2.HandleFunc("GET /catalog/catalog-index.json", func(w http.ResponseWriter, r *http.Request) {
+		catalogHits.Add(1)
+		if catalogFail.Load() {
+			http.Error(w, "upstream catalog down", http.StatusBadGateway)
+			return
+		}
+		index := map[string]any{
+			"schema_version": "opl_software_catalog_index.v1",
+			"catalog_id":     "public-registry:opl",
+			"packages": []any{
+				map[string]any{
+					"package_id": "mas",
+					"visibility": "public",
+					"manifest": map[string]any{
+						"display_name": "Med AutoScience",
+						"v2_release": map[string]any{
+							"version":              "0.3.7",
+							"payload_manifest_ref": "payloads/mas-0.3.7.json",
+							"payload_sha256":       "sha256:" + strings.Repeat("b", 64),
+						},
+					},
+				},
+				map[string]any{
+					"package_id": "occ",
+					"visibility": "authorized_only",
+					"manifest": map[string]any{
+						"display_name": "OPL Capital Compass",
+						"codex_surface": map[string]any{
+							"configured_codex_plugin_carrier": map[string]any{
+								"publication_ref": "ghcr.io/gaofeng21cn/one-person-lab-private-packages/occ:latest-stable",
+							},
+						},
+						"presentation": map[string]any{
+							"display_name_i18n": map[string]any{"zh-CN": "OPL Capital Compass"},
+							"description_i18n":  map[string]any{"zh-CN": "个人投资组合诊断与执行"},
+						},
+						"v2_release": map[string]any{
+							"version":              "0.2.7",
+							"payload_manifest_ref": "payloads/occ-0.2.7.json",
+							"payload_sha256":       occPayloadSHA,
+						},
+					},
+				},
+				map[string]any{
+					"package_id": "glkvm-native",
+					"visibility": "authorized_only",
+					"manifest": map[string]any{
+						"display_name": "MAP Desk",
+						"codex_surface": map[string]any{
+							"configured_codex_plugin_carrier": map[string]any{
+								"publication_ref": upstreamHost + "/gaofeng21cn/one-person-lab-private-packages/glkvm-native:latest-stable",
+							},
+						},
+						"presentation": map[string]any{
+							"display_name_i18n": map[string]any{"zh-CN": "MAP Desk"},
+							"description_i18n":  map[string]any{"zh-CN": "GLKVM 硬件控制面板"},
+						},
+						"v2_release": map[string]any{
+							"version":              "0.1.9",
+							"payload_manifest_ref": "payloads/glkvm-native-0.1.9.json",
+							"payload_sha256":       glkvmPayloadSHA,
+						},
+					},
+				},
+				map[string]any{
+					"package_id": "iphone-steward",
+					"visibility": "authorized_only",
+					"manifest": map[string]any{
+						"display_name": "iPhone Steward",
+						"codex_surface": map[string]any{
+							"configured_codex_plugin_carrier": map[string]any{
+								"publication_ref": "ghcr.io/gaofeng21cn/one-person-lab-private-packages/iphone-steward:latest-stable",
+							},
+						},
+						"presentation": map[string]any{
+							"display_name_i18n": map[string]any{"en-US": "iPhone Steward"},
+							"description_i18n":  map[string]any{"en-US": "iPhone workspace steward"},
+						},
+						"v2_release": map[string]any{
+							"version":              "0.2.11",
+							"payload_manifest_ref": "payloads/iphone-steward-0.2.11.json",
+							"payload_sha256":       iphonePayloadSHA,
+						},
+					},
+				},
+			},
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(index)
+	})
+	mux2.Handle("/catalog/packages/payloads/", mux)
+	mux2.Handle("/v2/", mux)
+	upstream2 := httptest.NewServer(mux2)
+	defer upstream2.Close()
+
+	// Point glkvm-native publication_ref to upstream2 host.
+	upstreamHost = strings.TrimPrefix(upstream2.URL, "http://")
+
+	identity := &fakeIdentity{
+		session: &api.Session{ActorId: "admin-1", CsrfToken: "csrf-admin"},
+		decisions: map[api.AuthorizationActionEnum]*api.AuthorizationDecision{
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORSOFTWAREPACKAGES: activationPlatformDecision(
+				api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORSOFTWAREPACKAGES,
+				api.OwnerEnum_OWNER_ENUM_TENANT,
+				api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM,
+				"",
+				"op-cat-auto",
+			),
+		},
+	}
+	tenant := &softwareTenantProbe{
+		callerItems: []*api.OperatorPackageEntitlement{
+			{PackageId: "glkvm-native", Enabled: true, Reason: "granted"},
+		},
+	}
+
+	// 1. Fail-closed when payload digest mismatches payload_sha256.
+	tamperPayload.Store(true)
+	tamperSrv := &Server{
+		identity:           identity,
+		tenant:             tenant,
+		softwareHTTPClient: upstream2.Client(),
+		getenv: mapEnv(map[string]string{
+			softwareCatalogURLEnv: upstream2.URL + "/catalog/catalog-index.json",
+		}),
+	}
+	tamperReq := httptest.NewRequest(http.MethodGet, "/api/v2/operator/software-packages", nil)
+	tamperReq.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "session-admin"})
+	tamperRes := httptest.NewRecorder()
+	tamperSrv.Handler().ServeHTTP(tamperRes, tamperReq)
+	if tamperRes.Code != http.StatusBadGateway {
+		t.Fatalf("tampered payload status=%d want 502 body=%s", tamperRes.Code, tamperRes.Body.String())
+	}
+	tamperPayload.Store(false)
+
+	// 2. Auto-discovery returns all 3 authorized_only packages (excluding public 'mas'), merges static override, and caches within TTL.
+	catalogHits.Store(0)
+	cacheRoot := t.TempDir()
+	staticOverride := fmt.Sprintf(`[{"packageId":"occ","displayName":"OCC Override","summary":"Static override","version":"0.2.8","sha256":"%s","sizeBytes":10,"repository":"gaofeng21cn/one-person-lab-private-packages/occ"}]`, strings.Repeat("c", 64))
+	srv := &Server{
+		identity:           identity,
+		tenant:             tenant,
+		softwareHTTPClient: upstream2.Client(),
+		softwareCatalogTTL: 40 * time.Millisecond,
+		getenv: mapEnv(map[string]string{
+			softwareCatalogURLEnv: upstream2.URL + "/catalog/catalog-index.json",
+			softwarePackagesEnv:   staticOverride,
+			softwareCacheRootEnv:  cacheRoot,
+		}),
+	}
+	handler := srv.Handler()
+
+	catReq := httptest.NewRequest(http.MethodGet, "/api/v2/operator/software-packages", nil)
+	catReq.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "session-admin"})
+	catRes := httptest.NewRecorder()
+	handler.ServeHTTP(catRes, catReq)
+	if catRes.Code != http.StatusOK {
+		t.Fatalf("GET operator/software-packages status=%d body=%s", catRes.Code, catRes.Body.String())
+	}
+	bodyStr := catRes.Body.String()
+	if strings.Contains(bodyStr, `"mas"`) || strings.Contains(bodyStr, "repository") {
+		t.Fatalf("catalog leaked public package or repository internals: %s", bodyStr)
+	}
+	var catPayload struct {
+		Data struct {
+			Configured bool `json:"configured"`
+			Items      []struct {
+				PackageID   string `json:"packageId"`
+				DisplayName string `json:"displayName"`
+				Version     string `json:"version"`
+			} `json:"items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(catRes.Body.Bytes(), &catPayload); err != nil {
+		t.Fatal(err)
+	}
+	if !catPayload.Data.Configured || len(catPayload.Data.Items) != 3 {
+		t.Fatalf("expected 3 restricted packages, got %+v", catPayload.Data)
+	}
+	if catPayload.Data.Items[0].PackageID != "glkvm-native" || catPayload.Data.Items[1].PackageID != "iphone-steward" || catPayload.Data.Items[2].PackageID != "occ" || catPayload.Data.Items[2].Version != "0.2.8" {
+		t.Fatalf("unexpected sorted/merged package list: %+v", catPayload.Data.Items)
+	}
+	if catalogHits.Load() != 1 {
+		t.Fatalf("expected 1 remote catalog fetch, got %d", catalogHits.Load())
+	}
+
+	// Second request within TTL hits cache without hitting upstream.
+	catRes2 := httptest.NewRecorder()
+	handler.ServeHTTP(catRes2, catReq)
+	if catRes2.Code != http.StatusOK || catalogHits.Load() != 1 {
+		t.Fatalf("expected TTL cache hit, hits=%d status=%d", catalogHits.Load(), catRes2.Code)
+	}
+
+	// 3. Stale-while-error fallback after TTL expires when upstream returns 502.
+	time.Sleep(50 * time.Millisecond)
+	catalogFail.Store(true)
+	catRes3 := httptest.NewRecorder()
+	handler.ServeHTTP(catRes3, catReq)
+	if catRes3.Code != http.StatusOK || !strings.Contains(catRes3.Body.String(), `"glkvm-native"`) {
+		t.Fatalf("expected stale-while-error fallback to succeed, status=%d body=%s", catRes3.Code, catRes3.Body.String())
+	}
+	if catalogHits.Load() != 2 {
+		t.Fatalf("expected upstream refresh attempt after TTL expiry, got hits=%d", catalogHits.Load())
+	}
+	catalogFail.Store(false)
+
+	// 4. End-to-end download for auto-discovered glkvm-native verifies sha256 and caches on PVC.
+	dlReq := httptest.NewRequest(http.MethodPost, "/api/v2/software/packages/glkvm-native/download", nil)
+	dlReq.Header.Set("Authorization", "Bearer gw-token-glkvm")
+	dlRes := httptest.NewRecorder()
+	handler.ServeHTTP(dlRes, dlReq)
+	if dlRes.Code != http.StatusOK || dlRes.Body.String() != string(glkvmArchive) {
+		t.Fatalf("glkvm-native download failed: status=%d body=%s", dlRes.Code, dlRes.Body.String())
+	}
+	if dlRes.Header().Get("X-Content-Sha256") != glkvmSHA || registryBlobHits.Load() != 1 {
+		t.Fatalf("unexpected glkvm-native download headers=%v hits=%d", dlRes.Header(), registryBlobHits.Load())
+	}
+}

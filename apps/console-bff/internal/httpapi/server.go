@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"opl-cloud/apps/console-bff/internal/clients"
 	"opl-cloud/apps/console-bff/internal/sysupdate"
@@ -48,9 +49,11 @@ type Server struct {
 	grantLimiterOnce    sync.Once
 	grantLimiter        *fixedWindowLimiter
 	getenv              func(string) string
-	softwareStore       softwareBlobStore
-	softwareHTTPClient  *http.Client
-	systemUpdater       *sysupdate.Manager
+	softwareStore             softwareBlobStore
+	softwareHTTPClient        *http.Client
+	defaultSoftwareCatalogURL string
+	softwareCatalogTTL        time.Duration
+	systemUpdater             *sysupdate.Manager
 }
 
 // OwnerReader is the typed read surface the BFF needs. It is satisfied by the
@@ -72,7 +75,12 @@ func NewServerWithEnv(reader OwnerReader, identity IdentityReader, getenv func(s
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	s := &Server{reader: reader, identity: identity, getenv: getenv}
+	s := &Server{
+		reader:                    reader,
+		identity:                  identity,
+		getenv:                    getenv,
+		defaultSoftwareCatalogURL: defaultOfficialSoftwareCatalogURL,
+	}
 	s.systemUpdater = sysupdate.New(sysupdate.Config{
 		Env: getenv, RunningVersion: contracts.BakedProductVersion(),
 		RunningSHA: contracts.BakedProductSourceSHA(), BuildType: contracts.BakedProductBuildType(),
