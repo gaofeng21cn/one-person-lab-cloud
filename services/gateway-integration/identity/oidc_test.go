@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"math/big"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +54,14 @@ func testOIDCServiceSetup(t *testing.T) (*Service, *MemoryOIDCBackend, *rsa.Priv
 			"client_secret": "super-secret-mailx-client",
 			"redirect_uris": ["https://mail.example.test/api/v1/auth/oidc/callback"],
 			"scopes": ["openid", "profile", "email"],
+			"service_id": "mailx_web",
+			"public": false
+		},
+		{
+			"client_id": "mcp-oauth",
+			"client_secret": "mcp-oauth-secret",
+			"redirect_uris": ["https://mcp.example.test/oauth/callback"],
+			"scopes": ["openid", "profile", "email", "offline_access"],
 			"service_id": "mailx_web",
 			"public": false
 		}
@@ -105,7 +114,9 @@ func TestOIDCProviderDiscoveryJWKSCodePKCEAndEntitlements(t *testing.T) {
 		meta.GetAuthorizationEndpoint() != "https://cloud.example.test/oauth2/authorize" ||
 		meta.GetTokenEndpoint() != "https://cloud.example.test/oauth2/token" ||
 		meta.GetUserinfoEndpoint() != "https://cloud.example.test/oauth2/userinfo" ||
-		meta.GetJwksUri() != "https://cloud.example.test/.well-known/jwks.json" {
+		meta.GetJwksUri() != "https://cloud.example.test/.well-known/jwks.json" ||
+		!slices.Contains(meta.GetGrantTypesSupported(), "refresh_token") ||
+		!slices.Contains(meta.GetScopesSupported(), "offline_access") {
 		t.Fatalf("unexpected OIDC metadata: %+v", meta)
 	}
 
@@ -349,6 +360,196 @@ func TestResolveOIDCDisplayName(t *testing.T) {
 				t.Fatalf("resolveOIDCDisplayName(%q, %q, %q) = %q, want %q", tc.gatewayUsername, tc.customerName, tc.email, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestOIDCRefreshTokenRotationAndPureOAuthCompatibility(t *testing.T) {
+	svc, backend, _ := testOIDCServiceSetup(t)
+	ctx := ownerservice.WithPeerOwner(context.Background(), owneridentity.ConsoleBFF)
+	backend.PutSubject(MemoryOIDCSubject{
+		Profile: OIDCSubjectProfile{
+			ActorID:           3003,
+			Email:             "mcp@example.test",
+			Name:              "MCP User",
+			PreferredUsername: "mcp",
+		},
+		Active:  true,
+		Segment: segmentExternalCommercial,
+	})
+	backend.SetEntitlement(3003, "mailx_web", MemoryOIDCEntitlement{
+		Enabled: true,
+		Role:    "pro",
+		Limits:  map[string]any{"max_accounts": 4},
+	})
+	backend.PutSession("cookie-mcp", 3003)
+
+	verifier := "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk-refresh-test-12345"
+	cookie := "cookie-mcp"
+	cases := []struct {
+		name       string
+		scope      string
+		accessType string
+		state      string
+		wantScope  string
+	}{
+		{name: "explicit offline access", scope: "profile email offline_access", wantScope: "profile email offline_access"},
+		{name: "access type offline", scope: "profile email", accessType: "offline", wantScope: "profile email offline_access"},
+		{name: "omitted scope", accessType: "offline", wantScope: "openid profile email offline_access"},
+		{name: "long state", scope: "profile offline_access", state: strings.Repeat("s", 1500), wantScope: "profile offline_access"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			authResp, err := svc.AuthorizeOIDCRequest(ctx, &api.AuthorizeOIDCRequestRpcRequest{
+				SessionId:           &cookie,
+				ClientId:            "mcp-oauth",
+				RedirectUri:         "https://mcp.example.test/oauth/callback",
+				ResponseType:        "code",
+				Scope:               tc.scope,
+				AccessType:          tc.accessType,
+				State:               tc.state,
+				CodeChallenge:       pkceS256Challenge(verifier),
+				CodeChallengeMethod: "S256",
+			})
+			if err != nil || !authResp.GetAllowed() || authResp.GetCode() == "" {
+				t.Fatalf("authorization failed: resp=%+v err=%v", authResp, err)
+			}
+			tokResp, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+				GrantType:    "authorization_code",
+				Code:         authResp.GetCode(),
+				ClientId:     "mcp-oauth",
+				ClientSecret: "mcp-oauth-secret",
+				RedirectUri:  "https://mcp.example.test/oauth/callback",
+				CodeVerifier: verifier,
+			})
+			if err != nil {
+				t.Fatalf("authorization code exchange failed: %v", err)
+			}
+			if tokResp.GetRefreshToken() == "" || tokResp.GetScope() != tc.wantScope {
+				t.Fatalf("unexpected refresh token response: %+v", tokResp)
+			}
+			wantIDToken := slices.Contains(strings.Fields(tc.wantScope), "openid")
+			if wantIDToken != (tokResp.GetIdToken() != "") {
+				t.Fatalf("id_token presence does not follow openid scope: response=%+v", tokResp)
+			}
+		})
+	}
+
+	authResp, err := svc.AuthorizeOIDCRequest(ctx, &api.AuthorizeOIDCRequestRpcRequest{
+		SessionId:           &cookie,
+		ClientId:            "mcp-oauth",
+		RedirectUri:         "https://mcp.example.test/oauth/callback",
+		ResponseType:        "code",
+		Scope:               "profile email offline_access",
+		CodeChallenge:       pkceS256Challenge(verifier),
+		CodeChallengeMethod: "S256",
+	})
+	if err != nil || !authResp.GetAllowed() {
+		t.Fatalf("initial authorization failed: resp=%+v err=%v", authResp, err)
+	}
+	first, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "authorization_code",
+		Code:         authResp.GetCode(),
+		ClientId:     "mcp-oauth",
+		ClientSecret: "mcp-oauth-secret",
+		RedirectUri:  "https://mcp.example.test/oauth/callback",
+		CodeVerifier: verifier,
+	})
+	if err != nil || first.GetRefreshToken() == "" || first.GetIdToken() != "" {
+		t.Fatalf("initial exchange failed: resp=%+v err=%v", first, err)
+	}
+	rotated, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "refresh_token",
+		ClientId:     "mcp-oauth",
+		ClientSecret: "mcp-oauth-secret",
+		RefreshToken: first.GetRefreshToken(),
+		Scope:        "profile",
+	})
+	if err != nil || rotated.GetAccessToken() == "" || rotated.GetRefreshToken() == "" || rotated.GetRefreshToken() == first.GetRefreshToken() || rotated.GetScope() != "profile" || rotated.GetIdToken() != "" {
+		t.Fatalf("refresh rotation failed: resp=%+v err=%v", rotated, err)
+	}
+	if _, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "refresh_token",
+		ClientId:     "mcp-oauth",
+		ClientSecret: "mcp-oauth-secret",
+		RefreshToken: first.GetRefreshToken(),
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("refresh token replay expected PermissionDenied, got %v", err)
+	}
+	uinfo, err := svc.GetOIDCUserInfo(ctx, &api.GetOIDCUserInfoRpcRequest{AccessToken: rotated.GetAccessToken()})
+	if err != nil || uinfo.GetSub() != "3003" || uinfo.GetOplRole() != "pro" {
+		t.Fatalf("rotated access token UserInfo failed: resp=%+v err=%v", uinfo, err)
+	}
+	secondRotation, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "refresh_token",
+		ClientId:     "mcp-oauth",
+		ClientSecret: "mcp-oauth-secret",
+		RefreshToken: rotated.GetRefreshToken(),
+		Scope:        "profile",
+	})
+	if err != nil || secondRotation.GetRefreshToken() == "" || secondRotation.GetScope() != "profile" || secondRotation.GetIdToken() != "" {
+		t.Fatalf("second refresh rotation failed: resp=%+v err=%v", secondRotation, err)
+	}
+	if _, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "refresh_token",
+		ClientId:     "mcp-oauth",
+		ClientSecret: "mcp-oauth-secret",
+		RefreshToken: secondRotation.GetRefreshToken(),
+		Scope:        "email",
+	}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("refresh scope escalation expected InvalidArgument, got %v", err)
+	}
+	backend.SetEntitlement(3003, "mailx_web", MemoryOIDCEntitlement{Enabled: false})
+	if _, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "refresh_token",
+		ClientId:     "mcp-oauth",
+		ClientSecret: "mcp-oauth-secret",
+		RefreshToken: secondRotation.GetRefreshToken(),
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("refresh after entitlement revocation expected PermissionDenied, got %v", err)
+	}
+	backend.SetEntitlement(3003, "mailx_web", MemoryOIDCEntitlement{
+		Enabled: true,
+		Role:    "pro",
+	})
+
+	mailxResp, err := svc.AuthorizeOIDCRequest(ctx, &api.AuthorizeOIDCRequestRpcRequest{
+		SessionId:           &cookie,
+		ClientId:            "mailx-web",
+		RedirectUri:         "https://mail.example.test/api/v1/auth/oidc/callback",
+		ResponseType:        "code",
+		Scope:               "offline_access",
+		AccessType:          "offline",
+		State:               strings.Repeat("m", 1500),
+		CodeChallenge:       pkceS256Challenge(verifier),
+		CodeChallengeMethod: "S256",
+	})
+	if err != nil || mailxResp.GetAllowed() {
+		t.Fatalf("non-offline client must reject offline_access: resp=%+v err=%v", mailxResp, err)
+	}
+	mailxResp, err = svc.AuthorizeOIDCRequest(ctx, &api.AuthorizeOIDCRequestRpcRequest{
+		SessionId:           &cookie,
+		ClientId:            "mailx-web",
+		RedirectUri:         "https://mail.example.test/api/v1/auth/oidc/callback",
+		ResponseType:        "code",
+		Scope:               "profile email",
+		AccessType:          "offline",
+		State:               strings.Repeat("m", 1500),
+		CodeChallenge:       pkceS256Challenge(verifier),
+		CodeChallengeMethod: "S256",
+	})
+	if err != nil || !mailxResp.GetAllowed() {
+		t.Fatalf("non-offline client authorization failed: resp=%+v err=%v", mailxResp, err)
+	}
+	mailxTokens, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "authorization_code",
+		Code:         mailxResp.GetCode(),
+		ClientId:     "mailx-web",
+		ClientSecret: "super-secret-mailx-client",
+		RedirectUri:  "https://mail.example.test/api/v1/auth/oidc/callback",
+		CodeVerifier: verifier,
+	})
+	if err != nil || mailxTokens.GetRefreshToken() != "" {
+		t.Fatalf("mailx-web must not receive refresh_token: resp=%+v err=%v", mailxTokens, err)
 	}
 }
 

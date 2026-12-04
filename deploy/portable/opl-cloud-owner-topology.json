@@ -876,7 +876,7 @@
      "console-bff"
     ],
     "browserFacing": false,
-    "evidence": "apps/console-bff/internal/httpapi/client_service_grant.go registers GET /.well-known/opl-grant-jwks.json and apps/console-bff/internal/httpapi/oidc.go registers GET /.well-known/openid-configuration and GET /.well-known/jwks.json."
+    "evidence": "apps/console-bff/internal/httpapi/client_service_grant.go registers GET /.well-known/opl-grant-jwks.json and apps/console-bff/internal/httpapi/oidc.go registers GET /.well-known/openid-configuration, GET /.well-known/oauth-authorization-server, and GET /.well-known/jwks.json."
    },
    {
     "prefix": "/oauth2/",

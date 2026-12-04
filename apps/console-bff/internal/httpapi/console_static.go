@@ -57,7 +57,10 @@ func (s *Server) serveConsoleStatic(w http.ResponseWriter, r *http.Request, buil
 }
 
 func isRejectedAPIOrInternalPath(path string) bool {
-	return path == "/api" || strings.HasPrefix(path, "/api/") || path == "/internal" || strings.HasPrefix(path, "/internal/")
+	return path == "/api" || strings.HasPrefix(path, "/api/") ||
+		path == "/internal" || strings.HasPrefix(path, "/internal/") ||
+		path == "/.well-known" || strings.HasPrefix(path, "/.well-known/") ||
+		path == "/oauth2" || strings.HasPrefix(path, "/oauth2/")
 }
 
 func containsDotDotSegment(rawPath string) bool {
