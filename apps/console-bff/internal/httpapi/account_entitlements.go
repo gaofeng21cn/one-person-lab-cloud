@@ -105,6 +105,13 @@ func (s *Server) callerAccountEntitlementsHandler(w http.ResponseWriter, r *http
 		for _, svc := range servicesResp.GetItems() {
 			item := map[string]any{
 				"serviceId":        svc.GetServiceId(),
+				"displayName":      svc.GetDisplayName(),
+				"description":      svc.GetDescription(),
+				"homepageUrl":      svc.GetHomepageUrl(),
+				"iconKey":          svc.GetIconKey(),
+				"showInConsole":    svc.GetShowInConsole(),
+				"allowDcr":         svc.GetAllowDcr(),
+				"sortOrder":        svc.GetSortOrder(),
 				"admissionMode":    svc.GetAdmissionMode(),
 				"enabled":          svc.GetEnabled(),
 				"effectiveEnabled": svc.GetEffectiveEnabled(),

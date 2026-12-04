@@ -193,10 +193,11 @@ func (s *Server) readOperatorAccounts(w http.ResponseWriter, r *http.Request, ct
 		items = append(items, accountPayload)
 	}
 	payload := map[string]any{
-		"items":    items,
-		"total":    resp.Total,
-		"page":     page,
-		"pageSize": pageSize,
+		"items":          items,
+		"total":          resp.Total,
+		"page":           page,
+		"pageSize":       pageSize,
+		"serviceCatalog": serializeOperatorServiceCatalogItems(resp.GetServiceCatalog()),
 	}
 	if summary := resp.GetSummary(); summary != nil {
 		payload["summary"] = map[string]int64{

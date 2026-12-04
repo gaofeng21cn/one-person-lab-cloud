@@ -2182,6 +2182,7 @@ message OIDCMetadataResponse {
  repeated string token_endpoint_auth_methods_supported = 11;
  repeated string grant_types_supported = 12;
  repeated string claims_supported = 13;
+ optional string registration_endpoint = 14;
 }
 
 message GetOIDCJWKSRpcRequest {}
@@ -2308,10 +2309,205 @@ message ServiceEntitlementReadback {
  optional string reason = 12;
  optional string updated_by = 13;
  optional google.protobuf.Timestamp updated_at = 14;
+ string display_name = 15;
+ string description = 16;
+ string homepage_url = 17;
+ string icon_key = 18;
+ bool show_in_console = 19;
+ bool allow_dcr = 20;
+ int32 sort_order = 21;
 }
 
 message ServiceEntitlementList {
  repeated ServiceEntitlementReadback items = 1;
+}
+
+message ServiceCatalogEntryReadback {
+ string service_id = 1;
+ string display_name = 2;
+ string description = 3;
+ string default_origin = 4;
+ string audience = 5;
+ string admission_mode = 6;
+ google.protobuf.Struct default_limits = 7;
+ string homepage_url = 8;
+ string icon_key = 9;
+ bool show_in_console = 10;
+ bool allow_dcr = 11;
+ repeated string dcr_allowed_redirect_hosts = 12;
+ bool enabled = 13;
+ int32 sort_order = 14;
+ string config_source = 15;
+ string updated_by = 16;
+ optional google.protobuf.Timestamp updated_at = 17;
+}
+
+message ListServiceCatalogRpcRequest {
+ CallContext context = 1;
+ bool include_disabled = 2;
+}
+
+message ServiceCatalogList {
+ repeated ServiceCatalogEntryReadback items = 1;
+}
+
+message UpsertServiceCatalogEntryRequest {
+ string service_id = 1;
+ string display_name = 2;
+ string description = 3;
+ string default_origin = 4;
+ string audience = 5;
+ string admission_mode = 6;
+ google.protobuf.Struct default_limits = 7;
+ string homepage_url = 8;
+ string icon_key = 9;
+ bool show_in_console = 10;
+ bool allow_dcr = 11;
+ repeated string dcr_allowed_redirect_hosts = 12;
+ bool enabled = 13;
+ int32 sort_order = 14;
+ string reason = 15;
+}
+
+message UpsertServiceCatalogEntryRpcRequest {
+ CallContext context = 1;
+ string service_id = 2;
+ UpsertServiceCatalogEntryRequest body = 3;
+}
+
+message ServiceCatalogEntryCommand {
+ string operation_id = 1;
+ string status = 2;
+ ServiceCatalogEntryReadback entry = 3;
+}
+
+message DeleteServiceCatalogEntryRequest {
+ string reason = 1;
+}
+
+message DeleteServiceCatalogEntryRpcRequest {
+ CallContext context = 1;
+ string service_id = 2;
+ DeleteServiceCatalogEntryRequest body = 3;
+}
+
+message DeleteServiceCatalogEntryCommand {
+ string operation_id = 1;
+ string service_id = 2;
+ string status = 3;
+ bool deleted = 4;
+ bool tombstoned = 5;
+}
+
+message OIDCClientReadback {
+ string client_id = 1;
+ string display_name = 2;
+ repeated string redirect_uris = 3;
+ repeated string scopes = 4;
+ optional string service_id = 5;
+ bool public = 6;
+ string registration_source = 7;
+ optional string owner_actor_id = 8;
+ bool enabled = 9;
+ string config_source = 10;
+ bool has_client_secret = 11;
+ optional google.protobuf.Timestamp expires_at = 12;
+ optional google.protobuf.Timestamp last_used_at = 13;
+ string updated_by = 14;
+ optional google.protobuf.Timestamp updated_at = 15;
+}
+
+message ListOIDCClientsRpcRequest {
+ CallContext context = 1;
+ bool include_disabled = 2;
+ string service_id = 3;
+ string registration_source = 4;
+}
+
+message OIDCClientList {
+ repeated OIDCClientReadback items = 1;
+}
+
+message UpsertOIDCClientRequest {
+ string client_id = 1;
+ string display_name = 2;
+ repeated string redirect_uris = 3;
+ repeated string scopes = 4;
+ optional string service_id = 5;
+ bool public = 6;
+ bool enabled = 7;
+ optional string client_secret = 8;
+ optional google.protobuf.Timestamp expires_at = 9;
+ bool clear_expires_at = 10;
+ string reason = 11;
+}
+
+message UpsertOIDCClientRpcRequest {
+ CallContext context = 1;
+ string client_id = 2;
+ UpsertOIDCClientRequest body = 3;
+}
+
+message UpsertOIDCClientCommand {
+ string operation_id = 1;
+ string status = 2;
+ OIDCClientReadback client = 3;
+ optional string issued_client_secret = 4;
+}
+
+message RotateOIDCClientSecretRequest {
+ string reason = 1;
+}
+
+message RotateOIDCClientSecretRpcRequest {
+ CallContext context = 1;
+ string client_id = 2;
+ RotateOIDCClientSecretRequest body = 3;
+}
+
+message DeleteOIDCClientRequest {
+ string reason = 1;
+}
+
+message DeleteOIDCClientRpcRequest {
+ CallContext context = 1;
+ string client_id = 2;
+ DeleteOIDCClientRequest body = 3;
+}
+
+message DeleteOIDCClientCommand {
+ string operation_id = 1;
+ string client_id = 2;
+ string status = 3;
+ bool deleted = 4;
+ bool tombstoned = 5;
+}
+
+message RegisterOIDCClientRpcRequest {
+ string client_name = 1;
+ repeated string redirect_uris = 2;
+ repeated string grant_types = 3;
+ repeated string response_types = 4;
+ string token_endpoint_auth_method = 5;
+ string scope = 6;
+ string service_id = 7;
+ string resource = 8;
+ string client_uri = 9;
+ string software_id = 10;
+ string software_version = 11;
+}
+
+message RegisterOIDCClientResponse {
+ string client_id = 1;
+ string client_name = 2;
+ repeated string redirect_uris = 3;
+ repeated string grant_types = 4;
+ repeated string response_types = 5;
+ string token_endpoint_auth_method = 6;
+ string scope = 7;
+ string service_id = 8;
+ int64 client_id_issued_at = 9;
+ int64 client_secret_expires_at = 10;
 }
 
 message SetPlatformAdminRequest {
@@ -2403,6 +2599,7 @@ message OperatorGatewayAccountPage {
  int32 page = 3;
  int32 page_size = 4;
  OperatorAccountSegmentSummary summary = 5;
+ repeated ServiceCatalogEntryReadback service_catalog = 6;
 }
 
 message SetAccountClassificationRequest {
@@ -2982,6 +3179,14 @@ service TenantProductService {
  rpc PublishAnnouncement(PublishAnnouncementRpcRequest) returns (Announcement);
  rpc WithdrawAnnouncement(WithdrawAnnouncementRpcRequest) returns (Announcement);
  rpc ProvisionOperatorAccount(ProvisionOperatorAccountRpcRequest) returns (OperatorAccountCommand);
+ rpc ListServiceCatalog(ListServiceCatalogRpcRequest) returns (ServiceCatalogList);
+ rpc UpsertServiceCatalogEntry(UpsertServiceCatalogEntryRpcRequest) returns (ServiceCatalogEntryCommand);
+ rpc DeleteServiceCatalogEntry(DeleteServiceCatalogEntryRpcRequest) returns (DeleteServiceCatalogEntryCommand);
+ rpc ListOIDCClients(ListOIDCClientsRpcRequest) returns (OIDCClientList);
+ rpc UpsertOIDCClient(UpsertOIDCClientRpcRequest) returns (UpsertOIDCClientCommand);
+ rpc RotateOIDCClientSecret(RotateOIDCClientSecretRpcRequest) returns (UpsertOIDCClientCommand);
+ rpc DeleteOIDCClient(DeleteOIDCClientRpcRequest) returns (DeleteOIDCClientCommand);
+ rpc RegisterOIDCClient(RegisterOIDCClientRpcRequest) returns (RegisterOIDCClientResponse);
 }
 
 service CapabilityProductService {
@@ -4496,6 +4701,16 @@ AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES = 153;
  AUTHORIZATION_ACTION_ENUM_REFUNDSTOPPEDWORKSPACE = 219;
  AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGE = 220;
  AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYUSAGESUMMARY = 221;
+ AUTHORIZATION_ACTION_ENUM_LISTOPERATORSERVICES = 222;
+ AUTHORIZATION_ACTION_ENUM_CREATEOPERATORSERVICE = 223;
+ AUTHORIZATION_ACTION_ENUM_UPSERTOPERATORSERVICE = 224;
+ AUTHORIZATION_ACTION_ENUM_DELETEOPERATORSERVICE = 225;
+ AUTHORIZATION_ACTION_ENUM_LISTOPERATOROIDCCLIENTS = 226;
+ AUTHORIZATION_ACTION_ENUM_CREATEOPERATOROIDCCLIENT = 227;
+ AUTHORIZATION_ACTION_ENUM_UPSERTOPERATOROIDCCLIENT = 228;
+ AUTHORIZATION_ACTION_ENUM_ROTATEOPERATOROIDCCLIENTSECRET = 229;
+ AUTHORIZATION_ACTION_ENUM_DELETEOPERATOROIDCCLIENT = 230;
+ AUTHORIZATION_ACTION_ENUM_REGISTEROIDCCLIENT = 231;
 }
 
 enum ServiceIdentityEnum {

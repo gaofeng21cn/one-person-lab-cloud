@@ -95,11 +95,14 @@ enforces all 13 `S10` assertions on `main`. Open follow-up obligations:
 Target design, security red lines, schema plan, and wave acceptance gates live
 in [runtime-configuration-and-decoupling.md](runtime-configuration-and-decoupling.md):
 
-- **Wave 1 (`P0` — Zero-Restart Catalog, OIDC Registry, Controlled DCR & UI De-Hardcoding)**:
-  Move `tenant.service_catalog` and `tenant.oidc_clients` into `opl_tenant`
-  (DB overrides startup env seeds), add operator CRUD/secret-rotation console
-  routes, implement host-allowlisted PKCE RFC 7591 `POST /oauth2/register`, and
-  remove the 5 hardcoded service lists in `apps/console-ui`.
+- **Wave 1 (`P0` — Zero-Restart Catalog, OIDC Registry, Controlled DCR & UI De-Hardcoding — `Cloud Code-Complete & Verified`)**:
+  Delivered `0018_runtime_service_catalog_and_oidc_clients.sql` (`tenant.service_catalog`
+  and `tenant.oidc_clients` under `CloudIdentity` with `DB Overrides Env > Env Seed > Minimal Core Fallback`
+  and tombstone precedence), operator CRUD/secret-rotation gRPC + Console BFF
+  routes (`/api/v2/operator/services*`, `/api/v2/operator/oidc-clients*`) and
+  `/admin/services` UI, host-allowlisted PKCE `S256` RFC 7591
+  `POST /oauth2/register`, and removed all 5 hardcoded service lists in
+  `apps/console-ui`.
 - **Wave 2 (`P1` — Software Package Catalog & Segment Rule De-Hardcoding)**:
   Persist restricted package metadata (`tenant.software_packages`) and
   auto-segmentation rules (`tenant.instance_settings`) at runtime, removing

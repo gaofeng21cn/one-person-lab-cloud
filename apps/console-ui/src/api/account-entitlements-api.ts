@@ -12,6 +12,13 @@ export interface CallerLinkRelayEntitlementDTO {
 
 export interface CallerServiceEntitlementItemDTO {
   serviceId: string;
+  displayName?: string;
+  description?: string;
+  homepageUrl?: string;
+  iconKey?: string;
+  showInConsole?: boolean;
+  allowDcr?: boolean;
+  sortOrder?: number;
   admissionMode: string;
   enabled: boolean;
   effectiveEnabled: boolean;

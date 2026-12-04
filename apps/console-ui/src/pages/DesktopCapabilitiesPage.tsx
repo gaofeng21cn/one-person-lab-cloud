@@ -21,6 +21,7 @@ import {
   type AgentCredentialMetadataDTO,
   type IssuedAgentCredentialDTO
 } from "../api/account-entitlements-api.ts";
+import { formatDynamicServiceLabel } from "../api/admin-services-api.ts";
 import {
   consoleSessionCacheKey,
   deleteConsoleViewCache,
@@ -31,16 +32,6 @@ import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { Alert, Badge, Button, Field, InfoPopover, requestConfirm } from "../components/ui/index.ts";
 import { formatDate } from "../console-model.ts";
-
-function presentServiceName(serviceId: string): string {
-  return ({
-    llm_gateway: "OPL Gateway API 网关",
-    link_remote: "OPL Link 局域网与 P2P 直连",
-    netfleet_cloud: "OPL NetFleet 算力与设备网络",
-    link_relay: "OPL Link Relay 远程桌面中继",
-    console: "OPL Cloud 控制台"
-  } as Record<string, string>)[serviceId] || serviceId;
-}
 
 function formatBytes(sizeBytes?: number): string {
   if (typeof sizeBytes !== "number" || !Number.isFinite(sizeBytes) || sizeBytes <= 0) return "未知";
@@ -336,7 +327,15 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
               label="配套服务权限明细"
               items={entitlements.services.items}
               rowKey={(svc) => svc.serviceId}
-              identity={{ label: "服务", render: (svc) => <strong>{presentServiceName(svc.serviceId)}</strong> }}
+              identity={{
+                label: "服务",
+                render: (svc) => (
+                  <>
+                    <strong>{formatDynamicServiceLabel(svc.serviceId, svc.displayName)}</strong>
+                    {svc.description ? <div><small>{svc.description}</small></div> : null}
+                  </>
+                )
+              }}
               fields={[
                 { label: "状态", render: (svc) => (
                   <Badge color={svc.effectiveEnabled ? "success" : svc.enabled ? "warning" : "secondary"}>

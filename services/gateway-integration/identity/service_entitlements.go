@@ -15,7 +15,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -64,10 +64,22 @@ var (
 // Cloud instance. It contains no secrets and binds the public service endpoint,
 // downstream JWT audience, and admission policy.
 type ServiceCatalogEntry struct {
-	DefaultOrigin string         `json:"default_origin"`
-	Audience      string         `json:"audience"`
-	AdmissionMode string         `json:"admission_mode"`
-	DefaultLimits map[string]any `json:"default_limits,omitempty"`
+	DisplayName             string         `json:"display_name,omitempty"`
+	Description             string         `json:"description,omitempty"`
+	DefaultOrigin           string         `json:"default_origin"`
+	Audience                string         `json:"audience"`
+	AdmissionMode           string         `json:"admission_mode"`
+	DefaultLimits           map[string]any `json:"default_limits,omitempty"`
+	HomepageURL             string         `json:"homepage_url,omitempty"`
+	IconKey                 string         `json:"icon_key,omitempty"`
+	ShowInConsole           bool           `json:"show_in_console,omitempty"`
+	AllowDCR                bool           `json:"allow_dcr,omitempty"`
+	DCRAllowedRedirectHosts []string       `json:"dcr_allowed_redirect_hosts,omitempty"`
+	Enabled                 *bool          `json:"enabled,omitempty"`
+	SortOrder               int32          `json:"sort_order,omitempty"`
+	ConfigSource            string         `json:"-"`
+	UpdatedBy               string         `json:"-"`
+	UpdatedAt               time.Time      `json:"-"`
 }
 
 // GrantSigner signs short-lived Ed25519 service grants and exposes public JWKs
@@ -137,9 +149,32 @@ func ParseServiceCatalogJSON(raw string) (map[string]ServiceCatalogEntry, error)
 			return nil, fmt.Errorf("service %q requires a valid audience", serviceID)
 		}
 		switch entry.AdmissionMode {
-		case AdmissionAllowlistOnly, AdmissionActiveGatewayDefault, AdmissionCommercialCustomerDefaultWithOverrides:
+		case AdmissionAllowlistOnly, AdmissionActiveGatewayDefault, AdmissionCommercialCustomerDefaultWithOverrides, AdmissionAllActiveUsers:
 		default:
 			return nil, fmt.Errorf("service %q has unsupported admission_mode %q", serviceID, entry.AdmissionMode)
+		}
+		if !validOptionalHTTPSURL(entry.HomepageURL) {
+			return nil, fmt.Errorf("service %q homepage_url must be a valid HTTPS URL", serviceID)
+		}
+		if len(entry.DCRAllowedRedirectHosts) > maxDCRRedirectHosts {
+			return nil, fmt.Errorf("service %q has too many dcr_allowed_redirect_hosts", serviceID)
+		}
+		var normHosts []string
+		for _, rawHost := range entry.DCRAllowedRedirectHosts {
+			if strings.TrimSpace(rawHost) == "" {
+				continue
+			}
+			norm, ok := normalizeDCRRedirectHost(rawHost)
+			if !ok {
+				return nil, fmt.Errorf("service %q has invalid dcr_allowed_redirect_hosts entry %q", serviceID, rawHost)
+			}
+			if !slices.Contains(normHosts, norm) {
+				normHosts = append(normHosts, norm)
+			}
+		}
+		entry.DCRAllowedRedirectHosts = normHosts
+		if entry.AllowDCR && len(entry.DCRAllowedRedirectHosts) == 0 {
+			return nil, fmt.Errorf("service %q with allow_dcr=true requires dcr_allowed_redirect_hosts", serviceID)
 		}
 		if entry.DefaultLimits != nil {
 			if _, err := structpb.NewStruct(entry.DefaultLimits); err != nil {
@@ -153,6 +188,7 @@ func ParseServiceCatalogJSON(raw string) (map[string]ServiceCatalogEntry, error)
 
 func defaultServiceAdmission(mode, segment string) bool {
 	return mode == AdmissionActiveGatewayDefault ||
+		mode == AdmissionAllActiveUsers ||
 		(mode == AdmissionCommercialCustomerDefaultWithOverrides && segment == segmentExternalCommercial)
 }
 
@@ -327,6 +363,7 @@ func (s *Service) ConfigureServiceGrants(catalog map[string]ServiceCatalogEntry,
 	}
 	s.serviceCatalog = copied
 	s.grantSigner = signer
+	s.invalidateRuntimeConfigCache()
 }
 
 func (g *GrantSigner) signJWT(claims map[string]any) (string, error) {
@@ -398,29 +435,6 @@ func limitsFromRawJSON(raw []byte) (map[string]any, error) {
 	return out, nil
 }
 
-func (s *Service) resolveCatalogEntry(serviceID string) (ServiceCatalogEntry, bool) {
-	if entry, ok := s.serviceCatalog[serviceID]; ok {
-		return entry, true
-	}
-	entry, ok := builtinCoreServices[serviceID]
-	return entry, ok
-}
-
-func (s *Service) sortedCatalogServiceIDs() []string {
-	seen := make(map[string]struct{}, len(s.serviceCatalog)+len(builtinCoreServices))
-	for id := range builtinCoreServices {
-		seen[id] = struct{}{}
-	}
-	for id := range s.serviceCatalog {
-		seen[id] = struct{}{}
-	}
-	ids := make([]string, 0, len(seen))
-	for id := range seen {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	return ids
-}
 
 // GetServiceGrantJWKS returns active and overlapping Ed25519 OKP public keys
 // for verifying short-lived companion service grants.
@@ -441,7 +455,7 @@ func (s *Service) IssueServiceGrant(ctx context.Context, r *api.IssueServiceGran
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
 		return nil, err
 	}
-	if len(s.serviceCatalog) == 0 || s.grantSigner == nil {
+	if s.grantSigner == nil {
 		return nil, status.Error(codes.FailedPrecondition, "service grant issuer is not configured")
 	}
 	body := r.GetBody()
@@ -452,7 +466,13 @@ func (s *Service) IssueServiceGrant(ctx context.Context, r *api.IssueServiceGran
 	if !serviceIDPattern.MatchString(serviceID) {
 		return nil, status.Error(codes.InvalidArgument, "valid service id is required")
 	}
-	entry, ok := s.serviceCatalog[serviceID]
+	entry, ok, hasAnyGrantService, catErr := s.resolveGrantCatalogEntry(ctx, serviceID)
+	if catErr != nil {
+		return nil, catErr
+	}
+	if !hasAnyGrantService {
+		return nil, status.Error(codes.FailedPrecondition, "service grant issuer is not configured")
+	}
 	if !ok {
 		return nil, status.Error(codes.NotFound, "unknown companion service")
 	}
@@ -648,9 +668,13 @@ func (s *Service) SetServiceEntitlement(ctx context.Context, r *api.SetServiceEn
 	if !serviceIDPattern.MatchString(serviceID) || serviceID != r.GetServiceId() {
 		return nil, status.Error(codes.InvalidArgument, "a valid service id is required")
 	}
-	entry, ok := s.resolveCatalogEntry(serviceID)
+	allCatalog, activeCatalog, _, catErr := s.mergedServiceCatalog(ctx)
+	if catErr != nil {
+		return nil, catErr
+	}
+	entry, ok := activeCatalog[serviceID]
 	if !ok {
-		if len(s.serviceCatalog) == 0 {
+		if _, tombstoned := allCatalog[serviceID]; !tombstoned && len(s.serviceCatalog) == 0 && len(activeCatalog) <= len(builtinCoreServices) {
 			return nil, status.Error(codes.FailedPrecondition, "service catalog is not configured")
 		}
 		return nil, status.Error(codes.NotFound, "unknown companion service")
@@ -1013,8 +1037,12 @@ func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []stri
 	if err != nil {
 		return nil, err
 	}
+	_, activeCatalog, _, err := s.mergedServiceCatalog(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var linkRelayRows map[string]linkRelayEntitlementRow
-	if _, hasLinkRelay := s.serviceCatalog[LinkRelayServiceID]; hasLinkRelay {
+	if _, hasLinkRelay := activeCatalog[LinkRelayServiceID]; hasLinkRelay {
 		linkRelayRows, err = s.linkRelayEntitlementRows(ctx, unique)
 		if err != nil {
 			return nil, err
@@ -1032,7 +1060,7 @@ func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []stri
 	resolvedEmails := s.resolveActorEmails(ctx, s.DB, needEmail)
 
 	now := time.Now().UTC()
-	serviceIDs := s.sortedCatalogServiceIDs()
+	serviceIDs := sortServiceCatalogIDs(activeCatalog)
 	items := make([]*api.ServiceEntitlementReadback, 0, len(unique)*len(serviceIDs))
 	for _, actorID := range unique {
 		email := knownEmails[actorID]
@@ -1042,7 +1070,7 @@ func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []stri
 		isAdmin := s.isBootstrapAdmin(actorID) || admins[actorID]
 		segment, _ := s.resolveEffectiveSegment(classifications[actorID], isAdmin, email)
 		for _, serviceID := range serviceIDs {
-			entry, _ := s.resolveCatalogEntry(serviceID)
+			entry := activeCatalog[serviceID]
 			row, found := stored[actorID+":"+serviceID]
 			if serviceID == LinkRelayServiceID {
 				lrRow, hasExplicit := linkRelayRows[actorID]
@@ -1087,6 +1115,7 @@ func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []stri
 				if found && row.expiresAt.Valid {
 					readback.ExpiresAt = timestamppb.New(row.expiresAt.Time)
 				}
+				populateServiceEntitlementPresentation(readback, entry)
 				items = append(items, readback)
 				continue
 			}
@@ -1096,7 +1125,7 @@ func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []stri
 				if structErr != nil {
 					return nil, status.Error(codes.Internal, "failed to encode default service limits")
 				}
-				items = append(items, &api.ServiceEntitlementReadback{
+				readback := &api.ServiceEntitlementReadback{
 					ActorId:             actorID,
 					ServiceId:           serviceID,
 					AdmissionMode:       entry.AdmissionMode,
@@ -1106,7 +1135,9 @@ func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []stri
 					Role:                "user",
 					Origin:              entry.DefaultOrigin,
 					Limits:              limitsStruct,
-				})
+				}
+				populateServiceEntitlementPresentation(readback, entry)
+				items = append(items, readback)
 				continue
 			}
 			origin := entry.DefaultOrigin
@@ -1145,6 +1176,7 @@ func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []stri
 			if row.expiresAt.Valid {
 				readback.ExpiresAt = timestamppb.New(row.expiresAt.Time)
 			}
+			populateServiceEntitlementPresentation(readback, entry)
 			items = append(items, readback)
 		}
 	}

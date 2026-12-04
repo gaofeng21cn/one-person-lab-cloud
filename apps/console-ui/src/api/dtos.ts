@@ -966,8 +966,35 @@ export interface BillingReceiptPageDTO {
   hasMore: boolean;
 }
 
+export interface OperatorServiceCatalogSummaryDTO {
+  serviceId: string;
+  displayName: string;
+  description: string;
+  defaultOrigin: string;
+  audience: string;
+  admissionMode: string;
+  defaultLimits?: Record<string, unknown>;
+  homepageUrl: string;
+  iconKey: string;
+  showInConsole: boolean;
+  allowDcr: boolean;
+  dcrAllowedRedirectHosts: string[];
+  enabled: boolean;
+  sortOrder: number;
+  configSource: string;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
 export interface OperatorServiceEntitlementDTO {
   serviceId: string;
+  displayName?: string;
+  description?: string;
+  homepageUrl?: string;
+  iconKey?: string;
+  showInConsole?: boolean;
+  allowDcr?: boolean;
+  sortOrder?: number;
   admissionMode: string;
   hasExplicitOverride: boolean;
   enabled: boolean;
@@ -1064,6 +1091,7 @@ export interface OperatorAccountPageDTO {
   page: number;
   pageSize: number;
   summary?: OperatorAccountSegmentSummaryDTO;
+  serviceCatalog?: OperatorServiceCatalogSummaryDTO[];
 }
 
 export interface ProvisionAccountRequest {

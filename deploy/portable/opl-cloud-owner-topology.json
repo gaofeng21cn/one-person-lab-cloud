@@ -885,7 +885,7 @@
      "console-bff"
     ],
     "browserFacing": false,
-    "evidence": "apps/console-bff/internal/httpapi/oidc.go registers GET /oauth2/authorize, POST /oauth2/token, and GET /oauth2/userinfo for standard OIDC 1.0."
+    "evidence": "apps/console-bff/internal/httpapi/oidc.go registers GET /oauth2/authorize, POST /oauth2/token, GET /oauth2/userinfo, and POST /oauth2/register for standard OAuth 2.1 / OIDC 1.0."
    }
   ],
   "probes": [],

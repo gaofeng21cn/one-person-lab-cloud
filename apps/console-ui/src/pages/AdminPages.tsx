@@ -6,11 +6,14 @@ import {
   CircleDollarSign,
   Database,
   ExternalLink,
+  Globe,
   KeyRound,
+  Mail,
   MonitorSmartphone,
   PackageCheck,
   Plus,
   Radar,
+  Radio,
   RefreshCw,
   Search,
   Server,
@@ -47,6 +50,7 @@ import {
   presentWorkspaceLifecycle,
   presentWorkspaceResourceReadiness
 } from "../app/workspace-experience-model.ts";
+import { formatDynamicServiceLabel } from "../api/admin-services-api.ts";
 import type {
   AnnouncementDTO,
   AnnouncementDraftRequest,
@@ -58,6 +62,7 @@ import type {
   OperatorFabricHealthDTO,
   OperatorRuntimeHealthDTO,
   OperatorResourceDTO,
+  OperatorServiceCatalogSummaryDTO,
   OperatorWorkspaceDTO,
   ReadinessFact,
   SourceEnvelope,
@@ -70,19 +75,39 @@ import { Badge, Button, Checkbox, Field, InfoPopover, Modal, SegmentedControl, S
 import { formatCount, formatDate, formatUsdMicros } from "../console-model.ts";
 import { AdminReceiptsPage } from "./AdminReceiptsPage.tsx";
 import { AdminRuntimeManager } from "./AdminRuntimeManager.tsx";
+import { AdminServiceOidcManager } from "./AdminServiceOidcManager.tsx";
 import { AdminTenantPage } from "./AdminTenantPage.tsx";
 import { OperatorRuntimeObservations } from "./OperatorRuntimeObservations.tsx";
 import { observationLabel, observationReason } from "./operator-observation-presentation.ts";
 
 import "./operator-resources.css";
 
-type SystemDomainTab = "health" | "runtime" | "announcements";
+type SystemDomainTab = "health" | "runtime" | "services" | "announcements";
 
 const systemDomainTabs: ReadonlyArray<TabItem<SystemDomainTab>> = [
   { id: "health", label: "服务健康" },
   { id: "runtime", label: "Agent 构建 Runtime 目录" },
+  { id: "services", label: "服务与 OIDC 接入" },
   { id: "announcements", label: "平台公告" }
 ];
+
+function companionServiceIcon(iconKey?: string) {
+  switch ((iconKey || "").trim().toLowerCase()) {
+    case "mail":
+      return Mail;
+    case "network":
+    case "radar":
+      return Radar;
+    case "radio":
+      return Radio;
+    case "monitor":
+      return MonitorSmartphone;
+    case "cpu":
+      return Server;
+    default:
+      return Globe;
+  }
+}
 
 type BadgeTone = "danger" | "info" | "secondary" | "success" | "warning";
 
@@ -456,6 +481,10 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
         items={systemDomainTabs}
         onChange={(next) => {
           if (next === "announcements") return;
+          if (next === "services") {
+            controller.navigate("/admin/services");
+            return;
+          }
           controller.navigate(next === "runtime" ? "/admin/system?tab=runtime" : "/admin/system");
         }}
         value="announcements"
@@ -477,15 +506,80 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
   );
 }
 
+function ServicesPage({ controller }: { controller: ConsoleController }) {
+  return (
+    <section className="admin-dashboard" data-slide="A-SVC-01">
+      <section className="account-band">
+        <div className="account-band-copy">
+          <h2>系统状态与服务接入</h2>
+          <p>动态管理配套服务目录、RFC 7591 受控动态客户端注册（DCR）回调白名单与 OAuth 2.1 / OIDC 客户端。</p>
+        </div>
+      </section>
+      <Tabs
+        ariaLabel="系统状态分类"
+        items={systemDomainTabs}
+        onChange={(next) => {
+          if (next === "services") return;
+          if (next === "announcements") {
+            controller.navigate("/admin/announcements");
+            return;
+          }
+          controller.navigate(next === "runtime" ? "/admin/system?tab=runtime" : "/admin/system");
+        }}
+        value="services"
+      />
+      {controller.session?.isOperator ? (
+        <AdminServiceOidcManager
+          csrfToken={controller.session.csrfToken}
+          key={`${controller.session.user.id}:${controller.session.csrfToken}`}
+          onCopyText={controller.copyText}
+          refreshNonce={controller.refreshNonce}
+        />
+      ) : null}
+    </section>
+  );
+}
+
 type AccountDialog = "provision" | "wallet" | "";
 
-function AccountCapabilityIcons({ account }: { account: OperatorAccountDTO }) {
+function AccountCapabilityIcons({
+  account,
+  serviceCatalog = []
+}: {
+  account: OperatorAccountDTO;
+  serviceCatalog?: ReadonlyArray<OperatorServiceCatalogSummaryDTO>;
+}) {
   const active = account.status === "active";
+  const catalogById = new Map(serviceCatalog.map((entry) => [entry.serviceId, entry]));
   const serviceById = new Map((account.serviceEntitlements ?? []).map((item) => [item.serviceId, item]));
   const gatewayEnt = serviceById.get("llm_gateway");
   const linkRemoteEnt = serviceById.get("link_remote");
-  const netfleetEnt = serviceById.get("netfleet_cloud");
   const activePackages = activePackageEntitlementIds(account);
+  const coreIds = new Set(["llm_gateway", "link_remote", "link_relay"]);
+  const companionIds = Array.from(new Set([
+    ...serviceCatalog.filter((entry) => entry.enabled && !coreIds.has(entry.serviceId)).map((entry) => entry.serviceId),
+    ...(account.serviceEntitlements ?? []).filter((item) => !coreIds.has(item.serviceId)).map((item) => item.serviceId)
+  ]));
+
+  const companionSlots = companionIds.map((serviceId) => {
+    const ent = serviceById.get(serviceId);
+    const cat = catalogById.get(serviceId);
+    const label = formatDynamicServiceLabel(serviceId, ent?.displayName || cat?.displayName);
+    const mode = ent?.admissionMode || cat?.admissionMode || "active_gateway_default_with_overrides";
+    const defaultEnabled = mode === "allowlist_only"
+      ? false
+      : mode === "commercial_customer_default_with_overrides"
+        ? account.segment === "external_commercial"
+        : true;
+    const enabled = active && (ent ? ent.effectiveEnabled : defaultEnabled);
+    return {
+      key: serviceId,
+      icon: companionServiceIcon(ent?.iconKey || cat?.iconKey),
+      enabled,
+      override: Boolean(ent?.hasExplicitOverride),
+      tip: `${label}：${enabled ? "已启用" : "已停用"}`
+    };
+  });
 
   const slots = [
     {
@@ -516,13 +610,7 @@ function AccountCapabilityIcons({ account }: { account: OperatorAccountDTO }) {
       override: Boolean(account.linkRelayExplicit),
       tip: `OPL Link 云端中转：${active && account.linkRelayEnabled ? "已启用" : "仅直连"}`
     },
-    {
-      key: "netfleet",
-      icon: Radar,
-      enabled: active && Boolean(netfleetEnt ? netfleetEnt.effectiveEnabled : true),
-      override: Boolean(netfleetEnt?.hasExplicitOverride),
-      tip: `OPL NetFleet：${active && (netfleetEnt ? netfleetEnt.effectiveEnabled : true) ? "已启用" : "已停用"}`
-    },
+    ...companionSlots,
     {
       key: "packages",
       icon: PackageCheck,
@@ -530,7 +618,7 @@ function AccountCapabilityIcons({ account }: { account: OperatorAccountDTO }) {
       override: activePackages.length > 0,
       tip: activePackages.length > 0 ? `私有软件白名单：${activePackages.join("、")}` : "私有软件白名单：未授权"
     }
-  ] as const;
+  ];
 
   return (
     <span aria-label="已开放能力" className="capability-icon-matrix" role="list">
@@ -551,8 +639,9 @@ function AccountCapabilityIcons({ account }: { account: OperatorAccountDTO }) {
   );
 }
 
-function OperatorAccountMobileCard({ account, checked, selected, onInspect, onToggleSelect }: {
+function OperatorAccountMobileCard({ account, serviceCatalog, checked, selected, onInspect, onToggleSelect }: {
   account: OperatorAccountDTO;
+  serviceCatalog?: ReadonlyArray<OperatorServiceCatalogSummaryDTO>;
   checked: boolean;
   selected: boolean;
   onInspect: (account: OperatorAccountDTO) => void;
@@ -594,7 +683,7 @@ function OperatorAccountMobileCard({ account, checked, selected, onInspect, onTo
         </Badge>
       </header>
       <dl className="operator-object-card__facts operator-account-mobile-facts">
-        <div className="operator-object-card__wide"><dt>已开放能力</dt><dd><AccountCapabilityIcons account={account} /></dd></div>
+        <div className="operator-object-card__wide"><dt>已开放能力</dt><dd><AccountCapabilityIcons account={account} serviceCatalog={serviceCatalog} /></dd></div>
         <div><dt>可用余额</dt><dd><AccountFact source={account.wallet}>{(wallet) => <strong>{formatUsdMicros(wallet.usdMicros)}</strong>}</AccountFact></dd></div>
         <div title="近 30 天实际消费"><dt>近 30 天 API 消费</dt><dd><AccountFact source={account.usage}>{(usage) => <strong>{formatUsdMicros(usage.totalActualCostUsdMicros)}</strong>}</AccountFact></dd></div>
       </dl>
@@ -1009,6 +1098,23 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
               const selectableIds = filteredItems.map((item) => item.accountId);
               const allVisibleSelected = selectableIds.length > 0 && selectableIds.every((id) => selectedIds.includes(id));
               const showBatchControls = selectedIds.length > 0;
+              const catalogList = data.serviceCatalog ?? [];
+              const batchServiceOptionsMap = new Map<string, string>();
+              for (const svc of catalogList) {
+                if (!svc.enabled || svc.serviceId === "link_relay") continue;
+                batchServiceOptionsMap.set(svc.serviceId, formatDynamicServiceLabel(svc.serviceId, svc.displayName));
+              }
+              for (const item of items) {
+                for (const ent of item.serviceEntitlements ?? []) {
+                  if (ent.serviceId === "link_relay" || batchServiceOptionsMap.has(ent.serviceId)) continue;
+                  batchServiceOptionsMap.set(ent.serviceId, formatDynamicServiceLabel(ent.serviceId, ent.displayName));
+                }
+              }
+              const batchCapabilityOptions = [
+                { value: "workspace_purchase", label: "Workspace 新购资格" },
+                { value: "link_relay", label: "OPL Link 云端中转" },
+                ...Array.from(batchServiceOptionsMap.entries()).map(([value, label]) => ({ value, label }))
+              ];
 
               return <>
                 <div className="operator-accounts-summary">
@@ -1089,13 +1195,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                         <Select
                           label="目标能力权限"
                           onChange={(value) => setBatchCapability(value as BatchAccountCapabilityKey)}
-                          options={[
-                            { value: "workspace_purchase", label: "Workspace 新购资格" },
-                            { value: "link_relay", label: "OPL Link 云端中转" },
-                            { value: "link_remote", label: "OPL Link 直连" },
-                            { value: "llm_gateway", label: "OPL Gateway" },
-                            { value: "netfleet_cloud", label: "OPL NetFleet Cloud" }
-                          ]}
+                          options={batchCapabilityOptions}
                           value={batchCapability}
                         />
                         <div className="operator-accounts-batchbar__actions">
@@ -1221,7 +1321,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                             </span>
                           </span>
                         </td>
-                        <td><AccountCapabilityIcons account={account} /></td>
+                        <td><AccountCapabilityIcons account={account} serviceCatalog={catalogList} /></td>
                         <td>
                           <span className="account-balance-merged">
                             <AccountFact source={account.wallet}>{(wallet) => <strong>{formatUsdMicros(wallet.usdMicros)}</strong>}</AccountFact>
@@ -1257,6 +1357,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                       onInspect={openInspector}
                       onToggleSelect={toggleSelected}
                       selected={inspectedAccount?.accountId === account.accountId}
+                      serviceCatalog={catalogList}
                     />
                   ))}</div>
                 </>}
@@ -1608,6 +1709,10 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
             controller.navigate("/admin/announcements");
             return;
           }
+          if (next === "services") {
+            controller.navigate("/admin/services");
+            return;
+          }
           setActiveTab(next);
         }}
         value={activeTab}
@@ -1669,6 +1774,8 @@ export function AdminPages({ controller, route }: { controller: ConsoleControlle
       return <AdminReceiptsPage controller={controller} />;
     case "admin.system":
       return <SystemPage controller={controller} />;
+    case "admin.services":
+      return <ServicesPage controller={controller} />;
     case "admin.announcements":
       return <AnnouncementsPage controller={controller} />;
     case "admin.tenants":

@@ -202,9 +202,7 @@ export interface BillingController {
 export type BatchAccountCapabilityKey =
   | "workspace_purchase"
   | "link_relay"
-  | "link_remote"
-  | "llm_gateway"
-  | "netfleet_cloud";
+  | (string & {});
 
 export interface OperatorAccountController {
   accounts: RemoteState<SourceEnvelope<OperatorAccountPageDTO>>;

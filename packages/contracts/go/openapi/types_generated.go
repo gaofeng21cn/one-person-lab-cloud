@@ -126,6 +126,8 @@ const (
 	AuthorizationActionCreateComputePlan                      AuthorizationAction = "createComputePlan"
 	AuthorizationActionCreateGatewayKey                       AuthorizationAction = "createGatewayKey"
 	AuthorizationActionCreateNamespace                        AuthorizationAction = "createNamespace"
+	AuthorizationActionCreateOperatorOidcClient               AuthorizationAction = "createOperatorOidcClient"
+	AuthorizationActionCreateOperatorService                  AuthorizationAction = "createOperatorService"
 	AuthorizationActionCreatePackage                          AuthorizationAction = "createPackage"
 	AuthorizationActionCreatePersonalGatewayKey               AuthorizationAction = "createPersonalGatewayKey"
 	AuthorizationActionCreatePricePolicyVersion               AuthorizationAction = "createPricePolicyVersion"
@@ -141,6 +143,8 @@ const (
 	AuthorizationActionDebitScheduledPeriod                   AuthorizationAction = "debitScheduledPeriod"
 	AuthorizationActionDeleteAcceptedResources                AuthorizationAction = "deleteAcceptedResources"
 	AuthorizationActionDeleteCapabilityVersion                AuthorizationAction = "deleteCapabilityVersion"
+	AuthorizationActionDeleteOperatorOidcClient               AuthorizationAction = "deleteOperatorOidcClient"
+	AuthorizationActionDeleteOperatorService                  AuthorizationAction = "deleteOperatorService"
 	AuthorizationActionDeleteTenant                           AuthorizationAction = "deleteTenant"
 	AuthorizationActionDeleteTenantWorkspaces                 AuthorizationAction = "deleteTenantWorkspaces"
 	AuthorizationActionDeleteWorkspace                        AuthorizationAction = "deleteWorkspace"
@@ -207,6 +211,8 @@ const (
 	AuthorizationActionListNamespaces                         AuthorizationAction = "listNamespaces"
 	AuthorizationActionListOperatorAccounts                   AuthorizationAction = "listOperatorAccounts"
 	AuthorizationActionListOperatorDeployments                AuthorizationAction = "listOperatorDeployments"
+	AuthorizationActionListOperatorOidcClients                AuthorizationAction = "listOperatorOidcClients"
+	AuthorizationActionListOperatorServices                   AuthorizationAction = "listOperatorServices"
 	AuthorizationActionListOperatorSoftwarePackages           AuthorizationAction = "listOperatorSoftwarePackages"
 	AuthorizationActionListOperatorWorkspaces                 AuthorizationAction = "listOperatorWorkspaces"
 	AuthorizationActionListPackageVersions                    AuthorizationAction = "listPackageVersions"
@@ -263,6 +269,7 @@ const (
 	AuthorizationActionRefundRenewalFailure                   AuthorizationAction = "refundRenewalFailure"
 	AuthorizationActionRefundStoppedWorkspace                 AuthorizationAction = "refundStoppedWorkspace"
 	AuthorizationActionRefundSupplementOnDeletion             AuthorizationAction = "refundSupplementOnDeletion"
+	AuthorizationActionRegisterOidcClient                     AuthorizationAction = "registerOidcClient"
 	AuthorizationActionRegisterRuntimeVersion                 AuthorizationAction = "registerRuntimeVersion"
 	AuthorizationActionRegisterWebuiVersion                   AuthorizationAction = "registerWebuiVersion"
 	AuthorizationActionReleaseReference                       AuthorizationAction = "releaseReference"
@@ -293,6 +300,7 @@ const (
 	AuthorizationActionRevokePublisherNamespace               AuthorizationAction = "revokePublisherNamespace"
 	AuthorizationActionRollbackRoute                          AuthorizationAction = "rollbackRoute"
 	AuthorizationActionRollbackWorkspace                      AuthorizationAction = "rollbackWorkspace"
+	AuthorizationActionRotateOperatorOidcClientSecret         AuthorizationAction = "rotateOperatorOidcClientSecret"
 	AuthorizationActionSeedActiveGatewayLinkRelayEntitlements AuthorizationAction = "seedActiveGatewayLinkRelayEntitlements"
 	AuthorizationActionSetAccountClassification               AuthorizationAction = "setAccountClassification"
 	AuthorizationActionSetBuildRuntimePolicy                  AuthorizationAction = "setBuildRuntimePolicy"
@@ -319,6 +327,8 @@ const (
 	AuthorizationActionUpdateRenewalSettings                  AuthorizationAction = "updateRenewalSettings"
 	AuthorizationActionUpdateWorkspaceModels                  AuthorizationAction = "updateWorkspaceModels"
 	AuthorizationActionUpdateWorkspaceVersion                 AuthorizationAction = "updateWorkspaceVersion"
+	AuthorizationActionUpsertOperatorOidcClient               AuthorizationAction = "upsertOperatorOidcClient"
+	AuthorizationActionUpsertOperatorService                  AuthorizationAction = "upsertOperatorService"
 	AuthorizationActionWithdrawAnnouncement                   AuthorizationAction = "withdrawAnnouncement"
 )
 
@@ -379,6 +389,10 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionCreateNamespace:
 		return true
+	case AuthorizationActionCreateOperatorOidcClient:
+		return true
+	case AuthorizationActionCreateOperatorService:
+		return true
 	case AuthorizationActionCreatePackage:
 		return true
 	case AuthorizationActionCreatePersonalGatewayKey:
@@ -408,6 +422,10 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionDeleteAcceptedResources:
 		return true
 	case AuthorizationActionDeleteCapabilityVersion:
+		return true
+	case AuthorizationActionDeleteOperatorOidcClient:
+		return true
+	case AuthorizationActionDeleteOperatorService:
 		return true
 	case AuthorizationActionDeleteTenant:
 		return true
@@ -541,6 +559,10 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionListOperatorDeployments:
 		return true
+	case AuthorizationActionListOperatorOidcClients:
+		return true
+	case AuthorizationActionListOperatorServices:
+		return true
 	case AuthorizationActionListOperatorSoftwarePackages:
 		return true
 	case AuthorizationActionListOperatorWorkspaces:
@@ -653,6 +675,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionRefundSupplementOnDeletion:
 		return true
+	case AuthorizationActionRegisterOidcClient:
+		return true
 	case AuthorizationActionRegisterRuntimeVersion:
 		return true
 	case AuthorizationActionRegisterWebuiVersion:
@@ -713,6 +737,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionRollbackWorkspace:
 		return true
+	case AuthorizationActionRotateOperatorOidcClientSecret:
+		return true
 	case AuthorizationActionSeedActiveGatewayLinkRelayEntitlements:
 		return true
 	case AuthorizationActionSetAccountClassification:
@@ -764,6 +790,10 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionUpdateWorkspaceModels:
 		return true
 	case AuthorizationActionUpdateWorkspaceVersion:
+		return true
+	case AuthorizationActionUpsertOperatorOidcClient:
+		return true
+	case AuthorizationActionUpsertOperatorService:
 		return true
 	case AuthorizationActionWithdrawAnnouncement:
 		return true
@@ -6679,6 +6709,36 @@ type NextPeriodPlanQuote struct {
 // NonnegativeInt64 非负int64的JSON十进制字符串，范围0..9223372036854775807；无前导零，不经JavaScript Number转换。
 type NonnegativeInt64 = string
 
+// OidcClientRegistrationRequest defines model for OidcClientRegistrationRequest.
+type OidcClientRegistrationRequest struct {
+	ClientName              *string        `json:"client_name,omitempty"`
+	ClientUri               *string        `json:"client_uri,omitempty"`
+	GrantTypes              *[]string      `json:"grant_types,omitempty"`
+	RedirectUris            []string       `json:"redirect_uris"`
+	Resource                *string        `json:"resource,omitempty"`
+	ResponseTypes           *[]string      `json:"response_types,omitempty"`
+	Scope                   *string        `json:"scope,omitempty"`
+	ServiceId               *string        `json:"service_id,omitempty"`
+	SoftwareId              *string        `json:"software_id,omitempty"`
+	SoftwareVersion         *string        `json:"software_version,omitempty"`
+	TokenEndpointAuthMethod *string        `json:"token_endpoint_auth_method,omitempty"`
+	AdditionalProperties    map[string]any `json:"-"`
+}
+
+// OidcClientRegistrationResponse defines model for OidcClientRegistrationResponse.
+type OidcClientRegistrationResponse struct {
+	ClientId                string   `json:"client_id"`
+	ClientIdIssuedAt        int      `json:"client_id_issued_at"`
+	ClientName              *string  `json:"client_name,omitempty"`
+	ClientSecretExpiresAt   int      `json:"client_secret_expires_at"`
+	GrantTypes              []string `json:"grant_types"`
+	RedirectUris            []string `json:"redirect_uris"`
+	ResponseTypes           []string `json:"response_types"`
+	Scope                   *string  `json:"scope,omitempty"`
+	ServiceId               *string  `json:"service_id,omitempty"`
+	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
+}
+
 // OpaqueId 不透明string；新旧ID原样保留，不假定UUID。
 type OpaqueId = string
 
@@ -6998,6 +7058,144 @@ type OperatorAccountSegmentSummary struct {
 	TotalGatewayUsers            int `json:"totalGatewayUsers"`
 	UnclassifiedCount            int `json:"unclassifiedCount"`
 	UnclassifiedWithBalanceCount int `json:"unclassifiedWithBalanceCount"`
+}
+
+// OperatorOidcClientCommandResponse defines model for OperatorOidcClientCommandResponse.
+type OperatorOidcClientCommandResponse struct {
+	Client             OperatorOidcClientEntry `json:"client"`
+	IssuedClientSecret *string                 `json:"issuedClientSecret,omitempty"`
+
+	// OperationId 不透明string；新旧ID原样保留，不假定UUID。
+	OperationId OpaqueId `json:"operationId"`
+	Status      string   `json:"status"`
+}
+
+// OperatorOidcClientDeleteResponse defines model for OperatorOidcClientDeleteResponse.
+type OperatorOidcClientDeleteResponse struct {
+	ClientId string `json:"clientId"`
+	Deleted  bool   `json:"deleted"`
+
+	// OperationId 不透明string；新旧ID原样保留，不假定UUID。
+	OperationId OpaqueId `json:"operationId"`
+	Status      string   `json:"status"`
+	Tombstoned  bool     `json:"tombstoned"`
+}
+
+// OperatorOidcClientEntry defines model for OperatorOidcClientEntry.
+type OperatorOidcClientEntry struct {
+	ClientId string `json:"clientId"`
+
+	// ConfigSource database or env_seed
+	ConfigSource    string     `json:"configSource"`
+	DisplayName     string     `json:"displayName"`
+	Enabled         bool       `json:"enabled"`
+	ExpiresAt       *time.Time `json:"expiresAt,omitempty"`
+	HasClientSecret bool       `json:"hasClientSecret"`
+	LastUsedAt      *time.Time `json:"lastUsedAt,omitempty"`
+	OwnerActorId    *string    `json:"ownerActorId,omitempty"`
+	Public          bool       `json:"public"`
+	RedirectUris    []string   `json:"redirectUris"`
+
+	// RegistrationSource operator, dcr, or user_self_service
+	RegistrationSource string     `json:"registrationSource"`
+	Scopes             []string   `json:"scopes"`
+	ServiceId          *string    `json:"serviceId,omitempty"`
+	UpdatedAt          *time.Time `json:"updatedAt,omitempty"`
+	UpdatedBy          *string    `json:"updatedBy,omitempty"`
+}
+
+// OperatorOidcClientListResponse defines model for OperatorOidcClientListResponse.
+type OperatorOidcClientListResponse struct {
+	Items []OperatorOidcClientEntry `json:"items"`
+}
+
+// OperatorOidcClientUpsertRequest defines model for OperatorOidcClientUpsertRequest.
+type OperatorOidcClientUpsertRequest struct {
+	ClearExpiresAt *bool      `json:"clearExpiresAt,omitempty"`
+	ClientId       *string    `json:"clientId,omitempty"`
+	ClientSecret   *string    `json:"clientSecret,omitempty"`
+	DisplayName    *string    `json:"displayName,omitempty"`
+	Enabled        *bool      `json:"enabled,omitempty"`
+	ExpiresAt      *time.Time `json:"expiresAt,omitempty"`
+	Public         *bool      `json:"public,omitempty"`
+	Reason         string     `json:"reason"`
+	RedirectUris   []string   `json:"redirectUris"`
+	Scopes         *[]string  `json:"scopes,omitempty"`
+	ServiceId      *string    `json:"serviceId,omitempty"`
+}
+
+// OperatorRuntimeDeleteRequest defines model for OperatorRuntimeDeleteRequest.
+type OperatorRuntimeDeleteRequest struct {
+	Reason *string `json:"reason,omitempty"`
+}
+
+// OperatorServiceCatalogCommandResponse defines model for OperatorServiceCatalogCommandResponse.
+type OperatorServiceCatalogCommandResponse struct {
+	Entry OperatorServiceCatalogEntry `json:"entry"`
+
+	// OperationId 不透明string；新旧ID原样保留，不假定UUID。
+	OperationId OpaqueId `json:"operationId"`
+	Status      string   `json:"status"`
+}
+
+// OperatorServiceCatalogDeleteResponse defines model for OperatorServiceCatalogDeleteResponse.
+type OperatorServiceCatalogDeleteResponse struct {
+	Deleted bool `json:"deleted"`
+
+	// OperationId 不透明string；新旧ID原样保留，不假定UUID。
+	OperationId OpaqueId `json:"operationId"`
+	ServiceId   string   `json:"serviceId"`
+	Status      string   `json:"status"`
+	Tombstoned  bool     `json:"tombstoned"`
+}
+
+// OperatorServiceCatalogEntry defines model for OperatorServiceCatalogEntry.
+type OperatorServiceCatalogEntry struct {
+	// AdmissionMode all_active_users or allowlist_only
+	AdmissionMode string `json:"admissionMode"`
+	AllowDcr      bool   `json:"allowDcr"`
+	Audience      string `json:"audience"`
+
+	// ConfigSource database, env_seed, or core_fallback
+	ConfigSource            string          `json:"configSource"`
+	DcrAllowedRedirectHosts []string        `json:"dcrAllowedRedirectHosts"`
+	DefaultLimits           *map[string]any `json:"defaultLimits,omitempty"`
+	DefaultOrigin           string          `json:"defaultOrigin"`
+	Description             string          `json:"description"`
+	DisplayName             string          `json:"displayName"`
+	Enabled                 bool            `json:"enabled"`
+	HomepageUrl             string          `json:"homepageUrl"`
+	IconKey                 string          `json:"iconKey"`
+	ServiceId               string          `json:"serviceId"`
+	ShowInConsole           bool            `json:"showInConsole"`
+	SortOrder               int             `json:"sortOrder"`
+	UpdatedAt               *time.Time      `json:"updatedAt,omitempty"`
+	UpdatedBy               *string         `json:"updatedBy,omitempty"`
+}
+
+// OperatorServiceCatalogListResponse defines model for OperatorServiceCatalogListResponse.
+type OperatorServiceCatalogListResponse struct {
+	Items []OperatorServiceCatalogEntry `json:"items"`
+}
+
+// OperatorServiceCatalogUpsertRequest defines model for OperatorServiceCatalogUpsertRequest.
+type OperatorServiceCatalogUpsertRequest struct {
+	// AdmissionMode all_active_users or allowlist_only
+	AdmissionMode           string          `json:"admissionMode"`
+	AllowDcr                *bool           `json:"allowDcr,omitempty"`
+	Audience                string          `json:"audience"`
+	DcrAllowedRedirectHosts *[]string       `json:"dcrAllowedRedirectHosts,omitempty"`
+	DefaultLimits           *map[string]any `json:"defaultLimits,omitempty"`
+	DefaultOrigin           string          `json:"defaultOrigin"`
+	Description             *string         `json:"description,omitempty"`
+	DisplayName             *string         `json:"displayName,omitempty"`
+	Enabled                 *bool           `json:"enabled,omitempty"`
+	HomepageUrl             *string         `json:"homepageUrl,omitempty"`
+	IconKey                 *string         `json:"iconKey,omitempty"`
+	Reason                  string          `json:"reason"`
+	ServiceId               *string         `json:"serviceId,omitempty"`
+	ShowInConsole           *bool           `json:"showInConsole,omitempty"`
+	SortOrder               *int            `json:"sortOrder,omitempty"`
 }
 
 // OperatorWorkspace Workspace-owner management read; resourceSetId is an opaque reference, not a copied Fabric state.
@@ -10658,6 +10856,60 @@ type SeedActiveGatewayLinkRelayEntitlementsParams struct {
 	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
 }
 
+// ListOperatorOidcClientsParams defines parameters for ListOperatorOidcClients.
+type ListOperatorOidcClientsParams struct {
+	IncludeDisabled    *bool   `form:"includeDisabled,omitempty" json:"includeDisabled,omitempty"`
+	ServiceId          *string `form:"serviceId,omitempty" json:"serviceId,omitempty"`
+	RegistrationSource *string `form:"registrationSource,omitempty" json:"registrationSource,omitempty"`
+}
+
+// CreateOperatorOidcClientParams defines parameters for CreateOperatorOidcClient.
+type CreateOperatorOidcClientParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// DeleteOperatorOidcClientParams defines parameters for DeleteOperatorOidcClient.
+type DeleteOperatorOidcClientParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// UpsertOperatorOidcClientParams defines parameters for UpsertOperatorOidcClient.
+type UpsertOperatorOidcClientParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// RotateOperatorOidcClientSecretParams defines parameters for RotateOperatorOidcClientSecret.
+type RotateOperatorOidcClientSecretParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListOperatorServicesParams defines parameters for ListOperatorServices.
+type ListOperatorServicesParams struct {
+	IncludeDisabled *bool `form:"includeDisabled,omitempty" json:"includeDisabled,omitempty"`
+}
+
+// CreateOperatorServiceParams defines parameters for CreateOperatorService.
+type CreateOperatorServiceParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// DeleteOperatorServiceParams defines parameters for DeleteOperatorService.
+type DeleteOperatorServiceParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// UpsertOperatorServiceParams defines parameters for UpsertOperatorService.
+type UpsertOperatorServiceParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // ListOperatorWorkspacesParams defines parameters for ListOperatorWorkspaces.
 type ListOperatorWorkspacesParams struct {
 	Page     *int `form:"page,omitempty" json:"page,omitempty"`
@@ -11129,6 +11381,27 @@ type SetWorkspacePurchaseEligibilityJSONRequestBody = SetWorkspacePurchaseEligib
 // SeedActiveGatewayLinkRelayEntitlementsJSONRequestBody defines body for SeedActiveGatewayLinkRelayEntitlements for application/json ContentType.
 type SeedActiveGatewayLinkRelayEntitlementsJSONRequestBody = SeedActiveGatewayLinkRelayEntitlementsRequest
 
+// CreateOperatorOidcClientJSONRequestBody defines body for CreateOperatorOidcClient for application/json ContentType.
+type CreateOperatorOidcClientJSONRequestBody = OperatorOidcClientUpsertRequest
+
+// DeleteOperatorOidcClientJSONRequestBody defines body for DeleteOperatorOidcClient for application/json ContentType.
+type DeleteOperatorOidcClientJSONRequestBody = OperatorRuntimeDeleteRequest
+
+// UpsertOperatorOidcClientJSONRequestBody defines body for UpsertOperatorOidcClient for application/json ContentType.
+type UpsertOperatorOidcClientJSONRequestBody = OperatorOidcClientUpsertRequest
+
+// RotateOperatorOidcClientSecretJSONRequestBody defines body for RotateOperatorOidcClientSecret for application/json ContentType.
+type RotateOperatorOidcClientSecretJSONRequestBody = OperatorRuntimeDeleteRequest
+
+// CreateOperatorServiceJSONRequestBody defines body for CreateOperatorService for application/json ContentType.
+type CreateOperatorServiceJSONRequestBody = OperatorServiceCatalogUpsertRequest
+
+// DeleteOperatorServiceJSONRequestBody defines body for DeleteOperatorService for application/json ContentType.
+type DeleteOperatorServiceJSONRequestBody = OperatorRuntimeDeleteRequest
+
+// UpsertOperatorServiceJSONRequestBody defines body for UpsertOperatorService for application/json ContentType.
+type UpsertOperatorServiceJSONRequestBody = OperatorServiceCatalogUpsertRequest
+
 // CreatePackageJSONRequestBody defines body for CreatePackage for application/json ContentType.
 type CreatePackageJSONRequestBody = CreatePackageRequest
 
@@ -11197,6 +11470,227 @@ type UpdateRenewalSettingsJSONRequestBody = UpdateRenewalSettingsRequest
 
 // UpdateWorkspaceVersionJSONRequestBody defines body for UpdateWorkspaceVersion for application/json ContentType.
 type UpdateWorkspaceVersionJSONRequestBody = UpdateWorkspaceVersionRequest
+
+// RegisterOidcClientJSONRequestBody defines body for RegisterOidcClient for application/json ContentType.
+type RegisterOidcClientJSONRequestBody = OidcClientRegistrationRequest
+
+// Getter for additional properties for OidcClientRegistrationRequest. Returns the specified
+// element and whether it was found
+func (a OidcClientRegistrationRequest) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for OidcClientRegistrationRequest
+func (a *OidcClientRegistrationRequest) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for OidcClientRegistrationRequest to handle AdditionalProperties
+func (a *OidcClientRegistrationRequest) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["client_name"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ClientName)
+		if err != nil {
+			return fmt.Errorf("error reading 'client_name': %w", err)
+		}
+		delete(object, "client_name")
+	}
+
+	if raw, found := object["client_uri"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ClientUri)
+		if err != nil {
+			return fmt.Errorf("error reading 'client_uri': %w", err)
+		}
+		delete(object, "client_uri")
+	}
+
+	if raw, found := object["grant_types"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.GrantTypes)
+		if err != nil {
+			return fmt.Errorf("error reading 'grant_types': %w", err)
+		}
+		delete(object, "grant_types")
+	}
+
+	if raw, found := object["redirect_uris"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.RedirectUris)
+		if err != nil {
+			return fmt.Errorf("error reading 'redirect_uris': %w", err)
+		}
+		delete(object, "redirect_uris")
+	}
+
+	if raw, found := object["resource"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Resource)
+		if err != nil {
+			return fmt.Errorf("error reading 'resource': %w", err)
+		}
+		delete(object, "resource")
+	}
+
+	if raw, found := object["response_types"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ResponseTypes)
+		if err != nil {
+			return fmt.Errorf("error reading 'response_types': %w", err)
+		}
+		delete(object, "response_types")
+	}
+
+	if raw, found := object["scope"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Scope)
+		if err != nil {
+			return fmt.Errorf("error reading 'scope': %w", err)
+		}
+		delete(object, "scope")
+	}
+
+	if raw, found := object["service_id"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ServiceId)
+		if err != nil {
+			return fmt.Errorf("error reading 'service_id': %w", err)
+		}
+		delete(object, "service_id")
+	}
+
+	if raw, found := object["software_id"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.SoftwareId)
+		if err != nil {
+			return fmt.Errorf("error reading 'software_id': %w", err)
+		}
+		delete(object, "software_id")
+	}
+
+	if raw, found := object["software_version"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.SoftwareVersion)
+		if err != nil {
+			return fmt.Errorf("error reading 'software_version': %w", err)
+		}
+		delete(object, "software_version")
+	}
+
+	if raw, found := object["token_endpoint_auth_method"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.TokenEndpointAuthMethod)
+		if err != nil {
+			return fmt.Errorf("error reading 'token_endpoint_auth_method': %w", err)
+		}
+		delete(object, "token_endpoint_auth_method")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for OidcClientRegistrationRequest to handle AdditionalProperties
+func (a OidcClientRegistrationRequest) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.ClientName != nil {
+		object["client_name"], err = runtime.JSONMarshal(a.ClientName)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'client_name': %w", err)
+		}
+	}
+
+	if a.ClientUri != nil {
+		object["client_uri"], err = runtime.JSONMarshal(a.ClientUri)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'client_uri': %w", err)
+		}
+	}
+
+	if a.GrantTypes != nil {
+		object["grant_types"], err = runtime.JSONMarshal(a.GrantTypes)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'grant_types': %w", err)
+		}
+	}
+
+	if a.RedirectUris != nil {
+		object["redirect_uris"], err = runtime.JSONMarshal(a.RedirectUris)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'redirect_uris': %w", err)
+		}
+	}
+
+	if a.Resource != nil {
+		object["resource"], err = runtime.JSONMarshal(a.Resource)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'resource': %w", err)
+		}
+	}
+
+	if a.ResponseTypes != nil {
+		object["response_types"], err = runtime.JSONMarshal(a.ResponseTypes)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'response_types': %w", err)
+		}
+	}
+
+	if a.Scope != nil {
+		object["scope"], err = runtime.JSONMarshal(a.Scope)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'scope': %w", err)
+		}
+	}
+
+	if a.ServiceId != nil {
+		object["service_id"], err = runtime.JSONMarshal(a.ServiceId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'service_id': %w", err)
+		}
+	}
+
+	if a.SoftwareId != nil {
+		object["software_id"], err = runtime.JSONMarshal(a.SoftwareId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'software_id': %w", err)
+		}
+	}
+
+	if a.SoftwareVersion != nil {
+		object["software_version"], err = runtime.JSONMarshal(a.SoftwareVersion)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'software_version': %w", err)
+		}
+	}
+
+	if a.TokenEndpointAuthMethod != nil {
+		object["token_endpoint_auth_method"], err = runtime.JSONMarshal(a.TokenEndpointAuthMethod)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'token_endpoint_auth_method': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
 
 // Getter for additional properties for ListOperatorAccounts200JSONResponseBody_Data_Items_Item. Returns the specified
 // element and whether it was found
