@@ -1935,7 +1935,7 @@ test("Cloud Workspace transactions preserve exact money, roles, paging and navig
     const trend = page.getByRole("region", { name: "最近14天结算趋势" });
     await trend.locator(".workspace-trend-summary").getByText("$9,007,199,254.740992", { exact: true }).waitFor();
     assert.equal(await trend.locator("details.workspace-trend-details").evaluate((el: HTMLDetailsElement) => el.open), false);
-    await trend.getByText("本窗口创建、结果未知的交易：扣款 $0.000007；退款 $0.000003。", { exact: true }).waitFor();
+    await trend.getByText("待核实：扣款 $0.000007 · 退款 $0.000003", { exact: true }).waitFor();
     await panel.getByText("查看交易详情", { exact: true }).click();
     await panel.getByText("original-charge-1", { exact: true }).waitFor();
     await panel.getByRole("button", { name: "下一页交易" }).click();

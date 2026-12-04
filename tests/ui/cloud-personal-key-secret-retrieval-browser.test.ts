@@ -158,7 +158,7 @@ test("a created personal Key whose plaintext was not retrieved is reported as a 
 
     // The create is confirmed by the owner's readback, so the Key exists.
     await page.getByText("密钥已创建，明文未取回", { exact: true }).waitFor({ state: "visible" });
-    await page.getByText(/已创建，但完整密钥未取回/).waitFor({ state: "visible" });
+    await page.getByText(/已创建，(?:暂未取回明文|但完整密钥未取回)/).waitFor({ state: "visible" });
     // The half-finished create is never reported as the generic failure, and
     // the owner's own English sentence never reaches the customer page.
     assert.equal(await page.getByText("操作未确认", { exact: true }).count(), 0);

@@ -264,7 +264,8 @@ test("Gateway Account Read rejects wallet and history completions from a logged-
     await Promise.all([oldWalletSettled.promise, oldHistorySettled.promise]);
     await settle(page);
     assert.equal(page.url(), `${demo.origin}/console/api`);
-    assert.equal(await page.locator(".sidebar-account strong").textContent(), CONSOLE_DEMO_CREDENTIALS.customer.email);
+    assert.equal(await page.locator(".sidebar-account strong").textContent(), CONSOLE_DEMO_CREDENTIALS.customer.email.split("@")[0]);
+    assert.match(String(await page.locator(".sidebar-account").textContent()), new RegExp(CONSOLE_DEMO_CREDENTIALS.customer.email.replace(".", "\\.")));
     assert.equal(await page.locator(".spend-strip strong").nth(0).textContent(), "$555.00");
     assert.equal(await page.getByText("待确认", { exact: true }).count(), 1);
     assert.equal(await page.getByText("stale-session-history", { exact: true }).count(), 0);
