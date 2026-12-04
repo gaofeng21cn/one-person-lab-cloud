@@ -165,6 +165,52 @@ func (s *Server) registerPersonalGatewayKeyRoutes(mux *http.ServeMux, gateway ap
 		}
 		return gateway.GetPersonalGatewayKeyUsageSummary(r.Context(), &api.GetPersonalGatewayKeyUsageSummaryRpcRequest{Context: c, KeyId: r.PathValue("keyId"), Period: period})
 	})
+	s.publisherRoute(mux, "GET /api/v2/gateway/usage", owneridentity.Gateway, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGE, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "", nil, func(r *http.Request, c *api.CallContext, _ proto.Message) (proto.Message, error) {
+		query, err := personalGatewayQuery(r, "page", "pageSize", "period", "keyId")
+		if err != nil {
+			return nil, err
+		}
+		page, size, err := personalGatewayPagination(query)
+		if err != nil {
+			return nil, err
+		}
+		period, err := personalGatewayPeriod(query)
+		if err != nil {
+			return nil, err
+		}
+		input := &api.ListPersonalGatewayUsageRpcRequest{Context: c, Page: page, PageSize: size, Period: period}
+		if values, present := query["keyId"]; present {
+			if values[0] == "" || len(values[0]) > 128 || !utf8.ValidString(values[0]) {
+				return nil, status.Error(codes.InvalidArgument, "invalid keyId")
+			}
+			input.KeyId = proto.String(values[0])
+		}
+		if err := requireGateway(gateway); err != nil {
+			return nil, err
+		}
+		return gateway.ListPersonalGatewayUsage(r.Context(), input)
+	})
+	s.publisherRoute(mux, "GET /api/v2/gateway/usage-summary", owneridentity.Gateway, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYUSAGESUMMARY, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "", nil, func(r *http.Request, c *api.CallContext, _ proto.Message) (proto.Message, error) {
+		query, err := personalGatewayQuery(r, "period", "keyId")
+		if err != nil {
+			return nil, err
+		}
+		period, err := personalGatewayPeriod(query)
+		if err != nil {
+			return nil, err
+		}
+		input := &api.GetPersonalGatewayUsageSummaryRpcRequest{Context: c, Period: period}
+		if values, present := query["keyId"]; present {
+			if values[0] == "" || len(values[0]) > 128 || !utf8.ValidString(values[0]) {
+				return nil, status.Error(codes.InvalidArgument, "invalid keyId")
+			}
+			input.KeyId = proto.String(values[0])
+		}
+		if err := requireGateway(gateway); err != nil {
+			return nil, err
+		}
+		return gateway.GetPersonalGatewayUsageSummary(r.Context(), input)
+	})
 	// The personal Key writes travel the same owner path as the reads above. The
 	// route carries the caller's instruction and projects the owner's answer; it
 	// never recomputes a limit, re-derives a rate or keeps a second copy of the

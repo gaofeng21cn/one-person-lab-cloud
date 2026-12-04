@@ -2000,6 +2000,8 @@ const (
 	AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DRAINSERVEDELIVERY                     AuthorizationActionEnum = 217
 	AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESTORESERVEDELIVERY                   AuthorizationActionEnum = 218
 	AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REFUNDSTOPPEDWORKSPACE                 AuthorizationActionEnum = 219
+	AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGE               AuthorizationActionEnum = 220
+	AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYUSAGESUMMARY         AuthorizationActionEnum = 221
 )
 
 // Enum value maps for AuthorizationActionEnum.
@@ -2225,6 +2227,8 @@ var (
 		217: "AUTHORIZATION_ACTION_ENUM_DRAINSERVEDELIVERY",
 		218: "AUTHORIZATION_ACTION_ENUM_RESTORESERVEDELIVERY",
 		219: "AUTHORIZATION_ACTION_ENUM_REFUNDSTOPPEDWORKSPACE",
+		220: "AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGE",
+		221: "AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYUSAGESUMMARY",
 	}
 	AuthorizationActionEnum_value = map[string]int32{
 		"AUTHORIZATION_ACTION_ENUM_UNSPECIFIED":                            0,
@@ -2447,6 +2451,8 @@ var (
 		"AUTHORIZATION_ACTION_ENUM_DRAINSERVEDELIVERY":                     217,
 		"AUTHORIZATION_ACTION_ENUM_RESTORESERVEDELIVERY":                   218,
 		"AUTHORIZATION_ACTION_ENUM_REFUNDSTOPPEDWORKSPACE":                 219,
+		"AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGE":               220,
+		"AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYUSAGESUMMARY":         221,
 	}
 )
 
@@ -52212,32 +52218,34 @@ func (x *WorkspaceFinancialReceipt) GetEvidenceDigest() string {
 // Personal Gateway reads use the current Cloud User's delegated Sub2API authority.
 // They do not redefine Tenant-managed GatewayKey bindings or expose raw secrets.
 type PersonalGatewayKey struct {
-	state                protoimpl.MessageState       `protogen:"open.v1"`
-	Id                   string                       `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name                 string                       `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	GroupId              *string                      `protobuf:"bytes,3,opt,name=group_id,json=groupId,proto3,oneof" json:"group_id,omitempty"`
-	Status               PersonalGatewayKeyStatusEnum `protobuf:"varint,4,opt,name=status,proto3,enum=opl.cloud.api.PersonalGatewayKeyStatusEnum" json:"status,omitempty"`
-	Kind                 PersonalGatewayKeyKindEnum   `protobuf:"varint,5,opt,name=kind,proto3,enum=opl.cloud.api.PersonalGatewayKeyKindEnum" json:"kind,omitempty"`
-	Manageable           bool                         `protobuf:"varint,6,opt,name=manageable,proto3" json:"manageable,omitempty"`
-	Deletable            bool                         `protobuf:"varint,7,opt,name=deletable,proto3" json:"deletable,omitempty"`
-	IpWhitelist          []string                     `protobuf:"bytes,8,rep,name=ip_whitelist,json=ipWhitelist,proto3" json:"ip_whitelist,omitempty"`
-	IpBlacklist          []string                     `protobuf:"bytes,9,rep,name=ip_blacklist,json=ipBlacklist,proto3" json:"ip_blacklist,omitempty"`
-	QuotaUsdMicros       int64                        `protobuf:"varint,10,opt,name=quota_usd_micros,json=quotaUsdMicros,proto3" json:"quota_usd_micros,omitempty"`
-	QuotaUsedUsdMicros   int64                        `protobuf:"varint,11,opt,name=quota_used_usd_micros,json=quotaUsedUsdMicros,proto3" json:"quota_used_usd_micros,omitempty"`
-	RateLimit5HUsdMicros int64                        `protobuf:"varint,12,opt,name=rate_limit5h_usd_micros,json=rateLimit5hUsdMicros,proto3" json:"rate_limit5h_usd_micros,omitempty"`
-	RateLimit1DUsdMicros int64                        `protobuf:"varint,13,opt,name=rate_limit1d_usd_micros,json=rateLimit1dUsdMicros,proto3" json:"rate_limit1d_usd_micros,omitempty"`
-	RateLimit7DUsdMicros int64                        `protobuf:"varint,14,opt,name=rate_limit7d_usd_micros,json=rateLimit7dUsdMicros,proto3" json:"rate_limit7d_usd_micros,omitempty"`
-	Usage5HUsdMicros     int64                        `protobuf:"varint,15,opt,name=usage5h_usd_micros,json=usage5hUsdMicros,proto3" json:"usage5h_usd_micros,omitempty"`
-	Usage1DUsdMicros     int64                        `protobuf:"varint,16,opt,name=usage1d_usd_micros,json=usage1dUsdMicros,proto3" json:"usage1d_usd_micros,omitempty"`
-	Usage7DUsdMicros     int64                        `protobuf:"varint,17,opt,name=usage7d_usd_micros,json=usage7dUsdMicros,proto3" json:"usage7d_usd_micros,omitempty"`
-	CurrentConcurrency   int32                        `protobuf:"varint,18,opt,name=current_concurrency,json=currentConcurrency,proto3" json:"current_concurrency,omitempty"`
-	LastUsedAt           *timestamppb.Timestamp       `protobuf:"bytes,19,opt,name=last_used_at,json=lastUsedAt,proto3" json:"last_used_at,omitempty"`
-	LastUsedIp           *string                      `protobuf:"bytes,20,opt,name=last_used_ip,json=lastUsedIp,proto3,oneof" json:"last_used_ip,omitempty"`
-	ExpiresAt            *timestamppb.Timestamp       `protobuf:"bytes,21,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	CreatedAt            *timestamppb.Timestamp       `protobuf:"bytes,22,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt            *timestamppb.Timestamp       `protobuf:"bytes,23,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	state                    protoimpl.MessageState       `protogen:"open.v1"`
+	Id                       string                       `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name                     string                       `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	GroupId                  *string                      `protobuf:"bytes,3,opt,name=group_id,json=groupId,proto3,oneof" json:"group_id,omitempty"`
+	Status                   PersonalGatewayKeyStatusEnum `protobuf:"varint,4,opt,name=status,proto3,enum=opl.cloud.api.PersonalGatewayKeyStatusEnum" json:"status,omitempty"`
+	Kind                     PersonalGatewayKeyKindEnum   `protobuf:"varint,5,opt,name=kind,proto3,enum=opl.cloud.api.PersonalGatewayKeyKindEnum" json:"kind,omitempty"`
+	Manageable               bool                         `protobuf:"varint,6,opt,name=manageable,proto3" json:"manageable,omitempty"`
+	Deletable                bool                         `protobuf:"varint,7,opt,name=deletable,proto3" json:"deletable,omitempty"`
+	IpWhitelist              []string                     `protobuf:"bytes,8,rep,name=ip_whitelist,json=ipWhitelist,proto3" json:"ip_whitelist,omitempty"`
+	IpBlacklist              []string                     `protobuf:"bytes,9,rep,name=ip_blacklist,json=ipBlacklist,proto3" json:"ip_blacklist,omitempty"`
+	QuotaUsdMicros           int64                        `protobuf:"varint,10,opt,name=quota_usd_micros,json=quotaUsdMicros,proto3" json:"quota_usd_micros,omitempty"`
+	QuotaUsedUsdMicros       int64                        `protobuf:"varint,11,opt,name=quota_used_usd_micros,json=quotaUsedUsdMicros,proto3" json:"quota_used_usd_micros,omitempty"`
+	RateLimit5HUsdMicros     int64                        `protobuf:"varint,12,opt,name=rate_limit5h_usd_micros,json=rateLimit5hUsdMicros,proto3" json:"rate_limit5h_usd_micros,omitempty"`
+	RateLimit1DUsdMicros     int64                        `protobuf:"varint,13,opt,name=rate_limit1d_usd_micros,json=rateLimit1dUsdMicros,proto3" json:"rate_limit1d_usd_micros,omitempty"`
+	RateLimit7DUsdMicros     int64                        `protobuf:"varint,14,opt,name=rate_limit7d_usd_micros,json=rateLimit7dUsdMicros,proto3" json:"rate_limit7d_usd_micros,omitempty"`
+	Usage5HUsdMicros         int64                        `protobuf:"varint,15,opt,name=usage5h_usd_micros,json=usage5hUsdMicros,proto3" json:"usage5h_usd_micros,omitempty"`
+	Usage1DUsdMicros         int64                        `protobuf:"varint,16,opt,name=usage1d_usd_micros,json=usage1dUsdMicros,proto3" json:"usage1d_usd_micros,omitempty"`
+	Usage7DUsdMicros         int64                        `protobuf:"varint,17,opt,name=usage7d_usd_micros,json=usage7dUsdMicros,proto3" json:"usage7d_usd_micros,omitempty"`
+	CurrentConcurrency       int32                        `protobuf:"varint,18,opt,name=current_concurrency,json=currentConcurrency,proto3" json:"current_concurrency,omitempty"`
+	LastUsedAt               *timestamppb.Timestamp       `protobuf:"bytes,19,opt,name=last_used_at,json=lastUsedAt,proto3" json:"last_used_at,omitempty"`
+	LastUsedIp               *string                      `protobuf:"bytes,20,opt,name=last_used_ip,json=lastUsedIp,proto3,oneof" json:"last_used_ip,omitempty"`
+	ExpiresAt                *timestamppb.Timestamp       `protobuf:"bytes,21,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	CreatedAt                *timestamppb.Timestamp       `protobuf:"bytes,22,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt                *timestamppb.Timestamp       `protobuf:"bytes,23,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	TodayActualCostUsdMicros *int64                       `protobuf:"varint,24,opt,name=today_actual_cost_usd_micros,json=todayActualCostUsdMicros,proto3,oneof" json:"today_actual_cost_usd_micros,omitempty"`
+	TotalActualCostUsdMicros *int64                       `protobuf:"varint,25,opt,name=total_actual_cost_usd_micros,json=totalActualCostUsdMicros,proto3,oneof" json:"total_actual_cost_usd_micros,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *PersonalGatewayKey) Reset() {
@@ -52429,6 +52437,20 @@ func (x *PersonalGatewayKey) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
+}
+
+func (x *PersonalGatewayKey) GetTodayActualCostUsdMicros() int64 {
+	if x != nil && x.TodayActualCostUsdMicros != nil {
+		return *x.TodayActualCostUsdMicros
+	}
+	return 0
+}
+
+func (x *PersonalGatewayKey) GetTotalActualCostUsdMicros() int64 {
+	if x != nil && x.TotalActualCostUsdMicros != nil {
+		return *x.TotalActualCostUsdMicros
+	}
+	return 0
 }
 
 type PersonalGatewayKeyPage struct {
@@ -53199,6 +53221,142 @@ func (x *GetPersonalGatewayKeyUsageSummaryRpcRequest) GetPeriod() string {
 	return ""
 }
 
+type ListPersonalGatewayUsageRpcRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Context       *CallContext           `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	KeyId         *string                `protobuf:"bytes,2,opt,name=key_id,json=keyId,proto3,oneof" json:"key_id,omitempty"`
+	Page          int32                  `protobuf:"varint,3,opt,name=page,proto3" json:"page,omitempty"`
+	PageSize      int32                  `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	Period        string                 `protobuf:"bytes,5,opt,name=period,proto3" json:"period,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPersonalGatewayUsageRpcRequest) Reset() {
+	*x = ListPersonalGatewayUsageRpcRequest{}
+	mi := &file_internal_proto_msgTypes[527]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPersonalGatewayUsageRpcRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPersonalGatewayUsageRpcRequest) ProtoMessage() {}
+
+func (x *ListPersonalGatewayUsageRpcRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_msgTypes[527]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPersonalGatewayUsageRpcRequest.ProtoReflect.Descriptor instead.
+func (*ListPersonalGatewayUsageRpcRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_rawDescGZIP(), []int{527}
+}
+
+func (x *ListPersonalGatewayUsageRpcRequest) GetContext() *CallContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+func (x *ListPersonalGatewayUsageRpcRequest) GetKeyId() string {
+	if x != nil && x.KeyId != nil {
+		return *x.KeyId
+	}
+	return ""
+}
+
+func (x *ListPersonalGatewayUsageRpcRequest) GetPage() int32 {
+	if x != nil {
+		return x.Page
+	}
+	return 0
+}
+
+func (x *ListPersonalGatewayUsageRpcRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListPersonalGatewayUsageRpcRequest) GetPeriod() string {
+	if x != nil {
+		return x.Period
+	}
+	return ""
+}
+
+type GetPersonalGatewayUsageSummaryRpcRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Context       *CallContext           `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	KeyId         *string                `protobuf:"bytes,2,opt,name=key_id,json=keyId,proto3,oneof" json:"key_id,omitempty"`
+	Period        string                 `protobuf:"bytes,3,opt,name=period,proto3" json:"period,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPersonalGatewayUsageSummaryRpcRequest) Reset() {
+	*x = GetPersonalGatewayUsageSummaryRpcRequest{}
+	mi := &file_internal_proto_msgTypes[528]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPersonalGatewayUsageSummaryRpcRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPersonalGatewayUsageSummaryRpcRequest) ProtoMessage() {}
+
+func (x *GetPersonalGatewayUsageSummaryRpcRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_msgTypes[528]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPersonalGatewayUsageSummaryRpcRequest.ProtoReflect.Descriptor instead.
+func (*GetPersonalGatewayUsageSummaryRpcRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_rawDescGZIP(), []int{528}
+}
+
+func (x *GetPersonalGatewayUsageSummaryRpcRequest) GetContext() *CallContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+func (x *GetPersonalGatewayUsageSummaryRpcRequest) GetKeyId() string {
+	if x != nil && x.KeyId != nil {
+		return *x.KeyId
+	}
+	return ""
+}
+
+func (x *GetPersonalGatewayUsageSummaryRpcRequest) GetPeriod() string {
+	if x != nil {
+		return x.Period
+	}
+	return ""
+}
+
 // PersonalGatewayBalanceHistoryEntry is one native balance record of the
 // customer's own spendable balance. The Gateway owner publishes the record the
 // Gateway itself keeps, so no other service has to proxy this read.
@@ -53215,7 +53373,7 @@ type PersonalGatewayBalanceHistoryEntry struct {
 
 func (x *PersonalGatewayBalanceHistoryEntry) Reset() {
 	*x = PersonalGatewayBalanceHistoryEntry{}
-	mi := &file_internal_proto_msgTypes[527]
+	mi := &file_internal_proto_msgTypes[529]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53227,7 +53385,7 @@ func (x *PersonalGatewayBalanceHistoryEntry) String() string {
 func (*PersonalGatewayBalanceHistoryEntry) ProtoMessage() {}
 
 func (x *PersonalGatewayBalanceHistoryEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[527]
+	mi := &file_internal_proto_msgTypes[529]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53240,7 +53398,7 @@ func (x *PersonalGatewayBalanceHistoryEntry) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use PersonalGatewayBalanceHistoryEntry.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayBalanceHistoryEntry) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{527}
+	return file_internal_proto_rawDescGZIP(), []int{529}
 }
 
 func (x *PersonalGatewayBalanceHistoryEntry) GetType() string {
@@ -53291,7 +53449,7 @@ type PersonalGatewayBalanceHistoryPage struct {
 
 func (x *PersonalGatewayBalanceHistoryPage) Reset() {
 	*x = PersonalGatewayBalanceHistoryPage{}
-	mi := &file_internal_proto_msgTypes[528]
+	mi := &file_internal_proto_msgTypes[530]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53303,7 +53461,7 @@ func (x *PersonalGatewayBalanceHistoryPage) String() string {
 func (*PersonalGatewayBalanceHistoryPage) ProtoMessage() {}
 
 func (x *PersonalGatewayBalanceHistoryPage) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[528]
+	mi := &file_internal_proto_msgTypes[530]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53316,7 +53474,7 @@ func (x *PersonalGatewayBalanceHistoryPage) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use PersonalGatewayBalanceHistoryPage.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayBalanceHistoryPage) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{528}
+	return file_internal_proto_rawDescGZIP(), []int{530}
 }
 
 func (x *PersonalGatewayBalanceHistoryPage) GetItems() []*PersonalGatewayBalanceHistoryEntry {
@@ -53365,7 +53523,7 @@ type ListPersonalGatewayBalanceHistoryRpcRequest struct {
 
 func (x *ListPersonalGatewayBalanceHistoryRpcRequest) Reset() {
 	*x = ListPersonalGatewayBalanceHistoryRpcRequest{}
-	mi := &file_internal_proto_msgTypes[529]
+	mi := &file_internal_proto_msgTypes[531]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53377,7 +53535,7 @@ func (x *ListPersonalGatewayBalanceHistoryRpcRequest) String() string {
 func (*ListPersonalGatewayBalanceHistoryRpcRequest) ProtoMessage() {}
 
 func (x *ListPersonalGatewayBalanceHistoryRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[529]
+	mi := &file_internal_proto_msgTypes[531]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53390,7 +53548,7 @@ func (x *ListPersonalGatewayBalanceHistoryRpcRequest) ProtoReflect() protoreflec
 
 // Deprecated: Use ListPersonalGatewayBalanceHistoryRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListPersonalGatewayBalanceHistoryRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{529}
+	return file_internal_proto_rawDescGZIP(), []int{531}
 }
 
 func (x *ListPersonalGatewayBalanceHistoryRpcRequest) GetContext() *CallContext {
@@ -53423,7 +53581,7 @@ type GetPersonalGatewayEndpointRpcRequest struct {
 
 func (x *GetPersonalGatewayEndpointRpcRequest) Reset() {
 	*x = GetPersonalGatewayEndpointRpcRequest{}
-	mi := &file_internal_proto_msgTypes[530]
+	mi := &file_internal_proto_msgTypes[532]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53435,7 +53593,7 @@ func (x *GetPersonalGatewayEndpointRpcRequest) String() string {
 func (*GetPersonalGatewayEndpointRpcRequest) ProtoMessage() {}
 
 func (x *GetPersonalGatewayEndpointRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[530]
+	mi := &file_internal_proto_msgTypes[532]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53448,7 +53606,7 @@ func (x *GetPersonalGatewayEndpointRpcRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use GetPersonalGatewayEndpointRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetPersonalGatewayEndpointRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{530}
+	return file_internal_proto_rawDescGZIP(), []int{532}
 }
 
 func (x *GetPersonalGatewayEndpointRpcRequest) GetContext() *CallContext {
@@ -53469,7 +53627,7 @@ type PersonalGatewayEndpoint struct {
 
 func (x *PersonalGatewayEndpoint) Reset() {
 	*x = PersonalGatewayEndpoint{}
-	mi := &file_internal_proto_msgTypes[531]
+	mi := &file_internal_proto_msgTypes[533]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53481,7 +53639,7 @@ func (x *PersonalGatewayEndpoint) String() string {
 func (*PersonalGatewayEndpoint) ProtoMessage() {}
 
 func (x *PersonalGatewayEndpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[531]
+	mi := &file_internal_proto_msgTypes[533]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53494,7 +53652,7 @@ func (x *PersonalGatewayEndpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonalGatewayEndpoint.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayEndpoint) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{531}
+	return file_internal_proto_rawDescGZIP(), []int{533}
 }
 
 func (x *PersonalGatewayEndpoint) GetBaseUrl() string {
@@ -53519,7 +53677,7 @@ type PersonalGatewayKeySecret struct {
 
 func (x *PersonalGatewayKeySecret) Reset() {
 	*x = PersonalGatewayKeySecret{}
-	mi := &file_internal_proto_msgTypes[532]
+	mi := &file_internal_proto_msgTypes[534]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53531,7 +53689,7 @@ func (x *PersonalGatewayKeySecret) String() string {
 func (*PersonalGatewayKeySecret) ProtoMessage() {}
 
 func (x *PersonalGatewayKeySecret) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[532]
+	mi := &file_internal_proto_msgTypes[534]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53544,7 +53702,7 @@ func (x *PersonalGatewayKeySecret) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonalGatewayKeySecret.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayKeySecret) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{532}
+	return file_internal_proto_rawDescGZIP(), []int{534}
 }
 
 func (x *PersonalGatewayKeySecret) GetKey() *PersonalGatewayKey {
@@ -53573,7 +53731,7 @@ type PersonalGatewayKeyStringList struct {
 
 func (x *PersonalGatewayKeyStringList) Reset() {
 	*x = PersonalGatewayKeyStringList{}
-	mi := &file_internal_proto_msgTypes[533]
+	mi := &file_internal_proto_msgTypes[535]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53585,7 +53743,7 @@ func (x *PersonalGatewayKeyStringList) String() string {
 func (*PersonalGatewayKeyStringList) ProtoMessage() {}
 
 func (x *PersonalGatewayKeyStringList) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[533]
+	mi := &file_internal_proto_msgTypes[535]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53598,7 +53756,7 @@ func (x *PersonalGatewayKeyStringList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonalGatewayKeyStringList.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayKeyStringList) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{533}
+	return file_internal_proto_rawDescGZIP(), []int{535}
 }
 
 func (x *PersonalGatewayKeyStringList) GetValues() []string {
@@ -53625,7 +53783,7 @@ type CreatePersonalGatewayKeyRequest struct {
 
 func (x *CreatePersonalGatewayKeyRequest) Reset() {
 	*x = CreatePersonalGatewayKeyRequest{}
-	mi := &file_internal_proto_msgTypes[534]
+	mi := &file_internal_proto_msgTypes[536]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53637,7 +53795,7 @@ func (x *CreatePersonalGatewayKeyRequest) String() string {
 func (*CreatePersonalGatewayKeyRequest) ProtoMessage() {}
 
 func (x *CreatePersonalGatewayKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[534]
+	mi := &file_internal_proto_msgTypes[536]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53650,7 +53808,7 @@ func (x *CreatePersonalGatewayKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePersonalGatewayKeyRequest.ProtoReflect.Descriptor instead.
 func (*CreatePersonalGatewayKeyRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{534}
+	return file_internal_proto_rawDescGZIP(), []int{536}
 }
 
 func (x *CreatePersonalGatewayKeyRequest) GetName() string {
@@ -53741,7 +53899,7 @@ type UpdatePersonalGatewayKeyRequest struct {
 
 func (x *UpdatePersonalGatewayKeyRequest) Reset() {
 	*x = UpdatePersonalGatewayKeyRequest{}
-	mi := &file_internal_proto_msgTypes[535]
+	mi := &file_internal_proto_msgTypes[537]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53753,7 +53911,7 @@ func (x *UpdatePersonalGatewayKeyRequest) String() string {
 func (*UpdatePersonalGatewayKeyRequest) ProtoMessage() {}
 
 func (x *UpdatePersonalGatewayKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[535]
+	mi := &file_internal_proto_msgTypes[537]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53766,7 +53924,7 @@ func (x *UpdatePersonalGatewayKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePersonalGatewayKeyRequest.ProtoReflect.Descriptor instead.
 func (*UpdatePersonalGatewayKeyRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{535}
+	return file_internal_proto_rawDescGZIP(), []int{537}
 }
 
 func (x *UpdatePersonalGatewayKeyRequest) GetName() string {
@@ -53870,7 +54028,7 @@ type CreatePersonalGatewayKeyRpcRequest struct {
 
 func (x *CreatePersonalGatewayKeyRpcRequest) Reset() {
 	*x = CreatePersonalGatewayKeyRpcRequest{}
-	mi := &file_internal_proto_msgTypes[536]
+	mi := &file_internal_proto_msgTypes[538]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53882,7 +54040,7 @@ func (x *CreatePersonalGatewayKeyRpcRequest) String() string {
 func (*CreatePersonalGatewayKeyRpcRequest) ProtoMessage() {}
 
 func (x *CreatePersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[536]
+	mi := &file_internal_proto_msgTypes[538]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53895,7 +54053,7 @@ func (x *CreatePersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CreatePersonalGatewayKeyRpcRequest.ProtoReflect.Descriptor instead.
 func (*CreatePersonalGatewayKeyRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{536}
+	return file_internal_proto_rawDescGZIP(), []int{538}
 }
 
 func (x *CreatePersonalGatewayKeyRpcRequest) GetContext() *CallContext {
@@ -53923,7 +54081,7 @@ type UpdatePersonalGatewayKeyRpcRequest struct {
 
 func (x *UpdatePersonalGatewayKeyRpcRequest) Reset() {
 	*x = UpdatePersonalGatewayKeyRpcRequest{}
-	mi := &file_internal_proto_msgTypes[537]
+	mi := &file_internal_proto_msgTypes[539]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53935,7 +54093,7 @@ func (x *UpdatePersonalGatewayKeyRpcRequest) String() string {
 func (*UpdatePersonalGatewayKeyRpcRequest) ProtoMessage() {}
 
 func (x *UpdatePersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[537]
+	mi := &file_internal_proto_msgTypes[539]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53948,7 +54106,7 @@ func (x *UpdatePersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use UpdatePersonalGatewayKeyRpcRequest.ProtoReflect.Descriptor instead.
 func (*UpdatePersonalGatewayKeyRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{537}
+	return file_internal_proto_rawDescGZIP(), []int{539}
 }
 
 func (x *UpdatePersonalGatewayKeyRpcRequest) GetContext() *CallContext {
@@ -53982,7 +54140,7 @@ type RevealPersonalGatewayKeyRpcRequest struct {
 
 func (x *RevealPersonalGatewayKeyRpcRequest) Reset() {
 	*x = RevealPersonalGatewayKeyRpcRequest{}
-	mi := &file_internal_proto_msgTypes[538]
+	mi := &file_internal_proto_msgTypes[540]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53994,7 +54152,7 @@ func (x *RevealPersonalGatewayKeyRpcRequest) String() string {
 func (*RevealPersonalGatewayKeyRpcRequest) ProtoMessage() {}
 
 func (x *RevealPersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[538]
+	mi := &file_internal_proto_msgTypes[540]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54007,7 +54165,7 @@ func (x *RevealPersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RevealPersonalGatewayKeyRpcRequest.ProtoReflect.Descriptor instead.
 func (*RevealPersonalGatewayKeyRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{538}
+	return file_internal_proto_rawDescGZIP(), []int{540}
 }
 
 func (x *RevealPersonalGatewayKeyRpcRequest) GetContext() *CallContext {
@@ -54034,7 +54192,7 @@ type RevokePersonalGatewayKeyRpcRequest struct {
 
 func (x *RevokePersonalGatewayKeyRpcRequest) Reset() {
 	*x = RevokePersonalGatewayKeyRpcRequest{}
-	mi := &file_internal_proto_msgTypes[539]
+	mi := &file_internal_proto_msgTypes[541]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54046,7 +54204,7 @@ func (x *RevokePersonalGatewayKeyRpcRequest) String() string {
 func (*RevokePersonalGatewayKeyRpcRequest) ProtoMessage() {}
 
 func (x *RevokePersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[539]
+	mi := &file_internal_proto_msgTypes[541]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54059,7 +54217,7 @@ func (x *RevokePersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RevokePersonalGatewayKeyRpcRequest.ProtoReflect.Descriptor instead.
 func (*RevokePersonalGatewayKeyRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{539}
+	return file_internal_proto_rawDescGZIP(), []int{541}
 }
 
 func (x *RevokePersonalGatewayKeyRpcRequest) GetContext() *CallContext {
@@ -54094,7 +54252,7 @@ type AgentCredential struct {
 
 func (x *AgentCredential) Reset() {
 	*x = AgentCredential{}
-	mi := &file_internal_proto_msgTypes[540]
+	mi := &file_internal_proto_msgTypes[542]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54106,7 +54264,7 @@ func (x *AgentCredential) String() string {
 func (*AgentCredential) ProtoMessage() {}
 
 func (x *AgentCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[540]
+	mi := &file_internal_proto_msgTypes[542]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54119,7 +54277,7 @@ func (x *AgentCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentCredential.ProtoReflect.Descriptor instead.
 func (*AgentCredential) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{540}
+	return file_internal_proto_rawDescGZIP(), []int{542}
 }
 
 func (x *AgentCredential) GetId() string {
@@ -54181,7 +54339,7 @@ type IssueAgentCredentialRpcRequest struct {
 
 func (x *IssueAgentCredentialRpcRequest) Reset() {
 	*x = IssueAgentCredentialRpcRequest{}
-	mi := &file_internal_proto_msgTypes[541]
+	mi := &file_internal_proto_msgTypes[543]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54193,7 +54351,7 @@ func (x *IssueAgentCredentialRpcRequest) String() string {
 func (*IssueAgentCredentialRpcRequest) ProtoMessage() {}
 
 func (x *IssueAgentCredentialRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[541]
+	mi := &file_internal_proto_msgTypes[543]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54206,7 +54364,7 @@ func (x *IssueAgentCredentialRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueAgentCredentialRpcRequest.ProtoReflect.Descriptor instead.
 func (*IssueAgentCredentialRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{541}
+	return file_internal_proto_rawDescGZIP(), []int{543}
 }
 
 func (x *IssueAgentCredentialRpcRequest) GetContext() *CallContext {
@@ -54233,7 +54391,7 @@ type IssuedAgentCredential struct {
 
 func (x *IssuedAgentCredential) Reset() {
 	*x = IssuedAgentCredential{}
-	mi := &file_internal_proto_msgTypes[542]
+	mi := &file_internal_proto_msgTypes[544]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54245,7 +54403,7 @@ func (x *IssuedAgentCredential) String() string {
 func (*IssuedAgentCredential) ProtoMessage() {}
 
 func (x *IssuedAgentCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[542]
+	mi := &file_internal_proto_msgTypes[544]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54258,7 +54416,7 @@ func (x *IssuedAgentCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssuedAgentCredential.ProtoReflect.Descriptor instead.
 func (*IssuedAgentCredential) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{542}
+	return file_internal_proto_rawDescGZIP(), []int{544}
 }
 
 func (x *IssuedAgentCredential) GetMetadata() *AgentCredential {
@@ -54285,7 +54443,7 @@ type ResolveAgentCredentialRequest struct {
 
 func (x *ResolveAgentCredentialRequest) Reset() {
 	*x = ResolveAgentCredentialRequest{}
-	mi := &file_internal_proto_msgTypes[543]
+	mi := &file_internal_proto_msgTypes[545]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54297,7 +54455,7 @@ func (x *ResolveAgentCredentialRequest) String() string {
 func (*ResolveAgentCredentialRequest) ProtoMessage() {}
 
 func (x *ResolveAgentCredentialRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[543]
+	mi := &file_internal_proto_msgTypes[545]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54310,7 +54468,7 @@ func (x *ResolveAgentCredentialRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveAgentCredentialRequest.ProtoReflect.Descriptor instead.
 func (*ResolveAgentCredentialRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{543}
+	return file_internal_proto_rawDescGZIP(), []int{545}
 }
 
 func (x *ResolveAgentCredentialRequest) GetCredential() string {
@@ -54340,7 +54498,7 @@ type ResolvedAgentCredential struct {
 
 func (x *ResolvedAgentCredential) Reset() {
 	*x = ResolvedAgentCredential{}
-	mi := &file_internal_proto_msgTypes[544]
+	mi := &file_internal_proto_msgTypes[546]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54352,7 +54510,7 @@ func (x *ResolvedAgentCredential) String() string {
 func (*ResolvedAgentCredential) ProtoMessage() {}
 
 func (x *ResolvedAgentCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[544]
+	mi := &file_internal_proto_msgTypes[546]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54365,7 +54523,7 @@ func (x *ResolvedAgentCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolvedAgentCredential.ProtoReflect.Descriptor instead.
 func (*ResolvedAgentCredential) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{544}
+	return file_internal_proto_rawDescGZIP(), []int{546}
 }
 
 func (x *ResolvedAgentCredential) GetSessionReference() string {
@@ -54398,7 +54556,7 @@ type ListAgentCredentialsRpcRequest struct {
 
 func (x *ListAgentCredentialsRpcRequest) Reset() {
 	*x = ListAgentCredentialsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[545]
+	mi := &file_internal_proto_msgTypes[547]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54410,7 +54568,7 @@ func (x *ListAgentCredentialsRpcRequest) String() string {
 func (*ListAgentCredentialsRpcRequest) ProtoMessage() {}
 
 func (x *ListAgentCredentialsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[545]
+	mi := &file_internal_proto_msgTypes[547]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54423,7 +54581,7 @@ func (x *ListAgentCredentialsRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentCredentialsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListAgentCredentialsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{545}
+	return file_internal_proto_rawDescGZIP(), []int{547}
 }
 
 func (x *ListAgentCredentialsRpcRequest) GetContext() *CallContext {
@@ -54442,7 +54600,7 @@ type AgentCredentialPage struct {
 
 func (x *AgentCredentialPage) Reset() {
 	*x = AgentCredentialPage{}
-	mi := &file_internal_proto_msgTypes[546]
+	mi := &file_internal_proto_msgTypes[548]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54454,7 +54612,7 @@ func (x *AgentCredentialPage) String() string {
 func (*AgentCredentialPage) ProtoMessage() {}
 
 func (x *AgentCredentialPage) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[546]
+	mi := &file_internal_proto_msgTypes[548]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54467,7 +54625,7 @@ func (x *AgentCredentialPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentCredentialPage.ProtoReflect.Descriptor instead.
 func (*AgentCredentialPage) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{546}
+	return file_internal_proto_rawDescGZIP(), []int{548}
 }
 
 func (x *AgentCredentialPage) GetItems() []*AgentCredential {
@@ -54487,7 +54645,7 @@ type RevokeAgentCredentialRpcRequest struct {
 
 func (x *RevokeAgentCredentialRpcRequest) Reset() {
 	*x = RevokeAgentCredentialRpcRequest{}
-	mi := &file_internal_proto_msgTypes[547]
+	mi := &file_internal_proto_msgTypes[549]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54499,7 +54657,7 @@ func (x *RevokeAgentCredentialRpcRequest) String() string {
 func (*RevokeAgentCredentialRpcRequest) ProtoMessage() {}
 
 func (x *RevokeAgentCredentialRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[547]
+	mi := &file_internal_proto_msgTypes[549]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54512,7 +54670,7 @@ func (x *RevokeAgentCredentialRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeAgentCredentialRpcRequest.ProtoReflect.Descriptor instead.
 func (*RevokeAgentCredentialRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{547}
+	return file_internal_proto_rawDescGZIP(), []int{549}
 }
 
 func (x *RevokeAgentCredentialRpcRequest) GetContext() *CallContext {
@@ -54542,7 +54700,7 @@ type GetTenantWalletRpcRequest struct {
 
 func (x *GetTenantWalletRpcRequest) Reset() {
 	*x = GetTenantWalletRpcRequest{}
-	mi := &file_internal_proto_msgTypes[548]
+	mi := &file_internal_proto_msgTypes[550]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54554,7 +54712,7 @@ func (x *GetTenantWalletRpcRequest) String() string {
 func (*GetTenantWalletRpcRequest) ProtoMessage() {}
 
 func (x *GetTenantWalletRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[548]
+	mi := &file_internal_proto_msgTypes[550]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54567,7 +54725,7 @@ func (x *GetTenantWalletRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTenantWalletRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetTenantWalletRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{548}
+	return file_internal_proto_rawDescGZIP(), []int{550}
 }
 
 func (x *GetTenantWalletRpcRequest) GetContext() *CallContext {
@@ -54587,7 +54745,7 @@ type ServerlessCapacityZone struct {
 
 func (x *ServerlessCapacityZone) Reset() {
 	*x = ServerlessCapacityZone{}
-	mi := &file_internal_proto_msgTypes[549]
+	mi := &file_internal_proto_msgTypes[551]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54599,7 +54757,7 @@ func (x *ServerlessCapacityZone) String() string {
 func (*ServerlessCapacityZone) ProtoMessage() {}
 
 func (x *ServerlessCapacityZone) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[549]
+	mi := &file_internal_proto_msgTypes[551]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54612,7 +54770,7 @@ func (x *ServerlessCapacityZone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerlessCapacityZone.ProtoReflect.Descriptor instead.
 func (*ServerlessCapacityZone) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{549}
+	return file_internal_proto_rawDescGZIP(), []int{551}
 }
 
 func (x *ServerlessCapacityZone) GetZone() string {
@@ -54644,7 +54802,7 @@ type ServerlessCapacityPreflight struct {
 
 func (x *ServerlessCapacityPreflight) Reset() {
 	*x = ServerlessCapacityPreflight{}
-	mi := &file_internal_proto_msgTypes[550]
+	mi := &file_internal_proto_msgTypes[552]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54656,7 +54814,7 @@ func (x *ServerlessCapacityPreflight) String() string {
 func (*ServerlessCapacityPreflight) ProtoMessage() {}
 
 func (x *ServerlessCapacityPreflight) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[550]
+	mi := &file_internal_proto_msgTypes[552]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54669,7 +54827,7 @@ func (x *ServerlessCapacityPreflight) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerlessCapacityPreflight.ProtoReflect.Descriptor instead.
 func (*ServerlessCapacityPreflight) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{550}
+	return file_internal_proto_rawDescGZIP(), []int{552}
 }
 
 func (x *ServerlessCapacityPreflight) GetStage() ServerlessCapacityPreflightStageEnum {
@@ -54738,7 +54896,7 @@ type ServerlessStopSettlement struct {
 
 func (x *ServerlessStopSettlement) Reset() {
 	*x = ServerlessStopSettlement{}
-	mi := &file_internal_proto_msgTypes[551]
+	mi := &file_internal_proto_msgTypes[553]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54750,7 +54908,7 @@ func (x *ServerlessStopSettlement) String() string {
 func (*ServerlessStopSettlement) ProtoMessage() {}
 
 func (x *ServerlessStopSettlement) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[551]
+	mi := &file_internal_proto_msgTypes[553]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54763,7 +54921,7 @@ func (x *ServerlessStopSettlement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerlessStopSettlement.ProtoReflect.Descriptor instead.
 func (*ServerlessStopSettlement) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{551}
+	return file_internal_proto_rawDescGZIP(), []int{553}
 }
 
 func (x *ServerlessStopSettlement) GetPeriodStart() *timestamppb.Timestamp {
@@ -58936,7 +59094,8 @@ const file_internal_proto_rawDesc = "" +
 	"\areceipt\x18\x02 \x01(\v2\x16.opl.cloud.api.ReceiptR\areceipt\x12I\n" +
 	"\x10wallet_operation\x18\x03 \x01(\v2\x1e.opl.cloud.api.WalletOperationR\x0fwalletOperation\x12*\n" +
 	"\x05quote\x18\x04 \x01(\v2\x14.opl.cloud.api.QuoteR\x05quote\x12'\n" +
-	"\x0fevidence_digest\x18\x05 \x01(\tR\x0eevidenceDigest\"\xd1\b\n" +
+	"\x0fevidence_digest\x18\x05 \x01(\tR\x0eevidenceDigest\"\x9d\n" +
+	"\n" +
 	"\x12PersonalGatewayKey\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1e\n" +
@@ -58968,9 +59127,13 @@ const file_internal_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x16 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\x17 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAtB\v\n" +
+	"updated_at\x18\x17 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12C\n" +
+	"\x1ctoday_actual_cost_usd_micros\x18\x18 \x01(\x03H\x02R\x18todayActualCostUsdMicros\x88\x01\x01\x12C\n" +
+	"\x1ctotal_actual_cost_usd_micros\x18\x19 \x01(\x03H\x03R\x18totalActualCostUsdMicros\x88\x01\x01B\v\n" +
 	"\t_group_idB\x0f\n" +
-	"\r_last_used_ip\"\xae\x01\n" +
+	"\r_last_used_ipB\x1f\n" +
+	"\x1d_today_actual_cost_usd_microsB\x1f\n" +
+	"\x1d_total_actual_cost_usd_micros\"\xae\x01\n" +
 	"\x16PersonalGatewayKeyPage\x127\n" +
 	"\x05items\x18\x01 \x03(\v2!.opl.cloud.api.PersonalGatewayKeyR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05total\x12\x12\n" +
@@ -59040,7 +59203,19 @@ const file_internal_proto_rawDesc = "" +
 	"+GetPersonalGatewayKeyUsageSummaryRpcRequest\x124\n" +
 	"\acontext\x18\x01 \x01(\v2\x1a.opl.cloud.api.CallContextR\acontext\x12\x15\n" +
 	"\x06key_id\x18\x02 \x01(\tR\x05keyId\x12\x16\n" +
-	"\x06period\x18\x03 \x01(\tR\x06period\"\xc3\x01\n" +
+	"\x06period\x18\x03 \x01(\tR\x06period\"\xca\x01\n" +
+	"\"ListPersonalGatewayUsageRpcRequest\x124\n" +
+	"\acontext\x18\x01 \x01(\v2\x1a.opl.cloud.api.CallContextR\acontext\x12\x1a\n" +
+	"\x06key_id\x18\x02 \x01(\tH\x00R\x05keyId\x88\x01\x01\x12\x12\n" +
+	"\x04page\x18\x03 \x01(\x05R\x04page\x12\x1b\n" +
+	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x16\n" +
+	"\x06period\x18\x05 \x01(\tR\x06periodB\t\n" +
+	"\a_key_id\"\x9f\x01\n" +
+	"(GetPersonalGatewayUsageSummaryRpcRequest\x124\n" +
+	"\acontext\x18\x01 \x01(\v2\x1a.opl.cloud.api.CallContextR\acontext\x12\x1a\n" +
+	"\x06key_id\x18\x02 \x01(\tH\x00R\x05keyId\x88\x01\x01\x12\x16\n" +
+	"\x06period\x18\x03 \x01(\tR\x06periodB\t\n" +
+	"\a_key_id\"\xc3\x01\n" +
 	"\"PersonalGatewayBalanceHistoryEntry\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12(\n" +
 	"\x10value_usd_micros\x18\x02 \x01(\tR\x0evalueUsdMicros\x12\x16\n" +
@@ -59510,7 +59685,7 @@ const file_internal_proto_rawDesc = "" +
 	"\x1bOPERATION_OWNER_ENUM_FABRIC\x10\x06\x12 \n" +
 	"\x1cOPERATION_OWNER_ENUM_GATEWAY\x10\a\x12)\n" +
 	"%OPERATION_OWNER_ENUM_RESOURCE_CATALOG\x10\b\x12\x1e\n" +
-	"\x1aOPERATION_OWNER_ENUM_SERVE\x10\t*\xb3X\n" +
+	"\x1aOPERATION_OWNER_ENUM_SERVE\x10\t*\xabY\n" +
 	"\x17AuthorizationActionEnum\x12)\n" +
 	"%AUTHORIZATION_ACTION_ENUM_UNSPECIFIED\x10\x00\x12.\n" +
 	"*AUTHORIZATION_ACTION_ENUM_ACCEPTINVITATION\x10\x01\x12.\n" +
@@ -59732,7 +59907,9 @@ const file_internal_proto_rawDesc = "" +
 	"5AUTHORIZATION_ACTION_ENUM_GETFABRICARCHIVEDOWNLOADURL\x10\xd8\x01\x121\n" +
 	",AUTHORIZATION_ACTION_ENUM_DRAINSERVEDELIVERY\x10\xd9\x01\x123\n" +
 	".AUTHORIZATION_ACTION_ENUM_RESTORESERVEDELIVERY\x10\xda\x01\x125\n" +
-	"0AUTHORIZATION_ACTION_ENUM_REFUNDSTOPPEDWORKSPACE\x10\xdb\x01*\x99\x03\n" +
+	"0AUTHORIZATION_ACTION_ENUM_REFUNDSTOPPEDWORKSPACE\x10\xdb\x01\x127\n" +
+	"2AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGE\x10\xdc\x01\x12=\n" +
+	"8AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYUSAGESUMMARY\x10\xdd\x01*\x99\x03\n" +
 	"\x13ServiceIdentityEnum\x12%\n" +
 	"!SERVICE_IDENTITY_ENUM_UNSPECIFIED\x10\x00\x12%\n" +
 	"!SERVICE_IDENTITY_ENUM_CONSOLE_BFF\x10\x01\x12$\n" +
@@ -60667,13 +60844,15 @@ const file_internal_proto_rawDesc = "" +
 	"\x16UpdateWorkspaceVersion\x12/.opl.cloud.api.UpdateWorkspaceVersionRpcRequest\x1a\x18.opl.cloud.api.Operation\x12Y\n" +
 	"\x11RollbackWorkspace\x12*.opl.cloud.api.RollbackWorkspaceRpcRequest\x1a\x18.opl.cloud.api.Operation\x12a\n" +
 	"\x12GetWorkspaceAccess\x12+.opl.cloud.api.GetWorkspaceAccessRpcRequest\x1a\x1e.opl.cloud.api.WorkspaceAccess\x12i\n" +
-	"\x1aGetOperatorWorkspaceAccess\x12+.opl.cloud.api.GetWorkspaceAccessRpcRequest\x1a\x1e.opl.cloud.api.WorkspaceAccess2\xea\x15\n" +
+	"\x1aGetOperatorWorkspaceAccess\x12+.opl.cloud.api.GetWorkspaceAccessRpcRequest\x1a\x1e.opl.cloud.api.WorkspaceAccess2\xdd\x17\n" +
 	"\x15GatewayProductService\x12r\n" +
 	"\x17ListPersonalGatewayKeys\x120.opl.cloud.api.ListPersonalGatewayKeysRpcRequest\x1a%.opl.cloud.api.PersonalGatewayKeyPage\x12j\n" +
 	"\x15GetPersonalGatewayKey\x12..opl.cloud.api.GetPersonalGatewayKeyRpcRequest\x1a!.opl.cloud.api.PersonalGatewayKey\x12x\n" +
 	"\x19ListPersonalGatewayGroups\x122.opl.cloud.api.ListPersonalGatewayGroupsRpcRequest\x1a'.opl.cloud.api.PersonalGatewayGroupPage\x12\x7f\n" +
 	"\x1bListPersonalGatewayKeyUsage\x124.opl.cloud.api.ListPersonalGatewayKeyUsageRpcRequest\x1a*.opl.cloud.api.PersonalGatewayKeyUsagePage\x12|\n" +
-	"!GetPersonalGatewayKeyUsageSummary\x12:.opl.cloud.api.GetPersonalGatewayKeyUsageSummaryRpcRequest\x1a\x1b.opl.cloud.api.UsageSummary\x12\x91\x01\n" +
+	"!GetPersonalGatewayKeyUsageSummary\x12:.opl.cloud.api.GetPersonalGatewayKeyUsageSummaryRpcRequest\x1a\x1b.opl.cloud.api.UsageSummary\x12y\n" +
+	"\x18ListPersonalGatewayUsage\x121.opl.cloud.api.ListPersonalGatewayUsageRpcRequest\x1a*.opl.cloud.api.PersonalGatewayKeyUsagePage\x12v\n" +
+	"\x1eGetPersonalGatewayUsageSummary\x127.opl.cloud.api.GetPersonalGatewayUsageSummaryRpcRequest\x1a\x1b.opl.cloud.api.UsageSummary\x12\x91\x01\n" +
 	"!ListPersonalGatewayBalanceHistory\x12:.opl.cloud.api.ListPersonalGatewayBalanceHistoryRpcRequest\x1a0.opl.cloud.api.PersonalGatewayBalanceHistoryPage\x12y\n" +
 	"\x1aGetPersonalGatewayEndpoint\x123.opl.cloud.api.GetPersonalGatewayEndpointRpcRequest\x1a&.opl.cloud.api.PersonalGatewayEndpoint\x12p\n" +
 	"\x18CreatePersonalGatewayKey\x121.opl.cloud.api.CreatePersonalGatewayKeyRpcRequest\x1a!.opl.cloud.api.PersonalGatewayKey\x12p\n" +
@@ -60831,7 +61010,7 @@ func file_internal_proto_rawDescGZIP() []byte {
 }
 
 var file_internal_proto_enumTypes = make([]protoimpl.EnumInfo, 196)
-var file_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 553)
+var file_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 555)
 var file_internal_proto_goTypes = []any{
 	(ProvisionAccountRequestAdmissionEnum)(0), // 0: opl.cloud.api.ProvisionAccountRequestAdmissionEnum
 	(Observation)(0),                                         // 1: opl.cloud.api.Observation
@@ -61556,39 +61735,41 @@ var file_internal_proto_goTypes = []any{
 	(*ListPersonalGatewayGroupsRpcRequest)(nil),              // 720: opl.cloud.api.ListPersonalGatewayGroupsRpcRequest
 	(*ListPersonalGatewayKeyUsageRpcRequest)(nil),            // 721: opl.cloud.api.ListPersonalGatewayKeyUsageRpcRequest
 	(*GetPersonalGatewayKeyUsageSummaryRpcRequest)(nil),      // 722: opl.cloud.api.GetPersonalGatewayKeyUsageSummaryRpcRequest
-	(*PersonalGatewayBalanceHistoryEntry)(nil),               // 723: opl.cloud.api.PersonalGatewayBalanceHistoryEntry
-	(*PersonalGatewayBalanceHistoryPage)(nil),                // 724: opl.cloud.api.PersonalGatewayBalanceHistoryPage
-	(*ListPersonalGatewayBalanceHistoryRpcRequest)(nil),      // 725: opl.cloud.api.ListPersonalGatewayBalanceHistoryRpcRequest
-	(*GetPersonalGatewayEndpointRpcRequest)(nil),             // 726: opl.cloud.api.GetPersonalGatewayEndpointRpcRequest
-	(*PersonalGatewayEndpoint)(nil),                          // 727: opl.cloud.api.PersonalGatewayEndpoint
-	(*PersonalGatewayKeySecret)(nil),                         // 728: opl.cloud.api.PersonalGatewayKeySecret
-	(*PersonalGatewayKeyStringList)(nil),                     // 729: opl.cloud.api.PersonalGatewayKeyStringList
-	(*CreatePersonalGatewayKeyRequest)(nil),                  // 730: opl.cloud.api.CreatePersonalGatewayKeyRequest
-	(*UpdatePersonalGatewayKeyRequest)(nil),                  // 731: opl.cloud.api.UpdatePersonalGatewayKeyRequest
-	(*CreatePersonalGatewayKeyRpcRequest)(nil),               // 732: opl.cloud.api.CreatePersonalGatewayKeyRpcRequest
-	(*UpdatePersonalGatewayKeyRpcRequest)(nil),               // 733: opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest
-	(*RevealPersonalGatewayKeyRpcRequest)(nil),               // 734: opl.cloud.api.RevealPersonalGatewayKeyRpcRequest
-	(*RevokePersonalGatewayKeyRpcRequest)(nil),               // 735: opl.cloud.api.RevokePersonalGatewayKeyRpcRequest
-	(*AgentCredential)(nil),                                  // 736: opl.cloud.api.AgentCredential
-	(*IssueAgentCredentialRpcRequest)(nil),                   // 737: opl.cloud.api.IssueAgentCredentialRpcRequest
-	(*IssuedAgentCredential)(nil),                            // 738: opl.cloud.api.IssuedAgentCredential
-	(*ResolveAgentCredentialRequest)(nil),                    // 739: opl.cloud.api.ResolveAgentCredentialRequest
-	(*ResolvedAgentCredential)(nil),                          // 740: opl.cloud.api.ResolvedAgentCredential
-	(*ListAgentCredentialsRpcRequest)(nil),                   // 741: opl.cloud.api.ListAgentCredentialsRpcRequest
-	(*AgentCredentialPage)(nil),                              // 742: opl.cloud.api.AgentCredentialPage
-	(*RevokeAgentCredentialRpcRequest)(nil),                  // 743: opl.cloud.api.RevokeAgentCredentialRpcRequest
-	(*GetTenantWalletRpcRequest)(nil),                        // 744: opl.cloud.api.GetTenantWalletRpcRequest
-	(*ServerlessCapacityZone)(nil),                           // 745: opl.cloud.api.ServerlessCapacityZone
-	(*ServerlessCapacityPreflight)(nil),                      // 746: opl.cloud.api.ServerlessCapacityPreflight
-	(*ServerlessStopSettlement)(nil),                         // 747: opl.cloud.api.ServerlessStopSettlement
-	nil,                                                      // 748: opl.cloud.api.WorkspaceApplicationDependencyCommand.EnvEntry
-	(*timestamppb.Timestamp)(nil),                            // 749: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),                                  // 750: google.protobuf.Struct
-	(*emptypb.Empty)(nil),                                    // 751: google.protobuf.Empty
+	(*ListPersonalGatewayUsageRpcRequest)(nil),               // 723: opl.cloud.api.ListPersonalGatewayUsageRpcRequest
+	(*GetPersonalGatewayUsageSummaryRpcRequest)(nil),         // 724: opl.cloud.api.GetPersonalGatewayUsageSummaryRpcRequest
+	(*PersonalGatewayBalanceHistoryEntry)(nil),               // 725: opl.cloud.api.PersonalGatewayBalanceHistoryEntry
+	(*PersonalGatewayBalanceHistoryPage)(nil),                // 726: opl.cloud.api.PersonalGatewayBalanceHistoryPage
+	(*ListPersonalGatewayBalanceHistoryRpcRequest)(nil),      // 727: opl.cloud.api.ListPersonalGatewayBalanceHistoryRpcRequest
+	(*GetPersonalGatewayEndpointRpcRequest)(nil),             // 728: opl.cloud.api.GetPersonalGatewayEndpointRpcRequest
+	(*PersonalGatewayEndpoint)(nil),                          // 729: opl.cloud.api.PersonalGatewayEndpoint
+	(*PersonalGatewayKeySecret)(nil),                         // 730: opl.cloud.api.PersonalGatewayKeySecret
+	(*PersonalGatewayKeyStringList)(nil),                     // 731: opl.cloud.api.PersonalGatewayKeyStringList
+	(*CreatePersonalGatewayKeyRequest)(nil),                  // 732: opl.cloud.api.CreatePersonalGatewayKeyRequest
+	(*UpdatePersonalGatewayKeyRequest)(nil),                  // 733: opl.cloud.api.UpdatePersonalGatewayKeyRequest
+	(*CreatePersonalGatewayKeyRpcRequest)(nil),               // 734: opl.cloud.api.CreatePersonalGatewayKeyRpcRequest
+	(*UpdatePersonalGatewayKeyRpcRequest)(nil),               // 735: opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest
+	(*RevealPersonalGatewayKeyRpcRequest)(nil),               // 736: opl.cloud.api.RevealPersonalGatewayKeyRpcRequest
+	(*RevokePersonalGatewayKeyRpcRequest)(nil),               // 737: opl.cloud.api.RevokePersonalGatewayKeyRpcRequest
+	(*AgentCredential)(nil),                                  // 738: opl.cloud.api.AgentCredential
+	(*IssueAgentCredentialRpcRequest)(nil),                   // 739: opl.cloud.api.IssueAgentCredentialRpcRequest
+	(*IssuedAgentCredential)(nil),                            // 740: opl.cloud.api.IssuedAgentCredential
+	(*ResolveAgentCredentialRequest)(nil),                    // 741: opl.cloud.api.ResolveAgentCredentialRequest
+	(*ResolvedAgentCredential)(nil),                          // 742: opl.cloud.api.ResolvedAgentCredential
+	(*ListAgentCredentialsRpcRequest)(nil),                   // 743: opl.cloud.api.ListAgentCredentialsRpcRequest
+	(*AgentCredentialPage)(nil),                              // 744: opl.cloud.api.AgentCredentialPage
+	(*RevokeAgentCredentialRpcRequest)(nil),                  // 745: opl.cloud.api.RevokeAgentCredentialRpcRequest
+	(*GetTenantWalletRpcRequest)(nil),                        // 746: opl.cloud.api.GetTenantWalletRpcRequest
+	(*ServerlessCapacityZone)(nil),                           // 747: opl.cloud.api.ServerlessCapacityZone
+	(*ServerlessCapacityPreflight)(nil),                      // 748: opl.cloud.api.ServerlessCapacityPreflight
+	(*ServerlessStopSettlement)(nil),                         // 749: opl.cloud.api.ServerlessStopSettlement
+	nil,                                                      // 750: opl.cloud.api.WorkspaceApplicationDependencyCommand.EnvEntry
+	(*timestamppb.Timestamp)(nil),                            // 751: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),                                  // 752: google.protobuf.Struct
+	(*emptypb.Empty)(nil),                                    // 753: google.protobuf.Empty
 }
 var file_internal_proto_depIdxs = []int32{
 	573,  // 0: opl.cloud.api.CallContext.scope:type_name -> opl.cloud.api.AuthorizationScope
-	749,  // 1: opl.cloud.api.CallContext.deadline_at:type_name -> google.protobuf.Timestamp
+	751,  // 1: opl.cloud.api.CallContext.deadline_at:type_name -> google.protobuf.Timestamp
 	16,   // 2: opl.cloud.api.FieldError.code:type_name -> opl.cloud.api.ErrorCodeEnum
 	16,   // 3: opl.cloud.api.Error.code:type_name -> opl.cloud.api.ErrorCodeEnum
 	197,  // 4: opl.cloud.api.Error.field_errors:type_name -> opl.cloud.api.FieldError
@@ -61598,106 +61779,106 @@ var file_internal_proto_depIdxs = []int32{
 	20,   // 8: opl.cloud.api.Operation.stage:type_name -> opl.cloud.api.OperationStageEnum
 	25,   // 9: opl.cloud.api.Operation.observation_result:type_name -> opl.cloud.api.OperationObservationResultEnum
 	16,   // 10: opl.cloud.api.Operation.error_code:type_name -> opl.cloud.api.ErrorCodeEnum
-	749,  // 11: opl.cloud.api.Operation.created_at:type_name -> google.protobuf.Timestamp
-	749,  // 12: opl.cloud.api.Operation.updated_at:type_name -> google.protobuf.Timestamp
-	746,  // 13: opl.cloud.api.Operation.serverless_capacity_preflight:type_name -> opl.cloud.api.ServerlessCapacityPreflight
-	747,  // 14: opl.cloud.api.Operation.serverless_stop_settlement:type_name -> opl.cloud.api.ServerlessStopSettlement
-	749,  // 15: opl.cloud.api.LoginContext.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 11: opl.cloud.api.Operation.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 12: opl.cloud.api.Operation.updated_at:type_name -> google.protobuf.Timestamp
+	748,  // 13: opl.cloud.api.Operation.serverless_capacity_preflight:type_name -> opl.cloud.api.ServerlessCapacityPreflight
+	749,  // 14: opl.cloud.api.Operation.serverless_stop_settlement:type_name -> opl.cloud.api.ServerlessStopSettlement
+	751,  // 15: opl.cloud.api.LoginContext.expires_at:type_name -> google.protobuf.Timestamp
 	18,   // 16: opl.cloud.api.Session.role:type_name -> opl.cloud.api.TenantRoleEnum
 	22,   // 17: opl.cloud.api.Session.permissions:type_name -> opl.cloud.api.AuthorizationActionEnum
-	749,  // 18: opl.cloud.api.Session.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 18: opl.cloud.api.Session.expires_at:type_name -> google.protobuf.Timestamp
 	26,   // 19: opl.cloud.api.Tenant.status:type_name -> opl.cloud.api.TenantStatusEnum
-	749,  // 20: opl.cloud.api.Tenant.restore_until:type_name -> google.protobuf.Timestamp
+	751,  // 20: opl.cloud.api.Tenant.restore_until:type_name -> google.protobuf.Timestamp
 	27,   // 21: opl.cloud.api.Tenant.asset_custody_status:type_name -> opl.cloud.api.TenantAssetCustodyStatusEnum
-	749,  // 22: opl.cloud.api.Tenant.created_at:type_name -> google.protobuf.Timestamp
-	749,  // 23: opl.cloud.api.Tenant.updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 22: opl.cloud.api.Tenant.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 23: opl.cloud.api.Tenant.updated_at:type_name -> google.protobuf.Timestamp
 	18,   // 24: opl.cloud.api.Member.role:type_name -> opl.cloud.api.TenantRoleEnum
 	28,   // 25: opl.cloud.api.Member.status:type_name -> opl.cloud.api.MemberStatusEnum
-	749,  // 26: opl.cloud.api.Member.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 26: opl.cloud.api.Member.created_at:type_name -> google.protobuf.Timestamp
 	29,   // 27: opl.cloud.api.Invitation.role:type_name -> opl.cloud.api.InvitationRoleEnum
 	30,   // 28: opl.cloud.api.Invitation.status:type_name -> opl.cloud.api.InvitationStatusEnum
-	749,  // 29: opl.cloud.api.Invitation.expires_at:type_name -> google.protobuf.Timestamp
-	749,  // 30: opl.cloud.api.Invitation.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 29: opl.cloud.api.Invitation.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 30: opl.cloud.api.Invitation.created_at:type_name -> google.protobuf.Timestamp
 	31,   // 31: opl.cloud.api.InviteMemberRequest.role:type_name -> opl.cloud.api.InviteMemberRequestRoleEnum
 	18,   // 32: opl.cloud.api.UpdateMemberRoleRequest.role:type_name -> opl.cloud.api.TenantRoleEnum
 	32,   // 33: opl.cloud.api.AssetCustody.status:type_name -> opl.cloud.api.AssetCustodyStatusEnum
-	749,  // 34: opl.cloud.api.AssetCustody.restore_until:type_name -> google.protobuf.Timestamp
+	751,  // 34: opl.cloud.api.AssetCustody.restore_until:type_name -> google.protobuf.Timestamp
 	33,   // 35: opl.cloud.api.Namespace.status:type_name -> opl.cloud.api.NamespaceStatusEnum
-	749,  // 36: opl.cloud.api.Namespace.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 36: opl.cloud.api.Namespace.created_at:type_name -> google.protobuf.Timestamp
 	34,   // 37: opl.cloud.api.Package.visibility:type_name -> opl.cloud.api.PackageVisibilityEnum
 	35,   // 38: opl.cloud.api.Package.status:type_name -> opl.cloud.api.PackageStatusEnum
-	749,  // 39: opl.cloud.api.Package.created_at:type_name -> google.protobuf.Timestamp
-	749,  // 40: opl.cloud.api.Package.updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 39: opl.cloud.api.Package.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 40: opl.cloud.api.Package.updated_at:type_name -> google.protobuf.Timestamp
 	36,   // 41: opl.cloud.api.PackageVersion.status:type_name -> opl.cloud.api.PackageVersionStatusEnum
-	749,  // 42: opl.cloud.api.PackageVersion.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 42: opl.cloud.api.PackageVersion.created_at:type_name -> google.protobuf.Timestamp
 	37,   // 43: opl.cloud.api.UploadSession.status:type_name -> opl.cloud.api.UploadSessionStatusEnum
 	221,  // 44: opl.cloud.api.UploadSession.completed_parts:type_name -> opl.cloud.api.UploadPart
-	749,  // 45: opl.cloud.api.UploadSession.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 45: opl.cloud.api.UploadSession.expires_at:type_name -> google.protobuf.Timestamp
 	38,   // 46: opl.cloud.api.UploadPartAuthorization.method:type_name -> opl.cloud.api.UploadPartAuthorizationMethodEnum
-	749,  // 47: opl.cloud.api.UploadPartAuthorization.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 47: opl.cloud.api.UploadPartAuthorization.expires_at:type_name -> google.protobuf.Timestamp
 	221,  // 48: opl.cloud.api.CompleteUploadRequest.parts:type_name -> opl.cloud.api.UploadPart
 	39,   // 49: opl.cloud.api.ModelRequirement.capability:type_name -> opl.cloud.api.ModelRequirementCapabilityEnum
 	40,   // 50: opl.cloud.api.CapabilityVersion.status:type_name -> opl.cloud.api.CapabilityVersionStatusEnum
 	226,  // 51: opl.cloud.api.CapabilityVersion.model_requirements:type_name -> opl.cloud.api.ModelRequirement
 	227,  // 52: opl.cloud.api.CapabilityVersion.data_compatibility:type_name -> opl.cloud.api.DataCompatibility
-	749,  // 53: opl.cloud.api.CapabilityVersion.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 53: opl.cloud.api.CapabilityVersion.created_at:type_name -> google.protobuf.Timestamp
 	41,   // 54: opl.cloud.api.CapabilityVersion.provenance:type_name -> opl.cloud.api.CapabilityVersionProvenanceEnum
 	311,  // 55: opl.cloud.api.CapabilityVersion.artifact:type_name -> opl.cloud.api.ArtifactReference
 	325,  // 56: opl.cloud.api.CapabilityVersion.deployment_descriptor:type_name -> opl.cloud.api.DeploymentDescriptor
 	42,   // 57: opl.cloud.api.BuildJob.status:type_name -> opl.cloud.api.BuildJobStatusEnum
 	16,   // 58: opl.cloud.api.BuildJob.error_code:type_name -> opl.cloud.api.ErrorCodeEnum
-	749,  // 59: opl.cloud.api.BuildJob.created_at:type_name -> google.protobuf.Timestamp
-	749,  // 60: opl.cloud.api.BuildJob.updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 59: opl.cloud.api.BuildJob.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 60: opl.cloud.api.BuildJob.updated_at:type_name -> google.protobuf.Timestamp
 	43,   // 61: opl.cloud.api.BuildLog.level:type_name -> opl.cloud.api.BuildLogLevelEnum
-	749,  // 62: opl.cloud.api.BuildLog.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 62: opl.cloud.api.BuildLog.created_at:type_name -> google.protobuf.Timestamp
 	44,   // 63: opl.cloud.api.RuntimeVersion.status:type_name -> opl.cloud.api.RuntimeVersionStatusEnum
-	749,  // 64: opl.cloud.api.RuntimeVersion.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 64: opl.cloud.api.RuntimeVersion.created_at:type_name -> google.protobuf.Timestamp
 	321,  // 65: opl.cloud.api.RuntimeVersion.publisher_contract:type_name -> opl.cloud.api.RuntimePublisherContract
 	45,   // 66: opl.cloud.api.WebuiVersion.status:type_name -> opl.cloud.api.WebuiVersionStatusEnum
-	749,  // 67: opl.cloud.api.WebuiVersion.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 67: opl.cloud.api.WebuiVersion.created_at:type_name -> google.protobuf.Timestamp
 	322,  // 68: opl.cloud.api.WebuiVersion.publisher_contract:type_name -> opl.cloud.api.WebuiPublisherContract
 	321,  // 69: opl.cloud.api.RegisterRuntimeVersionRequest.publisher_contract:type_name -> opl.cloud.api.RuntimePublisherContract
 	322,  // 70: opl.cloud.api.RegisterWebuiVersionRequest.publisher_contract:type_name -> opl.cloud.api.WebuiPublisherContract
 	46,   // 71: opl.cloud.api.CatalogStatusRequest.status:type_name -> opl.cloud.api.CatalogStatusRequestStatusEnum
 	47,   // 72: opl.cloud.api.ComputePlan.availability:type_name -> opl.cloud.api.ComputePlanAvailabilityEnum
 	48,   // 73: opl.cloud.api.ComputePlan.billing_mode:type_name -> opl.cloud.api.ComputePlanBillingModeEnum
-	749,  // 74: opl.cloud.api.ComputePlan.valid_from:type_name -> google.protobuf.Timestamp
-	749,  // 75: opl.cloud.api.ComputePlan.valid_until:type_name -> google.protobuf.Timestamp
-	749,  // 76: opl.cloud.api.ComputePlan.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 74: opl.cloud.api.ComputePlan.valid_from:type_name -> google.protobuf.Timestamp
+	751,  // 75: opl.cloud.api.ComputePlan.valid_until:type_name -> google.protobuf.Timestamp
+	751,  // 76: opl.cloud.api.ComputePlan.created_at:type_name -> google.protobuf.Timestamp
 	238,  // 77: opl.cloud.api.ComputePlan.workspace_offers:type_name -> opl.cloud.api.WorkspacePlanOffer
 	49,   // 78: opl.cloud.api.StoragePlan.availability:type_name -> opl.cloud.api.StoragePlanAvailabilityEnum
 	50,   // 79: opl.cloud.api.StoragePlan.billing_mode:type_name -> opl.cloud.api.StoragePlanBillingModeEnum
-	749,  // 80: opl.cloud.api.StoragePlan.valid_from:type_name -> google.protobuf.Timestamp
-	749,  // 81: opl.cloud.api.StoragePlan.valid_until:type_name -> google.protobuf.Timestamp
-	749,  // 82: opl.cloud.api.StoragePlan.created_at:type_name -> google.protobuf.Timestamp
-	749,  // 83: opl.cloud.api.CreateComputePlanRequest.valid_from:type_name -> google.protobuf.Timestamp
-	749,  // 84: opl.cloud.api.CreateComputePlanRequest.valid_until:type_name -> google.protobuf.Timestamp
-	749,  // 85: opl.cloud.api.CreateStoragePlanRequest.valid_from:type_name -> google.protobuf.Timestamp
-	749,  // 86: opl.cloud.api.CreateStoragePlanRequest.valid_until:type_name -> google.protobuf.Timestamp
+	751,  // 80: opl.cloud.api.StoragePlan.valid_from:type_name -> google.protobuf.Timestamp
+	751,  // 81: opl.cloud.api.StoragePlan.valid_until:type_name -> google.protobuf.Timestamp
+	751,  // 82: opl.cloud.api.StoragePlan.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 83: opl.cloud.api.CreateComputePlanRequest.valid_from:type_name -> google.protobuf.Timestamp
+	751,  // 84: opl.cloud.api.CreateComputePlanRequest.valid_until:type_name -> google.protobuf.Timestamp
+	751,  // 85: opl.cloud.api.CreateStoragePlanRequest.valid_from:type_name -> google.protobuf.Timestamp
+	751,  // 86: opl.cloud.api.CreateStoragePlanRequest.valid_until:type_name -> google.protobuf.Timestamp
 	51,   // 87: opl.cloud.api.PlanAvailabilityRequest.availability:type_name -> opl.cloud.api.PlanAvailabilityRequestAvailabilityEnum
 	52,   // 88: opl.cloud.api.PricePolicyVersion.currency:type_name -> opl.cloud.api.PricePolicyVersionCurrencyEnum
-	749,  // 89: opl.cloud.api.PricePolicyVersion.valid_from:type_name -> google.protobuf.Timestamp
-	749,  // 90: opl.cloud.api.PricePolicyVersion.valid_until:type_name -> google.protobuf.Timestamp
-	749,  // 91: opl.cloud.api.PricePolicyVersion.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 89: opl.cloud.api.PricePolicyVersion.valid_from:type_name -> google.protobuf.Timestamp
+	751,  // 90: opl.cloud.api.PricePolicyVersion.valid_until:type_name -> google.protobuf.Timestamp
+	751,  // 91: opl.cloud.api.PricePolicyVersion.created_at:type_name -> google.protobuf.Timestamp
 	331,  // 92: opl.cloud.api.PricePolicyVersion.renewal_policy:type_name -> opl.cloud.api.RenewalPolicy
 	53,   // 93: opl.cloud.api.PricePolicyVersion.plan_change_policy_version:type_name -> opl.cloud.api.PricePolicyVersionPlanChangePolicyVersionEnum
 	359,  // 94: opl.cloud.api.PricePolicyVersion.plan_change_policy:type_name -> opl.cloud.api.PlanChangePolicy
-	749,  // 95: opl.cloud.api.CreatePricePolicyRequest.valid_from:type_name -> google.protobuf.Timestamp
-	749,  // 96: opl.cloud.api.CreatePricePolicyRequest.valid_until:type_name -> google.protobuf.Timestamp
+	751,  // 95: opl.cloud.api.CreatePricePolicyRequest.valid_from:type_name -> google.protobuf.Timestamp
+	751,  // 96: opl.cloud.api.CreatePricePolicyRequest.valid_until:type_name -> google.protobuf.Timestamp
 	331,  // 97: opl.cloud.api.CreatePricePolicyRequest.renewal_policy:type_name -> opl.cloud.api.RenewalPolicy
 	54,   // 98: opl.cloud.api.CreatePricePolicyRequest.plan_change_policy_version:type_name -> opl.cloud.api.CreatePricePolicyRequestPlanChangePolicyVersionEnum
 	55,   // 99: opl.cloud.api.RefundPolicyVersion.algorithm:type_name -> opl.cloud.api.RefundPolicyVersionAlgorithmEnum
-	749,  // 100: opl.cloud.api.RefundPolicyVersion.valid_from:type_name -> google.protobuf.Timestamp
-	749,  // 101: opl.cloud.api.RefundPolicyVersion.valid_until:type_name -> google.protobuf.Timestamp
-	749,  // 102: opl.cloud.api.RefundPolicyVersion.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 100: opl.cloud.api.RefundPolicyVersion.valid_from:type_name -> google.protobuf.Timestamp
+	751,  // 101: opl.cloud.api.RefundPolicyVersion.valid_until:type_name -> google.protobuf.Timestamp
+	751,  // 102: opl.cloud.api.RefundPolicyVersion.created_at:type_name -> google.protobuf.Timestamp
 	56,   // 103: opl.cloud.api.CreateRefundPolicyRequest.algorithm:type_name -> opl.cloud.api.CreateRefundPolicyRequestAlgorithmEnum
-	749,  // 104: opl.cloud.api.CreateRefundPolicyRequest.valid_from:type_name -> google.protobuf.Timestamp
-	749,  // 105: opl.cloud.api.CreateRefundPolicyRequest.valid_until:type_name -> google.protobuf.Timestamp
+	751,  // 104: opl.cloud.api.CreateRefundPolicyRequest.valid_from:type_name -> google.protobuf.Timestamp
+	751,  // 105: opl.cloud.api.CreateRefundPolicyRequest.valid_until:type_name -> google.protobuf.Timestamp
 	57,   // 106: opl.cloud.api.RetentionPolicyVersion.workspace_data_disposition:type_name -> opl.cloud.api.RetentionPolicyVersionWorkspaceDataDispositionEnum
 	58,   // 107: opl.cloud.api.RetentionPolicyVersion.package_history_disposition:type_name -> opl.cloud.api.RetentionPolicyVersionPackageHistoryDispositionEnum
 	59,   // 108: opl.cloud.api.RetentionPolicyVersion.build_history_disposition:type_name -> opl.cloud.api.RetentionPolicyVersionBuildHistoryDispositionEnum
-	749,  // 109: opl.cloud.api.RetentionPolicyVersion.created_at:type_name -> google.protobuf.Timestamp
-	749,  // 110: opl.cloud.api.Model.fetched_at:type_name -> google.protobuf.Timestamp
+	751,  // 109: opl.cloud.api.RetentionPolicyVersion.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 110: opl.cloud.api.Model.fetched_at:type_name -> google.protobuf.Timestamp
 	62,   // 111: opl.cloud.api.WorkspaceApplicationSelection.kind:type_name -> opl.cloud.api.WorkspaceApplicationSelectionKindEnum
 	60,   // 112: opl.cloud.api.QuoteRequest.purpose:type_name -> opl.cloud.api.QuoteRequestPurposeEnum
 	250,  // 113: opl.cloud.api.QuoteRequest.model_selections:type_name -> opl.cloud.api.ModelSelection
@@ -61706,82 +61887,82 @@ var file_internal_proto_depIdxs = []int32{
 	348,  // 116: opl.cloud.api.QuoteLine.credit_source:type_name -> opl.cloud.api.CreditSource
 	63,   // 117: opl.cloud.api.Quote.purpose:type_name -> opl.cloud.api.QuotePurposeEnum
 	250,  // 118: opl.cloud.api.Quote.model_selections:type_name -> opl.cloud.api.ModelSelection
-	749,  // 119: opl.cloud.api.Quote.period_start:type_name -> google.protobuf.Timestamp
-	749,  // 120: opl.cloud.api.Quote.period_end:type_name -> google.protobuf.Timestamp
+	751,  // 119: opl.cloud.api.Quote.period_start:type_name -> google.protobuf.Timestamp
+	751,  // 120: opl.cloud.api.Quote.period_end:type_name -> google.protobuf.Timestamp
 	253,  // 121: opl.cloud.api.Quote.line_items:type_name -> opl.cloud.api.QuoteLine
 	64,   // 122: opl.cloud.api.Quote.status:type_name -> opl.cloud.api.QuoteStatusEnum
-	749,  // 123: opl.cloud.api.Quote.expires_at:type_name -> google.protobuf.Timestamp
-	749,  // 124: opl.cloud.api.Quote.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 123: opl.cloud.api.Quote.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 124: opl.cloud.api.Quote.created_at:type_name -> google.protobuf.Timestamp
 	362,  // 125: opl.cloud.api.Quote.plan_change_calculation:type_name -> opl.cloud.api.PlanChangeCalculation
 	65,   // 126: opl.cloud.api.Quote.runtime_readback_requirement:type_name -> opl.cloud.api.QuoteRuntimeReadbackRequirementEnum
 	67,   // 127: opl.cloud.api.Workspace.status:type_name -> opl.cloud.api.WorkspaceStatusEnum
 	68,   // 128: opl.cloud.api.Workspace.resource_readiness:type_name -> opl.cloud.api.WorkspaceResourceReadinessEnum
 	69,   // 129: opl.cloud.api.Workspace.application_availability:type_name -> opl.cloud.api.WorkspaceApplicationAvailabilityEnum
-	749,  // 130: opl.cloud.api.Workspace.current_period_end:type_name -> google.protobuf.Timestamp
-	749,  // 131: opl.cloud.api.Workspace.created_at:type_name -> google.protobuf.Timestamp
-	749,  // 132: opl.cloud.api.Workspace.updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 130: opl.cloud.api.Workspace.current_period_end:type_name -> google.protobuf.Timestamp
+	751,  // 131: opl.cloud.api.Workspace.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 132: opl.cloud.api.Workspace.updated_at:type_name -> google.protobuf.Timestamp
 	70,   // 133: opl.cloud.api.Workspace.delivery_model:type_name -> opl.cloud.api.WorkspaceDeliveryModelEnum
 	66,   // 134: opl.cloud.api.Workspace.billing_mode:type_name -> opl.cloud.api.WorkspaceBillingModeEnum
-	749,  // 135: opl.cloud.api.Workspace.stopped_at:type_name -> google.protobuf.Timestamp
-	749,  // 136: opl.cloud.api.Workspace.hot_retention_until:type_name -> google.protobuf.Timestamp
-	749,  // 137: opl.cloud.api.Workspace.archived_at:type_name -> google.protobuf.Timestamp
-	749,  // 138: opl.cloud.api.Workspace.cold_retention_until:type_name -> google.protobuf.Timestamp
+	751,  // 135: opl.cloud.api.Workspace.stopped_at:type_name -> google.protobuf.Timestamp
+	751,  // 136: opl.cloud.api.Workspace.hot_retention_until:type_name -> google.protobuf.Timestamp
+	751,  // 137: opl.cloud.api.Workspace.archived_at:type_name -> google.protobuf.Timestamp
+	751,  // 138: opl.cloud.api.Workspace.cold_retention_until:type_name -> google.protobuf.Timestamp
 	255,  // 139: opl.cloud.api.OperatorWorkspace.workspace:type_name -> opl.cloud.api.Workspace
 	71,   // 140: opl.cloud.api.CreateWorkspaceRequest.renewal_mode:type_name -> opl.cloud.api.CreateWorkspaceRequestRenewalModeEnum
 	72,   // 141: opl.cloud.api.WorkspaceAccess.authentication_mode:type_name -> opl.cloud.api.WorkspaceAccessAuthenticationModeEnum
-	749,  // 142: opl.cloud.api.WorkspaceAccess.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 142: opl.cloud.api.WorkspaceAccess.expires_at:type_name -> google.protobuf.Timestamp
 	250,  // 143: opl.cloud.api.ModelConfiguration.selections:type_name -> opl.cloud.api.ModelSelection
 	73,   // 144: opl.cloud.api.ModelConfiguration.status:type_name -> opl.cloud.api.ModelConfigurationStatusEnum
-	749,  // 145: opl.cloud.api.ModelConfiguration.updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 145: opl.cloud.api.ModelConfiguration.updated_at:type_name -> google.protobuf.Timestamp
 	250,  // 146: opl.cloud.api.UpdateWorkspaceModelsRequest.selections:type_name -> opl.cloud.api.ModelSelection
 	74,   // 147: opl.cloud.api.Deployment.status:type_name -> opl.cloud.api.DeploymentStatusEnum
 	227,  // 148: opl.cloud.api.Deployment.data_compatibility:type_name -> opl.cloud.api.DataCompatibility
-	749,  // 149: opl.cloud.api.Deployment.created_at:type_name -> google.protobuf.Timestamp
-	749,  // 150: opl.cloud.api.Deployment.updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 149: opl.cloud.api.Deployment.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 150: opl.cloud.api.Deployment.updated_at:type_name -> google.protobuf.Timestamp
 	251,  // 151: opl.cloud.api.UpdateWorkspaceVersionRequest.application_selection:type_name -> opl.cloud.api.WorkspaceApplicationSelection
 	75,   // 152: opl.cloud.api.WorkspaceDeletion.resource_deletion_status:type_name -> opl.cloud.api.WorkspaceDeletionResourceDeletionStatusEnum
 	76,   // 153: opl.cloud.api.WorkspaceDeletion.data_deletion_status:type_name -> opl.cloud.api.WorkspaceDeletionDataDeletionStatusEnum
 	77,   // 154: opl.cloud.api.WorkspaceDeletion.refund_status:type_name -> opl.cloud.api.WorkspaceDeletionRefundStatusEnum
-	749,  // 155: opl.cloud.api.WorkspaceDeletion.updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 155: opl.cloud.api.WorkspaceDeletion.updated_at:type_name -> google.protobuf.Timestamp
 	275,  // 156: opl.cloud.api.WorkspaceDeletion.deletion_receipt:type_name -> opl.cloud.api.Receipt
-	749,  // 157: opl.cloud.api.Subscription.current_period_start:type_name -> google.protobuf.Timestamp
-	749,  // 158: opl.cloud.api.Subscription.current_period_end:type_name -> google.protobuf.Timestamp
+	751,  // 157: opl.cloud.api.Subscription.current_period_start:type_name -> google.protobuf.Timestamp
+	751,  // 158: opl.cloud.api.Subscription.current_period_end:type_name -> google.protobuf.Timestamp
 	79,   // 159: opl.cloud.api.Subscription.status:type_name -> opl.cloud.api.SubscriptionStatusEnum
-	749,  // 160: opl.cloud.api.Subscription.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 160: opl.cloud.api.Subscription.created_at:type_name -> google.protobuf.Timestamp
 	80,   // 161: opl.cloud.api.Subscription.provenance:type_name -> opl.cloud.api.SubscriptionProvenanceEnum
 	81,   // 162: opl.cloud.api.Subscription.renewal_mode:type_name -> opl.cloud.api.SubscriptionRenewalModeEnum
 	78,   // 163: opl.cloud.api.Subscription.billing_mode:type_name -> opl.cloud.api.SubscriptionBillingModeEnum
 	83,   // 164: opl.cloud.api.WalletOperation.kind:type_name -> opl.cloud.api.WalletOperationKindEnum
 	84,   // 165: opl.cloud.api.WalletOperation.status:type_name -> opl.cloud.api.WalletOperationStatusEnum
 	16,   // 166: opl.cloud.api.WalletOperation.error_code:type_name -> opl.cloud.api.ErrorCodeEnum
-	749,  // 167: opl.cloud.api.WalletOperation.created_at:type_name -> google.protobuf.Timestamp
-	749,  // 168: opl.cloud.api.WalletOperation.updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 167: opl.cloud.api.WalletOperation.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 168: opl.cloud.api.WalletOperation.updated_at:type_name -> google.protobuf.Timestamp
 	85,   // 169: opl.cloud.api.WalletOperation.purpose:type_name -> opl.cloud.api.WalletOperationPurposeEnum
-	749,  // 170: opl.cloud.api.WalletOperation.coverage_start:type_name -> google.protobuf.Timestamp
-	749,  // 171: opl.cloud.api.WalletOperation.coverage_end:type_name -> google.protobuf.Timestamp
+	751,  // 170: opl.cloud.api.WalletOperation.coverage_start:type_name -> google.protobuf.Timestamp
+	751,  // 171: opl.cloud.api.WalletOperation.coverage_end:type_name -> google.protobuf.Timestamp
 	86,   // 172: opl.cloud.api.Wallet.source:type_name -> opl.cloud.api.WalletSourceEnum
 	87,   // 173: opl.cloud.api.Wallet.status:type_name -> opl.cloud.api.WalletStatusEnum
 	88,   // 174: opl.cloud.api.Wallet.currency:type_name -> opl.cloud.api.WalletCurrencyEnum
-	749,  // 175: opl.cloud.api.Wallet.fetched_at:type_name -> google.protobuf.Timestamp
-	749,  // 176: opl.cloud.api.Usage.period_start:type_name -> google.protobuf.Timestamp
-	749,  // 177: opl.cloud.api.Usage.period_end:type_name -> google.protobuf.Timestamp
+	751,  // 175: opl.cloud.api.Wallet.fetched_at:type_name -> google.protobuf.Timestamp
+	751,  // 176: opl.cloud.api.Usage.period_start:type_name -> google.protobuf.Timestamp
+	751,  // 177: opl.cloud.api.Usage.period_end:type_name -> google.protobuf.Timestamp
 	89,   // 178: opl.cloud.api.Usage.source:type_name -> opl.cloud.api.UsageSourceEnum
-	749,  // 179: opl.cloud.api.Usage.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 179: opl.cloud.api.Usage.created_at:type_name -> google.protobuf.Timestamp
 	90,   // 180: opl.cloud.api.GatewayKey.purpose:type_name -> opl.cloud.api.GatewayKeyPurposeEnum
 	91,   // 181: opl.cloud.api.GatewayKey.status:type_name -> opl.cloud.api.GatewayKeyStatusEnum
-	749,  // 182: opl.cloud.api.GatewayKey.created_at:type_name -> google.protobuf.Timestamp
-	749,  // 183: opl.cloud.api.GatewayKey.expires_at:type_name -> google.protobuf.Timestamp
-	749,  // 184: opl.cloud.api.CreateGatewayKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 182: opl.cloud.api.GatewayKey.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 183: opl.cloud.api.GatewayKey.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 184: opl.cloud.api.CreateGatewayKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
 	271,  // 185: opl.cloud.api.GatewayKeySecret.key:type_name -> opl.cloud.api.GatewayKey
 	92,   // 186: opl.cloud.api.AuditEvent.outcome:type_name -> opl.cloud.api.AuditEventOutcomeEnum
-	749,  // 187: opl.cloud.api.AuditEvent.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 187: opl.cloud.api.AuditEvent.created_at:type_name -> google.protobuf.Timestamp
 	93,   // 188: opl.cloud.api.Receipt.kind:type_name -> opl.cloud.api.ReceiptKindEnum
 	17,   // 189: opl.cloud.api.Receipt.owner:type_name -> opl.cloud.api.OwnerEnum
 	94,   // 190: opl.cloud.api.Receipt.outcome:type_name -> opl.cloud.api.ReceiptOutcomeEnum
-	749,  // 191: opl.cloud.api.Receipt.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 191: opl.cloud.api.Receipt.created_at:type_name -> google.protobuf.Timestamp
 	199,  // 192: opl.cloud.api.AdminOperation.operation:type_name -> opl.cloud.api.Operation
 	95,   // 193: opl.cloud.api.Qualification.status:type_name -> opl.cloud.api.QualificationStatusEnum
-	749,  // 194: opl.cloud.api.Qualification.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 194: opl.cloud.api.Qualification.created_at:type_name -> google.protobuf.Timestamp
 	206,  // 195: opl.cloud.api.MemberPage.items:type_name -> opl.cloud.api.Member
 	207,  // 196: opl.cloud.api.InvitationPage.items:type_name -> opl.cloud.api.Invitation
 	213,  // 197: opl.cloud.api.NamespacePage.items:type_name -> opl.cloud.api.Namespace
@@ -61812,8 +61993,8 @@ var file_internal_proto_depIdxs = []int32{
 	277,  // 222: opl.cloud.api.AdminOperationPage.items:type_name -> opl.cloud.api.AdminOperation
 	278,  // 223: opl.cloud.api.QualificationPage.items:type_name -> opl.cloud.api.Qualification
 	250,  // 224: opl.cloud.api.AdoptWorkspaceRequest.model_selections:type_name -> opl.cloud.api.ModelSelection
-	749,  // 225: opl.cloud.api.BuildRuntimePolicy.effective_at:type_name -> google.protobuf.Timestamp
-	749,  // 226: opl.cloud.api.BuildRuntimePolicy.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 225: opl.cloud.api.BuildRuntimePolicy.effective_at:type_name -> google.protobuf.Timestamp
+	751,  // 226: opl.cloud.api.BuildRuntimePolicy.created_at:type_name -> google.protobuf.Timestamp
 	96,   // 227: opl.cloud.api.ImagePlatform.os:type_name -> opl.cloud.api.ImagePlatformOsEnum
 	97,   // 228: opl.cloud.api.ImagePlatform.architecture:type_name -> opl.cloud.api.ImagePlatformArchitectureEnum
 	310,  // 229: opl.cloud.api.ArtifactReference.platform:type_name -> opl.cloud.api.ImagePlatform
@@ -61869,7 +62050,7 @@ var file_internal_proto_depIdxs = []int32{
 	251,  // 279: opl.cloud.api.DeploymentDescriptor.application_selection:type_name -> opl.cloud.api.WorkspaceApplicationSelection
 	118,  // 280: opl.cloud.api.PublisherNamespace.kind:type_name -> opl.cloud.api.PublisherNamespaceKindEnum
 	119,  // 281: opl.cloud.api.PublisherNamespace.status:type_name -> opl.cloud.api.PublisherNamespaceStatusEnum
-	749,  // 282: opl.cloud.api.PublisherNamespace.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 282: opl.cloud.api.PublisherNamespace.created_at:type_name -> google.protobuf.Timestamp
 	120,  // 283: opl.cloud.api.CreatePublisherNamespaceRequest.kind:type_name -> opl.cloud.api.CreatePublisherNamespaceRequestKindEnum
 	326,  // 284: opl.cloud.api.PublisherNamespacePage.items:type_name -> opl.cloud.api.PublisherNamespace
 	121,  // 285: opl.cloud.api.RenewalPolicy.version:type_name -> opl.cloud.api.RenewalPolicyVersionEnum
@@ -61877,7 +62058,7 @@ var file_internal_proto_depIdxs = []int32{
 	123,  // 287: opl.cloud.api.RenewalPolicy.effective_start:type_name -> opl.cloud.api.RenewalPolicyEffectiveStartEnum
 	124,  // 288: opl.cloud.api.WorkspaceApplicationCredential.kind:type_name -> opl.cloud.api.WorkspaceApplicationCredentialKindEnum
 	125,  // 289: opl.cloud.api.WorkspaceApplicationPort.protocol:type_name -> opl.cloud.api.WorkspaceApplicationPortProtocolEnum
-	748,  // 290: opl.cloud.api.WorkspaceApplicationDependencyCommand.env:type_name -> opl.cloud.api.WorkspaceApplicationDependencyCommand.EnvEntry
+	750,  // 290: opl.cloud.api.WorkspaceApplicationDependencyCommand.env:type_name -> opl.cloud.api.WorkspaceApplicationDependencyCommand.EnvEntry
 	126,  // 291: opl.cloud.api.WorkspaceApplicationDependencyHealthCheck.type:type_name -> opl.cloud.api.WorkspaceApplicationDependencyHealthCheckTypeEnum
 	332,  // 292: opl.cloud.api.WorkspaceApplicationDependency.execution:type_name -> opl.cloud.api.WorkspaceApplicationExecution
 	335,  // 293: opl.cloud.api.WorkspaceApplicationDependency.ports:type_name -> opl.cloud.api.WorkspaceApplicationPort
@@ -61947,54 +62128,54 @@ var file_internal_proto_depIdxs = []int32{
 	167,  // 357: opl.cloud.api.PlanChangePolicy.base_refund_policy:type_name -> opl.cloud.api.PlanChangePolicyBaseRefundPolicyEnum
 	168,  // 358: opl.cloud.api.PlanChangePolicy.provider_execution_plan:type_name -> opl.cloud.api.PlanChangePolicyProviderExecutionPlanEnum
 	169,  // 359: opl.cloud.api.UpgradeProration.rounding:type_name -> opl.cloud.api.UpgradeProrationRoundingEnum
-	749,  // 360: opl.cloud.api.NextPeriodPlanQuote.period_start:type_name -> google.protobuf.Timestamp
-	749,  // 361: opl.cloud.api.NextPeriodPlanQuote.period_end:type_name -> google.protobuf.Timestamp
+	751,  // 360: opl.cloud.api.NextPeriodPlanQuote.period_start:type_name -> google.protobuf.Timestamp
+	751,  // 361: opl.cloud.api.NextPeriodPlanQuote.period_end:type_name -> google.protobuf.Timestamp
 	170,  // 362: opl.cloud.api.PlanChangeCalculation.policy_version:type_name -> opl.cloud.api.PlanChangeCalculationPolicyVersionEnum
 	171,  // 363: opl.cloud.api.PlanChangeCalculation.kind:type_name -> opl.cloud.api.PlanChangeCalculationKindEnum
-	749,  // 364: opl.cloud.api.PlanChangeCalculation.quote_at:type_name -> google.protobuf.Timestamp
-	749,  // 365: opl.cloud.api.PlanChangeCalculation.period_start:type_name -> google.protobuf.Timestamp
-	749,  // 366: opl.cloud.api.PlanChangeCalculation.period_end:type_name -> google.protobuf.Timestamp
-	749,  // 367: opl.cloud.api.PlanChangeCalculation.planned_effective_at:type_name -> google.protobuf.Timestamp
+	751,  // 364: opl.cloud.api.PlanChangeCalculation.quote_at:type_name -> google.protobuf.Timestamp
+	751,  // 365: opl.cloud.api.PlanChangeCalculation.period_start:type_name -> google.protobuf.Timestamp
+	751,  // 366: opl.cloud.api.PlanChangeCalculation.period_end:type_name -> google.protobuf.Timestamp
+	751,  // 367: opl.cloud.api.PlanChangeCalculation.planned_effective_at:type_name -> google.protobuf.Timestamp
 	360,  // 368: opl.cloud.api.PlanChangeCalculation.upgrade_proration:type_name -> opl.cloud.api.UpgradeProration
 	361,  // 369: opl.cloud.api.PlanChangeCalculation.next_period:type_name -> opl.cloud.api.NextPeriodPlanQuote
 	172,  // 370: opl.cloud.api.PlanChange.kind:type_name -> opl.cloud.api.PlanChangeKindEnum
 	173,  // 371: opl.cloud.api.PlanChange.status:type_name -> opl.cloud.api.PlanChangeStatusEnum
 	159,  // 372: opl.cloud.api.PlanChange.policy_version:type_name -> opl.cloud.api.PlanChangePolicyVersionEnum
-	749,  // 373: opl.cloud.api.PlanChange.quote_at:type_name -> google.protobuf.Timestamp
-	749,  // 374: opl.cloud.api.PlanChange.period_start:type_name -> google.protobuf.Timestamp
-	749,  // 375: opl.cloud.api.PlanChange.period_end:type_name -> google.protobuf.Timestamp
-	749,  // 376: opl.cloud.api.PlanChange.planned_effective_at:type_name -> google.protobuf.Timestamp
-	749,  // 377: opl.cloud.api.PlanChange.applied_at:type_name -> google.protobuf.Timestamp
+	751,  // 373: opl.cloud.api.PlanChange.quote_at:type_name -> google.protobuf.Timestamp
+	751,  // 374: opl.cloud.api.PlanChange.period_start:type_name -> google.protobuf.Timestamp
+	751,  // 375: opl.cloud.api.PlanChange.period_end:type_name -> google.protobuf.Timestamp
+	751,  // 376: opl.cloud.api.PlanChange.planned_effective_at:type_name -> google.protobuf.Timestamp
+	751,  // 377: opl.cloud.api.PlanChange.applied_at:type_name -> google.protobuf.Timestamp
 	174,  // 378: opl.cloud.api.PlanChange.charge_status:type_name -> opl.cloud.api.PlanChangeChargeStatusEnum
-	749,  // 379: opl.cloud.api.PlanChange.next_period_start:type_name -> google.protobuf.Timestamp
-	749,  // 380: opl.cloud.api.PlanChange.next_period_end:type_name -> google.protobuf.Timestamp
+	751,  // 379: opl.cloud.api.PlanChange.next_period_start:type_name -> google.protobuf.Timestamp
+	751,  // 380: opl.cloud.api.PlanChange.next_period_end:type_name -> google.protobuf.Timestamp
 	175,  // 381: opl.cloud.api.PlanChange.next_period_charge_status:type_name -> opl.cloud.api.PlanChangeNextPeriodChargeStatusEnum
 	176,  // 382: opl.cloud.api.PlanChange.observation_result:type_name -> opl.cloud.api.PlanChangeObservationResultEnum
 	16,   // 383: opl.cloud.api.PlanChange.error_code:type_name -> opl.cloud.api.ErrorCodeEnum
-	749,  // 384: opl.cloud.api.PlanChange.created_at:type_name -> google.protobuf.Timestamp
-	749,  // 385: opl.cloud.api.PlanChange.updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 384: opl.cloud.api.PlanChange.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 385: opl.cloud.api.PlanChange.updated_at:type_name -> google.protobuf.Timestamp
 	177,  // 386: opl.cloud.api.PlanChange.delivery_outcome:type_name -> opl.cloud.api.PlanChangeDeliveryOutcomeEnum
 	178,  // 387: opl.cloud.api.PlanChange.resource_outcome:type_name -> opl.cloud.api.PlanChangeResourceOutcomeEnum
 	179,  // 388: opl.cloud.api.PlanChange.runtime_readback_requirement:type_name -> opl.cloud.api.PlanChangeRuntimeReadbackRequirementEnum
 	180,  // 389: opl.cloud.api.PlanChange.current_requirement_validation:type_name -> opl.cloud.api.PlanChangeCurrentRequirementValidationEnum
 	16,   // 390: opl.cloud.api.PlanChange.risk_code:type_name -> opl.cloud.api.ErrorCodeEnum
-	749,  // 391: opl.cloud.api.PlanChange.last_validated_at:type_name -> google.protobuf.Timestamp
+	751,  // 391: opl.cloud.api.PlanChange.last_validated_at:type_name -> google.protobuf.Timestamp
 	363,  // 392: opl.cloud.api.PlanChangePage.items:type_name -> opl.cloud.api.PlanChange
 	181,  // 393: opl.cloud.api.PlanChangeEvidence.kind:type_name -> opl.cloud.api.PlanChangeEvidenceKindEnum
 	182,  // 394: opl.cloud.api.PlanChangeEvidence.policy_version:type_name -> opl.cloud.api.PlanChangeEvidencePolicyVersionEnum
-	749,  // 395: opl.cloud.api.PlanChangeEvidence.quote_at:type_name -> google.protobuf.Timestamp
-	749,  // 396: opl.cloud.api.PlanChangeEvidence.period_start:type_name -> google.protobuf.Timestamp
-	749,  // 397: opl.cloud.api.PlanChangeEvidence.period_end:type_name -> google.protobuf.Timestamp
-	749,  // 398: opl.cloud.api.PlanChangeEvidence.applied_at:type_name -> google.protobuf.Timestamp
+	751,  // 395: opl.cloud.api.PlanChangeEvidence.quote_at:type_name -> google.protobuf.Timestamp
+	751,  // 396: opl.cloud.api.PlanChangeEvidence.period_start:type_name -> google.protobuf.Timestamp
+	751,  // 397: opl.cloud.api.PlanChangeEvidence.period_end:type_name -> google.protobuf.Timestamp
+	751,  // 398: opl.cloud.api.PlanChangeEvidence.applied_at:type_name -> google.protobuf.Timestamp
 	183,  // 399: opl.cloud.api.PlanChangeEvidence.outcome:type_name -> opl.cloud.api.PlanChangeEvidenceOutcomeEnum
 	184,  // 400: opl.cloud.api.PlanChangeEvidence.delivery_outcome:type_name -> opl.cloud.api.PlanChangeEvidenceDeliveryOutcomeEnum
 	185,  // 401: opl.cloud.api.PlanChangeEvidence.resource_outcome:type_name -> opl.cloud.api.PlanChangeEvidenceResourceOutcomeEnum
 	186,  // 402: opl.cloud.api.PlanChangeEvidence.runtime_readback_requirement:type_name -> opl.cloud.api.PlanChangeEvidenceRuntimeReadbackRequirementEnum
 	187,  // 403: opl.cloud.api.SupplementalRefundEvidence.purpose:type_name -> opl.cloud.api.SupplementalRefundEvidencePurposeEnum
 	188,  // 404: opl.cloud.api.SupplementalRefundEvidence.policy_version:type_name -> opl.cloud.api.SupplementalRefundEvidencePolicyVersionEnum
-	749,  // 405: opl.cloud.api.SupplementalRefundEvidence.coverage_start:type_name -> google.protobuf.Timestamp
-	749,  // 406: opl.cloud.api.SupplementalRefundEvidence.coverage_end:type_name -> google.protobuf.Timestamp
-	749,  // 407: opl.cloud.api.SupplementalRefundEvidence.delete_confirmed_at:type_name -> google.protobuf.Timestamp
+	751,  // 405: opl.cloud.api.SupplementalRefundEvidence.coverage_start:type_name -> google.protobuf.Timestamp
+	751,  // 406: opl.cloud.api.SupplementalRefundEvidence.coverage_end:type_name -> google.protobuf.Timestamp
+	751,  // 407: opl.cloud.api.SupplementalRefundEvidence.delete_confirmed_at:type_name -> google.protobuf.Timestamp
 	196,  // 408: opl.cloud.api.GetLoginContextRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 409: opl.cloud.api.LoginRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	201,  // 410: opl.cloud.api.LoginRpcRequest.body:type_name -> opl.cloud.api.LoginRequest
@@ -62080,7 +62261,7 @@ var file_internal_proto_depIdxs = []int32{
 	196,  // 490: opl.cloud.api.RestoreWorkspaceRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	264,  // 491: opl.cloud.api.RestoreWorkspaceRpcRequest.body:type_name -> opl.cloud.api.ApplyQuoteRequest
 	196,  // 492: opl.cloud.api.GetArchiveDownloadLinkRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	749,  // 493: opl.cloud.api.WorkspaceArchiveDownloadLink.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 493: opl.cloud.api.WorkspaceArchiveDownloadLink.expires_at:type_name -> google.protobuf.Timestamp
 	196,  // 494: opl.cloud.api.ReviveWorkspaceRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	264,  // 495: opl.cloud.api.ReviveWorkspaceRpcRequest.body:type_name -> opl.cloud.api.ApplyQuoteRequest
 	196,  // 496: opl.cloud.api.GetSubscriptionRpcRequest.context:type_name -> opl.cloud.api.CallContext
@@ -62091,8 +62272,8 @@ var file_internal_proto_depIdxs = []int32{
 	21,   // 501: opl.cloud.api.GetOperationRpcRequest.owner:type_name -> opl.cloud.api.OperationOwnerEnum
 	196,  // 502: opl.cloud.api.GetWalletRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 503: opl.cloud.api.ListUsageRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	749,  // 504: opl.cloud.api.ListUsageRpcRequest.query_from:type_name -> google.protobuf.Timestamp
-	749,  // 505: opl.cloud.api.ListUsageRpcRequest.query_until:type_name -> google.protobuf.Timestamp
+	751,  // 504: opl.cloud.api.ListUsageRpcRequest.query_from:type_name -> google.protobuf.Timestamp
+	751,  // 505: opl.cloud.api.ListUsageRpcRequest.query_until:type_name -> google.protobuf.Timestamp
 	196,  // 506: opl.cloud.api.GetUsageSummaryRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 507: opl.cloud.api.ListGatewayKeysRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 508: opl.cloud.api.CreateGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
@@ -62110,27 +62291,27 @@ var file_internal_proto_depIdxs = []int32{
 	196,  // 520: opl.cloud.api.ListWorkspacePurchaseEligibilityRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	450,  // 521: opl.cloud.api.WorkspacePurchaseEligibilityList.items:type_name -> opl.cloud.api.WorkspacePurchaseEligibilityReadback
 	453,  // 522: opl.cloud.api.IssueServiceGrantRpcRequest.body:type_name -> opl.cloud.api.ServiceGrantRequest
-	749,  // 523: opl.cloud.api.ServiceGrantResponse.expires_at:type_name -> google.protobuf.Timestamp
-	750,  // 524: opl.cloud.api.ServiceGrantResponse.limits:type_name -> google.protobuf.Struct
+	751,  // 523: opl.cloud.api.ServiceGrantResponse.expires_at:type_name -> google.protobuf.Timestamp
+	752,  // 524: opl.cloud.api.ServiceGrantResponse.limits:type_name -> google.protobuf.Struct
 	457,  // 525: opl.cloud.api.ServiceGrantJWKSResponse.keys:type_name -> opl.cloud.api.ServiceGrantJWK
-	750,  // 526: opl.cloud.api.SetServiceEntitlementRequest.limits:type_name -> google.protobuf.Struct
-	749,  // 527: opl.cloud.api.SetServiceEntitlementRequest.expires_at:type_name -> google.protobuf.Timestamp
+	752,  // 526: opl.cloud.api.SetServiceEntitlementRequest.limits:type_name -> google.protobuf.Struct
+	751,  // 527: opl.cloud.api.SetServiceEntitlementRequest.expires_at:type_name -> google.protobuf.Timestamp
 	196,  // 528: opl.cloud.api.SetServiceEntitlementRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	459,  // 529: opl.cloud.api.SetServiceEntitlementRpcRequest.body:type_name -> opl.cloud.api.SetServiceEntitlementRequest
-	750,  // 530: opl.cloud.api.ServiceEntitlementCommand.limits:type_name -> google.protobuf.Struct
-	749,  // 531: opl.cloud.api.ServiceEntitlementCommand.expires_at:type_name -> google.protobuf.Timestamp
+	752,  // 530: opl.cloud.api.ServiceEntitlementCommand.limits:type_name -> google.protobuf.Struct
+	751,  // 531: opl.cloud.api.ServiceEntitlementCommand.expires_at:type_name -> google.protobuf.Timestamp
 	196,  // 532: opl.cloud.api.ListServiceEntitlementsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	750,  // 533: opl.cloud.api.ServiceEntitlementReadback.limits:type_name -> google.protobuf.Struct
-	749,  // 534: opl.cloud.api.ServiceEntitlementReadback.expires_at:type_name -> google.protobuf.Timestamp
-	749,  // 535: opl.cloud.api.ServiceEntitlementReadback.updated_at:type_name -> google.protobuf.Timestamp
+	752,  // 533: opl.cloud.api.ServiceEntitlementReadback.limits:type_name -> google.protobuf.Struct
+	751,  // 534: opl.cloud.api.ServiceEntitlementReadback.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 535: opl.cloud.api.ServiceEntitlementReadback.updated_at:type_name -> google.protobuf.Timestamp
 	463,  // 536: opl.cloud.api.ServiceEntitlementList.items:type_name -> opl.cloud.api.ServiceEntitlementReadback
 	196,  // 537: opl.cloud.api.SetPlatformAdminRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	465,  // 538: opl.cloud.api.SetPlatformAdminRpcRequest.body:type_name -> opl.cloud.api.SetPlatformAdminRequest
 	196,  // 539: opl.cloud.api.ListOperatorAccountsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	749,  // 540: opl.cloud.api.OperatorPackageEntitlement.expires_at:type_name -> google.protobuf.Timestamp
-	749,  // 541: opl.cloud.api.OperatorPackageEntitlement.updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 540: opl.cloud.api.OperatorPackageEntitlement.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 541: opl.cloud.api.OperatorPackageEntitlement.updated_at:type_name -> google.protobuf.Timestamp
 	469,  // 542: opl.cloud.api.OperatorGatewayAccount.usage_by_platform:type_name -> opl.cloud.api.OperatorGatewayPlatformUsage
-	749,  // 543: opl.cloud.api.OperatorGatewayAccount.gateway_updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 543: opl.cloud.api.OperatorGatewayAccount.gateway_updated_at:type_name -> google.protobuf.Timestamp
 	470,  // 544: opl.cloud.api.OperatorGatewayAccount.package_entitlements:type_name -> opl.cloud.api.OperatorPackageEntitlement
 	471,  // 545: opl.cloud.api.OperatorGatewayAccountPage.items:type_name -> opl.cloud.api.OperatorGatewayAccount
 	472,  // 546: opl.cloud.api.OperatorGatewayAccountPage.summary:type_name -> opl.cloud.api.OperatorAccountSegmentSummary
@@ -62146,11 +62327,11 @@ var file_internal_proto_depIdxs = []int32{
 	196,  // 556: opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	488,  // 557: opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest.body:type_name -> opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRequest
 	196,  // 558: opl.cloud.api.ReadCallerLinkRelayEntitlementRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	749,  // 559: opl.cloud.api.LinkRelayEntitlementReadback.updated_at:type_name -> google.protobuf.Timestamp
-	749,  // 560: opl.cloud.api.SetPackageEntitlementRequest.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 559: opl.cloud.api.LinkRelayEntitlementReadback.updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 560: opl.cloud.api.SetPackageEntitlementRequest.expires_at:type_name -> google.protobuf.Timestamp
 	196,  // 561: opl.cloud.api.SetPackageEntitlementRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	494,  // 562: opl.cloud.api.SetPackageEntitlementRpcRequest.body:type_name -> opl.cloud.api.SetPackageEntitlementRequest
-	749,  // 563: opl.cloud.api.PackageEntitlementCommand.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 563: opl.cloud.api.PackageEntitlementCommand.expires_at:type_name -> google.protobuf.Timestamp
 	196,  // 564: opl.cloud.api.ListCallerPackageEntitlementsRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	470,  // 565: opl.cloud.api.CallerPackageEntitlementsReadback.items:type_name -> opl.cloud.api.OperatorPackageEntitlement
 	196,  // 566: opl.cloud.api.ListCallerServiceEntitlementsRpcRequest.context:type_name -> opl.cloud.api.CallContext
@@ -62246,7 +62427,7 @@ var file_internal_proto_depIdxs = []int32{
 	558,  // 656: opl.cloud.api.ReferenceClaimRequest.target:type_name -> opl.cloud.api.ReferenceTarget
 	17,   // 657: opl.cloud.api.ReferenceClaimRequest.claimant_owner:type_name -> opl.cloud.api.OwnerEnum
 	17,   // 658: opl.cloud.api.OwnerCommitEvidence.owner:type_name -> opl.cloud.api.OwnerEnum
-	749,  // 659: opl.cloud.api.OwnerCommitEvidence.accepted_at:type_name -> google.protobuf.Timestamp
+	751,  // 659: opl.cloud.api.OwnerCommitEvidence.accepted_at:type_name -> google.protobuf.Timestamp
 	573,  // 660: opl.cloud.api.OwnerCommitEvidence.scope:type_name -> opl.cloud.api.AuthorizationScope
 	22,   // 661: opl.cloud.api.OwnerCommitEvidence.accepted_action:type_name -> opl.cloud.api.AuthorizationActionEnum
 	574,  // 662: opl.cloud.api.OwnerCommitEvidence.authorization_resource:type_name -> opl.cloud.api.AuthorizationResource
@@ -62260,13 +62441,13 @@ var file_internal_proto_depIdxs = []int32{
 	558,  // 670: opl.cloud.api.ReferenceClaim.target:type_name -> opl.cloud.api.ReferenceTarget
 	17,   // 671: opl.cloud.api.ReferenceClaim.claimant_owner:type_name -> opl.cloud.api.OwnerEnum
 	2,    // 672: opl.cloud.api.ReferenceClaim.state:type_name -> opl.cloud.api.ReferenceClaimState
-	749,  // 673: opl.cloud.api.ReferenceClaim.acquired_at:type_name -> google.protobuf.Timestamp
-	749,  // 674: opl.cloud.api.ReferenceClaim.released_at:type_name -> google.protobuf.Timestamp
+	751,  // 673: opl.cloud.api.ReferenceClaim.acquired_at:type_name -> google.protobuf.Timestamp
+	751,  // 674: opl.cloud.api.ReferenceClaim.released_at:type_name -> google.protobuf.Timestamp
 	196,  // 675: opl.cloud.api.ReadClaimUsageRequest.context:type_name -> opl.cloud.api.CallContext
 	17,   // 676: opl.cloud.api.ClaimUsageEvidence.owner:type_name -> opl.cloud.api.OwnerEnum
 	24,   // 677: opl.cloud.api.ClaimUsageEvidence.operation_status:type_name -> opl.cloud.api.OperationStatusEnum
 	1,    // 678: opl.cloud.api.ClaimUsageEvidence.outcome:type_name -> opl.cloud.api.Observation
-	749,  // 679: opl.cloud.api.ClaimUsageEvidence.observed_at:type_name -> google.protobuf.Timestamp
+	751,  // 679: opl.cloud.api.ClaimUsageEvidence.observed_at:type_name -> google.protobuf.Timestamp
 	196,  // 680: opl.cloud.api.ResolvePublisherContractRequest.context:type_name -> opl.cloud.api.CallContext
 	324,  // 681: opl.cloud.api.ResolvePublisherContractRequest.reference:type_name -> opl.cloud.api.PublisherContractReference
 	324,  // 682: opl.cloud.api.ResolvedPublisherContract.reference:type_name -> opl.cloud.api.PublisherContractReference
@@ -62294,8 +62475,8 @@ var file_internal_proto_depIdxs = []int32{
 	17,   // 704: opl.cloud.api.AuthorizationDecision.audience_owner:type_name -> opl.cloud.api.OwnerEnum
 	22,   // 705: opl.cloud.api.AuthorizationDecision.action:type_name -> opl.cloud.api.AuthorizationActionEnum
 	574,  // 706: opl.cloud.api.AuthorizationDecision.resource:type_name -> opl.cloud.api.AuthorizationResource
-	749,  // 707: opl.cloud.api.AuthorizationDecision.issued_at:type_name -> google.protobuf.Timestamp
-	749,  // 708: opl.cloud.api.AuthorizationDecision.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 707: opl.cloud.api.AuthorizationDecision.issued_at:type_name -> google.protobuf.Timestamp
+	751,  // 708: opl.cloud.api.AuthorizationDecision.expires_at:type_name -> google.protobuf.Timestamp
 	16,   // 709: opl.cloud.api.AuthorizationDecision.denial_code:type_name -> opl.cloud.api.ErrorCodeEnum
 	17,   // 710: opl.cloud.api.GetAuthorizationContextRequest.expected_audience_owner:type_name -> opl.cloud.api.OwnerEnum
 	22,   // 711: opl.cloud.api.GetAuthorizationContextRequest.expected_action:type_name -> opl.cloud.api.AuthorizationActionEnum
@@ -62307,18 +62488,18 @@ var file_internal_proto_depIdxs = []int32{
 	22,   // 717: opl.cloud.api.AcceptedOperationGrant.accepted_action:type_name -> opl.cloud.api.AuthorizationActionEnum
 	22,   // 718: opl.cloud.api.AcceptedOperationGrant.allowed_actions:type_name -> opl.cloud.api.AuthorizationActionEnum
 	7,    // 719: opl.cloud.api.AcceptedOperationGrant.mode:type_name -> opl.cloud.api.AcceptedGrantMode
-	749,  // 720: opl.cloud.api.AcceptedOperationGrant.issued_at:type_name -> google.protobuf.Timestamp
-	749,  // 721: opl.cloud.api.AcceptedOperationGrant.expires_at:type_name -> google.protobuf.Timestamp
-	749,  // 722: opl.cloud.api.AcceptedOperationGrant.revoked_at:type_name -> google.protobuf.Timestamp
-	749,  // 723: opl.cloud.api.AcceptedOperationGrant.obligation_completed_at:type_name -> google.protobuf.Timestamp
+	751,  // 720: opl.cloud.api.AcceptedOperationGrant.issued_at:type_name -> google.protobuf.Timestamp
+	751,  // 721: opl.cloud.api.AcceptedOperationGrant.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 722: opl.cloud.api.AcceptedOperationGrant.revoked_at:type_name -> google.protobuf.Timestamp
+	751,  // 723: opl.cloud.api.AcceptedOperationGrant.obligation_completed_at:type_name -> google.protobuf.Timestamp
 	17,   // 724: opl.cloud.api.ReadOwnerCommitRequest.owner:type_name -> opl.cloud.api.OwnerEnum
 	196,  // 725: opl.cloud.api.ReadRenewalConsentRequest.context:type_name -> opl.cloud.api.CallContext
-	749,  // 726: opl.cloud.api.RenewalConsentReadback.accepted_at:type_name -> google.protobuf.Timestamp
+	751,  // 726: opl.cloud.api.RenewalConsentReadback.accepted_at:type_name -> google.protobuf.Timestamp
 	1,    // 727: opl.cloud.api.RenewalConsentReadback.outcome:type_name -> opl.cloud.api.Observation
 	196,  // 728: opl.cloud.api.AdmissionRequest.context:type_name -> opl.cloud.api.CallContext
 	250,  // 729: opl.cloud.api.AdmissionRequest.model_selections:type_name -> opl.cloud.api.ModelSelection
 	1,    // 730: opl.cloud.api.AdmissionResult.outcome:type_name -> opl.cloud.api.Observation
-	749,  // 731: opl.cloud.api.AdmissionResult.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 731: opl.cloud.api.AdmissionResult.expires_at:type_name -> google.protobuf.Timestamp
 	196,  // 732: opl.cloud.api.AcceptQuoteRequest.context:type_name -> opl.cloud.api.CallContext
 	254,  // 733: opl.cloud.api.QuoteAcceptance.quote:type_name -> opl.cloud.api.Quote
 	605,  // 734: opl.cloud.api.QuoteAcceptance.resource_plan:type_name -> opl.cloud.api.ResourcePlanSnapshot
@@ -62329,29 +62510,29 @@ var file_internal_proto_depIdxs = []int32{
 	196,  // 739: opl.cloud.api.GetSelfUserIdentityRequest.context:type_name -> opl.cloud.api.CallContext
 	8,    // 740: opl.cloud.api.UserIdentityReadback.status:type_name -> opl.cloud.api.UserExternalBindingReadbackStatusEnum
 	9,    // 741: opl.cloud.api.UserIdentityReadback.verification:type_name -> opl.cloud.api.UserExternalBindingReadbackVerificationEnum
-	749,  // 742: opl.cloud.api.UserIdentityReadback.verified_at:type_name -> google.protobuf.Timestamp
+	751,  // 742: opl.cloud.api.UserIdentityReadback.verified_at:type_name -> google.protobuf.Timestamp
 	8,    // 743: opl.cloud.api.UserExternalBindingReadback.status:type_name -> opl.cloud.api.UserExternalBindingReadbackStatusEnum
 	9,    // 744: opl.cloud.api.UserExternalBindingReadback.verification:type_name -> opl.cloud.api.UserExternalBindingReadbackVerificationEnum
-	749,  // 745: opl.cloud.api.UserExternalBindingReadback.verified_at:type_name -> google.protobuf.Timestamp
-	749,  // 746: opl.cloud.api.UserExternalBindingReadback.created_at:type_name -> google.protobuf.Timestamp
-	749,  // 747: opl.cloud.api.UserExternalBindingReadback.updated_at:type_name -> google.protobuf.Timestamp
-	749,  // 748: opl.cloud.api.UserExternalBindingReadback.destination_verified_at:type_name -> google.protobuf.Timestamp
+	751,  // 745: opl.cloud.api.UserExternalBindingReadback.verified_at:type_name -> google.protobuf.Timestamp
+	751,  // 746: opl.cloud.api.UserExternalBindingReadback.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 747: opl.cloud.api.UserExternalBindingReadback.updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 748: opl.cloud.api.UserExternalBindingReadback.destination_verified_at:type_name -> google.protobuf.Timestamp
 	196,  // 749: opl.cloud.api.WalletBindingCommand.context:type_name -> opl.cloud.api.CallContext
 	1,    // 750: opl.cloud.api.WalletBindingReadback.outcome:type_name -> opl.cloud.api.Observation
 	196,  // 751: opl.cloud.api.WalletDebitCommand.context:type_name -> opl.cloud.api.CallContext
 	85,   // 752: opl.cloud.api.WalletDebitCommand.purpose:type_name -> opl.cloud.api.WalletOperationPurposeEnum
-	749,  // 753: opl.cloud.api.WalletDebitCommand.coverage_start:type_name -> google.protobuf.Timestamp
-	749,  // 754: opl.cloud.api.WalletDebitCommand.coverage_end:type_name -> google.protobuf.Timestamp
+	751,  // 753: opl.cloud.api.WalletDebitCommand.coverage_start:type_name -> google.protobuf.Timestamp
+	751,  // 754: opl.cloud.api.WalletDebitCommand.coverage_end:type_name -> google.protobuf.Timestamp
 	196,  // 755: opl.cloud.api.WalletRefundCommand.context:type_name -> opl.cloud.api.CallContext
 	196,  // 756: opl.cloud.api.WalletReadbackRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 757: opl.cloud.api.ManagedKeyCommand.context:type_name -> opl.cloud.api.CallContext
-	749,  // 758: opl.cloud.api.ManagedKeyBinding.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 758: opl.cloud.api.ManagedKeyBinding.expires_at:type_name -> google.protobuf.Timestamp
 	196,  // 759: opl.cloud.api.ManagedKeyRevoke.context:type_name -> opl.cloud.api.CallContext
 	196,  // 760: opl.cloud.api.ManagedKeyReadCommand.context:type_name -> opl.cloud.api.CallContext
 	196,  // 761: opl.cloud.api.ManagedKeyLifecycleCommand.context:type_name -> opl.cloud.api.CallContext
 	10,   // 762: opl.cloud.api.ManagedKeyLifecycleReadback.state:type_name -> opl.cloud.api.ManagedKeyLifecycleState
 	1,    // 763: opl.cloud.api.ManagedKeyLifecycleReadback.outcome:type_name -> opl.cloud.api.Observation
-	749,  // 764: opl.cloud.api.ManagedKeyLifecycleReadback.updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 764: opl.cloud.api.ManagedKeyLifecycleReadback.updated_at:type_name -> google.protobuf.Timestamp
 	196,  // 765: opl.cloud.api.ResourceAdmissionRequest.context:type_name -> opl.cloud.api.CallContext
 	605,  // 766: opl.cloud.api.ResourceAdmissionRequest.plan:type_name -> opl.cloud.api.ResourcePlanSnapshot
 	196,  // 767: opl.cloud.api.EnsureResourcesCommand.context:type_name -> opl.cloud.api.CallContext
@@ -62366,7 +62547,7 @@ var file_internal_proto_depIdxs = []int32{
 	196,  // 776: opl.cloud.api.ResourceReadbackRequest.context:type_name -> opl.cloud.api.CallContext
 	1,    // 777: opl.cloud.api.ResourceReadback.outcome:type_name -> opl.cloud.api.Observation
 	612,  // 778: opl.cloud.api.ResourceReadback.resources:type_name -> opl.cloud.api.ResourceFact
-	749,  // 779: opl.cloud.api.ResourceReadback.observed_at:type_name -> google.protobuf.Timestamp
+	751,  // 779: opl.cloud.api.ResourceReadback.observed_at:type_name -> google.protobuf.Timestamp
 	613,  // 780: opl.cloud.api.ResourceReadback.execution_resources:type_name -> opl.cloud.api.ResourceExecutionBinding
 	615,  // 781: opl.cloud.api.ResourceReadback.application_placement:type_name -> opl.cloud.api.ApplicationExecutionPlacement
 	196,  // 782: opl.cloud.api.SecretBindingCommand.context:type_name -> opl.cloud.api.CallContext
@@ -62377,14 +62558,14 @@ var file_internal_proto_depIdxs = []int32{
 	196,  // 787: opl.cloud.api.PreflightCapacityRequest.context:type_name -> opl.cloud.api.CallContext
 	605,  // 788: opl.cloud.api.PreflightCapacityRequest.plan:type_name -> opl.cloud.api.ResourcePlanSnapshot
 	1,    // 789: opl.cloud.api.PreflightCapacityResponse.outcome:type_name -> opl.cloud.api.Observation
-	749,  // 790: opl.cloud.api.PreflightCapacityResponse.observed_at:type_name -> google.protobuf.Timestamp
-	745,  // 791: opl.cloud.api.PreflightCapacityResponse.zone_availability:type_name -> opl.cloud.api.ServerlessCapacityZone
+	751,  // 790: opl.cloud.api.PreflightCapacityResponse.observed_at:type_name -> google.protobuf.Timestamp
+	747,  // 791: opl.cloud.api.PreflightCapacityResponse.zone_availability:type_name -> opl.cloud.api.ServerlessCapacityZone
 	196,  // 792: opl.cloud.api.StopResourcesCommand.context:type_name -> opl.cloud.api.CallContext
 	196,  // 793: opl.cloud.api.StartResourcesCommand.context:type_name -> opl.cloud.api.CallContext
 	196,  // 794: opl.cloud.api.ArchiveResourcesCommand.context:type_name -> opl.cloud.api.CallContext
 	196,  // 795: opl.cloud.api.RestoreResourcesCommand.context:type_name -> opl.cloud.api.CallContext
 	196,  // 796: opl.cloud.api.GetArchiveDownloadUrlRequest.context:type_name -> opl.cloud.api.CallContext
-	749,  // 797: opl.cloud.api.ArchiveDownloadUrlReadback.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 797: opl.cloud.api.ArchiveDownloadUrlReadback.expires_at:type_name -> google.protobuf.Timestamp
 	1,    // 798: opl.cloud.api.ArchiveDownloadUrlReadback.outcome:type_name -> opl.cloud.api.Observation
 	196,  // 799: opl.cloud.api.RuntimeReservationCommand.context:type_name -> opl.cloud.api.CallContext
 	311,  // 800: opl.cloud.api.RuntimeReservationCommand.artifact:type_name -> opl.cloud.api.ArtifactReference
@@ -62401,19 +62582,19 @@ var file_internal_proto_depIdxs = []int32{
 	11,   // 811: opl.cloud.api.RuntimeReadback.state:type_name -> opl.cloud.api.AgentRuntimeObservationState
 	311,  // 812: opl.cloud.api.RuntimeReadback.artifact:type_name -> opl.cloud.api.ArtifactReference
 	1,    // 813: opl.cloud.api.RuntimeReadback.outcome:type_name -> opl.cloud.api.Observation
-	749,  // 814: opl.cloud.api.RuntimeReadback.observed_at:type_name -> google.protobuf.Timestamp
+	751,  // 814: opl.cloud.api.RuntimeReadback.observed_at:type_name -> google.protobuf.Timestamp
 	354,  // 815: opl.cloud.api.RuntimeReadback.application_entry:type_name -> opl.cloud.api.WorkspaceApplicationEntry
-	749,  // 816: opl.cloud.api.RuntimeReadback.first_fulfilled_at:type_name -> google.protobuf.Timestamp
+	751,  // 816: opl.cloud.api.RuntimeReadback.first_fulfilled_at:type_name -> google.protobuf.Timestamp
 	196,  // 817: opl.cloud.api.RuntimeReloadCommand.context:type_name -> opl.cloud.api.CallContext
 	250,  // 818: opl.cloud.api.RuntimeReloadCommand.selections:type_name -> opl.cloud.api.ModelSelection
 	632,  // 819: opl.cloud.api.RuntimeReloadCommand.managed_key_binding:type_name -> opl.cloud.api.RuntimeManagedKeyBinding
 	196,  // 820: opl.cloud.api.RuntimeStopCommand.context:type_name -> opl.cloud.api.CallContext
 	196,  // 821: opl.cloud.api.DrainDeliveryCommand.context:type_name -> opl.cloud.api.CallContext
 	1,    // 822: opl.cloud.api.DeliveryDrainReadback.outcome:type_name -> opl.cloud.api.Observation
-	749,  // 823: opl.cloud.api.DeliveryDrainReadback.observed_at:type_name -> google.protobuf.Timestamp
+	751,  // 823: opl.cloud.api.DeliveryDrainReadback.observed_at:type_name -> google.protobuf.Timestamp
 	196,  // 824: opl.cloud.api.RestoreDeliveryCommand.context:type_name -> opl.cloud.api.CallContext
 	1,    // 825: opl.cloud.api.DeliveryRestoreReadback.outcome:type_name -> opl.cloud.api.Observation
-	749,  // 826: opl.cloud.api.DeliveryRestoreReadback.observed_at:type_name -> google.protobuf.Timestamp
+	751,  // 826: opl.cloud.api.DeliveryRestoreReadback.observed_at:type_name -> google.protobuf.Timestamp
 	196,  // 827: opl.cloud.api.ReadApplicationCredentialsRequest.context:type_name -> opl.cloud.api.CallContext
 	643,  // 828: opl.cloud.api.RouteRevisionPrecondition.require_absent:type_name -> opl.cloud.api.RouteAbsence
 	196,  // 829: opl.cloud.api.FenceRouteEpochCommand.context:type_name -> opl.cloud.api.CallContext
@@ -62424,7 +62605,7 @@ var file_internal_proto_depIdxs = []int32{
 	196,  // 834: opl.cloud.api.RouteRollbackCommand.context:type_name -> opl.cloud.api.CallContext
 	644,  // 835: opl.cloud.api.RouteRollbackCommand.revision_precondition:type_name -> opl.cloud.api.RouteRevisionPrecondition
 	1,    // 836: opl.cloud.api.RouteReadback.observation:type_name -> opl.cloud.api.Observation
-	749,  // 837: opl.cloud.api.RouteReadback.observed_at:type_name -> google.protobuf.Timestamp
+	751,  // 837: opl.cloud.api.RouteReadback.observed_at:type_name -> google.protobuf.Timestamp
 	16,   // 838: opl.cloud.api.RouteReadback.error_code:type_name -> opl.cloud.api.ErrorCodeEnum
 	196,  // 839: opl.cloud.api.TenantWorkspaceLifecycleCommand.context:type_name -> opl.cloud.api.CallContext
 	349,  // 840: opl.cloud.api.TenantWorkspaceLifecycleReadback.workspace_actions:type_name -> opl.cloud.api.TenantWorkspaceAction
@@ -62450,18 +62631,18 @@ var file_internal_proto_depIdxs = []int32{
 	275,  // 860: opl.cloud.api.GatewayWalletAdjustmentReceiptEvidence.receipt:type_name -> opl.cloud.api.Receipt
 	268,  // 861: opl.cloud.api.GatewayWalletAdjustmentReceiptEvidence.wallet_operation:type_name -> opl.cloud.api.WalletOperation
 	196,  // 862: opl.cloud.api.ReadSubscriptionPlanStateRequest.context:type_name -> opl.cloud.api.CallContext
-	749,  // 863: opl.cloud.api.SubscriptionPlanState.period_start:type_name -> google.protobuf.Timestamp
-	749,  // 864: opl.cloud.api.SubscriptionPlanState.period_end:type_name -> google.protobuf.Timestamp
-	749,  // 865: opl.cloud.api.SubscriptionPlanState.next_period_start:type_name -> google.protobuf.Timestamp
-	749,  // 866: opl.cloud.api.SubscriptionPlanState.next_period_end:type_name -> google.protobuf.Timestamp
+	751,  // 863: opl.cloud.api.SubscriptionPlanState.period_start:type_name -> google.protobuf.Timestamp
+	751,  // 864: opl.cloud.api.SubscriptionPlanState.period_end:type_name -> google.protobuf.Timestamp
+	751,  // 865: opl.cloud.api.SubscriptionPlanState.next_period_start:type_name -> google.protobuf.Timestamp
+	751,  // 866: opl.cloud.api.SubscriptionPlanState.next_period_end:type_name -> google.protobuf.Timestamp
 	81,   // 867: opl.cloud.api.SubscriptionPlanState.renewal_mode:type_name -> opl.cloud.api.SubscriptionRenewalModeEnum
 	1,    // 868: opl.cloud.api.SubscriptionPlanState.outcome:type_name -> opl.cloud.api.Observation
 	681,  // 869: opl.cloud.api.SubscriptionPlanState.source_financial_snapshot:type_name -> opl.cloud.api.SourceFinancialSnapshot
 	196,  // 870: opl.cloud.api.ReadPlanChangeRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 871: opl.cloud.api.ReadNextPeriodObligationRequest.context:type_name -> opl.cloud.api.CallContext
-	749,  // 872: opl.cloud.api.ReadNextPeriodObligationRequest.period_start:type_name -> google.protobuf.Timestamp
-	749,  // 873: opl.cloud.api.NextPeriodObligation.period_start:type_name -> google.protobuf.Timestamp
-	749,  // 874: opl.cloud.api.NextPeriodObligation.period_end:type_name -> google.protobuf.Timestamp
+	751,  // 872: opl.cloud.api.ReadNextPeriodObligationRequest.period_start:type_name -> google.protobuf.Timestamp
+	751,  // 873: opl.cloud.api.NextPeriodObligation.period_start:type_name -> google.protobuf.Timestamp
+	751,  // 874: opl.cloud.api.NextPeriodObligation.period_end:type_name -> google.protobuf.Timestamp
 	12,   // 875: opl.cloud.api.NextPeriodObligation.status:type_name -> opl.cloud.api.PeriodObligationStatus
 	1,    // 876: opl.cloud.api.NextPeriodObligation.outcome:type_name -> opl.cloud.api.Observation
 	196,  // 877: opl.cloud.api.ReadPlanChangeFailureRequest.context:type_name -> opl.cloud.api.CallContext
@@ -62470,18 +62651,18 @@ var file_internal_proto_depIdxs = []int32{
 	605,  // 880: opl.cloud.api.ApprovedPlanTransition.source:type_name -> opl.cloud.api.ResourcePlanSnapshot
 	605,  // 881: opl.cloud.api.ApprovedPlanTransition.target:type_name -> opl.cloud.api.ResourcePlanSnapshot
 	13,   // 882: opl.cloud.api.ApprovedPlanTransition.reversibility:type_name -> opl.cloud.api.TransitionReversibility
-	749,  // 883: opl.cloud.api.ApprovedPlanTransition.observed_at:type_name -> google.protobuf.Timestamp
-	749,  // 884: opl.cloud.api.ApprovedPlanTransition.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 883: opl.cloud.api.ApprovedPlanTransition.observed_at:type_name -> google.protobuf.Timestamp
+	751,  // 884: opl.cloud.api.ApprovedPlanTransition.expires_at:type_name -> google.protobuf.Timestamp
 	1,    // 885: opl.cloud.api.ApprovedPlanTransition.outcome:type_name -> opl.cloud.api.Observation
 	678,  // 886: opl.cloud.api.ApprovedPlanTransition.execution_plan:type_name -> opl.cloud.api.ProviderPlanChangeExecutionPlanReference
 	667,  // 887: opl.cloud.api.PlanChangeFundingEvidence.confirmed_charge:type_name -> opl.cloud.api.ConfirmedPlanChangeCharge
 	668,  // 888: opl.cloud.api.PlanChangeFundingEvidence.zero_amount:type_name -> opl.cloud.api.ZeroAmountPlanChangeEvidence
 	196,  // 889: opl.cloud.api.PlanChangeSupplementChargeCommand.context:type_name -> opl.cloud.api.CallContext
-	749,  // 890: opl.cloud.api.PlanChangeSupplementChargeCommand.coverage_start:type_name -> google.protobuf.Timestamp
-	749,  // 891: opl.cloud.api.PlanChangeSupplementChargeCommand.coverage_end:type_name -> google.protobuf.Timestamp
+	751,  // 890: opl.cloud.api.PlanChangeSupplementChargeCommand.coverage_start:type_name -> google.protobuf.Timestamp
+	751,  // 891: opl.cloud.api.PlanChangeSupplementChargeCommand.coverage_end:type_name -> google.protobuf.Timestamp
 	196,  // 892: opl.cloud.api.ScheduledPeriodChargeCommand.context:type_name -> opl.cloud.api.CallContext
-	749,  // 893: opl.cloud.api.ScheduledPeriodChargeCommand.period_start:type_name -> google.protobuf.Timestamp
-	749,  // 894: opl.cloud.api.ScheduledPeriodChargeCommand.period_end:type_name -> google.protobuf.Timestamp
+	751,  // 893: opl.cloud.api.ScheduledPeriodChargeCommand.period_start:type_name -> google.protobuf.Timestamp
+	751,  // 894: opl.cloud.api.ScheduledPeriodChargeCommand.period_end:type_name -> google.protobuf.Timestamp
 	196,  // 895: opl.cloud.api.PlanChangeFailureRefundCommand.context:type_name -> opl.cloud.api.CallContext
 	367,  // 896: opl.cloud.api.PlanChangeFailureRefundCommand.evidence:type_name -> opl.cloud.api.SupplementalRefundEvidence
 	196,  // 897: opl.cloud.api.SupplementDeletionRefundCommand.context:type_name -> opl.cloud.api.CallContext
@@ -62506,18 +62687,18 @@ var file_internal_proto_depIdxs = []int32{
 	605,  // 916: opl.cloud.api.ProviderPlanChangeExecutionPlan.source:type_name -> opl.cloud.api.ResourcePlanSnapshot
 	605,  // 917: opl.cloud.api.ProviderPlanChangeExecutionPlan.target:type_name -> opl.cloud.api.ResourcePlanSnapshot
 	15,   // 918: opl.cloud.api.ProviderPlanChangeExecutionPlan.storage_action:type_name -> opl.cloud.api.PlanChangeStorageAction
-	749,  // 919: opl.cloud.api.ProviderPlanChangeExecutionPlan.approved_at:type_name -> google.protobuf.Timestamp
-	749,  // 920: opl.cloud.api.WalletOperationObservedEvent.coverage_start:type_name -> google.protobuf.Timestamp
-	749,  // 921: opl.cloud.api.WalletOperationObservedEvent.coverage_end:type_name -> google.protobuf.Timestamp
-	749,  // 922: opl.cloud.api.WorkspaceDeletionConfirmedEvent.deleted_at:type_name -> google.protobuf.Timestamp
-	749,  // 923: opl.cloud.api.TenantAccessRevokedEvent.restore_until:type_name -> google.protobuf.Timestamp
-	749,  // 924: opl.cloud.api.TenantRestoredEvent.restored_at:type_name -> google.protobuf.Timestamp
-	749,  // 925: opl.cloud.api.CatalogPolicyChangedEvent.valid_from:type_name -> google.protobuf.Timestamp
-	749,  // 926: opl.cloud.api.TenantReenabledEvent.enabled_at:type_name -> google.protobuf.Timestamp
-	749,  // 927: opl.cloud.api.PlanChangeStateChangedEvent.applied_at:type_name -> google.protobuf.Timestamp
-	749,  // 928: opl.cloud.api.PeriodObligationChangedEvent.period_start:type_name -> google.protobuf.Timestamp
-	749,  // 929: opl.cloud.api.PeriodObligationChangedEvent.period_end:type_name -> google.protobuf.Timestamp
-	749,  // 930: opl.cloud.api.EventEnvelope.occurred_at:type_name -> google.protobuf.Timestamp
+	751,  // 919: opl.cloud.api.ProviderPlanChangeExecutionPlan.approved_at:type_name -> google.protobuf.Timestamp
+	751,  // 920: opl.cloud.api.WalletOperationObservedEvent.coverage_start:type_name -> google.protobuf.Timestamp
+	751,  // 921: opl.cloud.api.WalletOperationObservedEvent.coverage_end:type_name -> google.protobuf.Timestamp
+	751,  // 922: opl.cloud.api.WorkspaceDeletionConfirmedEvent.deleted_at:type_name -> google.protobuf.Timestamp
+	751,  // 923: opl.cloud.api.TenantAccessRevokedEvent.restore_until:type_name -> google.protobuf.Timestamp
+	751,  // 924: opl.cloud.api.TenantRestoredEvent.restored_at:type_name -> google.protobuf.Timestamp
+	751,  // 925: opl.cloud.api.CatalogPolicyChangedEvent.valid_from:type_name -> google.protobuf.Timestamp
+	751,  // 926: opl.cloud.api.TenantReenabledEvent.enabled_at:type_name -> google.protobuf.Timestamp
+	751,  // 927: opl.cloud.api.PlanChangeStateChangedEvent.applied_at:type_name -> google.protobuf.Timestamp
+	751,  // 928: opl.cloud.api.PeriodObligationChangedEvent.period_start:type_name -> google.protobuf.Timestamp
+	751,  // 929: opl.cloud.api.PeriodObligationChangedEvent.period_end:type_name -> google.protobuf.Timestamp
+	751,  // 930: opl.cloud.api.EventEnvelope.occurred_at:type_name -> google.protobuf.Timestamp
 	682,  // 931: opl.cloud.api.EventEnvelope.package_uploaded:type_name -> opl.cloud.api.PackageUploadedEvent
 	683,  // 932: opl.cloud.api.EventEnvelope.build_artifact_confirmed:type_name -> opl.cloud.api.BuildArtifactConfirmedEvent
 	684,  // 933: opl.cloud.api.EventEnvelope.capability_version_registered:type_name -> opl.cloud.api.CapabilityVersionRegisteredEvent
@@ -62538,12 +62719,12 @@ var file_internal_proto_depIdxs = []int32{
 	699,  // 948: opl.cloud.api.EventEnvelope.period_obligation_changed:type_name -> opl.cloud.api.PeriodObligationChangedEvent
 	700,  // 949: opl.cloud.api.DeliverEventRequest.event:type_name -> opl.cloud.api.EventEnvelope
 	192,  // 950: opl.cloud.api.WorkspaceAccessDecision.verdict:type_name -> opl.cloud.api.WorkspaceAccessVerdict
-	749,  // 951: opl.cloud.api.WorkspaceTransactionTrend.period_start:type_name -> google.protobuf.Timestamp
-	749,  // 952: opl.cloud.api.WorkspaceTransactionTrend.period_end:type_name -> google.protobuf.Timestamp
+	751,  // 951: opl.cloud.api.WorkspaceTransactionTrend.period_start:type_name -> google.protobuf.Timestamp
+	751,  // 952: opl.cloud.api.WorkspaceTransactionTrend.period_end:type_name -> google.protobuf.Timestamp
 	705,  // 953: opl.cloud.api.WorkspaceTransactionTrend.days:type_name -> opl.cloud.api.WorkspaceTransactionTrendDay
 	196,  // 954: opl.cloud.api.GetWorkspaceTransactionTrendRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	749,  // 955: opl.cloud.api.TenantTransactionTrend.period_start:type_name -> google.protobuf.Timestamp
-	749,  // 956: opl.cloud.api.TenantTransactionTrend.period_end:type_name -> google.protobuf.Timestamp
+	751,  // 955: opl.cloud.api.TenantTransactionTrend.period_start:type_name -> google.protobuf.Timestamp
+	751,  // 956: opl.cloud.api.TenantTransactionTrend.period_end:type_name -> google.protobuf.Timestamp
 	705,  // 957: opl.cloud.api.TenantTransactionTrend.days:type_name -> opl.cloud.api.WorkspaceTransactionTrendDay
 	196,  // 958: opl.cloud.api.GetTenantTransactionTrendRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 959: opl.cloud.api.GetWorkspaceFinancialReceiptRpcRequest.context:type_name -> opl.cloud.api.CallContext
@@ -62552,557 +62733,563 @@ var file_internal_proto_depIdxs = []int32{
 	254,  // 962: opl.cloud.api.WorkspaceFinancialReceipt.quote:type_name -> opl.cloud.api.Quote
 	193,  // 963: opl.cloud.api.PersonalGatewayKey.status:type_name -> opl.cloud.api.PersonalGatewayKeyStatusEnum
 	194,  // 964: opl.cloud.api.PersonalGatewayKey.kind:type_name -> opl.cloud.api.PersonalGatewayKeyKindEnum
-	749,  // 965: opl.cloud.api.PersonalGatewayKey.last_used_at:type_name -> google.protobuf.Timestamp
-	749,  // 966: opl.cloud.api.PersonalGatewayKey.expires_at:type_name -> google.protobuf.Timestamp
-	749,  // 967: opl.cloud.api.PersonalGatewayKey.created_at:type_name -> google.protobuf.Timestamp
-	749,  // 968: opl.cloud.api.PersonalGatewayKey.updated_at:type_name -> google.protobuf.Timestamp
+	751,  // 965: opl.cloud.api.PersonalGatewayKey.last_used_at:type_name -> google.protobuf.Timestamp
+	751,  // 966: opl.cloud.api.PersonalGatewayKey.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 967: opl.cloud.api.PersonalGatewayKey.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 968: opl.cloud.api.PersonalGatewayKey.updated_at:type_name -> google.protobuf.Timestamp
 	712,  // 969: opl.cloud.api.PersonalGatewayKeyPage.items:type_name -> opl.cloud.api.PersonalGatewayKey
 	714,  // 970: opl.cloud.api.PersonalGatewayGroupPage.items:type_name -> opl.cloud.api.PersonalGatewayGroup
-	749,  // 971: opl.cloud.api.PersonalGatewayKeyUsage.created_at:type_name -> google.protobuf.Timestamp
+	751,  // 971: opl.cloud.api.PersonalGatewayKeyUsage.created_at:type_name -> google.protobuf.Timestamp
 	716,  // 972: opl.cloud.api.PersonalGatewayKeyUsagePage.items:type_name -> opl.cloud.api.PersonalGatewayKeyUsage
 	196,  // 973: opl.cloud.api.ListPersonalGatewayKeysRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 974: opl.cloud.api.GetPersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 975: opl.cloud.api.ListPersonalGatewayGroupsRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 976: opl.cloud.api.ListPersonalGatewayKeyUsageRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 977: opl.cloud.api.GetPersonalGatewayKeyUsageSummaryRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	723,  // 978: opl.cloud.api.PersonalGatewayBalanceHistoryPage.items:type_name -> opl.cloud.api.PersonalGatewayBalanceHistoryEntry
-	196,  // 979: opl.cloud.api.ListPersonalGatewayBalanceHistoryRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 980: opl.cloud.api.GetPersonalGatewayEndpointRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	712,  // 981: opl.cloud.api.PersonalGatewayKeySecret.key:type_name -> opl.cloud.api.PersonalGatewayKey
-	729,  // 982: opl.cloud.api.UpdatePersonalGatewayKeyRequest.ip_whitelist:type_name -> opl.cloud.api.PersonalGatewayKeyStringList
-	729,  // 983: opl.cloud.api.UpdatePersonalGatewayKeyRequest.ip_blacklist:type_name -> opl.cloud.api.PersonalGatewayKeyStringList
-	749,  // 984: opl.cloud.api.UpdatePersonalGatewayKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
-	196,  // 985: opl.cloud.api.CreatePersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	730,  // 986: opl.cloud.api.CreatePersonalGatewayKeyRpcRequest.body:type_name -> opl.cloud.api.CreatePersonalGatewayKeyRequest
-	196,  // 987: opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	731,  // 988: opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest.body:type_name -> opl.cloud.api.UpdatePersonalGatewayKeyRequest
-	196,  // 989: opl.cloud.api.RevealPersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 990: opl.cloud.api.RevokePersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	749,  // 991: opl.cloud.api.AgentCredential.issued_at:type_name -> google.protobuf.Timestamp
-	749,  // 992: opl.cloud.api.AgentCredential.expires_at:type_name -> google.protobuf.Timestamp
-	749,  // 993: opl.cloud.api.AgentCredential.revoked_at:type_name -> google.protobuf.Timestamp
-	196,  // 994: opl.cloud.api.IssueAgentCredentialRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	736,  // 995: opl.cloud.api.IssuedAgentCredential.metadata:type_name -> opl.cloud.api.AgentCredential
-	202,  // 996: opl.cloud.api.ResolvedAgentCredential.session:type_name -> opl.cloud.api.Session
-	736,  // 997: opl.cloud.api.ResolvedAgentCredential.metadata:type_name -> opl.cloud.api.AgentCredential
-	196,  // 998: opl.cloud.api.ListAgentCredentialsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	736,  // 999: opl.cloud.api.AgentCredentialPage.items:type_name -> opl.cloud.api.AgentCredential
-	196,  // 1000: opl.cloud.api.RevokeAgentCredentialRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1001: opl.cloud.api.GetTenantWalletRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	195,  // 1002: opl.cloud.api.ServerlessCapacityPreflight.stage:type_name -> opl.cloud.api.ServerlessCapacityPreflightStageEnum
-	749,  // 1003: opl.cloud.api.ServerlessCapacityPreflight.observed_at:type_name -> google.protobuf.Timestamp
-	745,  // 1004: opl.cloud.api.ServerlessCapacityPreflight.zones:type_name -> opl.cloud.api.ServerlessCapacityZone
-	749,  // 1005: opl.cloud.api.ServerlessStopSettlement.period_start:type_name -> google.protobuf.Timestamp
-	749,  // 1006: opl.cloud.api.ServerlessStopSettlement.stopped_at:type_name -> google.protobuf.Timestamp
-	368,  // 1007: opl.cloud.api.TenantProductService.GetLoginContext:input_type -> opl.cloud.api.GetLoginContextRpcRequest
-	369,  // 1008: opl.cloud.api.TenantProductService.Login:input_type -> opl.cloud.api.LoginRpcRequest
-	370,  // 1009: opl.cloud.api.TenantProductService.GetSession:input_type -> opl.cloud.api.GetSessionRpcRequest
-	371,  // 1010: opl.cloud.api.TenantProductService.Logout:input_type -> opl.cloud.api.LogoutRpcRequest
-	737,  // 1011: opl.cloud.api.TenantProductService.IssueAgentCredential:input_type -> opl.cloud.api.IssueAgentCredentialRpcRequest
-	739,  // 1012: opl.cloud.api.TenantProductService.ResolveAgentCredential:input_type -> opl.cloud.api.ResolveAgentCredentialRequest
-	741,  // 1013: opl.cloud.api.TenantProductService.ListAgentCredentials:input_type -> opl.cloud.api.ListAgentCredentialsRpcRequest
-	743,  // 1014: opl.cloud.api.TenantProductService.RevokeAgentCredential:input_type -> opl.cloud.api.RevokeAgentCredentialRpcRequest
-	372,  // 1015: opl.cloud.api.TenantProductService.GetTenant:input_type -> opl.cloud.api.GetTenantRpcRequest
-	373,  // 1016: opl.cloud.api.TenantProductService.ListMembers:input_type -> opl.cloud.api.ListMembersRpcRequest
-	374,  // 1017: opl.cloud.api.TenantProductService.ListInvitations:input_type -> opl.cloud.api.ListInvitationsRpcRequest
-	375,  // 1018: opl.cloud.api.TenantProductService.InviteMember:input_type -> opl.cloud.api.InviteMemberRpcRequest
-	376,  // 1019: opl.cloud.api.TenantProductService.AcceptInvitation:input_type -> opl.cloud.api.AcceptInvitationRpcRequest
-	377,  // 1020: opl.cloud.api.TenantProductService.RevokeInvitation:input_type -> opl.cloud.api.RevokeInvitationRpcRequest
-	378,  // 1021: opl.cloud.api.TenantProductService.UpdateMemberRole:input_type -> opl.cloud.api.UpdateMemberRoleRpcRequest
-	379,  // 1022: opl.cloud.api.TenantProductService.RemoveMember:input_type -> opl.cloud.api.RemoveMemberRpcRequest
-	445,  // 1023: opl.cloud.api.TenantProductService.ListTenants:input_type -> opl.cloud.api.ListTenantsRpcRequest
-	506,  // 1024: opl.cloud.api.TenantProductService.CreateTenant:input_type -> opl.cloud.api.CreateTenantRpcRequest
-	510,  // 1025: opl.cloud.api.TenantProductService.GetAdminTenant:input_type -> opl.cloud.api.GetAdminTenantRpcRequest
-	511,  // 1026: opl.cloud.api.TenantProductService.DeleteTenant:input_type -> opl.cloud.api.DeleteTenantRpcRequest
-	512,  // 1027: opl.cloud.api.TenantProductService.BindTenantWallet:input_type -> opl.cloud.api.BindTenantWalletRpcRequest
-	513,  // 1028: opl.cloud.api.TenantProductService.SuspendTenant:input_type -> opl.cloud.api.SuspendTenantRpcRequest
-	514,  // 1029: opl.cloud.api.TenantProductService.RestoreTenant:input_type -> opl.cloud.api.RestoreTenantRpcRequest
-	515,  // 1030: opl.cloud.api.TenantProductService.GetTenantAssetCustody:input_type -> opl.cloud.api.GetTenantAssetCustodyRpcRequest
-	518,  // 1031: opl.cloud.api.TenantProductService.ListAuditEvents:input_type -> opl.cloud.api.ListAuditEventsRpcRequest
-	547,  // 1032: opl.cloud.api.TenantProductService.ReenableTenant:input_type -> opl.cloud.api.ReenableTenantRpcRequest
-	548,  // 1033: opl.cloud.api.TenantProductService.GetTenantLifecycleOperation:input_type -> opl.cloud.api.GetTenantLifecycleOperationRpcRequest
-	447,  // 1034: opl.cloud.api.TenantProductService.SetWorkspacePurchaseEligibility:input_type -> opl.cloud.api.SetWorkspacePurchaseEligibilityRpcRequest
-	451,  // 1035: opl.cloud.api.TenantProductService.ListWorkspacePurchaseEligibility:input_type -> opl.cloud.api.ListWorkspacePurchaseEligibilityRpcRequest
-	454,  // 1036: opl.cloud.api.TenantProductService.IssueServiceGrant:input_type -> opl.cloud.api.IssueServiceGrantRpcRequest
-	456,  // 1037: opl.cloud.api.TenantProductService.GetServiceGrantJWKS:input_type -> opl.cloud.api.GetServiceGrantJWKSRpcRequest
-	460,  // 1038: opl.cloud.api.TenantProductService.SetServiceEntitlement:input_type -> opl.cloud.api.SetServiceEntitlementRpcRequest
-	462,  // 1039: opl.cloud.api.TenantProductService.ListServiceEntitlements:input_type -> opl.cloud.api.ListServiceEntitlementsRpcRequest
-	468,  // 1040: opl.cloud.api.TenantProductService.ListOperatorAccounts:input_type -> opl.cloud.api.ListOperatorAccountsRpcRequest
-	475,  // 1041: opl.cloud.api.TenantProductService.SetAccountClassification:input_type -> opl.cloud.api.SetAccountClassificationRpcRequest
-	478,  // 1042: opl.cloud.api.TenantProductService.BatchSetAccountClassifications:input_type -> opl.cloud.api.BatchSetAccountClassificationsRpcRequest
-	481,  // 1043: opl.cloud.api.TenantProductService.EnrollGatewayAccount:input_type -> opl.cloud.api.EnrollGatewayAccountRpcRequest
-	466,  // 1044: opl.cloud.api.TenantProductService.SetPlatformAdmin:input_type -> opl.cloud.api.SetPlatformAdminRpcRequest
-	486,  // 1045: opl.cloud.api.TenantProductService.SetLinkRelayEntitlement:input_type -> opl.cloud.api.SetLinkRelayEntitlementRpcRequest
-	489,  // 1046: opl.cloud.api.TenantProductService.SeedActiveGatewayLinkRelayEntitlements:input_type -> opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest
-	491,  // 1047: opl.cloud.api.TenantProductService.ReadCallerLinkRelayEntitlement:input_type -> opl.cloud.api.ReadCallerLinkRelayEntitlementRpcRequest
-	495,  // 1048: opl.cloud.api.TenantProductService.SetPackageEntitlement:input_type -> opl.cloud.api.SetPackageEntitlementRpcRequest
-	497,  // 1049: opl.cloud.api.TenantProductService.ListCallerPackageEntitlements:input_type -> opl.cloud.api.ListCallerPackageEntitlementsRpcRequest
-	499,  // 1050: opl.cloud.api.TenantProductService.ListCallerServiceEntitlements:input_type -> opl.cloud.api.ListCallerServiceEntitlementsRpcRequest
-	501,  // 1051: opl.cloud.api.TenantProductService.ListAnnouncements:input_type -> opl.cloud.api.ListAnnouncementsRpcRequest
-	502,  // 1052: opl.cloud.api.TenantProductService.MarkAnnouncementRead:input_type -> opl.cloud.api.MarkAnnouncementReadRpcRequest
-	501,  // 1053: opl.cloud.api.TenantProductService.ListOperatorAnnouncements:input_type -> opl.cloud.api.ListAnnouncementsRpcRequest
-	504,  // 1054: opl.cloud.api.TenantProductService.PublishAnnouncement:input_type -> opl.cloud.api.PublishAnnouncementRpcRequest
-	505,  // 1055: opl.cloud.api.TenantProductService.WithdrawAnnouncement:input_type -> opl.cloud.api.WithdrawAnnouncementRpcRequest
-	508,  // 1056: opl.cloud.api.TenantProductService.ProvisionOperatorAccount:input_type -> opl.cloud.api.ProvisionOperatorAccountRpcRequest
-	380,  // 1057: opl.cloud.api.CapabilityProductService.ListNamespaces:input_type -> opl.cloud.api.ListNamespacesRpcRequest
-	381,  // 1058: opl.cloud.api.CapabilityProductService.CreateNamespace:input_type -> opl.cloud.api.CreateNamespaceRpcRequest
-	382,  // 1059: opl.cloud.api.CapabilityProductService.UpdateNamespace:input_type -> opl.cloud.api.UpdateNamespaceRpcRequest
-	383,  // 1060: opl.cloud.api.CapabilityProductService.ArchiveNamespace:input_type -> opl.cloud.api.ArchiveNamespaceRpcRequest
-	384,  // 1061: opl.cloud.api.CapabilityProductService.ListPackages:input_type -> opl.cloud.api.ListPackagesRpcRequest
-	385,  // 1062: opl.cloud.api.CapabilityProductService.CreatePackage:input_type -> opl.cloud.api.CreatePackageRpcRequest
-	386,  // 1063: opl.cloud.api.CapabilityProductService.GetPackage:input_type -> opl.cloud.api.GetPackageRpcRequest
-	387,  // 1064: opl.cloud.api.CapabilityProductService.UpdatePackage:input_type -> opl.cloud.api.UpdatePackageRpcRequest
-	388,  // 1065: opl.cloud.api.CapabilityProductService.ArchivePackage:input_type -> opl.cloud.api.ArchivePackageRpcRequest
-	389,  // 1066: opl.cloud.api.CapabilityProductService.CreateUpload:input_type -> opl.cloud.api.CreateUploadRpcRequest
-	390,  // 1067: opl.cloud.api.CapabilityProductService.GetUpload:input_type -> opl.cloud.api.GetUploadRpcRequest
-	391,  // 1068: opl.cloud.api.CapabilityProductService.CreateUploadPart:input_type -> opl.cloud.api.CreateUploadPartRpcRequest
-	392,  // 1069: opl.cloud.api.CapabilityProductService.CompleteUpload:input_type -> opl.cloud.api.CompleteUploadRpcRequest
-	393,  // 1070: opl.cloud.api.CapabilityProductService.ListPackageVersions:input_type -> opl.cloud.api.ListPackageVersionsRpcRequest
-	394,  // 1071: opl.cloud.api.CapabilityProductService.GetPackageVersion:input_type -> opl.cloud.api.GetPackageVersionRpcRequest
-	400,  // 1072: opl.cloud.api.CapabilityProductService.ListCapabilityVersions:input_type -> opl.cloud.api.ListCapabilityVersionsRpcRequest
-	401,  // 1073: opl.cloud.api.CapabilityProductService.GetCapabilityVersion:input_type -> opl.cloud.api.GetCapabilityVersionRpcRequest
-	402,  // 1074: opl.cloud.api.CapabilityProductService.DeleteCapabilityVersion:input_type -> opl.cloud.api.DeleteCapabilityVersionRpcRequest
-	403,  // 1075: opl.cloud.api.CapabilityProductService.PublishOfficialPackage:input_type -> opl.cloud.api.PublishOfficialPackageRpcRequest
-	523,  // 1076: opl.cloud.api.CapabilityProductService.ListWebuiVersions:input_type -> opl.cloud.api.ListWebuiVersionsRpcRequest
-	529,  // 1077: opl.cloud.api.CapabilityProductService.RegisterWebuiVersion:input_type -> opl.cloud.api.RegisterWebuiVersionRpcRequest
-	530,  // 1078: opl.cloud.api.CapabilityProductService.SetWebuiVersionStatus:input_type -> opl.cloud.api.SetWebuiVersionStatusRpcRequest
-	544,  // 1079: opl.cloud.api.CapabilityProductService.ListPublisherNamespaces:input_type -> opl.cloud.api.ListPublisherNamespacesRpcRequest
-	545,  // 1080: opl.cloud.api.CapabilityProductService.CreatePublisherNamespace:input_type -> opl.cloud.api.CreatePublisherNamespaceRpcRequest
-	546,  // 1081: opl.cloud.api.CapabilityProductService.RevokePublisherNamespace:input_type -> opl.cloud.api.RevokePublisherNamespaceRpcRequest
-	522,  // 1082: opl.cloud.api.RuntimeControlProductService.ListRuntimeVersions:input_type -> opl.cloud.api.ListRuntimeVersionsRpcRequest
-	542,  // 1083: opl.cloud.api.RuntimeControlProductService.GetBuildRuntimePolicy:input_type -> opl.cloud.api.GetBuildRuntimePolicyRpcRequest
-	543,  // 1084: opl.cloud.api.RuntimeControlProductService.SetBuildRuntimePolicy:input_type -> opl.cloud.api.SetBuildRuntimePolicyRpcRequest
-	527,  // 1085: opl.cloud.api.RuntimeControlProductService.RegisterRuntimeVersion:input_type -> opl.cloud.api.RegisterRuntimeVersionRpcRequest
-	528,  // 1086: opl.cloud.api.RuntimeControlProductService.SetRuntimeVersionStatus:input_type -> opl.cloud.api.SetRuntimeVersionStatusRpcRequest
-	395,  // 1087: opl.cloud.api.BuildProductService.CreateBuild:input_type -> opl.cloud.api.CreateBuildRpcRequest
-	396,  // 1088: opl.cloud.api.BuildProductService.ListBuilds:input_type -> opl.cloud.api.ListBuildsRpcRequest
-	397,  // 1089: opl.cloud.api.BuildProductService.GetBuild:input_type -> opl.cloud.api.GetBuildRpcRequest
-	398,  // 1090: opl.cloud.api.BuildProductService.ListBuildLogs:input_type -> opl.cloud.api.ListBuildLogsRpcRequest
-	399,  // 1091: opl.cloud.api.BuildProductService.RetryBuild:input_type -> opl.cloud.api.RetryBuildRpcRequest
-	404,  // 1092: opl.cloud.api.ResourceCatalogProductService.CreateQuote:input_type -> opl.cloud.api.CreateQuoteRpcRequest
-	405,  // 1093: opl.cloud.api.ResourceCatalogProductService.GetQuote:input_type -> opl.cloud.api.GetQuoteRpcRequest
-	524,  // 1094: opl.cloud.api.ResourceCatalogProductService.ListComputePlans:input_type -> opl.cloud.api.ListComputePlansRpcRequest
-	525,  // 1095: opl.cloud.api.ResourceCatalogProductService.ListStoragePlans:input_type -> opl.cloud.api.ListStoragePlansRpcRequest
-	531,  // 1096: opl.cloud.api.ResourceCatalogProductService.CreateComputePlan:input_type -> opl.cloud.api.CreateComputePlanRpcRequest
-	532,  // 1097: opl.cloud.api.ResourceCatalogProductService.SetComputePlanAvailability:input_type -> opl.cloud.api.SetComputePlanAvailabilityRpcRequest
-	533,  // 1098: opl.cloud.api.ResourceCatalogProductService.CreateStoragePlan:input_type -> opl.cloud.api.CreateStoragePlanRpcRequest
-	534,  // 1099: opl.cloud.api.ResourceCatalogProductService.SetStoragePlanAvailability:input_type -> opl.cloud.api.SetStoragePlanAvailabilityRpcRequest
-	535,  // 1100: opl.cloud.api.ResourceCatalogProductService.ListPricePolicyVersions:input_type -> opl.cloud.api.ListPricePolicyVersionsRpcRequest
-	536,  // 1101: opl.cloud.api.ResourceCatalogProductService.CreatePricePolicyVersion:input_type -> opl.cloud.api.CreatePricePolicyVersionRpcRequest
-	537,  // 1102: opl.cloud.api.ResourceCatalogProductService.ListRefundPolicyVersions:input_type -> opl.cloud.api.ListRefundPolicyVersionsRpcRequest
-	538,  // 1103: opl.cloud.api.ResourceCatalogProductService.CreateRefundPolicyVersion:input_type -> opl.cloud.api.CreateRefundPolicyVersionRpcRequest
-	539,  // 1104: opl.cloud.api.ResourceCatalogProductService.ListRetentionPolicyVersions:input_type -> opl.cloud.api.ListRetentionPolicyVersionsRpcRequest
-	540,  // 1105: opl.cloud.api.ResourceCatalogProductService.CreateRetentionPolicyVersion:input_type -> opl.cloud.api.CreateRetentionPolicyVersionRpcRequest
-	406,  // 1106: opl.cloud.api.WorkspaceProductService.CreateWorkspace:input_type -> opl.cloud.api.CreateWorkspaceRpcRequest
-	407,  // 1107: opl.cloud.api.WorkspaceProductService.ListWorkspaces:input_type -> opl.cloud.api.ListWorkspacesRpcRequest
-	408,  // 1108: opl.cloud.api.WorkspaceProductService.ListOperatorWorkspaces:input_type -> opl.cloud.api.ListOperatorWorkspacesRpcRequest
-	409,  // 1109: opl.cloud.api.WorkspaceProductService.GetWorkspace:input_type -> opl.cloud.api.GetWorkspaceRpcRequest
-	410,  // 1110: opl.cloud.api.WorkspaceProductService.GetOperatorWorkspace:input_type -> opl.cloud.api.GetOperatorWorkspaceRpcRequest
-	411,  // 1111: opl.cloud.api.WorkspaceProductService.DeleteWorkspace:input_type -> opl.cloud.api.DeleteWorkspaceRpcRequest
-	413,  // 1112: opl.cloud.api.WorkspaceProductService.GetWorkspaceModels:input_type -> opl.cloud.api.GetWorkspaceModelsRpcRequest
-	414,  // 1113: opl.cloud.api.WorkspaceProductService.UpdateWorkspaceModels:input_type -> opl.cloud.api.UpdateWorkspaceModelsRpcRequest
-	419,  // 1114: opl.cloud.api.WorkspaceProductService.ResizeWorkspace:input_type -> opl.cloud.api.ResizeWorkspaceRpcRequest
-	420,  // 1115: opl.cloud.api.WorkspaceProductService.RenewWorkspace:input_type -> opl.cloud.api.RenewWorkspaceRpcRequest
-	429,  // 1116: opl.cloud.api.WorkspaceProductService.ReviveWorkspace:input_type -> opl.cloud.api.ReviveWorkspaceRpcRequest
-	430,  // 1117: opl.cloud.api.WorkspaceProductService.GetSubscription:input_type -> opl.cloud.api.GetSubscriptionRpcRequest
-	431,  // 1118: opl.cloud.api.WorkspaceProductService.GetWorkspaceDeletion:input_type -> opl.cloud.api.GetWorkspaceDeletionRpcRequest
-	434,  // 1119: opl.cloud.api.WorkspaceProductService.GetOperation:input_type -> opl.cloud.api.GetOperationRpcRequest
-	516,  // 1120: opl.cloud.api.WorkspaceProductService.ListAdminOperations:input_type -> opl.cloud.api.ListAdminOperationsRpcRequest
-	517,  // 1121: opl.cloud.api.WorkspaceProductService.ReconcileOperation:input_type -> opl.cloud.api.ReconcileOperationRpcRequest
-	541,  // 1122: opl.cloud.api.WorkspaceProductService.AdoptWorkspace:input_type -> opl.cloud.api.AdoptWorkspaceRpcRequest
-	549,  // 1123: opl.cloud.api.WorkspaceProductService.UpdateRenewalSettings:input_type -> opl.cloud.api.UpdateRenewalSettingsRpcRequest
-	550,  // 1124: opl.cloud.api.WorkspaceProductService.RevealWorkspaceApplicationCredentials:input_type -> opl.cloud.api.RevealWorkspaceApplicationCredentialsRpcRequest
-	551,  // 1125: opl.cloud.api.WorkspaceProductService.ListPlanChanges:input_type -> opl.cloud.api.ListPlanChangesRpcRequest
-	552,  // 1126: opl.cloud.api.WorkspaceProductService.GetPlanChange:input_type -> opl.cloud.api.GetPlanChangeRpcRequest
-	553,  // 1127: opl.cloud.api.WorkspaceProductService.CancelPlanChange:input_type -> opl.cloud.api.CancelPlanChangeRpcRequest
-	422,  // 1128: opl.cloud.api.WorkspaceProductService.StopWorkspace:input_type -> opl.cloud.api.StopWorkspaceRpcRequest
-	423,  // 1129: opl.cloud.api.WorkspaceProductService.StartWorkspace:input_type -> opl.cloud.api.StartWorkspaceRpcRequest
-	425,  // 1130: opl.cloud.api.WorkspaceProductService.ArchiveWorkspace:input_type -> opl.cloud.api.ArchiveWorkspaceRpcRequest
-	426,  // 1131: opl.cloud.api.WorkspaceProductService.RestoreWorkspace:input_type -> opl.cloud.api.RestoreWorkspaceRpcRequest
-	427,  // 1132: opl.cloud.api.WorkspaceProductService.GetArchiveDownloadLink:input_type -> opl.cloud.api.GetArchiveDownloadLinkRpcRequest
-	415,  // 1133: opl.cloud.api.ServeProductService.ListDeployments:input_type -> opl.cloud.api.ListDeploymentsRpcRequest
-	415,  // 1134: opl.cloud.api.ServeProductService.ListOperatorDeployments:input_type -> opl.cloud.api.ListDeploymentsRpcRequest
-	416,  // 1135: opl.cloud.api.ServeProductService.GetDeployment:input_type -> opl.cloud.api.GetDeploymentRpcRequest
-	417,  // 1136: opl.cloud.api.ServeProductService.UpdateWorkspaceVersion:input_type -> opl.cloud.api.UpdateWorkspaceVersionRpcRequest
-	418,  // 1137: opl.cloud.api.ServeProductService.RollbackWorkspace:input_type -> opl.cloud.api.RollbackWorkspaceRpcRequest
-	412,  // 1138: opl.cloud.api.ServeProductService.GetWorkspaceAccess:input_type -> opl.cloud.api.GetWorkspaceAccessRpcRequest
-	412,  // 1139: opl.cloud.api.ServeProductService.GetOperatorWorkspaceAccess:input_type -> opl.cloud.api.GetWorkspaceAccessRpcRequest
-	718,  // 1140: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeys:input_type -> opl.cloud.api.ListPersonalGatewayKeysRpcRequest
-	719,  // 1141: opl.cloud.api.GatewayProductService.GetPersonalGatewayKey:input_type -> opl.cloud.api.GetPersonalGatewayKeyRpcRequest
-	720,  // 1142: opl.cloud.api.GatewayProductService.ListPersonalGatewayGroups:input_type -> opl.cloud.api.ListPersonalGatewayGroupsRpcRequest
-	721,  // 1143: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeyUsage:input_type -> opl.cloud.api.ListPersonalGatewayKeyUsageRpcRequest
-	722,  // 1144: opl.cloud.api.GatewayProductService.GetPersonalGatewayKeyUsageSummary:input_type -> opl.cloud.api.GetPersonalGatewayKeyUsageSummaryRpcRequest
-	725,  // 1145: opl.cloud.api.GatewayProductService.ListPersonalGatewayBalanceHistory:input_type -> opl.cloud.api.ListPersonalGatewayBalanceHistoryRpcRequest
-	726,  // 1146: opl.cloud.api.GatewayProductService.GetPersonalGatewayEndpoint:input_type -> opl.cloud.api.GetPersonalGatewayEndpointRpcRequest
-	732,  // 1147: opl.cloud.api.GatewayProductService.CreatePersonalGatewayKey:input_type -> opl.cloud.api.CreatePersonalGatewayKeyRpcRequest
-	733,  // 1148: opl.cloud.api.GatewayProductService.UpdatePersonalGatewayKey:input_type -> opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest
-	734,  // 1149: opl.cloud.api.GatewayProductService.RevealPersonalGatewayKey:input_type -> opl.cloud.api.RevealPersonalGatewayKeyRpcRequest
-	735,  // 1150: opl.cloud.api.GatewayProductService.RevokePersonalGatewayKey:input_type -> opl.cloud.api.RevokePersonalGatewayKeyRpcRequest
-	432,  // 1151: opl.cloud.api.GatewayProductService.ListWorkspaceTransactions:input_type -> opl.cloud.api.ListWorkspaceTransactionsRpcRequest
-	707,  // 1152: opl.cloud.api.GatewayProductService.GetWorkspaceTransactionTrend:input_type -> opl.cloud.api.GetWorkspaceTransactionTrendRpcRequest
-	433,  // 1153: opl.cloud.api.GatewayProductService.ListTenantTransactions:input_type -> opl.cloud.api.ListTenantTransactionsRpcRequest
-	709,  // 1154: opl.cloud.api.GatewayProductService.GetTenantTransactionTrend:input_type -> opl.cloud.api.GetTenantTransactionTrendRpcRequest
-	435,  // 1155: opl.cloud.api.GatewayProductService.GetWallet:input_type -> opl.cloud.api.GetWalletRpcRequest
-	744,  // 1156: opl.cloud.api.GatewayProductService.GetTenantWallet:input_type -> opl.cloud.api.GetTenantWalletRpcRequest
-	436,  // 1157: opl.cloud.api.GatewayProductService.ListUsage:input_type -> opl.cloud.api.ListUsageRpcRequest
-	437,  // 1158: opl.cloud.api.GatewayProductService.GetUsageSummary:input_type -> opl.cloud.api.GetUsageSummaryRpcRequest
-	438,  // 1159: opl.cloud.api.GatewayProductService.ListGatewayKeys:input_type -> opl.cloud.api.ListGatewayKeysRpcRequest
-	439,  // 1160: opl.cloud.api.GatewayProductService.CreateGatewayKey:input_type -> opl.cloud.api.CreateGatewayKeyRpcRequest
-	440,  // 1161: opl.cloud.api.GatewayProductService.RevealGatewayKey:input_type -> opl.cloud.api.RevealGatewayKeyRpcRequest
-	441,  // 1162: opl.cloud.api.GatewayProductService.RevokeGatewayKey:input_type -> opl.cloud.api.RevokeGatewayKeyRpcRequest
-	442,  // 1163: opl.cloud.api.GatewayProductService.ListRechargeRecords:input_type -> opl.cloud.api.ListRechargeRecordsRpcRequest
-	444,  // 1164: opl.cloud.api.GatewayProductService.AdjustTenantWallet:input_type -> opl.cloud.api.AdjustTenantWalletRpcRequest
-	526,  // 1165: opl.cloud.api.GatewayProductService.ListModels:input_type -> opl.cloud.api.ListModelsRpcRequest
-	710,  // 1166: opl.cloud.api.LedgerProductService.GetWorkspaceFinancialReceipt:input_type -> opl.cloud.api.GetWorkspaceFinancialReceiptRpcRequest
-	519,  // 1167: opl.cloud.api.LedgerProductService.ListReceipts:input_type -> opl.cloud.api.ListReceiptsRpcRequest
-	520,  // 1168: opl.cloud.api.LedgerProductService.GetReceipt:input_type -> opl.cloud.api.GetReceiptRpcRequest
-	521,  // 1169: opl.cloud.api.LedgerProductService.ListQualifications:input_type -> opl.cloud.api.ListQualificationsRpcRequest
-	565,  // 1170: opl.cloud.api.ClaimUsageReadback.ReadClaimUsage:input_type -> opl.cloud.api.ReadClaimUsageRequest
-	556,  // 1171: opl.cloud.api.CapabilityCoordination.ResolveBuildInput:input_type -> opl.cloud.api.BuildInputRequest
-	567,  // 1172: opl.cloud.api.CapabilityCoordination.ResolvePublisherContract:input_type -> opl.cloud.api.ResolvePublisherContractRequest
-	559,  // 1173: opl.cloud.api.CapabilityCoordination.AcquireReference:input_type -> opl.cloud.api.ReferenceClaimRequest
-	561,  // 1174: opl.cloud.api.CapabilityCoordination.BindReference:input_type -> opl.cloud.api.BindReferenceRequest
-	563,  // 1175: opl.cloud.api.CapabilityCoordination.ReleaseReference:input_type -> opl.cloud.api.ReleaseReferenceRequest
-	569,  // 1176: opl.cloud.api.BuildCoordination.ReadArtifact:input_type -> opl.cloud.api.ReadBuildArtifactRequest
-	554,  // 1177: opl.cloud.api.OwnerOperations.Read:input_type -> opl.cloud.api.OwnerOperationRequest
-	517,  // 1178: opl.cloud.api.OwnerOperations.Reconcile:input_type -> opl.cloud.api.ReconcileOperationRpcRequest
-	580,  // 1179: opl.cloud.api.OwnerCommitReadback.ReadOwnerCommit:input_type -> opl.cloud.api.ReadOwnerCommitRequest
-	581,  // 1180: opl.cloud.api.WorkspaceAuthorizationReadback.ReadRenewalConsent:input_type -> opl.cloud.api.ReadRenewalConsentRequest
-	575,  // 1181: opl.cloud.api.CloudIdentityAuthorization.AuthorizeAction:input_type -> opl.cloud.api.AuthorizationRequest
-	577,  // 1182: opl.cloud.api.CloudIdentityAuthorization.GetAuthorizationContext:input_type -> opl.cloud.api.GetAuthorizationContextRequest
-	578,  // 1183: opl.cloud.api.CloudIdentityAuthorization.IssueAcceptedOperationGrant:input_type -> opl.cloud.api.AcceptedOperationGrantRequest
-	449,  // 1184: opl.cloud.api.CloudIdentityAuthorization.ReadWorkspacePurchaseEligibility:input_type -> opl.cloud.api.ReadWorkspacePurchaseEligibilityRequest
-	492,  // 1185: opl.cloud.api.CloudIdentityAuthorization.ReadLinkRelayEntitlement:input_type -> opl.cloud.api.ReadLinkRelayEntitlementRequest
-	585,  // 1186: opl.cloud.api.CatalogCoordination.AcceptQuote:input_type -> opl.cloud.api.AcceptQuoteRequest
-	587,  // 1187: opl.cloud.api.CatalogCoordination.ReadQuoteResourcePlan:input_type -> opl.cloud.api.QuoteResourcePlanRequest
-	583,  // 1188: opl.cloud.api.WorkspaceAdmission.CheckAdmission:input_type -> opl.cloud.api.AdmissionRequest
-	591,  // 1189: opl.cloud.api.GatewayCoordination.GetSelfUserIdentity:input_type -> opl.cloud.api.GetSelfUserIdentityRequest
-	590,  // 1190: opl.cloud.api.GatewayCoordination.GetSelfUserExternalBinding:input_type -> opl.cloud.api.GetSelfUserExternalBindingRequest
-	588,  // 1191: opl.cloud.api.GatewayCoordination.BindUserExternalIdentity:input_type -> opl.cloud.api.UserExternalBindingCommand
-	589,  // 1192: opl.cloud.api.GatewayCoordination.ReadUserExternalIdentity:input_type -> opl.cloud.api.UserExternalBindingReadRequest
-	594,  // 1193: opl.cloud.api.GatewayCoordination.BindWallet:input_type -> opl.cloud.api.WalletBindingCommand
-	596,  // 1194: opl.cloud.api.GatewayCoordination.Debit:input_type -> opl.cloud.api.WalletDebitCommand
-	597,  // 1195: opl.cloud.api.GatewayCoordination.Refund:input_type -> opl.cloud.api.WalletRefundCommand
-	598,  // 1196: opl.cloud.api.GatewayCoordination.ReadWalletAction:input_type -> opl.cloud.api.WalletReadbackRequest
-	599,  // 1197: opl.cloud.api.GatewayCoordination.CreateManagedKey:input_type -> opl.cloud.api.ManagedKeyCommand
-	602,  // 1198: opl.cloud.api.GatewayCoordination.ReadManagedKey:input_type -> opl.cloud.api.ManagedKeyReadCommand
-	601,  // 1199: opl.cloud.api.GatewayCoordination.RevokeManagedKey:input_type -> opl.cloud.api.ManagedKeyRevoke
-	603,  // 1200: opl.cloud.api.GatewayCoordination.DisableManagedKey:input_type -> opl.cloud.api.ManagedKeyLifecycleCommand
-	603,  // 1201: opl.cloud.api.GatewayCoordination.EnableManagedKey:input_type -> opl.cloud.api.ManagedKeyLifecycleCommand
-	603,  // 1202: opl.cloud.api.GatewayCoordination.ReadManagedKeyLifecycle:input_type -> opl.cloud.api.ManagedKeyLifecycleCommand
-	606,  // 1203: opl.cloud.api.FabricCoordination.AdmitResources:input_type -> opl.cloud.api.ResourceAdmissionRequest
-	607,  // 1204: opl.cloud.api.FabricCoordination.EnsureResources:input_type -> opl.cloud.api.EnsureResourcesCommand
-	609,  // 1205: opl.cloud.api.FabricCoordination.ResizeResources:input_type -> opl.cloud.api.ResizeResourcesCommand
-	610,  // 1206: opl.cloud.api.FabricCoordination.RenewResources:input_type -> opl.cloud.api.RenewResourcesCommand
-	608,  // 1207: opl.cloud.api.FabricCoordination.SuspendResources:input_type -> opl.cloud.api.MutateResourcesCommand
-	608,  // 1208: opl.cloud.api.FabricCoordination.ResumeResources:input_type -> opl.cloud.api.MutateResourcesCommand
-	608,  // 1209: opl.cloud.api.FabricCoordination.DeleteResources:input_type -> opl.cloud.api.MutateResourcesCommand
-	611,  // 1210: opl.cloud.api.FabricCoordination.ReadResources:input_type -> opl.cloud.api.ResourceReadbackRequest
-	616,  // 1211: opl.cloud.api.FabricCoordination.BindSecret:input_type -> opl.cloud.api.SecretBindingCommand
-	618,  // 1212: opl.cloud.api.FabricCoordination.RebindSecret:input_type -> opl.cloud.api.SecretBindingRebindCommand
-	620,  // 1213: opl.cloud.api.FabricCoordination.PutManagedSecret:input_type -> opl.cloud.api.ManagedSecretCommand
-	622,  // 1214: opl.cloud.api.FabricCoordination.PreflightCapacity:input_type -> opl.cloud.api.PreflightCapacityRequest
-	624,  // 1215: opl.cloud.api.FabricCoordination.StopResources:input_type -> opl.cloud.api.StopResourcesCommand
-	625,  // 1216: opl.cloud.api.FabricCoordination.StartResources:input_type -> opl.cloud.api.StartResourcesCommand
-	626,  // 1217: opl.cloud.api.FabricCoordination.ArchiveResources:input_type -> opl.cloud.api.ArchiveResourcesCommand
-	627,  // 1218: opl.cloud.api.FabricCoordination.RestoreResources:input_type -> opl.cloud.api.RestoreResourcesCommand
-	628,  // 1219: opl.cloud.api.FabricCoordination.GetArchiveDownloadUrl:input_type -> opl.cloud.api.GetArchiveDownloadUrlRequest
-	630,  // 1220: opl.cloud.api.ServeAgentCoordination.Reserve:input_type -> opl.cloud.api.RuntimeReservationCommand
-	633,  // 1221: opl.cloud.api.ServeAgentCoordination.Deploy:input_type -> opl.cloud.api.RuntimeDeployCommand
-	636,  // 1222: opl.cloud.api.ServeAgentCoordination.ReloadModels:input_type -> opl.cloud.api.RuntimeReloadCommand
-	634,  // 1223: opl.cloud.api.ServeAgentCoordination.ReadRuntime:input_type -> opl.cloud.api.RuntimeReadbackRequest
-	637,  // 1224: opl.cloud.api.ServeAgentCoordination.Retire:input_type -> opl.cloud.api.RuntimeStopCommand
-	638,  // 1225: opl.cloud.api.ServeAgentCoordination.DrainDelivery:input_type -> opl.cloud.api.DrainDeliveryCommand
-	640,  // 1226: opl.cloud.api.ServeAgentCoordination.RestoreDelivery:input_type -> opl.cloud.api.RestoreDeliveryCommand
-	642,  // 1227: opl.cloud.api.ServeRuntimeAdapter.ReadApplicationCredentials:input_type -> opl.cloud.api.ReadApplicationCredentialsRequest
-	633,  // 1228: opl.cloud.api.ServeRuntimeAdapter.StartRuntime:input_type -> opl.cloud.api.RuntimeDeployCommand
-	637,  // 1229: opl.cloud.api.ServeRuntimeAdapter.StopRuntime:input_type -> opl.cloud.api.RuntimeStopCommand
-	636,  // 1230: opl.cloud.api.ServeRuntimeAdapter.ReloadRuntime:input_type -> opl.cloud.api.RuntimeReloadCommand
-	634,  // 1231: opl.cloud.api.ServeRuntimeAdapter.ObserveRuntime:input_type -> opl.cloud.api.RuntimeReadbackRequest
-	645,  // 1232: opl.cloud.api.ServeAccessControl.FenceRouteEpoch:input_type -> opl.cloud.api.FenceRouteEpochCommand
-	646,  // 1233: opl.cloud.api.ServeAccessControl.ActivateRoute:input_type -> opl.cloud.api.RouteActivateCommand
-	647,  // 1234: opl.cloud.api.ServeAccessControl.ObserveRoute:input_type -> opl.cloud.api.RouteObserveRequest
-	648,  // 1235: opl.cloud.api.ServeAccessControl.RollbackRoute:input_type -> opl.cloud.api.RouteRollbackCommand
-	650,  // 1236: opl.cloud.api.TenantWorkspaceCoordination.SuspendTenantWorkspaces:input_type -> opl.cloud.api.TenantWorkspaceLifecycleCommand
-	650,  // 1237: opl.cloud.api.TenantWorkspaceCoordination.DeleteTenantWorkspaces:input_type -> opl.cloud.api.TenantWorkspaceLifecycleCommand
-	652,  // 1238: opl.cloud.api.TenantWorkspaceCoordination.ResumeTenantWorkspaces:input_type -> opl.cloud.api.ResumeTenantWorkspacesRequest
-	653,  // 1239: opl.cloud.api.LedgerCoordination.AppendReceipt:input_type -> opl.cloud.api.AppendReceiptRequest
-	654,  // 1240: opl.cloud.api.LedgerCoordination.ReadReceiptByReference:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
-	654,  // 1241: opl.cloud.api.LedgerCoordination.ReadLocalNoChargeReceipt:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
-	654,  // 1242: opl.cloud.api.LedgerCoordination.ReadWalletActionReceipt:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
-	654,  // 1243: opl.cloud.api.LedgerCoordination.ReadGatewayWalletAdjustmentReceipt:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
-	659,  // 1244: opl.cloud.api.WorkspacePlanChangeReadback.ReadSubscriptionPlanState:input_type -> opl.cloud.api.ReadSubscriptionPlanStateRequest
-	661,  // 1245: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChange:input_type -> opl.cloud.api.ReadPlanChangeRequest
-	662,  // 1246: opl.cloud.api.WorkspacePlanChangeReadback.ReadNextPeriodObligation:input_type -> opl.cloud.api.ReadNextPeriodObligationRequest
-	664,  // 1247: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChangeFailure:input_type -> opl.cloud.api.ReadPlanChangeFailureRequest
-	665,  // 1248: opl.cloud.api.FabricPlanTransitionReadback.ReadApprovedPlanTransition:input_type -> opl.cloud.api.PlanTransitionRequest
-	679,  // 1249: opl.cloud.api.FabricPlanTransitionReadback.ReadExecutionPlan:input_type -> opl.cloud.api.ReadProviderExecutionPlanRequest
-	670,  // 1250: opl.cloud.api.GatewayPlanChangeSettlement.DebitSupplement:input_type -> opl.cloud.api.PlanChangeSupplementChargeCommand
-	671,  // 1251: opl.cloud.api.GatewayPlanChangeSettlement.DebitScheduledPeriod:input_type -> opl.cloud.api.ScheduledPeriodChargeCommand
-	672,  // 1252: opl.cloud.api.GatewayPlanChangeSettlement.RefundFailure:input_type -> opl.cloud.api.PlanChangeFailureRefundCommand
-	673,  // 1253: opl.cloud.api.GatewayPlanChangeSettlement.RefundSupplementOnDeletion:input_type -> opl.cloud.api.SupplementDeletionRefundCommand
-	674,  // 1254: opl.cloud.api.ServePlanChangeControl.RestoreAfterResourceChange:input_type -> opl.cloud.api.RestorePlanChangeRuntimeCommand
-	676,  // 1255: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeReceipt:input_type -> opl.cloud.api.AppendPlanChangeReceiptRequest
-	677,  // 1256: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeRefundReceipt:input_type -> opl.cloud.api.AppendPlanChangeRefundReceiptRequest
-	701,  // 1257: opl.cloud.api.DomainInbox.Deliver:input_type -> opl.cloud.api.DeliverEventRequest
-	703,  // 1258: opl.cloud.api.WorkspaceAccessReadback.ReadWorkspaceAccess:input_type -> opl.cloud.api.ReadWorkspaceAccessRequest
-	200,  // 1259: opl.cloud.api.TenantProductService.GetLoginContext:output_type -> opl.cloud.api.LoginContext
-	202,  // 1260: opl.cloud.api.TenantProductService.Login:output_type -> opl.cloud.api.Session
-	202,  // 1261: opl.cloud.api.TenantProductService.GetSession:output_type -> opl.cloud.api.Session
-	751,  // 1262: opl.cloud.api.TenantProductService.Logout:output_type -> google.protobuf.Empty
-	738,  // 1263: opl.cloud.api.TenantProductService.IssueAgentCredential:output_type -> opl.cloud.api.IssuedAgentCredential
-	740,  // 1264: opl.cloud.api.TenantProductService.ResolveAgentCredential:output_type -> opl.cloud.api.ResolvedAgentCredential
-	742,  // 1265: opl.cloud.api.TenantProductService.ListAgentCredentials:output_type -> opl.cloud.api.AgentCredentialPage
-	751,  // 1266: opl.cloud.api.TenantProductService.RevokeAgentCredential:output_type -> google.protobuf.Empty
-	203,  // 1267: opl.cloud.api.TenantProductService.GetTenant:output_type -> opl.cloud.api.Tenant
-	279,  // 1268: opl.cloud.api.TenantProductService.ListMembers:output_type -> opl.cloud.api.MemberPage
-	280,  // 1269: opl.cloud.api.TenantProductService.ListInvitations:output_type -> opl.cloud.api.InvitationPage
-	207,  // 1270: opl.cloud.api.TenantProductService.InviteMember:output_type -> opl.cloud.api.Invitation
-	206,  // 1271: opl.cloud.api.TenantProductService.AcceptInvitation:output_type -> opl.cloud.api.Member
-	207,  // 1272: opl.cloud.api.TenantProductService.RevokeInvitation:output_type -> opl.cloud.api.Invitation
-	206,  // 1273: opl.cloud.api.TenantProductService.UpdateMemberRole:output_type -> opl.cloud.api.Member
-	751,  // 1274: opl.cloud.api.TenantProductService.RemoveMember:output_type -> google.protobuf.Empty
-	302,  // 1275: opl.cloud.api.TenantProductService.ListTenants:output_type -> opl.cloud.api.TenantPage
-	199,  // 1276: opl.cloud.api.TenantProductService.CreateTenant:output_type -> opl.cloud.api.Operation
-	203,  // 1277: opl.cloud.api.TenantProductService.GetAdminTenant:output_type -> opl.cloud.api.Tenant
-	199,  // 1278: opl.cloud.api.TenantProductService.DeleteTenant:output_type -> opl.cloud.api.Operation
-	199,  // 1279: opl.cloud.api.TenantProductService.BindTenantWallet:output_type -> opl.cloud.api.Operation
-	199,  // 1280: opl.cloud.api.TenantProductService.SuspendTenant:output_type -> opl.cloud.api.Operation
-	199,  // 1281: opl.cloud.api.TenantProductService.RestoreTenant:output_type -> opl.cloud.api.Operation
-	212,  // 1282: opl.cloud.api.TenantProductService.GetTenantAssetCustody:output_type -> opl.cloud.api.AssetCustody
-	303,  // 1283: opl.cloud.api.TenantProductService.ListAuditEvents:output_type -> opl.cloud.api.AuditEventPage
-	199,  // 1284: opl.cloud.api.TenantProductService.ReenableTenant:output_type -> opl.cloud.api.Operation
-	351,  // 1285: opl.cloud.api.TenantProductService.GetTenantLifecycleOperation:output_type -> opl.cloud.api.TenantLifecycleProgress
-	448,  // 1286: opl.cloud.api.TenantProductService.SetWorkspacePurchaseEligibility:output_type -> opl.cloud.api.WorkspacePurchaseEligibilityCommand
-	452,  // 1287: opl.cloud.api.TenantProductService.ListWorkspacePurchaseEligibility:output_type -> opl.cloud.api.WorkspacePurchaseEligibilityList
-	455,  // 1288: opl.cloud.api.TenantProductService.IssueServiceGrant:output_type -> opl.cloud.api.ServiceGrantResponse
-	458,  // 1289: opl.cloud.api.TenantProductService.GetServiceGrantJWKS:output_type -> opl.cloud.api.ServiceGrantJWKSResponse
-	461,  // 1290: opl.cloud.api.TenantProductService.SetServiceEntitlement:output_type -> opl.cloud.api.ServiceEntitlementCommand
-	464,  // 1291: opl.cloud.api.TenantProductService.ListServiceEntitlements:output_type -> opl.cloud.api.ServiceEntitlementList
-	473,  // 1292: opl.cloud.api.TenantProductService.ListOperatorAccounts:output_type -> opl.cloud.api.OperatorGatewayAccountPage
-	476,  // 1293: opl.cloud.api.TenantProductService.SetAccountClassification:output_type -> opl.cloud.api.AccountClassificationCommand
-	479,  // 1294: opl.cloud.api.TenantProductService.BatchSetAccountClassifications:output_type -> opl.cloud.api.BatchAccountClassificationCommand
-	482,  // 1295: opl.cloud.api.TenantProductService.EnrollGatewayAccount:output_type -> opl.cloud.api.EnrollGatewayAccountCommand
-	467,  // 1296: opl.cloud.api.TenantProductService.SetPlatformAdmin:output_type -> opl.cloud.api.PlatformAdminCommand
-	487,  // 1297: opl.cloud.api.TenantProductService.SetLinkRelayEntitlement:output_type -> opl.cloud.api.LinkRelayEntitlementCommand
-	490,  // 1298: opl.cloud.api.TenantProductService.SeedActiveGatewayLinkRelayEntitlements:output_type -> opl.cloud.api.SeedLinkRelayEntitlementsCommand
-	493,  // 1299: opl.cloud.api.TenantProductService.ReadCallerLinkRelayEntitlement:output_type -> opl.cloud.api.LinkRelayEntitlementReadback
-	496,  // 1300: opl.cloud.api.TenantProductService.SetPackageEntitlement:output_type -> opl.cloud.api.PackageEntitlementCommand
-	498,  // 1301: opl.cloud.api.TenantProductService.ListCallerPackageEntitlements:output_type -> opl.cloud.api.CallerPackageEntitlementsReadback
-	464,  // 1302: opl.cloud.api.TenantProductService.ListCallerServiceEntitlements:output_type -> opl.cloud.api.ServiceEntitlementList
-	484,  // 1303: opl.cloud.api.TenantProductService.ListAnnouncements:output_type -> opl.cloud.api.AnnouncementPage
-	500,  // 1304: opl.cloud.api.TenantProductService.MarkAnnouncementRead:output_type -> opl.cloud.api.AnnouncementRead
-	484,  // 1305: opl.cloud.api.TenantProductService.ListOperatorAnnouncements:output_type -> opl.cloud.api.AnnouncementPage
-	483,  // 1306: opl.cloud.api.TenantProductService.PublishAnnouncement:output_type -> opl.cloud.api.Announcement
-	483,  // 1307: opl.cloud.api.TenantProductService.WithdrawAnnouncement:output_type -> opl.cloud.api.Announcement
-	509,  // 1308: opl.cloud.api.TenantProductService.ProvisionOperatorAccount:output_type -> opl.cloud.api.OperatorAccountCommand
-	281,  // 1309: opl.cloud.api.CapabilityProductService.ListNamespaces:output_type -> opl.cloud.api.NamespacePage
-	213,  // 1310: opl.cloud.api.CapabilityProductService.CreateNamespace:output_type -> opl.cloud.api.Namespace
-	213,  // 1311: opl.cloud.api.CapabilityProductService.UpdateNamespace:output_type -> opl.cloud.api.Namespace
-	213,  // 1312: opl.cloud.api.CapabilityProductService.ArchiveNamespace:output_type -> opl.cloud.api.Namespace
-	282,  // 1313: opl.cloud.api.CapabilityProductService.ListPackages:output_type -> opl.cloud.api.PackagePage
-	215,  // 1314: opl.cloud.api.CapabilityProductService.CreatePackage:output_type -> opl.cloud.api.Package
-	215,  // 1315: opl.cloud.api.CapabilityProductService.GetPackage:output_type -> opl.cloud.api.Package
-	215,  // 1316: opl.cloud.api.CapabilityProductService.UpdatePackage:output_type -> opl.cloud.api.Package
-	215,  // 1317: opl.cloud.api.CapabilityProductService.ArchivePackage:output_type -> opl.cloud.api.Package
-	222,  // 1318: opl.cloud.api.CapabilityProductService.CreateUpload:output_type -> opl.cloud.api.UploadSession
-	222,  // 1319: opl.cloud.api.CapabilityProductService.GetUpload:output_type -> opl.cloud.api.UploadSession
-	224,  // 1320: opl.cloud.api.CapabilityProductService.CreateUploadPart:output_type -> opl.cloud.api.UploadPartAuthorization
-	199,  // 1321: opl.cloud.api.CapabilityProductService.CompleteUpload:output_type -> opl.cloud.api.Operation
-	283,  // 1322: opl.cloud.api.CapabilityProductService.ListPackageVersions:output_type -> opl.cloud.api.PackageVersionPage
-	219,  // 1323: opl.cloud.api.CapabilityProductService.GetPackageVersion:output_type -> opl.cloud.api.PackageVersion
-	284,  // 1324: opl.cloud.api.CapabilityProductService.ListCapabilityVersions:output_type -> opl.cloud.api.CapabilityVersionPage
-	228,  // 1325: opl.cloud.api.CapabilityProductService.GetCapabilityVersion:output_type -> opl.cloud.api.CapabilityVersion
-	199,  // 1326: opl.cloud.api.CapabilityProductService.DeleteCapabilityVersion:output_type -> opl.cloud.api.Operation
-	215,  // 1327: opl.cloud.api.CapabilityProductService.PublishOfficialPackage:output_type -> opl.cloud.api.Package
-	288,  // 1328: opl.cloud.api.CapabilityProductService.ListWebuiVersions:output_type -> opl.cloud.api.WebuiVersionPage
-	233,  // 1329: opl.cloud.api.CapabilityProductService.RegisterWebuiVersion:output_type -> opl.cloud.api.WebuiVersion
-	233,  // 1330: opl.cloud.api.CapabilityProductService.SetWebuiVersionStatus:output_type -> opl.cloud.api.WebuiVersion
-	329,  // 1331: opl.cloud.api.CapabilityProductService.ListPublisherNamespaces:output_type -> opl.cloud.api.PublisherNamespacePage
-	326,  // 1332: opl.cloud.api.CapabilityProductService.CreatePublisherNamespace:output_type -> opl.cloud.api.PublisherNamespace
-	326,  // 1333: opl.cloud.api.CapabilityProductService.RevokePublisherNamespace:output_type -> opl.cloud.api.PublisherNamespace
-	287,  // 1334: opl.cloud.api.RuntimeControlProductService.ListRuntimeVersions:output_type -> opl.cloud.api.RuntimeVersionPage
-	308,  // 1335: opl.cloud.api.RuntimeControlProductService.GetBuildRuntimePolicy:output_type -> opl.cloud.api.BuildRuntimePolicy
-	308,  // 1336: opl.cloud.api.RuntimeControlProductService.SetBuildRuntimePolicy:output_type -> opl.cloud.api.BuildRuntimePolicy
-	232,  // 1337: opl.cloud.api.RuntimeControlProductService.RegisterRuntimeVersion:output_type -> opl.cloud.api.RuntimeVersion
-	232,  // 1338: opl.cloud.api.RuntimeControlProductService.SetRuntimeVersionStatus:output_type -> opl.cloud.api.RuntimeVersion
-	229,  // 1339: opl.cloud.api.BuildProductService.CreateBuild:output_type -> opl.cloud.api.BuildJob
-	285,  // 1340: opl.cloud.api.BuildProductService.ListBuilds:output_type -> opl.cloud.api.BuildJobPage
-	229,  // 1341: opl.cloud.api.BuildProductService.GetBuild:output_type -> opl.cloud.api.BuildJob
-	286,  // 1342: opl.cloud.api.BuildProductService.ListBuildLogs:output_type -> opl.cloud.api.BuildLogPage
-	229,  // 1343: opl.cloud.api.BuildProductService.RetryBuild:output_type -> opl.cloud.api.BuildJob
-	254,  // 1344: opl.cloud.api.ResourceCatalogProductService.CreateQuote:output_type -> opl.cloud.api.Quote
-	254,  // 1345: opl.cloud.api.ResourceCatalogProductService.GetQuote:output_type -> opl.cloud.api.Quote
-	289,  // 1346: opl.cloud.api.ResourceCatalogProductService.ListComputePlans:output_type -> opl.cloud.api.ComputePlanPage
-	290,  // 1347: opl.cloud.api.ResourceCatalogProductService.ListStoragePlans:output_type -> opl.cloud.api.StoragePlanPage
-	237,  // 1348: opl.cloud.api.ResourceCatalogProductService.CreateComputePlan:output_type -> opl.cloud.api.ComputePlan
-	237,  // 1349: opl.cloud.api.ResourceCatalogProductService.SetComputePlanAvailability:output_type -> opl.cloud.api.ComputePlan
-	239,  // 1350: opl.cloud.api.ResourceCatalogProductService.CreateStoragePlan:output_type -> opl.cloud.api.StoragePlan
-	239,  // 1351: opl.cloud.api.ResourceCatalogProductService.SetStoragePlanAvailability:output_type -> opl.cloud.api.StoragePlan
-	291,  // 1352: opl.cloud.api.ResourceCatalogProductService.ListPricePolicyVersions:output_type -> opl.cloud.api.PricePolicyVersionPage
-	243,  // 1353: opl.cloud.api.ResourceCatalogProductService.CreatePricePolicyVersion:output_type -> opl.cloud.api.PricePolicyVersion
-	292,  // 1354: opl.cloud.api.ResourceCatalogProductService.ListRefundPolicyVersions:output_type -> opl.cloud.api.RefundPolicyVersionPage
-	245,  // 1355: opl.cloud.api.ResourceCatalogProductService.CreateRefundPolicyVersion:output_type -> opl.cloud.api.RefundPolicyVersion
-	293,  // 1356: opl.cloud.api.ResourceCatalogProductService.ListRetentionPolicyVersions:output_type -> opl.cloud.api.RetentionPolicyVersionPage
-	247,  // 1357: opl.cloud.api.ResourceCatalogProductService.CreateRetentionPolicyVersion:output_type -> opl.cloud.api.RetentionPolicyVersion
-	199,  // 1358: opl.cloud.api.WorkspaceProductService.CreateWorkspace:output_type -> opl.cloud.api.Operation
-	295,  // 1359: opl.cloud.api.WorkspaceProductService.ListWorkspaces:output_type -> opl.cloud.api.WorkspacePage
-	296,  // 1360: opl.cloud.api.WorkspaceProductService.ListOperatorWorkspaces:output_type -> opl.cloud.api.OperatorWorkspacePage
-	255,  // 1361: opl.cloud.api.WorkspaceProductService.GetWorkspace:output_type -> opl.cloud.api.Workspace
-	256,  // 1362: opl.cloud.api.WorkspaceProductService.GetOperatorWorkspace:output_type -> opl.cloud.api.OperatorWorkspace
-	199,  // 1363: opl.cloud.api.WorkspaceProductService.DeleteWorkspace:output_type -> opl.cloud.api.Operation
-	259,  // 1364: opl.cloud.api.WorkspaceProductService.GetWorkspaceModels:output_type -> opl.cloud.api.ModelConfiguration
-	199,  // 1365: opl.cloud.api.WorkspaceProductService.UpdateWorkspaceModels:output_type -> opl.cloud.api.Operation
-	199,  // 1366: opl.cloud.api.WorkspaceProductService.ResizeWorkspace:output_type -> opl.cloud.api.Operation
-	199,  // 1367: opl.cloud.api.WorkspaceProductService.RenewWorkspace:output_type -> opl.cloud.api.Operation
-	199,  // 1368: opl.cloud.api.WorkspaceProductService.ReviveWorkspace:output_type -> opl.cloud.api.Operation
-	267,  // 1369: opl.cloud.api.WorkspaceProductService.GetSubscription:output_type -> opl.cloud.api.Subscription
-	266,  // 1370: opl.cloud.api.WorkspaceProductService.GetWorkspaceDeletion:output_type -> opl.cloud.api.WorkspaceDeletion
-	199,  // 1371: opl.cloud.api.WorkspaceProductService.GetOperation:output_type -> opl.cloud.api.Operation
-	305,  // 1372: opl.cloud.api.WorkspaceProductService.ListAdminOperations:output_type -> opl.cloud.api.AdminOperationPage
-	199,  // 1373: opl.cloud.api.WorkspaceProductService.ReconcileOperation:output_type -> opl.cloud.api.Operation
-	199,  // 1374: opl.cloud.api.WorkspaceProductService.AdoptWorkspace:output_type -> opl.cloud.api.Operation
-	199,  // 1375: opl.cloud.api.WorkspaceProductService.UpdateRenewalSettings:output_type -> opl.cloud.api.Operation
-	356,  // 1376: opl.cloud.api.WorkspaceProductService.RevealWorkspaceApplicationCredentials:output_type -> opl.cloud.api.WorkspaceApplicationCredentials
-	364,  // 1377: opl.cloud.api.WorkspaceProductService.ListPlanChanges:output_type -> opl.cloud.api.PlanChangePage
-	363,  // 1378: opl.cloud.api.WorkspaceProductService.GetPlanChange:output_type -> opl.cloud.api.PlanChange
-	199,  // 1379: opl.cloud.api.WorkspaceProductService.CancelPlanChange:output_type -> opl.cloud.api.Operation
-	199,  // 1380: opl.cloud.api.WorkspaceProductService.StopWorkspace:output_type -> opl.cloud.api.Operation
-	199,  // 1381: opl.cloud.api.WorkspaceProductService.StartWorkspace:output_type -> opl.cloud.api.Operation
-	199,  // 1382: opl.cloud.api.WorkspaceProductService.ArchiveWorkspace:output_type -> opl.cloud.api.Operation
-	199,  // 1383: opl.cloud.api.WorkspaceProductService.RestoreWorkspace:output_type -> opl.cloud.api.Operation
-	428,  // 1384: opl.cloud.api.WorkspaceProductService.GetArchiveDownloadLink:output_type -> opl.cloud.api.WorkspaceArchiveDownloadLink
-	297,  // 1385: opl.cloud.api.ServeProductService.ListDeployments:output_type -> opl.cloud.api.DeploymentPage
-	297,  // 1386: opl.cloud.api.ServeProductService.ListOperatorDeployments:output_type -> opl.cloud.api.DeploymentPage
-	261,  // 1387: opl.cloud.api.ServeProductService.GetDeployment:output_type -> opl.cloud.api.Deployment
-	199,  // 1388: opl.cloud.api.ServeProductService.UpdateWorkspaceVersion:output_type -> opl.cloud.api.Operation
-	199,  // 1389: opl.cloud.api.ServeProductService.RollbackWorkspace:output_type -> opl.cloud.api.Operation
-	258,  // 1390: opl.cloud.api.ServeProductService.GetWorkspaceAccess:output_type -> opl.cloud.api.WorkspaceAccess
-	258,  // 1391: opl.cloud.api.ServeProductService.GetOperatorWorkspaceAccess:output_type -> opl.cloud.api.WorkspaceAccess
-	713,  // 1392: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeys:output_type -> opl.cloud.api.PersonalGatewayKeyPage
-	712,  // 1393: opl.cloud.api.GatewayProductService.GetPersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKey
-	715,  // 1394: opl.cloud.api.GatewayProductService.ListPersonalGatewayGroups:output_type -> opl.cloud.api.PersonalGatewayGroupPage
-	717,  // 1395: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeyUsage:output_type -> opl.cloud.api.PersonalGatewayKeyUsagePage
-	300,  // 1396: opl.cloud.api.GatewayProductService.GetPersonalGatewayKeyUsageSummary:output_type -> opl.cloud.api.UsageSummary
-	724,  // 1397: opl.cloud.api.GatewayProductService.ListPersonalGatewayBalanceHistory:output_type -> opl.cloud.api.PersonalGatewayBalanceHistoryPage
-	727,  // 1398: opl.cloud.api.GatewayProductService.GetPersonalGatewayEndpoint:output_type -> opl.cloud.api.PersonalGatewayEndpoint
-	712,  // 1399: opl.cloud.api.GatewayProductService.CreatePersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKey
-	712,  // 1400: opl.cloud.api.GatewayProductService.UpdatePersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKey
-	728,  // 1401: opl.cloud.api.GatewayProductService.RevealPersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKeySecret
-	199,  // 1402: opl.cloud.api.GatewayProductService.RevokePersonalGatewayKey:output_type -> opl.cloud.api.Operation
-	298,  // 1403: opl.cloud.api.GatewayProductService.ListWorkspaceTransactions:output_type -> opl.cloud.api.WalletOperationPage
-	706,  // 1404: opl.cloud.api.GatewayProductService.GetWorkspaceTransactionTrend:output_type -> opl.cloud.api.WorkspaceTransactionTrend
-	298,  // 1405: opl.cloud.api.GatewayProductService.ListTenantTransactions:output_type -> opl.cloud.api.WalletOperationPage
-	708,  // 1406: opl.cloud.api.GatewayProductService.GetTenantTransactionTrend:output_type -> opl.cloud.api.TenantTransactionTrend
-	269,  // 1407: opl.cloud.api.GatewayProductService.GetWallet:output_type -> opl.cloud.api.Wallet
-	269,  // 1408: opl.cloud.api.GatewayProductService.GetTenantWallet:output_type -> opl.cloud.api.Wallet
-	299,  // 1409: opl.cloud.api.GatewayProductService.ListUsage:output_type -> opl.cloud.api.UsagePage
-	300,  // 1410: opl.cloud.api.GatewayProductService.GetUsageSummary:output_type -> opl.cloud.api.UsageSummary
-	301,  // 1411: opl.cloud.api.GatewayProductService.ListGatewayKeys:output_type -> opl.cloud.api.GatewayKeyPage
-	273,  // 1412: opl.cloud.api.GatewayProductService.CreateGatewayKey:output_type -> opl.cloud.api.GatewayKeySecret
-	273,  // 1413: opl.cloud.api.GatewayProductService.RevealGatewayKey:output_type -> opl.cloud.api.GatewayKeySecret
-	199,  // 1414: opl.cloud.api.GatewayProductService.RevokeGatewayKey:output_type -> opl.cloud.api.Operation
-	298,  // 1415: opl.cloud.api.GatewayProductService.ListRechargeRecords:output_type -> opl.cloud.api.WalletOperationPage
-	199,  // 1416: opl.cloud.api.GatewayProductService.AdjustTenantWallet:output_type -> opl.cloud.api.Operation
-	294,  // 1417: opl.cloud.api.GatewayProductService.ListModels:output_type -> opl.cloud.api.ModelPage
-	711,  // 1418: opl.cloud.api.LedgerProductService.GetWorkspaceFinancialReceipt:output_type -> opl.cloud.api.WorkspaceFinancialReceipt
-	304,  // 1419: opl.cloud.api.LedgerProductService.ListReceipts:output_type -> opl.cloud.api.ReceiptPage
-	275,  // 1420: opl.cloud.api.LedgerProductService.GetReceipt:output_type -> opl.cloud.api.Receipt
-	306,  // 1421: opl.cloud.api.LedgerProductService.ListQualifications:output_type -> opl.cloud.api.QualificationPage
-	566,  // 1422: opl.cloud.api.ClaimUsageReadback.ReadClaimUsage:output_type -> opl.cloud.api.ClaimUsageEvidence
-	557,  // 1423: opl.cloud.api.CapabilityCoordination.ResolveBuildInput:output_type -> opl.cloud.api.BuildInputSnapshot
-	568,  // 1424: opl.cloud.api.CapabilityCoordination.ResolvePublisherContract:output_type -> opl.cloud.api.ResolvedPublisherContract
-	564,  // 1425: opl.cloud.api.CapabilityCoordination.AcquireReference:output_type -> opl.cloud.api.ReferenceClaim
-	564,  // 1426: opl.cloud.api.CapabilityCoordination.BindReference:output_type -> opl.cloud.api.ReferenceClaim
-	564,  // 1427: opl.cloud.api.CapabilityCoordination.ReleaseReference:output_type -> opl.cloud.api.ReferenceClaim
-	570,  // 1428: opl.cloud.api.BuildCoordination.ReadArtifact:output_type -> opl.cloud.api.BuildArtifactReadback
-	199,  // 1429: opl.cloud.api.OwnerOperations.Read:output_type -> opl.cloud.api.Operation
-	199,  // 1430: opl.cloud.api.OwnerOperations.Reconcile:output_type -> opl.cloud.api.Operation
-	560,  // 1431: opl.cloud.api.OwnerCommitReadback.ReadOwnerCommit:output_type -> opl.cloud.api.OwnerCommitEvidence
-	582,  // 1432: opl.cloud.api.WorkspaceAuthorizationReadback.ReadRenewalConsent:output_type -> opl.cloud.api.RenewalConsentReadback
-	576,  // 1433: opl.cloud.api.CloudIdentityAuthorization.AuthorizeAction:output_type -> opl.cloud.api.AuthorizationDecision
-	576,  // 1434: opl.cloud.api.CloudIdentityAuthorization.GetAuthorizationContext:output_type -> opl.cloud.api.AuthorizationDecision
-	579,  // 1435: opl.cloud.api.CloudIdentityAuthorization.IssueAcceptedOperationGrant:output_type -> opl.cloud.api.AcceptedOperationGrant
-	450,  // 1436: opl.cloud.api.CloudIdentityAuthorization.ReadWorkspacePurchaseEligibility:output_type -> opl.cloud.api.WorkspacePurchaseEligibilityReadback
-	493,  // 1437: opl.cloud.api.CloudIdentityAuthorization.ReadLinkRelayEntitlement:output_type -> opl.cloud.api.LinkRelayEntitlementReadback
-	586,  // 1438: opl.cloud.api.CatalogCoordination.AcceptQuote:output_type -> opl.cloud.api.QuoteAcceptance
-	586,  // 1439: opl.cloud.api.CatalogCoordination.ReadQuoteResourcePlan:output_type -> opl.cloud.api.QuoteAcceptance
-	584,  // 1440: opl.cloud.api.WorkspaceAdmission.CheckAdmission:output_type -> opl.cloud.api.AdmissionResult
-	592,  // 1441: opl.cloud.api.GatewayCoordination.GetSelfUserIdentity:output_type -> opl.cloud.api.UserIdentityReadback
-	593,  // 1442: opl.cloud.api.GatewayCoordination.GetSelfUserExternalBinding:output_type -> opl.cloud.api.UserExternalBindingReadback
-	593,  // 1443: opl.cloud.api.GatewayCoordination.BindUserExternalIdentity:output_type -> opl.cloud.api.UserExternalBindingReadback
-	593,  // 1444: opl.cloud.api.GatewayCoordination.ReadUserExternalIdentity:output_type -> opl.cloud.api.UserExternalBindingReadback
-	595,  // 1445: opl.cloud.api.GatewayCoordination.BindWallet:output_type -> opl.cloud.api.WalletBindingReadback
-	268,  // 1446: opl.cloud.api.GatewayCoordination.Debit:output_type -> opl.cloud.api.WalletOperation
-	268,  // 1447: opl.cloud.api.GatewayCoordination.Refund:output_type -> opl.cloud.api.WalletOperation
-	268,  // 1448: opl.cloud.api.GatewayCoordination.ReadWalletAction:output_type -> opl.cloud.api.WalletOperation
-	600,  // 1449: opl.cloud.api.GatewayCoordination.CreateManagedKey:output_type -> opl.cloud.api.ManagedKeyBinding
-	600,  // 1450: opl.cloud.api.GatewayCoordination.ReadManagedKey:output_type -> opl.cloud.api.ManagedKeyBinding
-	199,  // 1451: opl.cloud.api.GatewayCoordination.RevokeManagedKey:output_type -> opl.cloud.api.Operation
-	604,  // 1452: opl.cloud.api.GatewayCoordination.DisableManagedKey:output_type -> opl.cloud.api.ManagedKeyLifecycleReadback
-	604,  // 1453: opl.cloud.api.GatewayCoordination.EnableManagedKey:output_type -> opl.cloud.api.ManagedKeyLifecycleReadback
-	604,  // 1454: opl.cloud.api.GatewayCoordination.ReadManagedKeyLifecycle:output_type -> opl.cloud.api.ManagedKeyLifecycleReadback
-	584,  // 1455: opl.cloud.api.FabricCoordination.AdmitResources:output_type -> opl.cloud.api.AdmissionResult
-	199,  // 1456: opl.cloud.api.FabricCoordination.EnsureResources:output_type -> opl.cloud.api.Operation
-	199,  // 1457: opl.cloud.api.FabricCoordination.ResizeResources:output_type -> opl.cloud.api.Operation
-	199,  // 1458: opl.cloud.api.FabricCoordination.RenewResources:output_type -> opl.cloud.api.Operation
-	199,  // 1459: opl.cloud.api.FabricCoordination.SuspendResources:output_type -> opl.cloud.api.Operation
-	199,  // 1460: opl.cloud.api.FabricCoordination.ResumeResources:output_type -> opl.cloud.api.Operation
-	199,  // 1461: opl.cloud.api.FabricCoordination.DeleteResources:output_type -> opl.cloud.api.Operation
-	614,  // 1462: opl.cloud.api.FabricCoordination.ReadResources:output_type -> opl.cloud.api.ResourceReadback
-	617,  // 1463: opl.cloud.api.FabricCoordination.BindSecret:output_type -> opl.cloud.api.SecretBindingReadback
-	619,  // 1464: opl.cloud.api.FabricCoordination.RebindSecret:output_type -> opl.cloud.api.SecretBindingRebindReadback
-	621,  // 1465: opl.cloud.api.FabricCoordination.PutManagedSecret:output_type -> opl.cloud.api.ManagedSecretReadback
-	623,  // 1466: opl.cloud.api.FabricCoordination.PreflightCapacity:output_type -> opl.cloud.api.PreflightCapacityResponse
-	614,  // 1467: opl.cloud.api.FabricCoordination.StopResources:output_type -> opl.cloud.api.ResourceReadback
-	614,  // 1468: opl.cloud.api.FabricCoordination.StartResources:output_type -> opl.cloud.api.ResourceReadback
-	614,  // 1469: opl.cloud.api.FabricCoordination.ArchiveResources:output_type -> opl.cloud.api.ResourceReadback
-	614,  // 1470: opl.cloud.api.FabricCoordination.RestoreResources:output_type -> opl.cloud.api.ResourceReadback
-	629,  // 1471: opl.cloud.api.FabricCoordination.GetArchiveDownloadUrl:output_type -> opl.cloud.api.ArchiveDownloadUrlReadback
-	631,  // 1472: opl.cloud.api.ServeAgentCoordination.Reserve:output_type -> opl.cloud.api.RuntimeReservation
-	635,  // 1473: opl.cloud.api.ServeAgentCoordination.Deploy:output_type -> opl.cloud.api.RuntimeReadback
-	199,  // 1474: opl.cloud.api.ServeAgentCoordination.ReloadModels:output_type -> opl.cloud.api.Operation
-	635,  // 1475: opl.cloud.api.ServeAgentCoordination.ReadRuntime:output_type -> opl.cloud.api.RuntimeReadback
-	199,  // 1476: opl.cloud.api.ServeAgentCoordination.Retire:output_type -> opl.cloud.api.Operation
-	639,  // 1477: opl.cloud.api.ServeAgentCoordination.DrainDelivery:output_type -> opl.cloud.api.DeliveryDrainReadback
-	641,  // 1478: opl.cloud.api.ServeAgentCoordination.RestoreDelivery:output_type -> opl.cloud.api.DeliveryRestoreReadback
-	356,  // 1479: opl.cloud.api.ServeRuntimeAdapter.ReadApplicationCredentials:output_type -> opl.cloud.api.WorkspaceApplicationCredentials
-	635,  // 1480: opl.cloud.api.ServeRuntimeAdapter.StartRuntime:output_type -> opl.cloud.api.RuntimeReadback
-	199,  // 1481: opl.cloud.api.ServeRuntimeAdapter.StopRuntime:output_type -> opl.cloud.api.Operation
-	199,  // 1482: opl.cloud.api.ServeRuntimeAdapter.ReloadRuntime:output_type -> opl.cloud.api.Operation
-	635,  // 1483: opl.cloud.api.ServeRuntimeAdapter.ObserveRuntime:output_type -> opl.cloud.api.RuntimeReadback
-	649,  // 1484: opl.cloud.api.ServeAccessControl.FenceRouteEpoch:output_type -> opl.cloud.api.RouteReadback
-	649,  // 1485: opl.cloud.api.ServeAccessControl.ActivateRoute:output_type -> opl.cloud.api.RouteReadback
-	649,  // 1486: opl.cloud.api.ServeAccessControl.ObserveRoute:output_type -> opl.cloud.api.RouteReadback
-	649,  // 1487: opl.cloud.api.ServeAccessControl.RollbackRoute:output_type -> opl.cloud.api.RouteReadback
-	651,  // 1488: opl.cloud.api.TenantWorkspaceCoordination.SuspendTenantWorkspaces:output_type -> opl.cloud.api.TenantWorkspaceLifecycleReadback
-	651,  // 1489: opl.cloud.api.TenantWorkspaceCoordination.DeleteTenantWorkspaces:output_type -> opl.cloud.api.TenantWorkspaceLifecycleReadback
-	651,  // 1490: opl.cloud.api.TenantWorkspaceCoordination.ResumeTenantWorkspaces:output_type -> opl.cloud.api.TenantWorkspaceLifecycleReadback
-	275,  // 1491: opl.cloud.api.LedgerCoordination.AppendReceipt:output_type -> opl.cloud.api.Receipt
-	275,  // 1492: opl.cloud.api.LedgerCoordination.ReadReceiptByReference:output_type -> opl.cloud.api.Receipt
-	655,  // 1493: opl.cloud.api.LedgerCoordination.ReadLocalNoChargeReceipt:output_type -> opl.cloud.api.LocalNoChargeReceiptEvidence
-	656,  // 1494: opl.cloud.api.LedgerCoordination.ReadWalletActionReceipt:output_type -> opl.cloud.api.WalletActionReceiptEvidence
-	658,  // 1495: opl.cloud.api.LedgerCoordination.ReadGatewayWalletAdjustmentReceipt:output_type -> opl.cloud.api.GatewayWalletAdjustmentReceiptEvidence
-	660,  // 1496: opl.cloud.api.WorkspacePlanChangeReadback.ReadSubscriptionPlanState:output_type -> opl.cloud.api.SubscriptionPlanState
-	363,  // 1497: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChange:output_type -> opl.cloud.api.PlanChange
-	663,  // 1498: opl.cloud.api.WorkspacePlanChangeReadback.ReadNextPeriodObligation:output_type -> opl.cloud.api.NextPeriodObligation
-	366,  // 1499: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChangeFailure:output_type -> opl.cloud.api.PlanChangeEvidence
-	666,  // 1500: opl.cloud.api.FabricPlanTransitionReadback.ReadApprovedPlanTransition:output_type -> opl.cloud.api.ApprovedPlanTransition
-	680,  // 1501: opl.cloud.api.FabricPlanTransitionReadback.ReadExecutionPlan:output_type -> opl.cloud.api.ProviderPlanChangeExecutionPlan
-	268,  // 1502: opl.cloud.api.GatewayPlanChangeSettlement.DebitSupplement:output_type -> opl.cloud.api.WalletOperation
-	268,  // 1503: opl.cloud.api.GatewayPlanChangeSettlement.DebitScheduledPeriod:output_type -> opl.cloud.api.WalletOperation
-	268,  // 1504: opl.cloud.api.GatewayPlanChangeSettlement.RefundFailure:output_type -> opl.cloud.api.WalletOperation
-	268,  // 1505: opl.cloud.api.GatewayPlanChangeSettlement.RefundSupplementOnDeletion:output_type -> opl.cloud.api.WalletOperation
-	675,  // 1506: opl.cloud.api.ServePlanChangeControl.RestoreAfterResourceChange:output_type -> opl.cloud.api.PlanChangeRuntimeReadback
-	275,  // 1507: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeReceipt:output_type -> opl.cloud.api.Receipt
-	275,  // 1508: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeRefundReceipt:output_type -> opl.cloud.api.Receipt
-	702,  // 1509: opl.cloud.api.DomainInbox.Deliver:output_type -> opl.cloud.api.InboxAck
-	704,  // 1510: opl.cloud.api.WorkspaceAccessReadback.ReadWorkspaceAccess:output_type -> opl.cloud.api.WorkspaceAccessDecision
-	1259, // [1259:1511] is the sub-list for method output_type
-	1007, // [1007:1259] is the sub-list for method input_type
-	1007, // [1007:1007] is the sub-list for extension type_name
-	1007, // [1007:1007] is the sub-list for extension extendee
-	0,    // [0:1007] is the sub-list for field type_name
+	196,  // 978: opl.cloud.api.ListPersonalGatewayUsageRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 979: opl.cloud.api.GetPersonalGatewayUsageSummaryRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	725,  // 980: opl.cloud.api.PersonalGatewayBalanceHistoryPage.items:type_name -> opl.cloud.api.PersonalGatewayBalanceHistoryEntry
+	196,  // 981: opl.cloud.api.ListPersonalGatewayBalanceHistoryRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 982: opl.cloud.api.GetPersonalGatewayEndpointRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	712,  // 983: opl.cloud.api.PersonalGatewayKeySecret.key:type_name -> opl.cloud.api.PersonalGatewayKey
+	731,  // 984: opl.cloud.api.UpdatePersonalGatewayKeyRequest.ip_whitelist:type_name -> opl.cloud.api.PersonalGatewayKeyStringList
+	731,  // 985: opl.cloud.api.UpdatePersonalGatewayKeyRequest.ip_blacklist:type_name -> opl.cloud.api.PersonalGatewayKeyStringList
+	751,  // 986: opl.cloud.api.UpdatePersonalGatewayKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	196,  // 987: opl.cloud.api.CreatePersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	732,  // 988: opl.cloud.api.CreatePersonalGatewayKeyRpcRequest.body:type_name -> opl.cloud.api.CreatePersonalGatewayKeyRequest
+	196,  // 989: opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	733,  // 990: opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest.body:type_name -> opl.cloud.api.UpdatePersonalGatewayKeyRequest
+	196,  // 991: opl.cloud.api.RevealPersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 992: opl.cloud.api.RevokePersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	751,  // 993: opl.cloud.api.AgentCredential.issued_at:type_name -> google.protobuf.Timestamp
+	751,  // 994: opl.cloud.api.AgentCredential.expires_at:type_name -> google.protobuf.Timestamp
+	751,  // 995: opl.cloud.api.AgentCredential.revoked_at:type_name -> google.protobuf.Timestamp
+	196,  // 996: opl.cloud.api.IssueAgentCredentialRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	738,  // 997: opl.cloud.api.IssuedAgentCredential.metadata:type_name -> opl.cloud.api.AgentCredential
+	202,  // 998: opl.cloud.api.ResolvedAgentCredential.session:type_name -> opl.cloud.api.Session
+	738,  // 999: opl.cloud.api.ResolvedAgentCredential.metadata:type_name -> opl.cloud.api.AgentCredential
+	196,  // 1000: opl.cloud.api.ListAgentCredentialsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	738,  // 1001: opl.cloud.api.AgentCredentialPage.items:type_name -> opl.cloud.api.AgentCredential
+	196,  // 1002: opl.cloud.api.RevokeAgentCredentialRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1003: opl.cloud.api.GetTenantWalletRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	195,  // 1004: opl.cloud.api.ServerlessCapacityPreflight.stage:type_name -> opl.cloud.api.ServerlessCapacityPreflightStageEnum
+	751,  // 1005: opl.cloud.api.ServerlessCapacityPreflight.observed_at:type_name -> google.protobuf.Timestamp
+	747,  // 1006: opl.cloud.api.ServerlessCapacityPreflight.zones:type_name -> opl.cloud.api.ServerlessCapacityZone
+	751,  // 1007: opl.cloud.api.ServerlessStopSettlement.period_start:type_name -> google.protobuf.Timestamp
+	751,  // 1008: opl.cloud.api.ServerlessStopSettlement.stopped_at:type_name -> google.protobuf.Timestamp
+	368,  // 1009: opl.cloud.api.TenantProductService.GetLoginContext:input_type -> opl.cloud.api.GetLoginContextRpcRequest
+	369,  // 1010: opl.cloud.api.TenantProductService.Login:input_type -> opl.cloud.api.LoginRpcRequest
+	370,  // 1011: opl.cloud.api.TenantProductService.GetSession:input_type -> opl.cloud.api.GetSessionRpcRequest
+	371,  // 1012: opl.cloud.api.TenantProductService.Logout:input_type -> opl.cloud.api.LogoutRpcRequest
+	739,  // 1013: opl.cloud.api.TenantProductService.IssueAgentCredential:input_type -> opl.cloud.api.IssueAgentCredentialRpcRequest
+	741,  // 1014: opl.cloud.api.TenantProductService.ResolveAgentCredential:input_type -> opl.cloud.api.ResolveAgentCredentialRequest
+	743,  // 1015: opl.cloud.api.TenantProductService.ListAgentCredentials:input_type -> opl.cloud.api.ListAgentCredentialsRpcRequest
+	745,  // 1016: opl.cloud.api.TenantProductService.RevokeAgentCredential:input_type -> opl.cloud.api.RevokeAgentCredentialRpcRequest
+	372,  // 1017: opl.cloud.api.TenantProductService.GetTenant:input_type -> opl.cloud.api.GetTenantRpcRequest
+	373,  // 1018: opl.cloud.api.TenantProductService.ListMembers:input_type -> opl.cloud.api.ListMembersRpcRequest
+	374,  // 1019: opl.cloud.api.TenantProductService.ListInvitations:input_type -> opl.cloud.api.ListInvitationsRpcRequest
+	375,  // 1020: opl.cloud.api.TenantProductService.InviteMember:input_type -> opl.cloud.api.InviteMemberRpcRequest
+	376,  // 1021: opl.cloud.api.TenantProductService.AcceptInvitation:input_type -> opl.cloud.api.AcceptInvitationRpcRequest
+	377,  // 1022: opl.cloud.api.TenantProductService.RevokeInvitation:input_type -> opl.cloud.api.RevokeInvitationRpcRequest
+	378,  // 1023: opl.cloud.api.TenantProductService.UpdateMemberRole:input_type -> opl.cloud.api.UpdateMemberRoleRpcRequest
+	379,  // 1024: opl.cloud.api.TenantProductService.RemoveMember:input_type -> opl.cloud.api.RemoveMemberRpcRequest
+	445,  // 1025: opl.cloud.api.TenantProductService.ListTenants:input_type -> opl.cloud.api.ListTenantsRpcRequest
+	506,  // 1026: opl.cloud.api.TenantProductService.CreateTenant:input_type -> opl.cloud.api.CreateTenantRpcRequest
+	510,  // 1027: opl.cloud.api.TenantProductService.GetAdminTenant:input_type -> opl.cloud.api.GetAdminTenantRpcRequest
+	511,  // 1028: opl.cloud.api.TenantProductService.DeleteTenant:input_type -> opl.cloud.api.DeleteTenantRpcRequest
+	512,  // 1029: opl.cloud.api.TenantProductService.BindTenantWallet:input_type -> opl.cloud.api.BindTenantWalletRpcRequest
+	513,  // 1030: opl.cloud.api.TenantProductService.SuspendTenant:input_type -> opl.cloud.api.SuspendTenantRpcRequest
+	514,  // 1031: opl.cloud.api.TenantProductService.RestoreTenant:input_type -> opl.cloud.api.RestoreTenantRpcRequest
+	515,  // 1032: opl.cloud.api.TenantProductService.GetTenantAssetCustody:input_type -> opl.cloud.api.GetTenantAssetCustodyRpcRequest
+	518,  // 1033: opl.cloud.api.TenantProductService.ListAuditEvents:input_type -> opl.cloud.api.ListAuditEventsRpcRequest
+	547,  // 1034: opl.cloud.api.TenantProductService.ReenableTenant:input_type -> opl.cloud.api.ReenableTenantRpcRequest
+	548,  // 1035: opl.cloud.api.TenantProductService.GetTenantLifecycleOperation:input_type -> opl.cloud.api.GetTenantLifecycleOperationRpcRequest
+	447,  // 1036: opl.cloud.api.TenantProductService.SetWorkspacePurchaseEligibility:input_type -> opl.cloud.api.SetWorkspacePurchaseEligibilityRpcRequest
+	451,  // 1037: opl.cloud.api.TenantProductService.ListWorkspacePurchaseEligibility:input_type -> opl.cloud.api.ListWorkspacePurchaseEligibilityRpcRequest
+	454,  // 1038: opl.cloud.api.TenantProductService.IssueServiceGrant:input_type -> opl.cloud.api.IssueServiceGrantRpcRequest
+	456,  // 1039: opl.cloud.api.TenantProductService.GetServiceGrantJWKS:input_type -> opl.cloud.api.GetServiceGrantJWKSRpcRequest
+	460,  // 1040: opl.cloud.api.TenantProductService.SetServiceEntitlement:input_type -> opl.cloud.api.SetServiceEntitlementRpcRequest
+	462,  // 1041: opl.cloud.api.TenantProductService.ListServiceEntitlements:input_type -> opl.cloud.api.ListServiceEntitlementsRpcRequest
+	468,  // 1042: opl.cloud.api.TenantProductService.ListOperatorAccounts:input_type -> opl.cloud.api.ListOperatorAccountsRpcRequest
+	475,  // 1043: opl.cloud.api.TenantProductService.SetAccountClassification:input_type -> opl.cloud.api.SetAccountClassificationRpcRequest
+	478,  // 1044: opl.cloud.api.TenantProductService.BatchSetAccountClassifications:input_type -> opl.cloud.api.BatchSetAccountClassificationsRpcRequest
+	481,  // 1045: opl.cloud.api.TenantProductService.EnrollGatewayAccount:input_type -> opl.cloud.api.EnrollGatewayAccountRpcRequest
+	466,  // 1046: opl.cloud.api.TenantProductService.SetPlatformAdmin:input_type -> opl.cloud.api.SetPlatformAdminRpcRequest
+	486,  // 1047: opl.cloud.api.TenantProductService.SetLinkRelayEntitlement:input_type -> opl.cloud.api.SetLinkRelayEntitlementRpcRequest
+	489,  // 1048: opl.cloud.api.TenantProductService.SeedActiveGatewayLinkRelayEntitlements:input_type -> opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest
+	491,  // 1049: opl.cloud.api.TenantProductService.ReadCallerLinkRelayEntitlement:input_type -> opl.cloud.api.ReadCallerLinkRelayEntitlementRpcRequest
+	495,  // 1050: opl.cloud.api.TenantProductService.SetPackageEntitlement:input_type -> opl.cloud.api.SetPackageEntitlementRpcRequest
+	497,  // 1051: opl.cloud.api.TenantProductService.ListCallerPackageEntitlements:input_type -> opl.cloud.api.ListCallerPackageEntitlementsRpcRequest
+	499,  // 1052: opl.cloud.api.TenantProductService.ListCallerServiceEntitlements:input_type -> opl.cloud.api.ListCallerServiceEntitlementsRpcRequest
+	501,  // 1053: opl.cloud.api.TenantProductService.ListAnnouncements:input_type -> opl.cloud.api.ListAnnouncementsRpcRequest
+	502,  // 1054: opl.cloud.api.TenantProductService.MarkAnnouncementRead:input_type -> opl.cloud.api.MarkAnnouncementReadRpcRequest
+	501,  // 1055: opl.cloud.api.TenantProductService.ListOperatorAnnouncements:input_type -> opl.cloud.api.ListAnnouncementsRpcRequest
+	504,  // 1056: opl.cloud.api.TenantProductService.PublishAnnouncement:input_type -> opl.cloud.api.PublishAnnouncementRpcRequest
+	505,  // 1057: opl.cloud.api.TenantProductService.WithdrawAnnouncement:input_type -> opl.cloud.api.WithdrawAnnouncementRpcRequest
+	508,  // 1058: opl.cloud.api.TenantProductService.ProvisionOperatorAccount:input_type -> opl.cloud.api.ProvisionOperatorAccountRpcRequest
+	380,  // 1059: opl.cloud.api.CapabilityProductService.ListNamespaces:input_type -> opl.cloud.api.ListNamespacesRpcRequest
+	381,  // 1060: opl.cloud.api.CapabilityProductService.CreateNamespace:input_type -> opl.cloud.api.CreateNamespaceRpcRequest
+	382,  // 1061: opl.cloud.api.CapabilityProductService.UpdateNamespace:input_type -> opl.cloud.api.UpdateNamespaceRpcRequest
+	383,  // 1062: opl.cloud.api.CapabilityProductService.ArchiveNamespace:input_type -> opl.cloud.api.ArchiveNamespaceRpcRequest
+	384,  // 1063: opl.cloud.api.CapabilityProductService.ListPackages:input_type -> opl.cloud.api.ListPackagesRpcRequest
+	385,  // 1064: opl.cloud.api.CapabilityProductService.CreatePackage:input_type -> opl.cloud.api.CreatePackageRpcRequest
+	386,  // 1065: opl.cloud.api.CapabilityProductService.GetPackage:input_type -> opl.cloud.api.GetPackageRpcRequest
+	387,  // 1066: opl.cloud.api.CapabilityProductService.UpdatePackage:input_type -> opl.cloud.api.UpdatePackageRpcRequest
+	388,  // 1067: opl.cloud.api.CapabilityProductService.ArchivePackage:input_type -> opl.cloud.api.ArchivePackageRpcRequest
+	389,  // 1068: opl.cloud.api.CapabilityProductService.CreateUpload:input_type -> opl.cloud.api.CreateUploadRpcRequest
+	390,  // 1069: opl.cloud.api.CapabilityProductService.GetUpload:input_type -> opl.cloud.api.GetUploadRpcRequest
+	391,  // 1070: opl.cloud.api.CapabilityProductService.CreateUploadPart:input_type -> opl.cloud.api.CreateUploadPartRpcRequest
+	392,  // 1071: opl.cloud.api.CapabilityProductService.CompleteUpload:input_type -> opl.cloud.api.CompleteUploadRpcRequest
+	393,  // 1072: opl.cloud.api.CapabilityProductService.ListPackageVersions:input_type -> opl.cloud.api.ListPackageVersionsRpcRequest
+	394,  // 1073: opl.cloud.api.CapabilityProductService.GetPackageVersion:input_type -> opl.cloud.api.GetPackageVersionRpcRequest
+	400,  // 1074: opl.cloud.api.CapabilityProductService.ListCapabilityVersions:input_type -> opl.cloud.api.ListCapabilityVersionsRpcRequest
+	401,  // 1075: opl.cloud.api.CapabilityProductService.GetCapabilityVersion:input_type -> opl.cloud.api.GetCapabilityVersionRpcRequest
+	402,  // 1076: opl.cloud.api.CapabilityProductService.DeleteCapabilityVersion:input_type -> opl.cloud.api.DeleteCapabilityVersionRpcRequest
+	403,  // 1077: opl.cloud.api.CapabilityProductService.PublishOfficialPackage:input_type -> opl.cloud.api.PublishOfficialPackageRpcRequest
+	523,  // 1078: opl.cloud.api.CapabilityProductService.ListWebuiVersions:input_type -> opl.cloud.api.ListWebuiVersionsRpcRequest
+	529,  // 1079: opl.cloud.api.CapabilityProductService.RegisterWebuiVersion:input_type -> opl.cloud.api.RegisterWebuiVersionRpcRequest
+	530,  // 1080: opl.cloud.api.CapabilityProductService.SetWebuiVersionStatus:input_type -> opl.cloud.api.SetWebuiVersionStatusRpcRequest
+	544,  // 1081: opl.cloud.api.CapabilityProductService.ListPublisherNamespaces:input_type -> opl.cloud.api.ListPublisherNamespacesRpcRequest
+	545,  // 1082: opl.cloud.api.CapabilityProductService.CreatePublisherNamespace:input_type -> opl.cloud.api.CreatePublisherNamespaceRpcRequest
+	546,  // 1083: opl.cloud.api.CapabilityProductService.RevokePublisherNamespace:input_type -> opl.cloud.api.RevokePublisherNamespaceRpcRequest
+	522,  // 1084: opl.cloud.api.RuntimeControlProductService.ListRuntimeVersions:input_type -> opl.cloud.api.ListRuntimeVersionsRpcRequest
+	542,  // 1085: opl.cloud.api.RuntimeControlProductService.GetBuildRuntimePolicy:input_type -> opl.cloud.api.GetBuildRuntimePolicyRpcRequest
+	543,  // 1086: opl.cloud.api.RuntimeControlProductService.SetBuildRuntimePolicy:input_type -> opl.cloud.api.SetBuildRuntimePolicyRpcRequest
+	527,  // 1087: opl.cloud.api.RuntimeControlProductService.RegisterRuntimeVersion:input_type -> opl.cloud.api.RegisterRuntimeVersionRpcRequest
+	528,  // 1088: opl.cloud.api.RuntimeControlProductService.SetRuntimeVersionStatus:input_type -> opl.cloud.api.SetRuntimeVersionStatusRpcRequest
+	395,  // 1089: opl.cloud.api.BuildProductService.CreateBuild:input_type -> opl.cloud.api.CreateBuildRpcRequest
+	396,  // 1090: opl.cloud.api.BuildProductService.ListBuilds:input_type -> opl.cloud.api.ListBuildsRpcRequest
+	397,  // 1091: opl.cloud.api.BuildProductService.GetBuild:input_type -> opl.cloud.api.GetBuildRpcRequest
+	398,  // 1092: opl.cloud.api.BuildProductService.ListBuildLogs:input_type -> opl.cloud.api.ListBuildLogsRpcRequest
+	399,  // 1093: opl.cloud.api.BuildProductService.RetryBuild:input_type -> opl.cloud.api.RetryBuildRpcRequest
+	404,  // 1094: opl.cloud.api.ResourceCatalogProductService.CreateQuote:input_type -> opl.cloud.api.CreateQuoteRpcRequest
+	405,  // 1095: opl.cloud.api.ResourceCatalogProductService.GetQuote:input_type -> opl.cloud.api.GetQuoteRpcRequest
+	524,  // 1096: opl.cloud.api.ResourceCatalogProductService.ListComputePlans:input_type -> opl.cloud.api.ListComputePlansRpcRequest
+	525,  // 1097: opl.cloud.api.ResourceCatalogProductService.ListStoragePlans:input_type -> opl.cloud.api.ListStoragePlansRpcRequest
+	531,  // 1098: opl.cloud.api.ResourceCatalogProductService.CreateComputePlan:input_type -> opl.cloud.api.CreateComputePlanRpcRequest
+	532,  // 1099: opl.cloud.api.ResourceCatalogProductService.SetComputePlanAvailability:input_type -> opl.cloud.api.SetComputePlanAvailabilityRpcRequest
+	533,  // 1100: opl.cloud.api.ResourceCatalogProductService.CreateStoragePlan:input_type -> opl.cloud.api.CreateStoragePlanRpcRequest
+	534,  // 1101: opl.cloud.api.ResourceCatalogProductService.SetStoragePlanAvailability:input_type -> opl.cloud.api.SetStoragePlanAvailabilityRpcRequest
+	535,  // 1102: opl.cloud.api.ResourceCatalogProductService.ListPricePolicyVersions:input_type -> opl.cloud.api.ListPricePolicyVersionsRpcRequest
+	536,  // 1103: opl.cloud.api.ResourceCatalogProductService.CreatePricePolicyVersion:input_type -> opl.cloud.api.CreatePricePolicyVersionRpcRequest
+	537,  // 1104: opl.cloud.api.ResourceCatalogProductService.ListRefundPolicyVersions:input_type -> opl.cloud.api.ListRefundPolicyVersionsRpcRequest
+	538,  // 1105: opl.cloud.api.ResourceCatalogProductService.CreateRefundPolicyVersion:input_type -> opl.cloud.api.CreateRefundPolicyVersionRpcRequest
+	539,  // 1106: opl.cloud.api.ResourceCatalogProductService.ListRetentionPolicyVersions:input_type -> opl.cloud.api.ListRetentionPolicyVersionsRpcRequest
+	540,  // 1107: opl.cloud.api.ResourceCatalogProductService.CreateRetentionPolicyVersion:input_type -> opl.cloud.api.CreateRetentionPolicyVersionRpcRequest
+	406,  // 1108: opl.cloud.api.WorkspaceProductService.CreateWorkspace:input_type -> opl.cloud.api.CreateWorkspaceRpcRequest
+	407,  // 1109: opl.cloud.api.WorkspaceProductService.ListWorkspaces:input_type -> opl.cloud.api.ListWorkspacesRpcRequest
+	408,  // 1110: opl.cloud.api.WorkspaceProductService.ListOperatorWorkspaces:input_type -> opl.cloud.api.ListOperatorWorkspacesRpcRequest
+	409,  // 1111: opl.cloud.api.WorkspaceProductService.GetWorkspace:input_type -> opl.cloud.api.GetWorkspaceRpcRequest
+	410,  // 1112: opl.cloud.api.WorkspaceProductService.GetOperatorWorkspace:input_type -> opl.cloud.api.GetOperatorWorkspaceRpcRequest
+	411,  // 1113: opl.cloud.api.WorkspaceProductService.DeleteWorkspace:input_type -> opl.cloud.api.DeleteWorkspaceRpcRequest
+	413,  // 1114: opl.cloud.api.WorkspaceProductService.GetWorkspaceModels:input_type -> opl.cloud.api.GetWorkspaceModelsRpcRequest
+	414,  // 1115: opl.cloud.api.WorkspaceProductService.UpdateWorkspaceModels:input_type -> opl.cloud.api.UpdateWorkspaceModelsRpcRequest
+	419,  // 1116: opl.cloud.api.WorkspaceProductService.ResizeWorkspace:input_type -> opl.cloud.api.ResizeWorkspaceRpcRequest
+	420,  // 1117: opl.cloud.api.WorkspaceProductService.RenewWorkspace:input_type -> opl.cloud.api.RenewWorkspaceRpcRequest
+	429,  // 1118: opl.cloud.api.WorkspaceProductService.ReviveWorkspace:input_type -> opl.cloud.api.ReviveWorkspaceRpcRequest
+	430,  // 1119: opl.cloud.api.WorkspaceProductService.GetSubscription:input_type -> opl.cloud.api.GetSubscriptionRpcRequest
+	431,  // 1120: opl.cloud.api.WorkspaceProductService.GetWorkspaceDeletion:input_type -> opl.cloud.api.GetWorkspaceDeletionRpcRequest
+	434,  // 1121: opl.cloud.api.WorkspaceProductService.GetOperation:input_type -> opl.cloud.api.GetOperationRpcRequest
+	516,  // 1122: opl.cloud.api.WorkspaceProductService.ListAdminOperations:input_type -> opl.cloud.api.ListAdminOperationsRpcRequest
+	517,  // 1123: opl.cloud.api.WorkspaceProductService.ReconcileOperation:input_type -> opl.cloud.api.ReconcileOperationRpcRequest
+	541,  // 1124: opl.cloud.api.WorkspaceProductService.AdoptWorkspace:input_type -> opl.cloud.api.AdoptWorkspaceRpcRequest
+	549,  // 1125: opl.cloud.api.WorkspaceProductService.UpdateRenewalSettings:input_type -> opl.cloud.api.UpdateRenewalSettingsRpcRequest
+	550,  // 1126: opl.cloud.api.WorkspaceProductService.RevealWorkspaceApplicationCredentials:input_type -> opl.cloud.api.RevealWorkspaceApplicationCredentialsRpcRequest
+	551,  // 1127: opl.cloud.api.WorkspaceProductService.ListPlanChanges:input_type -> opl.cloud.api.ListPlanChangesRpcRequest
+	552,  // 1128: opl.cloud.api.WorkspaceProductService.GetPlanChange:input_type -> opl.cloud.api.GetPlanChangeRpcRequest
+	553,  // 1129: opl.cloud.api.WorkspaceProductService.CancelPlanChange:input_type -> opl.cloud.api.CancelPlanChangeRpcRequest
+	422,  // 1130: opl.cloud.api.WorkspaceProductService.StopWorkspace:input_type -> opl.cloud.api.StopWorkspaceRpcRequest
+	423,  // 1131: opl.cloud.api.WorkspaceProductService.StartWorkspace:input_type -> opl.cloud.api.StartWorkspaceRpcRequest
+	425,  // 1132: opl.cloud.api.WorkspaceProductService.ArchiveWorkspace:input_type -> opl.cloud.api.ArchiveWorkspaceRpcRequest
+	426,  // 1133: opl.cloud.api.WorkspaceProductService.RestoreWorkspace:input_type -> opl.cloud.api.RestoreWorkspaceRpcRequest
+	427,  // 1134: opl.cloud.api.WorkspaceProductService.GetArchiveDownloadLink:input_type -> opl.cloud.api.GetArchiveDownloadLinkRpcRequest
+	415,  // 1135: opl.cloud.api.ServeProductService.ListDeployments:input_type -> opl.cloud.api.ListDeploymentsRpcRequest
+	415,  // 1136: opl.cloud.api.ServeProductService.ListOperatorDeployments:input_type -> opl.cloud.api.ListDeploymentsRpcRequest
+	416,  // 1137: opl.cloud.api.ServeProductService.GetDeployment:input_type -> opl.cloud.api.GetDeploymentRpcRequest
+	417,  // 1138: opl.cloud.api.ServeProductService.UpdateWorkspaceVersion:input_type -> opl.cloud.api.UpdateWorkspaceVersionRpcRequest
+	418,  // 1139: opl.cloud.api.ServeProductService.RollbackWorkspace:input_type -> opl.cloud.api.RollbackWorkspaceRpcRequest
+	412,  // 1140: opl.cloud.api.ServeProductService.GetWorkspaceAccess:input_type -> opl.cloud.api.GetWorkspaceAccessRpcRequest
+	412,  // 1141: opl.cloud.api.ServeProductService.GetOperatorWorkspaceAccess:input_type -> opl.cloud.api.GetWorkspaceAccessRpcRequest
+	718,  // 1142: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeys:input_type -> opl.cloud.api.ListPersonalGatewayKeysRpcRequest
+	719,  // 1143: opl.cloud.api.GatewayProductService.GetPersonalGatewayKey:input_type -> opl.cloud.api.GetPersonalGatewayKeyRpcRequest
+	720,  // 1144: opl.cloud.api.GatewayProductService.ListPersonalGatewayGroups:input_type -> opl.cloud.api.ListPersonalGatewayGroupsRpcRequest
+	721,  // 1145: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeyUsage:input_type -> opl.cloud.api.ListPersonalGatewayKeyUsageRpcRequest
+	722,  // 1146: opl.cloud.api.GatewayProductService.GetPersonalGatewayKeyUsageSummary:input_type -> opl.cloud.api.GetPersonalGatewayKeyUsageSummaryRpcRequest
+	723,  // 1147: opl.cloud.api.GatewayProductService.ListPersonalGatewayUsage:input_type -> opl.cloud.api.ListPersonalGatewayUsageRpcRequest
+	724,  // 1148: opl.cloud.api.GatewayProductService.GetPersonalGatewayUsageSummary:input_type -> opl.cloud.api.GetPersonalGatewayUsageSummaryRpcRequest
+	727,  // 1149: opl.cloud.api.GatewayProductService.ListPersonalGatewayBalanceHistory:input_type -> opl.cloud.api.ListPersonalGatewayBalanceHistoryRpcRequest
+	728,  // 1150: opl.cloud.api.GatewayProductService.GetPersonalGatewayEndpoint:input_type -> opl.cloud.api.GetPersonalGatewayEndpointRpcRequest
+	734,  // 1151: opl.cloud.api.GatewayProductService.CreatePersonalGatewayKey:input_type -> opl.cloud.api.CreatePersonalGatewayKeyRpcRequest
+	735,  // 1152: opl.cloud.api.GatewayProductService.UpdatePersonalGatewayKey:input_type -> opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest
+	736,  // 1153: opl.cloud.api.GatewayProductService.RevealPersonalGatewayKey:input_type -> opl.cloud.api.RevealPersonalGatewayKeyRpcRequest
+	737,  // 1154: opl.cloud.api.GatewayProductService.RevokePersonalGatewayKey:input_type -> opl.cloud.api.RevokePersonalGatewayKeyRpcRequest
+	432,  // 1155: opl.cloud.api.GatewayProductService.ListWorkspaceTransactions:input_type -> opl.cloud.api.ListWorkspaceTransactionsRpcRequest
+	707,  // 1156: opl.cloud.api.GatewayProductService.GetWorkspaceTransactionTrend:input_type -> opl.cloud.api.GetWorkspaceTransactionTrendRpcRequest
+	433,  // 1157: opl.cloud.api.GatewayProductService.ListTenantTransactions:input_type -> opl.cloud.api.ListTenantTransactionsRpcRequest
+	709,  // 1158: opl.cloud.api.GatewayProductService.GetTenantTransactionTrend:input_type -> opl.cloud.api.GetTenantTransactionTrendRpcRequest
+	435,  // 1159: opl.cloud.api.GatewayProductService.GetWallet:input_type -> opl.cloud.api.GetWalletRpcRequest
+	746,  // 1160: opl.cloud.api.GatewayProductService.GetTenantWallet:input_type -> opl.cloud.api.GetTenantWalletRpcRequest
+	436,  // 1161: opl.cloud.api.GatewayProductService.ListUsage:input_type -> opl.cloud.api.ListUsageRpcRequest
+	437,  // 1162: opl.cloud.api.GatewayProductService.GetUsageSummary:input_type -> opl.cloud.api.GetUsageSummaryRpcRequest
+	438,  // 1163: opl.cloud.api.GatewayProductService.ListGatewayKeys:input_type -> opl.cloud.api.ListGatewayKeysRpcRequest
+	439,  // 1164: opl.cloud.api.GatewayProductService.CreateGatewayKey:input_type -> opl.cloud.api.CreateGatewayKeyRpcRequest
+	440,  // 1165: opl.cloud.api.GatewayProductService.RevealGatewayKey:input_type -> opl.cloud.api.RevealGatewayKeyRpcRequest
+	441,  // 1166: opl.cloud.api.GatewayProductService.RevokeGatewayKey:input_type -> opl.cloud.api.RevokeGatewayKeyRpcRequest
+	442,  // 1167: opl.cloud.api.GatewayProductService.ListRechargeRecords:input_type -> opl.cloud.api.ListRechargeRecordsRpcRequest
+	444,  // 1168: opl.cloud.api.GatewayProductService.AdjustTenantWallet:input_type -> opl.cloud.api.AdjustTenantWalletRpcRequest
+	526,  // 1169: opl.cloud.api.GatewayProductService.ListModels:input_type -> opl.cloud.api.ListModelsRpcRequest
+	710,  // 1170: opl.cloud.api.LedgerProductService.GetWorkspaceFinancialReceipt:input_type -> opl.cloud.api.GetWorkspaceFinancialReceiptRpcRequest
+	519,  // 1171: opl.cloud.api.LedgerProductService.ListReceipts:input_type -> opl.cloud.api.ListReceiptsRpcRequest
+	520,  // 1172: opl.cloud.api.LedgerProductService.GetReceipt:input_type -> opl.cloud.api.GetReceiptRpcRequest
+	521,  // 1173: opl.cloud.api.LedgerProductService.ListQualifications:input_type -> opl.cloud.api.ListQualificationsRpcRequest
+	565,  // 1174: opl.cloud.api.ClaimUsageReadback.ReadClaimUsage:input_type -> opl.cloud.api.ReadClaimUsageRequest
+	556,  // 1175: opl.cloud.api.CapabilityCoordination.ResolveBuildInput:input_type -> opl.cloud.api.BuildInputRequest
+	567,  // 1176: opl.cloud.api.CapabilityCoordination.ResolvePublisherContract:input_type -> opl.cloud.api.ResolvePublisherContractRequest
+	559,  // 1177: opl.cloud.api.CapabilityCoordination.AcquireReference:input_type -> opl.cloud.api.ReferenceClaimRequest
+	561,  // 1178: opl.cloud.api.CapabilityCoordination.BindReference:input_type -> opl.cloud.api.BindReferenceRequest
+	563,  // 1179: opl.cloud.api.CapabilityCoordination.ReleaseReference:input_type -> opl.cloud.api.ReleaseReferenceRequest
+	569,  // 1180: opl.cloud.api.BuildCoordination.ReadArtifact:input_type -> opl.cloud.api.ReadBuildArtifactRequest
+	554,  // 1181: opl.cloud.api.OwnerOperations.Read:input_type -> opl.cloud.api.OwnerOperationRequest
+	517,  // 1182: opl.cloud.api.OwnerOperations.Reconcile:input_type -> opl.cloud.api.ReconcileOperationRpcRequest
+	580,  // 1183: opl.cloud.api.OwnerCommitReadback.ReadOwnerCommit:input_type -> opl.cloud.api.ReadOwnerCommitRequest
+	581,  // 1184: opl.cloud.api.WorkspaceAuthorizationReadback.ReadRenewalConsent:input_type -> opl.cloud.api.ReadRenewalConsentRequest
+	575,  // 1185: opl.cloud.api.CloudIdentityAuthorization.AuthorizeAction:input_type -> opl.cloud.api.AuthorizationRequest
+	577,  // 1186: opl.cloud.api.CloudIdentityAuthorization.GetAuthorizationContext:input_type -> opl.cloud.api.GetAuthorizationContextRequest
+	578,  // 1187: opl.cloud.api.CloudIdentityAuthorization.IssueAcceptedOperationGrant:input_type -> opl.cloud.api.AcceptedOperationGrantRequest
+	449,  // 1188: opl.cloud.api.CloudIdentityAuthorization.ReadWorkspacePurchaseEligibility:input_type -> opl.cloud.api.ReadWorkspacePurchaseEligibilityRequest
+	492,  // 1189: opl.cloud.api.CloudIdentityAuthorization.ReadLinkRelayEntitlement:input_type -> opl.cloud.api.ReadLinkRelayEntitlementRequest
+	585,  // 1190: opl.cloud.api.CatalogCoordination.AcceptQuote:input_type -> opl.cloud.api.AcceptQuoteRequest
+	587,  // 1191: opl.cloud.api.CatalogCoordination.ReadQuoteResourcePlan:input_type -> opl.cloud.api.QuoteResourcePlanRequest
+	583,  // 1192: opl.cloud.api.WorkspaceAdmission.CheckAdmission:input_type -> opl.cloud.api.AdmissionRequest
+	591,  // 1193: opl.cloud.api.GatewayCoordination.GetSelfUserIdentity:input_type -> opl.cloud.api.GetSelfUserIdentityRequest
+	590,  // 1194: opl.cloud.api.GatewayCoordination.GetSelfUserExternalBinding:input_type -> opl.cloud.api.GetSelfUserExternalBindingRequest
+	588,  // 1195: opl.cloud.api.GatewayCoordination.BindUserExternalIdentity:input_type -> opl.cloud.api.UserExternalBindingCommand
+	589,  // 1196: opl.cloud.api.GatewayCoordination.ReadUserExternalIdentity:input_type -> opl.cloud.api.UserExternalBindingReadRequest
+	594,  // 1197: opl.cloud.api.GatewayCoordination.BindWallet:input_type -> opl.cloud.api.WalletBindingCommand
+	596,  // 1198: opl.cloud.api.GatewayCoordination.Debit:input_type -> opl.cloud.api.WalletDebitCommand
+	597,  // 1199: opl.cloud.api.GatewayCoordination.Refund:input_type -> opl.cloud.api.WalletRefundCommand
+	598,  // 1200: opl.cloud.api.GatewayCoordination.ReadWalletAction:input_type -> opl.cloud.api.WalletReadbackRequest
+	599,  // 1201: opl.cloud.api.GatewayCoordination.CreateManagedKey:input_type -> opl.cloud.api.ManagedKeyCommand
+	602,  // 1202: opl.cloud.api.GatewayCoordination.ReadManagedKey:input_type -> opl.cloud.api.ManagedKeyReadCommand
+	601,  // 1203: opl.cloud.api.GatewayCoordination.RevokeManagedKey:input_type -> opl.cloud.api.ManagedKeyRevoke
+	603,  // 1204: opl.cloud.api.GatewayCoordination.DisableManagedKey:input_type -> opl.cloud.api.ManagedKeyLifecycleCommand
+	603,  // 1205: opl.cloud.api.GatewayCoordination.EnableManagedKey:input_type -> opl.cloud.api.ManagedKeyLifecycleCommand
+	603,  // 1206: opl.cloud.api.GatewayCoordination.ReadManagedKeyLifecycle:input_type -> opl.cloud.api.ManagedKeyLifecycleCommand
+	606,  // 1207: opl.cloud.api.FabricCoordination.AdmitResources:input_type -> opl.cloud.api.ResourceAdmissionRequest
+	607,  // 1208: opl.cloud.api.FabricCoordination.EnsureResources:input_type -> opl.cloud.api.EnsureResourcesCommand
+	609,  // 1209: opl.cloud.api.FabricCoordination.ResizeResources:input_type -> opl.cloud.api.ResizeResourcesCommand
+	610,  // 1210: opl.cloud.api.FabricCoordination.RenewResources:input_type -> opl.cloud.api.RenewResourcesCommand
+	608,  // 1211: opl.cloud.api.FabricCoordination.SuspendResources:input_type -> opl.cloud.api.MutateResourcesCommand
+	608,  // 1212: opl.cloud.api.FabricCoordination.ResumeResources:input_type -> opl.cloud.api.MutateResourcesCommand
+	608,  // 1213: opl.cloud.api.FabricCoordination.DeleteResources:input_type -> opl.cloud.api.MutateResourcesCommand
+	611,  // 1214: opl.cloud.api.FabricCoordination.ReadResources:input_type -> opl.cloud.api.ResourceReadbackRequest
+	616,  // 1215: opl.cloud.api.FabricCoordination.BindSecret:input_type -> opl.cloud.api.SecretBindingCommand
+	618,  // 1216: opl.cloud.api.FabricCoordination.RebindSecret:input_type -> opl.cloud.api.SecretBindingRebindCommand
+	620,  // 1217: opl.cloud.api.FabricCoordination.PutManagedSecret:input_type -> opl.cloud.api.ManagedSecretCommand
+	622,  // 1218: opl.cloud.api.FabricCoordination.PreflightCapacity:input_type -> opl.cloud.api.PreflightCapacityRequest
+	624,  // 1219: opl.cloud.api.FabricCoordination.StopResources:input_type -> opl.cloud.api.StopResourcesCommand
+	625,  // 1220: opl.cloud.api.FabricCoordination.StartResources:input_type -> opl.cloud.api.StartResourcesCommand
+	626,  // 1221: opl.cloud.api.FabricCoordination.ArchiveResources:input_type -> opl.cloud.api.ArchiveResourcesCommand
+	627,  // 1222: opl.cloud.api.FabricCoordination.RestoreResources:input_type -> opl.cloud.api.RestoreResourcesCommand
+	628,  // 1223: opl.cloud.api.FabricCoordination.GetArchiveDownloadUrl:input_type -> opl.cloud.api.GetArchiveDownloadUrlRequest
+	630,  // 1224: opl.cloud.api.ServeAgentCoordination.Reserve:input_type -> opl.cloud.api.RuntimeReservationCommand
+	633,  // 1225: opl.cloud.api.ServeAgentCoordination.Deploy:input_type -> opl.cloud.api.RuntimeDeployCommand
+	636,  // 1226: opl.cloud.api.ServeAgentCoordination.ReloadModels:input_type -> opl.cloud.api.RuntimeReloadCommand
+	634,  // 1227: opl.cloud.api.ServeAgentCoordination.ReadRuntime:input_type -> opl.cloud.api.RuntimeReadbackRequest
+	637,  // 1228: opl.cloud.api.ServeAgentCoordination.Retire:input_type -> opl.cloud.api.RuntimeStopCommand
+	638,  // 1229: opl.cloud.api.ServeAgentCoordination.DrainDelivery:input_type -> opl.cloud.api.DrainDeliveryCommand
+	640,  // 1230: opl.cloud.api.ServeAgentCoordination.RestoreDelivery:input_type -> opl.cloud.api.RestoreDeliveryCommand
+	642,  // 1231: opl.cloud.api.ServeRuntimeAdapter.ReadApplicationCredentials:input_type -> opl.cloud.api.ReadApplicationCredentialsRequest
+	633,  // 1232: opl.cloud.api.ServeRuntimeAdapter.StartRuntime:input_type -> opl.cloud.api.RuntimeDeployCommand
+	637,  // 1233: opl.cloud.api.ServeRuntimeAdapter.StopRuntime:input_type -> opl.cloud.api.RuntimeStopCommand
+	636,  // 1234: opl.cloud.api.ServeRuntimeAdapter.ReloadRuntime:input_type -> opl.cloud.api.RuntimeReloadCommand
+	634,  // 1235: opl.cloud.api.ServeRuntimeAdapter.ObserveRuntime:input_type -> opl.cloud.api.RuntimeReadbackRequest
+	645,  // 1236: opl.cloud.api.ServeAccessControl.FenceRouteEpoch:input_type -> opl.cloud.api.FenceRouteEpochCommand
+	646,  // 1237: opl.cloud.api.ServeAccessControl.ActivateRoute:input_type -> opl.cloud.api.RouteActivateCommand
+	647,  // 1238: opl.cloud.api.ServeAccessControl.ObserveRoute:input_type -> opl.cloud.api.RouteObserveRequest
+	648,  // 1239: opl.cloud.api.ServeAccessControl.RollbackRoute:input_type -> opl.cloud.api.RouteRollbackCommand
+	650,  // 1240: opl.cloud.api.TenantWorkspaceCoordination.SuspendTenantWorkspaces:input_type -> opl.cloud.api.TenantWorkspaceLifecycleCommand
+	650,  // 1241: opl.cloud.api.TenantWorkspaceCoordination.DeleteTenantWorkspaces:input_type -> opl.cloud.api.TenantWorkspaceLifecycleCommand
+	652,  // 1242: opl.cloud.api.TenantWorkspaceCoordination.ResumeTenantWorkspaces:input_type -> opl.cloud.api.ResumeTenantWorkspacesRequest
+	653,  // 1243: opl.cloud.api.LedgerCoordination.AppendReceipt:input_type -> opl.cloud.api.AppendReceiptRequest
+	654,  // 1244: opl.cloud.api.LedgerCoordination.ReadReceiptByReference:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
+	654,  // 1245: opl.cloud.api.LedgerCoordination.ReadLocalNoChargeReceipt:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
+	654,  // 1246: opl.cloud.api.LedgerCoordination.ReadWalletActionReceipt:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
+	654,  // 1247: opl.cloud.api.LedgerCoordination.ReadGatewayWalletAdjustmentReceipt:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
+	659,  // 1248: opl.cloud.api.WorkspacePlanChangeReadback.ReadSubscriptionPlanState:input_type -> opl.cloud.api.ReadSubscriptionPlanStateRequest
+	661,  // 1249: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChange:input_type -> opl.cloud.api.ReadPlanChangeRequest
+	662,  // 1250: opl.cloud.api.WorkspacePlanChangeReadback.ReadNextPeriodObligation:input_type -> opl.cloud.api.ReadNextPeriodObligationRequest
+	664,  // 1251: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChangeFailure:input_type -> opl.cloud.api.ReadPlanChangeFailureRequest
+	665,  // 1252: opl.cloud.api.FabricPlanTransitionReadback.ReadApprovedPlanTransition:input_type -> opl.cloud.api.PlanTransitionRequest
+	679,  // 1253: opl.cloud.api.FabricPlanTransitionReadback.ReadExecutionPlan:input_type -> opl.cloud.api.ReadProviderExecutionPlanRequest
+	670,  // 1254: opl.cloud.api.GatewayPlanChangeSettlement.DebitSupplement:input_type -> opl.cloud.api.PlanChangeSupplementChargeCommand
+	671,  // 1255: opl.cloud.api.GatewayPlanChangeSettlement.DebitScheduledPeriod:input_type -> opl.cloud.api.ScheduledPeriodChargeCommand
+	672,  // 1256: opl.cloud.api.GatewayPlanChangeSettlement.RefundFailure:input_type -> opl.cloud.api.PlanChangeFailureRefundCommand
+	673,  // 1257: opl.cloud.api.GatewayPlanChangeSettlement.RefundSupplementOnDeletion:input_type -> opl.cloud.api.SupplementDeletionRefundCommand
+	674,  // 1258: opl.cloud.api.ServePlanChangeControl.RestoreAfterResourceChange:input_type -> opl.cloud.api.RestorePlanChangeRuntimeCommand
+	676,  // 1259: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeReceipt:input_type -> opl.cloud.api.AppendPlanChangeReceiptRequest
+	677,  // 1260: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeRefundReceipt:input_type -> opl.cloud.api.AppendPlanChangeRefundReceiptRequest
+	701,  // 1261: opl.cloud.api.DomainInbox.Deliver:input_type -> opl.cloud.api.DeliverEventRequest
+	703,  // 1262: opl.cloud.api.WorkspaceAccessReadback.ReadWorkspaceAccess:input_type -> opl.cloud.api.ReadWorkspaceAccessRequest
+	200,  // 1263: opl.cloud.api.TenantProductService.GetLoginContext:output_type -> opl.cloud.api.LoginContext
+	202,  // 1264: opl.cloud.api.TenantProductService.Login:output_type -> opl.cloud.api.Session
+	202,  // 1265: opl.cloud.api.TenantProductService.GetSession:output_type -> opl.cloud.api.Session
+	753,  // 1266: opl.cloud.api.TenantProductService.Logout:output_type -> google.protobuf.Empty
+	740,  // 1267: opl.cloud.api.TenantProductService.IssueAgentCredential:output_type -> opl.cloud.api.IssuedAgentCredential
+	742,  // 1268: opl.cloud.api.TenantProductService.ResolveAgentCredential:output_type -> opl.cloud.api.ResolvedAgentCredential
+	744,  // 1269: opl.cloud.api.TenantProductService.ListAgentCredentials:output_type -> opl.cloud.api.AgentCredentialPage
+	753,  // 1270: opl.cloud.api.TenantProductService.RevokeAgentCredential:output_type -> google.protobuf.Empty
+	203,  // 1271: opl.cloud.api.TenantProductService.GetTenant:output_type -> opl.cloud.api.Tenant
+	279,  // 1272: opl.cloud.api.TenantProductService.ListMembers:output_type -> opl.cloud.api.MemberPage
+	280,  // 1273: opl.cloud.api.TenantProductService.ListInvitations:output_type -> opl.cloud.api.InvitationPage
+	207,  // 1274: opl.cloud.api.TenantProductService.InviteMember:output_type -> opl.cloud.api.Invitation
+	206,  // 1275: opl.cloud.api.TenantProductService.AcceptInvitation:output_type -> opl.cloud.api.Member
+	207,  // 1276: opl.cloud.api.TenantProductService.RevokeInvitation:output_type -> opl.cloud.api.Invitation
+	206,  // 1277: opl.cloud.api.TenantProductService.UpdateMemberRole:output_type -> opl.cloud.api.Member
+	753,  // 1278: opl.cloud.api.TenantProductService.RemoveMember:output_type -> google.protobuf.Empty
+	302,  // 1279: opl.cloud.api.TenantProductService.ListTenants:output_type -> opl.cloud.api.TenantPage
+	199,  // 1280: opl.cloud.api.TenantProductService.CreateTenant:output_type -> opl.cloud.api.Operation
+	203,  // 1281: opl.cloud.api.TenantProductService.GetAdminTenant:output_type -> opl.cloud.api.Tenant
+	199,  // 1282: opl.cloud.api.TenantProductService.DeleteTenant:output_type -> opl.cloud.api.Operation
+	199,  // 1283: opl.cloud.api.TenantProductService.BindTenantWallet:output_type -> opl.cloud.api.Operation
+	199,  // 1284: opl.cloud.api.TenantProductService.SuspendTenant:output_type -> opl.cloud.api.Operation
+	199,  // 1285: opl.cloud.api.TenantProductService.RestoreTenant:output_type -> opl.cloud.api.Operation
+	212,  // 1286: opl.cloud.api.TenantProductService.GetTenantAssetCustody:output_type -> opl.cloud.api.AssetCustody
+	303,  // 1287: opl.cloud.api.TenantProductService.ListAuditEvents:output_type -> opl.cloud.api.AuditEventPage
+	199,  // 1288: opl.cloud.api.TenantProductService.ReenableTenant:output_type -> opl.cloud.api.Operation
+	351,  // 1289: opl.cloud.api.TenantProductService.GetTenantLifecycleOperation:output_type -> opl.cloud.api.TenantLifecycleProgress
+	448,  // 1290: opl.cloud.api.TenantProductService.SetWorkspacePurchaseEligibility:output_type -> opl.cloud.api.WorkspacePurchaseEligibilityCommand
+	452,  // 1291: opl.cloud.api.TenantProductService.ListWorkspacePurchaseEligibility:output_type -> opl.cloud.api.WorkspacePurchaseEligibilityList
+	455,  // 1292: opl.cloud.api.TenantProductService.IssueServiceGrant:output_type -> opl.cloud.api.ServiceGrantResponse
+	458,  // 1293: opl.cloud.api.TenantProductService.GetServiceGrantJWKS:output_type -> opl.cloud.api.ServiceGrantJWKSResponse
+	461,  // 1294: opl.cloud.api.TenantProductService.SetServiceEntitlement:output_type -> opl.cloud.api.ServiceEntitlementCommand
+	464,  // 1295: opl.cloud.api.TenantProductService.ListServiceEntitlements:output_type -> opl.cloud.api.ServiceEntitlementList
+	473,  // 1296: opl.cloud.api.TenantProductService.ListOperatorAccounts:output_type -> opl.cloud.api.OperatorGatewayAccountPage
+	476,  // 1297: opl.cloud.api.TenantProductService.SetAccountClassification:output_type -> opl.cloud.api.AccountClassificationCommand
+	479,  // 1298: opl.cloud.api.TenantProductService.BatchSetAccountClassifications:output_type -> opl.cloud.api.BatchAccountClassificationCommand
+	482,  // 1299: opl.cloud.api.TenantProductService.EnrollGatewayAccount:output_type -> opl.cloud.api.EnrollGatewayAccountCommand
+	467,  // 1300: opl.cloud.api.TenantProductService.SetPlatformAdmin:output_type -> opl.cloud.api.PlatformAdminCommand
+	487,  // 1301: opl.cloud.api.TenantProductService.SetLinkRelayEntitlement:output_type -> opl.cloud.api.LinkRelayEntitlementCommand
+	490,  // 1302: opl.cloud.api.TenantProductService.SeedActiveGatewayLinkRelayEntitlements:output_type -> opl.cloud.api.SeedLinkRelayEntitlementsCommand
+	493,  // 1303: opl.cloud.api.TenantProductService.ReadCallerLinkRelayEntitlement:output_type -> opl.cloud.api.LinkRelayEntitlementReadback
+	496,  // 1304: opl.cloud.api.TenantProductService.SetPackageEntitlement:output_type -> opl.cloud.api.PackageEntitlementCommand
+	498,  // 1305: opl.cloud.api.TenantProductService.ListCallerPackageEntitlements:output_type -> opl.cloud.api.CallerPackageEntitlementsReadback
+	464,  // 1306: opl.cloud.api.TenantProductService.ListCallerServiceEntitlements:output_type -> opl.cloud.api.ServiceEntitlementList
+	484,  // 1307: opl.cloud.api.TenantProductService.ListAnnouncements:output_type -> opl.cloud.api.AnnouncementPage
+	500,  // 1308: opl.cloud.api.TenantProductService.MarkAnnouncementRead:output_type -> opl.cloud.api.AnnouncementRead
+	484,  // 1309: opl.cloud.api.TenantProductService.ListOperatorAnnouncements:output_type -> opl.cloud.api.AnnouncementPage
+	483,  // 1310: opl.cloud.api.TenantProductService.PublishAnnouncement:output_type -> opl.cloud.api.Announcement
+	483,  // 1311: opl.cloud.api.TenantProductService.WithdrawAnnouncement:output_type -> opl.cloud.api.Announcement
+	509,  // 1312: opl.cloud.api.TenantProductService.ProvisionOperatorAccount:output_type -> opl.cloud.api.OperatorAccountCommand
+	281,  // 1313: opl.cloud.api.CapabilityProductService.ListNamespaces:output_type -> opl.cloud.api.NamespacePage
+	213,  // 1314: opl.cloud.api.CapabilityProductService.CreateNamespace:output_type -> opl.cloud.api.Namespace
+	213,  // 1315: opl.cloud.api.CapabilityProductService.UpdateNamespace:output_type -> opl.cloud.api.Namespace
+	213,  // 1316: opl.cloud.api.CapabilityProductService.ArchiveNamespace:output_type -> opl.cloud.api.Namespace
+	282,  // 1317: opl.cloud.api.CapabilityProductService.ListPackages:output_type -> opl.cloud.api.PackagePage
+	215,  // 1318: opl.cloud.api.CapabilityProductService.CreatePackage:output_type -> opl.cloud.api.Package
+	215,  // 1319: opl.cloud.api.CapabilityProductService.GetPackage:output_type -> opl.cloud.api.Package
+	215,  // 1320: opl.cloud.api.CapabilityProductService.UpdatePackage:output_type -> opl.cloud.api.Package
+	215,  // 1321: opl.cloud.api.CapabilityProductService.ArchivePackage:output_type -> opl.cloud.api.Package
+	222,  // 1322: opl.cloud.api.CapabilityProductService.CreateUpload:output_type -> opl.cloud.api.UploadSession
+	222,  // 1323: opl.cloud.api.CapabilityProductService.GetUpload:output_type -> opl.cloud.api.UploadSession
+	224,  // 1324: opl.cloud.api.CapabilityProductService.CreateUploadPart:output_type -> opl.cloud.api.UploadPartAuthorization
+	199,  // 1325: opl.cloud.api.CapabilityProductService.CompleteUpload:output_type -> opl.cloud.api.Operation
+	283,  // 1326: opl.cloud.api.CapabilityProductService.ListPackageVersions:output_type -> opl.cloud.api.PackageVersionPage
+	219,  // 1327: opl.cloud.api.CapabilityProductService.GetPackageVersion:output_type -> opl.cloud.api.PackageVersion
+	284,  // 1328: opl.cloud.api.CapabilityProductService.ListCapabilityVersions:output_type -> opl.cloud.api.CapabilityVersionPage
+	228,  // 1329: opl.cloud.api.CapabilityProductService.GetCapabilityVersion:output_type -> opl.cloud.api.CapabilityVersion
+	199,  // 1330: opl.cloud.api.CapabilityProductService.DeleteCapabilityVersion:output_type -> opl.cloud.api.Operation
+	215,  // 1331: opl.cloud.api.CapabilityProductService.PublishOfficialPackage:output_type -> opl.cloud.api.Package
+	288,  // 1332: opl.cloud.api.CapabilityProductService.ListWebuiVersions:output_type -> opl.cloud.api.WebuiVersionPage
+	233,  // 1333: opl.cloud.api.CapabilityProductService.RegisterWebuiVersion:output_type -> opl.cloud.api.WebuiVersion
+	233,  // 1334: opl.cloud.api.CapabilityProductService.SetWebuiVersionStatus:output_type -> opl.cloud.api.WebuiVersion
+	329,  // 1335: opl.cloud.api.CapabilityProductService.ListPublisherNamespaces:output_type -> opl.cloud.api.PublisherNamespacePage
+	326,  // 1336: opl.cloud.api.CapabilityProductService.CreatePublisherNamespace:output_type -> opl.cloud.api.PublisherNamespace
+	326,  // 1337: opl.cloud.api.CapabilityProductService.RevokePublisherNamespace:output_type -> opl.cloud.api.PublisherNamespace
+	287,  // 1338: opl.cloud.api.RuntimeControlProductService.ListRuntimeVersions:output_type -> opl.cloud.api.RuntimeVersionPage
+	308,  // 1339: opl.cloud.api.RuntimeControlProductService.GetBuildRuntimePolicy:output_type -> opl.cloud.api.BuildRuntimePolicy
+	308,  // 1340: opl.cloud.api.RuntimeControlProductService.SetBuildRuntimePolicy:output_type -> opl.cloud.api.BuildRuntimePolicy
+	232,  // 1341: opl.cloud.api.RuntimeControlProductService.RegisterRuntimeVersion:output_type -> opl.cloud.api.RuntimeVersion
+	232,  // 1342: opl.cloud.api.RuntimeControlProductService.SetRuntimeVersionStatus:output_type -> opl.cloud.api.RuntimeVersion
+	229,  // 1343: opl.cloud.api.BuildProductService.CreateBuild:output_type -> opl.cloud.api.BuildJob
+	285,  // 1344: opl.cloud.api.BuildProductService.ListBuilds:output_type -> opl.cloud.api.BuildJobPage
+	229,  // 1345: opl.cloud.api.BuildProductService.GetBuild:output_type -> opl.cloud.api.BuildJob
+	286,  // 1346: opl.cloud.api.BuildProductService.ListBuildLogs:output_type -> opl.cloud.api.BuildLogPage
+	229,  // 1347: opl.cloud.api.BuildProductService.RetryBuild:output_type -> opl.cloud.api.BuildJob
+	254,  // 1348: opl.cloud.api.ResourceCatalogProductService.CreateQuote:output_type -> opl.cloud.api.Quote
+	254,  // 1349: opl.cloud.api.ResourceCatalogProductService.GetQuote:output_type -> opl.cloud.api.Quote
+	289,  // 1350: opl.cloud.api.ResourceCatalogProductService.ListComputePlans:output_type -> opl.cloud.api.ComputePlanPage
+	290,  // 1351: opl.cloud.api.ResourceCatalogProductService.ListStoragePlans:output_type -> opl.cloud.api.StoragePlanPage
+	237,  // 1352: opl.cloud.api.ResourceCatalogProductService.CreateComputePlan:output_type -> opl.cloud.api.ComputePlan
+	237,  // 1353: opl.cloud.api.ResourceCatalogProductService.SetComputePlanAvailability:output_type -> opl.cloud.api.ComputePlan
+	239,  // 1354: opl.cloud.api.ResourceCatalogProductService.CreateStoragePlan:output_type -> opl.cloud.api.StoragePlan
+	239,  // 1355: opl.cloud.api.ResourceCatalogProductService.SetStoragePlanAvailability:output_type -> opl.cloud.api.StoragePlan
+	291,  // 1356: opl.cloud.api.ResourceCatalogProductService.ListPricePolicyVersions:output_type -> opl.cloud.api.PricePolicyVersionPage
+	243,  // 1357: opl.cloud.api.ResourceCatalogProductService.CreatePricePolicyVersion:output_type -> opl.cloud.api.PricePolicyVersion
+	292,  // 1358: opl.cloud.api.ResourceCatalogProductService.ListRefundPolicyVersions:output_type -> opl.cloud.api.RefundPolicyVersionPage
+	245,  // 1359: opl.cloud.api.ResourceCatalogProductService.CreateRefundPolicyVersion:output_type -> opl.cloud.api.RefundPolicyVersion
+	293,  // 1360: opl.cloud.api.ResourceCatalogProductService.ListRetentionPolicyVersions:output_type -> opl.cloud.api.RetentionPolicyVersionPage
+	247,  // 1361: opl.cloud.api.ResourceCatalogProductService.CreateRetentionPolicyVersion:output_type -> opl.cloud.api.RetentionPolicyVersion
+	199,  // 1362: opl.cloud.api.WorkspaceProductService.CreateWorkspace:output_type -> opl.cloud.api.Operation
+	295,  // 1363: opl.cloud.api.WorkspaceProductService.ListWorkspaces:output_type -> opl.cloud.api.WorkspacePage
+	296,  // 1364: opl.cloud.api.WorkspaceProductService.ListOperatorWorkspaces:output_type -> opl.cloud.api.OperatorWorkspacePage
+	255,  // 1365: opl.cloud.api.WorkspaceProductService.GetWorkspace:output_type -> opl.cloud.api.Workspace
+	256,  // 1366: opl.cloud.api.WorkspaceProductService.GetOperatorWorkspace:output_type -> opl.cloud.api.OperatorWorkspace
+	199,  // 1367: opl.cloud.api.WorkspaceProductService.DeleteWorkspace:output_type -> opl.cloud.api.Operation
+	259,  // 1368: opl.cloud.api.WorkspaceProductService.GetWorkspaceModels:output_type -> opl.cloud.api.ModelConfiguration
+	199,  // 1369: opl.cloud.api.WorkspaceProductService.UpdateWorkspaceModels:output_type -> opl.cloud.api.Operation
+	199,  // 1370: opl.cloud.api.WorkspaceProductService.ResizeWorkspace:output_type -> opl.cloud.api.Operation
+	199,  // 1371: opl.cloud.api.WorkspaceProductService.RenewWorkspace:output_type -> opl.cloud.api.Operation
+	199,  // 1372: opl.cloud.api.WorkspaceProductService.ReviveWorkspace:output_type -> opl.cloud.api.Operation
+	267,  // 1373: opl.cloud.api.WorkspaceProductService.GetSubscription:output_type -> opl.cloud.api.Subscription
+	266,  // 1374: opl.cloud.api.WorkspaceProductService.GetWorkspaceDeletion:output_type -> opl.cloud.api.WorkspaceDeletion
+	199,  // 1375: opl.cloud.api.WorkspaceProductService.GetOperation:output_type -> opl.cloud.api.Operation
+	305,  // 1376: opl.cloud.api.WorkspaceProductService.ListAdminOperations:output_type -> opl.cloud.api.AdminOperationPage
+	199,  // 1377: opl.cloud.api.WorkspaceProductService.ReconcileOperation:output_type -> opl.cloud.api.Operation
+	199,  // 1378: opl.cloud.api.WorkspaceProductService.AdoptWorkspace:output_type -> opl.cloud.api.Operation
+	199,  // 1379: opl.cloud.api.WorkspaceProductService.UpdateRenewalSettings:output_type -> opl.cloud.api.Operation
+	356,  // 1380: opl.cloud.api.WorkspaceProductService.RevealWorkspaceApplicationCredentials:output_type -> opl.cloud.api.WorkspaceApplicationCredentials
+	364,  // 1381: opl.cloud.api.WorkspaceProductService.ListPlanChanges:output_type -> opl.cloud.api.PlanChangePage
+	363,  // 1382: opl.cloud.api.WorkspaceProductService.GetPlanChange:output_type -> opl.cloud.api.PlanChange
+	199,  // 1383: opl.cloud.api.WorkspaceProductService.CancelPlanChange:output_type -> opl.cloud.api.Operation
+	199,  // 1384: opl.cloud.api.WorkspaceProductService.StopWorkspace:output_type -> opl.cloud.api.Operation
+	199,  // 1385: opl.cloud.api.WorkspaceProductService.StartWorkspace:output_type -> opl.cloud.api.Operation
+	199,  // 1386: opl.cloud.api.WorkspaceProductService.ArchiveWorkspace:output_type -> opl.cloud.api.Operation
+	199,  // 1387: opl.cloud.api.WorkspaceProductService.RestoreWorkspace:output_type -> opl.cloud.api.Operation
+	428,  // 1388: opl.cloud.api.WorkspaceProductService.GetArchiveDownloadLink:output_type -> opl.cloud.api.WorkspaceArchiveDownloadLink
+	297,  // 1389: opl.cloud.api.ServeProductService.ListDeployments:output_type -> opl.cloud.api.DeploymentPage
+	297,  // 1390: opl.cloud.api.ServeProductService.ListOperatorDeployments:output_type -> opl.cloud.api.DeploymentPage
+	261,  // 1391: opl.cloud.api.ServeProductService.GetDeployment:output_type -> opl.cloud.api.Deployment
+	199,  // 1392: opl.cloud.api.ServeProductService.UpdateWorkspaceVersion:output_type -> opl.cloud.api.Operation
+	199,  // 1393: opl.cloud.api.ServeProductService.RollbackWorkspace:output_type -> opl.cloud.api.Operation
+	258,  // 1394: opl.cloud.api.ServeProductService.GetWorkspaceAccess:output_type -> opl.cloud.api.WorkspaceAccess
+	258,  // 1395: opl.cloud.api.ServeProductService.GetOperatorWorkspaceAccess:output_type -> opl.cloud.api.WorkspaceAccess
+	713,  // 1396: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeys:output_type -> opl.cloud.api.PersonalGatewayKeyPage
+	712,  // 1397: opl.cloud.api.GatewayProductService.GetPersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKey
+	715,  // 1398: opl.cloud.api.GatewayProductService.ListPersonalGatewayGroups:output_type -> opl.cloud.api.PersonalGatewayGroupPage
+	717,  // 1399: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeyUsage:output_type -> opl.cloud.api.PersonalGatewayKeyUsagePage
+	300,  // 1400: opl.cloud.api.GatewayProductService.GetPersonalGatewayKeyUsageSummary:output_type -> opl.cloud.api.UsageSummary
+	717,  // 1401: opl.cloud.api.GatewayProductService.ListPersonalGatewayUsage:output_type -> opl.cloud.api.PersonalGatewayKeyUsagePage
+	300,  // 1402: opl.cloud.api.GatewayProductService.GetPersonalGatewayUsageSummary:output_type -> opl.cloud.api.UsageSummary
+	726,  // 1403: opl.cloud.api.GatewayProductService.ListPersonalGatewayBalanceHistory:output_type -> opl.cloud.api.PersonalGatewayBalanceHistoryPage
+	729,  // 1404: opl.cloud.api.GatewayProductService.GetPersonalGatewayEndpoint:output_type -> opl.cloud.api.PersonalGatewayEndpoint
+	712,  // 1405: opl.cloud.api.GatewayProductService.CreatePersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKey
+	712,  // 1406: opl.cloud.api.GatewayProductService.UpdatePersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKey
+	730,  // 1407: opl.cloud.api.GatewayProductService.RevealPersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKeySecret
+	199,  // 1408: opl.cloud.api.GatewayProductService.RevokePersonalGatewayKey:output_type -> opl.cloud.api.Operation
+	298,  // 1409: opl.cloud.api.GatewayProductService.ListWorkspaceTransactions:output_type -> opl.cloud.api.WalletOperationPage
+	706,  // 1410: opl.cloud.api.GatewayProductService.GetWorkspaceTransactionTrend:output_type -> opl.cloud.api.WorkspaceTransactionTrend
+	298,  // 1411: opl.cloud.api.GatewayProductService.ListTenantTransactions:output_type -> opl.cloud.api.WalletOperationPage
+	708,  // 1412: opl.cloud.api.GatewayProductService.GetTenantTransactionTrend:output_type -> opl.cloud.api.TenantTransactionTrend
+	269,  // 1413: opl.cloud.api.GatewayProductService.GetWallet:output_type -> opl.cloud.api.Wallet
+	269,  // 1414: opl.cloud.api.GatewayProductService.GetTenantWallet:output_type -> opl.cloud.api.Wallet
+	299,  // 1415: opl.cloud.api.GatewayProductService.ListUsage:output_type -> opl.cloud.api.UsagePage
+	300,  // 1416: opl.cloud.api.GatewayProductService.GetUsageSummary:output_type -> opl.cloud.api.UsageSummary
+	301,  // 1417: opl.cloud.api.GatewayProductService.ListGatewayKeys:output_type -> opl.cloud.api.GatewayKeyPage
+	273,  // 1418: opl.cloud.api.GatewayProductService.CreateGatewayKey:output_type -> opl.cloud.api.GatewayKeySecret
+	273,  // 1419: opl.cloud.api.GatewayProductService.RevealGatewayKey:output_type -> opl.cloud.api.GatewayKeySecret
+	199,  // 1420: opl.cloud.api.GatewayProductService.RevokeGatewayKey:output_type -> opl.cloud.api.Operation
+	298,  // 1421: opl.cloud.api.GatewayProductService.ListRechargeRecords:output_type -> opl.cloud.api.WalletOperationPage
+	199,  // 1422: opl.cloud.api.GatewayProductService.AdjustTenantWallet:output_type -> opl.cloud.api.Operation
+	294,  // 1423: opl.cloud.api.GatewayProductService.ListModels:output_type -> opl.cloud.api.ModelPage
+	711,  // 1424: opl.cloud.api.LedgerProductService.GetWorkspaceFinancialReceipt:output_type -> opl.cloud.api.WorkspaceFinancialReceipt
+	304,  // 1425: opl.cloud.api.LedgerProductService.ListReceipts:output_type -> opl.cloud.api.ReceiptPage
+	275,  // 1426: opl.cloud.api.LedgerProductService.GetReceipt:output_type -> opl.cloud.api.Receipt
+	306,  // 1427: opl.cloud.api.LedgerProductService.ListQualifications:output_type -> opl.cloud.api.QualificationPage
+	566,  // 1428: opl.cloud.api.ClaimUsageReadback.ReadClaimUsage:output_type -> opl.cloud.api.ClaimUsageEvidence
+	557,  // 1429: opl.cloud.api.CapabilityCoordination.ResolveBuildInput:output_type -> opl.cloud.api.BuildInputSnapshot
+	568,  // 1430: opl.cloud.api.CapabilityCoordination.ResolvePublisherContract:output_type -> opl.cloud.api.ResolvedPublisherContract
+	564,  // 1431: opl.cloud.api.CapabilityCoordination.AcquireReference:output_type -> opl.cloud.api.ReferenceClaim
+	564,  // 1432: opl.cloud.api.CapabilityCoordination.BindReference:output_type -> opl.cloud.api.ReferenceClaim
+	564,  // 1433: opl.cloud.api.CapabilityCoordination.ReleaseReference:output_type -> opl.cloud.api.ReferenceClaim
+	570,  // 1434: opl.cloud.api.BuildCoordination.ReadArtifact:output_type -> opl.cloud.api.BuildArtifactReadback
+	199,  // 1435: opl.cloud.api.OwnerOperations.Read:output_type -> opl.cloud.api.Operation
+	199,  // 1436: opl.cloud.api.OwnerOperations.Reconcile:output_type -> opl.cloud.api.Operation
+	560,  // 1437: opl.cloud.api.OwnerCommitReadback.ReadOwnerCommit:output_type -> opl.cloud.api.OwnerCommitEvidence
+	582,  // 1438: opl.cloud.api.WorkspaceAuthorizationReadback.ReadRenewalConsent:output_type -> opl.cloud.api.RenewalConsentReadback
+	576,  // 1439: opl.cloud.api.CloudIdentityAuthorization.AuthorizeAction:output_type -> opl.cloud.api.AuthorizationDecision
+	576,  // 1440: opl.cloud.api.CloudIdentityAuthorization.GetAuthorizationContext:output_type -> opl.cloud.api.AuthorizationDecision
+	579,  // 1441: opl.cloud.api.CloudIdentityAuthorization.IssueAcceptedOperationGrant:output_type -> opl.cloud.api.AcceptedOperationGrant
+	450,  // 1442: opl.cloud.api.CloudIdentityAuthorization.ReadWorkspacePurchaseEligibility:output_type -> opl.cloud.api.WorkspacePurchaseEligibilityReadback
+	493,  // 1443: opl.cloud.api.CloudIdentityAuthorization.ReadLinkRelayEntitlement:output_type -> opl.cloud.api.LinkRelayEntitlementReadback
+	586,  // 1444: opl.cloud.api.CatalogCoordination.AcceptQuote:output_type -> opl.cloud.api.QuoteAcceptance
+	586,  // 1445: opl.cloud.api.CatalogCoordination.ReadQuoteResourcePlan:output_type -> opl.cloud.api.QuoteAcceptance
+	584,  // 1446: opl.cloud.api.WorkspaceAdmission.CheckAdmission:output_type -> opl.cloud.api.AdmissionResult
+	592,  // 1447: opl.cloud.api.GatewayCoordination.GetSelfUserIdentity:output_type -> opl.cloud.api.UserIdentityReadback
+	593,  // 1448: opl.cloud.api.GatewayCoordination.GetSelfUserExternalBinding:output_type -> opl.cloud.api.UserExternalBindingReadback
+	593,  // 1449: opl.cloud.api.GatewayCoordination.BindUserExternalIdentity:output_type -> opl.cloud.api.UserExternalBindingReadback
+	593,  // 1450: opl.cloud.api.GatewayCoordination.ReadUserExternalIdentity:output_type -> opl.cloud.api.UserExternalBindingReadback
+	595,  // 1451: opl.cloud.api.GatewayCoordination.BindWallet:output_type -> opl.cloud.api.WalletBindingReadback
+	268,  // 1452: opl.cloud.api.GatewayCoordination.Debit:output_type -> opl.cloud.api.WalletOperation
+	268,  // 1453: opl.cloud.api.GatewayCoordination.Refund:output_type -> opl.cloud.api.WalletOperation
+	268,  // 1454: opl.cloud.api.GatewayCoordination.ReadWalletAction:output_type -> opl.cloud.api.WalletOperation
+	600,  // 1455: opl.cloud.api.GatewayCoordination.CreateManagedKey:output_type -> opl.cloud.api.ManagedKeyBinding
+	600,  // 1456: opl.cloud.api.GatewayCoordination.ReadManagedKey:output_type -> opl.cloud.api.ManagedKeyBinding
+	199,  // 1457: opl.cloud.api.GatewayCoordination.RevokeManagedKey:output_type -> opl.cloud.api.Operation
+	604,  // 1458: opl.cloud.api.GatewayCoordination.DisableManagedKey:output_type -> opl.cloud.api.ManagedKeyLifecycleReadback
+	604,  // 1459: opl.cloud.api.GatewayCoordination.EnableManagedKey:output_type -> opl.cloud.api.ManagedKeyLifecycleReadback
+	604,  // 1460: opl.cloud.api.GatewayCoordination.ReadManagedKeyLifecycle:output_type -> opl.cloud.api.ManagedKeyLifecycleReadback
+	584,  // 1461: opl.cloud.api.FabricCoordination.AdmitResources:output_type -> opl.cloud.api.AdmissionResult
+	199,  // 1462: opl.cloud.api.FabricCoordination.EnsureResources:output_type -> opl.cloud.api.Operation
+	199,  // 1463: opl.cloud.api.FabricCoordination.ResizeResources:output_type -> opl.cloud.api.Operation
+	199,  // 1464: opl.cloud.api.FabricCoordination.RenewResources:output_type -> opl.cloud.api.Operation
+	199,  // 1465: opl.cloud.api.FabricCoordination.SuspendResources:output_type -> opl.cloud.api.Operation
+	199,  // 1466: opl.cloud.api.FabricCoordination.ResumeResources:output_type -> opl.cloud.api.Operation
+	199,  // 1467: opl.cloud.api.FabricCoordination.DeleteResources:output_type -> opl.cloud.api.Operation
+	614,  // 1468: opl.cloud.api.FabricCoordination.ReadResources:output_type -> opl.cloud.api.ResourceReadback
+	617,  // 1469: opl.cloud.api.FabricCoordination.BindSecret:output_type -> opl.cloud.api.SecretBindingReadback
+	619,  // 1470: opl.cloud.api.FabricCoordination.RebindSecret:output_type -> opl.cloud.api.SecretBindingRebindReadback
+	621,  // 1471: opl.cloud.api.FabricCoordination.PutManagedSecret:output_type -> opl.cloud.api.ManagedSecretReadback
+	623,  // 1472: opl.cloud.api.FabricCoordination.PreflightCapacity:output_type -> opl.cloud.api.PreflightCapacityResponse
+	614,  // 1473: opl.cloud.api.FabricCoordination.StopResources:output_type -> opl.cloud.api.ResourceReadback
+	614,  // 1474: opl.cloud.api.FabricCoordination.StartResources:output_type -> opl.cloud.api.ResourceReadback
+	614,  // 1475: opl.cloud.api.FabricCoordination.ArchiveResources:output_type -> opl.cloud.api.ResourceReadback
+	614,  // 1476: opl.cloud.api.FabricCoordination.RestoreResources:output_type -> opl.cloud.api.ResourceReadback
+	629,  // 1477: opl.cloud.api.FabricCoordination.GetArchiveDownloadUrl:output_type -> opl.cloud.api.ArchiveDownloadUrlReadback
+	631,  // 1478: opl.cloud.api.ServeAgentCoordination.Reserve:output_type -> opl.cloud.api.RuntimeReservation
+	635,  // 1479: opl.cloud.api.ServeAgentCoordination.Deploy:output_type -> opl.cloud.api.RuntimeReadback
+	199,  // 1480: opl.cloud.api.ServeAgentCoordination.ReloadModels:output_type -> opl.cloud.api.Operation
+	635,  // 1481: opl.cloud.api.ServeAgentCoordination.ReadRuntime:output_type -> opl.cloud.api.RuntimeReadback
+	199,  // 1482: opl.cloud.api.ServeAgentCoordination.Retire:output_type -> opl.cloud.api.Operation
+	639,  // 1483: opl.cloud.api.ServeAgentCoordination.DrainDelivery:output_type -> opl.cloud.api.DeliveryDrainReadback
+	641,  // 1484: opl.cloud.api.ServeAgentCoordination.RestoreDelivery:output_type -> opl.cloud.api.DeliveryRestoreReadback
+	356,  // 1485: opl.cloud.api.ServeRuntimeAdapter.ReadApplicationCredentials:output_type -> opl.cloud.api.WorkspaceApplicationCredentials
+	635,  // 1486: opl.cloud.api.ServeRuntimeAdapter.StartRuntime:output_type -> opl.cloud.api.RuntimeReadback
+	199,  // 1487: opl.cloud.api.ServeRuntimeAdapter.StopRuntime:output_type -> opl.cloud.api.Operation
+	199,  // 1488: opl.cloud.api.ServeRuntimeAdapter.ReloadRuntime:output_type -> opl.cloud.api.Operation
+	635,  // 1489: opl.cloud.api.ServeRuntimeAdapter.ObserveRuntime:output_type -> opl.cloud.api.RuntimeReadback
+	649,  // 1490: opl.cloud.api.ServeAccessControl.FenceRouteEpoch:output_type -> opl.cloud.api.RouteReadback
+	649,  // 1491: opl.cloud.api.ServeAccessControl.ActivateRoute:output_type -> opl.cloud.api.RouteReadback
+	649,  // 1492: opl.cloud.api.ServeAccessControl.ObserveRoute:output_type -> opl.cloud.api.RouteReadback
+	649,  // 1493: opl.cloud.api.ServeAccessControl.RollbackRoute:output_type -> opl.cloud.api.RouteReadback
+	651,  // 1494: opl.cloud.api.TenantWorkspaceCoordination.SuspendTenantWorkspaces:output_type -> opl.cloud.api.TenantWorkspaceLifecycleReadback
+	651,  // 1495: opl.cloud.api.TenantWorkspaceCoordination.DeleteTenantWorkspaces:output_type -> opl.cloud.api.TenantWorkspaceLifecycleReadback
+	651,  // 1496: opl.cloud.api.TenantWorkspaceCoordination.ResumeTenantWorkspaces:output_type -> opl.cloud.api.TenantWorkspaceLifecycleReadback
+	275,  // 1497: opl.cloud.api.LedgerCoordination.AppendReceipt:output_type -> opl.cloud.api.Receipt
+	275,  // 1498: opl.cloud.api.LedgerCoordination.ReadReceiptByReference:output_type -> opl.cloud.api.Receipt
+	655,  // 1499: opl.cloud.api.LedgerCoordination.ReadLocalNoChargeReceipt:output_type -> opl.cloud.api.LocalNoChargeReceiptEvidence
+	656,  // 1500: opl.cloud.api.LedgerCoordination.ReadWalletActionReceipt:output_type -> opl.cloud.api.WalletActionReceiptEvidence
+	658,  // 1501: opl.cloud.api.LedgerCoordination.ReadGatewayWalletAdjustmentReceipt:output_type -> opl.cloud.api.GatewayWalletAdjustmentReceiptEvidence
+	660,  // 1502: opl.cloud.api.WorkspacePlanChangeReadback.ReadSubscriptionPlanState:output_type -> opl.cloud.api.SubscriptionPlanState
+	363,  // 1503: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChange:output_type -> opl.cloud.api.PlanChange
+	663,  // 1504: opl.cloud.api.WorkspacePlanChangeReadback.ReadNextPeriodObligation:output_type -> opl.cloud.api.NextPeriodObligation
+	366,  // 1505: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChangeFailure:output_type -> opl.cloud.api.PlanChangeEvidence
+	666,  // 1506: opl.cloud.api.FabricPlanTransitionReadback.ReadApprovedPlanTransition:output_type -> opl.cloud.api.ApprovedPlanTransition
+	680,  // 1507: opl.cloud.api.FabricPlanTransitionReadback.ReadExecutionPlan:output_type -> opl.cloud.api.ProviderPlanChangeExecutionPlan
+	268,  // 1508: opl.cloud.api.GatewayPlanChangeSettlement.DebitSupplement:output_type -> opl.cloud.api.WalletOperation
+	268,  // 1509: opl.cloud.api.GatewayPlanChangeSettlement.DebitScheduledPeriod:output_type -> opl.cloud.api.WalletOperation
+	268,  // 1510: opl.cloud.api.GatewayPlanChangeSettlement.RefundFailure:output_type -> opl.cloud.api.WalletOperation
+	268,  // 1511: opl.cloud.api.GatewayPlanChangeSettlement.RefundSupplementOnDeletion:output_type -> opl.cloud.api.WalletOperation
+	675,  // 1512: opl.cloud.api.ServePlanChangeControl.RestoreAfterResourceChange:output_type -> opl.cloud.api.PlanChangeRuntimeReadback
+	275,  // 1513: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeReceipt:output_type -> opl.cloud.api.Receipt
+	275,  // 1514: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeRefundReceipt:output_type -> opl.cloud.api.Receipt
+	702,  // 1515: opl.cloud.api.DomainInbox.Deliver:output_type -> opl.cloud.api.InboxAck
+	704,  // 1516: opl.cloud.api.WorkspaceAccessReadback.ReadWorkspaceAccess:output_type -> opl.cloud.api.WorkspaceAccessDecision
+	1263, // [1263:1517] is the sub-list for method output_type
+	1009, // [1009:1263] is the sub-list for method input_type
+	1009, // [1009:1009] is the sub-list for extension type_name
+	1009, // [1009:1009] is the sub-list for extension extendee
+	0,    // [0:1009] is the sub-list for field type_name
 }
 
 func init() { file_internal_proto_init() }
@@ -63312,17 +63499,19 @@ func file_internal_proto_init() {
 	file_internal_proto_msgTypes[520].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[522].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[527].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[534].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[535].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[540].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[551].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[528].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[529].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[536].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[537].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[542].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[553].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internal_proto_rawDesc), len(file_internal_proto_rawDesc)),
 			NumEnums:      196,
-			NumMessages:   553,
+			NumMessages:   555,
 			NumExtensions: 0,
 			NumServices:   32,
 		},

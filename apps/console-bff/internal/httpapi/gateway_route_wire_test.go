@@ -52,6 +52,8 @@ type gatewayOwnerServer struct {
 	personalGroupRequest        *api.ListPersonalGatewayGroupsRpcRequest
 	personalUsageRequest        *api.ListPersonalGatewayKeyUsageRpcRequest
 	personalSummaryRequest      *api.GetPersonalGatewayKeyUsageSummaryRpcRequest
+	allPersonalUsageRequest     *api.ListPersonalGatewayUsageRpcRequest
+	allPersonalSummaryRequest   *api.GetPersonalGatewayUsageSummaryRpcRequest
 	personalCreateRequest       *api.CreatePersonalGatewayKeyRpcRequest
 	personalUpdateRequest       *api.UpdatePersonalGatewayKeyRpcRequest
 	personalRevealRequest       *api.RevealPersonalGatewayKeyRpcRequest
@@ -545,6 +547,24 @@ func (s *gatewayOwnerServer) GetPersonalGatewayKeyUsageSummary(_ context.Context
 	}
 	return &api.UsageSummary{TotalRequests: 7, TotalActualCostUsdMicros: 13}, nil
 }
+func (s *gatewayOwnerServer) ListPersonalGatewayUsage(_ context.Context, r *api.ListPersonalGatewayUsageRpcRequest) (*api.PersonalGatewayKeyUsagePage, error) {
+	s.allPersonalUsageRequest = r
+	if s.personalErr != nil {
+		return nil, s.personalErr
+	}
+	keyID := "71"
+	if r.KeyId != nil {
+		keyID = r.GetKeyId()
+	}
+	return &api.PersonalGatewayKeyUsagePage{Items: []*api.PersonalGatewayKeyUsage{{ApiKeyId: keyID, RequestId: "all-request", InputTokens: 42, ActualCostUsdMicros: 99, DurationMs: proto.Int64(12)}}, Total: 1, Page: r.Page, PageSize: r.PageSize, Pages: 1}, nil
+}
+func (s *gatewayOwnerServer) GetPersonalGatewayUsageSummary(_ context.Context, r *api.GetPersonalGatewayUsageSummaryRpcRequest) (*api.UsageSummary, error) {
+	s.allPersonalSummaryRequest = r
+	if s.personalErr != nil {
+		return nil, s.personalErr
+	}
+	return &api.UsageSummary{TotalRequests: 11, TotalActualCostUsdMicros: 99}, nil
+}
 
 // The four personal Key writes answer with the owner's own projection. The
 // secret is returned exactly once, by the explicit reveal. The create answers
@@ -619,6 +639,8 @@ func TestPersonalGatewayReadsTravelThroughSameSessionWire(t *testing.T) {
 				{"/api/v2/gateway/groups", api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYGROUPS, `"rateMultiplier":0`, func() proto.Message { return owner.personalGroupRequest }},
 				{"/api/v2/gateway/keys/9223372036854775807/usage?page=3&pageSize=1&period=week", api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYKEYUSAGE, `"inputTokens":"9007199254740993"`, func() proto.Message { return owner.personalUsageRequest }},
 				{"/api/v2/gateway/keys/9223372036854775807/usage-summary?period=today", api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYKEYUSAGESUMMARY, `"totalRequests":"7"`, func() proto.Message { return owner.personalSummaryRequest }},
+				{"/api/v2/gateway/usage?page=1&pageSize=20&period=month", api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGE, `"actualCostUSDMicros":"99"`, func() proto.Message { return owner.allPersonalUsageRequest }},
+				{"/api/v2/gateway/usage-summary?period=month&keyId=71", api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYUSAGESUMMARY, `"totalRequests":"11"`, func() proto.Message { return owner.allPersonalSummaryRequest }},
 			}
 			for _, row := range cases {
 				t.Run(row.path, func(t *testing.T) {
@@ -706,6 +728,8 @@ func TestPersonalGatewayReadRejectsQueriesBeforeCallingOwner(t *testing.T) {
 		{"/api/v2/gateway/groups", api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYGROUPS, []string{"userId=other", "page=1"}},
 		{"/api/v2/gateway/keys/key-a/usage", api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYKEYUSAGE, []string{"", "period=", "period=year", "period=today&period=month", "period=today&page=0", "period=week&pageSize=101", "period=month&api_key_id=other"}},
 		{"/api/v2/gateway/keys/key-a/usage-summary", api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYKEYUSAGESUMMARY, []string{"", "period=", "period=year", "period=today&period=week", "period=today&page=1", "period=month&userId=other"}},
+		{"/api/v2/gateway/usage", api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGE, []string{"", "period=", "period=year", "period=month&keyId=", "period=month&api_key_id=71"}},
+		{"/api/v2/gateway/usage-summary", api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYUSAGESUMMARY, []string{"", "period=", "period=year", "period=month&keyId=", "period=month&page=1"}},
 	} {
 		identity := allowedIdentity()
 		identity.decision = allowFor("actor-1", "tenant-1", api.OwnerEnum_OWNER_ENUM_GATEWAY, row.action, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "tenant-1")

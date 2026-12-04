@@ -140,6 +140,7 @@ function gatewayKey(id = "11", name = "General fixture key", input = {}, identit
     id, name, kind, status: "active",
     groupId: input.groupId || "101", ipWhitelist: input.ipWhitelist || [], ipBlacklist: input.ipBlacklist || [],
     quotaUsdMicros: input.quotaUsdMicros ?? 10_000_000, quotaUsedUsdMicros: 250_000,
+    todayActualCostUsdMicros: input.todayActualCostUsdMicros ?? 10_000, totalActualCostUsdMicros: input.totalActualCostUsdMicros ?? 250_000,
     rateLimit5hUsdMicros: input.rateLimit5hUsdMicros || 0, rateLimit1dUsdMicros: input.rateLimit1dUsdMicros || 0,
     rateLimit7dUsdMicros: input.rateLimit7dUsdMicros || 0,
     usage5hUsdMicros: 0, usage1dUsdMicros: 10_000, usage7dUsdMicros: 25_000, currentConcurrency: 0,
@@ -345,6 +346,7 @@ async function defaultServerFactory() {
   const server = await createServer({
     root: ROOT,
     configFile: resolve(ROOT, "vite.config.ts"),
+    ...(process.env.OPL_VITE_CACHE_DIR ? { cacheDir: process.env.OPL_VITE_CACHE_DIR } : {}),
     logLevel: "silent",
     server: { host: "127.0.0.1", port: 0, strictPort: true }
   });
@@ -435,6 +437,8 @@ function personalGatewayKey(key) {
     ipBlacklist: key.ipBlacklist,
     quotaUSDMicros: String(key.quotaUsdMicros),
     quotaUsedUSDMicros: String(key.quotaUsedUsdMicros),
+    todayActualCostUSDMicros: String(key.todayActualCostUsdMicros ?? 10_000),
+    totalActualCostUSDMicros: String(key.totalActualCostUsdMicros ?? 250_000),
     rateLimit5hUSDMicros: String(key.rateLimit5hUsdMicros),
     rateLimit1dUSDMicros: String(key.rateLimit1dUsdMicros),
     rateLimit7dUSDMicros: String(key.rateLimit7dUsdMicros),
@@ -673,11 +677,11 @@ export async function apiFixture(route, state, session = state) {
     return fulfillJson(route, personalGatewaySecret(key));
   }
   const gatewayKeyUsageMatch = path.match(/^\/api\/v2\/gateway\/keys\/([^/]+)\/usage$/);
-  if (gatewayKeyUsageMatch && method === "GET") {
+  if ((path === "/api/v2/gateway/usage" || gatewayKeyUsageMatch) && method === "GET") {
     return fulfillJson(route, personalGatewayUsage());
   }
   const gatewayKeyUsageSummaryMatch = path.match(/^\/api\/v2\/gateway\/keys\/([^/]+)\/usage-summary$/);
-  if (gatewayKeyUsageSummaryMatch && method === "GET") {
+  if ((path === "/api/v2/gateway/usage-summary" || gatewayKeyUsageSummaryMatch) && method === "GET") {
     return fulfillJson(route, {
       totalRequests: "1",
       totalInputTokens: "10",
@@ -1391,11 +1395,13 @@ async function exerciseGatewayKeyLifecycle(page, state) {
   await waitForText(page, "API 密钥已更新");
 
   keyRow = page.getByRole("row").filter({ hasText: "Browser edited key" }).first();
-  const keyTechnicalDetails = keyRow.locator("details.key-technical-details");
-  await keyTechnicalDetails.locator("summary").click();
-  await keyTechnicalDetails.locator(".console-select").getByRole("button").click();
+  await keyRow.getByRole("button", { name: "密钥详情", exact: true }).click();
+  const keyDrawer = page.getByRole("dialog", { name: "API 密钥详情", exact: true });
+  await keyDrawer.waitFor({ state: "visible" });
+  await keyDrawer.locator(".console-select").getByRole("button").click();
   await page.getByRole("option", { name: "priority", exact: true }).click();
   await waitForText(page, "服务分组已更新");
+  await keyDrawer.getByRole("button", { name: "关闭密钥详情", exact: true }).click();
   keyRow = page.getByRole("row").filter({ hasText: "Browser edited key" }).first();
   await clickMoreAction("停用");
   await waitForText(page, "API 密钥已停用");
@@ -1708,9 +1714,11 @@ export async function runConsoleBrowserQa({
 
       state.keys = [gatewayKey()];
       await page.goto(`${server.origin}/console/api/usage?viewport=${name}`, { waitUntil: "networkidle" });
-      // The usage page is about one Key, so the customer names it first.
-      await page.getByRole("button", { name: "更换 API 密钥", exact: true }).click();
-      await page.getByRole("dialog").getByRole("button", { name: /General fixture key/ }).click();
+      await waitForText(page, "全部 API 密钥");
+      await assertNoViewportOverflow(page);
+      await captureFixtureScreenshot(page, screenshotDir, "api-usage-all", name);
+      await page.getByRole("button", { name: "筛选 API 密钥", exact: true }).click();
+      await page.getByRole("dialog", { name: "筛选 API 密钥", exact: true }).getByRole("button", { name: /General fixture key/ }).click();
       await assertUsageRecordFields(page, name);
       state.customerRoutes.add("/console/api/usage");
       await assertNoViewportOverflow(page);
@@ -1735,12 +1743,21 @@ export async function runConsoleBrowserQa({
         }));
         throw new Error(`console_browser_key_surface_missing:${JSON.stringify({ fixtureKeys: state.keys.map((key) => key.id), pageErrors: state.pageErrors, consoleErrors: state.consoleErrors, diagnostic })}`, { cause: error });
       }
-      const keyTechnicalSummary = keySurface.locator("details.key-technical-details > summary").first();
-      const keyTechnicalSummaryHeight = await keyTechnicalSummary.evaluate((element) => element.getBoundingClientRect().height);
-      if (keyTechnicalSummaryHeight < 44) throw new Error(`console_browser_key_technical_summary_height:${keyTechnicalSummaryHeight}`);
+      const keyInspectButton = keySurface.getByRole("button", { name: "密钥详情", exact: true }).first();
+      await keyInspectButton.waitFor({ state: "visible" });
+      if (name === "mobile") {
+        const inspectHeight = await keyInspectButton.evaluate((element) => element.getBoundingClientRect().height);
+        if (inspectHeight < 44) throw new Error(`console_browser_key_inspect_button_height:${inspectHeight}`);
+      }
       await assertNoViewportOverflow(page);
       if (name === "mobile") await page.locator(".mobile-key-card").scrollIntoViewIfNeeded();
       await captureFixtureScreenshot(page, screenshotDir, "api-keys", name);
+      await keyInspectButton.click();
+      const inspectorDrawer = page.getByRole("dialog", { name: "API 密钥详情", exact: true });
+      await inspectorDrawer.waitFor({ state: "visible" });
+      await assertNoViewportOverflow(page);
+      await captureFixtureScreenshot(page, screenshotDir, "api-key-inspector", name);
+      await inspectorDrawer.getByRole("button", { name: "关闭密钥详情", exact: true }).click();
       await page.getByRole("button", { name: "创建 API 密钥", exact: true }).click();
       await page.getByRole("dialog", { name: "创建 API 密钥", exact: true }).waitFor({ state: "visible" });
       await assertNoViewportOverflow(page);
@@ -1869,7 +1886,13 @@ export async function runConsoleBrowserQa({
       const activeAccountRow = accountSurface.filter({ hasText: "pilot@example.com" });
       const disabledAccountRow = accountSurface.filter({ hasText: "stopped@example.com" });
       if (name === "desktop") {
-        const accountHeaders = (await page.locator(".operator-account-table th").allTextContents()).map((label) => label.trim());
+        const accountHeaders = await page.locator(".operator-account-table th").evaluateAll((cells) =>
+          cells.map((cell) => {
+            const clone = cell.cloneNode(true) as HTMLElement;
+            clone.querySelectorAll(".sr-only").forEach((el) => el.remove());
+            return (clone.textContent || "").trim();
+          })
+        );
         const expectedAccountHeaders = ["用户", "已开放能力", "余额与消费", "状态", "操作"];
         if (JSON.stringify(accountHeaders) !== JSON.stringify(expectedAccountHeaders)) {
           throw new Error(`console_browser_account_fields:${JSON.stringify(accountHeaders)}`);

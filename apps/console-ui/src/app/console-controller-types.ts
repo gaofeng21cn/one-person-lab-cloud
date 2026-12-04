@@ -149,6 +149,7 @@ export interface GatewayUsageController {
   usage: RemoteState<SourceEnvelope<GatewayKeyUsagePageDTO>>;
   summary: RemoteState<SourceEnvelope<GatewayUsageSummaryDTO>>;
   selection: {
+    mode: "all" | "key";
     key: GatewayKeySummaryDTO | null;
     status: "idle" | "ready" | "confirming" | "unavailable" | "missing" | "reauthentication_required";
   };

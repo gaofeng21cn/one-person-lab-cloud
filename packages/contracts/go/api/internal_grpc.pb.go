@@ -5531,6 +5531,8 @@ const (
 	GatewayProductService_ListPersonalGatewayGroups_FullMethodName         = "/opl.cloud.api.GatewayProductService/ListPersonalGatewayGroups"
 	GatewayProductService_ListPersonalGatewayKeyUsage_FullMethodName       = "/opl.cloud.api.GatewayProductService/ListPersonalGatewayKeyUsage"
 	GatewayProductService_GetPersonalGatewayKeyUsageSummary_FullMethodName = "/opl.cloud.api.GatewayProductService/GetPersonalGatewayKeyUsageSummary"
+	GatewayProductService_ListPersonalGatewayUsage_FullMethodName          = "/opl.cloud.api.GatewayProductService/ListPersonalGatewayUsage"
+	GatewayProductService_GetPersonalGatewayUsageSummary_FullMethodName    = "/opl.cloud.api.GatewayProductService/GetPersonalGatewayUsageSummary"
 	GatewayProductService_ListPersonalGatewayBalanceHistory_FullMethodName = "/opl.cloud.api.GatewayProductService/ListPersonalGatewayBalanceHistory"
 	GatewayProductService_GetPersonalGatewayEndpoint_FullMethodName        = "/opl.cloud.api.GatewayProductService/GetPersonalGatewayEndpoint"
 	GatewayProductService_CreatePersonalGatewayKey_FullMethodName          = "/opl.cloud.api.GatewayProductService/CreatePersonalGatewayKey"
@@ -5563,6 +5565,8 @@ type GatewayProductServiceClient interface {
 	ListPersonalGatewayGroups(ctx context.Context, in *ListPersonalGatewayGroupsRpcRequest, opts ...grpc.CallOption) (*PersonalGatewayGroupPage, error)
 	ListPersonalGatewayKeyUsage(ctx context.Context, in *ListPersonalGatewayKeyUsageRpcRequest, opts ...grpc.CallOption) (*PersonalGatewayKeyUsagePage, error)
 	GetPersonalGatewayKeyUsageSummary(ctx context.Context, in *GetPersonalGatewayKeyUsageSummaryRpcRequest, opts ...grpc.CallOption) (*UsageSummary, error)
+	ListPersonalGatewayUsage(ctx context.Context, in *ListPersonalGatewayUsageRpcRequest, opts ...grpc.CallOption) (*PersonalGatewayKeyUsagePage, error)
+	GetPersonalGatewayUsageSummary(ctx context.Context, in *GetPersonalGatewayUsageSummaryRpcRequest, opts ...grpc.CallOption) (*UsageSummary, error)
 	ListPersonalGatewayBalanceHistory(ctx context.Context, in *ListPersonalGatewayBalanceHistoryRpcRequest, opts ...grpc.CallOption) (*PersonalGatewayBalanceHistoryPage, error)
 	GetPersonalGatewayEndpoint(ctx context.Context, in *GetPersonalGatewayEndpointRpcRequest, opts ...grpc.CallOption) (*PersonalGatewayEndpoint, error)
 	CreatePersonalGatewayKey(ctx context.Context, in *CreatePersonalGatewayKeyRpcRequest, opts ...grpc.CallOption) (*PersonalGatewayKey, error)
@@ -5638,6 +5642,26 @@ func (c *gatewayProductServiceClient) GetPersonalGatewayKeyUsageSummary(ctx cont
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(UsageSummary)
 	err := c.cc.Invoke(ctx, GatewayProductService_GetPersonalGatewayKeyUsageSummary_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gatewayProductServiceClient) ListPersonalGatewayUsage(ctx context.Context, in *ListPersonalGatewayUsageRpcRequest, opts ...grpc.CallOption) (*PersonalGatewayKeyUsagePage, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PersonalGatewayKeyUsagePage)
+	err := c.cc.Invoke(ctx, GatewayProductService_ListPersonalGatewayUsage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gatewayProductServiceClient) GetPersonalGatewayUsageSummary(ctx context.Context, in *GetPersonalGatewayUsageSummaryRpcRequest, opts ...grpc.CallOption) (*UsageSummary, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UsageSummary)
+	err := c.cc.Invoke(ctx, GatewayProductService_GetPersonalGatewayUsageSummary_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -5863,6 +5887,8 @@ type GatewayProductServiceServer interface {
 	ListPersonalGatewayGroups(context.Context, *ListPersonalGatewayGroupsRpcRequest) (*PersonalGatewayGroupPage, error)
 	ListPersonalGatewayKeyUsage(context.Context, *ListPersonalGatewayKeyUsageRpcRequest) (*PersonalGatewayKeyUsagePage, error)
 	GetPersonalGatewayKeyUsageSummary(context.Context, *GetPersonalGatewayKeyUsageSummaryRpcRequest) (*UsageSummary, error)
+	ListPersonalGatewayUsage(context.Context, *ListPersonalGatewayUsageRpcRequest) (*PersonalGatewayKeyUsagePage, error)
+	GetPersonalGatewayUsageSummary(context.Context, *GetPersonalGatewayUsageSummaryRpcRequest) (*UsageSummary, error)
 	ListPersonalGatewayBalanceHistory(context.Context, *ListPersonalGatewayBalanceHistoryRpcRequest) (*PersonalGatewayBalanceHistoryPage, error)
 	GetPersonalGatewayEndpoint(context.Context, *GetPersonalGatewayEndpointRpcRequest) (*PersonalGatewayEndpoint, error)
 	CreatePersonalGatewayKey(context.Context, *CreatePersonalGatewayKeyRpcRequest) (*PersonalGatewayKey, error)
@@ -5908,6 +5934,12 @@ func (UnimplementedGatewayProductServiceServer) ListPersonalGatewayKeyUsage(cont
 }
 func (UnimplementedGatewayProductServiceServer) GetPersonalGatewayKeyUsageSummary(context.Context, *GetPersonalGatewayKeyUsageSummaryRpcRequest) (*UsageSummary, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetPersonalGatewayKeyUsageSummary not implemented")
+}
+func (UnimplementedGatewayProductServiceServer) ListPersonalGatewayUsage(context.Context, *ListPersonalGatewayUsageRpcRequest) (*PersonalGatewayKeyUsagePage, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListPersonalGatewayUsage not implemented")
+}
+func (UnimplementedGatewayProductServiceServer) GetPersonalGatewayUsageSummary(context.Context, *GetPersonalGatewayUsageSummaryRpcRequest) (*UsageSummary, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetPersonalGatewayUsageSummary not implemented")
 }
 func (UnimplementedGatewayProductServiceServer) ListPersonalGatewayBalanceHistory(context.Context, *ListPersonalGatewayBalanceHistoryRpcRequest) (*PersonalGatewayBalanceHistoryPage, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListPersonalGatewayBalanceHistory not implemented")
@@ -6079,6 +6111,42 @@ func _GatewayProductService_GetPersonalGatewayKeyUsageSummary_Handler(srv interf
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(GatewayProductServiceServer).GetPersonalGatewayKeyUsageSummary(ctx, req.(*GetPersonalGatewayKeyUsageSummaryRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GatewayProductService_ListPersonalGatewayUsage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPersonalGatewayUsageRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GatewayProductServiceServer).ListPersonalGatewayUsage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GatewayProductService_ListPersonalGatewayUsage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GatewayProductServiceServer).ListPersonalGatewayUsage(ctx, req.(*ListPersonalGatewayUsageRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GatewayProductService_GetPersonalGatewayUsageSummary_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPersonalGatewayUsageSummaryRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GatewayProductServiceServer).GetPersonalGatewayUsageSummary(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GatewayProductService_GetPersonalGatewayUsageSummary_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GatewayProductServiceServer).GetPersonalGatewayUsageSummary(ctx, req.(*GetPersonalGatewayUsageSummaryRpcRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -6487,6 +6555,14 @@ var GatewayProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetPersonalGatewayKeyUsageSummary",
 			Handler:    _GatewayProductService_GetPersonalGatewayKeyUsageSummary_Handler,
+		},
+		{
+			MethodName: "ListPersonalGatewayUsage",
+			Handler:    _GatewayProductService_ListPersonalGatewayUsage_Handler,
+		},
+		{
+			MethodName: "GetPersonalGatewayUsageSummary",
+			Handler:    _GatewayProductService_GetPersonalGatewayUsageSummary_Handler,
 		},
 		{
 			MethodName: "ListPersonalGatewayBalanceHistory",

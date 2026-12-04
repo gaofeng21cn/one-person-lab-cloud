@@ -2135,8 +2135,8 @@ table {
 
 @keyframes unifiDrawerSlideIn {
   from {
-    opacity: 0;
-    transform: translateX(18px);
+    opacity: 1;
+    transform: translateX(14px);
   }
   to {
     opacity: 1;
@@ -3585,7 +3585,8 @@ table {
 
 @media (prefers-reduced-motion: reduce) {
   .topbar-refresh-btn.is-refreshing svg,
-  .account-inspector-drawer {
+  .account-inspector-drawer,
+  .unifi-drawer {
     animation: none;
   }
 
@@ -3597,7 +3598,320 @@ table {
   .trend-bar,
   .console-native-select,
   .console-link-button,
-  .surface-mode-switcher a {
+  .surface-mode-switcher a,
+  .keys-th-sort {
     transition: none;
   }
 }
+
+/* ==========================================================================
+   OPL Gateway 3-Tab Precision Layer (Overview / API Keys / Usage Details)
+   ========================================================================== */
+
+/* Clickable Sortable Table Headers */
+.keys-th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 2px 4px;
+  margin-inline: -4px;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--font-text-xs);
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease;
+}
+
+.keys-th-sort svg {
+  flex: 0 0 auto;
+  opacity: 0.48;
+  transition: opacity var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+
+.keys-th-sort:hover {
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-text) 5%, transparent);
+}
+
+.keys-th-sort:hover svg {
+  opacity: 0.85;
+}
+
+.keys-th-sort.is-active {
+  color: var(--action);
+}
+
+.keys-th-sort.is-active svg {
+  opacity: 1;
+  color: var(--action);
+}
+
+/* Keys Identity, Spend & Quota Separation */
+.keys-table {
+  min-width: 940px;
+}
+
+.keys-table tbody tr {
+  transition: background-color var(--motion-fast) ease;
+}
+
+.keys-table tbody tr:hover td {
+  background: var(--gray-25);
+}
+
+.keys-table tbody tr.is-selected td {
+  background: var(--blue-25);
+  border-bottom-color: var(--blue-100);
+}
+
+.keys-table th:last-child,
+.keys-table td:last-child {
+  min-width: 248px;
+}
+
+.keys-identity-cell {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.keys-name-trigger {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  padding: 0;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.keys-name-trigger strong {
+  overflow-wrap: anywhere;
+  font-size: var(--font-text-sm);
+  font-weight: 600;
+  transition: color var(--motion-fast) ease;
+}
+
+.keys-name-trigger:hover strong {
+  color: var(--action);
+}
+
+.keys-identity-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.keys-group-pill,
+.keys-concurrency-pill,
+.usage-key-chip {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--ss-surface-raised);
+  padding: 1px 7px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-text-xs);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.keys-concurrency-pill {
+  border-color: var(--color-border-info);
+  background: var(--color-background-info-soft);
+  color: var(--action);
+}
+
+.usage-key-chip {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.keys-spend-stack,
+.keys-quota-stack {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.keys-spend-stack strong,
+.keys-quota-stack strong {
+  color: var(--color-text);
+  font-size: var(--font-text-sm);
+  font-weight: 600;
+}
+
+.keys-spend-stack small,
+.keys-quota-stack small {
+  margin-top: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-text-xs);
+  line-height: 1.35;
+}
+
+.keys-quota-unlimited {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--gray-25);
+  padding: 2px 8px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.keys-cell-muted {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-text-xs);
+}
+
+/* Responsive Keys Filter Bar (Search + Status + Group + Sort + Order + PageSize + Submit) */
+@media (max-width: 1380px) and (min-width: 821px) {
+  .keys-filters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .keys-filters > :first-child {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 1040px) and (min-width: 821px) {
+  .keys-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .keys-filters > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* UniFi Slide-Out Key Inspector Drawer */
+.key-inspector-drawer {
+  background: var(--gray-50, #f8fafc);
+  animation: unifiDrawerSlideIn 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.key-inspector-drawer .unifi-drawer__header {
+  background: var(--color-surface, #ffffff);
+}
+
+.key-inspector-drawer .unifi-drawer__body {
+  background: var(--gray-50, #f8fafc);
+}
+
+.key-inspector-drawer__title {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.key-inspector-drawer__title h3 {
+  overflow-wrap: anywhere;
+}
+
+.key-inspector-drawer__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.key-inspector-drawer .data-list > div {
+  grid-template-columns: minmax(108px, 140px) minmax(0, 1fr);
+  gap: 8px 14px;
+  align-items: start;
+  min-height: 38px;
+  padding: 9px 0;
+}
+
+.key-inspector-drawer .data-list dt {
+  font-size: var(--font-text-xs);
+  font-weight: 500;
+}
+
+.key-inspector-drawer .data-list dd {
+  font-size: var(--font-text-xs);
+  font-weight: 500;
+}
+
+/* Gateway Usage All-Keys Filter & Table Proportions */
+.gateway-usage-toolbar > .console-segmented,
+.gateway-usage-toolbar > [role="radiogroup"] {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.gateway-usage-filter-actions,
+.gateway-usage-missing-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gateway-usage-filter-actions > .ui-button {
+  min-height: 36px;
+}
+
+.gateway-key-picker-option--all {
+  background: color-mix(in srgb, var(--action) 4%, var(--color-surface));
+}
+
+.gateway-key-picker-option--all[aria-current="true"] {
+  background: color-mix(in srgb, var(--action) 9%, var(--color-surface));
+}
+
+.gateway-usage-table--all-keys th:nth-child(1) { width: 18%; }
+.gateway-usage-table--all-keys th:nth-child(2) { width: 18%; }
+.gateway-usage-table--all-keys th:nth-child(3) { width: 20%; }
+.gateway-usage-table--all-keys th:nth-child(4) { width: 20%; }
+.gateway-usage-table--all-keys th:nth-child(5) { width: 12%; }
+.gateway-usage-table--all-keys th:nth-child(6) { width: 12%; white-space: nowrap; }
+
+@media (max-width: 820px) {
+  .unifi-drawer.key-inspector-drawer {
+    inset: 0 0 0 auto;
+    width: 100vw;
+    max-height: 100dvh;
+    z-index: 90;
+    border-left: 0;
+  }
+
+  .gateway-usage-current-key-row > .gateway-usage-filter-actions {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .gateway-usage-filter-actions > .ui-button {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+
+  .mobile-key-card__identity .keys-name-trigger {
+    min-height: 28px;
+  }
+}
+

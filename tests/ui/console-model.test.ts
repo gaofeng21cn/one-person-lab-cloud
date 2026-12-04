@@ -134,9 +134,9 @@ test("customer mobile navigation has the same five tasks with a compact Gateway 
 
 test("API navigation has exactly three customer task pages in order", () => {
   assert.deepEqual(apiMenu, [
-    { kind: "customer.api.overview", label: "服务信息", path: "/console/api" },
-    { kind: "customer.api.usage", label: "用量", path: "/console/api/usage" },
-    { kind: "customer.api.keys", label: "API 密钥", path: "/console/api/keys" }
+    { kind: "customer.api.overview", label: "概览与接入", path: "/console/api" },
+    { kind: "customer.api.keys", label: "API 密钥", path: "/console/api/keys" },
+    { kind: "customer.api.usage", label: "调用明细", path: "/console/api/usage" }
   ]);
 });
 

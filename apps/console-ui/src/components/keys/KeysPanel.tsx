@@ -1,10 +1,15 @@
 import {
+  Activity,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   BookOpen,
   ChevronLeft,
   ChevronRight,
   Copy,
   Eye,
   EyeOff,
+  PanelRightOpen,
   Pencil,
   Plus,
   Power,
@@ -13,7 +18,8 @@ import {
   Save,
   Search,
   ShieldCheck,
-  Trash2
+  Trash2,
+  X
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
@@ -58,9 +64,13 @@ export interface KeysPanelProps {
   cacheScopeKey?: string;
   endpoint: GatewayAccountReadController["endpoint"];
   refreshEndpoint: () => Promise<void>;
+  onOpenUsage?: (keyId: string) => void;
 }
 
 type Dialog = "" | "key" | "delete" | "use";
+type ServerSortField = NonNullable<GatewayKeyListQuery["sortBy"]>;
+type TableSortField = ServerSortField | "totalActualCost" | "quota";
+type SortOrder = "asc" | "desc";
 type KeyQuery = Required<Omit<GatewayKeyListQuery, "groupId">> & { groupId: string };
 
 interface KeyForm {
@@ -99,10 +109,16 @@ const emptyForm: KeyForm = {
   rateLimit7dUsd: "0"
 };
 
-// A failure that carries a machine code beside an English sentence was never
-// written for the customer: the sentence is the owner's or the BFF's own
-// wording. The customer console is Chinese, so a machine answer never reaches
-// the page as prose.
+const SERVER_SORT_FIELDS = new Set<string>(["name", "id", "currentConcurrency", "expiresAt", "status", "lastUsedAt", "createdAt"]);
+
+function isServerSortField(field: TableSortField): field is ServerSortField {
+  return SERVER_SORT_FIELDS.has(field);
+}
+
+function defaultSortOrderFor(field: TableSortField): SortOrder {
+  return field === "name" || field === "status" ? "asc" : "desc";
+}
+
 function failureCode(value: unknown) {
   const failure = value as { payload?: unknown } | null;
   const payload = failure && typeof failure === "object" ? failure.payload : null;
@@ -123,11 +139,6 @@ function friendlyError(value: unknown) {
   return message && !message.includes("_") ? message : "请求失败，请稍后重试";
 }
 
-// A missing personal Key is confirmed by the owner's own not-found answer.
-// Both owners answer it with HTTP 404 and a JSON error envelope: the retained
-// Control Plane names the Key, and the BFF relays the owner's not-found
-// answer. An answer that is not a JSON envelope at all — an unrouted path
-// answers in plain text — proves nothing, so it never settles a delete.
 function personalKeyAbsent(value: unknown) {
   const failure = value as { payload?: unknown; status?: number } | null;
   if (!failure || failure.status !== 404) return false;
@@ -156,11 +167,6 @@ function sameStrings(left: string[], right: string[]) {
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
-// The two owners publish the same amount in their own spelling: the Gateway
-// owner publishes an exact decimal string, and the retained Control Plane
-// answer publishes a JSON number. A readback comparison compares the amount,
-// never its representation, so the same quota written by either owner is the
-// same quota.
 function sameMicros(left: string | number | undefined, right: number | undefined) {
   const amount = parseUsdMicros(left ?? 0);
   const expected = right ?? 0;
@@ -241,7 +247,99 @@ function groupMetadataLabel(group: GatewayGroupDTO) {
   return `${group.platform} · ${group.rateMultiplier}x · ${status}`;
 }
 
-export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, refreshEndpoint, refreshNonce = 0 }: KeysPanelProps) {
+function compareBigInt(left: bigint, right: bigint): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function sortKeyItems(items: readonly GatewayKeySummaryDTO[], field: TableSortField, order: SortOrder, clientOnly: boolean): GatewayKeySummaryDTO[] {
+  if (clientOnly && isServerSortField(field)) return [...items];
+  const direction = order === "asc" ? 1 : -1;
+  return [...items].sort((left, right) => {
+    let cmp = 0;
+    switch (field) {
+      case "name":
+        cmp = left.name.localeCompare(right.name, "zh-CN");
+        break;
+      case "status":
+        cmp = left.status.localeCompare(right.status);
+        break;
+      case "totalActualCost": {
+        const l = parseUsdMicros(left.totalActualCostUsdMicros) ?? -1n;
+        const r = parseUsdMicros(right.totalActualCostUsdMicros) ?? -1n;
+        cmp = compareBigInt(l, r);
+        break;
+      }
+      case "quota": {
+        const lRaw = parseUsdMicros(left.quotaUsdMicros);
+        const rRaw = parseUsdMicros(right.quotaUsdMicros);
+        const l = lRaw === 0n ? 9223372036854775808n : (lRaw ?? -1n);
+        const r = rRaw === 0n ? 9223372036854775808n : (rRaw ?? -1n);
+        cmp = compareBigInt(l, r);
+        break;
+      }
+      case "expiresAt": {
+        const l = left.expiresAt ? Date.parse(left.expiresAt) : Number.MAX_SAFE_INTEGER;
+        const r = right.expiresAt ? Date.parse(right.expiresAt) : Number.MAX_SAFE_INTEGER;
+        cmp = l - r;
+        break;
+      }
+      case "lastUsedAt": {
+        const l = left.lastUsedAt ? Date.parse(left.lastUsedAt) : -1;
+        const r = right.lastUsedAt ? Date.parse(right.lastUsedAt) : -1;
+        cmp = l - r;
+        break;
+      }
+      case "createdAt": {
+        const l = left.createdAt ? Date.parse(left.createdAt) : -1;
+        const r = right.createdAt ? Date.parse(right.createdAt) : -1;
+        cmp = l - r;
+        break;
+      }
+      default:
+        cmp = 0;
+    }
+    if (cmp !== 0) return cmp * direction;
+    return left.id.localeCompare(right.id, undefined, { numeric: true });
+  });
+}
+
+function SortHeader({
+  activeField,
+  activeOrder,
+  field,
+  label,
+  onToggle
+}: {
+  activeField: TableSortField;
+  activeOrder: SortOrder;
+  field: TableSortField;
+  label: string;
+  onToggle: (field: TableSortField) => void;
+}) {
+  const isActive = activeField === field;
+  const ariaSort = isActive ? (activeOrder === "asc" ? "ascending" : "descending") : "none";
+  return (
+    <th aria-sort={ariaSort}>
+      <button className={`keys-th-sort${isActive ? " is-active" : ""}`} onClick={() => onToggle(field)} type="button">
+        <span>{label}</span>
+        {isActive ? (
+          activeOrder === "asc" ? <ArrowUp aria-hidden="true" size={13} /> : <ArrowDown aria-hidden="true" size={13} />
+        ) : (
+          <ArrowUpDown aria-hidden="true" size={13} />
+        )}
+      </button>
+    </th>
+  );
+}
+
+export function KeysPanel({
+  cacheScopeKey,
+  csrfToken,
+  endpoint: endpointState,
+  onOpenUsage,
+  refreshEndpoint,
+  refreshNonce = 0
+}: KeysPanelProps) {
   const scopeKey = cacheScopeKey || consoleSessionCacheKey(csrfToken ? { user: { id: "csrf" }, csrfToken } : null);
   const [source, setSource] = useState<SourceEnvelope<GatewayKeyPageDTO> | null>(() =>
     readConsoleViewCache<SourceEnvelope<GatewayKeyPageDTO>>(scopeKey, keysQueryCacheKey(initialQuery))
@@ -250,18 +348,20 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
     readConsoleViewCache<SourceEnvelope<GatewayGroupPageDTO>>(scopeKey, KEYS_GROUPS_CACHE_KEY)
   );
   const [query, setQuery] = useState<KeyQuery>(initialQuery);
+  const [tableSort, setTableSort] = useState<{ field: TableSortField; order: SortOrder }>({
+    field: "createdAt",
+    order: "desc"
+  });
   const [loading, setLoading] = useState(false);
   const [referenceLoading, setReferenceLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [referenceError, setReferenceError] = useState("");
   const [notice, setNotice] = useState("");
-  // The notice carries its own tone. A finished action and a half-finished
-  // one are different facts: a created Key whose plaintext was not retrieved
-  // is neither a completed action nor an unconfirmed one.
   const [noticeTone, setNoticeTone] = useState<"success" | "warning">("success");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>("");
+  const [inspectedKeyId, setInspectedKeyId] = useState("");
   const [editingKey, setEditingKey] = useState<GatewayKeySummaryDTO | null>(null);
   const [pendingDelete, setPendingDelete] = useState<GatewayKeySummaryDTO | null>(null);
   const [useKey, setUseKey] = useState<GatewayKeySummaryDTO | null>(null);
@@ -292,7 +392,10 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
     };
     const onPointerDown = (event: PointerEvent) => closeMoreMenus(event.target);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeMoreMenus();
+      if (event.key === "Escape") {
+        closeMoreMenus();
+        setInspectedKeyId((current) => (dialog ? current : ""));
+      }
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -300,12 +403,17 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [dialog]);
 
   const groups = useMemo(() => groupsSource?.available ? groupsSource.data.items : [], [groupsSource]);
+  const groupsById = useMemo(() => new Map(groups.map((item) => [item.id, item])), [groups]);
   const endpointSource = endpointState.value;
   const endpoint = endpointSource?.available ? endpointSource.data.baseUrl : "";
   const pages = source?.available ? source.data.pages : 0;
+  const inspectedKey = useMemo(
+    () => (source?.available && inspectedKeyId ? source.data.items.find((item) => item.id === inspectedKeyId) ?? null : null),
+    [inspectedKeyId, source]
+  );
 
   const clearSecret = useCallback(() => {
     setRevealed(null);
@@ -407,6 +515,7 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
     setSource(readConsoleViewCache<SourceEnvelope<GatewayKeyPageDTO>>(scopeKey, initialKey));
     setGroupsSource(readConsoleViewCache<SourceEnvelope<GatewayGroupPageDTO>>(scopeKey, KEYS_GROUPS_CACHE_KEY));
     setQuery(initialQuery);
+    setTableSort({ field: "createdAt", order: "desc" });
     setLoading(false);
     setReferenceLoading(false);
     setBusy(false);
@@ -416,6 +525,7 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
     setNoticeTone("success");
     setFiltersOpen(false);
     setDialog("");
+    setInspectedKeyId("");
     setEditingKey(null);
     setPendingDelete(null);
     setUseKey(null);
@@ -520,9 +630,6 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
       if (!result.available || result.data.id !== key.id || !result.data.value) throw new Error("gateway_key_unavailable");
       setRevealed(result.data);
       armSecretTimer();
-      // A retry that finally returns the plaintext closes the half-finished
-      // create the customer was told about. The notice must not keep saying
-      // the plaintext was not retrieved once it was.
       if (noticeTone === "warning") {
         setNoticeTone("success");
         setNotice("已取回完整 API 密钥，请立即复制；完整密钥将在 60 秒后隐藏");
@@ -603,17 +710,11 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
       setDialog("");
       await loadKeys({ ...query, page: 1 });
       if (!requestIsCurrent(session, token)) return;
-      // The reveal is a second answer, not part of the create answer. The
-      // Key above is already confirmed by the owner's readback, so a failed
-      // reveal never means "nothing happened": only the plaintext is missing,
-      // and the plaintext is the one fact the customer cannot infer from the
-      // key list. The two facts are reported separately, so a failed reveal
-      // never collapses into the generic "not confirmed" error.
       const secret = await revealGatewayKey(created.data.id, token).catch(() => null);
       if (!requestIsCurrent(session, token)) return;
       if (!secret || !secret.available || secret.data.id !== created.data.id || !secret.data.value) {
         setNoticeTone("warning");
-        setNotice(`API 密钥「${created.data.name}」已创建，暂未取回明文；请在列表中点击「显示 API 密钥」重试。`);
+        setNotice(`API 密钥「${created.data.name}」已创建，但完整密钥未取回；请在列表中点击「显示 API 密钥」重试。`);
         return;
       }
       setRevealed(secret.data);
@@ -659,6 +760,7 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
       if (!confirmedMissing) throw commandError || new Error("gateway_key_readback_unavailable");
       deleteIntents.current.delete(key.id);
       if (revealed?.id === key.id) clearSecret();
+      if (inspectedKeyId === key.id) setInspectedKeyId("");
       setNoticeTone("success");
       setNotice("API 密钥已删除");
       setDialog("");
@@ -682,6 +784,22 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
     void loadKeys({ ...query, page: 1 });
   };
 
+  const applySort = (field: TableSortField, order: SortOrder) => {
+    setTableSort({ field, order });
+    if (isServerSortField(field)) {
+      const next = { ...query, sortBy: field, sortOrder: order, page: 1 };
+      setQuery(next);
+      void loadKeys(next);
+    }
+  };
+
+  const toggleColumnSort = (field: TableSortField) => {
+    const nextOrder: SortOrder = tableSort.field === field
+      ? (tableSort.order === "asc" ? "desc" : "asc")
+      : defaultSortOrderFor(field);
+    applySort(field, nextOrder);
+  };
+
   const changeFilter = <K extends keyof KeyQuery>(field: K, value: KeyQuery[K]) => {
     const next = { ...query, [field]: value, page: 1 };
     setQuery(next);
@@ -693,19 +811,73 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
     void loadKeys({ ...query, page });
   };
 
-  const useGroup = groups.find((group) => group.id === useKey?.groupId) || null;
+  const useGroup = useKey?.groupId ? groupsById.get(useKey.groupId) || null : null;
   const useConfiguration = useKey && revealed?.id === useKey.id && endpoint
     ? JSON.stringify({ baseURL: endpoint, apiKey: revealed.value }, null, 2)
     : "";
 
+  const renderGroupBadgeText = (key: GatewayKeySummaryDTO) => {
+    const group = key.groupId ? groupsById.get(key.groupId) : undefined;
+    if (group) return `${group.name} · ${group.rateMultiplier}x`;
+    if (key.groupId && key.groupId !== "0") return `分组 #${key.groupId}`;
+    return "未分组";
+  };
+
+  const renderActualSpend = (key: GatewayKeySummaryDTO) => {
+    const totalCost = parseUsdMicros(key.totalActualCostUsdMicros);
+    const todayCost = parseUsdMicros(key.todayActualCostUsdMicros);
+    if (totalCost === null) {
+      return <span className="keys-cell-muted">—</span>;
+    }
+    return (
+      <div className="keys-spend-stack">
+        <strong>{formatUsdMicros(totalCost)}</strong>
+        <small>今日 {todayCost !== null ? formatUsdMicros(todayCost) : "$0.00"}</small>
+      </div>
+    );
+  };
+
+  const renderQuota = (key: GatewayKeySummaryDTO) => {
+    const quota = parseUsdMicros(key.quotaUsdMicros);
+    if (quota === 0n) {
+      return <span className="keys-quota-unlimited">不限额</span>;
+    }
+    const quotaProgress = keyQuotaProgress(key);
+    return (
+      <div className="keys-quota-stack">
+        <strong>{formatUsdMicros(key.quotaUsdMicros)}</strong>
+        <small>已用 {formatUsdMicros(key.quotaUsedUsdMicros)}</small>
+        {quotaProgress !== null ? <progress aria-label={`${key.name} 配额使用进度`} max="100" value={quotaProgress} /> : null}
+      </div>
+    );
+  };
+
   const renderFilters = () => (
     <form className="keys-filters" onSubmit={submitSearch}>
-      <Field label="搜索 API 密钥" maxLength={100} onChange={(event) => changeFilter("search", event.currentTarget.value)} placeholder="名称" value={query.search} />
+      <Field label="搜索 API 密钥" maxLength={100} onChange={(event) => changeFilter("search", event.currentTarget.value)} placeholder="输入密钥名称" value={query.search} />
       <Select label="状态筛选" onChange={(value) => changeFilter("status", value as KeyQuery["status"])} options={[{ value: "", label: "全部状态" }, { value: "active", label: "启用" }, { value: "disabled", label: "停用" }, { value: "quota_exhausted", label: "额度用尽" }, { value: "expired", label: "已过期" }]} value={query.status} />
-      <Select label="排序" onChange={(value) => changeFilter("sortBy", value as KeyQuery["sortBy"])} options={[{ value: "createdAt", label: "创建时间" }, { value: "name", label: "名称" }, { value: "expiresAt", label: "过期时间" }, { value: "status", label: "状态" }, { value: "lastUsedAt", label: "最近使用" }]} value={query.sortBy} />
-      <Select label="顺序" onChange={(value) => changeFilter("sortOrder", value as KeyQuery["sortOrder"])} options={[{ value: "desc", label: "降序" }, { value: "asc", label: "升序" }]} value={query.sortOrder} />
+      <Select label="服务分组" onChange={(value) => changeFilter("groupId", value)} options={[{ value: "", label: "全部服务分组" }, { value: "0", label: "未分组" }, ...groups.map((group) => ({ value: group.id, label: group.name, description: groupMetadataLabel(group) }))]} value={query.groupId} />
+      <Select
+        label="排序"
+        onChange={(value) => applySort(value as TableSortField, tableSort.order)}
+        options={[
+          { value: "createdAt", label: "创建时间" },
+          { value: "totalActualCost", label: "累计消费" },
+          { value: "quota", label: "配额上限" },
+          { value: "name", label: "名称" },
+          { value: "expiresAt", label: "过期时间" },
+          { value: "status", label: "状态" },
+          { value: "lastUsedAt", label: "最近使用" }
+        ]}
+        value={tableSort.field}
+      />
+      <Select
+        label="顺序"
+        onChange={(value) => applySort(tableSort.field, value as SortOrder)}
+        options={[{ value: "desc", label: "降序" }, { value: "asc", label: "升序" }]}
+        value={tableSort.order}
+      />
       <Select label="每页" onChange={(value) => changeFilter("pageSize", Number(value))} options={[10, 20, 50, 100].map((size) => ({ value: String(size), label: String(size) }))} value={String(query.pageSize)} />
-      <details className="key-filter-technical-details"><summary>技术筛选</summary><Select label="服务分组" onChange={(value) => changeFilter("groupId", value)} options={[{ value: "", label: "全部服务分组" }, { value: "0", label: "未分组" }, ...groups.map((group) => ({ value: group.id, label: group.name, description: groupMetadataLabel(group) }))]} value={query.groupId} /></details>
       <Button className="keys-filter-submit" type="submit" variant="outline"><Search aria-hidden="true" size={16} />查询</Button>
     </form>
   );
@@ -722,6 +894,14 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
           </Tooltip>
           <Tooltip compact content="使用说明">
             <Button aria-label="使用说明" disabled={busy} onClick={() => void openUse(key)} size="sm" uniform variant="ghost"><BookOpen aria-hidden="true" size={16} /></Button>
+          </Tooltip>
+          {onOpenUsage ? (
+            <Tooltip compact content="查看调用明细">
+              <Button aria-label="查看调用明细" disabled={busy} onClick={() => onOpenUsage(key.id)} size="sm" uniform variant="ghost"><Activity aria-hidden="true" size={16} /></Button>
+            </Tooltip>
+          ) : null}
+          <Tooltip compact content="密钥详情">
+            <Button aria-label="密钥详情" onClick={() => setInspectedKeyId(key.id)} size="sm" uniform variant="ghost"><PanelRightOpen aria-hidden="true" size={16} /></Button>
           </Tooltip>
         </div>
         <details className="key-more-actions">
@@ -763,30 +943,135 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
     );
   };
 
-  const renderKeyTechnicalDetails = (key: GatewayKeySummaryDTO) => {
-    const group = groups.find((item) => item.id === key.groupId);
-    const manageable = canManage(key);
-    return <details className="key-technical-details">
-      <summary>技术详情</summary>
-      <div className="key-technical-details__body">
-        <dl className="data-list">
-          <div><dt>密钥编号</dt><dd><code>{key.id}</code></dd></div>
-          <div><dt>类型</dt><dd><code>{key.kind}</code></dd></div>
-          <div><dt>状态</dt><dd><code>{key.status}</code></dd></div>
-          <div><dt>分组编号</dt><dd><code>{key.groupId || "-"}</code></dd></div>
-          <div><dt>所属分组</dt><dd>{group?.name || "未分组"}</dd></div>
-          <div><dt>模型平台</dt><dd><code>{group?.platform || "-"}</code></dd></div>
-          <div><dt>计费倍率</dt><dd><code>{group ? String(group.rateMultiplier) : "-"}</code></dd></div>
-          <div><dt>当前并发</dt><dd><code>{key.currentConcurrency}</code></dd></div>
-          <div><dt>5 小时限额 / 已用</dt><dd>{formatUsdMicros(key.rateLimit5hUsdMicros)} / {formatUsdMicros(key.usage5hUsdMicros)}</dd></div>
-          <div><dt>1 天限额 / 已用</dt><dd>{formatUsdMicros(key.rateLimit1dUsdMicros)} / {formatUsdMicros(key.usage1dUsdMicros)}</dd></div>
-          <div><dt>7 天限额 / 已用</dt><dd>{formatUsdMicros(key.rateLimit7dUsdMicros)} / {formatUsdMicros(key.usage7dUsdMicros)}</dd></div>
-          <div><dt>最近使用 IP</dt><dd><code>{key.lastUsedIp || "-"}</code></dd></div>
-          <div><dt>创建时间</dt><dd>{key.createdAt ? formatDate(key.createdAt, true) : "-"}</dd></div>
-        </dl>
-        {manageable ? <Select label="更改服务分组" disabled={busy || !groups.length} onChange={(groupId) => groupId !== key.groupId && void runKeyMutation(key, { groupId }, "服务分组已更新")} options={groups.map((item) => ({ value: item.id, label: item.name }))} value={key.groupId || ""} /> : null}
-      </div>
-    </details>;
+  const renderKeyInspectorDrawer = () => {
+    if (!inspectedKey) return null;
+    const group = inspectedKey.groupId ? groupsById.get(inspectedKey.groupId) : undefined;
+    const manageable = canManage(inspectedKey);
+    const unlimitedQuota = parseUsdMicros(inspectedKey.quotaUsdMicros) === 0n;
+    const totalCost = parseUsdMicros(inspectedKey.totalActualCostUsdMicros);
+    const todayCost = parseUsdMicros(inspectedKey.todayActualCostUsdMicros);
+    return (
+      <>
+        <div className="unifi-drawer-backdrop" onClick={() => setInspectedKeyId("")} />
+        <aside aria-label="API 密钥详情" className="unifi-drawer key-inspector-drawer" data-slide="C-API-06" role="dialog">
+          <header className="unifi-drawer__header">
+            <div className="key-inspector-drawer__title">
+              <h3>{inspectedKey.name}</h3>
+              <div className="key-inspector-drawer__badges">
+                <Badge color={statusColor(inspectedKey.status)}>{presentGatewayKeyStatus(inspectedKey.status).label}</Badge>
+                <Badge color="secondary">{inspectedKey.kind === "workspace" ? "工作空间托管" : "通用密钥"}</Badge>
+                <Badge color="secondary">{renderGroupBadgeText(inspectedKey)}</Badge>
+              </div>
+            </div>
+            <Button aria-label="关闭密钥详情" onClick={() => setInspectedKeyId("")} size="sm" uniform variant="ghost">
+              <X aria-hidden="true" size={16} />
+            </Button>
+          </header>
+          <div className="unifi-drawer__body">
+            <section className="inspector-section">
+              <header className="inspector-section__head">
+                <h3>消费与配额</h3>
+                <small>{unlimitedQuota ? "无总额上限，按实际调用扣费" : "受配额上限约束"}</small>
+              </header>
+              <div className="account-detail-metrics">
+                <div>
+                  <span>累计真实消费</span>
+                  <strong>{totalCost !== null ? formatUsdMicros(totalCost) : "—"}</strong>
+                </div>
+                <div>
+                  <span>今日真实消费</span>
+                  <strong>{todayCost !== null ? formatUsdMicros(todayCost) : "—"}</strong>
+                </div>
+                <div>
+                  <span>配额上限</span>
+                  <strong>{unlimitedQuota ? "不限额" : formatUsdMicros(inspectedKey.quotaUsdMicros)}</strong>
+                </div>
+                <div>
+                  <span>已计入限额</span>
+                  <strong>{unlimitedQuota ? "不限额" : formatUsdMicros(inspectedKey.quotaUsedUsdMicros)}</strong>
+                </div>
+              </div>
+              <div className="inspector-actions-bar">
+                {onOpenUsage ? (
+                  <Button onClick={() => { const id = inspectedKey.id; setInspectedKeyId(""); onOpenUsage(id); }} size="sm" variant="outline">
+                    <Activity aria-hidden="true" size={15} />查看调用明细
+                  </Button>
+                ) : null}
+                <Button disabled={busy} onClick={() => void reveal(inspectedKey)} size="sm" variant="outline">
+                  {revealed?.id === inspectedKey.id ? <EyeOff aria-hidden="true" size={15} /> : <Eye aria-hidden="true" size={15} />}
+                  {revealed?.id === inspectedKey.id ? "隐藏完整密钥" : "显示完整密钥"}
+                </Button>
+                {manageable ? (
+                  <Button disabled={busy} onClick={() => openEdit(inspectedKey)} size="sm" variant="ghost">
+                    <Pencil aria-hidden="true" size={15} />编辑配置
+                  </Button>
+                ) : null}
+              </div>
+            </section>
+
+            <section className="inspector-section">
+              <header className="inspector-section__head">
+                <h3>服务分组与并发</h3>
+                <small>决定可访问的模型池与计费倍率</small>
+              </header>
+              <dl className="data-list">
+                <div><dt>所属分组</dt><dd>{group?.name || "未分组"}</dd></div>
+                <div><dt>分组编号</dt><dd><code>{inspectedKey.groupId || "-"}</code></dd></div>
+                <div><dt>模型平台</dt><dd><code>{group?.platform || "-"}</code></dd></div>
+                <div><dt>计费倍率</dt><dd><code>{group ? `${group.rateMultiplier}x` : "-"}</code></dd></div>
+                <div><dt>当前并发</dt><dd><code>{inspectedKey.currentConcurrency}</code></dd></div>
+              </dl>
+              {manageable ? (
+                <Select
+                  disabled={busy || !groups.length}
+                  label="更改服务分组"
+                  onChange={(groupId) => groupId !== inspectedKey.groupId && void runKeyMutation(inspectedKey, { groupId }, "服务分组已更新")}
+                  options={groups.map((item) => ({ value: item.id, label: item.name }))}
+                  value={inspectedKey.groupId || ""}
+                />
+              ) : null}
+            </section>
+
+            <section className="inspector-section">
+              <header className="inspector-section__head">
+                <h3>周期限额与访问控制</h3>
+                <small>窗口消费保护与来源 IP 策略</small>
+              </header>
+              <dl className="data-list">
+                <div>
+                  <dt>5 小时限额 / 已用</dt>
+                  <dd>{parseUsdMicros(inspectedKey.rateLimit5hUsdMicros) === 0n ? "不限" : formatUsdMicros(inspectedKey.rateLimit5hUsdMicros)} / {formatUsdMicros(inspectedKey.usage5hUsdMicros)}</dd>
+                </div>
+                <div>
+                  <dt>1 天限额 / 已用</dt>
+                  <dd>{parseUsdMicros(inspectedKey.rateLimit1dUsdMicros) === 0n ? "不限" : formatUsdMicros(inspectedKey.rateLimit1dUsdMicros)} / {formatUsdMicros(inspectedKey.usage1dUsdMicros)}</dd>
+                </div>
+                <div>
+                  <dt>7 天限额 / 已用</dt>
+                  <dd>{parseUsdMicros(inspectedKey.rateLimit7dUsdMicros) === 0n ? "不限" : formatUsdMicros(inspectedKey.rateLimit7dUsdMicros)} / {formatUsdMicros(inspectedKey.usage7dUsdMicros)}</dd>
+                </div>
+                <div><dt>IP 白名单</dt><dd><code>{inspectedKey.ipWhitelist.length ? inspectedKey.ipWhitelist.join(", ") : "未限制"}</code></dd></div>
+                <div><dt>IP 黑名单</dt><dd><code>{inspectedKey.ipBlacklist.length ? inspectedKey.ipBlacklist.join(", ") : "无"}</code></dd></div>
+              </dl>
+            </section>
+
+            <section className="inspector-section">
+              <header className="inspector-section__head">
+                <h3>标识与审计记录</h3>
+              </header>
+              <dl className="data-list">
+                <div><dt>密钥编号</dt><dd><code>{inspectedKey.id}</code></dd></div>
+                <div><dt>密钥类型</dt><dd>{inspectedKey.kind === "workspace" ? "工作空间系统密钥" : "个人通用密钥"}</dd></div>
+                <div><dt>最近使用时间</dt><dd>{inspectedKey.lastUsedAt ? formatDate(inspectedKey.lastUsedAt, true) : "尚未使用"}</dd></div>
+                <div><dt>最近使用 IP</dt><dd><code>{inspectedKey.lastUsedIp || "-"}</code></dd></div>
+                <div><dt>有效期至</dt><dd>{inspectedKey.expiresAt ? formatDate(inspectedKey.expiresAt, true) : "永不过期"}</dd></div>
+                <div><dt>创建时间</dt><dd>{inspectedKey.createdAt ? formatDate(inspectedKey.createdAt, true) : "-"}</dd></div>
+              </dl>
+            </section>
+          </div>
+        </aside>
+      </>
+    );
   };
 
   const keyForm = (
@@ -899,77 +1184,108 @@ export function KeysPanel({ cacheScopeKey, csrfToken, endpoint: endpointState, r
           unavailableDescription="暂时无法读取 API 密钥，请稍后重试。"
           unavailableTitle="API 密钥暂不可用"
         >
-          {(data) => (
-            <>
-            <div className="table-wrap keys-table-wrap">
-              <table className="keys-table">
-                <thead><tr><th>名称</th><th>状态</th><th>总额度 / 已用</th><th>有效期</th><th>最近使用</th><th>操作</th></tr></thead>
-                <tbody>
-                  {data.items.map((key) => {
-                    const quotaProgress = keyQuotaProgress(key);
-                    return (
-                      <tr key={key.id}>
-                        <td><strong>{key.name}</strong>{renderKeyTechnicalDetails(key)}</td>
-                        <td><Badge color={statusColor(key.status)}>{presentGatewayKeyStatus(key.status).label}</Badge></td>
-                        <td><strong>{parseUsdMicros(key.quotaUsdMicros) === 0n ? "不限" : formatUsdMicros(key.quotaUsdMicros)}</strong><small>已用 {formatUsdMicros(key.quotaUsedUsdMicros)}</small>{quotaProgress !== null ? <progress aria-label={`${key.name} 配额使用进度`} max="100" value={quotaProgress} /> : null}</td>
-                        <td>{key.expiresAt ? formatDate(key.expiresAt, true) : "永不过期"}</td>
-                        <td>{key.lastUsedAt ? formatDate(key.lastUsedAt, true) : "尚未使用"}</td>
-                        <td>{renderKeyActions(key)}</td>
+          {(data) => {
+            const singlePageLoaded = data.pages <= 1 && data.items.length >= data.total;
+            const displayedItems = sortKeyItems(data.items, tableSort.field, tableSort.order, !singlePageLoaded);
+            return (
+              <>
+                <div className="table-wrap keys-table-wrap">
+                  <table className="keys-table">
+                    <thead>
+                      <tr>
+                        <SortHeader activeField={tableSort.field} activeOrder={tableSort.order} field="name" label="名称" onToggle={toggleColumnSort} />
+                        <SortHeader activeField={tableSort.field} activeOrder={tableSort.order} field="status" label="状态" onToggle={toggleColumnSort} />
+                        <SortHeader activeField={tableSort.field} activeOrder={tableSort.order} field="totalActualCost" label="累计 / 今日消费" onToggle={toggleColumnSort} />
+                        <SortHeader activeField={tableSort.field} activeOrder={tableSort.order} field="quota" label="配额上限" onToggle={toggleColumnSort} />
+                        <SortHeader activeField={tableSort.field} activeOrder={tableSort.order} field="expiresAt" label="有效期" onToggle={toggleColumnSort} />
+                        <SortHeader activeField={tableSort.field} activeOrder={tableSort.order} field="lastUsedAt" label="最近使用" onToggle={toggleColumnSort} />
+                        <th>操作</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <div aria-label="API 密钥列表" className="mobile-key-list">
-              {data.items.map((key) => {
-                const quotaProgress = keyQuotaProgress(key);
-                return (
-                  <article className="mobile-key-card" key={key.id}>
-                    <header className="mobile-key-card__header">
-                      <div className="mobile-key-card__identity">
-                        <strong>{key.name}</strong>
-                      </div>
-                      <div className="mobile-key-card__status">
-                        <Badge color={statusColor(key.status)}>{presentGatewayKeyStatus(key.status).label}</Badge>
-                      </div>
-                    </header>
-                    <dl className="mobile-key-card__facts">
-                      <div>
-                        <dt>总额度 / 已用</dt>
-                        <dd><strong>{parseUsdMicros(key.quotaUsdMicros) === 0n ? "不限" : formatUsdMicros(key.quotaUsdMicros)}</strong><small>已用 {formatUsdMicros(key.quotaUsedUsdMicros)}</small>{quotaProgress !== null ? <progress aria-label={`${key.name} 配额使用进度`} max="100" value={quotaProgress} /> : null}</dd>
-                      </div>
-                      <div>
-                        <dt>过期时间</dt>
-                        <dd><strong>{key.expiresAt ? formatDate(key.expiresAt, true) : "永不过期"}</strong></dd>
-                      </div>
-                      <div>
-                        <dt>最近使用</dt>
-                        <dd><strong>{key.lastUsedAt ? formatDate(key.lastUsedAt, true) : "尚未使用"}</strong></dd>
-                      </div>
-                    </dl>
-                    {renderKeyTechnicalDetails(key)}
-                    {revealed?.id === key.id ? (
-                      <div className="mobile-key-secret">
-                        <code>{revealed.value}</code>
-                        <Button aria-label="复制 API 密钥" onClick={() => void copyText(revealed.value, "API 密钥已复制")} size="sm" uniform variant="outline"><Copy aria-hidden="true" size={16} /></Button>
-                      </div>
-                    ) : null}
-                    <footer className="mobile-key-card__footer">{renderKeyActions(key, "keys-row-actions mobile-key-actions")}</footer>
-                  </article>
-                );
-              })}
-            </div>
-            <footer className="keys-pagination">
-              <span>共 {data.total} 条</span>
-              <Button aria-label="上一页" disabled={query.page <= 1 || loading} onClick={() => changePage(query.page - 1)} size="sm" uniform variant="outline"><ChevronLeft aria-hidden="true" size={16} /></Button>
-              <strong>{query.page} / {data.pages || 1}</strong>
-              <Button aria-label="下一页" disabled={query.page >= data.pages || loading} onClick={() => changePage(query.page + 1)} size="sm" uniform variant="outline"><ChevronRight aria-hidden="true" size={16} /></Button>
-            </footer>
-            </>
-          )}
+                    </thead>
+                    <tbody>
+                      {displayedItems.map((key) => (
+                        <tr className={inspectedKeyId === key.id ? "is-selected" : undefined} key={key.id}>
+                          <td>
+                            <div className="keys-identity-cell">
+                              <button className="keys-name-trigger" onClick={() => setInspectedKeyId(key.id)} type="button">
+                                <strong>{key.name}</strong>
+                              </button>
+                              <div className="keys-identity-meta">
+                                <span className="keys-group-pill">{renderGroupBadgeText(key)}</span>
+                                {key.kind === "workspace" ? <Badge color="secondary">工作空间</Badge> : null}
+                                {key.currentConcurrency > 0 ? <span className="keys-concurrency-pill">并发 {key.currentConcurrency}</span> : null}
+                              </div>
+                            </div>
+                          </td>
+                          <td><Badge color={statusColor(key.status)}>{presentGatewayKeyStatus(key.status).label}</Badge></td>
+                          <td>{renderActualSpend(key)}</td>
+                          <td>{renderQuota(key)}</td>
+                          <td>{key.expiresAt ? formatDate(key.expiresAt, true) : "永不过期"}</td>
+                          <td>{key.lastUsedAt ? formatDate(key.lastUsedAt, true) : "尚未使用"}</td>
+                          <td>{renderKeyActions(key)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div aria-label="API 密钥列表" className="mobile-key-list">
+                  {displayedItems.map((key) => (
+                    <article className="mobile-key-card" key={key.id}>
+                      <header className="mobile-key-card__header">
+                        <div className="mobile-key-card__identity">
+                          <button className="keys-name-trigger" onClick={() => setInspectedKeyId(key.id)} type="button">
+                            <strong>{key.name}</strong>
+                          </button>
+                          <div className="keys-identity-meta">
+                            <span className="keys-group-pill">{renderGroupBadgeText(key)}</span>
+                            {key.kind === "workspace" ? <Badge color="secondary">工作空间</Badge> : null}
+                          </div>
+                        </div>
+                        <div className="mobile-key-card__status">
+                          <Badge color={statusColor(key.status)}>{presentGatewayKeyStatus(key.status).label}</Badge>
+                        </div>
+                      </header>
+                      <dl className="mobile-key-card__facts">
+                        <div>
+                          <dt>累计 / 今日消费</dt>
+                          <dd>{renderActualSpend(key)}</dd>
+                        </div>
+                        <div>
+                          <dt>配额上限</dt>
+                          <dd>{renderQuota(key)}</dd>
+                        </div>
+                        <div>
+                          <dt>过期时间</dt>
+                          <dd><strong>{key.expiresAt ? formatDate(key.expiresAt, true) : "永不过期"}</strong></dd>
+                        </div>
+                        <div>
+                          <dt>最近使用</dt>
+                          <dd><strong>{key.lastUsedAt ? formatDate(key.lastUsedAt, true) : "尚未使用"}</strong></dd>
+                        </div>
+                      </dl>
+                      {revealed?.id === key.id ? (
+                        <div className="mobile-key-secret">
+                          <code>{revealed.value}</code>
+                          <Button aria-label="复制 API 密钥" onClick={() => void copyText(revealed.value, "API 密钥已复制")} size="sm" uniform variant="outline"><Copy aria-hidden="true" size={16} /></Button>
+                        </div>
+                      ) : null}
+                      <footer className="mobile-key-card__footer">{renderKeyActions(key, "keys-row-actions mobile-key-actions")}</footer>
+                    </article>
+                  ))}
+                </div>
+                <footer className="keys-pagination">
+                  <span>共 {data.total} 条</span>
+                  <Button aria-label="上一页" disabled={query.page <= 1 || loading} onClick={() => changePage(query.page - 1)} size="sm" uniform variant="outline"><ChevronLeft aria-hidden="true" size={16} /></Button>
+                  <strong>{query.page} / {data.pages || 1}</strong>
+                  <Button aria-label="下一页" disabled={query.page >= data.pages || loading} onClick={() => changePage(query.page + 1)} size="sm" uniform variant="outline"><ChevronRight aria-hidden="true" size={16} /></Button>
+                </footer>
+              </>
+            );
+          }}
         </SourceState>
       </div>
+
+      {renderKeyInspectorDrawer()}
 
       <Modal
         className="keys-modal"

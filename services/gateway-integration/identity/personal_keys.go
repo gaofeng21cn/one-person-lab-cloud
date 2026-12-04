@@ -14,6 +14,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/owneridentity"
@@ -383,7 +384,64 @@ func (s *Service) ListPersonalGatewayKeys(ctx context.Context, r *api.ListPerson
 		}
 		page.Items = append(page.Items, key)
 	}
+	s.enrichPersonalKeyUsage(ctx, credential, page.Items)
 	return page, nil
+}
+
+func (s *Service) enrichPersonalKeyUsage(ctx context.Context, credential *delegatedCredential, keys []*api.PersonalGatewayKey) {
+	if len(keys) == 0 {
+		return
+	}
+	ids := make([]int64, 0, len(keys))
+	for _, key := range keys {
+		id, err := strconv.ParseInt(key.GetId(), 10, 64)
+		if err != nil || id <= 0 {
+			return
+		}
+		ids = append(ids, id)
+	}
+	subCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	raw, err := s.personalCall(subCtx, credential, http.MethodPost, "/api/v1/usage/dashboard/api-keys-usage", map[string]any{"api_key_ids": ids}, nil)
+	if err != nil {
+		return
+	}
+	var payload struct {
+		Stats map[string]struct {
+			APIKeyID        int64        `json:"api_key_id"`
+			TodayActualCost *json.Number `json:"today_actual_cost"`
+			TotalActualCost *json.Number `json:"total_actual_cost"`
+		} `json:"stats"`
+	}
+	if err := personalEnvelopeData(raw, &payload); err != nil || payload.Stats == nil {
+		return
+	}
+	for _, key := range keys {
+		stat, ok := payload.Stats[key.GetId()]
+		if !ok {
+			key.TodayActualCostUsdMicros = proto.Int64(0)
+			key.TotalActualCostUsdMicros = proto.Int64(0)
+			continue
+		}
+		todayMicros := int64(0)
+		if stat.TodayActualCost != nil {
+			v, err := floorUSDDecimalToMicros(*stat.TodayActualCost)
+			if err != nil {
+				continue
+			}
+			todayMicros = v
+		}
+		totalMicros := int64(0)
+		if stat.TotalActualCost != nil {
+			v, err := floorUSDDecimalToMicros(*stat.TotalActualCost)
+			if err != nil {
+				continue
+			}
+			totalMicros = v
+		}
+		key.TodayActualCostUsdMicros = proto.Int64(todayMicros)
+		key.TotalActualCostUsdMicros = proto.Int64(totalMicros)
+	}
 }
 
 func personalKeyID(raw string) (string, error) {
@@ -412,7 +470,12 @@ func (s *Service) GetPersonalGatewayKey(ctx context.Context, r *api.GetPersonalG
 	if err != nil {
 		return nil, err
 	}
-	return s.readPersonalKey(ctx, credential, id)
+	key, err := s.readPersonalKey(ctx, credential, id)
+	if err != nil {
+		return nil, err
+	}
+	s.enrichPersonalKeyUsage(ctx, credential, []*api.PersonalGatewayKey{key})
+	return key, nil
 }
 
 func (s *Service) ListPersonalGatewayGroups(ctx context.Context, r *api.ListPersonalGatewayGroupsRpcRequest) (*api.PersonalGatewayGroupPage, error) {
@@ -470,30 +533,33 @@ func personalUsageQuery(key, period string) (url.Values, error) {
 	if !ok {
 		return nil, status.Error(codes.InvalidArgument, "a valid usage period is required")
 	}
-	return url.Values{"api_key_id": {key}, "start_date": {start}, "end_date": {end}, "timezone": {"Asia/Shanghai"}}, nil
+	values := url.Values{"start_date": {start}, "end_date": {end}, "timezone": {"Asia/Shanghai"}}
+	if key != "" {
+		values.Set("api_key_id", key)
+	}
+	return values, nil
 }
-func (s *Service) ListPersonalGatewayKeyUsage(ctx context.Context, r *api.ListPersonalGatewayKeyUsageRpcRequest) (*api.PersonalGatewayKeyUsagePage, error) {
-	if err := personalPagination(r.GetPage(), r.GetPageSize()); err != nil {
+
+func (s *Service) listPersonalUsage(ctx context.Context, call *api.CallContext, filterKeyID string, page, pageSize int32, period string) (*api.PersonalGatewayKeyUsagePage, error) {
+	if err := personalPagination(page, pageSize); err != nil {
 		return nil, err
 	}
-	id, err := personalKeyID(r.GetKeyId())
+	values, err := personalUsageQuery(filterKeyID, period)
 	if err != nil {
 		return nil, err
 	}
-	values, err := personalUsageQuery(id, r.GetPeriod())
-	if err != nil {
-		return nil, err
-	}
-	values.Set("page", strconv.Itoa(int(r.Page)))
-	values.Set("page_size", strconv.Itoa(int(r.PageSize)))
+	values.Set("page", strconv.Itoa(int(page)))
+	values.Set("page_size", strconv.Itoa(int(pageSize)))
 	values.Set("sort_by", "created_at")
 	values.Set("sort_order", "desc")
-	credential, err := s.personalCredential(ctx, r.GetContext())
+	credential, err := s.personalCredential(ctx, call)
 	if err != nil {
 		return nil, err
 	}
-	if _, err = s.readPersonalKey(ctx, credential, id); err != nil {
-		return nil, err
+	if filterKeyID != "" {
+		if _, err = s.readPersonalKey(ctx, credential, filterKeyID); err != nil {
+			return nil, err
+		}
 	}
 	var data struct {
 		Items []struct {
@@ -520,12 +586,13 @@ func (s *Service) ListPersonalGatewayKeyUsage(ctx context.Context, r *api.ListPe
 	if err = s.personalRequest(ctx, credential, "/api/v1/usage?"+values.Encode(), &data); err != nil {
 		return nil, err
 	}
-	if data.Items == nil || data.Page != r.Page || data.PageSize != r.PageSize || !personalPageValid(data.Total, data.PageSize, data.Pages, len(data.Items)) {
+	if data.Items == nil || data.Page != page || data.PageSize != pageSize || !personalPageValid(data.Total, data.PageSize, data.Pages, len(data.Items)) {
 		return nil, invalidPersonalResponse()
 	}
 	out := &api.PersonalGatewayKeyUsagePage{Items: make([]*api.PersonalGatewayKeyUsage, 0, len(data.Items)), Total: data.Total, Page: data.Page, PageSize: data.PageSize, Pages: data.Pages}
 	for _, item := range data.Items {
-		if strconv.FormatInt(item.UserID, 10) != credential.key.subject || strconv.FormatInt(item.APIKeyID, 10) != id || item.RequestID == "" || item.CreatedAt == nil || item.Model == "" || item.RequestType == "" || item.ActualCost == nil || item.DurationMS != nil && *item.DurationMS < 0 || item.FirstTokenMS != nil && *item.FirstTokenMS < 0 {
+		apiKeyID := strconv.FormatInt(item.APIKeyID, 10)
+		if strconv.FormatInt(item.UserID, 10) != credential.key.subject || item.APIKeyID < 0 || (filterKeyID != "" && apiKeyID != filterKeyID) || item.RequestID == "" || item.CreatedAt == nil || item.Model == "" || item.RequestType == "" || item.ActualCost == nil || item.DurationMS != nil && *item.DurationMS < 0 || item.FirstTokenMS != nil && *item.FirstTokenMS < 0 {
 			return nil, invalidPersonalResponse()
 		}
 		for _, count := range []*int64{item.InputTokens, item.OutputTokens, item.CacheCreationTokens, item.CacheReadTokens} {
@@ -541,26 +608,24 @@ func (s *Service) ListPersonalGatewayKeyUsage(ctx context.Context, r *api.ListPe
 		if err != nil {
 			return nil, err
 		}
-		out.Items = append(out.Items, &api.PersonalGatewayKeyUsage{ApiKeyId: id, RequestId: item.RequestID, CreatedAt: created, Model: item.Model, InboundEndpoint: item.InboundEndpoint, RequestType: item.RequestType, InputTokens: *item.InputTokens, OutputTokens: *item.OutputTokens, CacheCreationTokens: *item.CacheCreationTokens, CacheReadTokens: *item.CacheReadTokens, ActualCostUsdMicros: cost, DurationMs: item.DurationMS, FirstTokenMs: item.FirstTokenMS})
+		out.Items = append(out.Items, &api.PersonalGatewayKeyUsage{ApiKeyId: apiKeyID, RequestId: item.RequestID, CreatedAt: created, Model: item.Model, InboundEndpoint: item.InboundEndpoint, RequestType: item.RequestType, InputTokens: *item.InputTokens, OutputTokens: *item.OutputTokens, CacheCreationTokens: *item.CacheCreationTokens, CacheReadTokens: *item.CacheReadTokens, ActualCostUsdMicros: cost, DurationMs: item.DurationMS, FirstTokenMs: item.FirstTokenMS})
 	}
 	return out, nil
 }
 
-func (s *Service) GetPersonalGatewayKeyUsageSummary(ctx context.Context, r *api.GetPersonalGatewayKeyUsageSummaryRpcRequest) (*api.UsageSummary, error) {
-	id, err := personalKeyID(r.GetKeyId())
+func (s *Service) getPersonalUsageSummary(ctx context.Context, call *api.CallContext, filterKeyID, period string) (*api.UsageSummary, error) {
+	values, err := personalUsageQuery(filterKeyID, period)
 	if err != nil {
 		return nil, err
 	}
-	values, err := personalUsageQuery(id, r.GetPeriod())
+	credential, err := s.personalCredential(ctx, call)
 	if err != nil {
 		return nil, err
 	}
-	credential, err := s.personalCredential(ctx, r.GetContext())
-	if err != nil {
-		return nil, err
-	}
-	if _, err = s.readPersonalKey(ctx, credential, id); err != nil {
-		return nil, err
+	if filterKeyID != "" {
+		if _, err = s.readPersonalKey(ctx, credential, filterKeyID); err != nil {
+			return nil, err
+		}
 	}
 	var data gatewayUsageStatsPayload
 	if err = s.personalRequest(ctx, credential, "/api/v1/usage/stats?"+values.Encode(), &data); err != nil {
@@ -571,4 +636,44 @@ func (s *Service) GetPersonalGatewayKeyUsageSummary(ctx context.Context, r *api.
 		return nil, err
 	}
 	return &api.UsageSummary{TotalRequests: stats.TotalRequests, TotalInputTokens: stats.TotalInputTokens, TotalOutputTokens: stats.TotalOutputTokens, TotalTokens: stats.TotalTokens, TotalActualCostUsdMicros: stats.TotalActualCostUSDMicros}, nil
+}
+
+func (s *Service) ListPersonalGatewayKeyUsage(ctx context.Context, r *api.ListPersonalGatewayKeyUsageRpcRequest) (*api.PersonalGatewayKeyUsagePage, error) {
+	id, err := personalKeyID(r.GetKeyId())
+	if err != nil {
+		return nil, err
+	}
+	return s.listPersonalUsage(ctx, r.GetContext(), id, r.GetPage(), r.GetPageSize(), r.GetPeriod())
+}
+
+func (s *Service) GetPersonalGatewayKeyUsageSummary(ctx context.Context, r *api.GetPersonalGatewayKeyUsageSummaryRpcRequest) (*api.UsageSummary, error) {
+	id, err := personalKeyID(r.GetKeyId())
+	if err != nil {
+		return nil, err
+	}
+	return s.getPersonalUsageSummary(ctx, r.GetContext(), id, r.GetPeriod())
+}
+
+func (s *Service) ListPersonalGatewayUsage(ctx context.Context, r *api.ListPersonalGatewayUsageRpcRequest) (*api.PersonalGatewayKeyUsagePage, error) {
+	filterKeyID := ""
+	if r.KeyId != nil && r.GetKeyId() != "" {
+		id, err := personalKeyID(r.GetKeyId())
+		if err != nil {
+			return nil, err
+		}
+		filterKeyID = id
+	}
+	return s.listPersonalUsage(ctx, r.GetContext(), filterKeyID, r.GetPage(), r.GetPageSize(), r.GetPeriod())
+}
+
+func (s *Service) GetPersonalGatewayUsageSummary(ctx context.Context, r *api.GetPersonalGatewayUsageSummaryRpcRequest) (*api.UsageSummary, error) {
+	filterKeyID := ""
+	if r.KeyId != nil && r.GetKeyId() != "" {
+		id, err := personalKeyID(r.GetKeyId())
+		if err != nil {
+			return nil, err
+		}
+		filterKeyID = id
+	}
+	return s.getPersonalUsageSummary(ctx, r.GetContext(), filterKeyID, r.GetPeriod())
 }

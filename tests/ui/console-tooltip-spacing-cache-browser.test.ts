@@ -232,7 +232,7 @@ test("SWR in-memory cache renders cached Gateway views immediately, updates in-p
             return true;
           }
 
-          if (path === `/api/v2/gateway/keys/${cloudGatewayKey.id}/usage-summary` && method === "GET") {
+          if ((path === "/api/v2/gateway/usage-summary" || path === `/api/v2/gateway/keys/${cloudGatewayKey.id}/usage-summary`) && method === "GET") {
             if (usagePhase === "hold_update") {
               usageRevalidationStarted.resolve();
               await releaseUsageUpdate.promise;
@@ -243,7 +243,7 @@ test("SWR in-memory cache renders cached Gateway views immediately, updates in-p
             return true;
           }
 
-          if (path === `/api/v2/gateway/keys/${cloudGatewayKey.id}/usage` && method === "GET") {
+          if ((path === "/api/v2/gateway/usage" || path === `/api/v2/gateway/keys/${cloudGatewayKey.id}/usage`) && method === "GET") {
             if (usagePhase === "hold_update") {
               await releaseUsageUpdate.promise;
               await fulfillJson(route, {
@@ -306,13 +306,13 @@ test("SWR in-memory cache renders cached Gateway views immediately, updates in-p
     await page.waitForURL(/\/console\/api\/keys$/);
     await page.locator(".keys-table").getByText("Initial Cached Key", { exact: true }).waitFor({ state: "visible" });
 
-    await tabs.getByRole("link", { name: "用量", exact: true }).click();
+    await tabs.getByRole("link", { name: "调用明细", exact: true }).click();
     await page.waitForURL(/\/console\/api\/usage$/);
     await page.locator('[data-request-id="req-cached-v1"]').waitFor({ state: "visible" });
     await page.locator(".usage-summary-strip").getByText("7", { exact: true }).waitFor({ state: "visible" });
 
     // Revisit API Keys while revalidation is held -> cached key shows with zero loading spinner.
-    await tabs.getByRole("link", { name: "服务信息", exact: true }).click();
+    await tabs.getByRole("link", { name: "概览与接入", exact: true }).click();
     await page.waitForURL(/\/console\/api$/);
     keysPhase = "hold_update";
     await tabs.getByRole("link", { name: "API 密钥", exact: true }).click();
@@ -327,7 +327,7 @@ test("SWR in-memory cache renders cached Gateway views immediately, updates in-p
 
     // Revisit Usage while revalidation is held -> cached rows stay visible (no confirming spinner), then replace in-place.
     usagePhase = "hold_update";
-    await tabs.getByRole("link", { name: "用量", exact: true }).click();
+    await tabs.getByRole("link", { name: "调用明细", exact: true }).click();
     await page.waitForURL(/\/console\/api\/usage$/);
     await usageRevalidationStarted.promise;
     assert.equal(await page.locator('[data-request-id="req-cached-v1"]').count(), 1);

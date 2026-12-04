@@ -4050,6 +4050,118 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v2/gateway/usage:
+    get:
+      operationId: listPersonalGatewayUsage
+      summary: listPersonalGatewayUsage
+      tags:
+      - gateway
+      x-feature-id:
+      - F14
+      x-owner: gateway
+      x-permission:
+      - authenticated
+      description: Reads API usage records for the current CloudIdentity User through its verified Sub2API binding and
+        process-local delegated credential, optionally filtered by keyId. Missing, expired or rejected delegated
+        credentials return REAUTHENTICATION_REQUIRED without revoking the ordinary Cloud session.
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: period
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - today
+          - week
+          - month
+      - name: keyId
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/OpaqueId'
+      responses:
+        '200':
+          description: Current User readback.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalGatewayKeyUsagePage'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/gateway/usage-summary:
+    get:
+      operationId: getPersonalGatewayUsageSummary
+      summary: getPersonalGatewayUsageSummary
+      tags:
+      - gateway
+      x-feature-id:
+      - F14
+      x-owner: gateway
+      x-permission:
+      - authenticated
+      description: Reads aggregated API usage summary for the current CloudIdentity User through its verified Sub2API
+        binding and process-local delegated credential, optionally filtered by keyId. Missing, expired or rejected
+        delegated credentials return REAUTHENTICATION_REQUIRED without revoking the ordinary Cloud session.
+      parameters:
+      - name: period
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - today
+          - week
+          - month
+      - name: keyId
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/OpaqueId'
+      responses:
+        '200':
+          description: Current User readback.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageSummary'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v2/gateway-keys:
     get:
       operationId: listGatewayKeys
@@ -13063,6 +13175,10 @@ components:
           format: date-time
         lastUsedIp:
           type: string
+        todayActualCostUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
+        totalActualCostUSDMicros:
+          $ref: '#/components/schemas/USDMicros'
       required:
       - id
       - name
@@ -15168,6 +15284,8 @@ components:
       - listPersonalGatewayGroups
       - listPersonalGatewayKeyUsage
       - getPersonalGatewayKeyUsageSummary
+      - listPersonalGatewayUsage
+      - getPersonalGatewayUsageSummary
       - createPersonalGatewayKey
       - updatePersonalGatewayKey
       - revealPersonalGatewayKey
