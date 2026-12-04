@@ -1,17 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
-import { appendFile, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
-import { parse as parseYaml } from "yaml";
-import { candidateInstallationIdentity, decodeCandidateReceipt } from "../../tools/cloud-candidate-receipt.ts";
+import { candidateInstallationIdentity } from "../../tools/cloud-candidate-receipt.ts";
 import { COMPUTE_READBACK_ERROR as ERROR, validateWorkspaceComputeLiveReadbackReceipt, type WorkspaceComputeLiveReadbackReceipt } from "../../tools/workspace-compute-live-readback.ts";
 import { main, validateWorkspaceComputeReadbackHandoff } from "../../tools/workspace-compute-readback-handoff.ts";
 
-const INVALID = "workspace_compute_readback_handoff_invalid";
 const secret = "private-token-never-publish";
 const sha = "a".repeat(40), instanceSha = "f".repeat(40);
 const digest = (seed: string) => `sha256:${seed.repeat(64)}`;
@@ -19,7 +16,6 @@ const hash = (text: string | Buffer) => `sha256:${createHash("sha256").update(te
 const workspaceId = "workspace_12345678", operationId = "operation_delete_1";
 const instanceRepository = "gaofeng21cn/opl-instance-medopl";
 const workflowPath = ".github/workflows/cloud-workspace-compute-readback.yml";
-const workflowFile = resolve(".github/workflows/workspace-compute-readback-handoff.yml");
 const toolFile = resolve("tools/workspace-compute-readback-handoff.ts");
 const contract = JSON.parse(await readFile("packages/contracts/opl-cloud-candidate-receipt-contract.json", "utf8"));
 const candidate = {
@@ -419,146 +415,4 @@ test("CLI refuses symlinks including ancestor paths, oversized data, invalid UTF
   assert.equal(child.stdout, "");
   assert.match(child.stderr, /workspace_compute_readback_handoff_invalid: handoff input must have exact keys/);
   assert.match(child.stderr, /workspace-compute-readback-handoff\.ts/);
-});
-
-const workflow = parseYaml(await readFile(workflowFile, "utf8"));
-const steps = workflow.jobs.admission.steps;
-const apiStep = steps.find((step: { id?: string }) => step.id === "evidence");
-const importStep = steps.find((step: { name: string }) => step.name === "Validate original receipt bytes and retain Cloud binding");
-function script(step: { run: string }) {
-  const source = step.run.split("<<'NODE'\n")[1].split("\nNODE")[0];
-  return source.split("\n").filter(line => !line.startsWith("import ")).join("\n");
-}
-// Execute the actual workflow consumer with narrow injected Git/API ports. The
-// decoder, CLI and filesystem remain real, and no network or dispatch occurs.
-async function workflowAdmission(directory: string, responses: unknown[]) {
-  const calls: { url: string; options: { method: string; headers: Record<string, string> } }[] = [];
-  const errors: string[] = [], gitCalls: string[][] = [];
-  const processMock = { env: {
-    INSTANCE_RUN_ID: "22", WORKSPACE_ID: workspaceId, WORKSPACE_OPERATION_ID: operationId,
-    CANDIDATE_RECEIPT_B64: Buffer.from(JSON.stringify(candidate)).toString("base64"), DIAGNOSTIC_SOURCE_SHA: sha,
-    CLOUD_CONSUMER_SHA: sha, INSTANCE_TOKEN: secret, RUNNER_TEMP: directory, GITHUB_OUTPUT: join(directory, "outputs"),
-  }, exitCode: 0 };
-  const ports = {
-    process: processMock, console: { error: (value: string) => errors.push(value) },
-    execFileSync: (command: string, args: string[]) => {
-      assert.equal(command, "git"); gitCalls.push(args);
-      return args[0] === "rev-parse" ? sha : "";
-    },
-    mkdir, writeFile, appendFile, join, decodeCandidateReceipt,
-    fetch: async (url: string, options: typeof calls[number]["options"]) => {
-      calls.push({ url, options });
-      assert.equal(options.method, "GET");
-      assert.equal(options.headers.Authorization, `Bearer ${secret}`);
-      if (!responses.length) throw new Error(secret);
-      const value = responses.shift();
-      return { ok: true, json: async () => value };
-    },
-  };
-  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-  await new AsyncFunction(...Object.keys(ports), script(apiStep))(...Object.values(ports));
-  return { calls, errors, gitCalls, processMock };
-}
-function artifact(id = 101) {
-  return { id, name: "cloud-workspace-compute-readback-handoff-22-2", expired: false,
-    workflow_run: { id: 22, head_sha: instanceSha, head_branch: "main" } };
-}
-
-test("workflow uses only admitted main code, read-only API/artifact ports and final Cloud evidence custody", async t => {
-  assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch"]);
-  assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs).sort(), ["candidate_receipt_b64", "diagnostic_source_sha", "instance_run_id", "workspace_id", "workspace_operation_id"].sort());
-  assert.deepEqual(Object.keys(workflow.jobs), ["admission"]);
-  const job = workflow.jobs.admission;
-  assert.equal(job.environment, "cloud-release");
-  assert.match(job.if, /github.ref == 'refs\/heads\/main'/u);
-  assert.match(job.if, /github.actor == github.triggering_actor/u);
-  assert.match(job.if, /github.actor == github.repository_owner/u);
-  assert.match(job.if, /github.actor == 'RenDeHuang'/u);
-  assert.deepEqual(job.permissions, { contents: "read", actions: "read" });
-  for (const step of steps) {
-    if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$/u);
-    if (step.run) {
-      assert.doesNotMatch(step.run, /\$\{\{|dispatches|workflow run|kubectl|ssh |POST|DELETE|production/iu);
-    }
-  }
-  const checkout = steps.find((step: { uses?: string }) => step.uses?.startsWith("actions/checkout@"));
-  assert.equal(checkout.with.ref, "${{ github.sha }}");
-  assert.equal(checkout.with["fetch-depth"], 0);
-  assert.equal(checkout.with["persist-credentials"], false);
-  const download = steps.find((step: { uses?: string }) => step.uses?.startsWith("actions/download-artifact@"));
-  assert.equal(download.with["artifact-ids"], "${{ steps.evidence.outputs.artifact_id }}");
-  assert.equal(download.with.repository, instanceRepository);
-  assert.equal(download.with["run-id"], "${{ env.INSTANCE_RUN_ID }}");
-  assert.equal(download.with["github-token"], "${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}");
-  const upload = steps.find((step: { uses?: string }) => step.uses?.startsWith("actions/upload-artifact@"));
-  assert.equal(upload.with["retention-days"], 90);
-  assert.equal(upload.with.name, "workspace-compute-readback-${{ env.INSTANCE_RUN_ID }}-${{ github.run_id }}-${{ github.run_attempt }}");
-  assert.equal(upload.with.path.trim(), "${{ runner.temp }}/compute-readback-evidence/receipt.json\n${{ runner.temp }}/compute-readback-evidence/binding.json\n${{ runner.temp }}/compute-readback-evidence/provider-audit.json\n${{ runner.temp }}/compute-readback-evidence/provider-audit-binding.json");
-  assert.equal(upload.if, undefined); // Invalid imports never reach publication.
-  const directory = await temporary(t);
-  const result = await workflowAdmission(directory, [run(), { total_count: 1, artifacts: [artifact()] }]);
-  assert.deepEqual(result.errors, []);
-  assert.equal(result.processMock.exitCode, 0);
-  assert.equal(result.calls.length, 2);
-  assert.equal(result.calls[0].url, `https://api.github.com/repos/${instanceRepository}/actions/runs/22`);
-  assert.deepEqual(result.gitCalls, [["rev-parse", "HEAD"], ["merge-base", "--is-ancestor", sha, "refs/remotes/origin/main"], ["merge-base", "--is-ancestor", sha, "refs/remotes/origin/main"]]);
-  assert.equal(await readFile(join(directory, "outputs"), "utf8"), "artifact_id=101\n");
-  await mkdir(join(directory, "compute-readback-download"));
-  const original = input().receiptText;
-  await writeFile(join(directory, "compute-readback-download", "receipt.json"), original);
-  const errors: string[] = [], processMock = { env: { RUNNER_TEMP: directory }, exitCode: 0 };
-  const ports = { process: processMock, console: { error: (value: string) => errors.push(value) }, constants, copyFile, mkdir, readdir, join, main };
-  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-  await new AsyncFunction(...Object.keys(ports), script(importStep))(...Object.values(ports));
-  assert.deepEqual(errors, []);
-  assert.equal(processMock.exitCode, 0);
-  const evidence = join(directory, "compute-readback-evidence");
-  assert.deepEqual((await readdir(evidence)).sort(), ["binding.json", "receipt.json"]);
-  assert.equal(await readFile(join(evidence, "receipt.json"), "utf8"), original);
-  const binding = JSON.parse(await readFile(join(evidence, "binding.json"), "utf8"));
-  assert.equal(binding.receiptDigest, hash(original));
-  assert.equal(binding.receiptStatus, "blocked");
-});
-
-test("workflow rejects duplicate, expired and wrong-run artifacts across all API pages with fixed errors", async t => {
-  for (const artifacts of [
-    [artifact(), artifact(102)], [{ ...artifact(), expired: true }],
-    [change(artifact(), "workflow_run.id", 23)], [change(artifact(), "workflow_run.head_sha", "e".repeat(40))],
-    [change(artifact(), "workflow_run.head_branch", "feature")], [{ ...artifact(), name: secret }],
-  ]) {
-    const result = await workflowAdmission(await temporary(t), [run(), { total_count: artifacts.length, artifacts }]);
-    assert.deepEqual(result.errors, [INVALID]);
-    assert.equal(result.processMock.exitCode, 1);
-  }
-  const firstPage = Array.from({ length: 100 }, (_, i) => ({ ...artifact(i + 1), name: `other-${i}` }));
-  firstPage[0] = artifact(200);
-  const duplicate = await workflowAdmission(await temporary(t), [run(), { total_count: 101, artifacts: firstPage }, { total_count: 101, artifacts: [artifact(201)] }]);
-  assert.equal(duplicate.calls.length, 3);
-  assert.deepEqual(duplicate.errors, [INVALID]);
-  const valid = await workflowAdmission(await temporary(t), [run(), { total_count: 101, artifacts: firstPage }, { total_count: 101, artifacts: [{ ...artifact(201), name: "other-final" }] }]);
-  assert.deepEqual(valid.errors, []);
-  const wrongRun = await workflowAdmission(await temporary(t), [{ ...run(), id: 23 }]);
-  assert.deepEqual(wrongRun.errors, [INVALID]);
-});
-
-test("workflow refuses extra files and symlinks instead of accepting arbitrary downloaded contents", async t => {
-  for (const kind of ["extra", "directory", "symlink"]) {
-    const directory = await temporary(t), source = join(directory, "compute-readback-download");
-    await mkdir(source);
-    if (kind === "directory") await mkdir(join(source, "receipt.json"));
-    else if (kind === "symlink") {
-      await writeFile(join(directory, "elsewhere.json"), input().receiptText);
-      await symlink(join(directory, "elsewhere.json"), join(source, "receipt.json"));
-    } else {
-      await writeFile(join(source, "receipt.json"), input().receiptText);
-      await writeFile(join(source, "extra.json"), secret);
-    }
-    const processMock = { env: { RUNNER_TEMP: directory }, exitCode: 0 }, errors: string[] = [];
-    const ports = { process: processMock, console: { error: (value: string) => errors.push(value) }, constants, copyFile, mkdir, readdir, join, main };
-    const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-    await new AsyncFunction(...Object.keys(ports), script(importStep))(...Object.values(ports));
-    assert.equal(processMock.exitCode, 1);
-    assert.deepEqual(errors, [INVALID]);
-    await assert.rejects(lstat(join(directory, "compute-readback-evidence")), { code: "ENOENT" });
-  }
 });

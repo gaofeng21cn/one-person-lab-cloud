@@ -8,6 +8,8 @@ import { Readable } from "node:stream";
 import { candidateInstallationIdentity, CLOUD_REPOSITORY, canonicalJson } from "./cloud-candidate-receipt.ts";
 
 const INSTANCE = "gaofeng21cn/opl-instance-medopl";
+// Historical receipts retain the producer path that created them. The Cloud
+// workflow is retired, but the decoder still accepts only those sealed bytes.
 const WORKFLOW = ".github/workflows/cloud-business-readback.yml";
 const SHA = /^[a-f0-9]{40}$/;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;

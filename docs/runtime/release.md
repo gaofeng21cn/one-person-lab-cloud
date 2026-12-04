@@ -32,11 +32,6 @@ pipeline with zero manual Run-ID copying and zero version-bump commits back to
 5. **`publish`**: Promotes immutable GHCR tags (`:v0.x.y` + `:latest`), creates/updates
    the GitHub Release (`--latest`) with portable assets + single-binary tarballs +
    `SHA256SUMS`, emits OIDC release attestations and standard `opl.release-receipt.v1`.
-6. **`release-opl-cloud-public-readback.yml`**: Runs automatically after
-   `Release OPL Cloud` completes, warming the Sigstore TUF verifier serially once
-   before parallel verification so anonymous GHCR, GitHub Release asset, and
-   attestation checks do not flake on concurrent TUF initialization.
-
 ### Retired Reverse-Gated Release & Compatibility Workflows
 
 - Public Cloud Releases no longer block on private `opl-instance-medopl`
@@ -96,10 +91,11 @@ Instance workflows provide bounded read-only transport in protected clusters:
 | `workspace-compute-destroy-journal.ts` | Query Fabric domain operation journal bound to pinned container `DATABASE_URL` | Diagnostic readback only; v1/v2 decoders stay strict |
 | `workspace-compute-detach-reconciliation.ts` | Execute explicitly authorized `POST .../reconcile-prepaid-detach` for stuck prepaid detach | Permanent DB one-send fence per destroy; replays read only |
 
-Protected Instance handoff artifacts (`cloud-workspace-compute-readback-handoff-*`)
-are validated and retained by `.github/workflows/workspace-compute-readback-handoff.yml`.
-Optional CloudAudit correlation (`include_provider_audit`) reads only bounded
-`LookUpEvents` for the frozen cluster/Machine/window and never clears a send fence.
+Protected Instance handoff artifacts remain available to the owning diagnostic
+tools and tests. The redundant Cloud-side receiver workflow was retired; Instance
+keeps its readback workflow and artifact custody. Optional CloudAudit correlation
+(`include_provider_audit`) reads only bounded `LookUpEvents` for the frozen
+cluster/Machine/window and never clears a send fence.
 
 ## Cloud Agent WebUI Build Input
 

@@ -514,8 +514,8 @@ financial paths and Instance configuration retain explicit owner authorization.
   the next patch tag without dirtying `main` with version-bump commits, building
   multi-arch OCI images and embedded-UI single-binary tarballs (`opl-cloud-linux-{amd64,arm64}.tar.gz`),
   running Clean Host `local-v2` qualification on the exact image digest, and
-  publishing GHCR/GitHub Release Latest + OIDC provenance attestations +
-  `release-opl-cloud-public-readback.yml`. Platform administrators manage
+  publishing GHCR/GitHub Release Latest + OIDC provenance attestations in the
+  same forward workflow. Platform administrators manage
   upgrades and rollbacks through Console topbar `AdminVersionBadge` (`/api/v2/admin/system/*`):
   portable Docker hosts run Sub2API-style SHA-256 verified atomic binary
   swaps on persistent `/var/lib/opl/bin/opl-cloud` with `.backup` retention and

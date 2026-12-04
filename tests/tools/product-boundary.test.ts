@@ -11,16 +11,11 @@ const workflows = [
   "build-cloud-agent-webui.yml",
   "build-opl-cloud-candidate.yml",
   "clean-host-qualification.yml",
-  "cloud-business-readback.yml",
-  "codeql.yml",
   "daily-release.yml",
   "pull-request-ci.yml",
-  "qualification.yml",
   "release-opl-cloud-image.yml",
-  "release-opl-cloud-public-readback.yml",
   "whitepaper.yml",
-  "warm-ci-caches.yml",
-  "workspace-compute-readback-handoff.yml"
+  "warm-ci-caches.yml"
 ];
 const inputs = [
   "compose.yaml",
@@ -114,38 +109,25 @@ test("WebUI input publication cannot widen into Product source or protected Inst
 });
 
 
-test("copying a protected credential to a new workflow is refused", async () => {
+test("a protected Instance credential in a new workflow is refused", async () => {
   const directory = await boundaryFixture();
   try {
-    await cp(
-      join(directory, ".github/workflows/workspace-compute-readback-handoff.yml"),
-      join(directory, ".github/workflows/unregistered-readback.yml")
-    );
+    await writeFile(join(directory, ".github/workflows/unregistered-readback.yml"), [
+      "name: Unregistered readback",
+      "on:",
+      "  workflow_dispatch:",
+      "jobs:",
+      "  admission:",
+      "    runs-on: ubuntu-latest",
+      "    environment: cloud-release",
+      "    steps:",
+      "      - run: echo '${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}'",
+    ].join("\n"));
     const result = validate(directory);
     assert.equal(result.status, 1, result.stdout);
-    assert.match(result.stderr, /Cloud publisher credential requires its protected environment and manual dispatch: unregistered-readback\.yml:admission/);
+    assert.match(result.stderr, /Cloud publisher credential is not allowed: unregistered-readback\.yml:admission/);
   } finally {
     await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test("the admitted receiver requires a protected environment and manual dispatch", async () => {
-  for (const [before, after] of [
-    ["environment: cloud-release", "environment: production"],
-    ["on:\n", "on:\n  pull_request_target:\n"],
-  ]) {
-    const directory = await boundaryFixture();
-    try {
-      const path = join(directory, ".github/workflows/workspace-compute-readback-handoff.yml");
-      const source = await readFile(path, "utf8");
-      assert.ok(source.includes(before));
-      await writeFile(path, source.replace(before, after));
-      const result = validate(directory);
-      assert.equal(result.status, 1, result.stdout);
-      assert.match(result.stderr, /Cloud publisher credential requires its protected environment and manual dispatch: workspace-compute-readback-handoff\.yml:admission/);
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
   }
 });
 
