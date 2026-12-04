@@ -9,7 +9,6 @@ export const RELEASE_SOURCE_PATHS = Object.freeze([
   "tools/protected-business-qualification.ts",
   "tools/deployed-workspace-purchase.ts",
   "tools/deployed-workspace-delete.ts",
-  ".github/workflows/cloud-business-readback.yml",
   "services/workspace/internal/launch/service.go",
   "tests/tools/protected-business-qualification.test.ts",
 ]);

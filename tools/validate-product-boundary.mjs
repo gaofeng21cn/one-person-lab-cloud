@@ -8,15 +8,11 @@ const workflowRoot = new URL(".github/workflows/", root);
 const contract = JSON.parse(await readFile(new URL("packages/contracts/opl-cloud-distribution-contract.json", root), "utf8"));
 const distribution = contract.distribution;
 const publication = distribution.publication;
-const readbackContract = distribution.publicReadback;
 const workflowNames = (await readdir(workflowRoot)).filter((name) => /\.ya?ml$/.test(name));
 
-// The publisher credential is available only to the two protected manual workflows.
+// Retired readbacks are the only historical holders of this credential. Keep
+// the scan so a future workflow cannot quietly reintroduce it.
 const publisherCredential = /\bOPL_GITHUB_RELEASE_ADMIN_TOKEN\b/i;
-const credentialEnvironments = {
-  "cloud-business-readback.yml:readback": "cloud-business-qualification",
-  "workspace-compute-readback-handoff.yml:admission": "cloud-release"
-};
 const workflows = new Map();
 for (const name of workflowNames) {
   const workflow = YAML.parse(await readFile(new URL(name, workflowRoot), "utf8"));
@@ -26,13 +22,7 @@ for (const name of workflowNames) {
   }
   for (const [id, job] of Object.entries(workflow.jobs || {})) {
     if (!publisherCredential.test(JSON.stringify(job))) continue;
-    const environment = credentialEnvironments[`${name}:${id}`];
-    const configuredEnvironment = typeof job.environment === "string" ? job.environment : job.environment?.name;
-    const triggers = Object.keys(workflow.on || {});
-    if (!environment || configuredEnvironment !== environment ||
-        triggers.length !== 1 || triggers[0] !== "workflow_dispatch") {
-      throw new Error(`Cloud publisher credential requires its protected environment and manual dispatch: ${name}:${id}`);
-    }
+    throw new Error(`Cloud publisher credential is not allowed: ${name}:${id}`);
   }
 }
 
@@ -56,11 +46,9 @@ if (JSON.stringify(Object.keys(webuiWorkflow.on || {})) !== JSON.stringify(["wor
 const commands = (job) => (job?.steps || []).map((step) => step.run || "").join("\n");
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const releaseWorkflow = workflows.get(distribution.workflow);
-const readbackWorkflow = workflows.get(readbackContract.workflow);
 const { plan, build_platform: build, assemble_bundle: assemble, clean_host_qualification: qualify } = releaseWorkflow.jobs;
 const { ownerJob, concurrencyGroup, unlockedJobs } = publication.serialization;
 const publish = releaseWorkflow.jobs[ownerJob];
-const readback = readbackWorkflow.jobs?.[readbackContract.job];
 const dispatch = releaseWorkflow.on?.workflow_dispatch;
 const productSHA = "${{ needs.plan.outputs.product_sha }}";
 const assembledDigest = "${{ needs.assemble_bundle.outputs.image_digest }}";
@@ -78,10 +66,7 @@ if (!same(Object.keys(releaseWorkflow.jobs).sort(), [...unlockedJobs, ownerJob].
     publish?.environment !== "cloud-release" ||
     publish?.concurrency?.group !== concurrencyGroup || publish?.concurrency?.["cancel-in-progress"] !== false ||
     publish?.permissions?.["id-token"] !== "write" ||
-    publish?.env?.PRODUCT_SHA !== productSHA || publish?.env?.DIGEST !== assembledDigest || publish?.env?.IMAGE !== imageRepository ||
-    !same(readbackWorkflow.on?.[readbackContract.trigger]?.workflows, [releaseWorkflow.name]) ||
-    !same(readbackWorkflow.on?.[readbackContract.trigger]?.types, ["completed"]) ||
-    readbackWorkflow.on?.workflow_dispatch?.inputs?.[readbackContract.manualRetryInput]?.required !== true || !readback) {
+    publish?.env?.PRODUCT_SHA !== productSHA || publish?.env?.DIGEST !== assembledDigest || publish?.env?.IMAGE !== imageRepository) {
   throw new Error("Cloud Release forward workflow boundary is invalid");
 }
 for (const [id, job] of Object.entries(releaseWorkflow.jobs)) {
@@ -100,12 +85,6 @@ if (!planCommands.includes('git merge-base --is-ancestor "$product_sha" origin/m
     !publishCommands.includes('imagetools create --tag "$IMAGE:latest" "$IMAGE@$DIGEST"') ||
     publishCommands.includes("docker buildx build")) {
   throw new Error("Cloud Release must verify its source and promote only the qualified bundle digest");
-}
-const readbackCommands = commands(readback);
-if (!readbackCommands.includes("gh attestation verify") ||
-    !readbackCommands.includes("sha256sum --check --strict SHA256SUMS") ||
-    !readbackCommands.includes('imagetools inspect "$IMAGE_REPOSITORY:latest"')) {
-  throw new Error("Cloud public readback must verify attestations, checksums and the published image");
 }
 const candidateWorkflow = workflows.get(contract.candidate.workflow);
 const candidateInputs = Object.keys(candidateWorkflow.on?.workflow_dispatch?.inputs || {});
@@ -185,8 +164,6 @@ if (!currentFormat || !legacyFormat ||
     !candidateCommands.includes("cloud-portable-assets.ts copy-candidate") ||
     !commands(assemble).includes("cloud-portable-assets.ts assemble-release") ||
     !publishCommands.includes("cloud-portable-assets.ts validate-release") ||
-    !readbackCommands.includes("cloud-portable-assets.ts release-names") ||
-    !readbackCommands.includes("cloud-portable-assets.ts validate-release") ||
     (publish.steps || []).find(step => step.name === "Attest release assets")?.with?.["subject-path"] !== "artifacts/publication/release/*") {
   throw new Error("distribution asset contract must own all bundle producers and consumers");
 }
@@ -208,7 +185,6 @@ if (contract.schemaVersion !== 9 || contract.productRepository !== "gaofeng21cn/
     contract.distribution?.releaseManifestSchemaVersion !== 5 ||
     contract.distribution?.publication?.instanceDeployment !== undefined ||
     contract.distribution?.publication?.instanceEvidenceReader !== undefined ||
-    contract.distribution?.publicReadback?.nonBlocking !== true ||
     !same(bundleFormats?.forwardRelease?.binaries, distribution.platforms.map(platform =>
       `opl-cloud-${platform.replace("/", "-")}.tar.gz`)) ||
     !contract.bundleFormats.forwardRelease.additionalAssets.includes("opl-cloud-entrypoint.sh") ||
