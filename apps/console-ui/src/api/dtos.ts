@@ -767,6 +767,8 @@ export interface GatewayKey {
   ipBlacklist: string[];
   quotaUsdMicros: string | number;
   quotaUsedUsdMicros: string | number;
+  todayActualCostUsdMicros?: string | number | null;
+  totalActualCostUsdMicros?: string | number | null;
   rateLimit5hUsdMicros: string | number;
   rateLimit1dUsdMicros: string | number;
   rateLimit7dUsdMicros: string | number;

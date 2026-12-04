@@ -3,10 +3,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Filter,
   RefreshCw,
+  RotateCcw,
   Search
 } from "lucide-react";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 
 import type { GatewayUsageController } from "../../app/console-controller-types.ts";
 import { GatewayKeyReauthentication } from "../keys/GatewayKeyReauthentication.tsx";
@@ -49,6 +51,13 @@ function KeyBadges({ item }: { item: GatewayKeySummaryDTO }) {
   </span>;
 }
 
+function formatUsageKeyName(apiKeyId: string, keyNames: ReadonlyMap<string, string>) {
+  const known = keyNames.get(apiKeyId);
+  if (known) return known;
+  if (!apiKeyId || apiKeyId === "0") return "未关联密钥";
+  return `#${apiKeyId}`;
+}
+
 function RequestTechnicalDetails({ item, onCopyRequestId }: {
   item: GatewayUsageItem;
   onCopyRequestId: (requestId: string) => void;
@@ -63,42 +72,70 @@ function RequestTechnicalDetails({ item, onCopyRequestId }: {
   </dl>;
 }
 
-function DesktopRequestRows({ item, onCopyRequestId }: {
+function DesktopRequestRows({ item, keyNames, onCopyRequestId, showKeyColumn }: {
   item: GatewayUsageItem;
+  keyNames: ReadonlyMap<string, string>;
   onCopyRequestId: (requestId: string) => void;
+  showKeyColumn: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const detailId = useId();
+  const columnCount = showKeyColumn ? 6 : 5;
 
   return <tbody className="usage-request-entry" data-request-id={item.requestId}>
     <tr className="usage-request-row">
       <td><time dateTime={item.createdAt}>{formatDate(item.createdAt, true)}</time></td>
+      {showKeyColumn ? <td><span className="usage-key-chip">{formatUsageKeyName(item.apiKeyId, keyNames)}</span></td> : null}
       <td><strong>{item.model}</strong></td>
       <td><span className="usage-token-pair"><span>输入 {formatCount(item.inputTokens)}</span><span>输出 {formatCount(item.outputTokens)}</span></span></td>
       <td><strong className="usage-cost">{formatUsdMicros(item.actualCostUsdMicros)}</strong></td>
       <td><Button aria-controls={detailId} aria-expanded={expanded} className="usage-detail-button" onClick={() => setExpanded((current) => !current)} size="sm" variant="ghost">{expanded ? "收起详情" : "查看详情"}<ChevronDown aria-hidden size={15} /></Button></td>
     </tr>
     <tr className="usage-request-detail-row" hidden={!expanded}>
-      <td colSpan={5}><div className="usage-request-technical-body" id={detailId}><RequestTechnicalDetails item={item} onCopyRequestId={onCopyRequestId} /></div></td>
+      <td colSpan={columnCount}><div className="usage-request-technical-body" id={detailId}><RequestTechnicalDetails item={item} onCopyRequestId={onCopyRequestId} /></div></td>
     </tr>
   </tbody>;
 }
 
-function RequestRows({ items, onCopyRequestId }: {
+function RequestRows({ items, keyNames, onCopyRequestId, showKeyColumn }: {
   items: GatewayUsageItem[];
+  keyNames: ReadonlyMap<string, string>;
   onCopyRequestId: (requestId: string) => void;
+  showKeyColumn: boolean;
 }) {
   return <>
-    <div className="gateway-usage-table table-wrap request-table-desktop">
+    <div className={`gateway-usage-table table-wrap request-table-desktop${showKeyColumn ? " gateway-usage-table--all-keys" : ""}`}>
       <table aria-label="请求记录">
-        <thead><tr><th>时间</th><th>模型</th><th>Token</th><th>实际费用</th><th>操作</th></tr></thead>
-        {items.map((item) => <DesktopRequestRows item={item} key={item.requestId} onCopyRequestId={onCopyRequestId} />)}
+        <thead>
+          <tr>
+            <th>时间</th>
+            {showKeyColumn ? <th>API 密钥</th> : null}
+            <th>模型</th>
+            <th>Token</th>
+            <th>实际费用</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        {items.map((item) => (
+          <DesktopRequestRows
+            item={item}
+            key={item.requestId}
+            keyNames={keyNames}
+            onCopyRequestId={onCopyRequestId}
+            showKeyColumn={showKeyColumn}
+          />
+        ))}
       </table>
     </div>
     <div className="request-list-mobile" role="list">{items.map((item) => <details className="request-mobile-card" key={item.requestId} role="listitem">
       <summary className="request-mobile-summary">
         <span className="request-mobile-heading"><strong>{item.model}</strong><time dateTime={item.createdAt}>{formatDate(item.createdAt, true)}</time></span>
-        <span className="request-mobile-business-facts"><span>输入 {formatCount(item.inputTokens)}</span><span>输出 {formatCount(item.outputTokens)}</span><strong className="usage-cost">{formatUsdMicros(item.actualCostUsdMicros)}</strong></span>
+        <span className="request-mobile-business-facts">
+          {showKeyColumn ? <span className="usage-key-chip">{formatUsageKeyName(item.apiKeyId, keyNames)}</span> : null}
+          <span>输入 {formatCount(item.inputTokens)}</span>
+          <span>输出 {formatCount(item.outputTokens)}</span>
+          <strong className="usage-cost">{formatUsdMicros(item.actualCostUsdMicros)}</strong>
+        </span>
         <span className="usage-detail-label">查看详情<ChevronDown aria-hidden size={15} /></span>
       </summary>
       <div className="usage-request-technical-body"><RequestTechnicalDetails item={item} onCopyRequestId={onCopyRequestId} /></div>
@@ -127,6 +164,7 @@ function KeyPicker({ controller, onClose, open }: {
   const [draft, setDraft] = useState("");
   const reauthenticationRequired = controller.keys.value?.available === false
     && controller.keys.value.reasonCode === "REAUTHENTICATION_REQUIRED";
+  const allSelected = controller.selection.mode === "all" && controller.selection.status === "ready";
 
   useEffect(() => {
     if (open) setDraft("");
@@ -147,7 +185,7 @@ function KeyPicker({ controller, onClose, open }: {
     footer={<Button onClick={onClose} variant="outline">取消</Button>}
     onClose={onClose}
     open={open}
-    title="选择 API 密钥"
+    title="筛选 API 密钥"
   >
     <form className="gateway-key-picker-search" onSubmit={submit}>
       <Field label="搜索 API 密钥" maxLength={100} onChange={(event) => setDraft(event.currentTarget.value)} placeholder="输入名称" type="search" value={draft} />
@@ -170,6 +208,22 @@ function KeyPicker({ controller, onClose, open }: {
     >
       {(keys) => <>
         <ul aria-label="API 密钥列表" className="gateway-key-picker-list">
+          {!controller.keySearch ? (
+            <li>
+              <button
+                aria-current={allSelected ? "true" : undefined}
+                className="gateway-key-picker-option gateway-key-picker-option--all"
+                onClick={() => { onClose(); void controller.selectKey(""); }}
+                type="button"
+              >
+                <span>
+                  <strong>全部 API 密钥</strong>
+                  <small>{allSelected ? "当前选择 · 汇总当前账户全部密钥调用" : "汇总当前账户全部密钥调用"}</small>
+                </span>
+                <Badge color="info">共 {formatCount(keys.total)} 个</Badge>
+              </button>
+            </li>
+          ) : null}
           {keys.items.map((item) => <li key={item.id}><button
             aria-current={item.id === controller.selectedKeyId ? "true" : undefined}
             className="gateway-key-picker-option"
@@ -193,9 +247,22 @@ function KeyPicker({ controller, onClose, open }: {
 
 export function GatewayUsagePage({ controller, onCopyRequestId, onOpenKeys }: GatewayUsagePageProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const selectedKey = controller.selection.key;
+  const selectedKey = controller.selection.mode === "key" ? controller.selection.key : null;
+  const isAllKeysReady = controller.selection.mode === "all" && controller.selection.status === "ready";
+  const hasReadyScope = isAllKeysReady || Boolean(selectedKey);
   const reauthenticationRequired = controller.selection.status === "reauthentication_required"
     || [controller.keys.value, controller.usage.value, controller.summary.value].some((value) => value?.available === false && value.reasonCode === "REAUTHENTICATION_REQUIRED");
+
+  const keyNames = useMemo(() => {
+    const map = new Map<string, string>();
+    if (controller.keys.value?.available) {
+      for (const item of controller.keys.value.data.items) {
+        map.set(item.id, item.name);
+      }
+    }
+    if (selectedKey) map.set(selectedKey.id, selectedKey.name);
+    return map;
+  }, [controller.keys.value, selectedKey]);
 
   const openPicker = () => {
     setPickerOpen(true);
@@ -213,15 +280,15 @@ export function GatewayUsagePage({ controller, onCopyRequestId, onOpenKeys }: Ga
       return <div className="source-loading gateway-usage-selection-state" aria-live="polite"><span className="spinner" />正在确认当前 API 密钥</div>;
     }
     if (controller.selection.status === "unavailable") {
-      return <div className="gateway-usage-selection-state"><Alert color="warning" title="当前 API 密钥暂时无法确认" description="已保留当前选择，请重试后再查看用量。" actions={<Button onClick={() => void controller.refresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={14} />重试</Button>} /></div>;
+      return <div className="gateway-usage-selection-state"><Alert color="warning" title="当前 API 密钥暂时无法确认" description="已保留当前筛选，请重试后再查看调用明细。" actions={<Button onClick={() => void controller.refresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={14} />重试</Button>} /></div>;
     }
     if (controller.selection.status === "missing") {
-      return <div className="gateway-usage-selection-state"><Alert color="warning" title="当前 API 密钥已不存在" description="请选择其他 API 密钥后再查看用量。" actions={<Button onClick={openPicker} size="sm" variant="outline">选择 API 密钥</Button>} /></div>;
+      return <div className="gateway-usage-selection-state"><Alert color="warning" title="当前 API 密钥已不存在" description="该密钥已被删除或不可访问，可切换查看全部密钥或选择其他密钥。" actions={<div className="gateway-usage-missing-actions"><Button onClick={() => void controller.selectKey("")} size="sm" variant="outline">查看全部密钥</Button><Button onClick={openPicker} size="sm" variant="outline">筛选 API 密钥</Button></div>} /></div>;
     }
-    if (!selectedKey) {
+    if (!hasReadyScope) {
       if (reauthenticationRequired) return null;
       if (controller.keys.loading || !controller.keys.value) return <div className="source-loading gateway-usage-selection-state" aria-live="polite"><span className="spinner" />正在读取 API 密钥</div>;
-      if (controller.keys.value.status === "empty") return <div className="source-empty gateway-usage-selection-state"><h3>暂无 API 密钥</h3><p>创建 API 密钥后即可查看用量。</p><Button onClick={onOpenKeys} size="sm" variant="outline">前往 API 密钥</Button></div>;
+      if (controller.keys.value.status === "empty") return <div className="source-empty gateway-usage-selection-state"><h3>暂无 API 密钥</h3><p>创建 API 密钥后即可查看调用明细。</p><Button onClick={onOpenKeys} size="sm" variant="outline">前往 API 密钥</Button></div>;
       return <div className="gateway-usage-selection-state"><SourceState error={controller.keys.error} errorDescription="暂时无法读取 API 密钥，请稍后重试。" onRetry={() => void controller.refresh()} source={controller.keys.value} unavailableDescription="暂时无法读取 API 密钥，请稍后重试。" unavailableTitle="API 密钥暂不可用">{() => null}</SourceState></div>;
     }
 
@@ -234,8 +301,8 @@ export function GatewayUsagePage({ controller, onCopyRequestId, onOpenKeys }: Ga
       </section>
       <section aria-labelledby="gateway-usage-requests-heading" className="gateway-usage-requests-section">
         <div className="gateway-usage-requests-heading"><h3 id="gateway-usage-requests-heading">请求记录</h3>{controller.usage.value?.available ? <span>共 {formatCount(controller.usage.value.data.total)} 条</span> : null}</div>
-        <SourceState empty={controller.usage.value?.status === "empty"} emptyDescription="这个 API 密钥在所选周期内没有请求记录。" emptyTitle="当前范围暂无请求记录" error={controller.usage.error} errorDescription="暂时无法读取请求记录，请稍后重试。" loading={controller.usage.loading} onRetry={() => void controller.retryUsage()} source={controller.usage.value} unavailableDescription="暂时无法读取请求记录，请稍后重试。" unavailableTitle="请求记录暂不可用">
-          {(data) => <><RequestRows items={data.items} onCopyRequestId={onCopyRequestId} /><UsagePagination controller={controller} current={controller.page} pages={data.pages} /></>}
+        <SourceState empty={controller.usage.value?.status === "empty"} emptyDescription={selectedKey ? "这个 API 密钥在所选周期内没有请求记录。" : "当前账户在所选周期内没有请求记录。"} emptyTitle="当前范围暂无请求记录" error={controller.usage.error} errorDescription="暂时无法读取请求记录，请稍后重试。" loading={controller.usage.loading} onRetry={() => void controller.retryUsage()} source={controller.usage.value} unavailableDescription="暂时无法读取请求记录，请稍后重试。" unavailableTitle="请求记录暂不可用">
+          {(data) => <><RequestRows items={data.items} keyNames={keyNames} onCopyRequestId={onCopyRequestId} showKeyColumn={!selectedKey} /><UsagePagination controller={controller} current={controller.page} pages={data.pages} /></>}
         </SourceState>
       </section>
     </div>;
@@ -243,11 +310,32 @@ export function GatewayUsagePage({ controller, onCopyRequestId, onOpenKeys }: Ga
 
   return <section className="panel gateway-usage-panel" data-slide="C-API-02">
     {reauthenticationRequired && !pickerOpen ? <GatewayKeyReauthentication /> : null}
-    <div className="panel-title gateway-usage-title"><h2>用量</h2><Button aria-label="刷新" disabled={!selectedKey} onClick={() => void controller.refresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button></div>
+    <div className="panel-title gateway-usage-title"><h2>调用明细</h2><Button aria-label="刷新" disabled={!hasReadyScope} onClick={() => void controller.refresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button></div>
     <div className="gateway-usage-toolbar">
-      <section aria-label="当前 API 密钥" className="gateway-usage-current-key">
-        <span>当前 API 密钥</span>
-        <div className="gateway-usage-current-key-row"><div><strong>{selectedKey?.name || "未选择"}</strong>{selectedKey ? <KeyBadges item={selectedKey} /> : null}</div><Button onClick={openPicker} size="sm" variant="outline">更换 API 密钥</Button></div>
+      <section aria-label="统计范围" className="gateway-usage-current-key">
+        <span>统计范围</span>
+        <div className="gateway-usage-current-key-row">
+          <div>
+            <strong>{selectedKey ? selectedKey.name : isAllKeysReady ? "全部 API 密钥" : "未选择"}</strong>
+            {selectedKey ? (
+              <KeyBadges item={selectedKey} />
+            ) : isAllKeysReady ? (
+              <span className="gateway-usage-key-badges">
+                <Badge color="info">汇总全部调用{controller.keys.value?.available ? ` · 共 ${formatCount(controller.keys.value.data.total)} 个` : ""}</Badge>
+              </span>
+            ) : null}
+          </div>
+          <div className="gateway-usage-filter-actions">
+            {selectedKey ? (
+              <Button onClick={() => void controller.selectKey("")} size="sm" variant="ghost">
+                <RotateCcw aria-hidden size={14} />全部密钥
+              </Button>
+            ) : null}
+            <Button onClick={openPicker} size="sm" variant="outline">
+              <Filter aria-hidden size={14} />筛选 API 密钥
+            </Button>
+          </div>
+        </div>
       </section>
       <SegmentedControl ariaLabel="统计周期" block onChange={(value) => void controller.selectPeriod(value as GatewayUsagePeriod)} options={[{ value: "today", label: "今日" }, { value: "week", label: "本周" }, { value: "month", label: "本月" }]} value={controller.period} />
     </div>

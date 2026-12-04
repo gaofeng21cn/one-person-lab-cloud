@@ -28,25 +28,12 @@ test("portable Compose isolates service credentials and databases", async () => 
   }
 });
 
-test("Instance evidence credential remains confined to the two protected readbacks", async () => {
+test("retired readbacks leave no Instance evidence credential in any workflow", async () => {
   const { readdir } = await import("node:fs/promises");
-  const uses: string[] = [];
-  const expected = new Map([
-    ["cloud-business-readback.yml:readback", "cloud-business-qualification"],
-    ["workspace-compute-readback-handoff.yml:admission", "cloud-release"]
-  ]);
   for (const file of (await readdir(".github/workflows")).filter(name => name.endsWith(".yml"))) {
     const workflow = YAML.parse(await readFile(`.github/workflows/${file}`, "utf8"));
-    assert.doesNotMatch(JSON.stringify(workflow.env || {}), /secrets\.OPL_GITHUB_RELEASE_ADMIN_TOKEN/);
-    for (const [id, job] of Object.entries(workflow.jobs) as Array<[string, any]>) {
-      if (!JSON.stringify(job).includes("secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN")) continue;
-      const key = `${file}:${id}`;
-      uses.push(key);
-      assert.equal(job.environment, expected.get(key));
-      assert.match(job.if, /github\.ref == 'refs\/heads\/main'/);
-    }
+    assert.doesNotMatch(JSON.stringify(workflow), /OPL_GITHUB_RELEASE_ADMIN_TOKEN/);
   }
-  assert.deepEqual(uses.sort(), [...expected.keys()].sort());
 });
 
 test("Candidate build admits a write-access dispatcher instead of only the repository owner", async () => {

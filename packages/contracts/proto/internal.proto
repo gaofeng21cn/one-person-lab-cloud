@@ -3087,6 +3087,8 @@ service GatewayProductService {
  rpc ListPersonalGatewayGroups(ListPersonalGatewayGroupsRpcRequest) returns (PersonalGatewayGroupPage);
  rpc ListPersonalGatewayKeyUsage(ListPersonalGatewayKeyUsageRpcRequest) returns (PersonalGatewayKeyUsagePage);
  rpc GetPersonalGatewayKeyUsageSummary(GetPersonalGatewayKeyUsageSummaryRpcRequest) returns (UsageSummary);
+ rpc ListPersonalGatewayUsage(ListPersonalGatewayUsageRpcRequest) returns (PersonalGatewayKeyUsagePage);
+ rpc GetPersonalGatewayUsageSummary(GetPersonalGatewayUsageSummaryRpcRequest) returns (UsageSummary);
  rpc ListPersonalGatewayBalanceHistory(ListPersonalGatewayBalanceHistoryRpcRequest) returns (PersonalGatewayBalanceHistoryPage);
  rpc GetPersonalGatewayEndpoint(GetPersonalGatewayEndpointRpcRequest) returns (PersonalGatewayEndpoint);
  rpc CreatePersonalGatewayKey(CreatePersonalGatewayKeyRpcRequest) returns (PersonalGatewayKey);
@@ -4488,6 +4490,8 @@ AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES = 153;
  AUTHORIZATION_ACTION_ENUM_DRAINSERVEDELIVERY = 217;
  AUTHORIZATION_ACTION_ENUM_RESTORESERVEDELIVERY = 218;
  AUTHORIZATION_ACTION_ENUM_REFUNDSTOPPEDWORKSPACE = 219;
+ AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGE = 220;
+ AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYUSAGESUMMARY = 221;
 }
 
 enum ServiceIdentityEnum {
@@ -5681,6 +5685,8 @@ message PersonalGatewayKey {
  google.protobuf.Timestamp expires_at = 21;
  google.protobuf.Timestamp created_at = 22;
  google.protobuf.Timestamp updated_at = 23;
+ optional int64 today_actual_cost_usd_micros = 24;
+ optional int64 total_actual_cost_usd_micros = 25;
 }
 message PersonalGatewayKeyPage {
  repeated PersonalGatewayKey items = 1;
@@ -5751,6 +5757,18 @@ message ListPersonalGatewayKeyUsageRpcRequest {
 message GetPersonalGatewayKeyUsageSummaryRpcRequest {
  CallContext context = 1;
  string key_id = 2;
+ string period = 3;
+}
+message ListPersonalGatewayUsageRpcRequest {
+ CallContext context = 1;
+ optional string key_id = 2;
+ int32 page = 3;
+ int32 page_size = 4;
+ string period = 5;
+}
+message GetPersonalGatewayUsageSummaryRpcRequest {
+ CallContext context = 1;
+ optional string key_id = 2;
  string period = 3;
 }
 

@@ -24,9 +24,9 @@ export const customerMenu = Object.freeze([
 ] as const satisfies readonly ConsoleMenuItem[]);
 
 export const apiMenu = Object.freeze([
-  { kind: "customer.api.overview", label: "服务信息", path: "/console/api" },
-  { kind: "customer.api.usage", label: "用量", path: "/console/api/usage" },
-  { kind: "customer.api.keys", label: "API 密钥", path: "/console/api/keys" }
+  { kind: "customer.api.overview", label: "概览与接入", path: "/console/api" },
+  { kind: "customer.api.keys", label: "API 密钥", path: "/console/api/keys" },
+  { kind: "customer.api.usage", label: "调用明细", path: "/console/api/usage" }
 ] as const satisfies readonly ApiMenuItem[]);
 
 export const adminMenu = Object.freeze([

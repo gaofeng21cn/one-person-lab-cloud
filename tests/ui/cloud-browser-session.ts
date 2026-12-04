@@ -252,10 +252,10 @@ export async function routeCloudConsole(page: Page, options: CloudConsoleOptions
       return json({ items: [cloudGatewayKey], total: "1", page: 1, pageSize: 20, pages: 1 });
     }
     if (path === `/api/v2/gateway/keys/${cloudGatewayKey.id}` && method === "GET") return json(cloudGatewayKey);
-    if (path === `/api/v2/gateway/keys/${cloudGatewayKey.id}/usage` && method === "GET") {
+    if ((path === "/api/v2/gateway/usage" || path === `/api/v2/gateway/keys/${cloudGatewayKey.id}/usage`) && method === "GET") {
       return json({ items: [], total: "0", page: 1, pageSize: 20, pages: 1 });
     }
-    if (path === `/api/v2/gateway/keys/${cloudGatewayKey.id}/usage-summary` && method === "GET") {
+    if ((path === "/api/v2/gateway/usage-summary" || path === `/api/v2/gateway/keys/${cloudGatewayKey.id}/usage-summary`) && method === "GET") {
       return json(cloudUsageSummary);
     }
     if (path === "/api/v2/announcements" && method === "GET") {

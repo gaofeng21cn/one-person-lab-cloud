@@ -165,6 +165,7 @@ const (
 	AuthorizationActionGetPackageVersion                      AuthorizationAction = "getPackageVersion"
 	AuthorizationActionGetPersonalGatewayKey                  AuthorizationAction = "getPersonalGatewayKey"
 	AuthorizationActionGetPersonalGatewayKeyUsageSummary      AuthorizationAction = "getPersonalGatewayKeyUsageSummary"
+	AuthorizationActionGetPersonalGatewayUsageSummary         AuthorizationAction = "getPersonalGatewayUsageSummary"
 	AuthorizationActionGetPlanChange                          AuthorizationAction = "getPlanChange"
 	AuthorizationActionGetQuote                               AuthorizationAction = "getQuote"
 	AuthorizationActionGetReceipt                             AuthorizationAction = "getReceipt"
@@ -213,6 +214,7 @@ const (
 	AuthorizationActionListPersonalGatewayGroups              AuthorizationAction = "listPersonalGatewayGroups"
 	AuthorizationActionListPersonalGatewayKeyUsage            AuthorizationAction = "listPersonalGatewayKeyUsage"
 	AuthorizationActionListPersonalGatewayKeys                AuthorizationAction = "listPersonalGatewayKeys"
+	AuthorizationActionListPersonalGatewayUsage               AuthorizationAction = "listPersonalGatewayUsage"
 	AuthorizationActionListPlanChanges                        AuthorizationAction = "listPlanChanges"
 	AuthorizationActionListPricePolicyVersions                AuthorizationAction = "listPricePolicyVersions"
 	AuthorizationActionListPublisherNamespaces                AuthorizationAction = "listPublisherNamespaces"
@@ -455,6 +457,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionGetPersonalGatewayKeyUsageSummary:
 		return true
+	case AuthorizationActionGetPersonalGatewayUsageSummary:
+		return true
 	case AuthorizationActionGetPlanChange:
 		return true
 	case AuthorizationActionGetQuote:
@@ -550,6 +554,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionListPersonalGatewayKeyUsage:
 		return true
 	case AuthorizationActionListPersonalGatewayKeys:
+		return true
+	case AuthorizationActionListPersonalGatewayUsage:
 		return true
 	case AuthorizationActionListPlanChanges:
 		return true
@@ -5176,6 +5182,48 @@ func (e GetPersonalGatewayKeyUsageSummaryParamsPeriod) Valid() bool {
 	}
 }
 
+// Defines values for ListPersonalGatewayUsageParamsPeriod.
+const (
+	ListPersonalGatewayUsageParamsPeriodMonth ListPersonalGatewayUsageParamsPeriod = "month"
+	ListPersonalGatewayUsageParamsPeriodToday ListPersonalGatewayUsageParamsPeriod = "today"
+	ListPersonalGatewayUsageParamsPeriodWeek  ListPersonalGatewayUsageParamsPeriod = "week"
+)
+
+// Valid indicates whether the value is a known member of the ListPersonalGatewayUsageParamsPeriod enum.
+func (e ListPersonalGatewayUsageParamsPeriod) Valid() bool {
+	switch e {
+	case ListPersonalGatewayUsageParamsPeriodMonth:
+		return true
+	case ListPersonalGatewayUsageParamsPeriodToday:
+		return true
+	case ListPersonalGatewayUsageParamsPeriodWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPersonalGatewayUsageSummaryParamsPeriod.
+const (
+	GetPersonalGatewayUsageSummaryParamsPeriodMonth GetPersonalGatewayUsageSummaryParamsPeriod = "month"
+	GetPersonalGatewayUsageSummaryParamsPeriodToday GetPersonalGatewayUsageSummaryParamsPeriod = "today"
+	GetPersonalGatewayUsageSummaryParamsPeriodWeek  GetPersonalGatewayUsageSummaryParamsPeriod = "week"
+)
+
+// Valid indicates whether the value is a known member of the GetPersonalGatewayUsageSummaryParamsPeriod enum.
+func (e GetPersonalGatewayUsageSummaryParamsPeriod) Valid() bool {
+	switch e {
+	case GetPersonalGatewayUsageSummaryParamsPeriodMonth:
+		return true
+	case GetPersonalGatewayUsageSummaryParamsPeriodToday:
+		return true
+	case GetPersonalGatewayUsageSummaryParamsPeriodWeek:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListOperatorAccountsParamsSegment.
 const (
 	ListOperatorAccountsParamsSegmentAll                ListOperatorAccountsParamsSegment = "all"
@@ -7161,7 +7209,13 @@ type PersonalGatewayKey struct {
 	// RateLimit7dUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
 	RateLimit7dUSDMicros USDMicros                `json:"rateLimit7dUSDMicros"`
 	Status               PersonalGatewayKeyStatus `json:"status"`
-	UpdatedAt            *time.Time               `json:"updatedAt,omitempty"`
+
+	// TodayActualCostUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	TodayActualCostUSDMicros *USDMicros `json:"todayActualCostUSDMicros,omitempty"`
+
+	// TotalActualCostUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
+	TotalActualCostUSDMicros *USDMicros `json:"totalActualCostUSDMicros,omitempty"`
+	UpdatedAt                *time.Time `json:"updatedAt,omitempty"`
 
 	// Usage1dUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
 	Usage1dUSDMicros USDMicros `json:"usage1dUSDMicros"`
@@ -10411,6 +10465,26 @@ type GetPersonalGatewayKeyUsageSummaryParams struct {
 
 // GetPersonalGatewayKeyUsageSummaryParamsPeriod defines parameters for GetPersonalGatewayKeyUsageSummary.
 type GetPersonalGatewayKeyUsageSummaryParamsPeriod string
+
+// ListPersonalGatewayUsageParams defines parameters for ListPersonalGatewayUsage.
+type ListPersonalGatewayUsageParams struct {
+	Page     *int                                 `form:"page,omitempty" json:"page,omitempty"`
+	PageSize *int                                 `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+	Period   ListPersonalGatewayUsageParamsPeriod `form:"period" json:"period"`
+	KeyId    *OpaqueId                            `form:"keyId,omitempty" json:"keyId,omitempty"`
+}
+
+// ListPersonalGatewayUsageParamsPeriod defines parameters for ListPersonalGatewayUsage.
+type ListPersonalGatewayUsageParamsPeriod string
+
+// GetPersonalGatewayUsageSummaryParams defines parameters for GetPersonalGatewayUsageSummary.
+type GetPersonalGatewayUsageSummaryParams struct {
+	Period GetPersonalGatewayUsageSummaryParamsPeriod `form:"period" json:"period"`
+	KeyId  *OpaqueId                                  `form:"keyId,omitempty" json:"keyId,omitempty"`
+}
+
+// GetPersonalGatewayUsageSummaryParamsPeriod defines parameters for GetPersonalGatewayUsageSummary.
+type GetPersonalGatewayUsageSummaryParamsPeriod string
 
 // AcceptInvitationParams defines parameters for AcceptInvitation.
 type AcceptInvitationParams struct {

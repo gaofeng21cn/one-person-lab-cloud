@@ -132,9 +132,11 @@ export function getGatewayWallet(signal?: AbortSignal): Promise<SourceEnvelope<G
 }
 
 type PersonalGatewayKeyReadback = Omit<GatewayKeySummaryDTO,
-  "quotaUsdMicros" | "quotaUsedUsdMicros" | "rateLimit5hUsdMicros" | "rateLimit1dUsdMicros" | "rateLimit7dUsdMicros" |
+  "quotaUsdMicros" | "quotaUsedUsdMicros" | "todayActualCostUsdMicros" | "totalActualCostUsdMicros" |
+  "rateLimit5hUsdMicros" | "rateLimit1dUsdMicros" | "rateLimit7dUsdMicros" |
   "usage5hUsdMicros" | "usage1dUsdMicros" | "usage7dUsdMicros" | "groupId" | "lastUsedAt" | "lastUsedIp" | "expiresAt" | "createdAt" | "updatedAt"> & {
   quotaUSDMicros: string; quotaUsedUSDMicros: string;
+  todayActualCostUSDMicros?: string; totalActualCostUSDMicros?: string;
   rateLimit5hUSDMicros: string; rateLimit1dUSDMicros: string; rateLimit7dUSDMicros: string;
   usage5hUSDMicros: string; usage1dUSDMicros: string; usage7dUSDMicros: string;
   groupId?: string; lastUsedAt?: string; lastUsedIp?: string;
@@ -177,6 +179,8 @@ function decodePersonalGatewayKey(value: PersonalGatewayKeyReadback): GatewayKey
     manageable: value.manageable, deletable: value.deletable,
     ipWhitelist: value.ipWhitelist, ipBlacklist: value.ipBlacklist,
     quotaUsdMicros: personalGatewayMoney(value.quotaUSDMicros), quotaUsedUsdMicros: personalGatewayMoney(value.quotaUsedUSDMicros),
+    ...(value.todayActualCostUSDMicros !== undefined ? { todayActualCostUsdMicros: personalGatewayMoney(value.todayActualCostUSDMicros) } : {}),
+    ...(value.totalActualCostUSDMicros !== undefined ? { totalActualCostUsdMicros: personalGatewayMoney(value.totalActualCostUSDMicros) } : {}),
     rateLimit5hUsdMicros: personalGatewayMoney(value.rateLimit5hUSDMicros),
     rateLimit1dUsdMicros: personalGatewayMoney(value.rateLimit1dUSDMicros),
     rateLimit7dUsdMicros: personalGatewayMoney(value.rateLimit7dUSDMicros),
@@ -356,9 +360,8 @@ export function revealGatewayKey(keyId: string, csrfToken: string): Promise<Sour
   );
 }
 
-export function getGatewayKeyUsage(keyId: string, page = 1, pageSize = 20, period: GatewayUsagePeriod = "month", signal?: AbortSignal): Promise<SourceEnvelope<GatewayKeyUsagePageDTO>> {
-  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), period });
-  return personalGatewayGet(`/api/v2/gateway/keys/${encodeURIComponent(keyId)}/usage?${params}`, (value: PersonalGatewayKeyUsagePageReadback) => ({
+function decodePersonalGatewayUsagePage(value: PersonalGatewayKeyUsagePageReadback): GatewayKeyUsagePageDTO {
+  return {
     items: value.items.map((item) => ({
       apiKeyId: item.apiKeyId, requestId: item.requestId, createdAt: item.createdAt, model: item.model,
       inboundEndpoint: item.inboundEndpoint, requestType: item.requestType,
@@ -367,8 +370,29 @@ export function getGatewayKeyUsage(keyId: string, page = 1, pageSize = 20, perio
       actualCostUsdMicros: personalGatewayMoney(item.actualCostUSDMicros),
       durationMs: item.durationMs === undefined ? null : personalGatewayNumber(item.durationMs),
       firstTokenMs: item.firstTokenMs === undefined ? null : personalGatewayNumber(item.firstTokenMs)
-    })), total: personalGatewayNumber(value.total), page: value.page, pageSize: value.pageSize, pages: value.pages
-  }), (data) => data.items.length === 0, signal);
+    })),
+    total: personalGatewayNumber(value.total),
+    page: value.page,
+    pageSize: value.pageSize,
+    pages: value.pages
+  };
+}
+
+export function getGatewayUsage(page = 1, pageSize = 20, period: GatewayUsagePeriod = "month", keyId?: string, signal?: AbortSignal): Promise<SourceEnvelope<GatewayKeyUsagePageDTO>> {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), period });
+  if (keyId?.trim()) params.set("keyId", keyId.trim());
+  return personalGatewayGet(`/api/v2/gateway/usage?${params}`, decodePersonalGatewayUsagePage, (data) => data.items.length === 0, signal);
+}
+
+export function getGatewayUsageSummary(period: GatewayUsagePeriod = "month", keyId?: string, signal?: AbortSignal): Promise<SourceEnvelope<GatewayUsageSummaryDTO>> {
+  const params = new URLSearchParams({ period });
+  if (keyId?.trim()) params.set("keyId", keyId.trim());
+  return personalGatewayGet(`/api/v2/gateway/usage-summary?${params}`, decodeGatewayUsageSummaryReadback, () => false, signal);
+}
+
+export function getGatewayKeyUsage(keyId: string, page = 1, pageSize = 20, period: GatewayUsagePeriod = "month", signal?: AbortSignal): Promise<SourceEnvelope<GatewayKeyUsagePageDTO>> {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), period });
+  return personalGatewayGet(`/api/v2/gateway/keys/${encodeURIComponent(keyId)}/usage?${params}`, decodePersonalGatewayUsagePage, (data) => data.items.length === 0, signal);
 }
 
 export function getGatewayKeyUsageSummary(keyId: string, period: GatewayUsagePeriod = "month", signal?: AbortSignal): Promise<SourceEnvelope<GatewayUsageSummaryDTO>> {

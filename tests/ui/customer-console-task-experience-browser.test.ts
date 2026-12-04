@@ -294,7 +294,7 @@ test("customer task pages use customer language and expose task fields", { timeo
       assert.equal(await apiNavigation.count(), 1);
       assert.deepEqual(
         (await apiNavigation.getByRole("link").allTextContents()).map((value) => value.trim()),
-        ["服务信息", "用量", "API 密钥"]
+        ["概览与接入", "API 密钥", "调用明细"]
       );
       await page.getByText("https://gateway.medopl.com/v1", { exact: true }).waitFor({ state: "visible" });
       await assertCustomerLanguage(page, `${viewport.name}: API overview`);
@@ -362,23 +362,28 @@ test("customer task pages use customer language and expose task fields", { timeo
       await sortControl.click();
       assert.deepEqual(
         (await page.getByRole("option").allTextContents()).map((value) => value.trim()),
-        ["创建时间", "名称", "过期时间", "状态", "最近使用"]
+        ["创建时间", "累计消费", "配额上限", "名称", "过期时间", "状态", "最近使用"]
       );
       await page.keyboard.press("Escape");
-      const keyTechnicalDetailsCopies = page.locator("details.key-technical-details");
-      await assertExactTextHidden(keyTechnicalDetailsCopies, ["11", "openai", "101", "0"], `${viewport.name}: API keys`);
+      assert.equal(await page.getByRole("dialog", { name: "API 密钥详情", exact: true }).count(), 0);
+      for (const hiddenValue of ["11", "openai", "101"]) {
+        assert.equal(await page.getByText(hiddenValue, { exact: true }).count(), 0, `${viewport.name}: ${hiddenValue} should stay inside inspector drawer`);
+      }
       await assertCustomerLanguage(page, `${viewport.name}: API keys`);
       await assertNoHorizontalOverflow(page, `${viewport.name}: API keys`);
 
-      const keyTechnicalDetails = keySurface.locator("details.key-technical-details");
-      assert.equal(await keyTechnicalDetails.getAttribute("open"), null);
-      await keyTechnicalDetails.getByText("技术详情", { exact: true }).click();
-      await keyTechnicalDetails.getByText("11", { exact: true }).waitFor({ state: "visible" });
-      await keyTechnicalDetails.getByText("openai", { exact: true }).waitFor({ state: "visible" });
-      await keyTechnicalDetails.getByText("101", { exact: true }).waitFor({ state: "visible" });
-      const concurrencyFact = keyTechnicalDetails.locator(".data-list > div").filter({ hasText: "当前并发" });
+      await keySurface.getByRole("button", { name: "密钥详情", exact: true }).click();
+      const keyDrawer = page.getByRole("dialog", { name: "API 密钥详情", exact: true });
+      await keyDrawer.waitFor({ state: "visible" });
+      await keyDrawer.getByText("11", { exact: true }).waitFor({ state: "visible" });
+      await keyDrawer.getByText("openai", { exact: true }).waitFor({ state: "visible" });
+      await keyDrawer.getByText("101", { exact: true }).waitFor({ state: "visible" });
+      const concurrencyFact = keyDrawer.locator(".data-list > div").filter({ hasText: "当前并发" });
       await concurrencyFact.locator("dd").getByText("0", { exact: true }).waitFor({ state: "visible" });
-      await assertNoHorizontalOverflow(page, `${viewport.name}: API key technical details`);
+      await assertCustomerLanguage(page, `${viewport.name}: API key inspector drawer`);
+      await assertNoHorizontalOverflow(page, `${viewport.name}: API key inspector drawer`);
+      await keyDrawer.getByRole("button", { name: "关闭密钥详情", exact: true }).click();
+      await keyDrawer.waitFor({ state: "hidden" });
 
       // The retired personal history has no owner, so the Console refuses it by
       // name and never asks the retired route.

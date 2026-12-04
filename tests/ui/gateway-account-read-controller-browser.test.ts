@@ -173,10 +173,10 @@ test("Gateway Account Read rejects wallet and history completions from an earlie
     await page.goto(`${demo.origin}/console/api`, { waitUntil: "domcontentloaded" });
     await Promise.all([oldWalletHeld.promise, oldHistoryHeld.promise]);
     const tabs = page.getByRole("navigation", { name: "API 服务导航" });
-    await tabs.getByRole("link", { name: "用量", exact: true }).click();
+    await tabs.getByRole("link", { name: "调用明细", exact: true }).click();
     await page.waitForURL(/\/console\/api\/usage$/);
     await page.getByRole("navigation", { name: "API 服务导航" })
-      .getByRole("link", { name: "服务信息", exact: true }).click();
+      .getByRole("link", { name: "概览与接入", exact: true }).click();
     await page.waitForURL(/\/console\/api$/);
     await page.getByText("待确认", { exact: true }).first().waitFor({ state: "visible" });
     await page.locator(".spend-strip strong").nth(0).getByText("$222.00", { exact: true }).waitFor({ state: "visible" });
@@ -371,7 +371,7 @@ test("Gateway Account Read follows the route plan and leaves one endpoint owner 
     reads.balanceHistory = 0;
     reads.endpoint = 0;
     await page.goto(`${demo.origin}/console/api/usage`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("heading", { name: "用量", exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("heading", { name: "调用明细", exact: true }).waitFor({ state: "visible" });
     await settle(page);
     assert.equal(reads.wallet, 0);
     assert.equal(reads.accountUsage, 0);

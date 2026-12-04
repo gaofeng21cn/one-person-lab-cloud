@@ -58,7 +58,7 @@ session_only={'getLoginContext','login','logout','getSession','getSelfUserExtern
 # every authenticated User, and the read receipt belongs to that User alone. Neither
 # the read nor the receipt is a Tenant grant, so both stay session-bound. The
 # publication and withdrawal commands remain platform administrator rows.
-subject_bound={'acceptInvitation','getWallet','getUsageSummary','listPersonalGatewayKeys','getPersonalGatewayKey','listPersonalGatewayGroups','listPersonalGatewayKeyUsage','getPersonalGatewayKeyUsageSummary','createPersonalGatewayKey','updatePersonalGatewayKey','revealPersonalGatewayKey','revokePersonalGatewayKey','getLinkRelayEntitlement','listSoftwareEntitlements','downloadSoftwarePackage','listCallerServiceEntitlements','listAnnouncements','markAnnouncementRead'}
+subject_bound={'acceptInvitation','getWallet','getUsageSummary','listPersonalGatewayKeys','getPersonalGatewayKey','listPersonalGatewayGroups','listPersonalGatewayKeyUsage','getPersonalGatewayKeyUsageSummary','listPersonalGatewayUsage','getPersonalGatewayUsageSummary','createPersonalGatewayKey','updatePersonalGatewayKey','revealPersonalGatewayKey','revokePersonalGatewayKey','getLinkRelayEntitlement','listSoftwareEntitlements','downloadSoftwarePackage','listCallerServiceEntitlements','listAnnouncements','markAnnouncementRead'}
 # An Operation is read through an explicit owner route, so the contract names no
 # single Operation writer and getOperation carries no x-owner of its own. The
 # audience is the route the caller chose, so CloudIdentity decides it as a

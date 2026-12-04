@@ -214,24 +214,32 @@ async function fulfill<T>(route: Route, envelope: SourceEnvelope<T>) {
   });
 }
 
-async function loginAndOpenUsage(page: Page, origin: string) {
+async function loginAndOpenUsage(page: Page, origin: string, search = "") {
   await page.goto(`${origin}/login`, { waitUntil: "domcontentloaded" });
   await page.getByLabel("邮箱").fill(CONSOLE_DEMO_CREDENTIALS.customer.email);
   await page.getByLabel("密码").fill(CONSOLE_DEMO_CREDENTIALS.customer.password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.waitForURL(/\/console\/overview$/);
-  await page.goto(`${origin}/console/api/usage`, { waitUntil: "domcontentloaded" });
-  await page.getByRole("heading", { name: "用量", exact: true }).waitFor({ state: "visible" });
+  await page.goto(`${origin}/console/api/usage${search}`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: "调用明细", exact: true }).waitFor({ state: "visible" });
 }
 
 async function routePopulatedKeys(page: Page) {
   await page.route("**/api/v2/gateway/keys?page=1&pageSize=20", (route) => fulfill(route, source(populatedKeys)));
 }
 
+async function routeAllUsage(page: Page, handler: (route: Route) => Promise<void> | void) {
+  await page.route("**/api/v2/gateway/usage*", handler);
+  await page.route("**/api/v2/gateway/keys/*/usage*", handler);
+}
+
 function waitForUsageResponse(page: Page, keyId: string, period: GatewayUsagePeriod, summary: boolean) {
   return page.waitForResponse((response) => {
     const url = new URL(response.url());
     const suffix = summary ? "/usage-summary" : "/usage";
+    if (!keyId) {
+      return url.pathname === `/api/v2/gateway${suffix}` && url.searchParams.get("period") === period;
+    }
     return url.pathname.endsWith(`/keys/${keyId}${suffix}`) && url.searchParams.get("period") === period;
   });
 }
@@ -297,7 +305,7 @@ test("Gateway usage rejects a late week result after today commits", { timeout: 
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
-    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
+    await routeAllUsage(page, async (route) => {
       const url = new URL(route.request().url());
       const period = requestedPeriod(route);
       const isSummary = url.pathname.endsWith("/usage-summary");
@@ -324,8 +332,8 @@ test("Gateway usage rejects a late week result after today commits", { timeout: 
     await requestEntry(page, "request-today").waitFor({ state: "visible" });
     await page.locator(".usage-summary-strip").getByText("7", { exact: true }).waitFor({ state: "visible" });
 
-    const lateWeekUsage = waitForUsageResponse(page, key.id, "week", false);
-    const lateWeekSummary = waitForUsageResponse(page, key.id, "week", true);
+    const lateWeekUsage = waitForUsageResponse(page, "", "week", false);
+    const lateWeekSummary = waitForUsageResponse(page, "", "week", true);
     releaseWeek.resolve();
     await waitForResponsesToSettle(page, [lateWeekUsage, lateWeekSummary]);
     assert.equal(await requestEntry(page, "request-today").count(), 1);
@@ -348,6 +356,7 @@ test("Gateway usage rejects late results for a previously selected key", { timeo
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.route("**/api/v2/gateway/keys?page=1&pageSize=20", (route) => fulfill(route, source(multipleKeys)));
+    await page.route(`**/api/v2/gateway/keys/${key.id}`, (route) => fulfill(route, source(key)));
     await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
       const url = new URL(route.request().url());
       const period = requestedPeriod(route);
@@ -364,13 +373,13 @@ test("Gateway usage rejects late results for a previously selected key", { timeo
         : source(usagePage(period, selectedKey, `${selectedKey.id}-${period}`)));
     });
 
-    await loginAndOpenUsage(page, demo.origin);
+    await loginAndOpenUsage(page, demo.origin, `?keyId=${key.id}`);
     await requestEntry(page, "9-month").waitFor({ state: "visible" });
     await page.getByRole("radio", { name: "本周", exact: true }).click();
     await firstKeyRequestsHeld.promise;
 
-    await page.getByRole("button", { name: "更换 API 密钥", exact: true }).click();
-    await page.getByRole("dialog", { name: "选择 API 密钥" }).getByRole("button", { name: new RegExp(secondKey.name) }).click();
+    await page.getByRole("button", { name: "筛选 API 密钥", exact: true }).click();
+    await page.getByRole("dialog", { name: "筛选 API 密钥" }).getByRole("button", { name: new RegExp(secondKey.name) }).click();
     await requestEntry(page, "10-week").waitFor({ state: "visible" });
     await page.locator(".usage-summary-strip").getByText("22", { exact: true }).waitFor({ state: "visible" });
 
@@ -398,7 +407,7 @@ test("Gateway usage rejects a response from an earlier route activation", { time
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
     await page.route(`**/api/v2/gateway/keys/${key.id}`, (route) => fulfill(route, source(key)));
-    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
+    await routeAllUsage(page, async (route) => {
       const url = new URL(route.request().url());
       const period = requestedPeriod(route);
       const isSummary = url.pathname.endsWith("/usage-summary");
@@ -418,15 +427,15 @@ test("Gateway usage rejects a response from an earlier route activation", { time
     await requestEntry(page, "request-month").waitFor({ state: "visible" });
     await page.getByRole("radio", { name: "本周", exact: true }).click();
     await firstVisitRequestsHeld.promise;
-    await page.getByRole("navigation", { name: "API 服务导航" }).getByRole("link", { name: "服务信息", exact: true }).click();
+    await page.getByRole("navigation", { name: "API 服务导航" }).getByRole("link", { name: "概览与接入", exact: true }).click();
     await page.waitForURL(/\/console\/api$/);
-    await page.getByRole("navigation", { name: "API 服务导航" }).getByRole("link", { name: "用量", exact: true }).click();
+    await page.getByRole("navigation", { name: "API 服务导航" }).getByRole("link", { name: "调用明细", exact: true }).click();
     await page.waitForURL(/\/console\/api\/usage$/);
     await requestEntry(page, "new-route-week").waitFor({ state: "visible" });
     await page.locator(".usage-summary-strip").getByText("77", { exact: true }).waitFor({ state: "visible" });
 
-    const lateUsage = waitForUsageResponse(page, key.id, "week", false);
-    const lateSummary = waitForUsageResponse(page, key.id, "week", true);
+    const lateUsage = waitForUsageResponse(page, "", "week", false);
+    const lateSummary = waitForUsageResponse(page, "", "week", true);
     releaseFirstVisit.resolve();
     await waitForResponsesToSettle(page, [lateUsage, lateSummary]);
     assert.equal(await requestEntry(page, "new-route-week").count(), 1);
@@ -454,7 +463,7 @@ test("Gateway usage rejects late results after a Session reset", { timeout: 60_0
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
     await page.route(`**/api/v2/gateway/keys/${key.id}`, (route) => fulfill(route, source(key)));
-    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
+    await routeAllUsage(page, async (route) => {
       const isSummary = new URL(route.request().url()).pathname.endsWith("/usage-summary");
       if (holdRefresh) {
         heldReads += 1;
@@ -524,6 +533,10 @@ test("Gateway usage clears its current range only after a single-key not-found r
     });
     await page.route(`**/api/v2/gateway/keys/${key.id}`, async (route) => {
       keyReadbacks += 1;
+      if (keyReadbacks === 1) {
+        await fulfill(route, source(key));
+        return;
+      }
       await route.fulfill({
         status: 404,
         contentType: "application/json",
@@ -537,14 +550,14 @@ test("Gateway usage clears its current range only after a single-key not-found r
         : source(usagePage("month")));
     });
 
-    await loginAndOpenUsage(page, demo.origin);
+    await loginAndOpenUsage(page, demo.origin, `?keyId=${key.id}`);
     await requestEntry(page, "request-month").waitFor({ state: "visible" });
     await page.locator(".usage-summary-strip").getByText("30", { exact: true }).waitFor({ state: "visible" });
 
     await page.getByRole("main").getByRole("button", { name: "刷新", exact: true }).click();
     await page.getByText("当前 API 密钥已不存在", { exact: true }).waitFor({ state: "visible" });
 
-    assert.equal(keyReadbacks, 1);
+    assert.equal(keyReadbacks, 2);
     assert.equal(listReads, 1);
     assert.equal(await page.locator(".gateway-usage-current-key").getByText("未选择", { exact: true }).count(), 1);
     assert.equal(await requestEntry(page, "request-month").count(), 0);
@@ -568,6 +581,10 @@ test("Gateway usage preserves key identity when authoritative readback is transi
     });
     await page.route(`**/api/v2/gateway/keys/${key.id}`, async (route) => {
       keyReadbacks += 1;
+      if (keyReadbacks === 1) {
+        await fulfill(route, source(key));
+        return;
+      }
       await route.fulfill({
         status: 503,
         contentType: "application/json",
@@ -581,12 +598,12 @@ test("Gateway usage preserves key identity when authoritative readback is transi
         : source(usagePage("month")));
     });
 
-    await loginAndOpenUsage(page, demo.origin);
+    await loginAndOpenUsage(page, demo.origin, `?keyId=${key.id}`);
     await requestEntry(page, "request-month").waitFor({ state: "visible" });
     await page.getByRole("main").getByRole("button", { name: "刷新", exact: true }).click();
     await page.getByText("当前 API 密钥暂时无法确认", { exact: true }).waitFor({ state: "visible" });
 
-    assert.equal(keyReadbacks, 1);
+    assert.equal(keyReadbacks, 2);
     assert.equal(listReads, 1);
     assert.equal(await page.locator(".gateway-usage-current-key").getByText(key.name, { exact: true }).count(), 1);
     assert.equal(await requestEntry(page, "request-month").count(), 0);
@@ -605,7 +622,7 @@ test("Gateway usage renders successful records independently from a failed summa
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
-    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
+    await routeAllUsage(page, async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname.endsWith("/usage-summary")) {
         summaryReads += 1;
@@ -651,7 +668,7 @@ test("Gateway usage renders a successful summary independently from failed recor
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
-    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
+    await routeAllUsage(page, async (route) => {
       const url = new URL(route.request().url());
       if (!url.pathname.endsWith("/usage-summary")) {
         usageReads += 1;
@@ -717,13 +734,19 @@ test("Gateway usage selects the twenty-first key and refreshes it through author
         pages: 2
       } satisfies GatewayKeyPageDTO));
     });
-    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
+    await routeAllUsage(page, async (route) => {
       const url = new URL(route.request().url());
+      const period = requestedPeriod(route);
+      if (!url.pathname.includes("/keys/")) {
+        await fulfill(route, url.pathname.endsWith("/usage-summary")
+          ? source(usageSummary(1))
+          : source(usagePage(period, firstTwentyKeys[0], "request-all")));
+        return;
+      }
       const keyId = url.pathname.split("/")[5];
       const selectedKey = keyId === twentyFirstKey.id
         ? twentyFirstKey
         : firstTwentyKeys.find((item) => item.id === keyId) || key;
-      const period = requestedPeriod(route);
       await fulfill(route, url.pathname.endsWith("/usage-summary")
         ? source(usageSummary(selectedKey === twentyFirstKey ? 21 : 1))
         : source(usagePage(period, selectedKey, `request-${selectedKey.id}`)));
@@ -731,9 +754,9 @@ test("Gateway usage selects the twenty-first key and refreshes it through author
 
     await loginAndOpenUsage(page, demo.origin);
     await page.getByRole("radio", { name: "本周", exact: true }).click();
-    await requestEntry(page, "request-1").waitFor({ state: "visible" });
-    await page.getByRole("button", { name: "更换 API 密钥", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "选择 API 密钥" });
+    await requestEntry(page, "request-all").waitFor({ state: "visible" });
+    await page.getByRole("button", { name: "筛选 API 密钥", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "筛选 API 密钥" });
     const readsBeforeTyping = listReads;
     await dialog.getByLabel("搜索 API 密钥").fill("Browser");
     await page.waitForTimeout(100);
@@ -799,7 +822,7 @@ test("Gateway usage key search rejects stale responses and restores focus after 
       }
       await fulfill(route, source(populatedKeys));
     });
-    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
+    await routeAllUsage(page, async (route) => {
       const url = new URL(route.request().url());
       await fulfill(route, url.pathname.endsWith("/usage-summary")
         ? source(usageSummary(30))
@@ -808,16 +831,16 @@ test("Gateway usage key search rejects stale responses and restores focus after 
 
     await loginAndOpenUsage(page, demo.origin);
     await requestEntry(page, "request-month").waitFor({ state: "visible" });
-    const trigger = page.getByRole("button", { name: "更换 API 密钥", exact: true });
+    const trigger = page.getByRole("button", { name: "筛选 API 密钥", exact: true });
     await trigger.click();
-    let dialog = page.getByRole("dialog", { name: "选择 API 密钥" });
+    let dialog = page.getByRole("dialog", { name: "筛选 API 密钥" });
     assert.equal(await dialog.evaluate((node) => node.contains(document.activeElement)), true);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     assert.equal(await trigger.evaluate((node) => node === document.activeElement), true);
 
     await trigger.click();
-    dialog = page.getByRole("dialog", { name: "选择 API 密钥" });
+    dialog = page.getByRole("dialog", { name: "筛选 API 密钥" });
     const search = dialog.getByLabel("搜索 API 密钥");
     await search.fill("old");
     await search.press("Enter");
@@ -835,14 +858,14 @@ test("Gateway usage key search rejects stale responses and restores focus after 
     await closedSearchStarted.promise;
     await page.keyboard.press("Escape");
     await trigger.click();
-    dialog = page.getByRole("dialog", { name: "选择 API 密钥" });
+    dialog = page.getByRole("dialog", { name: "筛选 API 密钥" });
     await dialog.getByRole("button", { name: new RegExp(key.name) }).waitFor({ state: "visible" });
     assert.equal(await dialog.getByLabel("搜索 API 密钥").inputValue(), "");
     releaseClosedSearch.resolve();
     await page.waitForTimeout(100);
     assert.equal(await dialog.getByRole("button", { name: new RegExp(key.name) }).count(), 1);
     assert.equal(await dialog.getByRole("button", { name: new RegExp(oldKey.name) }).count(), 0);
-    assert.equal(await page.locator(".gateway-usage-current-key").getByText(key.name, { exact: true }).count(), 1);
+    assert.equal(await page.locator(".gateway-usage-current-key").getByText("全部 API 密钥", { exact: true }).count(), 1);
     assert.equal(await page.locator(".usage-summary-strip").getByText("30", { exact: true }).count(), 1);
     assert.equal(await requestEntry(page, "request-month").count(), 1);
   } finally {
@@ -861,7 +884,7 @@ test("Gateway usage pagination retries the requested page without reloading summ
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
-    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
+    await routeAllUsage(page, async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname.endsWith("/usage-summary")) {
         summaryReads += 1;
@@ -911,7 +934,7 @@ test("Gateway usage rejects available records with the wrong page identity", { t
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
-    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
+    await routeAllUsage(page, async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname.endsWith("/usage-summary")) {
         await fulfill(route, source(usageSummary(30)));
@@ -986,7 +1009,7 @@ test("Gateway usage keeps an available zero summary when request records are emp
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await routePopulatedKeys(page);
-    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
+    await routeAllUsage(page, async (route) => {
       const url = new URL(route.request().url());
       await fulfill(route, url.pathname.endsWith("/usage-summary")
         ? source(usageSummary(0))
@@ -1009,7 +1032,7 @@ test("Gateway usage does not request usage when the account has no keys", { time
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.route("**/api/v2/gateway/keys?page=1&pageSize=20", (route) => fulfill(route, source(emptyKeys, "empty")));
-    await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
+    await routeAllUsage(page, async (route) => {
       usageReads += 1;
       await route.abort();
     });
@@ -1041,7 +1064,7 @@ test("Gateway usage preserves the result-first hierarchy in desktop and mobile v
         if (url.origin !== demo.origin && url.protocol !== "data:") externalRequests.push(request.url());
       });
       await routePopulatedKeys(page);
-      await page.route("**/api/v2/gateway/keys/*/usage*", async (route) => {
+      await routeAllUsage(page, async (route) => {
         const url = new URL(route.request().url());
         await fulfill(route, url.pathname.endsWith("/usage-summary")
           ? source(usageSummary(7))
@@ -1057,9 +1080,10 @@ test("Gateway usage preserves the result-first hierarchy in desktop and mobile v
       if (name === "desktop") {
         const table = page.getByRole("table", { name: "请求记录" });
         await table.waitFor({ state: "visible" });
-        assert.deepEqual(await table.getByRole("columnheader").allTextContents(), ["时间", "模型", "Token", "实际费用", "操作"]);
+        assert.deepEqual(await table.getByRole("columnheader").allTextContents(), ["时间", "API 密钥", "模型", "Token", "实际费用", "操作"]);
       }
-      assert.equal(await page.locator(".gateway-usage-current-key").getByText(key.name, { exact: true }).count(), 1);
+      assert.equal(await page.locator(".gateway-usage-current-key").getByText("全部 API 密钥", { exact: true }).count(), 1);
+      assert.equal(await request.getByText(key.name, { exact: true }).count(), 1);
       assert.equal(await page.getByText("Sub2API", { exact: true }).count(), 0);
       assert.equal(await request.getByText("API 路径", { exact: true }).isVisible(), false);
 
@@ -1090,9 +1114,9 @@ test("Gateway usage preserves the result-first hierarchy in desktop and mobile v
       else await request.locator("summary").click();
       await request.getByText("request-month", { exact: true }).waitFor({ state: "visible" });
 
-      const trigger = page.getByRole("button", { name: "更换 API 密钥", exact: true });
+      const trigger = page.getByRole("button", { name: "筛选 API 密钥", exact: true });
       await trigger.click();
-      const dialog = page.getByRole("dialog", { name: "选择 API 密钥" });
+      const dialog = page.getByRole("dialog", { name: "筛选 API 密钥" });
       await dialog.waitFor({ state: "visible" });
       assert.equal(await dialog.evaluate((node) => node.contains(document.activeElement)), true);
       if (name === "mobile") {
@@ -1397,27 +1421,33 @@ test("Cloud usage ignores an old session reauthentication response and prompts o
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.waitForURL(/\/console\/overview$/);
     await page.locator('a[href="/console/api"]').first().click();
-    await page.getByRole("navigation", { name: "API 服务导航" }).getByRole("link", { name: "用量", exact: true }).click();
+    await page.getByRole("navigation", { name: "API 服务导航" }).getByRole("link", { name: "调用明细", exact: true }).click();
     await requestEntry(page, "current-session-request").waitFor();
-    const oldResponses = [waitForUsageResponse(page, canonicalKey.id, "week", false), waitForUsageResponse(page, canonicalKey.id, "week", true)];
+    const oldResponses = [waitForUsageResponse(page, "", "week", false), waitForUsageResponse(page, "", "week", true)];
     release.resolve();
     await waitForResponsesToSettle(page, oldResponses);
     assert.equal(await page.getByText("API 密钥访问需要重新登录", { exact: true }).count(), 0);
     assert.equal(await requestEntry(page, "current-session-request").count(), 1);
     await requestEntry(page, "current-session-request").getByRole("button", { name: "查看详情", exact: true }).click();
     assert.equal(await requestEntry(page, "current-session-request").getByText("0 ms", { exact: true }).count(), 2);
+
+    const pickerTrigger = page.getByRole("button", { name: "筛选 API 密钥", exact: true });
+    const picker = page.getByRole("dialog", { name: "筛选 API 密钥" });
+    await pickerTrigger.click();
+    await picker.getByRole("button", { name: new RegExp(canonicalKey.name) }).click();
+    await requestEntry(page, "current-session-request").waitFor();
+
+    const expectedRedirect = `/login?redirect=${encodeURIComponent(`/console/api/usage?keyId=${canonicalKey.id}`)}`;
     requireCurrentReauthentication = true;
     await page.getByRole("radio", { name: "今日", exact: true }).click();
     await page.getByText("API 密钥访问需要重新登录", { exact: true }).waitFor();
-    assert.equal(await page.getByRole("link", { name: "重新登录", exact: true }).getAttribute("href"), "/login?redirect=%2Fconsole%2Fapi%2Fusage");
+    assert.equal(await page.getByRole("link", { name: "重新登录", exact: true }).getAttribute("href"), expectedRedirect);
     await page.locator(".usage-summary-strip").getByText("7", { exact: true }).waitFor({ timeout: 3000 });
     // Detail revalidation uses the same typed credential code when refreshing the selected Key.
     await page.getByRole("main").getByRole("button", { name: "刷新", exact: true }).click();
     await page.getByText("API 密钥访问需要重新登录", { exact: true }).waitFor();
 
     // Usage/detail reauthentication alone must not add a warning to a healthy picker.
-    const pickerTrigger = page.getByRole("button", { name: "更换 API 密钥", exact: true });
-    const picker = page.getByRole("dialog", { name: "选择 API 密钥" });
     await pickerTrigger.click();
     await picker.getByRole("button", { name: new RegExp(canonicalKey.name) }).waitFor();
     assert.equal(await picker.getByRole("link", { name: "重新登录", exact: true }).count(), 0);
@@ -1433,7 +1463,7 @@ test("Cloud usage ignores an old session reauthentication response and prompts o
     const login = picker.getByRole("link", { name: "重新登录", exact: true });
     assert.equal(await login.count(), 1, "Key picker must contain an actionable reauthentication link");
     await login.click({ trial: true });
-    assert.equal(await login.getAttribute("href"), "/login?redirect=%2Fconsole%2Fapi%2Fusage");
+    assert.equal(await login.getAttribute("href"), expectedRedirect);
     assert.equal(await picker.getByRole("alert").filter({ hasText: "API 密钥访问需要重新登录" }).count(), 1);
     assert.equal(await page.getByText("API 密钥访问需要重新登录", { exact: true }).count(), 1);
     assert.equal(await picker.getByText("暂时无法读取 API 密钥，请稍后重试。", { exact: true }).count(), 0);
@@ -1444,10 +1474,125 @@ test("Cloud usage ignores an old session reauthentication response and prompts o
     await page.keyboard.press("Tab");
     assert.equal(await login.evaluate((node) => node === document.activeElement), true);
     await page.keyboard.press("Enter");
-    await page.waitForURL(`${demo.origin}/login?redirect=%2Fconsole%2Fapi%2Fusage`);
+    await page.waitForURL(`${demo.origin}${expectedRedirect}`);
   } finally {
     release.resolve();
     await browser.close();
     await demo.close();
   }
 });
+
+test("Keys table separates actual spend from unlimited quota, sorts by column header, and deep-links drawer to usage filter", { timeout: 60_000 }, async () => {
+  const demo = await startConsoleDemoServer({ port: 0, log: false });
+  const browser = await launchBrowser({ headless: true });
+  const unlimitedKey = {
+    ...canonicalKey,
+    id: "101",
+    name: "Alpha Unlimited Key",
+    groupId: "3",
+    manageable: true,
+    deletable: true,
+    quotaUSDMicros: "0",
+    quotaUsedUSDMicros: "0",
+    todayActualCostUSDMicros: "150000",
+    totalActualCostUSDMicros: "2450000"
+  };
+  const cappedKey = {
+    ...canonicalKey,
+    id: "102",
+    name: "GitHub Capped Key",
+    groupId: "3",
+    manageable: true,
+    deletable: true,
+    quotaUSDMicros: "10000000",
+    quotaUsedUSDMicros: "620000",
+    todayActualCostUSDMicros: "20000",
+    totalActualCostUSDMicros: "620000"
+  };
+
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
+      const url = new URL(route.request().url());
+      const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+      if (url.pathname === "/api/v2/auth/session") {
+        return json({ actorId: "personal-user", displayName: "Personal User", permissions: [], csrfToken: "csrf-sort", expiresAt: "2099-01-01T00:00:00Z" });
+      }
+      if (url.pathname === "/api/v2/gateway/endpoint") {
+        return json({ source: "gateway", status: "available", available: true, fetchedAt: "2026-10-16T00:00:00Z", data: { baseUrl: "https://gateway.medopl.com/v1" } });
+      }
+      if (url.pathname === "/api/v2/gateway/groups") {
+        return json({ items: [{ id: "3", name: "Main Pool", description: "", platform: "openai", rateMultiplier: 1, subscriptionType: "standard", status: "active" }], total: 1 });
+      }
+      if (url.pathname === "/api/v2/gateway/keys") {
+        return json({ items: [cappedKey, unlimitedKey], total: "2", page: 1, pageSize: 20, pages: 1 });
+      }
+      if (url.pathname === `/api/v2/gateway/keys/${unlimitedKey.id}`) return json(unlimitedKey);
+      if (url.pathname === `/api/v2/gateway/keys/${cappedKey.id}`) return json(cappedKey);
+      if (url.pathname === `/api/v2/gateway/keys/${unlimitedKey.id}/usage-summary`) {
+        return json({ totalRequests: "15", totalInputTokens: "1500", totalOutputTokens: "500", totalTokens: "2000", totalActualCostUSDMicros: "2450000" });
+      }
+      if (url.pathname === `/api/v2/gateway/keys/${unlimitedKey.id}/usage`) {
+        return json({ items: [{ apiKeyId: unlimitedKey.id, requestId: "req-alpha-1", createdAt: "2026-10-16T00:00:00Z", model: "gpt-5.4", inboundEndpoint: "/v1/responses", requestType: "sync", inputTokens: "1500", outputTokens: "500", cacheCreationTokens: "0", cacheReadTokens: "0", actualCostUSDMicros: "2450000" }], total: "1", page: 1, pageSize: 20, pages: 1 });
+      }
+      if (url.pathname === "/api/v2/gateway/usage-summary") {
+        return json({ totalRequests: "24", totalInputTokens: "2400", totalOutputTokens: "800", totalTokens: "3200", totalActualCostUSDMicros: "3070000" });
+      }
+      if (url.pathname === "/api/v2/gateway/usage") {
+        return json({ items: [{ apiKeyId: unlimitedKey.id, requestId: "req-all-1", createdAt: "2026-10-16T00:00:00Z", model: "gpt-5.4", inboundEndpoint: "/v1/responses", requestType: "sync", inputTokens: "1500", outputTokens: "500", cacheCreationTokens: "0", cacheReadTokens: "0", actualCostUSDMicros: "2450000" }], total: "1", page: 1, pageSize: 20, pages: 1 });
+      }
+      return json({ code: "DEPENDENCY_UNAVAILABLE" }, 503);
+    });
+
+    await page.goto(`${demo.origin}/console/api/keys`, { waitUntil: "networkidle" });
+    const unlimitedRow = page.locator(".keys-table tbody tr").filter({ hasText: "Alpha Unlimited Key" });
+    const cappedRow = page.locator(".keys-table tbody tr").filter({ hasText: "GitHub Capped Key" });
+    await unlimitedRow.waitFor({ state: "visible" });
+    await cappedRow.waitFor({ state: "visible" });
+
+    // Unlimited key displays real spend ($2.45 / 今日 $0.15) and "不限额" without misleading "已用 $0.00".
+    await unlimitedRow.getByText("$2.45", { exact: true }).waitFor({ state: "visible" });
+    await unlimitedRow.getByText("今日 $0.15", { exact: true }).waitFor({ state: "visible" });
+    await unlimitedRow.getByText("不限额", { exact: true }).waitFor({ state: "visible" });
+    assert.equal(await unlimitedRow.getByText(/已用/).count(), 0);
+    await cappedRow.getByText("$10.00", { exact: true }).waitFor({ state: "visible" });
+    await cappedRow.getByText("已用 $0.62", { exact: true }).waitFor({ state: "visible" });
+
+    // Clickable column header sorting toggles descending -> ascending on actual spend.
+    const spendSortButton = page.locator(".keys-table thead").getByRole("button", { name: "累计 / 今日消费", exact: true });
+    await spendSortButton.click();
+    assert.equal(await spendSortButton.locator("..").getAttribute("aria-sort"), "descending");
+    assert.deepEqual(
+      await page.locator(".keys-table tbody tr .keys-name-trigger strong").allTextContents(),
+      ["Alpha Unlimited Key", "GitHub Capped Key"]
+    );
+    await spendSortButton.click();
+    assert.equal(await spendSortButton.locator("..").getAttribute("aria-sort"), "ascending");
+    assert.deepEqual(
+      await page.locator(".keys-table tbody tr .keys-name-trigger strong").allTextContents(),
+      ["GitHub Capped Key", "Alpha Unlimited Key"]
+    );
+
+    // Open right-side inspector drawer and jump directly to filtered usage details.
+    await unlimitedRow.getByRole("button", { name: "Alpha Unlimited Key", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "API 密钥详情", exact: true });
+    await drawer.waitFor({ state: "visible" });
+    await drawer.getByText("累计真实消费", { exact: true }).waitFor({ state: "visible" });
+    await drawer.getByRole("button", { name: "查看调用明细", exact: true }).click();
+
+    await page.waitForURL(/\/console\/api\/usage\?keyId=101$/);
+    await page.locator(".gateway-usage-current-key").getByText("Alpha Unlimited Key", { exact: true }).waitFor({ state: "visible" });
+    await requestEntry(page, "req-alpha-1").waitFor({ state: "visible" });
+    await page.locator(".usage-summary-strip").getByText("15", { exact: true }).waitFor({ state: "visible" });
+
+    // Reset filter back to All Keys.
+    await page.getByRole("button", { name: "全部密钥", exact: true }).click();
+    await page.locator(".gateway-usage-current-key").getByText("全部 API 密钥", { exact: true }).waitFor({ state: "visible" });
+    await requestEntry(page, "req-all-1").waitFor({ state: "visible" });
+    await page.locator(".usage-summary-strip").getByText("24", { exact: true }).waitFor({ state: "visible" });
+  } finally {
+    await browser.close();
+    await demo.close();
+  }
+});
+

@@ -1,4 +1,4 @@
-import { chromium, type Browser, type LaunchOptions } from "playwright";
+import { chromium, type Browser, type BrowserContextOptions, type LaunchOptions } from "playwright";
 
 /*
  * 浏览器启动的唯一入口。
@@ -10,6 +10,76 @@ import { chromium, type Browser, type LaunchOptions } from "playwright";
  *
  * 需要切换浏览器时只改这里，不要在各个测试里直接调用 chromium.launch()。
  */
+async function launchSandboxBrowser(options: LaunchOptions = {}): Promise<Browser> {
+  const launchOne = () => chromium.launch({
+    ...options,
+    args: ["--single-process", "--no-zygote", "--disable-gpu", ...(options.args ?? [])]
+  });
+  const children = new Set<Browser>();
+  const primary = await launchOne();
+  children.add(primary);
+  let usedPrimary = false;
+
+  const takeChild = async () => {
+    if (!usedPrimary && primary.isConnected()) {
+      usedPrimary = true;
+      return primary;
+    }
+    const child = await launchOne();
+    children.add(child);
+    return child;
+  };
+
+  return new Proxy(primary, {
+    get(target, prop, receiver) {
+      if (prop === "newContext") {
+        return async (ctxOptions?: BrowserContextOptions) => {
+          const child = await takeChild();
+          const ctx = await child.newContext(ctxOptions);
+          const origClose = ctx.close.bind(ctx);
+          ctx.close = async (reason) => {
+            try {
+              await origClose(reason);
+            } finally {
+              children.delete(child);
+              await child.close().catch(() => {});
+            }
+          };
+          return ctx;
+        };
+      }
+      if (prop === "newPage") {
+        return async (ctxOptions?: BrowserContextOptions) => {
+          const child = await takeChild();
+          const page = await child.newPage(ctxOptions);
+          const origClose = page.close.bind(page);
+          page.close = async (closeOpts) => {
+            try {
+              await origClose(closeOpts);
+            } finally {
+              children.delete(child);
+              await child.close().catch(() => {});
+            }
+          };
+          return page;
+        };
+      }
+      if (prop === "close") {
+        return async () => {
+          const all = [...children];
+          children.clear();
+          await Promise.allSettled(all.map((b) => b.close()));
+        };
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    }
+  });
+}
+
 export function launchBrowser(options: LaunchOptions = {}): Promise<Browser> {
+  if (process.env.OPL_SANDBOX_BROWSER === "1") {
+    return launchSandboxBrowser(options);
+  }
   return chromium.launch({ channel: "chrome", ...options });
 }

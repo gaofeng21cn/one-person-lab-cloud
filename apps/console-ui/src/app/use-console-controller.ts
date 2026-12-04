@@ -427,8 +427,12 @@ export function useConsoleController() {
   });
   const billing: BillingController = billingCapability;
 
+  const requestedUsageKeyId = route?.kind === "customer.api.usage"
+    ? (new URLSearchParams(search).get("keyId")?.trim() || "")
+    : "";
   const gatewayUsageCapability = useGatewayUsageController({
     active: route?.kind === "customer.api.usage",
+    requestedKeyId: requestedUsageKeyId,
     currentSession: () => sessionRef.current,
     friendlyError
   });

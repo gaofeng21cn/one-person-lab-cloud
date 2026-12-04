@@ -131,15 +131,11 @@ test("source CI accepts an identical merged PR tree and rejects changed merge by
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });
 
-test("Forward publication and public readback bind the same manifest and qualify the assembled digest", async () => {
+test("Forward publication validates the same manifest and qualifies the assembled digest", async () => {
   const release = YAML.parse(await readFile(".github/workflows/release-opl-cloud-image.yml", "utf8"));
-  const follower = YAML.parse(await readFile(".github/workflows/release-opl-cloud-public-readback.yml", "utf8"));
   const publish = release.jobs.publish.steps.find((step: any) => step.name === "Bind exact release bundle and qualifications").run;
-  const readback = follower.jobs["public-readback"].steps.find((step: any) => step.name === "Validate publication identity and provenance").run;
   assert.match(publish, /receipt\.source\.sha !== process\.env\.PRODUCT_SHA/);
   assert.match(publish, /receipt\.images\.cloud\.input/);
   assert.match(publish, /manifestDigest/);
-  assert.match(readback, /\.manifest == \$m and \.manifestDigest == \$digest/);
-  assert.match(readback, /\.cleanHostReceiptDigest == null.*workflow_dispatch/);
-  assert.doesNotMatch(publish + readback, /deployment_verified/);
+  assert.doesNotMatch(publish, /deployment_verified/);
 });

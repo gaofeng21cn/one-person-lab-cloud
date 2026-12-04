@@ -547,7 +547,13 @@ function ApiOverview({ controller }: { controller: ConsoleController }) {
   return <div className="api-overview" data-slide="C-API-01">
     <section className="spend-strip"><div><WalletCards aria-hidden size={19} /><span>可用余额</span><strong>{wallet ? formatUsdMicros(wallet.usdMicros) : "暂不可用"}</strong></div><div><CircleDollarSign aria-hidden size={19} /><span>本月实际费用</span><strong>{usage ? formatUsdMicros(usage.totalActualCostUsdMicros) : "暂不可用"}</strong></div><div><Server aria-hidden size={19} /><span>本月请求次数</span><strong>{usage ? formatCount(usage.totalRequests) : "暂不可用"}</strong></div></section>
     <section className="panel gateway-detail">
-      <div className="panel-title"><h2>API 地址</h2></div>
+      <div className="panel-title">
+        <h2>API 地址</h2>
+        <div className="panel-actions">
+          <Button onClick={() => controller.navigate("/console/api/keys")} size="sm" variant="outline">管理 API 密钥</Button>
+          <Button onClick={() => controller.navigate("/console/api/usage")} size="sm" variant="ghost">查看调用明细<ArrowRight aria-hidden size={15} /></Button>
+        </div>
+      </div>
       <SourceState emptyTitle="API 地址暂不可用" error={gatewayAccountRead.endpoint.error} errorDescription="暂时无法读取 API 地址，请稍后重试。" loading={gatewayAccountRead.endpoint.loading} onRetry={() => void gatewayAccountRead.refresh()} source={endpointSource} unavailableDescription="暂时无法读取 API 地址，请稍后重试。" unavailableTitle="API 地址暂不可用">
         {(endpoint) => <div className="api-endpoint-row"><div><span>OpenAI 兼容地址</span><code>{endpoint.baseUrl}</code></div><Button aria-label="复制 API 地址" disabled={!endpoint.baseUrl} onClick={() => void controller.copyText(endpoint.baseUrl, "API 地址已复制")} size="sm" title="复制 API 地址" uniform variant="outline"><Copy aria-hidden size={16} /></Button></div>}
       </SourceState>
@@ -566,7 +572,7 @@ function ApiPage({ controller, route }: { controller: ConsoleController; route: 
       content = <GatewayUsagePage controller={controller.gatewayUsage} onCopyRequestId={(requestId) => void controller.copyText(requestId, "请求 ID 已复制")} onOpenKeys={() => controller.navigate("/console/api/keys")} />;
       break;
     case "customer.api.keys":
-      content = <KeysPanel cacheScopeKey={consoleSessionCacheKey(controller.session)} refreshNonce={controller.refreshNonce} csrfToken={controller.session?.csrfToken || ""} endpoint={controller.gatewayAccountRead.endpoint} refreshEndpoint={controller.gatewayAccountRead.refresh} />;
+      content = <KeysPanel cacheScopeKey={consoleSessionCacheKey(controller.session)} refreshNonce={controller.refreshNonce} csrfToken={controller.session?.csrfToken || ""} endpoint={controller.gatewayAccountRead.endpoint} onOpenUsage={(keyId) => controller.navigate(`/console/api/usage?keyId=${encodeURIComponent(keyId)}`)} refreshEndpoint={controller.gatewayAccountRead.refresh} />;
       break;
     default:
       return assertNever(route);

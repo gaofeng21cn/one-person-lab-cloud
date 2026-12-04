@@ -697,3 +697,94 @@ func TestPersonalKeySearchRespectsNativeUTF8ByteLimit(t *testing.T) {
 		t.Fatalf("oversize search reached native truncation: code=%v reads=%d before=%d", status.Code(err), keyReads.Load(), before)
 	}
 }
+
+func TestPersonalKeySpendEnrichmentAndAllKeyUsageAggregation(t *testing.T) {
+	client, tenant, _ := gatewayProductSystemWithUpstream(t, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Header.Get("Authorization") != "Bearer user-token" {
+			w.WriteHeader(401)
+			return true
+		}
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/keys":
+			second := personalKeyPayload()
+			second["id"] = 72
+			second["name"] = "unlimited-cli-key"
+			second["quota"] = 0
+			second["quota_used"] = 0
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"items": []any{personalKeyPayload(), second}, "total": 2, "page": 1, "page_size": 20, "pages": 1}})
+			return true
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/keys/71":
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": personalKeyPayload()})
+			return true
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/usage/dashboard/api-keys-usage":
+			var req struct {
+				APIKeyIDs []int64 `json:"api_key_ids"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			stats := map[string]any{}
+			for _, id := range req.APIKeyIDs {
+				if id == 71 {
+					stats["71"] = map[string]any{"api_key_id": 71, "today_actual_cost": "0.15", "total_actual_cost": "3.4567899"}
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"stats": stats}})
+			return true
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/usage":
+			q := r.URL.Query()
+			if q.Get("timezone") != "Asia/Shanghai" || q.Get("start_date") == "" || q.Get("end_date") == "" {
+				w.WriteHeader(400)
+				return true
+			}
+			secondUsage := personalUsagePayload()
+			secondUsage["api_key_id"] = 72
+			secondUsage["request_id"] = "request-72"
+			secondUsage["actual_cost"] = "0.5"
+			items := []any{personalUsagePayload(), secondUsage}
+			if q.Get("api_key_id") == "71" {
+				items = []any{personalUsagePayload()}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"items": items, "total": len(items), "page": 1, "page_size": 20, "pages": 1}})
+			return true
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/usage/stats":
+			totalCost := "0.6250019"
+			totalReq := 2
+			if r.URL.Query().Get("api_key_id") == "71" {
+				totalCost = "0.1250019"
+				totalReq = 1
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"total_requests": totalReq, "total_input_tokens": 34, "total_output_tokens": 6, "total_tokens": 40, "total_actual_cost": totalCost}})
+			return true
+		default:
+			return false
+		}
+	})
+	raw, _ := login(t, tenant)
+	call := &api.CallContext{SessionId: proto.String(owneridentity.SessionReference(raw))}
+
+	keysPage, err := client.ListPersonalGatewayKeys(t.Context(), &api.ListPersonalGatewayKeysRpcRequest{Context: call, Page: 1, PageSize: 20})
+	if err != nil {
+		t.Fatalf("ListPersonalGatewayKeys: %v", err)
+	}
+	if len(keysPage.Items) != 2 || keysPage.Items[0].TodayActualCostUsdMicros == nil || keysPage.Items[0].GetTodayActualCostUsdMicros() != 150000 || keysPage.Items[0].GetTotalActualCostUsdMicros() != 3456789 {
+		t.Fatalf("unexpected key 71 spend enrichment: %v", keysPage.Items[0])
+	}
+	if keysPage.Items[1].TodayActualCostUsdMicros == nil || keysPage.Items[1].GetTodayActualCostUsdMicros() != 0 || keysPage.Items[1].GetTotalActualCostUsdMicros() != 0 {
+		t.Fatalf("absent key in stats map should default to 0 micros: %v", keysPage.Items[1])
+	}
+
+	allUsage, err := client.ListPersonalGatewayUsage(t.Context(), &api.ListPersonalGatewayUsageRpcRequest{Context: call, Page: 1, PageSize: 20, Period: "month"})
+	if err != nil || allUsage.GetTotal() != 2 || len(allUsage.GetItems()) != 2 || allUsage.GetItems()[1].GetApiKeyId() != "72" {
+		t.Fatalf("ListPersonalGatewayUsage(all): page=%v err=%v", allUsage, err)
+	}
+
+	allSummary, err := client.GetPersonalGatewayUsageSummary(t.Context(), &api.GetPersonalGatewayUsageSummaryRpcRequest{Context: call, Period: "month"})
+	if err != nil || allSummary.GetTotalRequests() != 2 || allSummary.GetTotalActualCostUsdMicros() != 625001 {
+		t.Fatalf("GetPersonalGatewayUsageSummary(all): summary=%v err=%v", allSummary, err)
+	}
+
+	filteredUsage, err := client.ListPersonalGatewayUsage(t.Context(), &api.ListPersonalGatewayUsageRpcRequest{Context: call, KeyId: proto.String("71"), Page: 1, PageSize: 20, Period: "month"})
+	if err != nil || filteredUsage.GetTotal() != 1 || filteredUsage.GetItems()[0].GetApiKeyId() != "71" {
+		t.Fatalf("ListPersonalGatewayUsage(key=71): page=%v err=%v", filteredUsage, err)
+	}
+}
+
