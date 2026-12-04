@@ -467,14 +467,6 @@ func TestOIDCRefreshTokenRotationAndPureOAuthCompatibility(t *testing.T) {
 	if err != nil || rotated.GetAccessToken() == "" || rotated.GetRefreshToken() == "" || rotated.GetRefreshToken() == first.GetRefreshToken() || rotated.GetScope() != "profile" || rotated.GetIdToken() != "" {
 		t.Fatalf("refresh rotation failed: resp=%+v err=%v", rotated, err)
 	}
-	if _, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
-		GrantType:    "refresh_token",
-		ClientId:     "mcp-oauth",
-		ClientSecret: "mcp-oauth-secret",
-		RefreshToken: first.GetRefreshToken(),
-	}); status.Code(err) != codes.PermissionDenied {
-		t.Fatalf("refresh token replay expected PermissionDenied, got %v", err)
-	}
 	uinfo, err := svc.GetOIDCUserInfo(ctx, &api.GetOIDCUserInfoRpcRequest{AccessToken: rotated.GetAccessToken()})
 	if err != nil || uinfo.GetSub() != "3003" || uinfo.GetOplRole() != "pro" {
 		t.Fatalf("rotated access token UserInfo failed: resp=%+v err=%v", uinfo, err)
@@ -489,28 +481,75 @@ func TestOIDCRefreshTokenRotationAndPureOAuthCompatibility(t *testing.T) {
 	if err != nil || secondRotation.GetRefreshToken() == "" || secondRotation.GetScope() != "profile" || secondRotation.GetIdToken() != "" {
 		t.Fatalf("second refresh rotation failed: resp=%+v err=%v", secondRotation, err)
 	}
+	// Replaying an already-consumed refresh token must be denied and revoke the active family descendant.
 	if _, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
 		GrantType:    "refresh_token",
 		ClientId:     "mcp-oauth",
 		ClientSecret: "mcp-oauth-secret",
-		RefreshToken: secondRotation.GetRefreshToken(),
-		Scope:        "email",
-	}); status.Code(err) != codes.InvalidArgument {
-		t.Fatalf("refresh scope escalation expected InvalidArgument, got %v", err)
+		RefreshToken: first.GetRefreshToken(),
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("refresh token replay expected PermissionDenied, got %v", err)
 	}
-	backend.SetEntitlement(3003, "mailx_web", MemoryOIDCEntitlement{Enabled: false})
 	if _, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
 		GrantType:    "refresh_token",
 		ClientId:     "mcp-oauth",
 		ClientSecret: "mcp-oauth-secret",
 		RefreshToken: secondRotation.GetRefreshToken(),
 	}); status.Code(err) != codes.PermissionDenied {
-		t.Fatalf("refresh after entitlement revocation expected PermissionDenied, got %v", err)
+		t.Fatalf("family descendant after refresh replay expected PermissionDenied, got %v", err)
 	}
-	backend.SetEntitlement(3003, "mailx_web", MemoryOIDCEntitlement{
-		Enabled: true,
-		Role:    "pro",
-	})
+
+	// Issue fresh offline tokens to verify scope escalation and entitlement revocation independently.
+	for _, check := range []string{"scope_escalation", "entitlement_revocation"} {
+		freshAuth, err := svc.AuthorizeOIDCRequest(ctx, &api.AuthorizeOIDCRequestRpcRequest{
+			SessionId:           &cookie,
+			ClientId:            "mcp-oauth",
+			RedirectUri:         "https://mcp.example.test/oauth/callback",
+			ResponseType:        "code",
+			Scope:               "profile offline_access",
+			CodeChallenge:       pkceS256Challenge(verifier),
+			CodeChallengeMethod: "S256",
+		})
+		if err != nil || !freshAuth.GetAllowed() {
+			t.Fatalf("%s auth failed: resp=%+v err=%v", check, freshAuth, err)
+		}
+		freshTok, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+			GrantType:    "authorization_code",
+			Code:         freshAuth.GetCode(),
+			ClientId:     "mcp-oauth",
+			ClientSecret: "mcp-oauth-secret",
+			RedirectUri:  "https://mcp.example.test/oauth/callback",
+			CodeVerifier: verifier,
+		})
+		if err != nil || freshTok.GetRefreshToken() == "" {
+			t.Fatalf("%s initial exchange failed: resp=%+v err=%v", check, freshTok, err)
+		}
+		if check == "scope_escalation" {
+			if _, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+				GrantType:    "refresh_token",
+				ClientId:     "mcp-oauth",
+				ClientSecret: "mcp-oauth-secret",
+				RefreshToken: freshTok.GetRefreshToken(),
+				Scope:        "email",
+			}); status.Code(err) != codes.InvalidArgument {
+				t.Fatalf("refresh scope escalation expected InvalidArgument, got %v", err)
+			}
+		} else {
+			backend.SetEntitlement(3003, "mailx_web", MemoryOIDCEntitlement{Enabled: false})
+			if _, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+				GrantType:    "refresh_token",
+				ClientId:     "mcp-oauth",
+				ClientSecret: "mcp-oauth-secret",
+				RefreshToken: freshTok.GetRefreshToken(),
+			}); status.Code(err) != codes.PermissionDenied {
+				t.Fatalf("refresh after entitlement revocation expected PermissionDenied, got %v", err)
+			}
+			backend.SetEntitlement(3003, "mailx_web", MemoryOIDCEntitlement{
+				Enabled: true,
+				Role:    "pro",
+			})
+		}
+	}
 
 	mailxResp, err := svc.AuthorizeOIDCRequest(ctx, &api.AuthorizeOIDCRequestRpcRequest{
 		SessionId:           &cookie,
@@ -617,5 +656,126 @@ func TestOIDCUtf8DisplayNameInTokensAndUserInfo(t *testing.T) {
 	}
 	if uinfo.GetName() != "高峰" {
 		t.Fatalf("userinfo name = %q, want %q", uinfo.GetName(), "高峰")
+	}
+}
+
+func TestOIDCScopeMinimizationRevokedSessionAndRefreshReplayFamilyRevocation(t *testing.T) {
+	svc, backend, _ := testOIDCServiceSetup(t)
+	// Allow offline_access on mailx-web for family replay verification
+	cfg := svc.oidcProvider.clients["mailx-web"]
+	cfg.Scopes = append(cfg.Scopes, "offline_access")
+	svc.oidcProvider.clients["mailx-web"] = cfg
+
+	ctx := ownerservice.WithPeerOwner(context.Background(), owneridentity.ConsoleBFF)
+	backend.PutSubject(MemoryOIDCSubject{
+		Profile: OIDCSubjectProfile{
+			ActorID:           3003,
+			Email:             "min@example.test",
+			Name:              "Minimal Scope",
+			PreferredUsername: "minuser",
+		},
+		Active:  true,
+		Segment: segmentExternalCommercial,
+	})
+	backend.SetEntitlement(3003, "mailx_web", MemoryOIDCEntitlement{Enabled: true, Role: "user"})
+	backend.PutSession("cookie-min", 3003)
+
+	verifier := "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk-min-scope-test"
+	cookie := "cookie-min"
+	authMin, err := svc.AuthorizeOIDCRequest(ctx, &api.AuthorizeOIDCRequestRpcRequest{
+		SessionId:           &cookie,
+		ClientId:            "mailx-web",
+		RedirectUri:         "https://mail.example.test/api/v1/auth/oidc/callback",
+		ResponseType:        "code",
+		Scope:               "openid offline_access",
+		Nonce:               "nn-min",
+		CodeChallenge:       pkceS256Challenge(verifier),
+		CodeChallengeMethod: "S256",
+	})
+	if err != nil || !authMin.GetAllowed() {
+		t.Fatalf("AuthorizeOIDCRequest(openid) failed: %+v %v", authMin, err)
+	}
+	tokMin, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "authorization_code",
+		Code:         authMin.GetCode(),
+		ClientId:     "mailx-web",
+		ClientSecret: "super-secret-mailx-client",
+		RedirectUri:  "https://mail.example.test/api/v1/auth/oidc/callback",
+		CodeVerifier: verifier,
+	})
+	if err != nil {
+		t.Fatalf("ExchangeOIDCCode(openid) failed: %v", err)
+	}
+	parts := strings.Split(tokMin.GetIdToken(), ".")
+	payloadRaw, _ := base64.RawURLEncoding.DecodeString(parts[1])
+	var claims map[string]any
+	_ = json.Unmarshal(payloadRaw, &claims)
+	if _, hasEmail := claims["email"]; hasEmail {
+		t.Fatalf("expected email omitted for scope=openid, got %+v", claims)
+	}
+	if _, hasName := claims["name"]; hasName {
+		t.Fatalf("expected name omitted for scope=openid, got %+v", claims)
+	}
+	uinfo, err := svc.GetOIDCUserInfo(ctx, &api.GetOIDCUserInfoRpcRequest{AccessToken: tokMin.GetAccessToken()})
+	if err != nil {
+		t.Fatalf("GetOIDCUserInfo(openid) failed: %v", err)
+	}
+	if uinfo.GetEmail() != "" || uinfo.GetName() != "" || uinfo.GetPreferredUsername() != "" {
+		t.Fatalf("expected PII omitted in UserInfo for scope=openid, got %+v", uinfo)
+	}
+
+	// Rotate refresh token once -> rt1 consumed, rt2 issued
+	rt1 := tokMin.GetRefreshToken()
+	rotResp, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "refresh_token",
+		ClientId:     "mailx-web",
+		ClientSecret: "super-secret-mailx-client",
+		RefreshToken: rt1,
+	})
+	if err != nil {
+		t.Fatalf("refresh rotation failed: %v", err)
+	}
+	rt2 := rotResp.GetRefreshToken()
+	// Replay rt1 -> must fail AND revoke rt2 in the same family!
+	if _, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "refresh_token",
+		ClientId:     "mailx-web",
+		ClientSecret: "super-secret-mailx-client",
+		RefreshToken: rt1,
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected PermissionDenied on rt1 replay, got %v", err)
+	}
+	if _, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "refresh_token",
+		ClientId:     "mailx-web",
+		ClientSecret: "super-secret-mailx-client",
+		RefreshToken: rt2,
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected rt2 revoked after family replay, got %v", err)
+	}
+
+	// Issue code, then revoke Console session before exchange -> must fail with PermissionDenied
+	authRevoked, err := svc.AuthorizeOIDCRequest(ctx, &api.AuthorizeOIDCRequestRpcRequest{
+		SessionId:           &cookie,
+		ClientId:            "mailx-web",
+		RedirectUri:         "https://mail.example.test/api/v1/auth/oidc/callback",
+		ResponseType:        "code",
+		Scope:               "openid profile email",
+		CodeChallenge:       pkceS256Challenge(verifier),
+		CodeChallengeMethod: "S256",
+	})
+	if err != nil || !authRevoked.GetAllowed() {
+		t.Fatalf("AuthorizeOIDCRequest failed: %v", err)
+	}
+	backend.DeleteSession(cookie)
+	if _, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "authorization_code",
+		Code:         authRevoked.GetCode(),
+		ClientId:     "mailx-web",
+		ClientSecret: "super-secret-mailx-client",
+		RedirectUri:  "https://mail.example.test/api/v1/auth/oidc/callback",
+		CodeVerifier: verifier,
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected PermissionDenied when session logged out before code exchange, got %v", err)
 	}
 }

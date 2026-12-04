@@ -352,3 +352,12 @@ func TestConsoleBFFOIDCRoutesSecurityAndFlows(t *testing.T) {
 		t.Fatalf("expected 503 oidc_unconfigured, got %d: %s", unconfRec.Code, unconfRec.Body.String())
 	}
 }
+
+func TestParseBasicClientCredentialsPreservesPlusAndCaseInsensitiveScheme(t *testing.T) {
+	secretWithPlus := "sec+ret/123=="
+	hdr := "basic " + base64.StdEncoding.EncodeToString([]byte("mailx-web:"+secretWithPlus))
+	id, secret, ok := parseBasicClientCredentials(hdr)
+	if !ok || id != "mailx-web" || secret != secretWithPlus {
+		t.Fatalf("got ok=%v id=%q secret=%q, want secret=%q", ok, id, secret, secretWithPlus)
+	}
+}

@@ -306,21 +306,23 @@ function sortKeyItems(items: readonly GatewayKeySummaryDTO[], field: TableSortFi
 function SortHeader({
   activeField,
   activeOrder,
+  disabled = false,
   field,
   label,
   onToggle
 }: {
   activeField: TableSortField;
   activeOrder: SortOrder;
+  disabled?: boolean;
   field: TableSortField;
   label: string;
   onToggle: (field: TableSortField) => void;
 }) {
-  const isActive = activeField === field;
+  const isActive = !disabled && activeField === field;
   const ariaSort = isActive ? (activeOrder === "asc" ? "ascending" : "descending") : "none";
   return (
     <th aria-sort={ariaSort}>
-      <button className={`keys-th-sort${isActive ? " is-active" : ""}`} onClick={() => onToggle(field)} type="button">
+      <button className={`keys-th-sort${isActive ? " is-active" : ""}`} disabled={disabled} onClick={() => onToggle(field)} title={disabled ? "多页列表仅支持按服务端字段全局排序" : undefined} type="button">
         <span>{label}</span>
         {isActive ? (
           activeOrder === "asc" ? <ArrowUp aria-hidden="true" size={13} /> : <ArrowDown aria-hidden="true" size={13} />
@@ -852,6 +854,10 @@ export function KeysPanel({
     );
   };
 
+  const multiPage = pages > 1;
+  const effectiveSortField: TableSortField = multiPage && !isServerSortField(tableSort.field) ? query.sortBy : tableSort.field;
+  const effectiveSortOrder: SortOrder = multiPage && !isServerSortField(tableSort.field) ? query.sortOrder : tableSort.order;
+
   const renderFilters = () => (
     <form className="keys-filters" onSubmit={submitSearch}>
       <Field label="搜索 API 密钥" maxLength={100} onChange={(event) => changeFilter("search", event.currentTarget.value)} placeholder="输入密钥名称" value={query.search} />
@@ -859,17 +865,19 @@ export function KeysPanel({
       <Select label="服务分组" onChange={(value) => changeFilter("groupId", value)} options={[{ value: "", label: "全部服务分组" }, { value: "0", label: "未分组" }, ...groups.map((group) => ({ value: group.id, label: group.name, description: groupMetadataLabel(group) }))]} value={query.groupId} />
       <Select
         label="排序"
-        onChange={(value) => applySort(value as TableSortField, tableSort.order)}
+        onChange={(value) => applySort(value as TableSortField, effectiveSortOrder)}
         options={[
           { value: "createdAt", label: "创建时间" },
-          { value: "totalActualCost", label: "累计消费" },
-          { value: "quota", label: "配额上限" },
+          ...(multiPage ? [] : [
+            { value: "totalActualCost", label: "累计消费" },
+            { value: "quota", label: "配额上限" }
+          ]),
           { value: "name", label: "名称" },
           { value: "expiresAt", label: "过期时间" },
           { value: "status", label: "状态" },
           { value: "lastUsedAt", label: "最近使用" }
         ]}
-        value={tableSort.field}
+        value={effectiveSortField}
       />
       <Select
         label="顺序"
@@ -1186,19 +1194,21 @@ export function KeysPanel({
         >
           {(data) => {
             const singlePageLoaded = data.pages <= 1 && data.items.length >= data.total;
-            const displayedItems = sortKeyItems(data.items, tableSort.field, tableSort.order, !singlePageLoaded);
+            const activeField: TableSortField = !singlePageLoaded && !isServerSortField(tableSort.field) ? query.sortBy : tableSort.field;
+            const activeOrder: SortOrder = !singlePageLoaded && !isServerSortField(tableSort.field) ? query.sortOrder : tableSort.order;
+            const displayedItems = sortKeyItems(data.items, activeField, activeOrder, !singlePageLoaded);
             return (
               <>
                 <div className="table-wrap keys-table-wrap">
                   <table className="keys-table">
                     <thead>
                       <tr>
-                        <SortHeader activeField={tableSort.field} activeOrder={tableSort.order} field="name" label="名称" onToggle={toggleColumnSort} />
-                        <SortHeader activeField={tableSort.field} activeOrder={tableSort.order} field="status" label="状态" onToggle={toggleColumnSort} />
-                        <SortHeader activeField={tableSort.field} activeOrder={tableSort.order} field="totalActualCost" label="累计 / 今日消费" onToggle={toggleColumnSort} />
-                        <SortHeader activeField={tableSort.field} activeOrder={tableSort.order} field="quota" label="配额上限" onToggle={toggleColumnSort} />
-                        <SortHeader activeField={tableSort.field} activeOrder={tableSort.order} field="expiresAt" label="有效期" onToggle={toggleColumnSort} />
-                        <SortHeader activeField={tableSort.field} activeOrder={tableSort.order} field="lastUsedAt" label="最近使用" onToggle={toggleColumnSort} />
+                        <SortHeader activeField={activeField} activeOrder={activeOrder} field="name" label="名称" onToggle={toggleColumnSort} />
+                        <SortHeader activeField={activeField} activeOrder={activeOrder} field="status" label="状态" onToggle={toggleColumnSort} />
+                        <SortHeader activeField={activeField} activeOrder={activeOrder} disabled={!singlePageLoaded} field="totalActualCost" label="累计 / 今日消费" onToggle={toggleColumnSort} />
+                        <SortHeader activeField={activeField} activeOrder={activeOrder} disabled={!singlePageLoaded} field="quota" label="配额上限" onToggle={toggleColumnSort} />
+                        <SortHeader activeField={activeField} activeOrder={activeOrder} field="expiresAt" label="有效期" onToggle={toggleColumnSort} />
+                        <SortHeader activeField={activeField} activeOrder={activeOrder} field="lastUsedAt" label="最近使用" onToggle={toggleColumnSort} />
                         <th>操作</th>
                       </tr>
                     </thead>

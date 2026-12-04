@@ -173,7 +173,7 @@ export async function readInstallationBundle(bundleDir, suppliedContract) {
     }
     const forward = !isCandidate && manifest.schemaVersion === 5;
     const mapping = isCandidate ? manifest.assets : forward ? [...manifest.assets, ...manifest.binaries] : manifest.assetDigests;
-    if (mapping && mapping.some((asset, i) => asset.name !== assets[i].name || asset.sha256 !== assets[i].sha256)) fail();
+    if (mapping && (mapping.length !== assets.length || mapping.some((asset, i) => asset.name !== assets[i].name || asset.sha256 !== assets[i].sha256))) fail();
     const imageRef = isCandidate || forward ? manifest.cloudImage.indexRef : manifest.candidate.image.ref;
     const source = isCandidate ? manifest.product : manifest.source;
     return { manifest, imageRef, sourceSha: source.sha, sourceTree: source.tree, assets };

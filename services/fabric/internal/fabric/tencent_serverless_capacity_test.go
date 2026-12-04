@@ -153,3 +153,21 @@ func TestServerlessCapacityDiskConfigQuota(t *testing.T) {
 		})
 	}
 }
+
+func TestServerlessCapacityRejectsNonPositiveStorageSize(t *testing.T) {
+	const zone = "na-siliconvalley-1"
+	p := &TencentServerlessProvider{env: func(string) string { return "registry.example/opl-cloud:dev" }}
+	nodes := []corev1.Node{readySuperNode(map[string]string{tencentSuperNodeZoneNameLabel: zone})}
+	for _, sizeGB := range []int32{0, -10} {
+		client := fake.NewSimpleClientset()
+		placement := ServerlessPlacement{
+			Target:  TencentServerlessTarget{Region: "na-siliconvalley", Namespace: "workspaces", Zones: []string{zone}},
+			Package: TencentServerlessPackage{CPU: 2, MemoryGB: 4, StorageSizeGB: sizeGB},
+		}
+		got, err := p.checkServerlessCapacityZones(t.Context(), placement, client, nodes, nil, nil)
+		want := []ServerlessCapacityZone{{Zone: zone, Available: false}}
+		if err != nil || !slices.Equal(got, want) || len(client.Actions()) != 0 {
+			t.Fatalf("sizeGB=%d got=%v err=%v actions=%d", sizeGB, got, err, len(client.Actions()))
+		}
+	}
+}
