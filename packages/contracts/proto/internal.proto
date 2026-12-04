@@ -2209,6 +2209,7 @@ message AuthorizeOIDCRequestRpcRequest {
  string nonce = 7;
  string code_challenge = 8;
  string code_challenge_method = 9;
+ string access_type = 10;
 }
 
 message AuthorizeOIDCResponse {
@@ -2227,6 +2228,8 @@ message ExchangeOIDCCodeRpcRequest {
  string client_secret = 4;
  string redirect_uri = 5;
  string code_verifier = 6;
+ string refresh_token = 7;
+ string scope = 8;
 }
 
 message ExchangeOIDCCodeResponse {
@@ -2235,6 +2238,7 @@ message ExchangeOIDCCodeResponse {
  int64 expires_in = 3;
  string id_token = 4;
  string scope = 5;
+ string refresh_token = 6;
 }
 
 message GetOIDCUserInfoRpcRequest {

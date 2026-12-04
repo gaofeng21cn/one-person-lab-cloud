@@ -14,10 +14,11 @@ import (
 	api "opl-cloud/packages/contracts/go/api"
 )
 
-const oidcTokenMaxBodyBytes = 8192
+const oidcTokenMaxBodyBytes = 16384
 
 func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /.well-known/openid-configuration", s.oidcDiscoveryHandler)
+	mux.HandleFunc("GET /.well-known/oauth-authorization-server", s.oidcDiscoveryHandler)
 	mux.HandleFunc("GET /.well-known/jwks.json", s.oidcJWKSHandler)
 	mux.HandleFunc("GET /oauth2/authorize", s.oidcAuthorizeHandler)
 	mux.HandleFunc("POST /oauth2/token", s.oidcTokenHandler)
@@ -26,6 +27,7 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 
 func (s *Server) oidcDiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 	publisherRequestID(r)
+	w.Header().Set("Access-Control-Allow-Origin", "*")
 	if r.URL.RawQuery != "" {
 		writeError(w, http.StatusBadRequest, "invalid_request", "query parameters are not accepted")
 		return
@@ -59,6 +61,7 @@ func (s *Server) oidcDiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) oidcJWKSHandler(w http.ResponseWriter, r *http.Request) {
 	publisherRequestID(r)
+	w.Header().Set("Access-Control-Allow-Origin", "*")
 	if r.URL.RawQuery != "" {
 		writeError(w, http.StatusBadRequest, "invalid_request", "query parameters are not accepted")
 		return
@@ -114,14 +117,14 @@ func (s *Server) oidcAuthorizeHandler(w http.ResponseWriter, r *http.Request) {
 	nonce, ok6 := hasSingleQueryParam(q, "nonce")
 	codeChallenge, ok7 := hasSingleQueryParam(q, "code_challenge")
 	codeChallengeMethod, ok8 := hasSingleQueryParam(q, "code_challenge_method")
-	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || !ok7 || !ok8 {
+	accessType, ok9 := hasSingleQueryParam(q, "access_type")
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || !ok7 || !ok8 || !ok9 {
 		writeError(w, http.StatusBadRequest, "invalid_request", "duplicate OAuth2 authorization parameters are not allowed")
 		return
 	}
 	if strings.TrimSpace(clientID) == "" || strings.TrimSpace(redirectURI) == "" ||
-		responseType != "code" || codeChallengeMethod != "S256" || strings.TrimSpace(codeChallenge) == "" ||
-		!slices.ContainsOIDCScopeOpenID(scope) {
-		writeError(w, http.StatusBadRequest, "invalid_request", "valid client_id, redirect_uri, response_type=code, scope containing openid, and PKCE S256 challenge are required")
+		responseType != "code" || codeChallengeMethod != "S256" || strings.TrimSpace(codeChallenge) == "" {
+		writeError(w, http.StatusBadRequest, "invalid_request", "valid client_id, redirect_uri, response_type=code, and PKCE S256 challenge are required")
 		return
 	}
 
@@ -134,6 +137,7 @@ func (s *Server) oidcAuthorizeHandler(w http.ResponseWriter, r *http.Request) {
 		Nonce:               nonce,
 		CodeChallenge:       codeChallenge,
 		CodeChallengeMethod: codeChallengeMethod,
+		AccessType:          accessType,
 	}
 	if cookie, err := r.Cookie(SessionCookieName); err == nil && strings.TrimSpace(cookie.Value) != "" {
 		rawCookie := strings.TrimSpace(cookie.Value)
@@ -195,24 +199,11 @@ func (s *Server) oidcAuthorizeHandler(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, target.String(), http.StatusFound)
 }
 
-func (ns oidcScopeHelper) ContainsOIDCScopeOpenID(scope string) bool {
-	for _, item := range strings.Fields(scope) {
-		if item == "openid" {
-			return true
-		}
-	}
-	return false
-}
-
-type oidcScopeHelper struct{}
-
-var slices oidcScopeHelper
-
 func parseBasicClientCredentials(authHeader string) (clientID, clientSecret string, ok bool) {
-	encoded, found := strings.CutPrefix(authHeader, "Basic ")
-	if !found {
+	if len(authHeader) < 6 || !strings.EqualFold(authHeader[:6], "Basic ") {
 		return "", "", false
 	}
+	encoded := authHeader[6:]
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
 	if err != nil {
 		return "", "", false
@@ -290,6 +281,8 @@ func (s *Server) oidcTokenHandler(w http.ResponseWriter, r *http.Request) {
 		ClientSecret: clientSecret,
 		RedirectUri:  form.Get("redirect_uri"),
 		CodeVerifier: form.Get("code_verifier"),
+		RefreshToken: form.Get("refresh_token"),
+		Scope:        form.Get("scope"),
 	})
 	clientSecret = ""
 	if err != nil {
@@ -314,13 +307,19 @@ func (s *Server) oidcTokenHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	response := map[string]any{
 		"access_token": resp.GetAccessToken(),
 		"token_type":   resp.GetTokenType(),
 		"expires_in":   resp.GetExpiresIn(),
-		"id_token":     resp.GetIdToken(),
 		"scope":        resp.GetScope(),
-	})
+	}
+	if resp.GetIdToken() != "" {
+		response["id_token"] = resp.GetIdToken()
+	}
+	if resp.GetRefreshToken() != "" {
+		response["refresh_token"] = resp.GetRefreshToken()
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (s *Server) oidcUserInfoHandler(w http.ResponseWriter, r *http.Request) {
@@ -340,9 +339,13 @@ func (s *Server) oidcUserInfoHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_token", "Bearer access token required")
 		return
 	}
-	bearer, ok := strings.CutPrefix(authHeaders[0], "Bearer ")
-	bearer = strings.TrimSpace(bearer)
-	if !ok || bearer == "" || strings.ContainsAny(bearer, " \t\r\n") {
+	if len(authHeaders[0]) < 7 || !strings.EqualFold(authHeaders[0][:7], "Bearer ") {
+		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		writeError(w, http.StatusUnauthorized, "invalid_token", "valid Bearer access token required")
+		return
+	}
+	bearer := strings.TrimSpace(authHeaders[0][7:])
+	if bearer == "" || strings.ContainsAny(bearer, " \t\r\n") {
 		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
 		writeError(w, http.StatusUnauthorized, "invalid_token", "valid Bearer access token required")
 		return

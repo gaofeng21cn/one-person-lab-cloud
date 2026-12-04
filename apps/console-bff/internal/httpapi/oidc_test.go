@@ -20,7 +20,9 @@ import (
 
 type oidcTenantProbe struct {
 	api.TenantProductServiceClient
-	unconfigured bool
+	unconfigured  bool
+	lastAuthorize *api.AuthorizeOIDCRequestRpcRequest
+	lastExchange  *api.ExchangeOIDCCodeRpcRequest
 }
 
 func (p *oidcTenantProbe) GetOIDCMetadata(_ context.Context, _ *api.GetOIDCMetadataRpcRequest, _ ...grpc.CallOption) (*api.OIDCMetadataResponse, error) {
@@ -37,9 +39,9 @@ func (p *oidcTenantProbe) GetOIDCMetadata(_ context.Context, _ *api.GetOIDCMetad
 		SubjectTypesSupported:             []string{"public"},
 		IdTokenSigningAlgValuesSupported:  []string{"RS256"},
 		CodeChallengeMethodsSupported:     []string{"S256"},
-		ScopesSupported:                   []string{"openid", "profile", "email"},
+		ScopesSupported:                   []string{"openid", "profile", "email", "offline_access"},
 		TokenEndpointAuthMethodsSupported: []string{"client_secret_basic", "client_secret_post"},
-		GrantTypesSupported:               []string{"authorization_code"},
+		GrantTypesSupported:               []string{"authorization_code", "refresh_token"},
 		ClaimsSupported:                   []string{"iss", "sub", "aud", "email"},
 	}, nil
 }
@@ -59,6 +61,7 @@ func (p *oidcTenantProbe) AuthorizeOIDCRequest(_ context.Context, req *api.Autho
 	if p.unconfigured {
 		return nil, status.Error(codes.FailedPrecondition, "oidc_unconfigured")
 	}
+	p.lastAuthorize = req
 	if req.GetClientId() != "mailx-web" || req.GetRedirectUri() != "https://mail.example.test/api/v1/auth/oidc/callback" {
 		return &api.AuthorizeOIDCResponse{
 			ClientValid:      false,
@@ -88,23 +91,37 @@ func (p *oidcTenantProbe) ExchangeOIDCCode(_ context.Context, req *api.ExchangeO
 	if p.unconfigured {
 		return nil, status.Error(codes.FailedPrecondition, "oidc_unconfigured")
 	}
+	p.lastExchange = req
 	if req.GetClientId() != "mailx-web" || req.GetClientSecret() != "secret-123" {
 		return nil, status.Error(codes.Unauthenticated, "invalid_client")
+	}
+	if req.GetGrantType() == "refresh_token" {
+		if req.GetRefreshToken() != "refresh-token-1" {
+			return nil, status.Error(codes.PermissionDenied, "invalid_grant")
+		}
+		return &api.ExchangeOIDCCodeResponse{
+			AccessToken:  "opaque-access-token-2",
+			TokenType:    "Bearer",
+			ExpiresIn:    3600,
+			Scope:        req.GetScope(),
+			RefreshToken: "refresh-token-2",
+		}, nil
 	}
 	if req.GetCode() != "issued-auth-code-123" {
 		return nil, status.Error(codes.PermissionDenied, "invalid_grant")
 	}
 	return &api.ExchangeOIDCCodeResponse{
-		AccessToken: "opaque-access-token-1",
-		TokenType:   "Bearer",
-		ExpiresIn:   3600,
-		IdToken:     "header.payload.signature",
-		Scope:       "openid profile email",
+		AccessToken:  "opaque-access-token-1",
+		TokenType:    "Bearer",
+		ExpiresIn:    3600,
+		IdToken:      "header.payload.signature",
+		Scope:        "openid profile email offline_access",
+		RefreshToken: "refresh-token-1",
 	}, nil
 }
 
 func (p *oidcTenantProbe) GetOIDCUserInfo(_ context.Context, req *api.GetOIDCUserInfoRpcRequest, _ ...grpc.CallOption) (*api.OIDCUserInfoResponse, error) {
-	if req.GetAccessToken() != "opaque-access-token-1" {
+	if req.GetAccessToken() != "opaque-access-token-1" && req.GetAccessToken() != "opaque-access-token-2" {
 		return nil, status.Error(codes.Unauthenticated, "invalid_token")
 	}
 	st, _ := structpb.NewStruct(map[string]any{"max_accounts": 5})
@@ -144,11 +161,34 @@ func TestConsoleBFFOIDCRoutesSecurityAndFlows(t *testing.T) {
 	if disc["issuer"] != "https://cloud.example.test" {
 		t.Fatalf("unexpected discovery payload: %+v", disc)
 	}
+	rfc8414Rec := httptest.NewRecorder()
+	rfc8414Req := httptest.NewRequest(http.MethodGet, "/.well-known/oauth-authorization-server", nil)
+	handler.ServeHTTP(rfc8414Rec, rfc8414Req)
+	if rfc8414Rec.Code != http.StatusOK ||
+		rfc8414Rec.Header().Get("Access-Control-Allow-Origin") != "*" ||
+		!strings.HasPrefix(rfc8414Rec.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("RFC 8414 discovery response = %d %v %s", rfc8414Rec.Code, rfc8414Rec.Header(), rfc8414Rec.Body.String())
+	}
+	var rfc8414 map[string]any
+	if err := json.Unmarshal(rfc8414Rec.Body.Bytes(), &rfc8414); err != nil {
+		t.Fatalf("decode RFC 8414 discovery: %v", err)
+	}
+	grantTypes, _ := rfc8414["grant_types_supported"].([]any)
+	if len(grantTypes) != 2 || grantTypes[1] != "refresh_token" {
+		t.Fatalf("RFC 8414 grant types = %+v", rfc8414["grant_types_supported"])
+	}
 
 	jwksRec := httptest.NewRecorder()
 	handler.ServeHTTP(jwksRec, httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil))
-	if jwksRec.Code != http.StatusOK || !strings.Contains(jwksRec.Header().Get("Cache-Control"), "max-age=300") {
+	if jwksRec.Code != http.StatusOK ||
+		jwksRec.Header().Get("Access-Control-Allow-Origin") != "*" ||
+		!strings.Contains(jwksRec.Header().Get("Cache-Control"), "max-age=300") {
 		t.Fatalf("jwks expected 200 with Cache-Control, got %d (%s)", jwksRec.Code, jwksRec.Header().Get("Cache-Control"))
+	}
+	unknownWellKnownRec := httptest.NewRecorder()
+	handler.ServeHTTP(unknownWellKnownRec, httptest.NewRequest(http.MethodGet, "/.well-known/does-not-exist", nil))
+	if unknownWellKnownRec.Code != http.StatusNotFound {
+		t.Fatalf("unknown well-known path expected 404, got %d: %s", unknownWellKnownRec.Code, unknownWellKnownRec.Body.String())
 	}
 
 	// 2. Open Redirect defense: invalid redirect_uri MUST return 400 and NO Location header
@@ -182,6 +222,28 @@ func TestConsoleBFFOIDCRoutesSecurityAndFlows(t *testing.T) {
 	handler.ServeHTTP(unauthRec, httptest.NewRequest(http.MethodGet, "/oauth2/authorize?"+validQuery, nil))
 	if unauthRec.Code != http.StatusFound || !strings.HasPrefix(unauthRec.Header().Get("Location"), "/?return_to=") {
 		t.Fatalf("expected 302 to /?return_to=..., got %d (%q)", unauthRec.Code, unauthRec.Header().Get("Location"))
+	}
+	pureOAuthQuery := url.Values{
+		"client_id":             {"mailx-web"},
+		"redirect_uri":          {"https://mail.example.test/api/v1/auth/oidc/callback"},
+		"response_type":         {"code"},
+		"resource":              {"https://mail.example.test/mcp"},
+		"access_type":           {"offline"},
+		"state":                 {strings.Repeat("s", 1500)},
+		"code_challenge":        {"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"},
+		"code_challenge_method": {"S256"},
+	}.Encode()
+	pureOAuthRec := httptest.NewRecorder()
+	handler.ServeHTTP(pureOAuthRec, httptest.NewRequest(http.MethodGet, "/oauth2/authorize?"+pureOAuthQuery, nil))
+	if pureOAuthRec.Code != http.StatusFound {
+		t.Fatalf("pure OAuth authorize expected login redirect, got %d: %s", pureOAuthRec.Code, pureOAuthRec.Body.String())
+	}
+	if probe.lastAuthorize == nil ||
+		probe.lastAuthorize.GetAccessType() != "offline" ||
+		probe.lastAuthorize.GetScope() != "" ||
+		probe.lastAuthorize.GetState() != strings.Repeat("s", 1500) ||
+		!strings.Contains(pureOAuthRec.Header().Get("Location"), "resource") {
+		t.Fatalf("OAuth authorization request was not forwarded intact: %+v", probe.lastAuthorize)
 	}
 
 	// 4. Denied session redirects to redirect_uri with error=access_denied
@@ -225,6 +287,46 @@ func TestConsoleBFFOIDCRoutesSecurityAndFlows(t *testing.T) {
 	handler.ServeHTTP(tokRec, tokReq)
 	if tokRec.Code != http.StatusOK || tokRec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("expected 200 with Cache-Control: no-store from /oauth2/token, got %d: %s", tokRec.Code, tokRec.Body.String())
+	}
+	var tokenPayload map[string]any
+	if err := json.Unmarshal(tokRec.Body.Bytes(), &tokenPayload); err != nil {
+		t.Fatalf("decode authorization-code token response: %v", err)
+	}
+	if tokenPayload["refresh_token"] != "refresh-token-1" || tokenPayload["id_token"] != "header.payload.signature" {
+		t.Fatalf("authorization-code token response = %+v", tokenPayload)
+	}
+	if probe.lastExchange == nil || probe.lastExchange.GetRefreshToken() != "" || probe.lastExchange.GetScope() != "" {
+		t.Fatalf("authorization-code form fields were not forwarded exactly: %+v", probe.lastExchange)
+	}
+
+	refreshForm := url.Values{
+		"grant_type":    {"refresh_token"},
+		"refresh_token": {"refresh-token-1"},
+		"scope":         {"profile email"},
+	}.Encode()
+	refreshReq := httptest.NewRequest(http.MethodPost, "/oauth2/token", strings.NewReader(refreshForm))
+	refreshReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	refreshReq.Header.Set("Authorization", "basic "+base64.StdEncoding.EncodeToString([]byte("mailx-web:secret-123")))
+	refreshRec := httptest.NewRecorder()
+	handler.ServeHTTP(refreshRec, refreshReq)
+	if refreshRec.Code != http.StatusOK {
+		t.Fatalf("refresh token exchange expected 200, got %d: %s", refreshRec.Code, refreshRec.Body.String())
+	}
+	var refreshPayload map[string]any
+	if err := json.Unmarshal(refreshRec.Body.Bytes(), &refreshPayload); err != nil {
+		t.Fatalf("decode refresh token response: %v", err)
+	}
+	if _, present := refreshPayload["id_token"]; present {
+		t.Fatalf("empty id_token must be omitted: %+v", refreshPayload)
+	}
+	if _, present := refreshPayload["refresh_token"]; !present {
+		t.Fatalf("refresh response missing refresh_token: %+v", refreshPayload)
+	}
+	if probe.lastExchange == nil ||
+		probe.lastExchange.GetGrantType() != "refresh_token" ||
+		probe.lastExchange.GetRefreshToken() != "refresh-token-1" ||
+		probe.lastExchange.GetScope() != "profile email" {
+		t.Fatalf("refresh token form fields were not forwarded exactly: %+v", probe.lastExchange)
 	}
 
 	// 7. UserInfo rejects query token and cookies, accepts Bearer token

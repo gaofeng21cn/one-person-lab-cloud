@@ -31754,6 +31754,7 @@ type AuthorizeOIDCRequestRpcRequest struct {
 	Nonce               string                 `protobuf:"bytes,7,opt,name=nonce,proto3" json:"nonce,omitempty"`
 	CodeChallenge       string                 `protobuf:"bytes,8,opt,name=code_challenge,json=codeChallenge,proto3" json:"code_challenge,omitempty"`
 	CodeChallengeMethod string                 `protobuf:"bytes,9,opt,name=code_challenge_method,json=codeChallengeMethod,proto3" json:"code_challenge_method,omitempty"`
+	AccessType          string                 `protobuf:"bytes,10,opt,name=access_type,json=accessType,proto3" json:"access_type,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -31851,6 +31852,13 @@ func (x *AuthorizeOIDCRequestRpcRequest) GetCodeChallengeMethod() string {
 	return ""
 }
 
+func (x *AuthorizeOIDCRequestRpcRequest) GetAccessType() string {
+	if x != nil {
+		return x.AccessType
+	}
+	return ""
+}
+
 type AuthorizeOIDCResponse struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	ClientValid      bool                   `protobuf:"varint,1,opt,name=client_valid,json=clientValid,proto3" json:"client_valid,omitempty"`
@@ -31943,6 +31951,8 @@ type ExchangeOIDCCodeRpcRequest struct {
 	ClientSecret  string                 `protobuf:"bytes,4,opt,name=client_secret,json=clientSecret,proto3" json:"client_secret,omitempty"`
 	RedirectUri   string                 `protobuf:"bytes,5,opt,name=redirect_uri,json=redirectUri,proto3" json:"redirect_uri,omitempty"`
 	CodeVerifier  string                 `protobuf:"bytes,6,opt,name=code_verifier,json=codeVerifier,proto3" json:"code_verifier,omitempty"`
+	RefreshToken  string                 `protobuf:"bytes,7,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"`
+	Scope         string                 `protobuf:"bytes,8,opt,name=scope,proto3" json:"scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -32019,6 +32029,20 @@ func (x *ExchangeOIDCCodeRpcRequest) GetCodeVerifier() string {
 	return ""
 }
 
+func (x *ExchangeOIDCCodeRpcRequest) GetRefreshToken() string {
+	if x != nil {
+		return x.RefreshToken
+	}
+	return ""
+}
+
+func (x *ExchangeOIDCCodeRpcRequest) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
 type ExchangeOIDCCodeResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AccessToken   string                 `protobuf:"bytes,1,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
@@ -32026,6 +32050,7 @@ type ExchangeOIDCCodeResponse struct {
 	ExpiresIn     int64                  `protobuf:"varint,3,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
 	IdToken       string                 `protobuf:"bytes,4,opt,name=id_token,json=idToken,proto3" json:"id_token,omitempty"`
 	Scope         string                 `protobuf:"bytes,5,opt,name=scope,proto3" json:"scope,omitempty"`
+	RefreshToken  string                 `protobuf:"bytes,6,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -32091,6 +32116,13 @@ func (x *ExchangeOIDCCodeResponse) GetIdToken() string {
 func (x *ExchangeOIDCCodeResponse) GetScope() string {
 	if x != nil {
 		return x.Scope
+	}
+	return ""
+}
+
+func (x *ExchangeOIDCCodeResponse) GetRefreshToken() string {
+	if x != nil {
+		return x.RefreshToken
 	}
 	return ""
 }
@@ -57967,7 +57999,7 @@ const file_internal_proto_rawDesc = "" +
 	"\x01n\x18\x05 \x01(\tR\x01n\x12\f\n" +
 	"\x01e\x18\x06 \x01(\tR\x01e\">\n" +
 	"\x10OIDCJWKSResponse\x12*\n" +
-	"\x04keys\x18\x01 \x03(\v2\x16.opl.cloud.api.OIDCJWKR\x04keys\"\xd5\x02\n" +
+	"\x04keys\x18\x01 \x03(\v2\x16.opl.cloud.api.OIDCJWKR\x04keys\"\xf6\x02\n" +
 	"\x1eAuthorizeOIDCRequestRpcRequest\x12\"\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tH\x00R\tsessionId\x88\x01\x01\x12\x1b\n" +
@@ -57978,7 +58010,10 @@ const file_internal_proto_rawDesc = "" +
 	"\x05state\x18\x06 \x01(\tR\x05state\x12\x14\n" +
 	"\x05nonce\x18\a \x01(\tR\x05nonce\x12%\n" +
 	"\x0ecode_challenge\x18\b \x01(\tR\rcodeChallenge\x122\n" +
-	"\x15code_challenge_method\x18\t \x01(\tR\x13codeChallengeMethodB\r\n" +
+	"\x15code_challenge_method\x18\t \x01(\tR\x13codeChallengeMethod\x12\x1f\n" +
+	"\vaccess_type\x18\n" +
+	" \x01(\tR\n" +
+	"accessTypeB\r\n" +
 	"\v_session_id\"\xdb\x01\n" +
 	"\x15AuthorizeOIDCResponse\x12!\n" +
 	"\fclient_valid\x18\x01 \x01(\bR\vclientValid\x12%\n" +
@@ -57987,7 +58022,7 @@ const file_internal_proto_rawDesc = "" +
 	"\x04code\x18\x04 \x01(\tR\x04code\x12\x1d\n" +
 	"\n" +
 	"error_code\x18\x05 \x01(\tR\terrorCode\x12+\n" +
-	"\x11error_description\x18\x06 \x01(\tR\x10errorDescription\"\xd9\x01\n" +
+	"\x11error_description\x18\x06 \x01(\tR\x10errorDescription\"\x94\x02\n" +
 	"\x1aExchangeOIDCCodeRpcRequest\x12\x1d\n" +
 	"\n" +
 	"grant_type\x18\x01 \x01(\tR\tgrantType\x12\x12\n" +
@@ -57995,7 +58030,9 @@ const file_internal_proto_rawDesc = "" +
 	"\tclient_id\x18\x03 \x01(\tR\bclientId\x12#\n" +
 	"\rclient_secret\x18\x04 \x01(\tR\fclientSecret\x12!\n" +
 	"\fredirect_uri\x18\x05 \x01(\tR\vredirectUri\x12#\n" +
-	"\rcode_verifier\x18\x06 \x01(\tR\fcodeVerifier\"\xac\x01\n" +
+	"\rcode_verifier\x18\x06 \x01(\tR\fcodeVerifier\x12#\n" +
+	"\rrefresh_token\x18\a \x01(\tR\frefreshToken\x12\x14\n" +
+	"\x05scope\x18\b \x01(\tR\x05scope\"\xd1\x01\n" +
 	"\x18ExchangeOIDCCodeResponse\x12!\n" +
 	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12\x1d\n" +
 	"\n" +
@@ -58003,7 +58040,8 @@ const file_internal_proto_rawDesc = "" +
 	"\n" +
 	"expires_in\x18\x03 \x01(\x03R\texpiresIn\x12\x19\n" +
 	"\bid_token\x18\x04 \x01(\tR\aidToken\x12\x14\n" +
-	"\x05scope\x18\x05 \x01(\tR\x05scope\">\n" +
+	"\x05scope\x18\x05 \x01(\tR\x05scope\x12#\n" +
+	"\rrefresh_token\x18\x06 \x01(\tR\frefreshToken\">\n" +
 	"\x19GetOIDCUserInfoRpcRequest\x12!\n" +
 	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\"\xfb\x01\n" +
 	"\x14OIDCUserInfoResponse\x12\x10\n" +
