@@ -976,16 +976,32 @@ func (b *postgresOIDCBackend) ResolveSubjectByActorID(ctx context.Context, actor
 		return OIDCSubjectProfile{}, false, nil
 	}
 	email := strings.ToLower(strings.TrimSpace(subject.Email))
-	username := email
-	if at := strings.IndexByte(email, '@'); at > 0 {
-		username = email[:at]
+	customerDisplayName := ""
+	if strings.TrimSpace(subject.Username) == "" && b.svc.DB != nil {
+		var dbDisplayName sql.NullString
+		if scanErr := b.svc.DB.QueryRowContext(ctx, `SELECT COALESCE(display_name, '') FROM tenant.customer_accounts WHERE actor_id=$1`, actorStr).Scan(&dbDisplayName); scanErr == nil {
+			customerDisplayName = dbDisplayName.String
+		}
 	}
 	return OIDCSubjectProfile{
 		ActorID:           actorID,
 		Email:             email,
-		Name:              username,
+		Name:              resolveOIDCDisplayName(subject.Username, customerDisplayName, email),
 		PreferredUsername: email,
 	}, true, nil
+}
+
+func resolveOIDCDisplayName(gatewayUsername, customerDisplayName, email string) string {
+	if name := strings.TrimSpace(gatewayUsername); name != "" {
+		return name
+	}
+	if name := strings.TrimSpace(customerDisplayName); name != "" {
+		return name
+	}
+	if at := strings.IndexByte(email, '@'); at > 0 {
+		return email[:at]
+	}
+	return email
 }
 
 func (b *postgresOIDCBackend) EvaluateServiceAdmission(ctx context.Context, actorID int64, email, serviceID string, now time.Time) (bool, string, map[string]any, error) {

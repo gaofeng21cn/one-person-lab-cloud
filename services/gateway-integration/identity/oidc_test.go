@@ -298,10 +298,123 @@ func TestOIDCProviderDiscoveryJWKSCodePKCEAndEntitlements(t *testing.T) {
 
 	// Revoking entitlement immediately invalidates UserInfo
 	backend.SetEntitlement(1001, "mailx_web", MemoryOIDCEntitlement{
-		Enabled: false,
+		Enabled:   false,
 		ExpiresAt: time.Now().Add(time.Hour),
 	})
 	if _, err := svc.GetOIDCUserInfo(ctx, &api.GetOIDCUserInfoRpcRequest{AccessToken: tokResp.GetAccessToken()}); status.Code(err) != codes.Unauthenticated {
 		t.Fatalf("expected Unauthenticated after entitlement revocation, got %v", err)
+	}
+}
+
+func TestResolveOIDCDisplayName(t *testing.T) {
+	cases := []struct {
+		name            string
+		gatewayUsername string
+		customerName    string
+		email           string
+		want            string
+	}{
+		{
+			name:            "prefers gateway username",
+			gatewayUsername: " 高峰 ",
+			customerName:    "Alt Name",
+			email:           "gf@fenggaolab.org",
+			want:            "高峰",
+		},
+		{
+			name:            "falls back to customer display name",
+			gatewayUsername: "   ",
+			customerName:    "Gao Feng",
+			email:           "gf@fenggaolab.org",
+			want:            "Gao Feng",
+		},
+		{
+			name:            "falls back to email local part",
+			gatewayUsername: "",
+			customerName:    "",
+			email:           "gf@fenggaolab.org",
+			want:            "gf",
+		},
+		{
+			name:            "keeps email without at sign",
+			gatewayUsername: "",
+			customerName:    "",
+			email:           "localonly",
+			want:            "localonly",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := resolveOIDCDisplayName(tc.gatewayUsername, tc.customerName, tc.email); got != tc.want {
+				t.Fatalf("resolveOIDCDisplayName(%q, %q, %q) = %q, want %q", tc.gatewayUsername, tc.customerName, tc.email, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestOIDCUtf8DisplayNameInTokensAndUserInfo(t *testing.T) {
+	svc, backend, _ := testOIDCServiceSetup(t)
+	ctx := ownerservice.WithPeerOwner(context.Background(), owneridentity.ConsoleBFF)
+	backend.PutSubject(MemoryOIDCSubject{
+		Profile: OIDCSubjectProfile{
+			ActorID:           2002,
+			Email:             "gf@fenggaolab.org",
+			Name:              resolveOIDCDisplayName("高峰", "", "gf@fenggaolab.org"),
+			PreferredUsername: "gf@fenggaolab.org",
+		},
+		Active:  true,
+		Segment: segmentExternalCommercial,
+	})
+	backend.SetEntitlement(2002, "mailx_web", MemoryOIDCEntitlement{
+		Enabled: true,
+		Role:    "user",
+	})
+	backend.PutSession("cookie-utf8", 2002)
+
+	verifier := "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk-extra-entropy-67890"
+	cookie := "cookie-utf8"
+	authResp, err := svc.AuthorizeOIDCRequest(ctx, &api.AuthorizeOIDCRequestRpcRequest{
+		SessionId:           &cookie,
+		ClientId:            "mailx-web",
+		RedirectUri:         "https://mail.example.test/api/v1/auth/oidc/callback",
+		ResponseType:        "code",
+		Scope:               "openid profile email",
+		State:               "st-utf8",
+		Nonce:               "nn-utf8",
+		CodeChallenge:       pkceS256Challenge(verifier),
+		CodeChallengeMethod: "S256",
+	})
+	if err != nil || !authResp.GetAllowed() || authResp.GetCode() == "" {
+		t.Fatalf("AuthorizeOIDCRequest failed: resp=%+v err=%v", authResp, err)
+	}
+	tokResp, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "authorization_code",
+		Code:         authResp.GetCode(),
+		ClientId:     "mailx-web",
+		ClientSecret: "super-secret-mailx-client",
+		RedirectUri:  "https://mail.example.test/api/v1/auth/oidc/callback",
+		CodeVerifier: verifier,
+	})
+	if err != nil {
+		t.Fatalf("ExchangeOIDCCode failed: %v", err)
+	}
+	parts := strings.Split(tokResp.GetIdToken(), ".")
+	payloadRaw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var claims map[string]any
+	if err := json.Unmarshal(payloadRaw, &claims); err != nil {
+		t.Fatal(err)
+	}
+	if claims["name"] != "高峰" {
+		t.Fatalf("id_token name = %v, want %q", claims["name"], "高峰")
+	}
+	uinfo, err := svc.GetOIDCUserInfo(ctx, &api.GetOIDCUserInfoRpcRequest{AccessToken: tokResp.GetAccessToken()})
+	if err != nil {
+		t.Fatalf("GetOIDCUserInfo failed: %v", err)
+	}
+	if uinfo.GetName() != "高峰" {
+		t.Fatalf("userinfo name = %q, want %q", uinfo.GetName(), "高峰")
 	}
 }
