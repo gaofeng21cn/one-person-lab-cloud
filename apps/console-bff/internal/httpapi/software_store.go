@@ -294,10 +294,12 @@ type officialCatalogIndex struct {
 }
 
 type officialCatalogPayload struct {
-	PackageFormat  string `json:"package_format"`
-	PackageID      string `json:"package_id"`
-	PackageVersion string `json:"package_version"`
-	ArchiveSHA256  string `json:"archive_sha256"`
+	PackageFormat    string `json:"package_format"`
+	PackageID        string `json:"package_id"`
+	PackageVersion   string `json:"package_version"`
+	ArchiveSHA256    string `json:"archive_sha256"`
+	ArchiveSizeBytes int64  `json:"archive_size_bytes"`
+	SizeBytes        int64  `json:"size_bytes"`
 }
 
 func firstNonEmptyText(values ...string) string {
@@ -389,8 +391,19 @@ func (s *Server) fetchRemoteSoftwareCatalog(ctx context.Context, catalogURL stri
 		return nil, errSoftwareCatalogInvalid
 	}
 
+	type catalogCandidate struct {
+		packageID          string
+		version            string
+		expectedPayloadSHA string
+		payloadURL         string
+		registryHost       string
+		repository         string
+		filename           string
+		displayName        string
+		summary            string
+	}
 	seen := make(map[string]struct{})
-	entries := make([]softwareCatalogEntry, 0)
+	candidates := make([]catalogCandidate, 0, len(index.Packages))
 	for _, pkg := range index.Packages {
 		if pkg.Visibility != "authorized_only" {
 			continue
@@ -421,29 +434,6 @@ func (s *Server) fetchRemoteSoftwareCatalog(ctx context.Context, catalogURL stri
 		if err != nil {
 			return nil, err
 		}
-		payloadBytes, err := s.fetchBoundedCatalogDocument(ctx, payloadURL, softwareMaxPayloadBytes)
-		if err != nil {
-			return nil, err
-		}
-		sum := sha256.Sum256(payloadBytes)
-		if "sha256:"+hex.EncodeToString(sum[:]) != expectedPayloadSHA {
-			return nil, errSoftwareDigestMismatch
-		}
-		var payload officialCatalogPayload
-		if err := json.Unmarshal(payloadBytes, &payload); err != nil {
-			return nil, errSoftwareCatalogInvalid
-		}
-		archiveDigest := strings.ToLower(strings.TrimSpace(payload.ArchiveSHA256))
-		if payload.PackageFormat != "v2" ||
-			payload.PackageID != packageID ||
-			strings.TrimSpace(payload.PackageVersion) != version ||
-			!strings.HasPrefix(archiveDigest, "sha256:") {
-			return nil, errSoftwareCatalogInvalid
-		}
-		archiveHex := strings.TrimPrefix(archiveDigest, "sha256:")
-		if !softwareSHA256Pattern.MatchString(archiveHex) {
-			return nil, errSoftwareCatalogInvalid
-		}
 		filename, fileOK := sanitizeSoftwareFilename("", packageID, version)
 		if !fileOK {
 			return nil, errSoftwareCatalogInvalid
@@ -458,19 +448,106 @@ func (s *Server) fetchRemoteSoftwareCatalog(ctx context.Context, catalogURL stri
 			pkg.Manifest.Presentation.DescriptionI18n["zh-CN"],
 			pkg.Manifest.Presentation.DescriptionI18n["en-US"],
 		)
-
-		entries = append(entries, softwareCatalogEntry{
-			PackageID:    packageID,
-			DisplayName:  displayName,
-			Summary:      summary,
-			Version:      version,
-			SHA256:       archiveHex,
-			SizeBytes:    0,
-			Filename:     filename,
-			RegistryHost: registryHost,
-			Repository:   repository,
-			BlobDigest:   archiveDigest,
+		candidates = append(candidates, catalogCandidate{
+			packageID:          packageID,
+			version:            version,
+			expectedPayloadSHA: expectedPayloadSHA,
+			payloadURL:         payloadURL,
+			registryHost:       registryHost,
+			repository:         repository,
+			filename:           filename,
+			displayName:        displayName,
+			summary:            summary,
 		})
+	}
+
+	type fetchResult struct {
+		entry softwareCatalogEntry
+		err   error
+	}
+	results := make([]fetchResult, len(candidates))
+	sem := make(chan struct{}, 6)
+	var wg sync.WaitGroup
+	for idx, cand := range candidates {
+		wg.Add(1)
+		go func(i int, c catalogCandidate) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				results[i] = fetchResult{err: ctx.Err()}
+				return
+			}
+			defer func() { <-sem }()
+
+			payloadBytes, err := s.fetchBoundedCatalogDocument(ctx, c.payloadURL, softwareMaxPayloadBytes)
+			if err != nil {
+				results[i] = fetchResult{err: err}
+				return
+			}
+			sum := sha256.Sum256(payloadBytes)
+			if "sha256:"+hex.EncodeToString(sum[:]) != c.expectedPayloadSHA {
+				results[i] = fetchResult{err: errSoftwareDigestMismatch}
+				return
+			}
+			var payload officialCatalogPayload
+			if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+				results[i] = fetchResult{err: errSoftwareCatalogInvalid}
+				return
+			}
+			archiveDigest := strings.ToLower(strings.TrimSpace(payload.ArchiveSHA256))
+			if payload.PackageFormat != "v2" ||
+				payload.PackageID != c.packageID ||
+				strings.TrimSpace(payload.PackageVersion) != c.version ||
+				!strings.HasPrefix(archiveDigest, "sha256:") ||
+				payload.ArchiveSizeBytes < 0 ||
+				payload.SizeBytes < 0 {
+				results[i] = fetchResult{err: errSoftwareCatalogInvalid}
+				return
+			}
+			archiveHex := strings.TrimPrefix(archiveDigest, "sha256:")
+			if !softwareSHA256Pattern.MatchString(archiveHex) {
+				results[i] = fetchResult{err: errSoftwareCatalogInvalid}
+				return
+			}
+			sizeBytes := payload.ArchiveSizeBytes
+			if sizeBytes == 0 && payload.SizeBytes > 0 {
+				sizeBytes = payload.SizeBytes
+			}
+			results[i] = fetchResult{
+				entry: softwareCatalogEntry{
+					PackageID:    c.packageID,
+					DisplayName:  c.displayName,
+					Summary:      c.summary,
+					Version:      c.version,
+					SHA256:       archiveHex,
+					SizeBytes:    sizeBytes,
+					Filename:     c.filename,
+					RegistryHost: c.registryHost,
+					Repository:   c.repository,
+					BlobDigest:   archiveDigest,
+				},
+			}
+		}(idx, cand)
+	}
+	wg.Wait()
+
+	entries := make([]softwareCatalogEntry, 0, len(candidates))
+	var firstUpstreamErr error
+	for _, res := range results {
+		if res.err != nil {
+			if errors.Is(res.err, errSoftwareDigestMismatch) || errors.Is(res.err, errSoftwareCatalogInvalid) {
+				return nil, res.err
+			}
+			if firstUpstreamErr == nil {
+				firstUpstreamErr = res.err
+			}
+			continue
+		}
+		entries = append(entries, res.entry)
+	}
+	if len(entries) == 0 && firstUpstreamErr != nil {
+		return nil, firstUpstreamErr
 	}
 	sort.Slice(entries, func(i, j int) bool {
 		return entries[i].PackageID < entries[j].PackageID

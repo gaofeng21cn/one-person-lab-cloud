@@ -5,10 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -92,7 +94,7 @@ func TestOperatorPackageEntitlementWriteProjectionAndCatalog(t *testing.T) {
 	identity := &fakeIdentity{
 		session: &api.Session{ActorId: "admin-1", TenantId: ptr("ignored"), CsrfToken: "csrf-admin"},
 		decisions: map[api.AuthorizationActionEnum]*api.AuthorizationDecision{
-			operatorPrivilegeAction:                                                            activationPlatformDecision(operatorPrivilegeAction, api.OwnerEnum_OWNER_ENUM_CAPABILITY, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", "op-priv-1"),
+			operatorPrivilegeAction: activationPlatformDecision(operatorPrivilegeAction, api.OwnerEnum_OWNER_ENUM_CAPABILITY, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", "op-priv-1"),
 			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORACCOUNTS:         activationPlatformDecision(api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORACCOUNTS, api.OwnerEnum_OWNER_ENUM_TENANT, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM, "", "op-list-1"),
 			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETPACKAGEENTITLEMENT:        activationPlatformDecision(api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETPACKAGEENTITLEMENT, api.OwnerEnum_OWNER_ENUM_TENANT, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM, "45", "op-pkg-1"),
 			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORSOFTWAREPACKAGES: activationPlatformDecision(api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORSOFTWAREPACKAGES, api.OwnerEnum_OWNER_ENUM_TENANT, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM, "", "op-cat-1"),
@@ -711,5 +713,191 @@ func TestRemoteSoftwareCatalogAutoDiscoveryVerificationCacheAndDownload(t *testi
 	}
 	if dlRes.Header().Get("X-Content-Sha256") != glkvmSHA || registryBlobHits.Load() != 1 {
 		t.Fatalf("unexpected glkvm-native download headers=%v hits=%d", dlRes.Header(), registryBlobHits.Load())
+	}
+}
+
+func TestRemoteSoftwareCatalogParallelIsolationAndSizeCompatibility(t *testing.T) {
+	archive := []byte("OPL-PARALLEL-CATALOG-ARCHIVE\n")
+	archiveSum := sha256.Sum256(archive)
+	archiveSHA := hex.EncodeToString(archiveSum[:])
+
+	makePayload := func(id, version string, fields map[string]any) ([]byte, string) {
+		payload := map[string]any{
+			"package_format":  "v2",
+			"package_id":      id,
+			"package_version": version,
+			"archive_sha256":  "sha256:" + archiveSHA,
+		}
+		for key, value := range fields {
+			payload[key] = value
+		}
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(raw)
+		return raw, "sha256:" + hex.EncodeToString(sum[:])
+	}
+
+	type payloadFixture struct {
+		id      string
+		version string
+		raw     []byte
+		sha     string
+		status  int
+	}
+	fixtures := make([]payloadFixture, 0, 8)
+	for i := 0; i < 8; i++ {
+		id := fmt.Sprintf("parallel-%d", i)
+		version := fmt.Sprintf("0.1.%d", i)
+		fields := map[string]any{}
+		if i == 0 {
+			fields["archive_size_bytes"] = int64(101)
+		}
+		if i == 1 {
+			fields["size_bytes"] = int64(202)
+		}
+		raw, digest := makePayload(id, version, fields)
+		status := http.StatusOK
+		if i == 7 {
+			status = http.StatusBadGateway
+		}
+		fixtures = append(fixtures, payloadFixture{
+			id:      id,
+			version: version,
+			raw:     raw,
+			sha:     digest,
+			status:  status,
+		})
+	}
+
+	var active atomic.Int32
+	var peak atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/catalog/catalog-index.json":
+			packages := make([]map[string]any, 0, len(fixtures))
+			for _, fixture := range fixtures {
+				packages = append(packages, map[string]any{
+					"package_id": fixture.id,
+					"visibility": "authorized_only",
+					"manifest": map[string]any{
+						"display_name": fixture.id,
+						"codex_surface": map[string]any{
+							"configured_codex_plugin_carrier": map[string]any{
+								"publication_ref": "ghcr.io/gaofeng21cn/one-person-lab-private-packages/" + fixture.id + ":latest-stable",
+							},
+						},
+						"v2_release": map[string]any{
+							"version":              fixture.version,
+							"payload_manifest_ref": "payloads/" + fixture.id + "-" + fixture.version + ".json",
+							"payload_sha256":       fixture.sha,
+						},
+					},
+				})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"schema_version": "opl_software_catalog_index.v1",
+				"catalog_id":     "public-registry:opl",
+				"packages":       packages,
+			})
+		case strings.HasPrefix(r.URL.Path, "/catalog/packages/payloads/"):
+			current := active.Add(1)
+			defer active.Add(-1)
+			for {
+				seen := peak.Load()
+				if current <= seen || peak.CompareAndSwap(seen, current) {
+					break
+				}
+			}
+			time.Sleep(20 * time.Millisecond)
+			name := strings.TrimSuffix(path.Base(r.URL.Path), ".json")
+			for _, fixture := range fixtures {
+				if name == fixture.id+"-"+fixture.version {
+					if fixture.status != http.StatusOK {
+						http.Error(w, "package upstream unavailable", fixture.status)
+						return
+					}
+					_, _ = w.Write(fixture.raw)
+					return
+				}
+			}
+			http.NotFound(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+
+	srv := &Server{
+		softwareHTTPClient: upstream.Client(),
+		getenv: mapEnv(map[string]string{
+			softwareCatalogURLEnv: upstream.URL + "/catalog/catalog-index.json",
+		}),
+	}
+	entries, err := srv.fetchRemoteSoftwareCatalog(context.Background(), upstream.URL+"/catalog/catalog-index.json")
+	if err != nil {
+		t.Fatalf("fetch remote catalog: %v", err)
+	}
+	if peak.Load() > 6 {
+		t.Fatalf("payload concurrency exceeded bound: peak=%d", peak.Load())
+	}
+	if peak.Load() < 2 {
+		t.Fatalf("payload fetches did not run in parallel: peak=%d", peak.Load())
+	}
+	if len(entries) != 7 {
+		t.Fatalf("expected 7 healthy packages after isolated failure, got %d: %+v", len(entries), entries)
+	}
+	if entries[0].PackageID != "parallel-0" || entries[0].SizeBytes != 101 {
+		t.Fatalf("archive_size_bytes compatibility failed: %+v", entries[0])
+	}
+	if entries[1].PackageID != "parallel-1" || entries[1].SizeBytes != 202 {
+		t.Fatalf("size_bytes compatibility failed: %+v", entries[1])
+	}
+
+	badFixture := fixtures[2]
+	badRaw, badSHA := makePayload(badFixture.id, badFixture.version, map[string]any{"archive_size_bytes": int64(-1)})
+	badUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/catalog/catalog-index.json":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"schema_version": "opl_software_catalog_index.v1",
+				"catalog_id":     "public-registry:opl",
+				"packages": []any{
+					map[string]any{
+						"package_id": badFixture.id,
+						"visibility": "authorized_only",
+						"manifest": map[string]any{
+							"codex_surface": map[string]any{
+								"configured_codex_plugin_carrier": map[string]any{
+									"publication_ref": "ghcr.io/gaofeng21cn/one-person-lab-private-packages/" + badFixture.id + ":latest-stable",
+								},
+							},
+							"v2_release": map[string]any{
+								"version":              badFixture.version,
+								"payload_manifest_ref": "payloads/" + badFixture.id + "-" + badFixture.version + ".json",
+								"payload_sha256":       badSHA,
+							},
+						},
+					},
+				},
+			})
+		case strings.HasPrefix(r.URL.Path, "/catalog/packages/payloads/"):
+			_, _ = w.Write(badRaw)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer badUpstream.Close()
+
+	badSrv := &Server{
+		softwareHTTPClient: badUpstream.Client(),
+		getenv: mapEnv(map[string]string{
+			softwareCatalogURLEnv: badUpstream.URL + "/catalog/catalog-index.json",
+		}),
+	}
+	_, err = badSrv.fetchRemoteSoftwareCatalog(context.Background(), badUpstream.URL+"/catalog/catalog-index.json")
+	if !errors.Is(err, errSoftwareCatalogInvalid) {
+		t.Fatalf("negative size must fail closed, got %v", err)
 	}
 }
