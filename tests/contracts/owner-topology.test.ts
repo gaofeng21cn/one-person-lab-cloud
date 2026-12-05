@@ -174,6 +174,21 @@ async function envNamesRead(dir: string, declaredNames?: Set<string>): Promise<S
       assert.ok(match, "the Workspace image release environment must retain its contract declaration");
       names.add(match[1]);
     }
+    if (/featurecatalog\.Specs\(\)/.test(source) && /(?:Getenv|getenv)\(spec\.EnvVar\)/.test(source)) {
+      const catalogSource = await readFile("packages/contracts/go/featurecatalog/catalog.go", "utf8");
+      const constants = new Map<string, string>();
+      for (const match of catalogSource.matchAll(/^\s*(\w+)\s*=\s*"([a-z][a-z0-9_]+)"$/gm)) {
+        constants.set(match[1], match[2]);
+      }
+      let resolvedCount = 0;
+      for (const match of catalogSource.matchAll(/EnvVar:\s*EnvVar\((\w+)\)/g)) {
+        const featureKey = constants.get(match[1]);
+        assert.ok(featureKey, `featurecatalog constant ${match[1]} must resolve to a feature key`);
+        names.add(`OPL_FEATURE_${featureKey.toUpperCase()}`);
+        resolvedCount += 1;
+      }
+      assert.ok(resolvedCount > 0, "featurecatalog.Specs() must resolve at least one OPL_FEATURE_* variable");
+    }
     // Some owner entrypoints pass an environment map to an external
     // provisioner and index it directly (`env["NAME"]`) instead of calling
     // Getenv. Add only names already declared by the topology so this probe

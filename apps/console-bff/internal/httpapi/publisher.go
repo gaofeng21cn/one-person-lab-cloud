@@ -63,7 +63,7 @@ func platformCaller(caller Caller) Caller {
 	return caller
 }
 
-func (s *Server) publisherRoute(mux *http.ServeMux, pattern string, owner owneridentity.Owner, action api.AuthorizationActionEnum, kind api.AuthorizationResourceKind, resourcePath string, body func() proto.Message, invoke publisherCall) {
+func (s *Server) publisherRoute(mux routeRegistrar, pattern string, owner owneridentity.Owner, action api.AuthorizationActionEnum, kind api.AuthorizationResourceKind, resourcePath string, body func() proto.Message, invoke publisherCall) {
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		publisherRequestID(r)
 		w.Header().Set("Cache-Control", "no-store")
@@ -134,9 +134,6 @@ func (s *Server) publisherRoute(mux *http.ServeMux, pattern string, owner owneri
 			writePublisherError(w, r, 500, "undeclared_success_status", "this route has no declared success status")
 			return
 		}
-		if owner == owneridentity.Workspace || owner == owneridentity.Capability {
-			s.recordFeatureUsage(call, "workspaces_and_agents")
-		}
 		if op, ok := result.(*api.Operation); ok && op.GetPollAfterSeconds() > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(int(op.GetPollAfterSeconds())))
 		}
@@ -150,7 +147,7 @@ func (s *Server) publisherRoute(mux *http.ServeMux, pattern string, owner owneri
 	})
 }
 
-func (s *Server) registerPublisherRoutes(mux *http.ServeMux) {
+func (s *Server) registerAdminTenantCreateSuspendRoutes(mux routeRegistrar) {
 	s.publisherRoute(mux, "POST /api/v2/admin/tenants", owneridentity.Tenant, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATETENANT, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "", func() proto.Message { return &api.CreateTenantRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
 		if s.tenant == nil {
 			return nil, status.Error(codes.Unavailable, "tenant owner is not configured")
@@ -167,6 +164,9 @@ func (s *Server) registerPublisherRoutes(mux *http.ServeMux) {
 		}
 		return s.tenant.SuspendTenant(r.Context(), &api.SuspendTenantRpcRequest{Context: c, TenantId: r.PathValue("tenantId"), Body: body.(*api.TenantActionRequest)})
 	})
+}
+
+func (s *Server) registerSessionSelfRoute(mux routeRegistrar) {
 	mux.HandleFunc("GET /api/v2/auth/session", func(w http.ResponseWriter, r *http.Request) {
 		publisherRequestID(r)
 		w.Header().Set("Cache-Control", "no-store")
@@ -183,10 +183,13 @@ func (s *Server) registerPublisherRoutes(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(raw)
 	})
+}
+
+func (s *Server) registerAgentPublishingRoutes(mux, createNamespaceMux routeRegistrar) {
 	s.publisherRoute(mux, "GET /api/v2/admin/catalog/publisher-namespaces", owneridentity.Capability, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPUBLISHERNAMESPACES, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", nil, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
 		return s.capability.ListPublisherNamespaces(r.Context(), &api.ListPublisherNamespacesRpcRequest{Context: c, QueryCursor: proto.String(r.URL.Query().Get("cursor"))})
 	})
-	s.publisherRoute(mux, "POST /api/v2/admin/catalog/publisher-namespaces", owneridentity.Capability, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEPUBLISHERNAMESPACE, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", func() proto.Message { return &api.CreatePublisherNamespaceRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
+	s.publisherRoute(createNamespaceMux, "POST /api/v2/admin/catalog/publisher-namespaces", owneridentity.Capability, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEPUBLISHERNAMESPACE, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", func() proto.Message { return &api.CreatePublisherNamespaceRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
 		return s.capability.CreatePublisherNamespace(r.Context(), &api.CreatePublisherNamespaceRpcRequest{Context: c, Body: body.(*api.CreatePublisherNamespaceRequest)})
 	})
 	s.publisherRoute(mux, "POST /api/v2/admin/catalog/publisher-namespaces/{publisherNamespaceId}/revoke", owneridentity.Capability, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVOKEPUBLISHERNAMESPACE, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "publisherNamespaceId", func() proto.Message { return &api.RevokePublisherNamespaceRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
@@ -231,44 +234,6 @@ func (s *Server) registerPublisherRoutes(mux *http.ServeMux) {
 	s.publisherRoute(mux, "GET /api/v2/catalog/webui-versions", owneridentity.Capability, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTWEBUIVERSIONS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", nil, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
 		return s.capability.ListWebuiVersions(r.Context(), &api.ListWebuiVersionsRpcRequest{Context: c, QueryCursor: proto.String(r.URL.Query().Get("cursor"))})
 	})
-	s.publisherRoute(mux, "GET /api/v2/catalog/runtime-versions", owneridentity.RuntimeControl, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTRUNTIMEVERSIONS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", nil, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
-		return s.runtimeControl.ListRuntimeVersions(r.Context(), &api.ListRuntimeVersionsRpcRequest{Context: c, QueryCursor: proto.String(r.URL.Query().Get("cursor"))})
-	})
-	// The administrator runtime admission command. The path sits under
-	// /api/v2/admin/catalog/, so the shared boundary resolves the caller's own
-	// platform scope; the Runtime Control owner authorizes the action again and
-	// owns the idempotent command record, so a replay returns the recorded
-	// RuntimeVersion instead of admitting a second release.
-	s.publisherRoute(mux, "POST /api/v2/admin/catalog/runtime-versions", owneridentity.RuntimeControl, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REGISTERRUNTIMEVERSION, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", func() proto.Message { return &api.RegisterRuntimeVersionRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
-		return s.runtimeControl.RegisterRuntimeVersion(r.Context(), &api.RegisterRuntimeVersionRpcRequest{Context: c, Body: body.(*api.RegisterRuntimeVersionRequest)})
-	})
-	s.publisherRoute(mux, "PUT /api/v2/admin/catalog/runtime-versions/{versionId}/status", owneridentity.RuntimeControl, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETRUNTIMEVERSIONSTATUS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "versionId", func() proto.Message { return &api.CatalogStatusRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
-		input := body.(*api.CatalogStatusRequest)
-		switch input.GetStatus() {
-		case api.CatalogStatusRequestStatusEnum_CATALOG_STATUS_REQUEST_STATUS_ENUM_DEPRECATED,
-			api.CatalogStatusRequestStatusEnum_CATALOG_STATUS_REQUEST_STATUS_ENUM_REVOKED:
-		default:
-			return nil, status.Error(codes.InvalidArgument, "invalid status")
-		}
-		if strings.TrimSpace(input.GetReason()) == "" {
-			return nil, status.Error(codes.InvalidArgument, "reason required")
-		}
-		return s.runtimeControl.SetRuntimeVersionStatus(r.Context(), &api.SetRuntimeVersionStatusRpcRequest{Context: c, Body: input, VersionId: r.PathValue("versionId")})
-	})
-	// The effective default-build policy is readable by catalog members; writes
-	// remain administrator-only. The legacy administrator read is an alias.
-	// The read serves the
-	// Runtime Control owner's own effective policy and the command records the one
-	// default new Builds resolve, so neither the BFF nor the caller decides which
-	// approved RuntimeVersion is default.
-	for _, path := range []string{"GET /api/v2/catalog/build-policy", "GET /api/v2/admin/catalog/build-policy"} {
-		s.publisherRoute(mux, path, owneridentity.RuntimeControl, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETBUILDRUNTIMEPOLICY, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", nil, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
-			return s.runtimeControl.GetBuildRuntimePolicy(r.Context(), &api.GetBuildRuntimePolicyRpcRequest{Context: c})
-		})
-	}
-	s.publisherRoute(mux, "PUT /api/v2/admin/catalog/build-policy", owneridentity.RuntimeControl, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETBUILDRUNTIMEPOLICY, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", func() proto.Message { return &api.SetBuildRuntimePolicyRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
-		return s.runtimeControl.SetBuildRuntimePolicy(r.Context(), &api.SetBuildRuntimePolicyRpcRequest{Context: c, Body: body.(*api.SetBuildRuntimePolicyRequest)})
-	})
 	s.publisherRoute(mux, "GET /api/v2/capability-versions", owneridentity.Capability, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTCAPABILITYVERSIONS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PACKAGE, "", nil, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
 		query := &api.ListCapabilityVersionsRpcRequest{Context: c, QueryCursor: optionalQuery(r, "cursor"), QueryLimit: optionalLimit(r), QueryPackageId: optionalQuery(r, "packageId")}
 		if value := r.URL.Query().Get("status"); value != "" {
@@ -302,14 +267,57 @@ func (s *Server) registerPublisherRoutes(mux *http.ServeMux) {
 	s.publisherRoute(mux, "GET /api/v2/package-versions/{packageVersionId}", owneridentity.Capability, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPACKAGEVERSION, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_VERSION, "packageVersionId", nil, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
 		return s.capability.GetPackageVersion(r.Context(), &api.GetPackageVersionRpcRequest{Context: c, PackageVersionId: r.PathValue("packageVersionId")})
 	})
+}
 
+func (s *Server) registerRuntimeReadRoutes(mux routeRegistrar) {
+	s.publisherRoute(mux, "GET /api/v2/catalog/runtime-versions", owneridentity.RuntimeControl, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTRUNTIMEVERSIONS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", nil, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
+		return s.runtimeControl.ListRuntimeVersions(r.Context(), &api.ListRuntimeVersionsRpcRequest{Context: c, QueryCursor: proto.String(r.URL.Query().Get("cursor"))})
+	})
+	// The effective default-build policy is readable by catalog members; writes
+	// remain administrator-only. The legacy administrator read is an alias.
+	// The read serves the
+	// Runtime Control owner's own effective policy and the command records the one
+	// default new Builds resolve, so neither the BFF nor the caller decides which
+	// approved RuntimeVersion is default.
+	for _, path := range []string{"GET /api/v2/catalog/build-policy", "GET /api/v2/admin/catalog/build-policy"} {
+		s.publisherRoute(mux, path, owneridentity.RuntimeControl, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETBUILDRUNTIMEPOLICY, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", nil, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
+			return s.runtimeControl.GetBuildRuntimePolicy(r.Context(), &api.GetBuildRuntimePolicyRpcRequest{Context: c})
+		})
+	}
+}
+
+func (s *Server) registerRuntimePolicyWriteRoutes(mux routeRegistrar) {
+	// The administrator runtime admission command. The path sits under
+	// /api/v2/admin/catalog/, so the shared boundary resolves the caller's own
+	// platform scope; the Runtime Control owner authorizes the action again and
+	// owns the idempotent command record, so a replay returns the recorded
+	// RuntimeVersion instead of admitting a second release.
+	s.publisherRoute(mux, "POST /api/v2/admin/catalog/runtime-versions", owneridentity.RuntimeControl, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REGISTERRUNTIMEVERSION, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", func() proto.Message { return &api.RegisterRuntimeVersionRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
+		return s.runtimeControl.RegisterRuntimeVersion(r.Context(), &api.RegisterRuntimeVersionRpcRequest{Context: c, Body: body.(*api.RegisterRuntimeVersionRequest)})
+	})
+	s.publisherRoute(mux, "PUT /api/v2/admin/catalog/runtime-versions/{versionId}/status", owneridentity.RuntimeControl, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETRUNTIMEVERSIONSTATUS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "versionId", func() proto.Message { return &api.CatalogStatusRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
+		input := body.(*api.CatalogStatusRequest)
+		switch input.GetStatus() {
+		case api.CatalogStatusRequestStatusEnum_CATALOG_STATUS_REQUEST_STATUS_ENUM_DEPRECATED,
+			api.CatalogStatusRequestStatusEnum_CATALOG_STATUS_REQUEST_STATUS_ENUM_REVOKED:
+		default:
+			return nil, status.Error(codes.InvalidArgument, "invalid status")
+		}
+		if strings.TrimSpace(input.GetReason()) == "" {
+			return nil, status.Error(codes.InvalidArgument, "reason required")
+		}
+		return s.runtimeControl.SetRuntimeVersionStatus(r.Context(), &api.SetRuntimeVersionStatusRpcRequest{Context: c, Body: input, VersionId: r.PathValue("versionId")})
+	})
+	s.publisherRoute(mux, "PUT /api/v2/admin/catalog/build-policy", owneridentity.RuntimeControl, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETBUILDRUNTIMEPOLICY, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", func() proto.Message { return &api.SetBuildRuntimePolicyRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
+		return s.runtimeControl.SetBuildRuntimePolicy(r.Context(), &api.SetBuildRuntimePolicyRpcRequest{Context: c, Body: body.(*api.SetBuildRuntimePolicyRequest)})
+	})
 }
 
 // registerMemberRoutes exposes CloudIdentity's Tenant and membership governance
 // commands. The BFF only forwards the authenticated caller context: the actor,
 // scope, role, last-owner protection and permission-version bump are decided by
 // the CloudIdentity owner, never here.
-func (s *Server) registerMemberRoutes(mux *http.ServeMux) {
+func (s *Server) registerMemberRoutes(mux routeRegistrar) {
 	s.publisherRoute(mux, "GET /api/v2/tenant", owneridentity.Tenant, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETTENANT, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "", nil, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
 		return s.tenant.GetTenant(r.Context(), &api.GetTenantRpcRequest{Context: c})
 	})
@@ -394,6 +402,8 @@ func writePublisherIdentityError(w http.ResponseWriter, r *http.Request, err err
 	switch {
 	case status.Code(err) == codes.ResourceExhausted:
 		writePublisherError(w, r, 429, "RATE_LIMITED", "authentication rate limited")
+	case status.Code(err) == codes.FailedPrecondition:
+		writePublisherError(w, r, 422, "feature_disabled", "requested feature module is disabled")
 	case errors.Is(err, ErrSessionRequired), status.Code(err) == codes.Unauthenticated:
 		writePublisherError(w, r, 401, "UNAUTHENTICATED", "session required")
 	case errors.Is(err, ErrAuthorizationRequired), status.Code(err) == codes.PermissionDenied:

@@ -32,7 +32,7 @@ const announcementSourceTag = "cloud-identity"
 // registerAnnouncementRoutes publishes the announcement surfaces. The customer
 // read and the read receipt are session-bound reads of the owner's own facts;
 // the administrative surfaces are the owner's platform administrator commands.
-func (s *Server) registerAnnouncementRoutes(mux *http.ServeMux) {
+func (s *Server) registerAnnouncementRoutes(mux routeRegistrar) {
 	mux.HandleFunc("GET /api/v2/announcements", s.listAnnouncements)
 	mux.HandleFunc("POST /api/v2/announcements/{announcementId}/read", s.markAnnouncementRead)
 	mux.HandleFunc("GET /api/v2/operator/announcements", s.listOperatorAnnouncements)
@@ -77,7 +77,6 @@ func (s *Server) listAnnouncements(w http.ResponseWriter, r *http.Request) {
 		writePublisherError(w, r, 502, "invalid_owner_response", "invalid announcement owner readback")
 		return
 	}
-	s.recordFeatureActor(caller.Session.GetActorId(), "announcements")
 	writeJSON(w, http.StatusOK, announcementSource(out))
 }
 
@@ -122,7 +121,6 @@ func (s *Server) markAnnouncementRead(w http.ResponseWriter, r *http.Request) {
 		writePublisherError(w, r, 502, "invalid_owner_response", "invalid acknowledgement owner readback")
 		return
 	}
-	s.recordFeatureActor(caller.Session.GetActorId(), "announcements")
 	writeJSON(w, http.StatusOK, contracts.AnnouncementRead{AnnouncementID: out.GetAnnouncementId(), ReadAt: out.GetReadAt()})
 }
 

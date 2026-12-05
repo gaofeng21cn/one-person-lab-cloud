@@ -537,15 +537,21 @@ export async function apiFixture(route, state, session = state) {
   if (path === "/api/v2/runtime/features" && method === "GET") {
     return fulfillJson(route, {
       features: {
+        gateway_api_keys: true,
         usage_archive_export: false,
+        billing_and_receipts: true,
+        workspaces_and_agents: true,
+        agent_publishing: true,
+        runtime_catalog_management: true,
         oidc_provider: true,
         oidc_dynamic_registration: true,
         companion_service_grants: true,
         agent_local_credentials: true,
         restricted_software_delivery: true,
         link_relay_entitlements: true,
-        workspaces_and_agents: true,
-        announcements: true
+        announcements: true,
+        tenant_governance: true,
+        system_self_update: true
       },
       entries: []
     });

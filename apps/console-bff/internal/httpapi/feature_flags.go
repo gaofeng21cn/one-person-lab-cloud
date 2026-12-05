@@ -132,7 +132,11 @@ func (s *Server) registerFeatureRoutes(mux *http.ServeMux) {
 			if r.URL.RawQuery != "" || body.Enabled == nil {
 				return nil, status.Error(codes.InvalidArgument, "enabled is required and query parameters are not accepted")
 			}
-			return s.tenant.UpsertOperatorFeature(r.Context(), &api.UpsertOperatorFeatureRpcRequest{Context: call, FeatureKey: r.PathValue("featureKey"), Body: body})
+			resp, err := s.tenant.UpsertOperatorFeature(r.Context(), &api.UpsertOperatorFeatureRpcRequest{Context: call, FeatureKey: r.PathValue("featureKey"), Body: body})
+			if err == nil {
+				s.invalidateRuntimeFeaturesCache()
+			}
+			return resp, err
 		})
 	mux.HandleFunc("DELETE /api/v2/operator/features/{featureKey}", s.deleteFeatureOverride)
 }
@@ -187,6 +191,9 @@ func (s *Server) deleteFeatureOverride(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := s.tenant.DeleteOperatorFeatureOverride(ctx, &api.DeleteOperatorFeatureOverrideRpcRequest{Context: call, FeatureKey: key, Reason: proto.String(reason)})
+	if err == nil {
+		s.invalidateRuntimeFeaturesCache()
+	}
 	writeFeatureResponse(w, r, result, err)
 }
 

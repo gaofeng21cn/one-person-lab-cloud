@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	api "opl-cloud/packages/contracts/go/api"
+	"opl-cloud/packages/contracts/go/featurecatalog"
 )
 
 func TestRevalidateOriginalContextEnforcesExactBindingWithoutDB(t *testing.T) {
@@ -70,5 +72,52 @@ func TestRevalidateOriginalContextEnforcesExactBindingWithoutDB(t *testing.T) {
 				t.Fatalf("case %s expected PermissionDenied/nil, got out=%v err=%v", tc.name, out, err)
 			}
 		})
+	}
+}
+
+func TestRequiredFeatureForAuthorizedActionDecoupling(t *testing.T) {
+	if got := requiredFeatureForAuthorizedAction(api.OwnerEnum_OWNER_ENUM_CAPABILITY, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEPUBLISHERNAMESPACE); got != "" {
+		t.Fatalf("operatorPrivilegeAction must stay uncoupled from feature gates, got %q", got)
+	}
+	if got := requiredFeatureForAuthorizedAction(api.OwnerEnum_OWNER_ENUM_CAPABILITY, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPACKAGES); got != featurecatalog.AgentPublishing {
+		t.Fatalf("capability list packages feature=%q", got)
+	}
+	if got := requiredFeatureForAuthorizedAction(api.OwnerEnum_OWNER_ENUM_BUILD, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEBUILD); got != featurecatalog.AgentPublishing {
+		t.Fatalf("build create feature=%q", got)
+	}
+	if got := requiredFeatureForAuthorizedAction(api.OwnerEnum_OWNER_ENUM_WORKSPACE, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTWORKSPACES); got != featurecatalog.WorkspacesAndAgents {
+		t.Fatalf("workspace list feature=%q", got)
+	}
+	if got := requiredFeatureForAuthorizedAction(api.OwnerEnum_OWNER_ENUM_RUNTIME_CONTROL, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REGISTERRUNTIMEVERSION); got != featurecatalog.RuntimeCatalogManagement {
+		t.Fatalf("register runtime version feature=%q", got)
+	}
+	if got := requiredFeatureForAuthorizedAction(api.OwnerEnum_OWNER_ENUM_RUNTIME_CONTROL, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTRUNTIMEVERSIONS); got != featurecatalog.WorkspacesAndAgents {
+		t.Fatalf("list runtime versions feature=%q", got)
+	}
+	if got := requiredFeatureForAuthorizedAction(api.OwnerEnum_OWNER_ENUM_LEDGER, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTRECEIPTS); got != featurecatalog.BillingAndReceipts {
+		t.Fatalf("list receipts feature=%q", got)
+	}
+	if got := requiredFeatureForAuthorizedAction(api.OwnerEnum_OWNER_ENUM_GATEWAY, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWALLET); got != "" {
+		t.Fatalf("core wallet read should not be feature-blocked, got %q", got)
+	}
+	if got := requiredFeatureForAuthorizedAction(api.OwnerEnum_OWNER_ENUM_GATEWAY, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYKEYS); got != featurecatalog.GatewayAPIKeys {
+		t.Fatalf("personal keys feature=%q", got)
+	}
+	if got := requiredFeatureForAuthorizedAction(api.OwnerEnum_OWNER_ENUM_GATEWAY, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ADJUSTTENANTWALLET); got != featurecatalog.TenantGovernance {
+		t.Fatalf("wallet adjustment feature=%q", got)
+	}
+	if got := requiredFeatureForAuthorizedAction(api.OwnerEnum_OWNER_ENUM_TENANT, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORACCOUNTS); got != "" {
+		t.Fatalf("operator accounts read should remain unblocked, got %q", got)
+	}
+
+	svc := &Service{}
+	svc.ConfigureFeatureFlags(func(key string) string {
+		if key == featurecatalog.EnvVar(featurecatalog.WorkspacesAndAgents) {
+			return "false"
+		}
+		return ""
+	})
+	if err := svc.requireFeature(context.Background(), featurecatalog.AgentPublishing); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("expected FailedPrecondition for suppressed agent_publishing, got %v", err)
 	}
 }

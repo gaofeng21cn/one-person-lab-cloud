@@ -3,6 +3,7 @@ export { Badge } from "./Badge.tsx";
 export { Button } from "./Button.tsx";
 export { Checkbox } from "./Checkbox.tsx";
 export { ConfirmDialogHost, requestConfirm, requestPrompt } from "./ConfirmDialog.tsx";
+export { FeatureDisabledPanel, type FeatureDisabledPanelProps } from "./FeatureDisabledPanel.tsx";
 export { Field } from "./Field.tsx";
 export { InfoPopover, type InfoPopoverProps } from "./InfoPopover.tsx";
 export { Modal } from "./Modal.tsx";

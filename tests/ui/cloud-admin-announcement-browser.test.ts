@@ -63,6 +63,7 @@ test("Cloud 公告管理 publishes and withdraws through the announcement owner'
     await page.route("**/api/v2/**", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === "/api/v2/auth/session") return fulfill(route, operatorSession);
+      if (url.pathname === "/api/v2/runtime/features") return fulfill(route, { features: {}, entries: [] });
       if (url.pathname === "/api/v2/operator/announcements" && route.request().method() === "GET") {
         return fulfill(route, announcementPage(projection));
       }

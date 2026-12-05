@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -295,5 +296,46 @@ func TestNewStoreFromEnv(t *testing.T) {
 	env = map[string]string{"OPL_GATEWAY_USAGE_ARCHIVE_GCS_BUCKET": "bucket"}
 	if _, err := NewStoreFromEnv(func(key string) string { return env[key] }); err == nil {
 		t.Fatal("partial GCS configuration accepted")
+	}
+}
+
+func TestCachedStoreSkipsLargeRecordSlicesAndStreams(t *testing.T) {
+	large := make([]Record, maxCachedRecordSliceLen+1)
+	now := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	for i := range large {
+		large[i] = Record{CreatedAt: now.Add(time.Duration(i) * time.Second), RequestID: "req-" + strconv.Itoa(i)}
+	}
+	base := &countingStore{months: []string{"2026-11"}, records: large}
+	cached := NewCachedStore(base, time.Minute, 8)
+	ctx := context.Background()
+
+	got1, err := cached.ReadUserMonthRecords(ctx, "6", "2026-11")
+	if err != nil || len(got1) != len(large) {
+		t.Fatalf("read1 len=%d err=%v", len(got1), err)
+	}
+	got2, err := cached.ReadUserMonthRecords(ctx, "6", "2026-11")
+	if err != nil || len(got2) != len(large) {
+		t.Fatalf("read2 len=%d err=%v", len(got2), err)
+	}
+	if base.recordCalls.Load() != 2 {
+		t.Fatalf("expected large slice to bypass cache, got %d backing calls", base.recordCalls.Load())
+	}
+
+	root := t.TempDir()
+	writeFSFixture(t, root, "6", "2026-11")
+	fs, err := NewFSStore(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsCached := NewCachedStore(fs, time.Minute, 8)
+	var streamed int
+	if err := fsCached.StreamUserMonthRecords(ctx, "6", "2026-11", func(Record) error {
+		streamed++
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if streamed != 3 {
+		t.Fatalf("expected 3 raw CSV rows from direct FS stream, got %d", streamed)
 	}
 }

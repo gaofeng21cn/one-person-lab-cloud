@@ -75,6 +75,7 @@ func RequireSession(ctx context.Context, identity IdentityReader, request *http.
 	if strings.TrimSpace(session.GetActorId()) == "" {
 		return Caller{}, fmt.Errorf("CloudIdentity session carries no actor: %w", ErrSessionRequired)
 	}
+	recordResolvedActor(ctx, session.GetActorId())
 	return Caller{Session: session, SessionID: owneridentity.SessionReference(sessionID)}, nil
 }
 
@@ -148,5 +149,8 @@ func WithCaller(ctx context.Context, caller Caller, requestID string) context.Co
 		deadline = d
 	}
 	sessionID := caller.SessionID
+	if caller.Session != nil {
+		recordResolvedActor(ctx, caller.Session.GetActorId())
+	}
 	return clients.WithCallContext(ctx, &api.CallContext{ActorId: caller.Session.GetActorId(), SessionId: &sessionID, Scope: sessionScope(caller.Session), RequestId: requestID, DeadlineAt: timestamppb.New(deadline)})
 }

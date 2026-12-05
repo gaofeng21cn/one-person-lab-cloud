@@ -64,6 +64,7 @@ test("Admin Runtime management uses immutable admission and owner readback only"
         if (path === "/@vite/client") return route.fulfill({ contentType: "application/javascript", body: viteClientWithoutHmrTransport });
         if (!path.startsWith("/api/")) return route.continue();
         if (path === "/api/v2/auth/session") return json({ actorId: "admin-1", displayName: "Admin", permissions: options.member ? [] : ["createPublisherNamespace", "registerRuntimeVersion"], csrfToken: "csrf-admin", expiresAt: "2099-01-01T00:00:00Z" });
+        if (path === "/api/v2/runtime/features") return json({ features: {}, entries: [] });
         if (path === "/api/v2/operator/health") return json({ source: "control-plane", status: "unavailable", available: false, fetchedAt: "2026-11-12T00:00:00Z", reasonCode: "owner_unavailable" });
         if (path === "/api/v2/admin/system/update-status") return json({ currentVersion: "dev", updateMode: "readonly", updateAvailable: false, previousVersions: [], checkedAt: "2026-11-12T00:00:00Z" });
         requests.push({ method, path, ...(method !== "GET" ? { body: request.postDataJSON(), key: request.headers()["idempotency-key"], csrf: request.headers()["x-csrf-token"] } : {}) });
@@ -292,6 +293,7 @@ test("Admin Runtime management uses immutable admission and owner readback only"
       const s = await scenario({ management: true });
       try {
         const rows = s.panel.getByRole("row");
+        await s.panel.getByText("当前默认", { exact: true }).waitFor();
         const versions = async () => (await rows.locator("td:first-child small").allTextContents());
         assert.deepEqual(await versions(), ["1.0.0", "3.0.0", "2.0.0"]);
         const listBefore = s.requests.filter((request) => request.path === "/api/v2/catalog/runtime-versions").length;

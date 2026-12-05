@@ -28,6 +28,7 @@ import {
   readConsoleViewCache,
   writeConsoleViewCache
 } from "../app/console-read-cache.ts";
+import { isControllerFeatureEnabled } from "../app/feature-modules.ts";
 import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { Alert, Badge, Button, Field, InfoPopover, requestConfirm } from "../components/ui/index.ts";
@@ -248,16 +249,16 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
     }
   };
 
-  const linkRelayEnabled = controller.isFeatureEnabled("link_relay_entitlements");
-  const companionServicesEnabled = controller.isFeatureEnabled("companion_service_grants");
-  const softwareDeliveryEnabled = controller.isFeatureEnabled("restricted_software_delivery");
-  const agentCredentialsEnabled = controller.isFeatureEnabled("agent_local_credentials");
+  const linkRelayEnabled = isControllerFeatureEnabled(controller, "link_relay_entitlements");
+  const companionServicesEnabled = isControllerFeatureEnabled(controller, "companion_service_grants");
+  const softwareDeliveryEnabled = isControllerFeatureEnabled(controller, "restricted_software_delivery");
+  const agentCredentialsEnabled = isControllerFeatureEnabled(controller, "agent_local_credentials");
   const anyCapabilityEnabled = linkRelayEnabled || companionServicesEnabled || softwareDeliveryEnabled || agentCredentialsEnabled;
 
   return (
     <section className="overview-page" data-slide="C-CON-01">
       <div className="panel-title">
-        <div>
+        <div className="desktop-page-header-copy">
           <Button onClick={() => controller.navigate("/console/overview")} size="sm" variant="ghost">
             <ChevronLeft aria-hidden size={16} />返回概览
           </Button>
@@ -387,7 +388,7 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
           ) : !entitlements.softwarePackages.available ? (
             <Alert color="warning" description="暂时无法读取软件白名单，请稍后刷新重试。" title="软件白名单暂不可用" />
           ) : entitlements.softwarePackages.items.length === 0 ? (
-            <p className="workspace-launch-note">当前账号暂无已授权的受限软件包；如需使用 occ 等受限工具包，请联系管理员授予白名单。</p>
+            <p className="workspace-launch-note">当前账号暂无已授权的受限软件包；如需使用相关受限工具包，请联系管理员授予白名单。</p>
           ) : (
             <>
               <CapabilityRecords

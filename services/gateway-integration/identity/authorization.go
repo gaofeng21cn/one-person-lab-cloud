@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	api "opl-cloud/packages/contracts/go/api"
+	"opl-cloud/packages/contracts/go/featurecatalog"
 	"opl-cloud/packages/contracts/go/owneridentity"
 	"opl-cloud/services/internal/ownerservice"
 	"opl-cloud/services/internal/postgresmigrate"
@@ -120,6 +121,13 @@ func (s *Service) AuthorizeAction(ctx context.Context, r *api.AuthorizationReque
 		if r.AudienceOwner != api.OwnerEnum_OWNER_ENUM_GATEWAY || r.Resource.GetKind() != api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT || r.Resource.GetId() != session.GetTenantId() || !scopeMatchesSession(session, r.Scope) {
 			return nil, denied()
 		}
+		if caller == owneridentity.ConsoleBFF {
+			if featureKey := requiredFeatureForAuthorizedAction(r.AudienceOwner, r.Action); featureKey != "" {
+				if err := s.requireFeature(ctx, featureKey); err != nil {
+					return nil, err
+				}
+			}
+		}
 		if r.AuthorizationContextId != nil {
 			return s.verifyOriginalContext(ctx, r, version)
 		}
@@ -210,9 +218,11 @@ func (s *Service) AuthorizeAction(ctx context.Context, r *api.AuthorizationReque
 	if p.owner != r.AudienceOwner || !permitted(p, strings.ToLower(strings.TrimPrefix(session.GetRole().String(), "TENANT_ROLE_ENUM_")), admin) {
 		return nil, denied()
 	}
-	if caller == owneridentity.ConsoleBFF && (audience == owneridentity.Workspace.Service() || audience == owneridentity.Capability.Service()) {
-		if err := s.requireFeature(ctx, "workspaces_and_agents"); err != nil {
-			return nil, err
+	if caller == owneridentity.ConsoleBFF {
+		if featureKey := requiredFeatureForAuthorizedAction(r.AudienceOwner, r.Action); featureKey != "" {
+			if err := s.requireFeature(ctx, featureKey); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if r.AuthorizationContextId != nil {
@@ -253,6 +263,106 @@ func (s *Service) verifyOriginalContext(ctx context.Context, r *api.Authorizatio
 		return nil, e
 	}
 	return revalidateOriginalContext(original, r, version)
+}
+
+func requiredFeatureForAuthorizedAction(audience api.OwnerEnum, action api.AuthorizationActionEnum) string {
+	switch audience {
+	case api.OwnerEnum_OWNER_ENUM_WORKSPACE, api.OwnerEnum_OWNER_ENUM_SERVE:
+		return featurecatalog.WorkspacesAndAgents
+	case api.OwnerEnum_OWNER_ENUM_BUILD:
+		return featurecatalog.AgentPublishing
+	case api.OwnerEnum_OWNER_ENUM_CAPABILITY:
+		// CREATEPUBLISHERNAMESPACE is shared as the BFF's platform-admin identity
+		// probe (operatorPrivilegeAction) across operator overview, accounts, health
+		// and system update routes; BFF enforces agent_publishing on its write route.
+		if action == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEPUBLISHERNAMESPACE {
+			return ""
+		}
+		return featurecatalog.AgentPublishing
+	case api.OwnerEnum_OWNER_ENUM_RUNTIME_CONTROL:
+		switch action {
+		case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REGISTERRUNTIMEVERSION,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETRUNTIMEVERSIONSTATUS,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETBUILDRUNTIMEPOLICY:
+			return featurecatalog.RuntimeCatalogManagement
+		default:
+			return featurecatalog.WorkspacesAndAgents
+		}
+	case api.OwnerEnum_OWNER_ENUM_RESOURCE_CATALOG:
+		switch action {
+		case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATECOMPUTEPLAN,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETCOMPUTEPLANAVAILABILITY,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATESTORAGEPLAN,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETSTORAGEPLANAVAILABILITY,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPRICEPOLICYVERSIONS,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEPRICEPOLICYVERSION,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTREFUNDPOLICYVERSIONS,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEREFUNDPOLICYVERSION,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTRETENTIONPOLICYVERSIONS,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATERETENTIONPOLICYVERSION:
+			return featurecatalog.RuntimeCatalogManagement
+		default:
+			return featurecatalog.WorkspacesAndAgents
+		}
+	case api.OwnerEnum_OWNER_ENUM_LEDGER:
+		return featurecatalog.BillingAndReceipts
+	case api.OwnerEnum_OWNER_ENUM_TENANT:
+		switch action {
+		case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATETENANT,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SUSPENDTENANT,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESTORETENANT,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DELETETENANT,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REENABLETENANT,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTTENANTS,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETADMINTENANT,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETTENANTASSETCUSTODY,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_BINDTENANTWALLET,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETTENANTLIFECYCLEOPERATION,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTMEMBERS,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTINVITATIONS,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_INVITEMEMBER,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVOKEINVITATION,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATEMEMBERROLE,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REMOVEMEMBER,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ACCEPTINVITATION:
+			return featurecatalog.TenantGovernance
+		default:
+			return ""
+		}
+	case api.OwnerEnum_OWNER_ENUM_GATEWAY:
+		switch action {
+		case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTWORKSPACETRANSACTIONS,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACETRANSACTIONTREND,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTTENANTTRANSACTIONS,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETTENANTTRANSACTIONTREND:
+			return featurecatalog.BillingAndReceipts
+		case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ADJUSTTENANTWALLET,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_READWALLETADJUSTMENT,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTRECHARGERECORDS:
+			return featurecatalog.TenantGovernance
+		case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETUSAGESUMMARY,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTUSAGE,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTMODELS,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTGATEWAYKEYS,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEGATEWAYKEY,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVEALGATEWAYKEY,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVOKEGATEWAYKEY,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYKEYS,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYKEY,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYGROUPS,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYKEYUSAGE,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYKEYUSAGESUMMARY,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEPERSONALGATEWAYKEY,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATEPERSONALGATEWAYKEY,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVEALPERSONALGATEWAYKEY,
+			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVOKEPERSONALGATEWAYKEY:
+			return featurecatalog.GatewayAPIKeys
+		default:
+			return ""
+		}
+	default:
+		return ""
+	}
 }
 
 // scopeMatchesSession reports whether the request scope is exactly the scope the

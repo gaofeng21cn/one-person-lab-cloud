@@ -13,6 +13,7 @@ test("Cloud 我的智能体 reads Package, versions, Capability and Build owners
       const url = new URL(route.request().url());
       const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
       if (url.pathname === "/api/v2/auth/session") return json({ actorId: "user-customer", tenantId: "tenant-fixture", displayName: "Customer", permissions: [], csrfToken: "csrf-fixture", expiresAt: "2099-01-01T00:00:00Z" });
+      if (url.pathname === "/api/v2/runtime/features") return json({ features: {}, entries: [] });
       if (url.pathname === "/api/v2/packages") return json({ items: [{ id: "pkg-1", name: "Research Agent", description: "OMA generated research assistant", status: "active", latestReadyVersionId: "pv-1" }] });
       if (url.pathname === "/api/v2/packages/pkg-1") return json({ id: "pkg-1", name: "Research Agent", description: "OMA generated research assistant", status: "active", latestReadyVersionId: "pv-1" });
       if (url.pathname === "/api/v2/packages/pkg-1/versions") return json({ items: [{ id: "pv-1", packageId: "pkg-1", versionLabel: "1.2.0", status: "uploaded", createdAt: "2026-09-27T00:00:00Z" }] });

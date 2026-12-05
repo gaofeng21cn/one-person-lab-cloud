@@ -89,7 +89,7 @@ func clientRateLimitIP(r *http.Request) string {
 	return strings.TrimSpace(r.RemoteAddr)
 }
 
-func (s *Server) registerClientServiceGrantRoutes(mux *http.ServeMux) {
+func (s *Server) registerClientServiceGrantRoutes(mux routeRegistrar) {
 	mux.HandleFunc("POST /api/v2/client/service-grant", s.clientServiceGrantHandler)
 	mux.HandleFunc("GET /.well-known/opl-grant-jwks.json", s.clientServiceGrantJWKSHandler)
 }
@@ -281,7 +281,7 @@ func (s *Server) clientServiceGrantHandler(w http.ResponseWriter, r *http.Reques
 	if resp.GetLimits() != nil {
 		out["limits"] = resp.GetLimits().AsMap()
 	}
-	s.recordFeatureActor("", "companion_service_grants")
+	recordResolvedActor(r.Context(), resp.GetActorId())
 	writeJSON(w, http.StatusOK, out)
 }
 

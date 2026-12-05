@@ -28,6 +28,7 @@ import (
 // Server serves the Console BFF REST surface over typed owner reads.
 type Server struct {
 	featureTelemetry featureTelemetryRecorder
+	featureCache     bffRuntimeFeatureCache
 	announcements    AnnouncementReader
 	// operatorProvisioner is the retained owner activation command. It is separate
 	// from the operator reads so activation is composed only when it is configured.
@@ -143,45 +144,29 @@ func NewServerWithEnv(reader OwnerReader, identity IdentityReader, getenv func(s
 // Handler returns the BFF's same-origin REST handler.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	// Core kernel routes: authentication, runtime feature control, core operator
+	// diagnostics, account entitlements aggregation and read-only MCP/static shell.
 	s.registerAuthRoutes(mux)
-	s.registerAnnouncementRoutes(mux)
-	s.registerOperatorRoutes(mux)
+	s.registerSessionSelfRoute(mux)
+	s.registerCoreOperatorRoutes(mux)
 	s.registerOperatorActivationRoutes(mux)
 	s.registerOperatorAccountClassificationRoutes(mux)
 	s.registerOperatorPurchaseEligibilityRoutes(mux)
 	s.registerOperatorServiceEntitlementRoutes(mux)
-	s.registerOperatorRuntimeConfigRoutes(mux)
 	s.registerFeatureRoutes(mux)
-	s.registerOperatorUsageRoutes(mux)
-	s.registerClientServiceGrantRoutes(mux)
-	s.registerOIDCRoutes(mux)
 	s.registerOperatorPlatformAdminRoutes(mux)
-	s.registerOperatorLinkRelayRoutes(mux)
-	s.registerAdminSystemRoutes(mux)
-	s.registerSoftwareDeliveryRoutes(mux)
 	s.registerAccountEntitlementRoutes(mux)
-	s.registerPersonalGatewayReadRoutes(mux)
-	s.registerPublisherRoutes(mux)
-	s.registerTenantReenableRoute(mux)
-	s.registerAdminTenantRoutes(mux)
-	s.registerMemberRoutes(mux)
-	s.registerCatalogRoutes(mux, s.catalog)
-	s.registerGatewayRoutes(mux, s.gateway)
-	s.registerFinancialReceiptRoutes(mux)
-	s.registerAdminReceiptRoutes(mux)
-	s.registerWalletBindingRoute(mux)
-	s.registerWalletAdjustmentRoutes(mux, s.gateway)
-	s.registerWorkspaceRoutes(mux, s.workspace)
-	if reader, ok := s.reader.(ServeDeliveryReader); ok {
-		RegisterServeDeliveryRoutes(mux, reader, s.identity)
-	}
+	s.registerPersonalGatewayBalanceHistoryRoute(mux)
+	s.registerCoreGatewayWalletRoutes(mux, s.gateway)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 	})
-	mux.HandleFunc("GET /api/v2/delivery/{workspaceId}", s.handleDelivery)
 	mux.HandleFunc("GET /api/v2/operations/{owner}/{operationId}", s.handleOperation)
 	s.registerAgentReadRoutes(mux)
-	s.registerAgentCredentialRoutes(mux)
+
+	// Modular optional capabilities with uniform telemetry and gating.
+	s.registerFeatureModules(mux)
+
 	mux.HandleFunc("/", s.handleConsoleStatic)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if containsDotDotSegment(r.URL.Path) || containsDotDotSegment(r.URL.RawPath) {

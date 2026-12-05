@@ -2,12 +2,15 @@ package identity_test
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -190,6 +193,68 @@ func TestUsageArchiveAndOperatorExport(t *testing.T) {
 	if _, err = disabled.Recv(); status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("today export bypassed disabled flag: %v", err)
 	}
+}
+
+func TestSingleMonthArchiveExportStreamsCSV(t *testing.T) {
+	now := time.Now().In(time.FixedZone("Asia/Shanghai", 8*60*60)).Truncate(time.Second)
+	month := now.AddDate(0, 0, 1-now.Day()).AddDate(0, -1, 0).Format("2006-01")
+	root := t.TempDir()
+	// Write a 2-row CSV archive directly through FSStore (implements usagearchive.RecordStreamer)
+	csvBody := "created_at,api_key_id,api_key_name,model,input_tokens,output_tokens,cache_read_tokens,cache_creation_tokens,actual_cost_usd_micros,inbound_endpoint,first_token_ms,duration_ms,request_id,request_type\n" +
+		"2026-11-02T03:04:05Z,71,Work,gpt-test,10,5,2,1,67734,/v1/responses,123,456,req-1,chat\n" +
+		"2026-11-01T03:04:05Z,88,Other,gpt-test,1,1,0,0,1000,/v1/responses,,,req-2,chat\n"
+	dir := fmt.Sprintf("%s/v1/users/101", root)
+	if err := osMkdirAllWriteGzip(dir, month, csvBody); err != nil {
+		t.Fatal(err)
+	}
+	fsStore, err := usagearchive.NewFSStore(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, tenant, svc := gatewayProductSystemWithUpstream(t, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path == "/api/v1/keys/71" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"id": 71, "user_id": 101}})
+			return true
+		}
+		return false
+	})
+	svc.ConfigureUsageArchive(fsStore)
+	raw, _ := login(t, tenant)
+	call := &api.CallContext{SessionId: proto.String(owneridentity.SessionReference(raw)), ActorId: "101", RequestId: "stream-export"}
+	stream, err := client.ExportPersonalGatewayUsage(t.Context(), &api.ExportPersonalGatewayUsageRpcRequest{Context: call, Period: month, KeyId: proto.String("71")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	for {
+		chunk, err := stream.Recv()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.Write(chunk.GetData())
+	}
+	rows, err := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(out.Bytes(), []byte{0xEF, 0xBB, 0xBF}))).ReadAll()
+	if err != nil || len(rows) != 2 || len(rows[0]) != 12 || rows[1][1] != "Work" || rows[1][11] != "req-1" {
+		t.Fatalf("unexpected streamed personal CSV: rows=%v err=%v", rows, err)
+	}
+}
+
+func osMkdirAllWriteGzip(dir, month, body string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	if _, err := gz.Write([]byte(body)); err != nil {
+		return err
+	}
+	if err := gz.Close(); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, month+".csv.gz"), buf.Bytes(), 0o644)
 }
 
 func TestFeatureUsageCountsAnonymousCallsWithoutAddingActors(t *testing.T) {

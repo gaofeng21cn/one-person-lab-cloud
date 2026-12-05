@@ -202,6 +202,7 @@ async function installCloudWorkspaceDeletePage(page: Page, demo: Awaited<ReturnT
       actorId: demo.session.user.id, tenantId: demo.session.user.accountId, displayName: demo.session.user.email,
       permissions: [], csrfToken: demo.session.csrfToken, expiresAt: "2099-01-01T00:00:00Z"
     } });
+    if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
     if (path === "/api/v2/workspaces") return route.fulfill({ json: { items: [demo.workspace] } });
     if (path === `/api/v2/workspaces/${demo.workspace.id}`) return route.fulfill({ json: demo.workspace });
     if (path === `/api/v2/delivery/${demo.workspace.id}`) return route.fulfill({ json: {

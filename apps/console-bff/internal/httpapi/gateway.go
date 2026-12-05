@@ -35,8 +35,14 @@ func parseTransactionPageParams(r *http.Request) (*string, *int32, error) {
 // registerGatewayRoutes exposes the Gateway Integration product reads the Console
 // launch journey consumes. The BFF holds no wallet or model state of its own; the
 // Gateway owner performs authorization and returns its own live readback.
-func (s *Server) registerGatewayRoutes(mux *http.ServeMux, gateway api.GatewayProductServiceClient) {
+func (s *Server) registerGatewayRoutes(mux routeRegistrar, gateway api.GatewayProductServiceClient) {
 	s.registerPersonalGatewayKeyRoutes(mux, gateway)
+	s.registerGatewayTransactionRoutes(mux, gateway)
+	s.registerCoreGatewayWalletRoutes(mux, gateway)
+	s.registerGatewayUsageSummaryRoute(mux, gateway)
+}
+
+func (s *Server) registerGatewayTransactionRoutes(mux routeRegistrar, gateway api.GatewayProductServiceClient) {
 	s.publisherRoute(mux, "GET /api/v2/workspaces/{workspaceId}/transactions/trend", owneridentity.Gateway, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACETRANSACTIONTREND, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, "workspaceId", nil, func(r *http.Request, c *api.CallContext, _ proto.Message) (proto.Message, error) {
 		return gateway.GetWorkspaceTransactionTrend(r.Context(), &api.GetWorkspaceTransactionTrendRpcRequest{Context: c, WorkspaceId: r.PathValue("workspaceId")})
 	})
@@ -67,6 +73,9 @@ func (s *Server) registerGatewayRoutes(mux *http.ServeMux, gateway api.GatewayPr
 			Context: c, QueryCursor: cursor, QueryLimit: limit,
 		})
 	})
+}
+
+func (s *Server) registerCoreGatewayWalletRoutes(mux routeRegistrar, gateway api.GatewayProductServiceClient) {
 	mux.HandleFunc("GET /api/v2/auth/external-bindings", func(w http.ResponseWriter, r *http.Request) {
 		publisherRequestID(r)
 		w.Header().Set("Cache-Control", "no-store")
@@ -106,6 +115,9 @@ func (s *Server) registerGatewayRoutes(mux *http.ServeMux, gateway api.GatewayPr
 		}
 		return gateway.GetTenantWallet(r.Context(), &api.GetTenantWalletRpcRequest{Context: c})
 	})
+}
+
+func (s *Server) registerGatewayUsageSummaryRoute(mux routeRegistrar, gateway api.GatewayProductServiceClient) {
 	s.publisherRoute(mux, "GET /api/v2/usage/summary", owneridentity.Gateway, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETUSAGESUMMARY, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "", nil, func(r *http.Request, c *api.CallContext, _ proto.Message) (proto.Message, error) {
 		if gateway == nil {
 			return nil, status.Error(codes.Unavailable, "gateway owner is not configured")
@@ -120,7 +132,7 @@ func (s *Server) registerGatewayRoutes(mux *http.ServeMux, gateway api.GatewayPr
 // registerModelCatalogRoute serves the Gateway-owned model catalog. It is
 // registered by the Resource Catalog route set in the running process and by the
 // Gateway read composition an isolated cross-owner test drives.
-func (s *Server) registerModelCatalogRoute(mux *http.ServeMux, gateway api.GatewayProductServiceClient) {
+func (s *Server) registerModelCatalogRoute(mux routeRegistrar, gateway api.GatewayProductServiceClient) {
 	s.publisherRoute(mux, "GET /api/v2/catalog/models", owneridentity.Gateway, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTMODELS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", nil, func(r *http.Request, c *api.CallContext, _ proto.Message) (proto.Message, error) {
 		if err := requireGateway(gateway); err != nil {
 			return nil, err
@@ -136,7 +148,7 @@ func (s *Server) registerModelCatalogRoute(mux *http.ServeMux, gateway api.Gatew
 // forwards the caller's own session context, the path tenant and the body only,
 // and passes the authorization context CloudIdentity just issued for this exact
 // action so the money-adjacent command cannot be replayed for another tenant.
-func (s *Server) registerWalletBindingRoute(mux *http.ServeMux) {
+func (s *Server) registerWalletBindingRoute(mux routeRegistrar) {
 	s.publisherRoute(mux, "PUT /api/v2/admin/tenants/{tenantId}/wallet-binding", owneridentity.Tenant, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_BINDTENANTWALLET, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "tenantId", func() proto.Message { return &api.BindTenantWalletRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
 		if s.gatewayCoordination == nil {
 			return nil, status.Error(codes.Unavailable, "gateway coordination owner is not configured")
@@ -159,7 +171,7 @@ func (s *Server) registerWalletBindingRoute(mux *http.ServeMux) {
 // moves the balance and records the operation. The BFF carries the operator's
 // command over the owner's typed client and publishes the owner's answer; it
 // never derives a balance, a status or a receipt of its own.
-func (s *Server) registerWalletAdjustmentRoutes(mux *http.ServeMux, gateway api.GatewayProductServiceClient) {
+func (s *Server) registerWalletAdjustmentRoutes(mux routeRegistrar, gateway api.GatewayProductServiceClient) {
 	s.publisherRoute(mux, "POST /api/v2/admin/tenants/{tenantId}/wallet-adjustments", owneridentity.Gateway, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ADJUSTTENANTWALLET, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "tenantId", func() proto.Message { return &api.WalletAdjustmentRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
 		if gateway == nil {
 			return nil, status.Error(codes.Unavailable, "gateway owner is not configured")

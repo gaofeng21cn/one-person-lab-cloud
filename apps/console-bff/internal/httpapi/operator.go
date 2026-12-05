@@ -32,12 +32,15 @@ var errInvalidOperatorPage = errors.New("invalid operator pagination")
 // registerOperatorRoutes serves the operator console surfaces. Every one of
 // them is composed from the owner that holds the fact; the Control Plane
 // bridges that used to answer them are retired.
-func (s *Server) registerOperatorRoutes(mux *http.ServeMux) {
+func (s *Server) registerCoreOperatorRoutes(mux routeRegistrar) {
 	mux.HandleFunc("GET /api/v2/operator/overview", s.operatorReadHandler("overview"))
 	mux.HandleFunc("GET /api/v2/operator/accounts", s.operatorReadHandler("accounts"))
+	mux.HandleFunc("GET /api/v2/operator/health", s.operatorReadHandler("health"))
+}
+
+func (s *Server) registerOperatorWorkspaceReadRoutes(mux routeRegistrar) {
 	mux.HandleFunc("GET /api/v2/operator/workspaces", s.operatorReadHandler("workspaces"))
 	mux.HandleFunc("GET /api/v2/operator/workspaces/{workspaceId}", s.operatorReadHandler("workspace"))
-	mux.HandleFunc("GET /api/v2/operator/health", s.operatorReadHandler("health"))
 	mux.HandleFunc("GET /api/v2/operator/runtime-observations", s.operatorReadHandler("runtime-observations"))
 }
 

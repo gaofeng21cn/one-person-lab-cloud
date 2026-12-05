@@ -11,7 +11,7 @@ import (
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
 
-func (s *Server) registerWorkspaceCredentialRoutes(mux *http.ServeMux, workspace api.WorkspaceProductServiceClient) {
+func (s *Server) registerWorkspaceCredentialRoutes(mux routeRegistrar, workspace api.WorkspaceProductServiceClient) {
 	// Reuse the typed product route's live session, CSRF, origin and idempotency
 	// guards. This read never uses an idempotency response cache.
 	route := http.NewServeMux()
@@ -31,7 +31,7 @@ func (s *Server) registerWorkspaceCredentialRoutes(mux *http.ServeMux, workspace
 			}
 			return &api.WorkspaceApplicationCredentials{WorkspaceId: value.GetWorkspaceId(), RuntimeInstanceId: value.GetRuntimeInstanceId(), Username: value.GetUsername(), Password: value.GetPassword()}, nil
 		})
-	mux.Handle(pattern, privateCredentialResponse{route})
+	mux.HandleFunc(pattern, privateCredentialResponse{route}.ServeHTTP)
 }
 
 type privateCredentialResponse struct{ http.Handler }

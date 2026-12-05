@@ -5,7 +5,7 @@
 }
 .workspace-register.operator-workspace-table .ops-table {
   width: 100%;
-  min-width: 0;
+  min-width: 880px;
   table-layout: fixed;
 }
 .workspace-col-id { width: 20%; }
@@ -13,11 +13,17 @@
 .workspace-col-plan { width: 19%; }
 .workspace-col-status { width: 17%; }
 .workspace-col-action { width: 108px; }
-.workspace-register.operator-workspace-table .ops-table :is(td, th) {
+.workspace-register.operator-workspace-table .ops-table td {
   min-width: 0;
   padding: 14px 14px;
   white-space: normal;
   overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+.workspace-register.operator-workspace-table .ops-table th {
+  min-width: 0;
+  padding: 14px 14px;
+  white-space: nowrap;
   vertical-align: middle;
 }
 .workspace-register.operator-workspace-table .ops-table :is(td, th):first-child {

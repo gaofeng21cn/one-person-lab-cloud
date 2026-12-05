@@ -196,6 +196,25 @@ export interface CloudConsoleOptions {
   onRequest?: (method: string, path: string) => void;
 }
 
+export function cloudOperatorHealth() {
+  return cloudSource({
+    gateway: cloudSource({ ready: true }, "gateway"),
+    fabric: cloudSource({ ready: true, observedWorkspaces: 1 }, "fabric"),
+    runtime: cloudSource({
+      ready: true,
+      observedAt: fetchedAt,
+      businessTotal: 1,
+      observedTotal: 1,
+      runningCount: 1,
+      suspendedCount: 0,
+      pendingCount: 0,
+      attentionCount: 0,
+      unmatchedCount: 0
+    }, "workspace"),
+    ledger: cloudSource({ ready: true }, "ledger")
+  });
+}
+
 // Answers the whole `/api/v2/**` surface the Console reads. A route the
 // Console never asks for is refused loudly, so a test that expects a request
 // still sees it.
@@ -290,7 +309,7 @@ export async function routeCloudConsole(page: Page, options: CloudConsoleOptions
         workspaces: cloudSource({ total: 1 }),
         resources: cloudSource({ total: 1 }),
         reconciliation: cloudSource({ total: 0 }),
-        health: cloudSource({ services: [] })
+        health: cloudOperatorHealth()
       }));
     }
     if (path === "/api/v2/operator/accounts" && method === "GET") {
@@ -303,7 +322,7 @@ export async function routeCloudConsole(page: Page, options: CloudConsoleOptions
       return json(cloudEmptySource({ items: [], total: 0, page: 1, pageSize: 20 }));
     }
     if (path === "/api/v2/operator/health" && method === "GET") {
-      return json(cloudSource({ services: [] }));
+      return json(cloudOperatorHealth());
     }
     if (path === "/api/v2/operator/runtime-observations" && method === "GET") {
       return json(cloudSource({ observations: [] }));
@@ -371,15 +390,21 @@ export async function routeCloudConsole(page: Page, options: CloudConsoleOptions
     if (path === "/api/v2/runtime/features" && method === "GET") {
       return json({
         features: {
+          gateway_api_keys: true,
           usage_archive_export: false,
+          billing_and_receipts: true,
+          workspaces_and_agents: true,
+          agent_publishing: true,
+          runtime_catalog_management: true,
           oidc_provider: true,
           oidc_dynamic_registration: true,
           companion_service_grants: true,
           agent_local_credentials: true,
           restricted_software_delivery: true,
           link_relay_entitlements: true,
-          workspaces_and_agents: true,
-          announcements: true
+          announcements: true,
+          tenant_governance: true,
+          system_self_update: true
         },
         entries: []
       });
@@ -398,6 +423,196 @@ export async function routeCloudConsole(page: Page, options: CloudConsoleOptions
     }
     if (path.startsWith("/api/v2/admin/receipts/") && method === "GET") {
       return json({ error: "receipt_not_found" }, 404);
+    }
+    if (path === "/api/v2/gateway/usage/months" && method === "GET") {
+      return json({ currentMonth: "2026-12", archivedMonths: ["2026-11"] });
+    }
+    if (path === "/api/v2/account/entitlements" && method === "GET") {
+      return json({
+        actorId: session.actorId,
+        hasWorkspaceTenant: Boolean(session.tenantId),
+        linkRelay: { available: true, enabled: true },
+        services: { available: true, items: [] },
+        softwarePackages: { available: true, catalogConfigured: true, items: [] }
+      });
+    }
+    if (path === "/api/v2/software/entitlements" && method === "GET") {
+      return json({ catalogConfigured: true, items: [] });
+    }
+    if (path === "/api/v2/auth/agent-credentials" && method === "GET") {
+      return json({ items: [] });
+    }
+    if (path === "/api/v2/tenant/transactions" && method === "GET") {
+      return json({ items: [] });
+    }
+    if (path === "/api/v2/tenant/transactions/trend" && method === "GET") {
+      const startMs = Date.parse("2026-08-14T00:00:00Z");
+      const days = Array.from({ length: 14 }, (_, index) => ({
+        date: new Date(startMs + index * 86_400_000).toISOString().slice(0, 10),
+        confirmedChargeUSDMicros: "0",
+        confirmedRefundUSDMicros: "0"
+      }));
+      return json({
+        tenantId: session.tenantId || "tenant-fixture",
+        periodStart: "2026-08-14T00:00:00Z",
+        periodEnd: "2026-08-27T23:59:59Z",
+        unknownChargeUSDMicros: "0",
+        unknownRefundUSDMicros: "0",
+        requestedChargeUSDMicros: "0",
+        requestedRefundUSDMicros: "0",
+        days
+      });
+    }
+    if (path === "/api/v2/operator/features" && method === "GET") {
+      return json({
+        items: [
+          {
+            featureKey: "gateway_api_keys",
+            displayName: "Gateway API Key",
+            description: "API Key 管理与网关用量明细查询",
+            category: "billing",
+            enabled: true,
+            configSource: "default",
+            prerequisiteMet: true,
+            defaultEnabled: true,
+            envVar: "OPL_FEATURE_GATEWAY_API_KEYS",
+            calls30d: 42,
+            uniqueActors30d: 4,
+            calls90d: 120,
+            uniqueActors90d: 8,
+            calls180d: 210,
+            uniqueActors180d: 10,
+            lastUsedAt: fetchedAt
+          },
+          {
+            featureKey: "usage_archive_export",
+            displayName: "历史用量归档导出",
+            description: "按月归档并流式导出网关消费 CSV",
+            category: "billing",
+            enabled: false,
+            configSource: "unconfigured",
+            prerequisiteMet: false,
+            defaultEnabled: true,
+            envVar: "OPL_FEATURE_USAGE_ARCHIVE_EXPORT",
+            parentFeatureKey: "gateway_api_keys",
+            calls30d: 0,
+            uniqueActors30d: 0,
+            calls90d: 0,
+            uniqueActors90d: 0,
+            calls180d: 0,
+            uniqueActors180d: 0
+          },
+          {
+            featureKey: "billing_and_receipts",
+            displayName: "账单流水与收据",
+            description: "余额变动、扣款流水与调账收据管理",
+            category: "billing",
+            enabled: true,
+            configSource: "default",
+            prerequisiteMet: true,
+            defaultEnabled: true,
+            envVar: "OPL_FEATURE_BILLING_AND_RECEIPTS",
+            calls30d: 18,
+            uniqueActors30d: 3,
+            calls90d: 64,
+            uniqueActors90d: 6,
+            calls180d: 96,
+            uniqueActors180d: 7,
+            lastUsedAt: fetchedAt
+          },
+          {
+            featureKey: "workspaces_and_agents",
+            displayName: "工作空间与智能体",
+            description: "工作空间创建、实例生命周期与应用凭据",
+            category: "workspace",
+            enabled: true,
+            configSource: "default",
+            prerequisiteMet: true,
+            defaultEnabled: true,
+            envVar: "OPL_FEATURE_WORKSPACES_AND_AGENTS",
+            calls30d: 31,
+            uniqueActors30d: 3,
+            calls90d: 88,
+            uniqueActors90d: 5,
+            calls180d: 145,
+            uniqueActors180d: 6,
+            lastUsedAt: fetchedAt
+          },
+          {
+            featureKey: "oidc_provider",
+            displayName: "OIDC 单点登录",
+            description: "统一身份认证与附属应用 OIDC 授权",
+            category: "auth",
+            enabled: true,
+            configSource: "default",
+            prerequisiteMet: true,
+            defaultEnabled: true,
+            envVar: "OPL_FEATURE_OIDC_PROVIDER",
+            calls30d: 12,
+            uniqueActors30d: 2,
+            calls90d: 40,
+            uniqueActors90d: 4,
+            calls180d: 75,
+            uniqueActors180d: 5,
+            lastUsedAt: fetchedAt
+          },
+          {
+            featureKey: "oidc_dynamic_registration",
+            displayName: "OIDC 动态注册 (DCR)",
+            description: "允许本地客户端动态注册 OIDC Client",
+            category: "auth",
+            enabled: true,
+            configSource: "database",
+            prerequisiteMet: true,
+            defaultEnabled: true,
+            envVar: "OPL_FEATURE_OIDC_DYNAMIC_REGISTRATION",
+            parentFeatureKey: "oidc_provider",
+            calls30d: 2,
+            uniqueActors30d: 1,
+            calls90d: 5,
+            uniqueActors90d: 2,
+            calls180d: 9,
+            uniqueActors180d: 2,
+            lastUsedAt: fetchedAt
+          },
+          {
+            featureKey: "restricted_software_delivery",
+            displayName: "受限软件包分发",
+            description: "桌面端受限软件目录与签名归档下载",
+            category: "desktop",
+            enabled: true,
+            configSource: "default",
+            prerequisiteMet: true,
+            defaultEnabled: true,
+            envVar: "OPL_FEATURE_RESTRICTED_SOFTWARE_DELIVERY",
+            calls30d: 4,
+            uniqueActors30d: 1,
+            calls90d: 11,
+            uniqueActors90d: 2,
+            calls180d: 19,
+            uniqueActors180d: 3,
+            lastUsedAt: fetchedAt
+          },
+          {
+            featureKey: "announcements",
+            displayName: "平台公告",
+            description: "控制台与概览公告发布与阅读",
+            category: "platform",
+            enabled: true,
+            configSource: "default",
+            prerequisiteMet: true,
+            defaultEnabled: true,
+            envVar: "OPL_FEATURE_ANNOUNCEMENTS",
+            calls30d: 9,
+            uniqueActors30d: 3,
+            calls90d: 24,
+            uniqueActors90d: 5,
+            calls180d: 41,
+            uniqueActors180d: 6,
+            lastUsedAt: fetchedAt
+          }
+        ]
+      });
     }
     return json({ error: "unexpected_cloud_route", path }, 404);
   });

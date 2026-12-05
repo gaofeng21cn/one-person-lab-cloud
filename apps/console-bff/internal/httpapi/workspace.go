@@ -18,7 +18,7 @@ func NewWorkspaceHandler(workspace api.WorkspaceProductServiceClient, identity I
 	return (&Server{identity: identity, workspace: workspace}).Handler()
 }
 
-func (s *Server) registerWorkspaceRoutes(mux *http.ServeMux, workspace api.WorkspaceProductServiceClient) {
+func (s *Server) registerWorkspaceRoutes(mux routeRegistrar, workspace api.WorkspaceProductServiceClient) {
 	s.registerWorkspaceCredentialRoutes(mux, workspace)
 	const kind = api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE
 	require := func() error {
@@ -212,7 +212,6 @@ func (s *Server) registerWorkspaceRoutes(mux *http.ServeMux, workspace api.Works
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		s.recordFeatureActor(caller.Session.GetActorId(), "workspaces_and_agents")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(raw)
 	})
@@ -266,7 +265,6 @@ func (s *Server) registerWorkspaceRoutes(mux *http.ServeMux, workspace api.Works
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			s.recordFeatureActor(caller.Session.GetActorId(), "workspaces_and_agents")
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte("null"))
 			return
@@ -281,7 +279,6 @@ func (s *Server) registerWorkspaceRoutes(mux *http.ServeMux, workspace api.Works
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		s.recordFeatureActor(caller.Session.GetActorId(), "workspaces_and_agents")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(raw)
 	})

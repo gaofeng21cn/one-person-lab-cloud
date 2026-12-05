@@ -2448,10 +2448,11 @@ func (e OperatorAccountSegment) Valid() bool {
 
 // Defines values for OperatorFeatureEntryCategory.
 const (
-	OperatorFeatureEntryCategoryAuth     OperatorFeatureEntryCategory = "auth"
-	OperatorFeatureEntryCategoryBilling  OperatorFeatureEntryCategory = "billing"
-	OperatorFeatureEntryCategoryDesktop  OperatorFeatureEntryCategory = "desktop"
-	OperatorFeatureEntryCategoryPlatform OperatorFeatureEntryCategory = "platform"
+	OperatorFeatureEntryCategoryAuth      OperatorFeatureEntryCategory = "auth"
+	OperatorFeatureEntryCategoryBilling   OperatorFeatureEntryCategory = "billing"
+	OperatorFeatureEntryCategoryDesktop   OperatorFeatureEntryCategory = "desktop"
+	OperatorFeatureEntryCategoryPlatform  OperatorFeatureEntryCategory = "platform"
+	OperatorFeatureEntryCategoryWorkspace OperatorFeatureEntryCategory = "workspace"
 )
 
 // Valid indicates whether the value is a known member of the OperatorFeatureEntryCategory enum.
@@ -2464,6 +2465,8 @@ func (e OperatorFeatureEntryCategory) Valid() bool {
 	case OperatorFeatureEntryCategoryDesktop:
 		return true
 	case OperatorFeatureEntryCategoryPlatform:
+		return true
+	case OperatorFeatureEntryCategoryWorkspace:
 		return true
 	default:
 		return false
@@ -3756,10 +3759,11 @@ func (e RetentionPolicyVersionWorkspaceDataDisposition) Valid() bool {
 
 // Defines values for RuntimeFeatureCategory.
 const (
-	RuntimeFeatureCategoryAuth     RuntimeFeatureCategory = "auth"
-	RuntimeFeatureCategoryBilling  RuntimeFeatureCategory = "billing"
-	RuntimeFeatureCategoryDesktop  RuntimeFeatureCategory = "desktop"
-	RuntimeFeatureCategoryPlatform RuntimeFeatureCategory = "platform"
+	RuntimeFeatureCategoryAuth      RuntimeFeatureCategory = "auth"
+	RuntimeFeatureCategoryBilling   RuntimeFeatureCategory = "billing"
+	RuntimeFeatureCategoryDesktop   RuntimeFeatureCategory = "desktop"
+	RuntimeFeatureCategoryPlatform  RuntimeFeatureCategory = "platform"
+	RuntimeFeatureCategoryWorkspace RuntimeFeatureCategory = "workspace"
 )
 
 // Valid indicates whether the value is a known member of the RuntimeFeatureCategory enum.
@@ -3772,6 +3776,8 @@ func (e RuntimeFeatureCategory) Valid() bool {
 	case RuntimeFeatureCategoryDesktop:
 		return true
 	case RuntimeFeatureCategoryPlatform:
+		return true
+	case RuntimeFeatureCategoryWorkspace:
 		return true
 	default:
 		return false
@@ -7178,6 +7184,7 @@ type OperatorFeatureEntry struct {
 	EnvVar           string                           `json:"envVar"`
 	FeatureKey       string                           `json:"featureKey"`
 	LastUsedAt       *time.Time                       `json:"lastUsedAt,omitempty"`
+	ParentFeatureKey *string                          `json:"parentFeatureKey,omitempty"`
 	PrerequisiteMet  bool                             `json:"prerequisiteMet"`
 	Reason           *string                          `json:"reason,omitempty"`
 	UniqueActors180d int                              `json:"uniqueActors180d"`
@@ -8763,13 +8770,14 @@ type RollbackWorkspaceRequest struct {
 
 // RuntimeFeature defines model for RuntimeFeature.
 type RuntimeFeature struct {
-	Category        RuntimeFeatureCategory     `json:"category"`
-	ConfigSource    RuntimeFeatureConfigSource `json:"configSource"`
-	Description     string                     `json:"description"`
-	DisplayName     string                     `json:"displayName"`
-	Enabled         bool                       `json:"enabled"`
-	FeatureKey      string                     `json:"featureKey"`
-	PrerequisiteMet bool                       `json:"prerequisiteMet"`
+	Category         RuntimeFeatureCategory     `json:"category"`
+	ConfigSource     RuntimeFeatureConfigSource `json:"configSource"`
+	Description      string                     `json:"description"`
+	DisplayName      string                     `json:"displayName"`
+	Enabled          bool                       `json:"enabled"`
+	FeatureKey       string                     `json:"featureKey"`
+	ParentFeatureKey *string                    `json:"parentFeatureKey,omitempty"`
+	PrerequisiteMet  bool                       `json:"prerequisiteMet"`
 }
 
 // RuntimeFeatureCategory defines model for RuntimeFeature.Category.

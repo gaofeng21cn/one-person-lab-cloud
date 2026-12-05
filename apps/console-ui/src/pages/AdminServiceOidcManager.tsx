@@ -187,12 +187,18 @@ export function AdminServiceOidcManager({
   csrfToken,
   refreshNonce,
   onCopyText,
-  onSummaryChange
+  onSummaryChange,
+  oidcProviderEnabled = true,
+  oidcDcrEnabled = true,
+  companionGrantsEnabled = true
 }: {
   csrfToken: string;
   refreshNonce: number;
   onCopyText?: (text: string, label: string) => Promise<void> | void;
   onSummaryChange?: (summary: AdminServiceOidcSummary) => void;
+  oidcProviderEnabled?: boolean;
+  oidcDcrEnabled?: boolean;
+  companionGrantsEnabled?: boolean;
 }) {
   const isMobile = useMobileViewport();
   const [view, setView] = useState<ManagerView>("services");
@@ -226,8 +232,8 @@ export function AdminServiceOidcManager({
     setReadError("");
     try {
       const [svcRes, cliRes] = await Promise.all([
-        listOperatorServices(true, signal),
-        listOperatorOidcClients({ includeDisabled: true }, signal)
+        companionGrantsEnabled ? listOperatorServices(true, signal) : Promise.resolve({ items: [] }),
+        oidcProviderEnabled ? listOperatorOidcClients({ includeDisabled: true }, signal) : Promise.resolve({ items: [] })
       ]);
       setServices(svcRes.items);
       setClients(cliRes.items);
@@ -238,7 +244,7 @@ export function AdminServiceOidcManager({
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, []);
+  }, [companionGrantsEnabled, oidcProviderEnabled]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -697,6 +703,27 @@ export function AdminServiceOidcManager({
         </div>
       </div>
 
+      {view === "services" && !companionGrantsEnabled ? (
+        <Alert
+          color="warning"
+          description="当前实例已关闭「配套服务授权」模块，仅保留只读说明；可在「系统状态 → 能力开关与用量」启用。"
+          title="配套服务授权模块未启用"
+        />
+      ) : null}
+      {view === "oidc_clients" && !oidcProviderEnabled ? (
+        <Alert
+          color="warning"
+          description="当前实例已关闭「OIDC 身份提供方」模块，OIDC 登录与客户端管理接口已停用；可在「系统状态 → 能力开关与用量」随时启用。"
+          title="OIDC 身份提供方模块未启用"
+        />
+      ) : null}
+      {view === "oidc_clients" && oidcProviderEnabled && !oidcDcrEnabled ? (
+        <Alert
+          color="info"
+          description="「OIDC 动态客户端注册」当前处于关闭状态，仅支持管理员预先配置的固定客户端。"
+          title="动态客户端注册已停用"
+        />
+      ) : null}
       {readError ? <Alert color="danger" description={readError} title="读取运行时配置失败" /> : null}
       {actionError ? <Alert color="danger" description={actionError} title="变更未生效" /> : null}
       {actionSuccess ? <div role="status"><Alert color="success" description={actionSuccess} title="配置已即时生效" /></div> : null}

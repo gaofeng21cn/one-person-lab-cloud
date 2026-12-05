@@ -23,6 +23,7 @@ import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 import { presentAccountStatus } from "../app/customer-experience-model.ts";
 import { hasCloudTenantAccess } from "../app/authorization-error.ts";
 import { consoleSessionCacheKey } from "../app/console-read-cache.ts";
+import { isControllerFeatureEnabled, isDesktopCapabilitiesEnabled, NAV_REQUIRED_FEATURE } from "../app/feature-modules.ts";
 import type { ConsoleNavigationId, ConsoleRoute } from "../app/console-router.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { adminMenu, customerMenu } from "../console-model.ts";
@@ -89,20 +90,21 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
   const adminSurface = controller.route?.surface === "admin";
   const deEmphasizeWorkspaces = Boolean(controller.session) && !hasCloudTenantAccess(controller.session);
   const accountStatus = presentAccountStatus(controller.session?.user.status);
-  const workspacesEnabled = controller.isFeatureEnabled("workspaces_and_agents");
-  const announcementsEnabled = controller.isFeatureEnabled("announcements");
-  const anyDesktopCapabilityEnabled =
-    controller.isFeatureEnabled("link_relay_entitlements")
-    || controller.isFeatureEnabled("companion_service_grants")
-    || controller.isFeatureEnabled("restricted_software_delivery")
-    || controller.isFeatureEnabled("agent_local_credentials");
-  const visibleCustomerMenu = workspacesEnabled
-    ? customerMenu
-    : customerMenu.filter((item) => item.id !== "customer.workspaces" && item.id !== "customer.agents");
+  const announcementsEnabled = isControllerFeatureEnabled(controller, "announcements");
+  const systemUpdateEnabled = isControllerFeatureEnabled(controller, "system_self_update");
+  const anyDesktopCapabilityEnabled = isDesktopCapabilitiesEnabled(controller.isFeatureEnabled);
+  const visibleCustomerMenu = customerMenu.filter((item) => {
+    const required = NAV_REQUIRED_FEATURE[item.id];
+    return !required || isControllerFeatureEnabled(controller, required);
+  });
+  const visibleAdminMenu = adminMenu.filter((item) => {
+    const required = NAV_REQUIRED_FEATURE[item.id];
+    return !required || isControllerFeatureEnabled(controller, required);
+  });
   const unreadAnnouncementCount = !adminSurface && announcementsEnabled && controller.customerAnnouncements.announcements.value?.available
     ? controller.customerAnnouncements.announcements.value.data.items.filter((item) => !item.read).length
     : 0;
-  const mobileItems = adminSurface ? adminMenu : visibleCustomerMenu;
+  const mobileItems = adminSurface ? visibleAdminMenu : visibleCustomerMenu;
   const openAccount = () => {
     const focused = document.activeElement;
     accountReturnFocusRef.current = focused instanceof HTMLElement && !(sidebarOpen && sidebarRef.current?.contains(focused))
@@ -209,7 +211,7 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
 
         <nav className="side-nav">
           {adminSurface && controller.session?.isOperator
-            ? adminMenu.map((item) => <NavigationLink controller={controller} item={item} key={item.path} />)
+            ? visibleAdminMenu.map((item) => <NavigationLink controller={controller} item={item} key={item.path} />)
             : visibleCustomerMenu.map((item) => (
                 <NavigationLink
                   controller={controller}
@@ -260,7 +262,7 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
             </div>
           </div>
           <div className="topbar-actions">
-            {adminSurface && controller.session?.isOperator ? (
+            {adminSurface && controller.session?.isOperator && systemUpdateEnabled ? (
               <AdminVersionBadge
                 cacheScopeKey={consoleSessionCacheKey(controller.session)}
                 csrfToken={controller.session.csrfToken}

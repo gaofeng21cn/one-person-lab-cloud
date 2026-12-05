@@ -2,44 +2,62 @@ import { consoleApiPath, customerSafeMessage, deleteJson, getJson, putJson, type
 import { decodeDto } from "./dtos.ts";
 
 export type FeatureKey =
+  | "gateway_api_keys"
   | "usage_archive_export"
+  | "billing_and_receipts"
+  | "workspaces_and_agents"
+  | "agent_publishing"
+  | "runtime_catalog_management"
   | "oidc_provider"
   | "oidc_dynamic_registration"
   | "companion_service_grants"
   | "agent_local_credentials"
   | "restricted_software_delivery"
   | "link_relay_entitlements"
-  | "workspaces_and_agents"
-  | "announcements";
+  | "announcements"
+  | "tenant_governance"
+  | "system_self_update";
 
 export const FEATURE_KEYS: ReadonlyArray<FeatureKey> = [
+  "gateway_api_keys",
   "usage_archive_export",
+  "billing_and_receipts",
+  "workspaces_and_agents",
+  "agent_publishing",
+  "runtime_catalog_management",
   "oidc_provider",
   "oidc_dynamic_registration",
   "companion_service_grants",
   "agent_local_credentials",
   "restricted_software_delivery",
   "link_relay_entitlements",
-  "workspaces_and_agents",
-  "announcements"
+  "announcements",
+  "tenant_governance",
+  "system_self_update"
 ];
 
-// Existing 8 capabilities default to true so legacy test mocks that do not
-// stub /api/v2/runtime/features keep working; usage_archive_export stays false
-// until the backend confirms archive support is configured and enabled.
+// All non-archive capabilities default to true so legacy test mocks that do
+// not stub /api/v2/runtime/features keep working; usage_archive_export stays
+// false until the backend confirms archive support is configured and enabled.
 export const DEFAULT_RUNTIME_FEATURES: Readonly<Record<FeatureKey, boolean>> = {
+  gateway_api_keys: true,
   usage_archive_export: false,
+  billing_and_receipts: true,
+  workspaces_and_agents: true,
+  agent_publishing: true,
+  runtime_catalog_management: true,
   oidc_provider: true,
   oidc_dynamic_registration: true,
   companion_service_grants: true,
   agent_local_credentials: true,
   restricted_software_delivery: true,
   link_relay_entitlements: true,
-  workspaces_and_agents: true,
-  announcements: true
+  announcements: true,
+  tenant_governance: true,
+  system_self_update: true
 };
 
-export type RuntimeFeatureCategory = "billing" | "auth" | "desktop" | "platform";
+export type RuntimeFeatureCategory = "billing" | "workspace" | "auth" | "desktop" | "platform";
 export type FeatureConfigSource = "unconfigured" | "database" | "env" | "default";
 export type FeatureStatsWindowDays = 30 | 90 | 180;
 
@@ -51,6 +69,7 @@ export interface RuntimeFeatureEntryDTO {
   enabled: boolean;
   configSource: FeatureConfigSource;
   prerequisiteMet: boolean;
+  parentFeatureKey?: FeatureKey | (string & {});
 }
 
 export interface RuntimeFeaturesDTO {
@@ -68,6 +87,7 @@ export interface OperatorFeatureEntryDTO {
   prerequisiteMet: boolean;
   defaultEnabled: boolean;
   envVar: string;
+  parentFeatureKey?: FeatureKey | (string & {});
   calls30d: number;
   uniqueActors30d: number;
   calls90d: number;

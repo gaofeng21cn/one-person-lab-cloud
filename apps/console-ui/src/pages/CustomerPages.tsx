@@ -16,6 +16,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 
 import { consoleSessionCacheKey } from "../app/console-read-cache.ts";
+import { getRouteDisabledModuleInfo, isControllerFeatureEnabled } from "../app/feature-modules.ts";
 import type { BillingController, CustomerAnnouncementController } from "../app/console-controller-types.ts";
 import type { CustomerConsoleRoute } from "../app/console-router.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
@@ -40,7 +41,7 @@ import { WorkspaceLaunchPage } from "../components/workspaces/WorkspaceLaunchPag
 import { WorkspaceListPage, WorkspaceSummaryRow } from "../components/workspaces/WorkspaceListPage.tsx";
 import { WorkspaceModelsPage } from "../components/workspaces/WorkspaceModelsPage.tsx";
 import { SourceState } from "../components/source/SourceState.tsx";
-import { Alert, Badge, Button, SegmentedControl } from "../components/ui/index.ts";
+import { Alert, Badge, Button, FeatureDisabledPanel, SegmentedControl } from "../components/ui/index.ts";
 import { apiMenu, formatCount, formatDate, formatUsdMicros, parseUsdMicros } from "../console-model.ts";
 
 type CustomerApiRoute = Extract<CustomerConsoleRoute, { navigationId: "customer.api" }>;
@@ -261,10 +262,10 @@ function TenantTrendChart({ trend }: { trend: TenantTransactionTrend }) {
 
 function DesktopCapabilitiesSummaryCard({ controller }: { controller: ConsoleController }) {
   const anyDesktopEnabled =
-    controller.isFeatureEnabled("link_relay_entitlements")
-    || controller.isFeatureEnabled("companion_service_grants")
-    || controller.isFeatureEnabled("restricted_software_delivery")
-    || controller.isFeatureEnabled("agent_local_credentials");
+    isControllerFeatureEnabled(controller, "link_relay_entitlements")
+    || isControllerFeatureEnabled(controller, "companion_service_grants")
+    || isControllerFeatureEnabled(controller, "restricted_software_delivery")
+    || isControllerFeatureEnabled(controller, "agent_local_credentials");
   if (!anyDesktopEnabled) return null;
   const entState = controller.accountEntitlements;
   const entitlements = entState?.value;
@@ -332,6 +333,10 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
   const usage = sourceData(gatewayAccountRead.accountUsage.value);
   const receipts = sourceData(billing.receipts.value)?.receipts || [];
   const hasTenant = hasCloudTenantAccess(controller.session);
+  const workspacesModuleEnabled = isControllerFeatureEnabled(controller, "workspaces_and_agents");
+  const billingModuleEnabled = isControllerFeatureEnabled(controller, "billing_and_receipts");
+  const usageArchiveEnabled = isControllerFeatureEnabled(controller, "usage_archive_export") && isControllerFeatureEnabled(controller, "gateway_api_keys");
+  const announcementsModuleEnabled = isControllerFeatureEnabled(controller, "announcements");
   const announcementController = controller.customerAnnouncements;
   const announcements = sourceData(announcementController.announcements.value)?.items || [];
   const primaryWorkspace = workspaces?.items[0];
@@ -356,11 +361,12 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
         <Metric emphasis label="可用余额" note="用于工作空间与 API" value={wallet ? formatUsdMicros(wallet.usdMicros) : "暂不可用"} />
         <Metric label="本月 API 实际费用" note="请求实际消费" value={usage ? formatUsdMicros(usage.totalActualCostUsdMicros) : "暂不可用"} />
         <Metric label="本月请求次数" note="本月累计" value={usage ? formatCount(usage.totalRequests) : "暂不可用"} />
-        <Metric label="工作空间" note={workspaceMetricNote} value={workspaceMetricValue} />
+        {workspacesModuleEnabled ? <Metric label="工作空间" note={workspaceMetricNote} value={workspaceMetricValue} /> : null}
       </section>
 
       <div className="overview-grid">
-        <section className="panel overview-workspaces">
+        {workspacesModuleEnabled ? (
+          <section className="panel overview-workspaces">
           <div className="panel-title overview-workspace-title">
             <div><h2>工作空间</h2><span>{workspaceCountLabel}</span></div>
             <div className="overview-workspace-actions">
@@ -401,10 +407,11 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
             )}
           </SourceState>
         </section>
+        ) : null}
 
         {!hasTenant ? <DesktopCapabilitiesSummaryCard controller={controller} /> : null}
 
-        {hasTenant ? (
+        {billingModuleEnabled && hasTenant ? (
           <>
             <section className="panel overview-trend" aria-label="账户扣款趋势">
               <div className="panel-title">
@@ -457,14 +464,22 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
               )}
             </section>
           </>
-        ) : billing.historicalBillingRetired ? (
+        ) : billingModuleEnabled && billing.historicalBillingRetired ? (
           <section className="panel overview-billing-history">
             <div className="panel-title">
-              <div><h2>历史账单不再提供</h2><span>可在费用页查看当前余额和网关余额变动。</span></div>
-              <Button onClick={() => controller.navigate("/console/billing")} size="sm" variant="ghost">查看余额历史<ArrowRight aria-hidden size={15} /></Button>
+              <div>
+                <h2>历史账单不再提供</h2>
+                <span>{usageArchiveEnabled ? "可在费用页查看余额变动，或前往 API 用量导出按月账单 CSV。" : "可在费用页查看当前余额和网关余额变动。"}</span>
+              </div>
+              <div className="table-actions">
+                {usageArchiveEnabled ? (
+                  <Button onClick={() => controller.navigate("/console/api/usage")} size="sm" variant="outline">导出月度 CSV</Button>
+                ) : null}
+                <Button onClick={() => controller.navigate("/console/billing")} size="sm" variant="ghost">查看余额历史<ArrowRight aria-hidden size={15} /></Button>
+              </div>
             </div>
           </section>
-        ) : (
+        ) : billingModuleEnabled ? (
           <>
             <section className="panel overview-trend" aria-label="工作空间净扣款趋势">
               <div className="panel-title">
@@ -517,23 +532,25 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
               </SourceState>
             </section>
           </>
-        )}
+        ) : null}
 
-        <section className="panel overview-announcements">
-          <div className="panel-title"><h2>消息</h2><Button onClick={() => controller.navigate("/console/announcements")} size="sm" variant="ghost">全部</Button></div>
-          <SourceState
-            empty={announcementController.announcements.value?.status === "empty"}
-            emptyTitle="暂无消息"
-            error={announcementController.announcements.error}
-            errorDescription="暂时无法读取消息，请稍后重试。"
-            loading={announcementController.announcements.loading}
-            onRetry={() => void announcementController.refresh()}
-            source={announcementController.announcements.value}
-            unavailableDescription="暂时无法读取消息，请稍后重试。"
-          >
-            {() => <AnnouncementRows announcements={announcements} controller={announcementController} compact />}
-          </SourceState>
-        </section>
+        {announcementsModuleEnabled ? (
+          <section className="panel overview-announcements">
+            <div className="panel-title"><h2>消息</h2><Button onClick={() => controller.navigate("/console/announcements")} size="sm" variant="ghost">全部</Button></div>
+            <SourceState
+              empty={announcementController.announcements.value?.status === "empty"}
+              emptyTitle="暂无消息"
+              error={announcementController.announcements.error}
+              errorDescription="暂时无法读取消息，请稍后重试。"
+              loading={announcementController.announcements.loading}
+              onRetry={() => void announcementController.refresh()}
+              source={announcementController.announcements.value}
+              unavailableDescription="暂时无法读取消息，请稍后重试。"
+            >
+              {() => <AnnouncementRows announcements={announcements} controller={announcementController} compact />}
+            </SourceState>
+          </section>
+        ) : null}
         {hasTenant ? <DesktopCapabilitiesSummaryCard controller={controller} /> : null}
       </div>
     </section>
@@ -799,6 +816,17 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
 }
 
 export function CustomerPages({ controller, route }: { controller: ConsoleController; route: CustomerConsoleRoute }) {
+  const disabledInfo = getRouteDisabledModuleInfo(route, controller.isFeatureEnabled, controller.session?.isOperator === true);
+  if (disabledInfo) {
+    return (
+      <FeatureDisabledPanel
+        info={disabledInfo}
+        isOperator={controller.session?.isOperator === true}
+        onBack={() => controller.navigate("/console/overview")}
+        onManageFeatures={() => controller.navigate("/admin/system?tab=features")}
+      />
+    );
+  }
   switch (route.kind) {
     case "customer.publisher":
       return <PublisherPage key={controller.session?.user.id} onNavigate={controller.navigate} refreshNonce={controller.refreshNonce} session={controller.session} />;
