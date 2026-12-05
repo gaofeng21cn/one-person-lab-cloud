@@ -89,10 +89,20 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
   const adminSurface = controller.route?.surface === "admin";
   const deEmphasizeWorkspaces = Boolean(controller.session) && !hasCloudTenantAccess(controller.session);
   const accountStatus = presentAccountStatus(controller.session?.user.status);
-  const unreadAnnouncementCount = !adminSurface && controller.customerAnnouncements.announcements.value?.available
+  const workspacesEnabled = controller.isFeatureEnabled("workspaces_and_agents");
+  const announcementsEnabled = controller.isFeatureEnabled("announcements");
+  const anyDesktopCapabilityEnabled =
+    controller.isFeatureEnabled("link_relay_entitlements")
+    || controller.isFeatureEnabled("companion_service_grants")
+    || controller.isFeatureEnabled("restricted_software_delivery")
+    || controller.isFeatureEnabled("agent_local_credentials");
+  const visibleCustomerMenu = workspacesEnabled
+    ? customerMenu
+    : customerMenu.filter((item) => item.id !== "customer.workspaces" && item.id !== "customer.agents");
+  const unreadAnnouncementCount = !adminSurface && announcementsEnabled && controller.customerAnnouncements.announcements.value?.available
     ? controller.customerAnnouncements.announcements.value.data.items.filter((item) => !item.read).length
     : 0;
-  const mobileItems = adminSurface ? adminMenu : customerMenu;
+  const mobileItems = adminSurface ? adminMenu : visibleCustomerMenu;
   const openAccount = () => {
     const focused = document.activeElement;
     accountReturnFocusRef.current = focused instanceof HTMLElement && !(sidebarOpen && sidebarRef.current?.contains(focused))
@@ -200,7 +210,7 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
         <nav className="side-nav">
           {adminSurface && controller.session?.isOperator
             ? adminMenu.map((item) => <NavigationLink controller={controller} item={item} key={item.path} />)
-            : customerMenu.map((item) => (
+            : visibleCustomerMenu.map((item) => (
                 <NavigationLink
                   controller={controller}
                   item={item}
@@ -256,7 +266,7 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
                 csrfToken={controller.session.csrfToken}
               />
             ) : null}
-            {!adminSurface ? (
+            {!adminSurface && announcementsEnabled ? (
               <Tooltip content={unreadAnnouncementCount > 0 ? `消息（${unreadAnnouncementCount} 条未读）` : "消息"}>
                 <Button
                   aria-label="消息"
@@ -339,7 +349,7 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
             ) : null}
           </div>
           <div className="account-band-action">
-            {!adminSurface ? (
+            {!adminSurface && anyDesktopCapabilityEnabled ? (
               <Button onClick={() => { setGlobalSlide(""); controller.navigate("/console/connections"); }} size="sm" variant="outline">桌面与本地能力</Button>
             ) : null}
             <Button onClick={() => void controller.signOut()} variant="outline"><LogOut aria-hidden size={16} />退出登录</Button>

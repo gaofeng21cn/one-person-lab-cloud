@@ -1,9 +1,11 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 	"unicode/utf8"
 
 	"google.golang.org/grpc/codes"
@@ -58,15 +60,40 @@ func personalGatewayPagination(query url.Values) (int32, int32, error) {
 }
 
 func personalGatewayPeriod(query url.Values) (string, error) {
-	switch period := query.Get("period"); period {
-	case "today", "week", "month":
+	period := query.Get("period")
+	if liveGatewayPeriod(period) || period == "all" {
 		return period, nil
-	default:
-		return "", status.Error(codes.InvalidArgument, "period must be today, week or month")
 	}
+	month, err := time.Parse("2006-01", period)
+	if err == nil && month.Format("2006-01") == period && month.Year() >= 2000 && month.Year() <= 2099 && period <= time.Now().In(featureUsageLocation).Format("2006-01") {
+		return period, nil
+	}
+	return "", status.Error(codes.InvalidArgument, "period must be today, week, month, all or a valid usage month")
+}
+
+func liveGatewayPeriod(period string) bool {
+	return period == "today" || period == "week" || period == "month"
 }
 
 func (s *Server) registerPersonalGatewayKeyRoutes(mux *http.ServeMux, gateway api.GatewayProductServiceClient) {
+	kind := api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT
+	s.publisherRoute(mux, "GET /api/v2/gateway/usage/months", owneridentity.Gateway,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGEMONTHS, kind, "", nil,
+		func(r *http.Request, call *api.CallContext, _ proto.Message) (proto.Message, error) {
+			if _, err := personalGatewayQuery(r); err != nil {
+				return nil, err
+			}
+			result, err := gateway.ListPersonalGatewayUsageMonths(r.Context(), &api.ListPersonalGatewayUsageMonthsRpcRequest{Context: call})
+			if err == nil {
+				s.recordFeatureUsage(call, "usage_archive_export")
+			}
+			return result, err
+		})
+	s.registerUsageExportRoute(mux, "GET /api/v2/gateway/usage/export",
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_EXPORTPERSONALGATEWAYUSAGE, kind,
+		func(ctx context.Context, call *api.CallContext, _ string, period string, keyID *string) (usageExportStream, error) {
+			return gateway.ExportPersonalGatewayUsage(ctx, &api.ExportPersonalGatewayUsageRpcRequest{Context: call, Period: period, KeyId: keyID})
+		})
 	s.publisherRoute(mux, "GET /api/v2/gateway/keys", owneridentity.Gateway, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYKEYS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "", nil, func(r *http.Request, c *api.CallContext, _ proto.Message) (proto.Message, error) {
 		query, err := personalGatewayQuery(r, "page", "pageSize", "search", "status", "groupId", "sortBy", "sortOrder")
 		if err != nil {
@@ -188,7 +215,11 @@ func (s *Server) registerPersonalGatewayKeyRoutes(mux *http.ServeMux, gateway ap
 		if err := requireGateway(gateway); err != nil {
 			return nil, err
 		}
-		return gateway.ListPersonalGatewayUsage(r.Context(), input)
+		result, err := gateway.ListPersonalGatewayUsage(r.Context(), input)
+		if err == nil && !liveGatewayPeriod(period) {
+			s.recordFeatureUsage(c, "usage_archive_export")
+		}
+		return result, err
 	})
 	s.publisherRoute(mux, "GET /api/v2/gateway/usage-summary", owneridentity.Gateway, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYUSAGESUMMARY, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "", nil, func(r *http.Request, c *api.CallContext, _ proto.Message) (proto.Message, error) {
 		query, err := personalGatewayQuery(r, "period", "keyId")
@@ -209,7 +240,11 @@ func (s *Server) registerPersonalGatewayKeyRoutes(mux *http.ServeMux, gateway ap
 		if err := requireGateway(gateway); err != nil {
 			return nil, err
 		}
-		return gateway.GetPersonalGatewayUsageSummary(r.Context(), input)
+		result, err := gateway.GetPersonalGatewayUsageSummary(r.Context(), input)
+		if err == nil && !liveGatewayPeriod(period) {
+			s.recordFeatureUsage(c, "usage_archive_export")
+		}
+		return result, err
 	})
 	// The personal Key writes travel the same owner path as the reads above. The
 	// route carries the caller's instruction and projects the owner's answer; it

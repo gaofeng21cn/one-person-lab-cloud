@@ -6,6 +6,11 @@ import {
 } from "../api/account-entitlements-api.ts";
 import { currentSession, login as loginRequest, logoutAndConfirm } from "../api/auth-api.ts";
 import {
+  DEFAULT_RUNTIME_FEATURES,
+  loadRuntimeFeaturesOrDefault,
+  type FeatureKey
+} from "../api/features-api.ts";
+import {
   getOperatorHealth,
   getOperatorOverview
 } from "../api/console-read-api.ts";
@@ -198,6 +203,9 @@ export function useConsoleController() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [accountEntitlements, setAccountEntitlements] = useState<RemoteState<AccountEntitlementsDTO>>(emptyRemote);
   const entitlementsGeneration = useRef(0);
+  const [runtimeFeatures, setRuntimeFeatures] = useState<Record<FeatureKey, boolean>>(() => ({ ...DEFAULT_RUNTIME_FEATURES }));
+  const featuresGeneration = useRef(0);
+  const loadedFeaturesUserIdRef = useRef("");
 
   const requestGeneration = useRef(0);
   const sessionGeneration = useRef(0);
@@ -257,6 +265,9 @@ export function useConsoleController() {
     workspaceModelsCapability.reset();
     entitlementsGeneration.current += 1;
     setAccountEntitlements(emptyRemote());
+    featuresGeneration.current += 1;
+    loadedFeaturesUserIdRef.current = "";
+    setRuntimeFeatures({ ...DEFAULT_RUNTIME_FEATURES });
   };
 
   const invalidateLoginAttempt = () => {
@@ -276,6 +287,27 @@ export function useConsoleController() {
     sessionRef.current = next;
     setSession(next);
   };
+
+  const refreshRuntimeFeatures = async () => {
+    const activeSession = sessionRef.current;
+    if (!activeSession) {
+      setRuntimeFeatures({ ...DEFAULT_RUNTIME_FEATURES });
+      return;
+    }
+    const featureGen = ++featuresGeneration.current;
+    const expectedUserId = activeSession.user.id;
+    const next = await loadRuntimeFeaturesOrDefault();
+    if (featureGen !== featuresGeneration.current || sessionRef.current?.user.id !== expectedUserId) return;
+    loadedFeaturesUserIdRef.current = expectedUserId;
+    setRuntimeFeatures(next);
+  };
+
+  const ensureRuntimeFeatures = (activeSession: AuthSession) => {
+    if (loadedFeaturesUserIdRef.current === activeSession.user.id) return;
+    void refreshRuntimeFeatures();
+  };
+
+  const isFeatureEnabled = (key: FeatureKey) => runtimeFeatures[key] === true;
 
   const isRequestCurrent = (generation: number, userId?: string) => generation === requestGeneration.current
     && (!userId || sessionRef.current?.user.id === userId);
@@ -434,6 +466,8 @@ export function useConsoleController() {
   const gatewayUsageCapability = useGatewayUsageController({
     active: route?.kind === "customer.api.usage",
     requestedKeyId: requestedUsageKeyId,
+    usageArchiveEnabled: runtimeFeatures.usage_archive_export,
+    onFlash: flash,
     currentSession: () => sessionRef.current,
     friendlyError
   });
@@ -611,6 +645,7 @@ export function useConsoleController() {
           return;
         }
         setAuthStatus("ready");
+        ensureRuntimeFeatures(activeSession);
       } catch (error) {
         if (generation === requestGeneration.current) {
           setIsRefreshing(false);
@@ -779,7 +814,7 @@ export function useConsoleController() {
     const generation = ++requestGeneration.current;
     setIsRefreshing(true);
     try {
-      await loadRoute(generation, session, route);
+      await Promise.all([loadRoute(generation, session, route), refreshRuntimeFeatures()]);
     } finally {
       if (generation === requestGeneration.current) {
         lastRouteLoadAtRef.current = Date.now();
@@ -837,6 +872,9 @@ export function useConsoleController() {
     copyText,
     flash,
     accountEntitlements,
+    runtimeFeatures,
+    isFeatureEnabled,
+    refreshRuntimeFeatures,
     billing,
     customerAnnouncements,
     gatewayUsage,

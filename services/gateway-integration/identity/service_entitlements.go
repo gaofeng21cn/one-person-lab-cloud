@@ -435,7 +435,6 @@ func limitsFromRawJSON(raw []byte) (map[string]any, error) {
 	return out, nil
 }
 
-
 // GetServiceGrantJWKS returns active and overlapping Ed25519 OKP public keys
 // for verifying short-lived companion service grants.
 func (s *Service) GetServiceGrantJWKS(ctx context.Context, _ *api.GetServiceGrantJWKSRpcRequest) (*api.ServiceGrantJWKSResponse, error) {
@@ -453,6 +452,9 @@ func (s *Service) GetServiceGrantJWKS(ctx context.Context, _ *api.GetServiceGran
 // mints a short-lived Ed25519 grant JWT containing only authorized origin and limits.
 func (s *Service) IssueServiceGrant(ctx context.Context, r *api.IssueServiceGrantRpcRequest) (*api.ServiceGrantResponse, error) {
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
+		return nil, err
+	}
+	if err := s.requireFeature(ctx, "companion_service_grants"); err != nil {
 		return nil, err
 	}
 	if s.grantSigner == nil {

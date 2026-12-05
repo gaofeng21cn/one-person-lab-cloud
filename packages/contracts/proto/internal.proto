@@ -2220,6 +2220,7 @@ message AuthorizeOIDCResponse {
  string code = 4;
  string error_code = 5;
  string error_description = 6;
+ string actor_id = 7;
 }
 
 message ExchangeOIDCCodeRpcRequest {
@@ -3187,6 +3188,11 @@ service TenantProductService {
  rpc RotateOIDCClientSecret(RotateOIDCClientSecretRpcRequest) returns (UpsertOIDCClientCommand);
  rpc DeleteOIDCClient(DeleteOIDCClientRpcRequest) returns (DeleteOIDCClientCommand);
  rpc RegisterOIDCClient(RegisterOIDCClientRpcRequest) returns (RegisterOIDCClientResponse);
+ rpc GetRuntimeFeatures(GetRuntimeFeaturesRpcRequest) returns (RuntimeFeaturesResponse);
+ rpc ListOperatorFeatures(ListOperatorFeaturesRpcRequest) returns (OperatorFeatureListResponse);
+ rpc UpsertOperatorFeature(UpsertOperatorFeatureRpcRequest) returns (OperatorFeatureEntry);
+ rpc DeleteOperatorFeatureOverride(DeleteOperatorFeatureOverrideRpcRequest) returns (OperatorFeatureEntry);
+ rpc RecordFeatureUsageBatch(RecordFeatureUsageBatchRpcRequest) returns (google.protobuf.Empty);
 }
 
 service CapabilityProductService {
@@ -3304,6 +3310,10 @@ service GatewayProductService {
  rpc UpdatePersonalGatewayKey(UpdatePersonalGatewayKeyRpcRequest) returns (PersonalGatewayKey);
  rpc RevealPersonalGatewayKey(RevealPersonalGatewayKeyRpcRequest) returns (PersonalGatewayKeySecret);
  rpc RevokePersonalGatewayKey(RevokePersonalGatewayKeyRpcRequest) returns (Operation);
+ rpc ListPersonalGatewayUsageMonths(ListPersonalGatewayUsageMonthsRpcRequest) returns (PersonalGatewayUsageMonthsResponse);
+ rpc ExportPersonalGatewayUsage(ExportPersonalGatewayUsageRpcRequest) returns (stream GatewayUsageExportChunk);
+ rpc ListOperatorUserUsageMonths(ListOperatorUserUsageMonthsRpcRequest) returns (PersonalGatewayUsageMonthsResponse);
+ rpc ExportOperatorUserUsage(ExportOperatorUserUsageRpcRequest) returns (stream GatewayUsageExportChunk);
 
  rpc ListWorkspaceTransactions(ListWorkspaceTransactionsRpcRequest) returns (WalletOperationPage);
  rpc GetWorkspaceTransactionTrend(GetWorkspaceTransactionTrendRpcRequest) returns (WorkspaceTransactionTrend);
@@ -4711,6 +4721,15 @@ AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES = 153;
  AUTHORIZATION_ACTION_ENUM_ROTATEOPERATOROIDCCLIENTSECRET = 229;
  AUTHORIZATION_ACTION_ENUM_DELETEOPERATOROIDCCLIENT = 230;
  AUTHORIZATION_ACTION_ENUM_REGISTEROIDCCLIENT = 231;
+ AUTHORIZATION_ACTION_ENUM_GETRUNTIMEFEATURES = 232;
+ AUTHORIZATION_ACTION_ENUM_LISTOPERATORFEATURES = 233;
+ AUTHORIZATION_ACTION_ENUM_UPSERTOPERATORFEATURE = 234;
+ AUTHORIZATION_ACTION_ENUM_DELETEOPERATORFEATUREOVERRIDE = 235;
+ reserved 236;
+ AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGEMONTHS = 237;
+ AUTHORIZATION_ACTION_ENUM_EXPORTPERSONALGATEWAYUSAGE = 238;
+ AUTHORIZATION_ACTION_ENUM_LISTOPERATORUSERUSAGEMONTHS = 239;
+ AUTHORIZATION_ACTION_ENUM_EXPORTOPERATORUSERUSAGE = 240;
 }
 
 enum ServiceIdentityEnum {
@@ -5941,6 +5960,7 @@ message PersonalGatewayKeyUsage {
  int64 actual_cost_usd_micros = 11;
  optional int64 duration_ms = 12;
  optional int64 first_token_ms = 13;
+ optional string api_key_name = 14;
 }
 message PersonalGatewayKeyUsagePage {
  repeated PersonalGatewayKeyUsage items = 1;
@@ -5989,6 +6009,81 @@ message GetPersonalGatewayUsageSummaryRpcRequest {
  CallContext context = 1;
  optional string key_id = 2;
  string period = 3;
+}
+
+message RuntimeFeature {
+ string feature_key = 1;
+ string display_name = 2;
+ string description = 3;
+ string category = 4;
+ bool enabled = 5;
+ string config_source = 6;
+ bool prerequisite_met = 7;
+}
+message RuntimeFeaturesResponse {
+ map<string, bool> features = 1;
+ repeated RuntimeFeature entries = 2;
+}
+message GetRuntimeFeaturesRpcRequest { CallContext context = 1; }
+
+message OperatorFeatureEntry {
+ string feature_key = 1;
+ string display_name = 2;
+ string description = 3;
+ string category = 4;
+ bool enabled = 5;
+ string config_source = 6;
+ bool prerequisite_met = 7;
+ bool default_enabled = 8;
+ string env_var = 9;
+ int64 calls_30d = 10;
+ int64 unique_actors_30d = 11;
+ int64 calls_90d = 12;
+ int64 unique_actors_90d = 13;
+ int64 calls_180d = 14;
+ int64 unique_actors_180d = 15;
+ optional google.protobuf.Timestamp last_used_at = 16;
+ optional string updated_by = 17;
+ optional google.protobuf.Timestamp updated_at = 18;
+ optional string reason = 19;
+}
+message OperatorFeatureListResponse { repeated OperatorFeatureEntry items = 1; }
+message ListOperatorFeaturesRpcRequest { CallContext context = 1; }
+message OperatorFeatureUpsertRequest { optional bool enabled = 1; string reason = 2; }
+message UpsertOperatorFeatureRpcRequest { CallContext context = 1; string feature_key = 2; OperatorFeatureUpsertRequest body = 3; }
+message DeleteOperatorFeatureOverrideRpcRequest { CallContext context = 1; string feature_key = 2; optional string reason = 3; }
+
+message FeatureUsageEvent {
+ string feature_key = 1;
+ int64 event_count = 2;
+ google.protobuf.Timestamp last_used_at = 3;
+}
+message RecordFeatureUsageBatchRpcRequest {
+ CallContext context = 1;
+ string bucket_date = 2;
+ repeated FeatureUsageEvent events = 3;
+}
+
+message ListPersonalGatewayUsageMonthsRpcRequest { CallContext context = 1; }
+message PersonalGatewayUsageMonthsResponse {
+ string current_month = 1;
+ repeated string archived_months = 2;
+}
+message ExportPersonalGatewayUsageRpcRequest {
+ CallContext context = 1;
+ string period = 2;
+ optional string key_id = 3;
+}
+message GatewayUsageExportChunk { string filename = 1; bytes data = 2; }
+message ListOperatorUserUsageMonthsRpcRequest {
+ CallContext context = 1;
+ string sub2api_user_id = 2;
+}
+message ExportOperatorUserUsageRpcRequest {
+ CallContext context = 1;
+ string sub2api_user_id = 2;
+ string period = 3;
+ optional string key_id = 4;
 }
 
 // PersonalGatewayBalanceHistoryEntry is one native balance record of the

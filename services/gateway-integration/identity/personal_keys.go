@@ -540,31 +540,100 @@ func personalUsageQuery(key, period string) (url.Values, error) {
 	return values, nil
 }
 
+func currentUsageMonth(now time.Time) string {
+	return now.In(time.FixedZone("Asia/Shanghai", 8*60*60)).Format("2006-01")
+}
+
+func validUsageArchiveMonth(period string) bool {
+	parsed, err := time.Parse("2006-01", period)
+	return err == nil && parsed.Format("2006-01") == period && parsed.Year() >= 2000 && parsed.Year() <= 2099
+}
+
+func usagePeriodKind(period string, now time.Time) (string, error) {
+	switch period {
+	case "today", "week", "month":
+		return period, nil
+	case "all":
+		return "all", nil
+	}
+	if !validUsageArchiveMonth(period) {
+		return "", status.Error(codes.InvalidArgument, "a valid usage period is required")
+	}
+	current := currentUsageMonth(now)
+	if period > current {
+		return "", status.Error(codes.InvalidArgument, "future usage months are not available")
+	}
+	if period == current {
+		return "month", nil
+	}
+	return "archive", nil
+}
+
 func (s *Service) listPersonalUsage(ctx context.Context, call *api.CallContext, filterKeyID string, page, pageSize int32, period string) (*api.PersonalGatewayKeyUsagePage, error) {
 	if err := personalPagination(page, pageSize); err != nil {
 		return nil, err
 	}
-	values, err := personalUsageQuery(filterKeyID, period)
+	kind, err := usagePeriodKind(period, time.Now())
 	if err != nil {
 		return nil, err
 	}
-	values.Set("page", strconv.Itoa(int(page)))
-	values.Set("page_size", strconv.Itoa(int(pageSize)))
-	values.Set("sort_by", "created_at")
-	values.Set("sort_order", "desc")
+	if kind == "archive" || kind == "all" {
+		return s.listHistoricalPersonalUsage(ctx, call, filterKeyID, page, pageSize, period, kind)
+	}
 	credential, err := s.personalCredential(ctx, call)
 	if err != nil {
 		return nil, err
 	}
 	if filterKeyID != "" {
-		if _, err = s.readPersonalKey(ctx, credential, filterKeyID); err != nil {
+		if _, err := s.readPersonalKey(ctx, credential, filterKeyID); err != nil {
 			return nil, err
 		}
 	}
+	values, err := personalUsageQuery(filterKeyID, kind)
+	if err != nil {
+		return nil, err
+	}
+	result, err := readUsagePage(ctx, s.personalUsageReader(credential), "/api/v1/usage", credential.key.subject, filterKeyID, values, page, pageSize)
+	if err != nil {
+		return nil, err
+	}
+	out := &api.PersonalGatewayKeyUsagePage{Items: make([]*api.PersonalGatewayKeyUsage, 0, len(result.records)), Total: result.total, Page: page, PageSize: pageSize, Pages: result.pages}
+	for _, record := range result.records {
+		item, err := record.proto()
+		if err != nil {
+			return nil, err
+		}
+		out.Items = append(out.Items, item)
+	}
+	return out, nil
+}
+
+type usagePage struct {
+	records []usageRecord
+	total   int64
+	pages   int32
+}
+
+type usageReader func(context.Context, string, any) error
+
+func (s *Service) personalUsageReader(credential *delegatedCredential) usageReader {
+	return func(ctx context.Context, path string, out any) error {
+		return s.personalRequest(ctx, credential, path, out)
+	}
+}
+
+func readUsagePage(ctx context.Context, read usageReader, path, userID, filterKeyID string, values url.Values, page, pageSize int32) (*usagePage, error) {
+	values.Set("page", strconv.Itoa(int(page)))
+	values.Set("page_size", strconv.Itoa(int(pageSize)))
+	values.Set("sort_by", "created_at")
+	values.Set("sort_order", "desc")
 	var data struct {
 		Items []struct {
-			UserID              int64        `json:"user_id"`
-			APIKeyID            int64        `json:"api_key_id"`
+			UserID   int64 `json:"user_id"`
+			APIKeyID int64 `json:"api_key_id"`
+			APIKey   *struct {
+				Name string `json:"name"`
+			} `json:"api_key"`
 			RequestID           string       `json:"request_id"`
 			CreatedAt           *time.Time   `json:"created_at"`
 			Model               string       `json:"model"`
@@ -583,16 +652,16 @@ func (s *Service) listPersonalUsage(ctx context.Context, call *api.CallContext, 
 		PageSize int32 `json:"page_size"`
 		Pages    int32 `json:"pages"`
 	}
-	if err = s.personalRequest(ctx, credential, "/api/v1/usage?"+values.Encode(), &data); err != nil {
+	if err := read(ctx, path+"?"+values.Encode(), &data); err != nil {
 		return nil, err
 	}
 	if data.Items == nil || data.Page != page || data.PageSize != pageSize || !personalPageValid(data.Total, data.PageSize, data.Pages, len(data.Items)) {
 		return nil, invalidPersonalResponse()
 	}
-	out := &api.PersonalGatewayKeyUsagePage{Items: make([]*api.PersonalGatewayKeyUsage, 0, len(data.Items)), Total: data.Total, Page: data.Page, PageSize: data.PageSize, Pages: data.Pages}
+	out := &usagePage{records: make([]usageRecord, 0, len(data.Items)), total: data.Total, pages: data.Pages}
 	for _, item := range data.Items {
 		apiKeyID := strconv.FormatInt(item.APIKeyID, 10)
-		if strconv.FormatInt(item.UserID, 10) != credential.key.subject || item.APIKeyID < 0 || (filterKeyID != "" && apiKeyID != filterKeyID) || item.RequestID == "" || item.CreatedAt == nil || item.Model == "" || item.RequestType == "" || item.ActualCost == nil || item.DurationMS != nil && *item.DurationMS < 0 || item.FirstTokenMS != nil && *item.FirstTokenMS < 0 {
+		if strconv.FormatInt(item.UserID, 10) != userID || item.APIKeyID < 0 || (filterKeyID != "" && apiKeyID != filterKeyID) || item.RequestID == "" || item.CreatedAt == nil || item.Model == "" || item.RequestType == "" || item.ActualCost == nil || item.DurationMS != nil && *item.DurationMS < 0 || item.FirstTokenMS != nil && *item.FirstTokenMS < 0 {
 			return nil, invalidPersonalResponse()
 		}
 		for _, count := range []*int64{item.InputTokens, item.OutputTokens, item.CacheCreationTokens, item.CacheReadTokens} {
@@ -604,28 +673,47 @@ func (s *Service) listPersonalUsage(ctx context.Context, call *api.CallContext, 
 		if err != nil {
 			return nil, invalidPersonalResponse()
 		}
-		created, err := personalTimestamp(item.CreatedAt)
-		if err != nil {
+		record := usageRecord{
+			APIKeyID: apiKeyID, RequestID: item.RequestID, CreatedAt: *item.CreatedAt, Model: item.Model,
+			InboundEndpoint: item.InboundEndpoint, RequestType: item.RequestType, InputTokens: *item.InputTokens,
+			OutputTokens: *item.OutputTokens, CacheCreationTokens: *item.CacheCreationTokens,
+			CacheReadTokens: *item.CacheReadTokens, ActualCostUSDMicros: cost, DurationMS: item.DurationMS, FirstTokenMS: item.FirstTokenMS,
+		}
+		if item.APIKey != nil {
+			record.APIKeyName = item.APIKey.Name
+		}
+		if _, err := record.proto(); err != nil {
 			return nil, err
 		}
-		out.Items = append(out.Items, &api.PersonalGatewayKeyUsage{ApiKeyId: apiKeyID, RequestId: item.RequestID, CreatedAt: created, Model: item.Model, InboundEndpoint: item.InboundEndpoint, RequestType: item.RequestType, InputTokens: *item.InputTokens, OutputTokens: *item.OutputTokens, CacheCreationTokens: *item.CacheCreationTokens, CacheReadTokens: *item.CacheReadTokens, ActualCostUsdMicros: cost, DurationMs: item.DurationMS, FirstTokenMs: item.FirstTokenMS})
+		out.records = append(out.records, record)
 	}
 	return out, nil
 }
 
 func (s *Service) getPersonalUsageSummary(ctx context.Context, call *api.CallContext, filterKeyID, period string) (*api.UsageSummary, error) {
-	values, err := personalUsageQuery(filterKeyID, period)
+	kind, err := usagePeriodKind(period, time.Now())
 	if err != nil {
 		return nil, err
+	}
+	if kind == "archive" || kind == "all" {
+		return s.getHistoricalPersonalUsageSummary(ctx, call, filterKeyID, period, kind)
 	}
 	credential, err := s.personalCredential(ctx, call)
 	if err != nil {
 		return nil, err
 	}
 	if filterKeyID != "" {
-		if _, err = s.readPersonalKey(ctx, credential, filterKeyID); err != nil {
+		if _, err := s.readPersonalKey(ctx, credential, filterKeyID); err != nil {
 			return nil, err
 		}
+	}
+	return s.livePersonalUsageSummary(ctx, credential, filterKeyID, kind)
+}
+
+func (s *Service) livePersonalUsageSummary(ctx context.Context, credential *delegatedCredential, filterKeyID, period string) (*api.UsageSummary, error) {
+	values, err := personalUsageQuery(filterKeyID, period)
+	if err != nil {
+		return nil, err
 	}
 	var data gatewayUsageStatsPayload
 	if err = s.personalRequest(ctx, credential, "/api/v1/usage/stats?"+values.Encode(), &data); err != nil {

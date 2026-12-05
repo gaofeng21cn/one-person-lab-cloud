@@ -191,7 +191,7 @@ func (s *Service) SetPackageEntitlement(ctx context.Context, r *api.SetPackageEn
 			return auditErr
 		}
 		cmd := &api.PackageEntitlementCommand{
-			OperationId: "pkg-entitlement-" + hash(c.GetIdempotencyKey()+":"+targetActorID+":"+packageID)[:18],
+			OperationId: "pkg-entitlement-" + hash(c.GetIdempotencyKey() + ":" + targetActorID + ":" + packageID)[:18],
 			AccountId:   targetActorID,
 			PackageId:   packageID,
 			Status:      "succeeded",
@@ -213,6 +213,9 @@ func (s *Service) SetPackageEntitlement(ctx context.Context, r *api.SetPackageEn
 // entitlements for the caller's live Gateway subject (Session or Gateway Bearer).
 func (s *Service) ListCallerPackageEntitlements(ctx context.Context, r *api.ListCallerPackageEntitlementsRpcRequest) (*api.CallerPackageEntitlementsReadback, error) {
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
+		return nil, err
+	}
+	if err := s.requireFeature(ctx, "restricted_software_delivery"); err != nil {
 		return nil, err
 	}
 	actorID, email, active, err := s.resolveCallerGatewaySubject(ctx, r.GetContext(), r.GetBearerToken())

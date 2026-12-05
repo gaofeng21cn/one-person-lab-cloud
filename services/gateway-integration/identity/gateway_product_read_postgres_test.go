@@ -14,7 +14,6 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	api "opl-cloud/packages/contracts/go/api"
@@ -149,7 +148,11 @@ func gatewayProductSystemWithUpstream(t *testing.T, handle func(http.ResponseWri
 	}
 	go server.ServeOn(listener)
 	t.Cleanup(server.Stop)
-	conn, e := grpc.NewClient(listener.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithUnaryInterceptor(owneridentity.OutboundInterceptor(owneridentity.ConsoleBFF, token)))
+	options, e := config.TLS.DialOptions(owneridentity.ConsoleBFF, owneridentity.Tenant.Service(), token)
+	if e != nil {
+		t.Fatal(e)
+	}
+	conn, e := grpc.NewClient(listener.Addr().String(), options...)
 	if e != nil {
 		t.Fatal(e)
 	}

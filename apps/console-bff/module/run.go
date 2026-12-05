@@ -37,10 +37,10 @@ func Run(ctx context.Context, env owneridentity.ModuleEnv) error {
 		return fmt.Errorf("listen console-bff %s: %w", addr, err)
 	}
 
-	handler := httpapi.NewServerWithEnv(peerClients, peerClients, env.Env).Handler()
+	bff := httpapi.NewServerWithEnv(peerClients, peerClients, env.Env)
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           handler,
+		Handler:           bff.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      3 * time.Minute,
@@ -49,6 +49,12 @@ func Run(ctx context.Context, env owneridentity.ModuleEnv) error {
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+
+	telemetryDone := make(chan struct{})
+	go func() {
+		defer close(telemetryDone)
+		bff.RunFeatureTelemetry(runCtx)
+	}()
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -66,5 +72,7 @@ func Run(ctx context.Context, env owneridentity.ModuleEnv) error {
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
 	_ = server.Shutdown(shutdownCtx)
+	<-telemetryDone
+	bff.FlushTelemetry(shutdownCtx)
 	return <-errCh
 }

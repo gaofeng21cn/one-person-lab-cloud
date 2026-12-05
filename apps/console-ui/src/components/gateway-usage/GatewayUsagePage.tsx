@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Download,
   Filter,
   RefreshCw,
   RotateCcw,
@@ -16,7 +17,7 @@ import { presentGatewayKeyStatus } from "../../app/customer-experience-model.ts"
 import type { GatewayKeySummaryDTO, GatewayUsageItem, GatewayUsagePeriod } from "../../api/dtos.ts";
 import { formatCount, formatDate, formatUsdMicros } from "../../console-model.ts";
 import { SourceState } from "../source/SourceState.tsx";
-import { Alert, Badge, Button, Field, Modal, SegmentedControl } from "../ui/index.ts";
+import { Alert, Badge, Button, Field, Modal, SegmentedControl, Select } from "../ui/index.ts";
 
 export interface GatewayUsagePageProps {
   controller: GatewayUsageController;
@@ -51,7 +52,9 @@ function KeyBadges({ item }: { item: GatewayKeySummaryDTO }) {
   </span>;
 }
 
-function formatUsageKeyName(apiKeyId: string, keyNames: ReadonlyMap<string, string>) {
+function formatUsageKeyName(apiKeyId: string, keyNames: ReadonlyMap<string, string>, apiKeyName?: string) {
+  const archivedName = apiKeyName?.trim();
+  if (archivedName) return archivedName;
   const known = keyNames.get(apiKeyId);
   if (known) return known;
   if (!apiKeyId || apiKeyId === "0") return "未关联密钥";
@@ -85,7 +88,7 @@ function DesktopRequestRows({ item, keyNames, onCopyRequestId, showKeyColumn }: 
   return <tbody className="usage-request-entry" data-request-id={item.requestId}>
     <tr className="usage-request-row">
       <td><time dateTime={item.createdAt}>{formatDate(item.createdAt, true)}</time></td>
-      {showKeyColumn ? <td><span className="usage-key-chip">{formatUsageKeyName(item.apiKeyId, keyNames)}</span></td> : null}
+      {showKeyColumn ? <td><span className="usage-key-chip">{formatUsageKeyName(item.apiKeyId, keyNames, item.apiKeyName)}</span></td> : null}
       <td><strong>{item.model}</strong></td>
       <td><span className="usage-token-pair"><span>输入 {formatCount(item.inputTokens)}</span><span>输出 {formatCount(item.outputTokens)}</span></span></td>
       <td><strong className="usage-cost">{formatUsdMicros(item.actualCostUsdMicros)}</strong></td>
@@ -131,7 +134,7 @@ function RequestRows({ items, keyNames, onCopyRequestId, showKeyColumn }: {
       <summary className="request-mobile-summary">
         <span className="request-mobile-heading"><strong>{item.model}</strong><time dateTime={item.createdAt}>{formatDate(item.createdAt, true)}</time></span>
         <span className="request-mobile-business-facts">
-          {showKeyColumn ? <span className="usage-key-chip">{formatUsageKeyName(item.apiKeyId, keyNames)}</span> : null}
+          {showKeyColumn ? <span className="usage-key-chip">{formatUsageKeyName(item.apiKeyId, keyNames, item.apiKeyName)}</span> : null}
           <span>输入 {formatCount(item.inputTokens)}</span>
           <span>输出 {formatCount(item.outputTokens)}</span>
           <strong className="usage-cost">{formatUsdMicros(item.actualCostUsdMicros)}</strong>
@@ -308,9 +311,48 @@ export function GatewayUsagePage({ controller, onCopyRequestId, onOpenKeys }: Ga
     </div>;
   };
 
+  const archiveEnabled = controller.usageArchiveEnabled;
+  const archivedMonths = controller.archivedMonths;
+  const selectedArchivedMonth = archivedMonths.includes(controller.period) ? controller.period : "";
+  const segmentedPeriod = controller.period === "today"
+    || controller.period === "week"
+    || controller.period === "month"
+    || (archiveEnabled && controller.period === "all")
+    ? controller.period
+    : "";
+  const periodOptions: Array<{ value: GatewayUsagePeriod; label: string }> = archiveEnabled
+    ? [
+        { value: "today", label: "今日" },
+        { value: "week", label: "本周" },
+        { value: "month", label: "本月" },
+        { value: "all", label: "全部历史" }
+      ]
+    : [
+        { value: "today", label: "今日" },
+        { value: "week", label: "本周" },
+        { value: "month", label: "本月" }
+      ];
+
   return <section className="panel gateway-usage-panel" data-slide="C-API-02">
     {reauthenticationRequired && !pickerOpen ? <GatewayKeyReauthentication /> : null}
-    <div className="panel-title gateway-usage-title"><h2>调用明细</h2><Button aria-label="刷新" disabled={!hasReadyScope} onClick={() => void controller.refresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button></div>
+    <div className="panel-title gateway-usage-title">
+      <h2>调用明细</h2>
+      <div className="gateway-usage-title-actions">
+        {archiveEnabled ? (
+          <Button
+            aria-label="导出账单 CSV"
+            busy={controller.exporting}
+            disabled={!hasReadyScope || controller.exporting}
+            onClick={() => void controller.exportUsage()}
+            size="sm"
+            variant="outline"
+          >
+            <Download aria-hidden size={15} />导出账单 CSV
+          </Button>
+        ) : null}
+        <Button aria-label="刷新" disabled={!hasReadyScope} onClick={() => void controller.refresh()} size="sm" variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button>
+      </div>
+    </div>
     <div className="gateway-usage-toolbar">
       <section aria-label="统计范围" className="gateway-usage-current-key">
         <span>统计范围</span>
@@ -337,7 +379,31 @@ export function GatewayUsagePage({ controller, onCopyRequestId, onOpenKeys }: Ga
           </div>
         </div>
       </section>
-      <SegmentedControl ariaLabel="统计周期" block onChange={(value) => void controller.selectPeriod(value as GatewayUsagePeriod)} options={[{ value: "today", label: "今日" }, { value: "week", label: "本周" }, { value: "month", label: "本月" }]} value={controller.period} />
+      {archiveEnabled ? (
+        <div className="gateway-usage-period-controls">
+          <SegmentedControl
+            ariaLabel="统计周期"
+            block
+            onChange={(value) => void controller.selectPeriod(value as GatewayUsagePeriod)}
+            options={periodOptions}
+            value={segmentedPeriod}
+          />
+          {archivedMonths.length > 0 ? (
+            <Select
+              ariaLabel="按月查看"
+              block={false}
+              onChange={(value) => void controller.selectPeriod((value || "month") as GatewayUsagePeriod)}
+              options={[
+                { value: "", label: "按月查看" },
+                ...archivedMonths.map((month) => ({ value: month, label: month }))
+              ]}
+              value={selectedArchivedMonth}
+            />
+          ) : null}
+        </div>
+      ) : (
+        <SegmentedControl ariaLabel="统计周期" block onChange={(value) => void controller.selectPeriod(value as GatewayUsagePeriod)} options={periodOptions} value={controller.period} />
+      )}
     </div>
     {selectionContent()}
     <KeyPicker controller={controller} onClose={closePicker} open={pickerOpen} />

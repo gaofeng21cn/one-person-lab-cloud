@@ -814,6 +814,7 @@ export interface GatewayKeySecretDTO {
 
 export interface GatewayUsageItem {
   apiKeyId: string;
+  apiKeyName?: string;
   requestId: string;
   createdAt: string;
   model: string;
@@ -828,7 +829,7 @@ export interface GatewayUsageItem {
   firstTokenMs: number | null;
 }
 
-export type GatewayUsagePeriod = "today" | "week" | "month";
+export type GatewayUsagePeriod = "today" | "week" | "month" | "all" | (string & {});
 
 export interface GatewayKeyUsagePageDTO {
   items: GatewayUsageItem[];

@@ -172,6 +172,7 @@ func (c TLSConfig) DialOptions(caller, target Service, token string) ([]grpc.Dia
 				return transport.Dial(ctx, caller, target)
 			}),
 			grpc.WithChainUnaryInterceptor(OutboundInterceptor(caller, token)),
+			grpc.WithChainStreamInterceptor(outboundStreamInterceptor(caller, token)),
 		}, nil
 	}
 	var creds credentials.TransportCredentials
@@ -204,5 +205,5 @@ func (c TLSConfig) DialOptions(caller, target Service, token string) ([]grpc.Dia
 		}
 		creds = credentials.NewTLS(config)
 	}
-	return []grpc.DialOption{grpc.WithTransportCredentials(creds), grpc.WithChainUnaryInterceptor(OutboundInterceptor(caller, token))}, nil
+	return []grpc.DialOption{grpc.WithTransportCredentials(creds), grpc.WithChainUnaryInterceptor(OutboundInterceptor(caller, token)), grpc.WithChainStreamInterceptor(outboundStreamInterceptor(caller, token))}, nil
 }

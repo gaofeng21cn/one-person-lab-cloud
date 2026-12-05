@@ -9,6 +9,7 @@ import {
   getGatewayUsage,
   getGatewayUsageSummary
 } from "../api/console-read-api.ts";
+import { exportPersonalGatewayUsageCsv, getPersonalGatewayUsageMonths } from "../api/features-api.ts";
 import type {
   AuthSession,
   GatewayKeyPageDTO,
@@ -29,6 +30,8 @@ import {
 interface GatewayUsageDependencies {
   active: boolean;
   requestedKeyId?: string;
+  usageArchiveEnabled?: boolean;
+  onFlash?: (text: string, tone?: "good" | "danger") => void;
   currentSession: () => AuthSession | null;
   friendlyError: (error: unknown) => string;
 }
@@ -66,9 +69,15 @@ function usageCacheKey(keyId: string, period: GatewayUsagePeriod, page: number):
   return `gateway-usage:page:${scopeCacheToken(keyId)}:${period}:${page}`;
 }
 
-function evictKeyUsageCaches(sessionKey: string, keyId: string, pagesUpTo: number): void {
+function evictKeyUsageCaches(
+  sessionKey: string,
+  keyId: string,
+  pagesUpTo: number,
+  extraPeriods: readonly GatewayUsagePeriod[] = []
+): void {
   if (!sessionKey) return;
-  for (const p of USAGE_PERIODS) {
+  const periods = new Set<GatewayUsagePeriod>([...USAGE_PERIODS, "all", ...extraPeriods]);
+  for (const p of periods) {
     deleteConsoleViewCache(sessionKey, summaryCacheKey(keyId, p));
     for (let page = 1; page <= Math.max(1, pagesUpTo); page += 1) {
       deleteConsoleViewCache(sessionKey, usageCacheKey(keyId, p, page));
@@ -133,6 +142,8 @@ function syncUsageQueryParam(keyId: string) {
 export function useGatewayUsageController({
   active,
   requestedKeyId = "",
+  usageArchiveEnabled = false,
+  onFlash,
   currentSession,
   friendlyError
 }: GatewayUsageDependencies): GatewayUsageCapability {
@@ -147,24 +158,35 @@ export function useGatewayUsageController({
   const [keySearch, setKeySearch] = useState("");
   const [period, setPeriod] = useState<GatewayUsagePeriod>("month");
   const [page, setPage] = useState(1);
+  const [archivedMonths, setArchivedMonths] = useState<string[]>([]);
+  const [exporting, setExporting] = useState(false);
 
   const activeRef = useRef(active);
   const requestedKeyIdRef = useRef(requestedKeyId);
+  const usageArchiveEnabledRef = useRef(usageArchiveEnabled);
+  const onFlashRef = useRef(onFlash);
+  const currentSessionRef = useRef(currentSession);
   const appliedRequestedKeyIdRef = useRef("");
   const keysGeneration = useRef(0);
   const selectionGeneration = useRef(0);
   const usageGeneration = useRef(0);
   const summaryGeneration = useRef(0);
+  const monthsGeneration = useRef(0);
   const modeRef = useRef<KeySelectionMode>("all");
   const selectionStatusRef = useRef<KeySelectionStatus>("idle");
   const selectedKeyRef = useRef<GatewayKeySummaryDTO | null>(null);
   const periodRef = useRef<GatewayUsagePeriod>("month");
+  const archivedMonthsRef = useRef<string[]>([]);
+  const exportingRef = useRef(false);
   const keyQueryRef = useRef({ page: 1, search: "" });
   const usageTargetPageRef = useRef(1);
   const summaryValueRef = useRef(summary.value);
   const usageValueRef = useRef(usage.value);
   activeRef.current = active;
   requestedKeyIdRef.current = requestedKeyId;
+  usageArchiveEnabledRef.current = usageArchiveEnabled;
+  onFlashRef.current = onFlash;
+  currentSessionRef.current = currentSession;
   summaryValueRef.current = summary.value;
   usageValueRef.current = usage.value;
 
@@ -199,14 +221,62 @@ export function useGatewayUsageController({
   const reset = useCallback(() => {
     keysGeneration.current += 1;
     selectionGeneration.current += 1;
+    monthsGeneration.current += 1;
     appliedRequestedKeyIdRef.current = "";
     setKeys(emptyRemote());
     setKeySearch("");
     keyQueryRef.current = { page: 1, search: "" };
     clearSelection("idle", "all");
+    archivedMonthsRef.current = [];
+    setArchivedMonths([]);
+    exportingRef.current = false;
+    setExporting(false);
     periodRef.current = "month";
     setPeriod("month");
   }, [clearSelection]);
+
+  const loadArchivedMonths = useCallback(async (session: AuthSession) => {
+    if (!activeRef.current || !usageArchiveEnabledRef.current) return;
+    const generation = ++monthsGeneration.current;
+    const userId = session.user.id;
+    const csrfToken = session.csrfToken;
+    try {
+      const response = await getPersonalGatewayUsageMonths();
+      if (generation !== monthsGeneration.current || !requestOwnsScope(userId, csrfToken) || !usageArchiveEnabledRef.current) {
+        return;
+      }
+      const normalized = Array.from(
+        new Set(response.archivedMonths.map((item) => item.trim()).filter(Boolean))
+      ).sort((a, b) => b.localeCompare(a));
+      archivedMonthsRef.current = normalized;
+      setArchivedMonths(normalized);
+    } catch {
+      if (generation !== monthsGeneration.current || !requestOwnsScope(userId, csrfToken)) return;
+      archivedMonthsRef.current = [];
+      setArchivedMonths([]);
+    }
+  }, [requestOwnsScope]);
+
+  const loadArchivedMonthsRef = useRef(loadArchivedMonths);
+  loadArchivedMonthsRef.current = loadArchivedMonths;
+
+  useEffect(() => {
+    if (!active) return;
+    if (!usageArchiveEnabled) {
+      monthsGeneration.current += 1;
+      archivedMonthsRef.current = [];
+      setArchivedMonths([]);
+      if (periodRef.current !== "today" && periodRef.current !== "week" && periodRef.current !== "month") {
+        periodRef.current = "month";
+        setPeriod("month");
+      }
+      return;
+    }
+    const session = currentSessionRef.current();
+    if (session) {
+      void loadArchivedMonthsRef.current(session);
+    }
+  }, [active, usageArchiveEnabled]);
 
   useEffect(() => {
     keysGeneration.current += 1;
@@ -395,6 +465,9 @@ export function useGatewayUsageController({
   const load = useCallback(async () => {
     const session = currentSession();
     if (!activeRef.current || !session) return;
+    if (usageArchiveEnabledRef.current) {
+      void loadArchivedMonths(session);
+    }
     const sessionKey = consoleSessionCacheKey(session);
     const urlKeyId = (typeof window !== "undefined"
       ? new URLSearchParams(window.location.search).get("keyId")
@@ -484,7 +557,7 @@ export function useGatewayUsageController({
         || selectedKeyRef.current?.id !== selectedKey.id
         || !requestOwnsScope(userId, csrfToken)) return;
       if (!result.available || result.data.id !== selectedKey.id) {
-        evictKeyUsageCaches(sessionKey, selectedKey.id, targetPage);
+        evictKeyUsageCaches(sessionKey, selectedKey.id, targetPage, archivedMonthsRef.current);
         clearResults();
         updateSelection({ mode: "key", key: selectedKey, status: "unavailable" });
         return;
@@ -499,7 +572,7 @@ export function useGatewayUsageController({
         || modeRef.current !== "key"
         || selectedKeyRef.current?.id !== selectedKey.id
         || !requestOwnsScope(userId, csrfToken)) return;
-      evictKeyUsageCaches(sessionKey, selectedKey.id, targetPage);
+      evictKeyUsageCaches(sessionKey, selectedKey.id, targetPage, archivedMonthsRef.current);
       if (apiErrorCode(error) === "gateway_key_not_found" || apiErrorCode(error) === "NOT_FOUND") {
         clearSelection("missing", "key");
         return;
@@ -593,6 +666,25 @@ export function useGatewayUsageController({
     });
   }, [currentScopeKeyId, currentSession, loadUsage]);
 
+  const exportUsage = useCallback(async () => {
+    const session = currentSession();
+    const scopeKeyId = currentScopeKeyId();
+    if (!activeRef.current || !session || scopeKeyId === null || !usageArchiveEnabledRef.current || exportingRef.current) {
+      return;
+    }
+    exportingRef.current = true;
+    setExporting(true);
+    try {
+      const filename = await exportPersonalGatewayUsageCsv(periodRef.current, scopeKeyId || undefined);
+      onFlashRef.current?.(`已导出脱敏账单：${filename}`);
+    } catch (error) {
+      onFlashRef.current?.(friendlyError(error), "danger");
+    } finally {
+      exportingRef.current = false;
+      setExporting(false);
+    }
+  }, [currentScopeKeyId, currentSession, friendlyError]);
+
   return {
     keys,
     usage,
@@ -602,8 +694,12 @@ export function useGatewayUsageController({
     selectedKeyId: selection.mode === "key" ? (selection.key?.id || "") : "",
     period,
     page,
+    usageArchiveEnabled: Boolean(usageArchiveEnabled),
+    archivedMonths,
+    exporting,
     load,
     refresh: load,
+    exportUsage,
     selectKey,
     selectPeriod,
     changePage,

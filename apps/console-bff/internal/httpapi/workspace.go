@@ -212,6 +212,7 @@ func (s *Server) registerWorkspaceRoutes(mux *http.ServeMux, workspace api.Works
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		s.recordFeatureActor(caller.Session.GetActorId(), "workspaces_and_agents")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(raw)
 	})
@@ -265,6 +266,7 @@ func (s *Server) registerWorkspaceRoutes(mux *http.ServeMux, workspace api.Works
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
+			s.recordFeatureActor(caller.Session.GetActorId(), "workspaces_and_agents")
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte("null"))
 			return
@@ -279,6 +281,7 @@ func (s *Server) registerWorkspaceRoutes(mux *http.ServeMux, workspace api.Works
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		s.recordFeatureActor(caller.Session.GetActorId(), "workspaces_and_agents")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(raw)
 	})

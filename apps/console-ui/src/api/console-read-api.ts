@@ -363,7 +363,9 @@ export function revealGatewayKey(keyId: string, csrfToken: string): Promise<Sour
 function decodePersonalGatewayUsagePage(value: PersonalGatewayKeyUsagePageReadback): GatewayKeyUsagePageDTO {
   return {
     items: value.items.map((item) => ({
-      apiKeyId: item.apiKeyId, requestId: item.requestId, createdAt: item.createdAt, model: item.model,
+      apiKeyId: item.apiKeyId,
+      ...(item.apiKeyName ? { apiKeyName: item.apiKeyName } : {}),
+      requestId: item.requestId, createdAt: item.createdAt, model: item.model,
       inboundEndpoint: item.inboundEndpoint, requestType: item.requestType,
       inputTokens: personalGatewayNumber(item.inputTokens), outputTokens: personalGatewayNumber(item.outputTokens),
       cacheCreationTokens: personalGatewayNumber(item.cacheCreationTokens), cacheReadTokens: personalGatewayNumber(item.cacheReadTokens),

@@ -551,10 +551,6 @@ func mergeSoftwareCatalogEntries(remoteEntries, staticEntries []softwareCatalogE
 	return merged
 }
 
-func (s *Server) loadSoftwareCatalog() (configured bool, entries []softwareCatalogEntry, err error) {
-	return s.loadSoftwareCatalogContext(context.Background())
-}
-
 func (s *Server) loadSoftwareCatalogContext(ctx context.Context) (configured bool, entries []softwareCatalogEntry, err error) {
 	hasStatic, staticEntries, staticErr := s.parseStaticSoftwareCatalog()
 	if staticErr != nil {
@@ -572,10 +568,6 @@ func (s *Server) loadSoftwareCatalogContext(ctx context.Context) (configured boo
 		return true, nil, remoteErr
 	}
 	return true, mergeSoftwareCatalogEntries(remoteEntries, staticEntries), nil
-}
-
-func (s *Server) findSoftwareCatalogEntry(packageID string) (configured bool, entry softwareCatalogEntry, found bool, err error) {
-	return s.findSoftwareCatalogEntryContext(context.Background(), packageID)
 }
 
 func (s *Server) findSoftwareCatalogEntryContext(ctx context.Context, packageID string) (configured bool, entry softwareCatalogEntry, found bool, err error) {

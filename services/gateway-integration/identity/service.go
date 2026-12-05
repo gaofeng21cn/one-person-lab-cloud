@@ -24,6 +24,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/owneridentity"
+	"opl-cloud/services/gateway-integration/usagearchive"
 	"opl-cloud/services/internal/ownerservice"
 	"opl-cloud/services/internal/ownerstore"
 )
@@ -85,6 +86,8 @@ type Service struct {
 	cachedDBOIDCClientAt time.Time
 	memCatalogRows       map[string]ServiceCatalogEntry
 	memOIDCClientRows    map[string]OIDCClientConfig
+	featureFlags         *featureFlagStore
+	UsageArchive         usagearchive.Store
 }
 
 // Platform administrators are explicit deployment-owned Gateway subject IDs,

@@ -1596,3 +1596,171 @@ test("Keys table separates actual spend from unlimited quota, sorts by column he
   }
 });
 
+test("Gateway usage enables historical month archive selector, all-history period, apiKeyName and CSV export when usage_archive_export is enabled", { timeout: 120_000 }, async () => {
+  const demo = await startConsoleDemoServer({ port: 0, log: false });
+  const browser = await launchBrowser({ headless: true });
+  const exportRequests: string[] = [];
+  const activeKey: GatewayKeySummaryDTO = {
+    id: "101",
+    name: "Current Alpha Key",
+    groupId: "3",
+    status: "active",
+    kind: "general",
+    manageable: true,
+    deletable: false,
+    ipWhitelist: [],
+    ipBlacklist: [],
+    quotaUsdMicros: 0,
+    quotaUsedUsdMicros: 2_450_000,
+    todayActualCostUsdMicros: 150_000,
+    totalActualCostUsdMicros: 2_450_000,
+    rateLimit5hUsdMicros: 0,
+    rateLimit1dUsdMicros: 0,
+    rateLimit7dUsdMicros: 0,
+    usage5hUsdMicros: 0,
+    usage1dUsdMicros: 150_000,
+    usage7dUsdMicros: 900_000,
+    currentConcurrency: 0,
+    lastUsedAt: "2026-12-01T10:00:00Z",
+    lastUsedIp: null,
+    expiresAt: null,
+    createdAt: "2026-10-01T00:00:00Z",
+    updatedAt: "2026-12-01T10:00:00Z"
+  };
+
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
+      const url = new URL(route.request().url());
+      const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+      if (url.pathname === "/api/v2/auth/session") {
+        return json({ actorId: "personal-user", displayName: "Personal User", permissions: [], csrfToken: "csrf-archive", expiresAt: "2099-01-01T00:00:00Z" });
+      }
+      if (url.pathname === "/api/v2/runtime/features") {
+        return json({ features: { usage_archive_export: true, announcements: true, workspaces_and_agents: true }, entries: [] });
+      }
+      if (url.pathname === "/api/v2/gateway/keys") {
+        return json({ items: [wireKey(activeKey)], total: "1", page: 1, pageSize: 20, pages: 1 });
+      }
+      if (url.pathname === "/api/v2/gateway/usage/months") {
+        return json({ currentMonth: "2026-12", archivedMonths: ["2026-11", "2026-10"] });
+      }
+      if (url.pathname === "/api/v2/gateway/usage-summary") {
+        const period = url.searchParams.get("period") || "month";
+        const count = period === "all" ? "42" : period === "2026-10" ? "18" : "5";
+        return json({ totalRequests: count, totalInputTokens: "1000", totalOutputTokens: "200", totalTokens: "1200", totalActualCostUSDMicros: "500000" });
+      }
+      if (url.pathname === "/api/v2/gateway/usage") {
+        const period = url.searchParams.get("period") || "month";
+        const requestId = period === "all" ? "req-all-history" : period === "2026-10" ? "req-2026-10" : "req-current-month";
+        return json({
+          items: [{
+            apiKeyId: "999",
+            apiKeyName: "已注销历史密钥",
+            requestId,
+            createdAt: "2026-10-15T12:00:00Z",
+            model: "gpt-5.4",
+            inboundEndpoint: "/v1/responses",
+            requestType: "stream",
+            inputTokens: "800",
+            outputTokens: "200",
+            cacheCreationTokens: "0",
+            cacheReadTokens: "0",
+            actualCostUSDMicros: "500000"
+          }],
+          total: "1",
+          page: 1,
+          pageSize: 20,
+          pages: 1
+        });
+      }
+      if (url.pathname === "/api/v2/gateway/usage/export") {
+        exportRequests.push(url.search);
+        return route.fulfill({
+          status: 200,
+          headers: {
+            "Content-Type": "text/csv; charset=utf-8",
+            "Content-Disposition": 'attachment; filename="gateway-usage-2026-10.csv"'
+          },
+          body: "\ufeff时间,API 密钥,模型\n2026-10-15 20:00:00,已注销历史密钥,gpt-5.4\n"
+        });
+      }
+      return json({ code: "DEPENDENCY_UNAVAILABLE" }, 503);
+    });
+
+    await page.goto(`${demo.origin}/console/api/usage`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "导出账单 CSV", exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("radio", { name: "全部历史", exact: true }).waitFor({ state: "visible" });
+    await requestEntry(page, "req-current-month").waitFor({ state: "visible" });
+    await page.locator(".request-table-desktop").getByText("已注销历史密钥", { exact: true }).waitFor({ state: "visible" });
+
+    // Switch to all-history period.
+    const allSettled = waitForResponsesToSettle(page, [
+      waitForUsageResponse(page, "", "all", true),
+      waitForUsageResponse(page, "", "all", false)
+    ]);
+    await page.getByRole("radio", { name: "全部历史", exact: true }).click();
+    await allSettled;
+    await requestEntry(page, "req-all-history").waitFor({ state: "visible" });
+    await page.locator(".usage-summary-strip").getByText("42", { exact: true }).waitFor({ state: "visible" });
+
+    // Select an archived YYYY-MM month from the dropdown.
+    const octSettled = waitForResponsesToSettle(page, [
+      waitForUsageResponse(page, "", "2026-10", true),
+      waitForUsageResponse(page, "", "2026-10", false)
+    ]);
+    await page.locator(".gateway-usage-period-controls .console-select").getByRole("button").click();
+    await page.getByRole("option", { name: "2026-10", exact: true }).click();
+    await octSettled;
+    await requestEntry(page, "req-2026-10").waitFor({ state: "visible" });
+    await page.locator(".usage-summary-strip").getByText("18", { exact: true }).waitFor({ state: "visible" });
+
+    // Trigger CSV export and verify downloaded filename + request query.
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "导出账单 CSV", exact: true }).click()
+    ]);
+    assert.equal(download.suggestedFilename(), "gateway-usage-2026-10.csv");
+    assert.deepEqual(exportRequests, ["?period=2026-10"]);
+  } finally {
+    await browser.close();
+    await demo.close();
+  }
+});
+
+test("Gateway usage keeps archive and export controls hidden when usage_archive_export is disabled", { timeout: 60_000 }, async () => {
+  const demo = await startConsoleDemoServer({ port: 0, log: false });
+  const browser = await launchBrowser({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
+      const url = new URL(route.request().url());
+      const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+      if (url.pathname === "/api/v2/auth/session") {
+        return json({ actorId: "personal-user", displayName: "Personal User", permissions: [], csrfToken: "csrf-no-archive", expiresAt: "2099-01-01T00:00:00Z" });
+      }
+      if (url.pathname === "/api/v2/runtime/features") {
+        return json({ features: { usage_archive_export: false, announcements: true, workspaces_and_agents: true }, entries: [] });
+      }
+      if (url.pathname === "/api/v2/gateway/keys") {
+        return json({ items: [wireKeyPage(populatedKeys).items[0]], total: "1", page: 1, pageSize: 20, pages: 1 });
+      }
+      if (url.pathname === "/api/v2/gateway/usage-summary") {
+        return json({ totalRequests: "3", totalInputTokens: "30", totalOutputTokens: "6", totalTokens: "36", totalActualCostUSDMicros: "3000" });
+      }
+      if (url.pathname === "/api/v2/gateway/usage") {
+        return json(wireUsagePage(usagePage("month")));
+      }
+      return json({ code: "DEPENDENCY_UNAVAILABLE" }, 503);
+    });
+
+    await page.goto(`${demo.origin}/console/api/usage`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("radio", { name: "本月", exact: true }).waitFor({ state: "visible" });
+    assert.equal(await page.getByRole("button", { name: "导出账单 CSV", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("radio", { name: "全部历史", exact: true }).count(), 0);
+  } finally {
+    await browser.close();
+    await demo.close();
+  }
+});
+

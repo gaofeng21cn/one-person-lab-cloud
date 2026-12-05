@@ -260,6 +260,12 @@ function TenantTrendChart({ trend }: { trend: TenantTransactionTrend }) {
 }
 
 function DesktopCapabilitiesSummaryCard({ controller }: { controller: ConsoleController }) {
+  const anyDesktopEnabled =
+    controller.isFeatureEnabled("link_relay_entitlements")
+    || controller.isFeatureEnabled("companion_service_grants")
+    || controller.isFeatureEnabled("restricted_software_delivery")
+    || controller.isFeatureEnabled("agent_local_credentials");
+  if (!anyDesktopEnabled) return null;
   const entState = controller.accountEntitlements;
   const entitlements = entState?.value;
   const enabledServices = entitlements?.services.available

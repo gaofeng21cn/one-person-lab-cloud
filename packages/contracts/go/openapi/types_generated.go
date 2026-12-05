@@ -143,6 +143,7 @@ const (
 	AuthorizationActionDebitScheduledPeriod                   AuthorizationAction = "debitScheduledPeriod"
 	AuthorizationActionDeleteAcceptedResources                AuthorizationAction = "deleteAcceptedResources"
 	AuthorizationActionDeleteCapabilityVersion                AuthorizationAction = "deleteCapabilityVersion"
+	AuthorizationActionDeleteOperatorFeatureOverride          AuthorizationAction = "deleteOperatorFeatureOverride"
 	AuthorizationActionDeleteOperatorOidcClient               AuthorizationAction = "deleteOperatorOidcClient"
 	AuthorizationActionDeleteOperatorService                  AuthorizationAction = "deleteOperatorService"
 	AuthorizationActionDeleteTenant                           AuthorizationAction = "deleteTenant"
@@ -152,6 +153,8 @@ const (
 	AuthorizationActionDrainServeDelivery                     AuthorizationAction = "drainServeDelivery"
 	AuthorizationActionEnrollGatewayAccount                   AuthorizationAction = "enrollGatewayAccount"
 	AuthorizationActionExecuteScheduledPlanChange             AuthorizationAction = "executeScheduledPlanChange"
+	AuthorizationActionExportOperatorUserUsage                AuthorizationAction = "exportOperatorUserUsage"
+	AuthorizationActionExportPersonalGatewayUsage             AuthorizationAction = "exportPersonalGatewayUsage"
 	AuthorizationActionFenceRouteEpoch                        AuthorizationAction = "fenceRouteEpoch"
 	AuthorizationActionGetAdminTenant                         AuthorizationAction = "getAdminTenant"
 	AuthorizationActionGetArchiveDownloadLink                 AuthorizationAction = "getArchiveDownloadLink"
@@ -173,6 +176,7 @@ const (
 	AuthorizationActionGetPlanChange                          AuthorizationAction = "getPlanChange"
 	AuthorizationActionGetQuote                               AuthorizationAction = "getQuote"
 	AuthorizationActionGetReceipt                             AuthorizationAction = "getReceipt"
+	AuthorizationActionGetRuntimeFeatures                     AuthorizationAction = "getRuntimeFeatures"
 	AuthorizationActionGetSelfUserExternalBinding             AuthorizationAction = "getSelfUserExternalBinding"
 	AuthorizationActionGetServiceGrantJWKS                    AuthorizationAction = "getServiceGrantJWKS"
 	AuthorizationActionGetSession                             AuthorizationAction = "getSession"
@@ -211,9 +215,11 @@ const (
 	AuthorizationActionListNamespaces                         AuthorizationAction = "listNamespaces"
 	AuthorizationActionListOperatorAccounts                   AuthorizationAction = "listOperatorAccounts"
 	AuthorizationActionListOperatorDeployments                AuthorizationAction = "listOperatorDeployments"
+	AuthorizationActionListOperatorFeatures                   AuthorizationAction = "listOperatorFeatures"
 	AuthorizationActionListOperatorOidcClients                AuthorizationAction = "listOperatorOidcClients"
 	AuthorizationActionListOperatorServices                   AuthorizationAction = "listOperatorServices"
 	AuthorizationActionListOperatorSoftwarePackages           AuthorizationAction = "listOperatorSoftwarePackages"
+	AuthorizationActionListOperatorUserUsageMonths            AuthorizationAction = "listOperatorUserUsageMonths"
 	AuthorizationActionListOperatorWorkspaces                 AuthorizationAction = "listOperatorWorkspaces"
 	AuthorizationActionListPackageVersions                    AuthorizationAction = "listPackageVersions"
 	AuthorizationActionListPackages                           AuthorizationAction = "listPackages"
@@ -221,6 +227,7 @@ const (
 	AuthorizationActionListPersonalGatewayKeyUsage            AuthorizationAction = "listPersonalGatewayKeyUsage"
 	AuthorizationActionListPersonalGatewayKeys                AuthorizationAction = "listPersonalGatewayKeys"
 	AuthorizationActionListPersonalGatewayUsage               AuthorizationAction = "listPersonalGatewayUsage"
+	AuthorizationActionListPersonalGatewayUsageMonths         AuthorizationAction = "listPersonalGatewayUsageMonths"
 	AuthorizationActionListPlanChanges                        AuthorizationAction = "listPlanChanges"
 	AuthorizationActionListPricePolicyVersions                AuthorizationAction = "listPricePolicyVersions"
 	AuthorizationActionListPublisherNamespaces                AuthorizationAction = "listPublisherNamespaces"
@@ -327,6 +334,7 @@ const (
 	AuthorizationActionUpdateRenewalSettings                  AuthorizationAction = "updateRenewalSettings"
 	AuthorizationActionUpdateWorkspaceModels                  AuthorizationAction = "updateWorkspaceModels"
 	AuthorizationActionUpdateWorkspaceVersion                 AuthorizationAction = "updateWorkspaceVersion"
+	AuthorizationActionUpsertOperatorFeature                  AuthorizationAction = "upsertOperatorFeature"
 	AuthorizationActionUpsertOperatorOidcClient               AuthorizationAction = "upsertOperatorOidcClient"
 	AuthorizationActionUpsertOperatorService                  AuthorizationAction = "upsertOperatorService"
 	AuthorizationActionWithdrawAnnouncement                   AuthorizationAction = "withdrawAnnouncement"
@@ -423,6 +431,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionDeleteCapabilityVersion:
 		return true
+	case AuthorizationActionDeleteOperatorFeatureOverride:
+		return true
 	case AuthorizationActionDeleteOperatorOidcClient:
 		return true
 	case AuthorizationActionDeleteOperatorService:
@@ -440,6 +450,10 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionEnrollGatewayAccount:
 		return true
 	case AuthorizationActionExecuteScheduledPlanChange:
+		return true
+	case AuthorizationActionExportOperatorUserUsage:
+		return true
+	case AuthorizationActionExportPersonalGatewayUsage:
 		return true
 	case AuthorizationActionFenceRouteEpoch:
 		return true
@@ -482,6 +496,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionGetQuote:
 		return true
 	case AuthorizationActionGetReceipt:
+		return true
+	case AuthorizationActionGetRuntimeFeatures:
 		return true
 	case AuthorizationActionGetSelfUserExternalBinding:
 		return true
@@ -559,11 +575,15 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionListOperatorDeployments:
 		return true
+	case AuthorizationActionListOperatorFeatures:
+		return true
 	case AuthorizationActionListOperatorOidcClients:
 		return true
 	case AuthorizationActionListOperatorServices:
 		return true
 	case AuthorizationActionListOperatorSoftwarePackages:
+		return true
+	case AuthorizationActionListOperatorUserUsageMonths:
 		return true
 	case AuthorizationActionListOperatorWorkspaces:
 		return true
@@ -578,6 +598,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionListPersonalGatewayKeys:
 		return true
 	case AuthorizationActionListPersonalGatewayUsage:
+		return true
+	case AuthorizationActionListPersonalGatewayUsageMonths:
 		return true
 	case AuthorizationActionListPlanChanges:
 		return true
@@ -790,6 +812,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionUpdateWorkspaceModels:
 		return true
 	case AuthorizationActionUpdateWorkspaceVersion:
+		return true
+	case AuthorizationActionUpsertOperatorFeature:
 		return true
 	case AuthorizationActionUpsertOperatorOidcClient:
 		return true
@@ -2422,6 +2446,54 @@ func (e OperatorAccountSegment) Valid() bool {
 	}
 }
 
+// Defines values for OperatorFeatureEntryCategory.
+const (
+	OperatorFeatureEntryCategoryAuth     OperatorFeatureEntryCategory = "auth"
+	OperatorFeatureEntryCategoryBilling  OperatorFeatureEntryCategory = "billing"
+	OperatorFeatureEntryCategoryDesktop  OperatorFeatureEntryCategory = "desktop"
+	OperatorFeatureEntryCategoryPlatform OperatorFeatureEntryCategory = "platform"
+)
+
+// Valid indicates whether the value is a known member of the OperatorFeatureEntryCategory enum.
+func (e OperatorFeatureEntryCategory) Valid() bool {
+	switch e {
+	case OperatorFeatureEntryCategoryAuth:
+		return true
+	case OperatorFeatureEntryCategoryBilling:
+		return true
+	case OperatorFeatureEntryCategoryDesktop:
+		return true
+	case OperatorFeatureEntryCategoryPlatform:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperatorFeatureEntryConfigSource.
+const (
+	OperatorFeatureEntryConfigSourceDatabase     OperatorFeatureEntryConfigSource = "database"
+	OperatorFeatureEntryConfigSourceDefault      OperatorFeatureEntryConfigSource = "default"
+	OperatorFeatureEntryConfigSourceEnv          OperatorFeatureEntryConfigSource = "env"
+	OperatorFeatureEntryConfigSourceUnconfigured OperatorFeatureEntryConfigSource = "unconfigured"
+)
+
+// Valid indicates whether the value is a known member of the OperatorFeatureEntryConfigSource enum.
+func (e OperatorFeatureEntryConfigSource) Valid() bool {
+	switch e {
+	case OperatorFeatureEntryConfigSourceDatabase:
+		return true
+	case OperatorFeatureEntryConfigSourceDefault:
+		return true
+	case OperatorFeatureEntryConfigSourceEnv:
+		return true
+	case OperatorFeatureEntryConfigSourceUnconfigured:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OperatorWorkspaceSourceAvailable.
 const (
 	OperatorWorkspaceSourceAvailableTrue OperatorWorkspaceSourceAvailable = true
@@ -3682,6 +3754,54 @@ func (e RetentionPolicyVersionWorkspaceDataDisposition) Valid() bool {
 	}
 }
 
+// Defines values for RuntimeFeatureCategory.
+const (
+	RuntimeFeatureCategoryAuth     RuntimeFeatureCategory = "auth"
+	RuntimeFeatureCategoryBilling  RuntimeFeatureCategory = "billing"
+	RuntimeFeatureCategoryDesktop  RuntimeFeatureCategory = "desktop"
+	RuntimeFeatureCategoryPlatform RuntimeFeatureCategory = "platform"
+)
+
+// Valid indicates whether the value is a known member of the RuntimeFeatureCategory enum.
+func (e RuntimeFeatureCategory) Valid() bool {
+	switch e {
+	case RuntimeFeatureCategoryAuth:
+		return true
+	case RuntimeFeatureCategoryBilling:
+		return true
+	case RuntimeFeatureCategoryDesktop:
+		return true
+	case RuntimeFeatureCategoryPlatform:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RuntimeFeatureConfigSource.
+const (
+	RuntimeFeatureConfigSourceDatabase     RuntimeFeatureConfigSource = "database"
+	RuntimeFeatureConfigSourceDefault      RuntimeFeatureConfigSource = "default"
+	RuntimeFeatureConfigSourceEnv          RuntimeFeatureConfigSource = "env"
+	RuntimeFeatureConfigSourceUnconfigured RuntimeFeatureConfigSource = "unconfigured"
+)
+
+// Valid indicates whether the value is a known member of the RuntimeFeatureConfigSource enum.
+func (e RuntimeFeatureConfigSource) Valid() bool {
+	switch e {
+	case RuntimeFeatureConfigSourceDatabase:
+		return true
+	case RuntimeFeatureConfigSourceDefault:
+		return true
+	case RuntimeFeatureConfigSourceEnv:
+		return true
+	case RuntimeFeatureConfigSourceUnconfigured:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RuntimePublisherContractKind.
 const (
 	RuntimePublisherContractKindRuntime RuntimePublisherContractKind = "runtime"
@@ -4224,13 +4344,13 @@ func (e UpgradePlanRulesEffectiveWhen) Valid() bool {
 
 // Defines values for UpgradePlanRulesIrreversibleResidualCostOwner.
 const (
-	Platform UpgradePlanRulesIrreversibleResidualCostOwner = "platform"
+	UpgradePlanRulesIrreversibleResidualCostOwnerPlatform UpgradePlanRulesIrreversibleResidualCostOwner = "platform"
 )
 
 // Valid indicates whether the value is a known member of the UpgradePlanRulesIrreversibleResidualCostOwner enum.
 func (e UpgradePlanRulesIrreversibleResidualCostOwner) Valid() bool {
 	switch e {
-	case Platform:
+	case UpgradePlanRulesIrreversibleResidualCostOwnerPlatform:
 		return true
 	default:
 		return false
@@ -5212,48 +5332,6 @@ func (e GetPersonalGatewayKeyUsageSummaryParamsPeriod) Valid() bool {
 	}
 }
 
-// Defines values for ListPersonalGatewayUsageParamsPeriod.
-const (
-	ListPersonalGatewayUsageParamsPeriodMonth ListPersonalGatewayUsageParamsPeriod = "month"
-	ListPersonalGatewayUsageParamsPeriodToday ListPersonalGatewayUsageParamsPeriod = "today"
-	ListPersonalGatewayUsageParamsPeriodWeek  ListPersonalGatewayUsageParamsPeriod = "week"
-)
-
-// Valid indicates whether the value is a known member of the ListPersonalGatewayUsageParamsPeriod enum.
-func (e ListPersonalGatewayUsageParamsPeriod) Valid() bool {
-	switch e {
-	case ListPersonalGatewayUsageParamsPeriodMonth:
-		return true
-	case ListPersonalGatewayUsageParamsPeriodToday:
-		return true
-	case ListPersonalGatewayUsageParamsPeriodWeek:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for GetPersonalGatewayUsageSummaryParamsPeriod.
-const (
-	GetPersonalGatewayUsageSummaryParamsPeriodMonth GetPersonalGatewayUsageSummaryParamsPeriod = "month"
-	GetPersonalGatewayUsageSummaryParamsPeriodToday GetPersonalGatewayUsageSummaryParamsPeriod = "today"
-	GetPersonalGatewayUsageSummaryParamsPeriodWeek  GetPersonalGatewayUsageSummaryParamsPeriod = "week"
-)
-
-// Valid indicates whether the value is a known member of the GetPersonalGatewayUsageSummaryParamsPeriod enum.
-func (e GetPersonalGatewayUsageSummaryParamsPeriod) Valid() bool {
-	switch e {
-	case GetPersonalGatewayUsageSummaryParamsPeriodMonth:
-		return true
-	case GetPersonalGatewayUsageSummaryParamsPeriodToday:
-		return true
-	case GetPersonalGatewayUsageSummaryParamsPeriodWeek:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for ListOperatorAccountsParamsSegment.
 const (
 	ListOperatorAccountsParamsSegmentAll                ListOperatorAccountsParamsSegment = "all"
@@ -5344,6 +5422,27 @@ func (e ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatus) Valid() bo
 	case ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatusActive:
 		return true
 	case ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatusSuspended:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListOperatorFeaturesParamsWindowDays.
+const (
+	N180 ListOperatorFeaturesParamsWindowDays = 180
+	N30  ListOperatorFeaturesParamsWindowDays = 30
+	N90  ListOperatorFeaturesParamsWindowDays = 90
+)
+
+// Valid indicates whether the value is a known member of the ListOperatorFeaturesParamsWindowDays enum.
+func (e ListOperatorFeaturesParamsWindowDays) Valid() bool {
+	switch e {
+	case N180:
+		return true
+	case N30:
+		return true
+	case N90:
 		return true
 	default:
 		return false
@@ -7060,6 +7159,51 @@ type OperatorAccountSegmentSummary struct {
 	UnclassifiedWithBalanceCount int `json:"unclassifiedWithBalanceCount"`
 }
 
+// OperatorFeatureDeleteRequest defines model for OperatorFeatureDeleteRequest.
+type OperatorFeatureDeleteRequest struct {
+	Reason *string `json:"reason,omitempty"`
+}
+
+// OperatorFeatureEntry defines model for OperatorFeatureEntry.
+type OperatorFeatureEntry struct {
+	Calls180d        int                              `json:"calls180d"`
+	Calls30d         int                              `json:"calls30d"`
+	Calls90d         int                              `json:"calls90d"`
+	Category         OperatorFeatureEntryCategory     `json:"category"`
+	ConfigSource     OperatorFeatureEntryConfigSource `json:"configSource"`
+	DefaultEnabled   bool                             `json:"defaultEnabled"`
+	Description      string                           `json:"description"`
+	DisplayName      string                           `json:"displayName"`
+	Enabled          bool                             `json:"enabled"`
+	EnvVar           string                           `json:"envVar"`
+	FeatureKey       string                           `json:"featureKey"`
+	LastUsedAt       *time.Time                       `json:"lastUsedAt,omitempty"`
+	PrerequisiteMet  bool                             `json:"prerequisiteMet"`
+	Reason           *string                          `json:"reason,omitempty"`
+	UniqueActors180d int                              `json:"uniqueActors180d"`
+	UniqueActors30d  int                              `json:"uniqueActors30d"`
+	UniqueActors90d  int                              `json:"uniqueActors90d"`
+	UpdatedAt        *time.Time                       `json:"updatedAt,omitempty"`
+	UpdatedBy        *string                          `json:"updatedBy,omitempty"`
+}
+
+// OperatorFeatureEntryCategory defines model for OperatorFeatureEntry.Category.
+type OperatorFeatureEntryCategory string
+
+// OperatorFeatureEntryConfigSource defines model for OperatorFeatureEntry.ConfigSource.
+type OperatorFeatureEntryConfigSource string
+
+// OperatorFeatureListResponse defines model for OperatorFeatureListResponse.
+type OperatorFeatureListResponse struct {
+	Items []OperatorFeatureEntry `json:"items"`
+}
+
+// OperatorFeatureUpsertRequest defines model for OperatorFeatureUpsertRequest.
+type OperatorFeatureUpsertRequest struct {
+	Enabled bool    `json:"enabled"`
+	Reason  *string `json:"reason,omitempty"`
+}
+
 // OperatorOidcClientCommandResponse defines model for OperatorOidcClientCommandResponse.
 type OperatorOidcClientCommandResponse struct {
 	Client             OperatorOidcClientEntry `json:"client"`
@@ -7459,6 +7603,7 @@ type PersonalGatewayKeyUsage struct {
 	// ActualCostUSDMicros 微美元非负int64，JSON十进制字符串，范围0..9223372036854775807；禁止浮点/前导零。
 	ActualCostUSDMicros USDMicros `json:"actualCostUSDMicros"`
 	ApiKeyId            string    `json:"apiKeyId"`
+	ApiKeyName          *string   `json:"apiKeyName,omitempty"`
 
 	// CacheCreationTokens 非负int64的JSON十进制字符串，范围0..9223372036854775807；无前导零，不经JavaScript Number转换。
 	CacheCreationTokens NonnegativeInt64 `json:"cacheCreationTokens"`
@@ -7493,6 +7638,12 @@ type PersonalGatewayKeyUsagePage struct {
 
 	// Total 非负int64的JSON十进制字符串，范围0..9223372036854775807；无前导零，不经JavaScript Number转换。
 	Total NonnegativeInt64 `json:"total"`
+}
+
+// PersonalGatewayUsageMonthsResponse defines model for PersonalGatewayUsageMonthsResponse.
+type PersonalGatewayUsageMonthsResponse struct {
+	ArchivedMonths []string `json:"archivedMonths"`
+	CurrentMonth   string   `json:"currentMonth"`
 }
 
 // PlanAvailabilityRequest defines model for PlanAvailabilityRequest.
@@ -8608,6 +8759,29 @@ type RollbackWorkspaceRequest struct {
 
 	// TargetDeploymentId 不透明string；新旧ID原样保留，不假定UUID。
 	TargetDeploymentId OpaqueId `json:"targetDeploymentId"`
+}
+
+// RuntimeFeature defines model for RuntimeFeature.
+type RuntimeFeature struct {
+	Category        RuntimeFeatureCategory     `json:"category"`
+	ConfigSource    RuntimeFeatureConfigSource `json:"configSource"`
+	Description     string                     `json:"description"`
+	DisplayName     string                     `json:"displayName"`
+	Enabled         bool                       `json:"enabled"`
+	FeatureKey      string                     `json:"featureKey"`
+	PrerequisiteMet bool                       `json:"prerequisiteMet"`
+}
+
+// RuntimeFeatureCategory defines model for RuntimeFeature.Category.
+type RuntimeFeatureCategory string
+
+// RuntimeFeatureConfigSource defines model for RuntimeFeature.ConfigSource.
+type RuntimeFeatureConfigSource string
+
+// RuntimeFeaturesResponse defines model for RuntimeFeaturesResponse.
+type RuntimeFeaturesResponse struct {
+	Entries  []RuntimeFeature `json:"entries"`
+	Features map[string]bool  `json:"features"`
 }
 
 // RuntimePublisherContract Runtime publication declares actual capabilities. Standalone default App delivery may omit modelConfiguration and custom Agent Build fields; absence never claims those capabilities. Custom Agent Build consumers still require and validate buildRecipe, packageFormatVersions and packageFormatContracts. Cloud model updates require a declared executable modelConfiguration interface. Present declarations retain their full validation.
@@ -10666,23 +10840,23 @@ type GetPersonalGatewayKeyUsageSummaryParamsPeriod string
 
 // ListPersonalGatewayUsageParams defines parameters for ListPersonalGatewayUsage.
 type ListPersonalGatewayUsageParams struct {
-	Page     *int                                 `form:"page,omitempty" json:"page,omitempty"`
-	PageSize *int                                 `form:"pageSize,omitempty" json:"pageSize,omitempty"`
-	Period   ListPersonalGatewayUsageParamsPeriod `form:"period" json:"period"`
-	KeyId    *OpaqueId                            `form:"keyId,omitempty" json:"keyId,omitempty"`
+	Page     *int      `form:"page,omitempty" json:"page,omitempty"`
+	PageSize *int      `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+	Period   string    `form:"period" json:"period"`
+	KeyId    *OpaqueId `form:"keyId,omitempty" json:"keyId,omitempty"`
 }
-
-// ListPersonalGatewayUsageParamsPeriod defines parameters for ListPersonalGatewayUsage.
-type ListPersonalGatewayUsageParamsPeriod string
 
 // GetPersonalGatewayUsageSummaryParams defines parameters for GetPersonalGatewayUsageSummary.
 type GetPersonalGatewayUsageSummaryParams struct {
-	Period GetPersonalGatewayUsageSummaryParamsPeriod `form:"period" json:"period"`
-	KeyId  *OpaqueId                                  `form:"keyId,omitempty" json:"keyId,omitempty"`
+	Period string    `form:"period" json:"period"`
+	KeyId  *OpaqueId `form:"keyId,omitempty" json:"keyId,omitempty"`
 }
 
-// GetPersonalGatewayUsageSummaryParamsPeriod defines parameters for GetPersonalGatewayUsageSummary.
-type GetPersonalGatewayUsageSummaryParamsPeriod string
+// ExportPersonalGatewayUsageParams defines parameters for ExportPersonalGatewayUsage.
+type ExportPersonalGatewayUsageParams struct {
+	Period string    `form:"period" json:"period"`
+	KeyId  *OpaqueId `form:"keyId,omitempty" json:"keyId,omitempty"`
+}
 
 // AcceptInvitationParams defines parameters for AcceptInvitation.
 type AcceptInvitationParams struct {
@@ -10841,10 +11015,36 @@ type SetWorkspacePurchaseEligibilityParams struct {
 	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
 }
 
+// ExportOperatorUserUsageParams defines parameters for ExportOperatorUserUsage.
+type ExportOperatorUserUsageParams struct {
+	Period string    `form:"period" json:"period"`
+	KeyId  *OpaqueId `form:"keyId,omitempty" json:"keyId,omitempty"`
+}
+
 // ListAdminAnnouncementsParams defines parameters for ListAdminAnnouncements.
 type ListAdminAnnouncementsParams struct {
 	Page     *int `form:"page,omitempty" json:"page,omitempty"`
 	PageSize *int `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+}
+
+// ListOperatorFeaturesParams defines parameters for ListOperatorFeatures.
+type ListOperatorFeaturesParams struct {
+	WindowDays *ListOperatorFeaturesParamsWindowDays `form:"windowDays,omitempty" json:"windowDays,omitempty"`
+}
+
+// ListOperatorFeaturesParamsWindowDays defines parameters for ListOperatorFeatures.
+type ListOperatorFeaturesParamsWindowDays int
+
+// DeleteOperatorFeatureOverrideParams defines parameters for DeleteOperatorFeatureOverride.
+type DeleteOperatorFeatureOverrideParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// UpsertOperatorFeatureParams defines parameters for UpsertOperatorFeature.
+type UpsertOperatorFeatureParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // SeedActiveGatewayLinkRelayEntitlementsParams defines parameters for SeedActiveGatewayLinkRelayEntitlements.
@@ -11377,6 +11577,12 @@ type SetServiceEntitlementJSONRequestBody = SetServiceEntitlementRequest
 
 // SetWorkspacePurchaseEligibilityJSONRequestBody defines body for SetWorkspacePurchaseEligibility for application/json ContentType.
 type SetWorkspacePurchaseEligibilityJSONRequestBody = SetWorkspacePurchaseEligibilityRequest
+
+// DeleteOperatorFeatureOverrideJSONRequestBody defines body for DeleteOperatorFeatureOverride for application/json ContentType.
+type DeleteOperatorFeatureOverrideJSONRequestBody = OperatorFeatureDeleteRequest
+
+// UpsertOperatorFeatureJSONRequestBody defines body for UpsertOperatorFeature for application/json ContentType.
+type UpsertOperatorFeatureJSONRequestBody = OperatorFeatureUpsertRequest
 
 // SeedActiveGatewayLinkRelayEntitlementsJSONRequestBody defines body for SeedActiveGatewayLinkRelayEntitlements for application/json ContentType.
 type SeedActiveGatewayLinkRelayEntitlementsJSONRequestBody = SeedActiveGatewayLinkRelayEntitlementsRequest

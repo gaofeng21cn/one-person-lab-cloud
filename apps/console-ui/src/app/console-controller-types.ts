@@ -157,7 +157,11 @@ export interface GatewayUsageController {
   selectedKeyId: string;
   period: GatewayUsagePeriod;
   page: number;
+  usageArchiveEnabled: boolean;
+  archivedMonths: string[];
+  exporting: boolean;
   refresh: () => Promise<void>;
+  exportUsage: () => Promise<void>;
   selectKey: (keyId: string) => Promise<void>;
   selectPeriod: (period: GatewayUsagePeriod) => Promise<void>;
   changePage: (page: number) => Promise<void>;

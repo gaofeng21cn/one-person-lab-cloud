@@ -545,6 +545,9 @@ func (s *Service) GetOIDCMetadata(ctx context.Context, _ *api.GetOIDCMetadataRpc
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
 		return nil, err
 	}
+	if err := s.requireFeature(ctx, "oidc_provider"); err != nil {
+		return nil, err
+	}
 	if s.oidcProvider == nil {
 		return nil, status.Error(codes.FailedPrecondition, "oidc_unconfigured")
 	}
@@ -552,6 +555,14 @@ func (s *Service) GetOIDCMetadata(ctx context.Context, _ *api.GetOIDCMetadataRpc
 	dcrEnabled, err := s.hasDCREnabledService(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if !dcrEnabled {
+		dcrEnabled = false
+	}
+	if dynamicRegistration, err := s.featureEnabled(ctx, "oidc_dynamic_registration"); err != nil {
+		return nil, err
+	} else if !dynamicRegistration {
+		dcrEnabled = false
 	}
 	var registrationEndpoint *string
 	if dcrEnabled {
@@ -584,6 +595,9 @@ func (s *Service) GetOIDCJWKS(ctx context.Context, _ *api.GetOIDCJWKSRpcRequest)
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
 		return nil, err
 	}
+	if err := s.requireFeature(ctx, "oidc_provider"); err != nil {
+		return nil, err
+	}
 	if s.oidcProvider == nil {
 		return nil, status.Error(codes.FailedPrecondition, "oidc_unconfigured")
 	}
@@ -598,6 +612,9 @@ func (s *Service) GetOIDCJWKS(ctx context.Context, _ *api.GetOIDCJWKSRpcRequest)
 // and service_entitlements before issuing a single-use authorization code.
 func (s *Service) AuthorizeOIDCRequest(ctx context.Context, r *api.AuthorizeOIDCRequestRpcRequest) (*api.AuthorizeOIDCResponse, error) {
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
+		return nil, err
+	}
+	if err := s.requireFeature(ctx, "oidc_provider"); err != nil {
 		return nil, err
 	}
 	p := s.oidcProvider
@@ -708,6 +725,7 @@ func (s *Service) AuthorizeOIDCRequest(ctx context.Context, r *api.AuthorizeOIDC
 	return &api.AuthorizeOIDCResponse{
 		ClientValid: true,
 		Allowed:     true,
+		ActorId:     strconv.FormatInt(profile.ActorID, 10),
 		Code:        rawCode,
 	}, nil
 }
@@ -914,6 +932,9 @@ func (s *Service) ExchangeOIDCCode(ctx context.Context, r *api.ExchangeOIDCCodeR
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
 		return nil, err
 	}
+	if err := s.requireFeature(ctx, "oidc_provider"); err != nil {
+		return nil, err
+	}
 	p := s.oidcProvider
 	if p == nil || p.backend == nil {
 		return nil, status.Error(codes.FailedPrecondition, "oidc_unconfigured")
@@ -1005,6 +1026,9 @@ func (s *Service) ExchangeOIDCCode(ctx context.Context, r *api.ExchangeOIDCCodeR
 // GetOIDCUserInfo validates a Bearer access_token and returns live OIDC UserInfo claims.
 func (s *Service) GetOIDCUserInfo(ctx context.Context, r *api.GetOIDCUserInfoRpcRequest) (*api.OIDCUserInfoResponse, error) {
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
+		return nil, err
+	}
+	if err := s.requireFeature(ctx, "oidc_provider"); err != nil {
 		return nil, err
 	}
 	p := s.oidcProvider

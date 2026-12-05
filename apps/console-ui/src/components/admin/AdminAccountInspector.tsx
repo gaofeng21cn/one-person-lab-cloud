@@ -1,5 +1,6 @@
 import {
   ChevronDown,
+  Download,
   Plus,
   RefreshCw,
   UserCheck,
@@ -9,6 +10,7 @@ import {
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { formatDynamicServiceLabel } from "../../api/admin-services-api.ts";
+import { exportOperatorAccountUsageCsv, getOperatorAccountUsageMonths } from "../../api/features-api.ts";
 import type {
   EnrollableAccountSegment,
   OperatorAccountDTO,
@@ -198,19 +200,27 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
     reason: string;
     originalChargeOperationId: string;
   }>({ kind: "recharge", amountUsd: "", reason: "", originalChargeOperationId: "" });
+  const [exportPeriod, setExportPeriod] = useState("month");
+  const [exportMonths, setExportMonths] = useState<string[]>([]);
+  const [exportingUsage, setExportingUsage] = useState(false);
 
   const packageErrorId = useId();
   const drawerRef = useRef<HTMLElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const activeAccountId = account?.accountId || "";
   const activeTenantId = account?.tenantId?.trim() || "";
+  const activeSub2apiUserId = account?.sub2apiUserId?.trim() || "";
   const activeWalletBinding = Boolean(activeTenantId && account?.walletBindingActive);
+  const usageArchiveEnabled = controller.isFeatureEnabled("usage_archive_export");
 
   useEffect(() => {
     setCustomPackageId("");
     setPackageTouched(false);
     setActiveTab("capabilities");
     setEnrollOpen(false);
+    setExportPeriod("month");
+    setExportMonths([]);
+    setExportingUsage(false);
     if (account) {
       setClassForm({
         segment: account.segment ?? "unclassified",
@@ -233,6 +243,30 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
     if (activeTab !== "wallet" || !activeWalletBinding || !activeTenantId) return;
     void controller.adminWallet.load(activeTenantId);
   }, [activeTab, activeTenantId, activeWalletBinding, controller.adminWallet.load]);
+
+  useEffect(() => {
+    if (!usageArchiveEnabled || !activeSub2apiUserId) {
+      setExportMonths([]);
+      return;
+    }
+    let cancelled = false;
+    const abortController = new AbortController();
+    void getOperatorAccountUsageMonths(activeSub2apiUserId, abortController.signal)
+      .then((res) => {
+        if (cancelled) return;
+        const normalized = Array.from(
+          new Set(res.archivedMonths.map((item) => item.trim()).filter(Boolean))
+        ).sort((a, b) => b.localeCompare(a));
+        setExportMonths(normalized);
+      })
+      .catch(() => {
+        if (!cancelled) setExportMonths([]);
+      });
+    return () => {
+      cancelled = true;
+      abortController.abort();
+    };
+  }, [activeSub2apiUserId, usageArchiveEnabled]);
 
   useEffect(() => {
     if (!activeAccountId) return;
@@ -864,6 +898,47 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                   </Button>
                   {!canAdjustWallet ? <small className="account-read-only">未绑定租户钱包</small> : null}
                 </div>
+                {usageArchiveEnabled && activeSub2apiUserId ? (
+                  <div className="inspector-usage-export">
+                    <Select
+                      ariaLabel="账单导出周期"
+                      block={false}
+                      label="导出用户脱敏账单"
+                      onChange={setExportPeriod}
+                      options={[
+                        { value: "month", label: "本月明细" },
+                        { value: "week", label: "本周明细" },
+                        { value: "today", label: "今日明细" },
+                        { value: "all", label: "全部历史归档" },
+                        ...exportMonths.map((month) => ({ value: month, label: `${month} 月账单` }))
+                      ]}
+                      value={exportPeriod}
+                    />
+                    <Button
+                      busy={exportingUsage}
+                      disabled={exportingUsage}
+                      onClick={() => {
+                        if (exportingUsage) return;
+                        setExportingUsage(true);
+                        void exportOperatorAccountUsageCsv(activeSub2apiUserId, exportPeriod)
+                          .then((filename) => {
+                            controller.flash(`已导出用户 #${activeSub2apiUserId} 账单：${filename}`);
+                          })
+                          .catch((err) => {
+                            controller.flash(err instanceof Error ? err.message : "导出账单失败", "danger");
+                          })
+                          .finally(() => {
+                            setExportingUsage(false);
+                          });
+                      }}
+                      size="sm"
+                      variant="outline"
+                    >
+                      <Download aria-hidden size={14} />
+                      导出 12 列 CSV
+                    </Button>
+                  </div>
+                ) : null}
               </section>
 
               <details className="inspector-tech-details">

@@ -97,6 +97,9 @@ func (s *Service) ListAnnouncements(ctx context.Context, r *api.ListAnnouncement
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
 		return nil, err
 	}
+	if err := s.requireFeature(ctx, "announcements"); err != nil {
+		return nil, err
+	}
 	reader, err := s.announcementReader(ctx, r.GetContext())
 	if err != nil {
 		return nil, err
@@ -178,6 +181,9 @@ func (s *Service) MarkAnnouncementRead(ctx context.Context, r *api.MarkAnnouncem
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
 		return nil, err
 	}
+	if err := s.requireFeature(ctx, "announcements"); err != nil {
+		return nil, err
+	}
 	reader, err := s.announcementReader(ctx, r.GetContext())
 	if err != nil {
 		return nil, err
@@ -237,7 +243,7 @@ func (s *Service) PublishAnnouncement(ctx context.Context, r *api.PublishAnnounc
 	canonical := &api.PublishAnnouncementRpcRequest{
 		Body: &api.PublishAnnouncementRequest{Title: title, Body: text, StartsAt: startsAt, EndsAt: endsAt},
 	}
-	id := "announcement-" + hash(call.GetActorId()+":"+call.GetIdempotencyKey())[:18]
+	id := "announcement-" + hash(call.GetActorId() + ":" + call.GetIdempotencyKey())[:18]
 	out := &api.Announcement{}
 	err := s.command(ctx, call, "platform", "PublishAnnouncement", canonical, out, func(tx *sql.Tx) error {
 		if _, execErr := tx.ExecContext(ctx, `

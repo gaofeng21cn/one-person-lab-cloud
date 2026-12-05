@@ -63,6 +63,8 @@ func personalGatewayAction(action api.AuthorizationActionEnum) bool {
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYKEYUSAGESUMMARY,
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGE,
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETPERSONALGATEWAYUSAGESUMMARY,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGEMONTHS,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_EXPORTPERSONALGATEWAYUSAGE,
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEPERSONALGATEWAYKEY,
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATEPERSONALGATEWAYKEY,
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REVEALPERSONALGATEWAYKEY,
@@ -207,6 +209,11 @@ func (s *Service) AuthorizeAction(ctx context.Context, r *api.AuthorizationReque
 	}
 	if p.owner != r.AudienceOwner || !permitted(p, strings.ToLower(strings.TrimPrefix(session.GetRole().String(), "TENANT_ROLE_ENUM_")), admin) {
 		return nil, denied()
+	}
+	if caller == owneridentity.ConsoleBFF && (audience == owneridentity.Workspace.Service() || audience == owneridentity.Capability.Service()) {
+		if err := s.requireFeature(ctx, "workspaces_and_agents"); err != nil {
+			return nil, err
+		}
 	}
 	if r.AuthorizationContextId != nil {
 		original, e := s.context(ctx, r.GetAuthorizationContextId())

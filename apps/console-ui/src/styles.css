@@ -7884,3 +7884,125 @@ textarea:focus-visible,
   border-radius: 10px;
   background: var(--color-surface);
 }
+
+.gateway-usage-title-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gateway-usage-period-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.gateway-usage-period-controls > [role="radiogroup"] {
+  width: fit-content;
+  border: 1px solid var(--color-border);
+  min-width: 0;
+}
+
+.gateway-usage-period-controls > .console-field {
+  width: 148px;
+  min-width: 132px;
+}
+
+.inspector-usage-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.inspector-usage-export > .console-field {
+  min-width: 170px;
+  flex: 1 1 180px;
+}
+
+.feature-flags-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.feature-flags-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.feature-flags-category-list {
+  display: grid;
+  gap: 14px;
+}
+
+.feature-flags-list {
+  display: grid;
+  gap: 10px;
+}
+
+.feature-flag-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+.feature-flag-card__main {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 380px;
+}
+
+.feature-flag-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.feature-flag-card__desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-text-sm);
+}
+
+.feature-flag-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-text-xs);
+}
+
+.feature-flag-card__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 820px) {
+  .gateway-usage-period-controls {
+    justify-content: stretch;
+  }
+
+  .gateway-usage-period-controls > .console-field {
+    width: 100%;
+  }
+}

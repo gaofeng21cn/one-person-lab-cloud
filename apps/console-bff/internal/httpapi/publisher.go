@@ -57,6 +57,12 @@ func requirePublisherWriteGuards(w http.ResponseWriter, r *http.Request, caller 
 	return true
 }
 
+func platformCaller(caller Caller) Caller {
+	caller.Session = proto.Clone(caller.Session).(*api.Session)
+	caller.Session.TenantId = nil
+	return caller
+}
+
 func (s *Server) publisherRoute(mux *http.ServeMux, pattern string, owner owneridentity.Owner, action api.AuthorizationActionEnum, kind api.AuthorizationResourceKind, resourcePath string, body func() proto.Message, invoke publisherCall) {
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		publisherRequestID(r)
@@ -66,9 +72,8 @@ func (s *Server) publisherRoute(mux *http.ServeMux, pattern string, owner owneri
 			writePublisherIdentityError(w, r, err)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/v2/admin/") {
-			caller.Session = proto.Clone(caller.Session).(*api.Session)
-			caller.Session.TenantId = nil
+		if strings.HasPrefix(r.URL.Path, "/api/v2/admin/") || (kind == api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM && strings.HasPrefix(r.URL.Path, "/api/v2/operator/")) {
+			caller = platformCaller(caller)
 		}
 		ctx := WithCaller(r.Context(), caller, r.Header.Get(requestIDHeader))
 		call := clients.CallContext(ctx)
@@ -128,6 +133,9 @@ func (s *Server) publisherRoute(mux *http.ServeMux, pattern string, owner owneri
 		if !declared {
 			writePublisherError(w, r, 500, "undeclared_success_status", "this route has no declared success status")
 			return
+		}
+		if owner == owneridentity.Workspace || owner == owneridentity.Capability {
+			s.recordFeatureUsage(call, "workspaces_and_agents")
 		}
 		if op, ok := result.(*api.Operation); ok && op.GetPollAfterSeconds() > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(int(op.GetPollAfterSeconds())))

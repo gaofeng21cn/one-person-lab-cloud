@@ -13,6 +13,7 @@ import (
 	"opl-cloud/services/gateway-integration/gatewaymigrations"
 	"opl-cloud/services/gateway-integration/identity"
 	"opl-cloud/services/gateway-integration/migrations"
+	"opl-cloud/services/gateway-integration/usagearchive"
 	"opl-cloud/services/internal/ownerservice"
 )
 
@@ -139,6 +140,12 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 			return err
 		}
 		s.ConfigureOIDC(oidcProvider)
+		usageArchive, err := usagearchive.NewStoreFromEnv(env.Env)
+		if err != nil {
+			return err
+		}
+		s.ConfigureUsageArchive(usageArchive)
+		s.ConfigureFeatureFlags(env.Env)
 		s.ConfigureSegmentDefaultRules(identity.ParseSegmentDefaultRulesFromEnv(env.Env))
 		if fabricAddr, fabricToken := strings.TrimSpace(env.Env("OPL_FABRIC_ADDR")), strings.TrimSpace(env.Env("OPL_FABRIC_TOKEN")); fabricAddr != "" && fabricToken != "" {
 			options, err := config.TLS.DialOptions(owneridentity.Tenant.Service(), owneridentity.Fabric.Service(), fabricToken)

@@ -204,7 +204,7 @@ def main():
             if value.get("type") == "array":
                 value = value.get("items", {})
             values = value.get("enum", [])
-            if not values or not all(isinstance(item, str) for item in values):
+            if value.get("x-wire-enum") is False or not values or not all(isinstance(item, str) for item in values):
                 continue
             enum_name = name + (field[0].upper() + field[1:] if field else "") + "Enum"
             if enum_name in seen_enums:
