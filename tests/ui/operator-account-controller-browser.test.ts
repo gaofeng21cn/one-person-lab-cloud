@@ -534,6 +534,22 @@ test("Cloud operator pages expose reads, activation and purchase eligibility wit
     await page.route("**/api/v2/**", async route => {
       const url = new URL(route.request().url());
       if (url.pathname === "/api/v2/auth/session") return fulfill(route, { actorId: "operator", displayName: "Operator", permissions: ["createPublisherNamespace"], csrfToken: "csrf-fixture", expiresAt: "2099-01-01T00:00:00Z" });
+      if (url.pathname === "/api/v2/runtime/features") {
+        return fulfill(route, {
+          features: {
+            usage_archive_export: false,
+            oidc_provider: true,
+            oidc_dynamic_registration: true,
+            companion_service_grants: true,
+            agent_local_credentials: true,
+            restricted_software_delivery: true,
+            link_relay_entitlements: true,
+            workspaces_and_agents: true,
+            announcements: true
+          },
+          entries: []
+        });
+      }
       const eligMatch = /^\/api\/v2\/operator\/accounts\/([^/]+)\/workspace-purchase-eligibility$/.exec(url.pathname);
       if (eligMatch && route.request().method() === "POST") {
         const actorId = decodeURIComponent(eligMatch[1]);
@@ -669,6 +685,22 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
           permissions: ["createPublisherNamespace", "listOperatorAccounts", "setPlatformAdmin", "setWorkspacePurchaseEligibility"],
           csrfToken: "csrf-fixture",
           expiresAt: "2099-01-01T00:00:00Z"
+        });
+      }
+      if (url.pathname === "/api/v2/runtime/features") {
+        return fulfill(route, {
+          features: {
+            usage_archive_export: false,
+            oidc_provider: true,
+            oidc_dynamic_registration: true,
+            companion_service_grants: true,
+            agent_local_credentials: true,
+            restricted_software_delivery: true,
+            link_relay_entitlements: true,
+            workspaces_and_agents: true,
+            announcements: true
+          },
+          entries: []
         });
       }
       if (url.pathname === "/api/v2/operator/accounts" && route.request().method() === "GET") {
@@ -996,6 +1028,22 @@ test("Operator Console supports commercial segmentation tabs, Overview classific
       }
       if (url.pathname === "/api/v2/operator/software-packages") {
         return fulfill(route, source({ configured: true, items: [] }));
+      }
+      if (url.pathname === "/api/v2/runtime/features") {
+        return fulfill(route, {
+          features: {
+            usage_archive_export: false,
+            oidc_provider: true,
+            oidc_dynamic_registration: true,
+            companion_service_grants: true,
+            agent_local_credentials: true,
+            restricted_software_delivery: true,
+            link_relay_entitlements: true,
+            workspaces_and_agents: true,
+            announcements: true
+          },
+          entries: []
+        });
       }
       if (url.pathname === "/api/v2/operator/announcements") {
         return fulfill(route, source({ items: [], total: 0, page: 1, pageSize: 20 }));

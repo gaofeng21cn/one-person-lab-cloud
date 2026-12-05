@@ -309,6 +309,12 @@ export function useConsoleController() {
 
   const isFeatureEnabled = (key: FeatureKey) => runtimeFeatures[key] === true;
 
+  const routeNeedsRuntimeFeatures = (kind: ConsoleRoute["kind"]) =>
+    kind === "customer.overview"
+    || kind === "customer.connections"
+    || kind === "customer.api.usage"
+    || kind === "admin.accounts";
+
   const isRequestCurrent = (generation: number, userId?: string) => generation === requestGeneration.current
     && (!userId || sessionRef.current?.user.id === userId);
 
@@ -535,6 +541,7 @@ export function useConsoleController() {
       case "customer.agent-detail":
         return;
       case "customer.overview":
+        ensureRuntimeFeatures(activeSession);
         await Promise.all([
           customerWorkspaceReadCapability.load(),
           gatewayAccountReadCapability.load(),
@@ -544,6 +551,7 @@ export function useConsoleController() {
         ]);
         return;
       case "customer.connections":
+        ensureRuntimeFeatures(activeSession);
         await loadAccountEntitlements(generation, activeSession);
         return;
       case "customer.workspaces":
@@ -562,6 +570,7 @@ export function useConsoleController() {
         await gatewayAccountReadCapability.load();
         return;
       case "customer.api.usage":
+        ensureRuntimeFeatures(activeSession);
         await gatewayUsageCapability.load();
         return;
       case "customer.api.keys":
@@ -581,6 +590,7 @@ export function useConsoleController() {
         await Promise.all([loadOperatorOverview(generation, activeSession), operatorAnnouncementCapability.load()]);
         return;
       case "admin.accounts":
+        ensureRuntimeFeatures(activeSession);
         await operatorAccountCapability.load();
         return;
       case "admin.billing":
@@ -645,7 +655,6 @@ export function useConsoleController() {
           return;
         }
         setAuthStatus("ready");
-        ensureRuntimeFeatures(activeSession);
       } catch (error) {
         if (generation === requestGeneration.current) {
           setIsRefreshing(false);
@@ -814,7 +823,10 @@ export function useConsoleController() {
     const generation = ++requestGeneration.current;
     setIsRefreshing(true);
     try {
-      await Promise.all([loadRoute(generation, session, route), refreshRuntimeFeatures()]);
+      await Promise.all([
+        loadRoute(generation, session, route),
+        ...(routeNeedsRuntimeFeatures(route.kind) ? [refreshRuntimeFeatures()] : [])
+      ]);
     } finally {
       if (generation === requestGeneration.current) {
         lastRouteLoadAtRef.current = Date.now();

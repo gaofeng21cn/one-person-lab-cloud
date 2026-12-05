@@ -152,6 +152,22 @@ test("Cloud tenant billing displays tenant-wide transactions, deleted workspaces
       if (url.pathname === "/api/v2/announcements" || url.pathname === "/api/v2/gateway/balance-history") {
         return fulfill(route, { source: "control-plane", status: "empty", available: true, fetchedAt, data: { items: [], total: 0, page: 1, pageSize: 20, pages: 1 } });
       }
+      if (url.pathname === "/api/v2/runtime/features") {
+        return fulfill(route, {
+          features: {
+            usage_archive_export: false,
+            oidc_provider: true,
+            oidc_dynamic_registration: true,
+            companion_service_grants: true,
+            agent_local_credentials: true,
+            restricted_software_delivery: true,
+            link_relay_entitlements: true,
+            workspaces_and_agents: true,
+            announcements: true
+          },
+          entries: []
+        });
+      }
       if (url.pathname === "/api/v2/account/entitlements") {
         return fulfill(route, {
           actorId: "actor-101", hasWorkspaceTenant: true,

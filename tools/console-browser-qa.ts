@@ -534,6 +534,22 @@ export async function apiFixture(route, state, session = state) {
   if (path === "/api/v2/wallet" && method === "GET") {
     return fulfillJson(route, { source: "gateway", status: "available", currency: "USD", balanceUSDMicros: "50000000", fetchedAt: NOW });
   }
+  if (path === "/api/v2/runtime/features" && method === "GET") {
+    return fulfillJson(route, {
+      features: {
+        usage_archive_export: false,
+        oidc_provider: true,
+        oidc_dynamic_registration: true,
+        companion_service_grants: true,
+        agent_local_credentials: true,
+        restricted_software_delivery: true,
+        link_relay_entitlements: true,
+        workspaces_and_agents: true,
+        announcements: true
+      },
+      entries: []
+    });
+  }
   if (path === "/api/v2/account/entitlements" && method === "GET") {
     const { actorId, tenantId } = cloudSessionPayload(session);
     return fulfillJson(route, {

@@ -107,6 +107,23 @@ async function installCloudRoutes(page: Page, origin: string, options: CloudStub
       });
     }
 
+    if (url.pathname === "/api/v2/runtime/features") {
+      return json({
+        features: {
+          usage_archive_export: false,
+          oidc_provider: true,
+          oidc_dynamic_registration: true,
+          companion_service_grants: true,
+          agent_local_credentials: true,
+          restricted_software_delivery: true,
+          link_relay_entitlements: true,
+          workspaces_and_agents: true,
+          announcements: true
+        },
+        entries: []
+      });
+    }
+
     if (url.pathname === "/api/v2/account/entitlements") {
       return json({
         actorId: "120",
