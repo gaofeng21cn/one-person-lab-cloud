@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OPL Cloud complete Console BFF contract
-  version: 2.26.3-plan-change
+  version: 2.27.0-feature-flags-usage-archive
   description: 2026-09-21目标规格，不是实现/上线证据。React业务API仅同源/api/v2；原始上传字节仅Capability签署Storage URL。内部typed gRPC+PostgreSQL Outbox/Inbox。JSON金额string，UTC
     RFC3339。不透明ID。写入CSRF+Origin+Idempotency-Key。Tenant role owner>=admin>=member；platform_admin独立权限，不由Tenant owner自动获得。对象越权404。
     R01–R10闭环修订；D17套餐变更政策已由用户批准，按固定policy-v1实现。
@@ -4086,10 +4086,7 @@ paths:
         required: true
         schema:
           type: string
-          enum:
-          - today
-          - week
-          - month
+          pattern: ^(?:(?:today|week|month|all)|20\d{2}-(?:0[1-9]|1[0-2]))$
       - name: keyId
         in: query
         required: false
@@ -4134,10 +4131,7 @@ paths:
         required: true
         schema:
           type: string
-          enum:
-          - today
-          - week
-          - month
+          pattern: ^(?:(?:today|week|month|all)|20\d{2}-(?:0[1-9]|1[0-2]))$
       - name: keyId
         in: query
         required: false
@@ -4159,6 +4153,76 @@ paths:
         '404':
           $ref: '#/components/responses/ErrorResponse'
         '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/gateway/usage/months:
+    get:
+      operationId: listPersonalGatewayUsageMonths
+      summary: List available personal Gateway usage months
+      tags:
+      - gateway
+      x-feature-id:
+      - F14
+      x-owner: gateway
+      x-permission:
+      - authenticated
+      x-tables: []
+      description: Returns the current Asia/Shanghai month and closed monthly archives for the signed-in User's own Gateway subject.
+      responses:
+        '200':
+          description: Available personal usage periods.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalGatewayUsageMonthsResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/gateway/usage/export:
+    get:
+      operationId: exportPersonalGatewayUsage
+      summary: Export sanitized personal Gateway usage as CSV
+      tags:
+      - gateway
+      x-feature-id:
+      - F14
+      x-owner: gateway
+      x-permission:
+      - authenticated
+      x-tables: []
+      description: Streams a UTF-8 BOM CSV containing only the twelve customer-facing usage columns.
+      parameters:
+      - name: period
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: ^(?:(?:today|week|month|all)|20\d{2}-(?:0[1-9]|1[0-2]))$
+      - name: keyId
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/OpaqueId'
+      responses:
+        '200':
+          description: Sanitized usage CSV.
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
           $ref: '#/components/responses/ErrorResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
@@ -7529,6 +7593,229 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v2/runtime/features:
+    get:
+      operationId: getRuntimeFeatures
+      summary: Read effective optional product features
+      tags:
+      - tenant
+      x-owner: tenant
+      x-permission:
+      - authenticated
+      x-tables:
+      - tenant.feature_flags
+      description: Returns the effective optional capability map for the signed-in Cloud User.
+      responses:
+        '200':
+          description: Effective feature map.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeFeaturesResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/features:
+    get:
+      operationId: listOperatorFeatures
+      summary: List optional features with usage adoption
+      tags:
+      - tenant
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.feature_flags
+      - tenant.feature_usage_daily
+      parameters:
+      - name: windowDays
+        in: query
+        required: false
+        schema:
+          type: integer
+          enum: [30, 90, 180]
+          default: 90
+      responses:
+        '200':
+          description: Feature overrides, effective state and adoption.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorFeatureListResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/features/{featureKey}:
+    put:
+      operationId: upsertOperatorFeature
+      summary: Set an optional feature override
+      tags:
+      - tenant
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.feature_flags
+      - tenant.audit_events
+      - tenant.idempotency_records
+      parameters:
+      - name: featureKey
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{1,63}$
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorFeatureUpsertRequest'
+      responses:
+        '200':
+          description: Updated effective feature.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorFeatureEntry'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOperatorFeatureOverride
+      summary: Remove an optional feature override
+      tags:
+      - tenant
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.feature_flags
+      - tenant.audit_events
+      - tenant.idempotency_records
+      parameters:
+      - name: featureKey
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{1,63}$
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorFeatureDeleteRequest'
+      responses:
+        '200':
+          description: Reverted effective feature.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorFeatureEntry'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/accounts/{sub2apiUserId}/usage/months:
+    get:
+      operationId: listOperatorUserUsageMonths
+      summary: List a Gateway account's archived usage months
+      tags:
+      - gateway
+      x-owner: gateway
+      x-permission:
+      - platform_admin
+      x-tables: []
+      parameters:
+      - name: sub2apiUserId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      responses:
+        '200':
+          description: Current and archived usage months for the target account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalGatewayUsageMonthsResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/accounts/{sub2apiUserId}/usage/export:
+    get:
+      operationId: exportOperatorUserUsage
+      summary: Export a Gateway account's sanitized usage as CSV
+      tags:
+      - gateway
+      x-owner: gateway
+      x-permission:
+      - platform_admin
+      x-tables: []
+      parameters:
+      - name: sub2apiUserId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: period
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: ^(?:(?:today|week|month|all)|20\d{2}-(?:0[1-9]|1[0-2]))$
+      - name: keyId
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/OpaqueId'
+      responses:
+        '200':
+          description: Sanitized usage CSV.
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+
   /api/v2/operator/oidc-clients:
     get:
       operationId: listOperatorOidcClients
@@ -14212,6 +14499,8 @@ components:
           $ref: '#/components/schemas/NonnegativeInt64'
         firstTokenMs:
           $ref: '#/components/schemas/NonnegativeInt64'
+        apiKeyName:
+          type: string
       required:
       - apiKeyId
       - requestId
@@ -14224,6 +14513,167 @@ components:
       - cacheCreationTokens
       - cacheReadTokens
       - actualCostUSDMicros
+    PersonalGatewayUsageMonthsResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        currentMonth:
+          type: string
+          pattern: ^20\d{2}-(0[1-9]|1[0-2])$
+        archivedMonths:
+          type: array
+          items:
+            type: string
+            pattern: ^20\d{2}-(0[1-9]|1[0-2])$
+      required:
+      - currentMonth
+      - archivedMonths
+    RuntimeFeature:
+      type: object
+      additionalProperties: false
+      properties:
+        featureKey:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{1,63}$
+        displayName:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+          enum: [billing, auth, desktop, platform]
+          x-wire-enum: false
+        enabled:
+          type: boolean
+        configSource:
+          type: string
+          enum: [unconfigured, database, env, default]
+          x-wire-enum: false
+        prerequisiteMet:
+          type: boolean
+      required:
+      - featureKey
+      - displayName
+      - description
+      - category
+      - enabled
+      - configSource
+      - prerequisiteMet
+    RuntimeFeaturesResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        features:
+          type: object
+          additionalProperties:
+            type: boolean
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuntimeFeature'
+      required:
+      - features
+      - entries
+    OperatorFeatureEntry:
+      type: object
+      additionalProperties: false
+      properties:
+        featureKey:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{1,63}$
+        displayName:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+          enum: [billing, auth, desktop, platform]
+          x-wire-enum: false
+        enabled:
+          type: boolean
+        configSource:
+          type: string
+          enum: [unconfigured, database, env, default]
+          x-wire-enum: false
+        prerequisiteMet:
+          type: boolean
+        defaultEnabled:
+          type: boolean
+        envVar:
+          type: string
+        calls30d:
+          type: integer
+          minimum: 0
+        uniqueActors30d:
+          type: integer
+          minimum: 0
+        calls90d:
+          type: integer
+          minimum: 0
+        uniqueActors90d:
+          type: integer
+          minimum: 0
+        calls180d:
+          type: integer
+          minimum: 0
+        uniqueActors180d:
+          type: integer
+          minimum: 0
+        lastUsedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+      required:
+      - featureKey
+      - displayName
+      - description
+      - category
+      - enabled
+      - configSource
+      - prerequisiteMet
+      - defaultEnabled
+      - envVar
+      - calls30d
+      - uniqueActors30d
+      - calls90d
+      - uniqueActors90d
+      - calls180d
+      - uniqueActors180d
+    OperatorFeatureListResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OperatorFeatureEntry'
+      required:
+      - items
+    OperatorFeatureUpsertRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        reason:
+          type: string
+          maxLength: 500
+      required:
+      - enabled
+    OperatorFeatureDeleteRequest:
+      x-wire-message: false
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 500
     PersonalGatewayKeyUsagePage:
       type: object
       additionalProperties: false
@@ -16157,6 +16607,14 @@ components:
       - rotateOperatorOidcClientSecret
       - deleteOperatorOidcClient
       - registerOidcClient
+      - getRuntimeFeatures
+      - listOperatorFeatures
+      - upsertOperatorFeature
+      - deleteOperatorFeatureOverride
+      - listPersonalGatewayUsageMonths
+      - exportPersonalGatewayUsage
+      - listOperatorUserUsageMonths
+      - exportOperatorUserUsage
     ServiceIdentity:
       type: string
       enum:
@@ -18478,6 +18936,14 @@ x-service-action-allowlist:
   - rotateOperatorOidcClientSecret
   - deleteOperatorOidcClient
   - registerOidcClient
+  - getRuntimeFeatures
+  - listOperatorFeatures
+  - upsertOperatorFeature
+  - deleteOperatorFeatureOverride
+  - listPersonalGatewayUsageMonths
+  - exportPersonalGatewayUsage
+  - listOperatorUserUsageMonths
+  - exportOperatorUserUsage
   - setStoragePlanAvailability
   - setWebuiVersionStatus
   - suspendTenant

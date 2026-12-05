@@ -10,6 +10,7 @@ export interface SelectProps {
   value: string;
   options: SelectOption[];
   onChange: (value: string) => void;
+  ariaLabel?: string;
   block?: boolean;
   label?: ReactNode;
   description?: ReactNode;
@@ -22,6 +23,7 @@ export interface SelectProps {
 }
 
 export function Select({
+  ariaLabel,
   block = true,
   label,
   description,
@@ -33,9 +35,10 @@ export function Select({
   disabled,
   name,
   placeholder,
-  "aria-label": ariaLabel,
+  "aria-label": ariaLabelProp,
   ...props
 }: SelectProps) {
+  const effectiveAriaLabel = ariaLabelProp ?? ariaLabel;
   const generatedId = useId();
   const id = suppliedId || generatedId;
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -57,7 +60,7 @@ export function Select({
         >
           <select
             aria-invalid={Boolean(error) || undefined}
-            aria-label={ariaLabel}
+            aria-label={effectiveAriaLabel}
             className="console-native-select console-native-select--custom"
             disabled={disabled}
             id={id}
@@ -82,7 +85,7 @@ export function Select({
         <div aria-invalid={Boolean(error)} className="console-select" data-block={block ? "true" : "false"} data-invalid={Boolean(error)}>
           <AppsSelect
             {...props}
-            {...(ariaLabel ? { "aria-label": ariaLabel } : {})}
+            {...(effectiveAriaLabel ? { "aria-label": effectiveAriaLabel } : {})}
             block={block}
             disabled={disabled}
             id={id}

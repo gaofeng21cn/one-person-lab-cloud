@@ -363,6 +363,9 @@ func (s *Service) ReadCallerLinkRelayEntitlement(ctx context.Context, r *api.Rea
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
 		return nil, err
 	}
+	if err := s.requireFeature(ctx, "link_relay_entitlements"); err != nil {
+		return nil, err
+	}
 	actorID, email, active, err := s.resolveCallerGatewaySubject(ctx, r.GetContext(), r.GetBearerToken())
 	if err != nil {
 		return nil, err

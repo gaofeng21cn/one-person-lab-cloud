@@ -368,6 +368,22 @@ export async function routeCloudConsole(page: Page, options: CloudConsoleOptions
         ]
       });
     }
+    if (path === "/api/v2/runtime/features" && method === "GET") {
+      return json({
+        features: {
+          usage_archive_export: false,
+          oidc_provider: true,
+          oidc_dynamic_registration: true,
+          companion_service_grants: true,
+          agent_local_credentials: true,
+          restricted_software_delivery: true,
+          link_relay_entitlements: true,
+          workspaces_and_agents: true,
+          announcements: true
+        },
+        entries: []
+      });
+    }
     if (path === "/api/v2/admin/system/update-status" && method === "GET") {
       return json({ currentVersion: "v0.1.55", updateAvailable: false });
     }

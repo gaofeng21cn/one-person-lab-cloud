@@ -30,13 +30,22 @@ const SessionCookieHeader = "x-opl-session-cookie"
 // outbound call. The target verifies the token against its own allowlist.
 func OutboundInterceptor(owner interface{ String() string }, token string) grpc.UnaryClientInterceptor {
 	return func(ctx context.Context, method string, request, reply any, conn *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
-		md, _ := metadata.FromOutgoingContext(ctx)
-		md = md.Copy()
-		md.Set(PeerHeader, owner.String())
-		md.Set(TokenHeader, token)
-		outgoing := metadata.NewOutgoingContext(ctx, md)
-		return invoker(outgoing, method, request, reply, conn, opts...)
+		return invoker(outboundIdentity(ctx, owner.String(), token), method, request, reply, conn, opts...)
 	}
+}
+
+func outboundStreamInterceptor(owner Service, token string) grpc.StreamClientInterceptor {
+	return func(ctx context.Context, desc *grpc.StreamDesc, conn *grpc.ClientConn, method string, streamer grpc.Streamer, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+		return streamer(outboundIdentity(ctx, owner.String(), token), desc, conn, method, opts...)
+	}
+}
+
+func outboundIdentity(ctx context.Context, owner, token string) context.Context {
+	md, _ := metadata.FromOutgoingContext(ctx)
+	md = md.Copy()
+	md.Set(PeerHeader, owner)
+	md.Set(TokenHeader, token)
+	return metadata.NewOutgoingContext(ctx, md)
 }
 
 // ValidateDecision binds an uncached CloudIdentity response to the exact typed

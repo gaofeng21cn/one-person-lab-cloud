@@ -51,6 +51,7 @@ import {
   presentWorkspaceResourceReadiness
 } from "../app/workspace-experience-model.ts";
 import { formatDynamicServiceLabel } from "../api/admin-services-api.ts";
+import { AdminFeatureFlagsManager } from "./AdminFeatureFlagsManager.tsx";
 import type {
   AnnouncementDTO,
   AnnouncementDraftRequest,
@@ -82,10 +83,11 @@ import { observationLabel, observationReason } from "./operator-observation-pres
 
 import "./operator-resources.css";
 
-type SystemDomainTab = "health" | "runtime" | "services" | "announcements";
+type SystemDomainTab = "health" | "features" | "runtime" | "services" | "announcements";
 
 const systemDomainTabs: ReadonlyArray<TabItem<SystemDomainTab>> = [
   { id: "health", label: "服务健康" },
+  { id: "features", label: "能力开关与用量" },
   { id: "runtime", label: "应用运行基座" },
   { id: "services", label: "应用接入与单点登录" },
   { id: "announcements", label: "平台公告" }
@@ -1715,11 +1717,13 @@ function OperatorHealthMobileCard({ controller, name, service, serviceKey, onRun
 }
 
 function SystemPage({ controller }: { controller: ConsoleController }) {
-  const [activeTab, setActiveTab] = useState<SystemDomainTab>(() =>
-    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "runtime"
-      ? "runtime"
-      : "health"
-  );
+  const [activeTab, setActiveTab] = useState<SystemDomainTab>(() => {
+    if (typeof window === "undefined") return "health";
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab === "features") return "features";
+    if (tab === "runtime") return "runtime";
+    return "health";
+  });
   const [runtimeDetailsOpen, setRuntimeDetailsOpen] = useState(false);
   const healthSource = controller.sources.operatorHealth.value;
   const summary = overallHealth(healthSource);
@@ -1789,6 +1793,16 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
           </section>
           {runtimeDetailsOpen && controller.session ? <OperatorRuntimeObservations key={`${controller.session.user.id}:${controller.session.csrfToken}`} onClose={() => setRuntimeDetailsOpen(false)} refreshKey={controller.refreshNonce} sessionIdentity={`${controller.session.user.id}:${controller.session.csrfToken}`} /> : null}
         </>
+      ) : activeTab === "features" ? (
+        controller.session?.isOperator ? (
+          <AdminFeatureFlagsManager
+            csrfToken={controller.session.csrfToken}
+            key={`features:${controller.session.user.id}`}
+            onFeaturesChanged={controller.refreshRuntimeFeatures}
+            onFlash={controller.flash}
+            refreshNonce={controller.refreshNonce}
+          />
+        ) : null
       ) : (
         controller.session?.isOperator ? <AdminRuntimeManager key={`${controller.session.user.id}:${controller.session.csrfToken}`} csrfToken={controller.session.csrfToken} refreshNonce={controller.refreshNonce} /> : null
       )}

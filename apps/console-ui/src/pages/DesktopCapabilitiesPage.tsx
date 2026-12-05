@@ -248,6 +248,12 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
     }
   };
 
+  const linkRelayEnabled = controller.isFeatureEnabled("link_relay_entitlements");
+  const companionServicesEnabled = controller.isFeatureEnabled("companion_service_grants");
+  const softwareDeliveryEnabled = controller.isFeatureEnabled("restricted_software_delivery");
+  const agentCredentialsEnabled = controller.isFeatureEnabled("agent_local_credentials");
+  const anyCapabilityEnabled = linkRelayEnabled || companionServicesEnabled || softwareDeliveryEnabled || agentCredentialsEnabled;
+
   return (
     <section className="overview-page" data-slide="C-CON-01">
       <div className="panel-title">
@@ -277,6 +283,16 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
       ) : null}
 
       <div className="desktop-capabilities-stack">
+        {!anyCapabilityEnabled ? (
+          <section className="panel" aria-label="桌面与本地能力">
+            <Alert
+              color="info"
+              description="当前实例暂未启用远程桌面中继、配套云服务、受限软件分发或本地连接凭据能力。"
+              title="暂未开放桌面与本地能力"
+            />
+          </section>
+        ) : null}
+        {linkRelayEnabled ? (
         <section className="panel" aria-label="远程桌面中继">
           <div className="panel-title">
             <div>
@@ -306,7 +322,9 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
             <Alert color="info" description="当前账号尚未加入 Link Relay 转发白名单；如需开通请联系平台管理员在「用户与权限」中启用。" title="尚未开通 Link Relay" />
           )}
         </section>
+        ) : null}
 
+        {companionServicesEnabled ? (
         <section className="panel" aria-label="配套云服务能力">
           <div className="panel-title">
             <div>
@@ -352,7 +370,9 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
             />
           )}
         </section>
+        ) : null}
 
+        {softwareDeliveryEnabled ? (
         <section className="panel" aria-label="受限软件分发中心">
           <div className="panel-title">
             <div>
@@ -398,7 +418,9 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
             </>
           )}
         </section>
+        ) : null}
 
+        {agentCredentialsEnabled ? (
         <section className="panel" aria-label="本地连接与凭据">
           <div className="panel-title">
             <div>
@@ -473,6 +495,7 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
             />
           )}
         </section>
+        ) : null}
       </div>
     </section>
   );

@@ -82,6 +82,22 @@ test("Cloud 开户 shows the owner's own receipt while the command is still open
     await page.route("**/api/v2/**", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === "/api/v2/auth/session") return fulfill(route, operatorSession);
+      if (url.pathname === "/api/v2/runtime/features") {
+        return fulfill(route, {
+          features: {
+            usage_archive_export: false,
+            oidc_provider: true,
+            oidc_dynamic_registration: true,
+            companion_service_grants: true,
+            agent_local_credentials: true,
+            restricted_software_delivery: true,
+            link_relay_entitlements: true,
+            workspaces_and_agents: true,
+            announcements: true
+          },
+          entries: []
+        });
+      }
       if (url.pathname === "/api/v2/operator/accounts" && route.request().method() === "GET") {
         return fulfill(route, source({ items: [], total: 0, page: 1, pageSize: 20 }));
       }
@@ -156,6 +172,22 @@ test("Cloud 开户 keeps the step unavailable when the owner cannot answer the o
     await page.route("**/api/v2/**", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === "/api/v2/auth/session") return fulfill(route, operatorSession);
+      if (url.pathname === "/api/v2/runtime/features") {
+        return fulfill(route, {
+          features: {
+            usage_archive_export: false,
+            oidc_provider: true,
+            oidc_dynamic_registration: true,
+            companion_service_grants: true,
+            agent_local_credentials: true,
+            restricted_software_delivery: true,
+            link_relay_entitlements: true,
+            workspaces_and_agents: true,
+            announcements: true
+          },
+          entries: []
+        });
+      }
       if (url.pathname === "/api/v2/operator/accounts" && route.request().method() === "GET") {
         return fulfill(route, source({ items: [], total: 0, page: 1, pageSize: 20 }));
       }

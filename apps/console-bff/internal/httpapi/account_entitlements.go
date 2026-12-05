@@ -86,6 +86,7 @@ func (s *Server) callerAccountEntitlementsHandler(w http.ResponseWriter, r *http
 	if relayErr != nil {
 		linkRelaySection = map[string]any{"available": false, "reasonCode": "owner_unavailable"}
 	} else {
+		s.recordFeatureActor(caller.Session.GetActorId(), "link_relay_entitlements")
 		linkRelaySection = map[string]any{
 			"available":        true,
 			"enabled":          relayResp.GetLinkRelayEnabled(),

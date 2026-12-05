@@ -1807,6 +1807,12 @@ func (s *Service) RegisterOIDCClient(ctx context.Context, r *api.RegisterOIDCCli
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
 		return nil, err
 	}
+	if err := s.requireFeature(ctx, "oidc_provider"); err != nil {
+		return nil, err
+	}
+	if err := s.requireFeature(ctx, "oidc_dynamic_registration"); err != nil {
+		return nil, err
+	}
 	if s.oidcProvider == nil {
 		return nil, status.Error(codes.FailedPrecondition, "oidc_unconfigured")
 	}

@@ -31,34 +31,34 @@ import (
 type gatewayOwnerServer struct {
 	api.UnimplementedGatewayProductServiceServer
 	api.UnimplementedGatewayCoordinationServer
-	bindingRequest         *api.GetSelfUserExternalBindingRequest
-	bindingResponse        *api.UserExternalBindingReadback
-	bindingErr             error
-	walletRequest          *api.GetWalletRpcRequest
-	tenantWalletRequest    *api.GetTenantWalletRpcRequest
-	usageRequest           *api.GetUsageSummaryRpcRequest
-	modelRequest           *api.ListModelsRpcRequest
-	transactionsRequest    *api.ListWorkspaceTransactionsRpcRequest
-	transactionsResponse        *api.WalletOperationPage
-	transactionsErr             error
-	trendRequest                *api.GetWorkspaceTransactionTrendRpcRequest
-	tenantTransactionsRequest   *api.ListTenantTransactionsRpcRequest
-	tenantTransactionsResponse  *api.WalletOperationPage
-	tenantTransactionsErr       error
-	tenantTrendRequest          *api.GetTenantTransactionTrendRpcRequest
-	personalKeysRequest         *api.ListPersonalGatewayKeysRpcRequest
-	personalErr                 error
-	personalKeyRequest          *api.GetPersonalGatewayKeyRpcRequest
-	personalGroupRequest        *api.ListPersonalGatewayGroupsRpcRequest
-	personalUsageRequest        *api.ListPersonalGatewayKeyUsageRpcRequest
-	personalSummaryRequest      *api.GetPersonalGatewayKeyUsageSummaryRpcRequest
-	allPersonalUsageRequest     *api.ListPersonalGatewayUsageRpcRequest
-	allPersonalSummaryRequest   *api.GetPersonalGatewayUsageSummaryRpcRequest
-	personalCreateRequest       *api.CreatePersonalGatewayKeyRpcRequest
-	personalUpdateRequest       *api.UpdatePersonalGatewayKeyRpcRequest
-	personalRevealRequest       *api.RevealPersonalGatewayKeyRpcRequest
-	personalRevokeRequest       *api.RevokePersonalGatewayKeyRpcRequest
-	personalWriteErr            error
+	bindingRequest             *api.GetSelfUserExternalBindingRequest
+	bindingResponse            *api.UserExternalBindingReadback
+	bindingErr                 error
+	walletRequest              *api.GetWalletRpcRequest
+	tenantWalletRequest        *api.GetTenantWalletRpcRequest
+	usageRequest               *api.GetUsageSummaryRpcRequest
+	modelRequest               *api.ListModelsRpcRequest
+	transactionsRequest        *api.ListWorkspaceTransactionsRpcRequest
+	transactionsResponse       *api.WalletOperationPage
+	transactionsErr            error
+	trendRequest               *api.GetWorkspaceTransactionTrendRpcRequest
+	tenantTransactionsRequest  *api.ListTenantTransactionsRpcRequest
+	tenantTransactionsResponse *api.WalletOperationPage
+	tenantTransactionsErr      error
+	tenantTrendRequest         *api.GetTenantTransactionTrendRpcRequest
+	personalKeysRequest        *api.ListPersonalGatewayKeysRpcRequest
+	personalErr                error
+	personalKeyRequest         *api.GetPersonalGatewayKeyRpcRequest
+	personalGroupRequest       *api.ListPersonalGatewayGroupsRpcRequest
+	personalUsageRequest       *api.ListPersonalGatewayKeyUsageRpcRequest
+	personalSummaryRequest     *api.GetPersonalGatewayKeyUsageSummaryRpcRequest
+	allPersonalUsageRequest    *api.ListPersonalGatewayUsageRpcRequest
+	allPersonalSummaryRequest  *api.GetPersonalGatewayUsageSummaryRpcRequest
+	personalCreateRequest      *api.CreatePersonalGatewayKeyRpcRequest
+	personalUpdateRequest      *api.UpdatePersonalGatewayKeyRpcRequest
+	personalRevealRequest      *api.RevealPersonalGatewayKeyRpcRequest
+	personalRevokeRequest      *api.RevokePersonalGatewayKeyRpcRequest
+	personalWriteErr           error
 }
 
 func (s *gatewayOwnerServer) GetWorkspaceTransactionTrend(_ context.Context, r *api.GetWorkspaceTransactionTrendRpcRequest) (*api.WorkspaceTransactionTrend, error) {
@@ -614,8 +614,8 @@ func (s *gatewayOwnerServer) RevokePersonalGatewayKey(_ context.Context, r *api.
 func personalOwnerKey(id, name string) *api.PersonalGatewayKey {
 	return &api.PersonalGatewayKey{
 		Id: id, Name: name, GroupId: proto.String("4"),
-		Status: api.PersonalGatewayKeyStatusEnum_PERSONAL_GATEWAY_KEY_STATUS_ENUM_ACTIVE,
-		Kind:   api.PersonalGatewayKeyKindEnum_PERSONAL_GATEWAY_KEY_KIND_ENUM_GENERAL,
+		Status:      api.PersonalGatewayKeyStatusEnum_PERSONAL_GATEWAY_KEY_STATUS_ENUM_ACTIVE,
+		Kind:        api.PersonalGatewayKeyKindEnum_PERSONAL_GATEWAY_KEY_KIND_ENUM_GENERAL,
 		IpWhitelist: []string{"10.0.0.0/8"}, IpBlacklist: []string{"192.168.1.1"},
 		QuotaUsdMicros: 1_500_000, QuotaUsedUsdMicros: 0,
 		RateLimit5HUsdMicros: 2_000_000, RateLimit1DUsdMicros: 3_000_000, RateLimit7DUsdMicros: 4_000_000,
@@ -751,5 +751,90 @@ func TestPersonalGatewayReadRejectsQueriesBeforeCallingOwner(t *testing.T) {
 	}
 	if owner.personalKeysRequest != nil || owner.personalKeyRequest != nil || owner.personalGroupRequest != nil || owner.personalUsageRequest != nil || owner.personalSummaryRequest != nil {
 		t.Fatal("invalid query reached Gateway owner")
+	}
+}
+
+type usageWireOwner struct {
+	api.UnimplementedGatewayProductServiceServer
+}
+
+func (usageWireOwner) ListPersonalGatewayUsageMonths(_ context.Context, r *api.ListPersonalGatewayUsageMonthsRpcRequest) (*api.PersonalGatewayUsageMonthsResponse, error) {
+	if r.GetContext().GetActorId() != "actor-1" {
+		return nil, status.Error(codes.PermissionDenied, "invalid actor")
+	}
+	return &api.PersonalGatewayUsageMonthsResponse{CurrentMonth: "2026-12"}, nil
+}
+func (usageWireOwner) ListOperatorUserUsageMonths(_ context.Context, r *api.ListOperatorUserUsageMonthsRpcRequest) (*api.PersonalGatewayUsageMonthsResponse, error) {
+	if r.GetContext().GetScope().GetPlatform() == nil || r.GetSub2ApiUserId() != "101" {
+		return nil, status.Error(codes.PermissionDenied, "invalid operator context")
+	}
+	return &api.PersonalGatewayUsageMonthsResponse{CurrentMonth: "2026-12", ArchivedMonths: []string{"2026-11"}}, nil
+}
+func (usageWireOwner) ExportPersonalGatewayUsage(r *api.ExportPersonalGatewayUsageRpcRequest, stream api.GatewayProductService_ExportPersonalGatewayUsageServer) error {
+	if r.GetPeriod() == "today" {
+		return status.Error(codes.PermissionDenied, "owner denied export")
+	}
+	if r.GetPeriod() != "all" || r.GetKeyId() != "71" {
+		return status.Error(codes.InvalidArgument, "invalid period or key")
+	}
+	if err := stream.Send(&api.GatewayUsageExportChunk{Filename: "restricted\r\n.csv", Data: []byte("time,key\n")}); err != nil {
+		return err
+	}
+	return stream.Send(&api.GatewayUsageExportChunk{Data: []byte("date,name\n")})
+}
+func (usageWireOwner) ExportOperatorUserUsage(r *api.ExportOperatorUserUsageRpcRequest, stream api.GatewayProductService_ExportOperatorUserUsageServer) error {
+	if r.GetContext().GetScope().GetPlatform() == nil || r.GetSub2ApiUserId() != "101" || r.GetPeriod() != "2026-11" {
+		return status.Error(codes.PermissionDenied, "invalid operator request")
+	}
+	return stream.Send(&api.GatewayUsageExportChunk{Filename: "gateway-account-101-usage-2026-11.csv", Data: []byte("time,key\ndate,name\n")})
+}
+
+func TestGatewayArchiveRoutesTravelThroughWire(t *testing.T) {
+	client := dialGatewayOwner(t, usageWireOwner{})
+	identity := allowedIdentity()
+	for _, action := range []api.AuthorizationActionEnum{
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGEMONTHS,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_EXPORTPERSONALGATEWAYUSAGE,
+	} {
+		identity.decisions[action] = allowFor("actor-1", "tenant-1", api.OwnerEnum_OWNER_ENUM_GATEWAY, action, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "tenant-1")
+	}
+	for _, action := range []api.AuthorizationActionEnum{
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORUSERUSAGEMONTHS,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_EXPORTOPERATORUSERUSAGE,
+	} {
+		d := allowFor("actor-1", "tenant-1", api.OwnerEnum_OWNER_ENUM_GATEWAY, action, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM, "101")
+		d.Scope = &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}}
+		identity.decisions[action] = d
+	}
+	handler := NewServer(client, identity).Handler()
+	for _, tc := range []struct {
+		path, body, filename string
+		status               int
+	}{
+		{"/api/v2/gateway/usage/months", `"archivedMonths":[]`, "", 200},
+		{"/api/v2/gateway/usage/export?period=all&keyId=71", "time,key\ndate,name\n", "gateway-usage.csv", 200},
+		{"/api/v2/gateway/usage/export?period=today", "FORBIDDEN", "", 403},
+		{"/api/v2/gateway/usage/export?period=2099-01", "VALIDATION_FAILED", "", 400},
+		{"/api/v2/operator/accounts/101/usage/months", `"archivedMonths":["2026-11"]`, "", 200},
+		{"/api/v2/operator/accounts/101/usage/export?period=2026-11", "time,key\ndate,name\n", "gateway-account-101-usage-2026-11.csv", 200},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			rr := httptest.NewRecorder()
+			handler.ServeHTTP(rr, sessionRequest(http.MethodGet, tc.path))
+			if rr.Code != tc.status || !strings.Contains(rr.Body.String(), tc.body) {
+				t.Fatalf("status=%d body=%s", rr.Code, rr.Body)
+			}
+			if tc.filename == "" {
+				if rr.Header().Get("Content-Disposition") != "" {
+					t.Fatal("unexpected CSV headers")
+				}
+				return
+			}
+			if rr.Header().Get("Content-Type") != "text/csv; charset=utf-8" ||
+				rr.Header().Get("Content-Disposition") != `attachment; filename="`+tc.filename+`"` ||
+				rr.Header().Get("Cache-Control") != "private, no-store" || rr.Header().Get("X-Content-Type-Options") != "nosniff" || !rr.Flushed {
+				t.Fatalf("CSV headers=%v flushed=%t", rr.Header(), rr.Flushed)
+			}
+		})
 	}
 }

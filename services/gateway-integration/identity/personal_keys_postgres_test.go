@@ -700,6 +700,11 @@ func TestPersonalKeySearchRespectsNativeUTF8ByteLimit(t *testing.T) {
 
 func TestPersonalKeySpendEnrichmentAndAllKeyUsageAggregation(t *testing.T) {
 	client, tenant, _ := gatewayProductSystemWithUpstream(t, func(w http.ResponseWriter, r *http.Request) bool {
+		switch r.URL.Path {
+		case "/api/v1/keys", "/api/v1/keys/71", "/api/v1/usage/dashboard/api-keys-usage", "/api/v1/usage", "/api/v1/usage/stats":
+		default:
+			return false
+		}
 		if r.Header.Get("Authorization") != "Bearer user-token" {
 			w.WriteHeader(401)
 			return true
@@ -787,4 +792,3 @@ func TestPersonalKeySpendEnrichmentAndAllKeyUsageAggregation(t *testing.T) {
 		t.Fatalf("ListPersonalGatewayUsage(key=71): page=%v err=%v", filteredUsage, err)
 	}
 }
-

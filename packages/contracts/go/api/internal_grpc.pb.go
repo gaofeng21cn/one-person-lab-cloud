@@ -83,6 +83,11 @@ const (
 	TenantProductService_RotateOIDCClientSecret_FullMethodName                 = "/opl.cloud.api.TenantProductService/RotateOIDCClientSecret"
 	TenantProductService_DeleteOIDCClient_FullMethodName                       = "/opl.cloud.api.TenantProductService/DeleteOIDCClient"
 	TenantProductService_RegisterOIDCClient_FullMethodName                     = "/opl.cloud.api.TenantProductService/RegisterOIDCClient"
+	TenantProductService_GetRuntimeFeatures_FullMethodName                     = "/opl.cloud.api.TenantProductService/GetRuntimeFeatures"
+	TenantProductService_ListOperatorFeatures_FullMethodName                   = "/opl.cloud.api.TenantProductService/ListOperatorFeatures"
+	TenantProductService_UpsertOperatorFeature_FullMethodName                  = "/opl.cloud.api.TenantProductService/UpsertOperatorFeature"
+	TenantProductService_DeleteOperatorFeatureOverride_FullMethodName          = "/opl.cloud.api.TenantProductService/DeleteOperatorFeatureOverride"
+	TenantProductService_RecordFeatureUsageBatch_FullMethodName                = "/opl.cloud.api.TenantProductService/RecordFeatureUsageBatch"
 )
 
 // TenantProductServiceClient is the client API for TenantProductService service.
@@ -152,6 +157,11 @@ type TenantProductServiceClient interface {
 	RotateOIDCClientSecret(ctx context.Context, in *RotateOIDCClientSecretRpcRequest, opts ...grpc.CallOption) (*UpsertOIDCClientCommand, error)
 	DeleteOIDCClient(ctx context.Context, in *DeleteOIDCClientRpcRequest, opts ...grpc.CallOption) (*DeleteOIDCClientCommand, error)
 	RegisterOIDCClient(ctx context.Context, in *RegisterOIDCClientRpcRequest, opts ...grpc.CallOption) (*RegisterOIDCClientResponse, error)
+	GetRuntimeFeatures(ctx context.Context, in *GetRuntimeFeaturesRpcRequest, opts ...grpc.CallOption) (*RuntimeFeaturesResponse, error)
+	ListOperatorFeatures(ctx context.Context, in *ListOperatorFeaturesRpcRequest, opts ...grpc.CallOption) (*OperatorFeatureListResponse, error)
+	UpsertOperatorFeature(ctx context.Context, in *UpsertOperatorFeatureRpcRequest, opts ...grpc.CallOption) (*OperatorFeatureEntry, error)
+	DeleteOperatorFeatureOverride(ctx context.Context, in *DeleteOperatorFeatureOverrideRpcRequest, opts ...grpc.CallOption) (*OperatorFeatureEntry, error)
+	RecordFeatureUsageBatch(ctx context.Context, in *RecordFeatureUsageBatchRpcRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 }
 
 type tenantProductServiceClient struct {
@@ -792,6 +802,56 @@ func (c *tenantProductServiceClient) RegisterOIDCClient(ctx context.Context, in 
 	return out, nil
 }
 
+func (c *tenantProductServiceClient) GetRuntimeFeatures(ctx context.Context, in *GetRuntimeFeaturesRpcRequest, opts ...grpc.CallOption) (*RuntimeFeaturesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RuntimeFeaturesResponse)
+	err := c.cc.Invoke(ctx, TenantProductService_GetRuntimeFeatures_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) ListOperatorFeatures(ctx context.Context, in *ListOperatorFeaturesRpcRequest, opts ...grpc.CallOption) (*OperatorFeatureListResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OperatorFeatureListResponse)
+	err := c.cc.Invoke(ctx, TenantProductService_ListOperatorFeatures_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) UpsertOperatorFeature(ctx context.Context, in *UpsertOperatorFeatureRpcRequest, opts ...grpc.CallOption) (*OperatorFeatureEntry, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OperatorFeatureEntry)
+	err := c.cc.Invoke(ctx, TenantProductService_UpsertOperatorFeature_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) DeleteOperatorFeatureOverride(ctx context.Context, in *DeleteOperatorFeatureOverrideRpcRequest, opts ...grpc.CallOption) (*OperatorFeatureEntry, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OperatorFeatureEntry)
+	err := c.cc.Invoke(ctx, TenantProductService_DeleteOperatorFeatureOverride_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) RecordFeatureUsageBatch(ctx context.Context, in *RecordFeatureUsageBatchRpcRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, TenantProductService_RecordFeatureUsageBatch_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TenantProductServiceServer is the server API for TenantProductService service.
 // All implementations must embed UnimplementedTenantProductServiceServer
 // for forward compatibility.
@@ -859,6 +919,11 @@ type TenantProductServiceServer interface {
 	RotateOIDCClientSecret(context.Context, *RotateOIDCClientSecretRpcRequest) (*UpsertOIDCClientCommand, error)
 	DeleteOIDCClient(context.Context, *DeleteOIDCClientRpcRequest) (*DeleteOIDCClientCommand, error)
 	RegisterOIDCClient(context.Context, *RegisterOIDCClientRpcRequest) (*RegisterOIDCClientResponse, error)
+	GetRuntimeFeatures(context.Context, *GetRuntimeFeaturesRpcRequest) (*RuntimeFeaturesResponse, error)
+	ListOperatorFeatures(context.Context, *ListOperatorFeaturesRpcRequest) (*OperatorFeatureListResponse, error)
+	UpsertOperatorFeature(context.Context, *UpsertOperatorFeatureRpcRequest) (*OperatorFeatureEntry, error)
+	DeleteOperatorFeatureOverride(context.Context, *DeleteOperatorFeatureOverrideRpcRequest) (*OperatorFeatureEntry, error)
+	RecordFeatureUsageBatch(context.Context, *RecordFeatureUsageBatchRpcRequest) (*emptypb.Empty, error)
 	mustEmbedUnimplementedTenantProductServiceServer()
 }
 
@@ -1057,6 +1122,21 @@ func (UnimplementedTenantProductServiceServer) DeleteOIDCClient(context.Context,
 }
 func (UnimplementedTenantProductServiceServer) RegisterOIDCClient(context.Context, *RegisterOIDCClientRpcRequest) (*RegisterOIDCClientResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RegisterOIDCClient not implemented")
+}
+func (UnimplementedTenantProductServiceServer) GetRuntimeFeatures(context.Context, *GetRuntimeFeaturesRpcRequest) (*RuntimeFeaturesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRuntimeFeatures not implemented")
+}
+func (UnimplementedTenantProductServiceServer) ListOperatorFeatures(context.Context, *ListOperatorFeaturesRpcRequest) (*OperatorFeatureListResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListOperatorFeatures not implemented")
+}
+func (UnimplementedTenantProductServiceServer) UpsertOperatorFeature(context.Context, *UpsertOperatorFeatureRpcRequest) (*OperatorFeatureEntry, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpsertOperatorFeature not implemented")
+}
+func (UnimplementedTenantProductServiceServer) DeleteOperatorFeatureOverride(context.Context, *DeleteOperatorFeatureOverrideRpcRequest) (*OperatorFeatureEntry, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteOperatorFeatureOverride not implemented")
+}
+func (UnimplementedTenantProductServiceServer) RecordFeatureUsageBatch(context.Context, *RecordFeatureUsageBatchRpcRequest) (*emptypb.Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RecordFeatureUsageBatch not implemented")
 }
 func (UnimplementedTenantProductServiceServer) mustEmbedUnimplementedTenantProductServiceServer() {}
 func (UnimplementedTenantProductServiceServer) testEmbeddedByValue()                              {}
@@ -2213,6 +2293,96 @@ func _TenantProductService_RegisterOIDCClient_Handler(srv interface{}, ctx conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TenantProductService_GetRuntimeFeatures_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRuntimeFeaturesRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).GetRuntimeFeatures(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_GetRuntimeFeatures_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).GetRuntimeFeatures(ctx, req.(*GetRuntimeFeaturesRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_ListOperatorFeatures_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListOperatorFeaturesRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).ListOperatorFeatures(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_ListOperatorFeatures_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).ListOperatorFeatures(ctx, req.(*ListOperatorFeaturesRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_UpsertOperatorFeature_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpsertOperatorFeatureRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).UpsertOperatorFeature(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_UpsertOperatorFeature_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).UpsertOperatorFeature(ctx, req.(*UpsertOperatorFeatureRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_DeleteOperatorFeatureOverride_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteOperatorFeatureOverrideRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).DeleteOperatorFeatureOverride(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_DeleteOperatorFeatureOverride_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).DeleteOperatorFeatureOverride(ctx, req.(*DeleteOperatorFeatureOverrideRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_RecordFeatureUsageBatch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordFeatureUsageBatchRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).RecordFeatureUsageBatch(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_RecordFeatureUsageBatch_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).RecordFeatureUsageBatch(ctx, req.(*RecordFeatureUsageBatchRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // TenantProductService_ServiceDesc is the grpc.ServiceDesc for TenantProductService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2471,6 +2641,26 @@ var TenantProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RegisterOIDCClient",
 			Handler:    _TenantProductService_RegisterOIDCClient_Handler,
+		},
+		{
+			MethodName: "GetRuntimeFeatures",
+			Handler:    _TenantProductService_GetRuntimeFeatures_Handler,
+		},
+		{
+			MethodName: "ListOperatorFeatures",
+			Handler:    _TenantProductService_ListOperatorFeatures_Handler,
+		},
+		{
+			MethodName: "UpsertOperatorFeature",
+			Handler:    _TenantProductService_UpsertOperatorFeature_Handler,
+		},
+		{
+			MethodName: "DeleteOperatorFeatureOverride",
+			Handler:    _TenantProductService_DeleteOperatorFeatureOverride_Handler,
+		},
+		{
+			MethodName: "RecordFeatureUsageBatch",
+			Handler:    _TenantProductService_RecordFeatureUsageBatch_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -6033,6 +6223,10 @@ const (
 	GatewayProductService_UpdatePersonalGatewayKey_FullMethodName          = "/opl.cloud.api.GatewayProductService/UpdatePersonalGatewayKey"
 	GatewayProductService_RevealPersonalGatewayKey_FullMethodName          = "/opl.cloud.api.GatewayProductService/RevealPersonalGatewayKey"
 	GatewayProductService_RevokePersonalGatewayKey_FullMethodName          = "/opl.cloud.api.GatewayProductService/RevokePersonalGatewayKey"
+	GatewayProductService_ListPersonalGatewayUsageMonths_FullMethodName    = "/opl.cloud.api.GatewayProductService/ListPersonalGatewayUsageMonths"
+	GatewayProductService_ExportPersonalGatewayUsage_FullMethodName        = "/opl.cloud.api.GatewayProductService/ExportPersonalGatewayUsage"
+	GatewayProductService_ListOperatorUserUsageMonths_FullMethodName       = "/opl.cloud.api.GatewayProductService/ListOperatorUserUsageMonths"
+	GatewayProductService_ExportOperatorUserUsage_FullMethodName           = "/opl.cloud.api.GatewayProductService/ExportOperatorUserUsage"
 	GatewayProductService_ListWorkspaceTransactions_FullMethodName         = "/opl.cloud.api.GatewayProductService/ListWorkspaceTransactions"
 	GatewayProductService_GetWorkspaceTransactionTrend_FullMethodName      = "/opl.cloud.api.GatewayProductService/GetWorkspaceTransactionTrend"
 	GatewayProductService_ListTenantTransactions_FullMethodName            = "/opl.cloud.api.GatewayProductService/ListTenantTransactions"
@@ -6067,6 +6261,10 @@ type GatewayProductServiceClient interface {
 	UpdatePersonalGatewayKey(ctx context.Context, in *UpdatePersonalGatewayKeyRpcRequest, opts ...grpc.CallOption) (*PersonalGatewayKey, error)
 	RevealPersonalGatewayKey(ctx context.Context, in *RevealPersonalGatewayKeyRpcRequest, opts ...grpc.CallOption) (*PersonalGatewayKeySecret, error)
 	RevokePersonalGatewayKey(ctx context.Context, in *RevokePersonalGatewayKeyRpcRequest, opts ...grpc.CallOption) (*Operation, error)
+	ListPersonalGatewayUsageMonths(ctx context.Context, in *ListPersonalGatewayUsageMonthsRpcRequest, opts ...grpc.CallOption) (*PersonalGatewayUsageMonthsResponse, error)
+	ExportPersonalGatewayUsage(ctx context.Context, in *ExportPersonalGatewayUsageRpcRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GatewayUsageExportChunk], error)
+	ListOperatorUserUsageMonths(ctx context.Context, in *ListOperatorUserUsageMonthsRpcRequest, opts ...grpc.CallOption) (*PersonalGatewayUsageMonthsResponse, error)
+	ExportOperatorUserUsage(ctx context.Context, in *ExportOperatorUserUsageRpcRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GatewayUsageExportChunk], error)
 	ListWorkspaceTransactions(ctx context.Context, in *ListWorkspaceTransactionsRpcRequest, opts ...grpc.CallOption) (*WalletOperationPage, error)
 	GetWorkspaceTransactionTrend(ctx context.Context, in *GetWorkspaceTransactionTrendRpcRequest, opts ...grpc.CallOption) (*WorkspaceTransactionTrend, error)
 	ListTenantTransactions(ctx context.Context, in *ListTenantTransactionsRpcRequest, opts ...grpc.CallOption) (*WalletOperationPage, error)
@@ -6221,6 +6419,64 @@ func (c *gatewayProductServiceClient) RevokePersonalGatewayKey(ctx context.Conte
 	}
 	return out, nil
 }
+
+func (c *gatewayProductServiceClient) ListPersonalGatewayUsageMonths(ctx context.Context, in *ListPersonalGatewayUsageMonthsRpcRequest, opts ...grpc.CallOption) (*PersonalGatewayUsageMonthsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PersonalGatewayUsageMonthsResponse)
+	err := c.cc.Invoke(ctx, GatewayProductService_ListPersonalGatewayUsageMonths_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gatewayProductServiceClient) ExportPersonalGatewayUsage(ctx context.Context, in *ExportPersonalGatewayUsageRpcRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GatewayUsageExportChunk], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &GatewayProductService_ServiceDesc.Streams[0], GatewayProductService_ExportPersonalGatewayUsage_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ExportPersonalGatewayUsageRpcRequest, GatewayUsageExportChunk]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type GatewayProductService_ExportPersonalGatewayUsageClient = grpc.ServerStreamingClient[GatewayUsageExportChunk]
+
+func (c *gatewayProductServiceClient) ListOperatorUserUsageMonths(ctx context.Context, in *ListOperatorUserUsageMonthsRpcRequest, opts ...grpc.CallOption) (*PersonalGatewayUsageMonthsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PersonalGatewayUsageMonthsResponse)
+	err := c.cc.Invoke(ctx, GatewayProductService_ListOperatorUserUsageMonths_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gatewayProductServiceClient) ExportOperatorUserUsage(ctx context.Context, in *ExportOperatorUserUsageRpcRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GatewayUsageExportChunk], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &GatewayProductService_ServiceDesc.Streams[1], GatewayProductService_ExportOperatorUserUsage_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ExportOperatorUserUsageRpcRequest, GatewayUsageExportChunk]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type GatewayProductService_ExportOperatorUserUsageClient = grpc.ServerStreamingClient[GatewayUsageExportChunk]
 
 func (c *gatewayProductServiceClient) ListWorkspaceTransactions(ctx context.Context, in *ListWorkspaceTransactionsRpcRequest, opts ...grpc.CallOption) (*WalletOperationPage, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
@@ -6389,6 +6645,10 @@ type GatewayProductServiceServer interface {
 	UpdatePersonalGatewayKey(context.Context, *UpdatePersonalGatewayKeyRpcRequest) (*PersonalGatewayKey, error)
 	RevealPersonalGatewayKey(context.Context, *RevealPersonalGatewayKeyRpcRequest) (*PersonalGatewayKeySecret, error)
 	RevokePersonalGatewayKey(context.Context, *RevokePersonalGatewayKeyRpcRequest) (*Operation, error)
+	ListPersonalGatewayUsageMonths(context.Context, *ListPersonalGatewayUsageMonthsRpcRequest) (*PersonalGatewayUsageMonthsResponse, error)
+	ExportPersonalGatewayUsage(*ExportPersonalGatewayUsageRpcRequest, grpc.ServerStreamingServer[GatewayUsageExportChunk]) error
+	ListOperatorUserUsageMonths(context.Context, *ListOperatorUserUsageMonthsRpcRequest) (*PersonalGatewayUsageMonthsResponse, error)
+	ExportOperatorUserUsage(*ExportOperatorUserUsageRpcRequest, grpc.ServerStreamingServer[GatewayUsageExportChunk]) error
 	ListWorkspaceTransactions(context.Context, *ListWorkspaceTransactionsRpcRequest) (*WalletOperationPage, error)
 	GetWorkspaceTransactionTrend(context.Context, *GetWorkspaceTransactionTrendRpcRequest) (*WorkspaceTransactionTrend, error)
 	ListTenantTransactions(context.Context, *ListTenantTransactionsRpcRequest) (*WalletOperationPage, error)
@@ -6452,6 +6712,18 @@ func (UnimplementedGatewayProductServiceServer) RevealPersonalGatewayKey(context
 }
 func (UnimplementedGatewayProductServiceServer) RevokePersonalGatewayKey(context.Context, *RevokePersonalGatewayKeyRpcRequest) (*Operation, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RevokePersonalGatewayKey not implemented")
+}
+func (UnimplementedGatewayProductServiceServer) ListPersonalGatewayUsageMonths(context.Context, *ListPersonalGatewayUsageMonthsRpcRequest) (*PersonalGatewayUsageMonthsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListPersonalGatewayUsageMonths not implemented")
+}
+func (UnimplementedGatewayProductServiceServer) ExportPersonalGatewayUsage(*ExportPersonalGatewayUsageRpcRequest, grpc.ServerStreamingServer[GatewayUsageExportChunk]) error {
+	return status.Errorf(codes.Unimplemented, "method ExportPersonalGatewayUsage not implemented")
+}
+func (UnimplementedGatewayProductServiceServer) ListOperatorUserUsageMonths(context.Context, *ListOperatorUserUsageMonthsRpcRequest) (*PersonalGatewayUsageMonthsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListOperatorUserUsageMonths not implemented")
+}
+func (UnimplementedGatewayProductServiceServer) ExportOperatorUserUsage(*ExportOperatorUserUsageRpcRequest, grpc.ServerStreamingServer[GatewayUsageExportChunk]) error {
+	return status.Errorf(codes.Unimplemented, "method ExportOperatorUserUsage not implemented")
 }
 func (UnimplementedGatewayProductServiceServer) ListWorkspaceTransactions(context.Context, *ListWorkspaceTransactionsRpcRequest) (*WalletOperationPage, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListWorkspaceTransactions not implemented")
@@ -6752,6 +7024,64 @@ func _GatewayProductService_RevokePersonalGatewayKey_Handler(srv interface{}, ct
 	}
 	return interceptor(ctx, in, info, handler)
 }
+
+func _GatewayProductService_ListPersonalGatewayUsageMonths_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPersonalGatewayUsageMonthsRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GatewayProductServiceServer).ListPersonalGatewayUsageMonths(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GatewayProductService_ListPersonalGatewayUsageMonths_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GatewayProductServiceServer).ListPersonalGatewayUsageMonths(ctx, req.(*ListPersonalGatewayUsageMonthsRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GatewayProductService_ExportPersonalGatewayUsage_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ExportPersonalGatewayUsageRpcRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(GatewayProductServiceServer).ExportPersonalGatewayUsage(m, &grpc.GenericServerStream[ExportPersonalGatewayUsageRpcRequest, GatewayUsageExportChunk]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type GatewayProductService_ExportPersonalGatewayUsageServer = grpc.ServerStreamingServer[GatewayUsageExportChunk]
+
+func _GatewayProductService_ListOperatorUserUsageMonths_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListOperatorUserUsageMonthsRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GatewayProductServiceServer).ListOperatorUserUsageMonths(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GatewayProductService_ListOperatorUserUsageMonths_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GatewayProductServiceServer).ListOperatorUserUsageMonths(ctx, req.(*ListOperatorUserUsageMonthsRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GatewayProductService_ExportOperatorUserUsage_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ExportOperatorUserUsageRpcRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(GatewayProductServiceServer).ExportOperatorUserUsage(m, &grpc.GenericServerStream[ExportOperatorUserUsageRpcRequest, GatewayUsageExportChunk]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type GatewayProductService_ExportOperatorUserUsageServer = grpc.ServerStreamingServer[GatewayUsageExportChunk]
 
 func _GatewayProductService_ListWorkspaceTransactions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListWorkspaceTransactionsRpcRequest)
@@ -7083,6 +7413,14 @@ var GatewayProductService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _GatewayProductService_RevokePersonalGatewayKey_Handler,
 		},
 		{
+			MethodName: "ListPersonalGatewayUsageMonths",
+			Handler:    _GatewayProductService_ListPersonalGatewayUsageMonths_Handler,
+		},
+		{
+			MethodName: "ListOperatorUserUsageMonths",
+			Handler:    _GatewayProductService_ListOperatorUserUsageMonths_Handler,
+		},
+		{
 			MethodName: "ListWorkspaceTransactions",
 			Handler:    _GatewayProductService_ListWorkspaceTransactions_Handler,
 		},
@@ -7143,7 +7481,18 @@ var GatewayProductService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _GatewayProductService_ListModels_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "ExportPersonalGatewayUsage",
+			Handler:       _GatewayProductService_ExportPersonalGatewayUsage_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "ExportOperatorUserUsage",
+			Handler:       _GatewayProductService_ExportOperatorUserUsage_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "internal.proto",
 }
 

@@ -27,7 +27,8 @@ import (
 
 // Server serves the Console BFF REST surface over typed owner reads.
 type Server struct {
-	announcements AnnouncementReader
+	featureTelemetry featureTelemetryRecorder
+	announcements    AnnouncementReader
 	// operatorProvisioner is the retained owner activation command. It is separate
 	// from the operator reads so activation is composed only when it is configured.
 	operatorProvisioner OperatorProvisioner
@@ -43,12 +44,12 @@ type Server struct {
 	// gatewayCoordination is the Gateway owner's typed settlement surface. The
 	// one administrator wallet binding command reaches it; every other fact the
 	// BFF serves still comes from the product read clients.
-	gatewayCoordination api.GatewayCoordinationClient
-	workspace           api.WorkspaceProductServiceClient
-	fabric              api.FabricCoordinationClient
-	grantLimiterOnce    sync.Once
-	grantLimiter        *fixedWindowLimiter
-	getenv              func(string) string
+	gatewayCoordination       api.GatewayCoordinationClient
+	workspace                 api.WorkspaceProductServiceClient
+	fabric                    api.FabricCoordinationClient
+	grantLimiterOnce          sync.Once
+	grantLimiter              *fixedWindowLimiter
+	getenv                    func(string) string
 	softwareStore             softwareBlobStore
 	softwareHTTPClient        *http.Client
 	defaultSoftwareCatalogURL string
@@ -150,6 +151,8 @@ func (s *Server) Handler() http.Handler {
 	s.registerOperatorPurchaseEligibilityRoutes(mux)
 	s.registerOperatorServiceEntitlementRoutes(mux)
 	s.registerOperatorRuntimeConfigRoutes(mux)
+	s.registerFeatureRoutes(mux)
+	s.registerOperatorUsageRoutes(mux)
 	s.registerClientServiceGrantRoutes(mux)
 	s.registerOIDCRoutes(mux)
 	s.registerOperatorPlatformAdminRoutes(mux)

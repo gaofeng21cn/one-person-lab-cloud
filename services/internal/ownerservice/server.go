@@ -82,7 +82,7 @@ func NewServer(config Config, options ...grpc.ServerOption) (*Server, error) {
 	if creds != nil {
 		options = append(options, grpc.Creds(creds))
 	}
-	options = append(options, grpc.ChainUnaryInterceptor(identityInterceptor(config)))
+	options = append(options, grpc.ChainUnaryInterceptor(identityInterceptor(config)), grpc.ChainStreamInterceptor(streamIdentityInterceptor(config)))
 	server := grpc.NewServer(options...)
 	healthServer := health.NewServer()
 	healthpb.RegisterHealthServer(server, healthServer)
@@ -303,5 +303,25 @@ func identityInterceptor(config Config) grpc.UnaryServerInterceptor {
 			return nil, err
 		}
 		return handler(WithPeerOwner(ctx, peer), request)
+	}
+}
+
+type peerServerStream struct {
+	grpc.ServerStream
+	ctx context.Context
+}
+
+func (s peerServerStream) Context() context.Context { return s.ctx }
+
+func streamIdentityInterceptor(config Config) grpc.StreamServerInterceptor {
+	return func(service any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+		if info.FullMethod == "/grpc.health.v1.Health/Watch" {
+			return handler(service, stream)
+		}
+		peer, err := Authenticate(stream.Context(), config)
+		if err != nil {
+			return err
+		}
+		return handler(service, peerServerStream{ServerStream: stream, ctx: WithPeerOwner(stream.Context(), peer)})
 	}
 }

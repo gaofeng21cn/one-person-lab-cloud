@@ -160,6 +160,7 @@ func (s *Server) operatorPackageEntitlementHandler(w http.ResponseWriter, r *htt
 	if resp.GetExpiresAt() != nil {
 		out["expiresAt"] = resp.GetExpiresAt().AsTime().UTC().Format(time.RFC3339Nano)
 	}
+	s.recordFeatureActor(caller.Session.GetActorId(), "restricted_software_delivery")
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -198,6 +199,7 @@ func (s *Server) operatorSoftwarePackagesHandler(w http.ResponseWriter, r *http.
 	for _, entry := range entries {
 		items = append(items, entry.publicMetadata())
 	}
+	s.recordFeatureActor(caller.Session.GetActorId(), "restricted_software_delivery")
 	writeJSON(w, http.StatusOK, operatorSource("console-bff", map[string]any{
 		"configured": configured,
 		"items":      items,
@@ -239,10 +241,6 @@ func (s *Server) resolveCallerSoftwareRPC(w http.ResponseWriter, r *http.Request
 	}
 	ctx := WithCaller(r.Context(), caller, r.Header.Get(requestIDHeader))
 	return &api.ListCallerPackageEntitlementsRpcRequest{Context: clients.CallContext(ctx)}, true
-}
-
-func (s *Server) projectCallerSoftwareItems(resp *api.CallerPackageEntitlementsReadback) (bool, []any) {
-	return s.projectCallerSoftwareItemsContext(context.Background(), resp)
 }
 
 func (s *Server) projectCallerSoftwareItemsContext(ctx context.Context, resp *api.CallerPackageEntitlementsReadback) (bool, []any) {
@@ -295,6 +293,7 @@ func (s *Server) callerSoftwareEntitlementsHandler(w http.ResponseWriter, r *htt
 		writeOwnerCallFailure(w, r, err)
 		return
 	}
+	s.recordFeatureUsage(rpcReq.GetContext(), "restricted_software_delivery")
 	catalogConfigured, items := s.projectCallerSoftwareItemsContext(r.Context(), resp)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"actorId":           resp.GetActorId(),
@@ -366,6 +365,7 @@ func (s *Server) callerSoftwarePackageDownloadHandler(w http.ResponseWriter, r *
 		return
 	}
 
+	s.recordFeatureUsage(rpcReq.GetContext(), "restricted_software_delivery")
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+entry.Filename+`"`)
 	w.Header().Set("X-Content-Sha256", entry.SHA256)

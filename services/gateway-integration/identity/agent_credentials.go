@@ -116,6 +116,9 @@ func (s *Service) agentCredentialManager(ctx context.Context, call *api.CallCont
 }
 
 func (s *Service) IssueAgentCredential(ctx context.Context, request *api.IssueAgentCredentialRpcRequest) (*api.IssuedAgentCredential, error) {
+	if err := s.requireFeature(ctx, "agent_local_credentials"); err != nil {
+		return nil, err
+	}
 	session, err := s.agentCredentialManager(ctx, request.GetContext())
 	if err != nil {
 		return nil, err
@@ -190,6 +193,9 @@ func (s *Service) ResolveAgentCredential(ctx context.Context, request *api.Resol
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
 		return nil, err
 	}
+	if err := s.requireFeature(ctx, "agent_local_credentials"); err != nil {
+		return nil, err
+	}
 	credential := request.GetCredential()
 	if request.GetAudience() != agentAudience || !strings.HasPrefix(credential, agentCredentialPrefix) || len(credential) != len(agentCredentialPrefix)+64 {
 		return nil, denied()
@@ -207,6 +213,9 @@ func (s *Service) ResolveAgentCredential(ctx context.Context, request *api.Resol
 }
 
 func (s *Service) ListAgentCredentials(ctx context.Context, request *api.ListAgentCredentialsRpcRequest) (*api.AgentCredentialPage, error) {
+	if err := s.requireFeature(ctx, "agent_local_credentials"); err != nil {
+		return nil, err
+	}
 	session, err := s.agentCredentialManager(ctx, request.GetContext())
 	if err != nil {
 		return nil, err
@@ -231,6 +240,9 @@ func (s *Service) ListAgentCredentials(ctx context.Context, request *api.ListAge
 }
 
 func (s *Service) RevokeAgentCredential(ctx context.Context, request *api.RevokeAgentCredentialRpcRequest) (*emptypb.Empty, error) {
+	if err := s.requireFeature(ctx, "agent_local_credentials"); err != nil {
+		return nil, err
+	}
 	session, err := s.agentCredentialManager(ctx, request.GetContext())
 	if err != nil {
 		return nil, err

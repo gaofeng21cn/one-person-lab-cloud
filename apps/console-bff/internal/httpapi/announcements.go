@@ -77,6 +77,7 @@ func (s *Server) listAnnouncements(w http.ResponseWriter, r *http.Request) {
 		writePublisherError(w, r, 502, "invalid_owner_response", "invalid announcement owner readback")
 		return
 	}
+	s.recordFeatureActor(caller.Session.GetActorId(), "announcements")
 	writeJSON(w, http.StatusOK, announcementSource(out))
 }
 
@@ -121,6 +122,7 @@ func (s *Server) markAnnouncementRead(w http.ResponseWriter, r *http.Request) {
 		writePublisherError(w, r, 502, "invalid_owner_response", "invalid acknowledgement owner readback")
 		return
 	}
+	s.recordFeatureActor(caller.Session.GetActorId(), "announcements")
 	writeJSON(w, http.StatusOK, contracts.AnnouncementRead{AnnouncementID: out.GetAnnouncementId(), ReadAt: out.GetReadAt()})
 }
 

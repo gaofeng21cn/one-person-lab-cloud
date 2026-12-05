@@ -281,6 +281,7 @@ func (s *Server) clientServiceGrantHandler(w http.ResponseWriter, r *http.Reques
 	if resp.GetLimits() != nil {
 		out["limits"] = resp.GetLimits().AsMap()
 	}
+	s.recordFeatureActor("", "companion_service_grants")
 	writeJSON(w, http.StatusOK, out)
 }
 
