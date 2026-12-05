@@ -12,15 +12,12 @@ import {
   type RuntimeFeatureCategory
 } from "../api/features-api.ts";
 import { customerSafeMessage } from "../api/console-api.ts";
+import { FEATURE_CATEGORY_ORDER } from "../app/feature-modules.ts";
 import { formatCount, formatDate } from "../console-model.ts";
 import { Alert, Badge, Button, InfoPopover, SegmentedControl, Switch } from "../components/ui/index.ts";
 
-const CATEGORY_ORDER: ReadonlyArray<{ key: RuntimeFeatureCategory; label: string }> = [
-  { key: "billing", label: "账单与导出" },
-  { key: "auth", label: "认证与接入" },
-  { key: "desktop", label: "桌面与客户端" },
-  { key: "platform", label: "平台协作" }
-];
+type FeatureCategoryFilter = "all" | RuntimeFeatureCategory;
+type FeatureStatusFilter = "all" | "enabled" | "disabled" | "zero_usage";
 
 function configSourceBadge(source: FeatureConfigSource): { label: string; color: "info" | "secondary" | "warning" } {
   switch (source) {
@@ -50,6 +47,8 @@ export function AdminFeatureFlagsManager({
   onFeaturesChanged
 }: AdminFeatureFlagsManagerProps) {
   const [windowDays, setWindowDays] = useState<FeatureStatsWindowDays>(90);
+  const [categoryFilter, setCategoryFilter] = useState<FeatureCategoryFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<FeatureStatusFilter>("all");
   const [items, setItems] = useState<OperatorFeatureEntryDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -76,6 +75,8 @@ export function AdminFeatureFlagsManager({
     return () => controller.abort();
   }, [load, windowDays, refreshNonce]);
 
+  const byKey = useMemo(() => new Map(items.map((item) => [item.featureKey, item])), [items]);
+
   const summary = useMemo(() => {
     let enabledCount = 0;
     let overrideCount = 0;
@@ -89,18 +90,28 @@ export function AdminFeatureFlagsManager({
     return { total: items.length, enabledCount, overrideCount, zeroUsageCount };
   }, [items, windowDays]);
 
+  const filteredItems = useMemo(() => {
+    return items.filter((item) => {
+      if (categoryFilter !== "all" && item.category !== categoryFilter) return false;
+      if (statusFilter === "enabled" && !item.enabled) return false;
+      if (statusFilter === "disabled" && item.enabled) return false;
+      if (statusFilter === "zero_usage" && normalizeFeatureStats(item, windowDays).calls > 0) return false;
+      return true;
+    });
+  }, [items, categoryFilter, statusFilter, windowDays]);
+
   const grouped = useMemo(() => {
     const map = new Map<RuntimeFeatureCategory, OperatorFeatureEntryDTO[]>();
-    for (const category of CATEGORY_ORDER) map.set(category.key, []);
-    for (const item of items) {
+    for (const category of FEATURE_CATEGORY_ORDER) map.set(category.key, []);
+    for (const item of filteredItems) {
       const bucket = map.get(item.category);
       if (bucket) bucket.push(item);
       else map.set(item.category, [item]);
     }
-    return CATEGORY_ORDER
+    return FEATURE_CATEGORY_ORDER
       .map((category) => ({ ...category, entries: map.get(category.key) ?? [] }))
       .filter((group) => group.entries.length > 0);
-  }, [items]);
+  }, [filteredItems]);
 
   const applyUpdatedItem = (updated: OperatorFeatureEntryDTO) => {
     setItems((current) => current.map((item) => (item.featureKey === updated.featureKey ? updated : item)));
@@ -147,11 +158,12 @@ export function AdminFeatureFlagsManager({
   return (
     <section className="panel feature-flags-panel" aria-label="能力开关与用量统计">
       <div className="panel-title">
-        <div className="inspector-capability-row__title">
-          <h2><SlidersHorizontal aria-hidden size={18} /> 可选功能开关与近 {windowDays} 天使用频次</h2>
+        <div className="panel-title__inline">
+          <SlidersHorizontal aria-hidden size={18} />
+          <h2>可选功能开关与近 {windowDays} 天使用频次</h2>
           <InfoPopover label="功能开关优先级说明" title="配置优先级与零使用评估">
-            <p>生效顺序：控制台数据库覆写 &gt; 部署环境变量 &gt; 能力默认值（全部默认开启）。</p>
-            <p>使用频次由 BFF 异步聚合写入，失败仅降级日志、不阻塞业务请求；匿名入口调用计入总次数但不计入已知用户数。</p>
+            <p>生效顺序：控制台数据库覆写 &gt; 部署环境变量 &gt; 目录默认策略（每项能力默认值以卡片标记为准，支持父级模块关闭时自动级联停用子模块）。</p>
+            <p>使用频次由 BFF 按模块请求自动聚合统计（失败不阻塞业务，&gt;=400 响应不计次）；匿名入口计入总调用次数但不计入已知用户数。</p>
           </InfoPopover>
         </div>
         <Button busy={loading} disabled={loading || Boolean(busyKey)} onClick={() => void load(windowDays)} size="sm" variant="outline">
@@ -166,16 +178,58 @@ export function AdminFeatureFlagsManager({
           <article><span>控制台覆写<strong>{formatCount(summary.overrideCount)}</strong><small>优先于环境变量与默认值</small></span></article>
           <article><span>近 {windowDays} 天零使用<strong>{formatCount(summary.zeroUsageCount)}</strong><small>可结合需求评估下线</small></span></article>
         </div>
-        <SegmentedControl
-          ariaLabel="统计时间窗口"
-          onChange={(value) => setWindowDays(Number(value) as FeatureStatsWindowDays)}
-          options={[
-            { value: "30", label: "近 30 天" },
-            { value: "90", label: "近 90 天" },
-            { value: "180", label: "近 180 天" }
-          ]}
-          value={String(windowDays)}
-        />
+        <div className="feature-flags-controls">
+          <div className="feature-flags-filter-chips" role="group" aria-label="能力分组筛选">
+            <Button
+              aria-pressed={categoryFilter === "all"}
+              onClick={() => setCategoryFilter("all")}
+              size="sm"
+              variant={categoryFilter === "all" ? "outline" : "ghost"}
+            >
+              全部分组
+            </Button>
+            {FEATURE_CATEGORY_ORDER.map((category) => (
+              <Button
+                aria-pressed={categoryFilter === category.key}
+                key={category.key}
+                onClick={() => setCategoryFilter(category.key)}
+                size="sm"
+                variant={categoryFilter === category.key ? "outline" : "ghost"}
+              >
+                {category.label}
+              </Button>
+            ))}
+          </div>
+          <div className="feature-flags-right-controls">
+            <div className="feature-flags-filter-chips" role="group" aria-label="状态筛选">
+              {([
+                { key: "all", label: "全部状态" },
+                { key: "disabled", label: "已关闭" },
+                { key: "zero_usage", label: "零使用" }
+              ] as const).map((chip) => (
+                <Button
+                  aria-pressed={statusFilter === chip.key}
+                  key={chip.key}
+                  onClick={() => setStatusFilter(chip.key)}
+                  size="sm"
+                  variant={statusFilter === chip.key ? "outline" : "ghost"}
+                >
+                  {chip.label}
+                </Button>
+              ))}
+            </div>
+            <SegmentedControl
+              ariaLabel="统计时间窗口"
+              onChange={(value) => setWindowDays(Number(value) as FeatureStatsWindowDays)}
+              options={[
+                { value: "30", label: "近 30 天" },
+                { value: "90", label: "近 90 天" },
+                { value: "180", label: "近 180 天" }
+              ]}
+              value={String(windowDays)}
+            />
+          </div>
+        </div>
       </div>
 
       {error ? (
@@ -199,6 +253,9 @@ export function AdminFeatureFlagsManager({
               const sourceMeta = configSourceBadge(item.configSource);
               const stats = normalizeFeatureStats(item, windowDays);
               const rowBusy = busyKey === item.featureKey;
+              const parentItem = item.parentFeatureKey ? byKey.get(item.parentFeatureKey) : undefined;
+              const parentName = parentItem?.displayName || item.parentFeatureKey;
+              const blockedByParent = Boolean(parentItem && !parentItem.enabled);
               return (
                 <article className="feature-flag-card" data-feature-key={item.featureKey} key={item.featureKey}>
                   <div className="feature-flag-card__main">
@@ -209,8 +266,12 @@ export function AdminFeatureFlagsManager({
                         {item.enabled ? "已开启" : "已关闭"}
                       </Badge>
                       <Badge color={sourceMeta.color}>{sourceMeta.label}</Badge>
+                      <Badge color="secondary">{item.defaultEnabled ? "默认开启" : "默认关闭"}</Badge>
+                      {parentName ? (
+                        <Badge color={blockedByParent ? "warning" : "secondary"}>依赖：{parentName}</Badge>
+                      ) : null}
                       {stats.calls === 0 ? (
-                        <Badge color="warning">近 {windowDays} 天零使用 · 可评估下线</Badge>
+                        <Badge color="warning">近 {windowDays} 天零使用</Badge>
                       ) : null}
                     </div>
                     <p className="feature-flag-card__desc">{item.description}</p>
@@ -220,6 +281,7 @@ export function AdminFeatureFlagsManager({
                         {item.lastUsedAt ? `最近调用：${formatDate(item.lastUsedAt, true)}` : "暂无调用记录"}
                       </span>
                       <span>环境变量：<code>{item.envVar}</code></span>
+                      {blockedByParent ? <span>父级模块「{parentName}」当前已关闭，需先启用父级模块</span> : null}
                       {!item.prerequisiteMet ? <span>当前实例缺少前置配置，暂不可开启</span> : null}
                       {item.updatedAt ? <span>最近变更：{formatDate(item.updatedAt, true)}</span> : null}
                     </div>
@@ -229,7 +291,7 @@ export function AdminFeatureFlagsManager({
                       ariaLabel={`开关 ${item.displayName}`}
                       busy={rowBusy}
                       checked={item.enabled}
-                      disabled={!item.prerequisiteMet || Boolean(busyKey)}
+                      disabled={!item.prerequisiteMet || blockedByParent || Boolean(busyKey)}
                       onChange={(next) => void handleToggle(item, next)}
                     />
                     {item.configSource === "database" ? (

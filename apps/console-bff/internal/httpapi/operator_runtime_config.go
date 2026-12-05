@@ -60,11 +60,14 @@ type operatorRuntimeReasonInput struct {
 	Reason *string `json:"reason"`
 }
 
-func (s *Server) registerOperatorRuntimeConfigRoutes(mux *http.ServeMux) {
+func (s *Server) registerOperatorServiceCatalogRoutes(mux routeRegistrar) {
 	mux.HandleFunc("GET /api/v2/operator/services", s.listOperatorServicesHandler)
 	mux.HandleFunc("POST /api/v2/operator/services", s.createOperatorServiceHandler)
 	mux.HandleFunc("PUT /api/v2/operator/services/{serviceId}", s.upsertOperatorServiceHandler)
 	mux.HandleFunc("DELETE /api/v2/operator/services/{serviceId}", s.deleteOperatorServiceHandler)
+}
+
+func (s *Server) registerOperatorOIDCClientRoutes(mux routeRegistrar) {
 	mux.HandleFunc("GET /api/v2/operator/oidc-clients", s.listOperatorOIDCClientsHandler)
 	mux.HandleFunc("POST /api/v2/operator/oidc-clients", s.createOperatorOIDCClientHandler)
 	mux.HandleFunc("PUT /api/v2/operator/oidc-clients/{clientId}", s.upsertOperatorOIDCClientHandler)

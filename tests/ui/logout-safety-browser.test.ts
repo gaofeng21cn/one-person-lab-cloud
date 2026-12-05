@@ -32,6 +32,7 @@ async function routeCloudConsole(page: Page): Promise<string[]> {
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     const auth = cloudAuthAnswer(path, request.method());
     if (auth) return json(auth.body, auth.status);
+    if (path === "/api/v2/runtime/features" && request.method() === "GET") return json({ features: {}, entries: [] });
     if (path === "/api/v2/workspaces" && request.method() === "GET") return json({ items: [ownerWorkspace] });
     if (path === "/api/v2/workspaces/ws-1" && request.method() === "GET") return json(ownerWorkspace);
     if (path === "/api/v2/workspaces/ws-1/application-credentials/reveal" && request.method() === "POST") {

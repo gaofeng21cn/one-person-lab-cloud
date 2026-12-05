@@ -192,24 +192,33 @@ func (s *GCSStore) ReadUserMonthSummary(ctx context.Context, userID, month strin
 }
 
 func (s *GCSStore) ReadUserMonthRecords(ctx context.Context, userID, month string) ([]Record, error) {
-	if err := validateIdentity(userID, month); err != nil {
+	records := make([]Record, 0)
+	if err := s.StreamUserMonthRecords(ctx, userID, month, func(rec Record) error {
+		records = append(records, rec)
+		return nil
+	}); err != nil {
 		return nil, err
+	}
+	return normalizeRecords(records), nil
+}
+
+// StreamUserMonthRecords streams and decodes a monthly GCS gzipped archive CSV
+// directly from the HTTP response body without buffering the full object.
+func (s *GCSStore) StreamUserMonthRecords(ctx context.Context, userID, month string, emit func(Record) error) error {
+	if err := validateIdentity(userID, month); err != nil {
+		return err
 	}
 	body, err := s.openObject(ctx, userID, month+".csv.gz")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer body.Close()
 	gz, err := gzip.NewReader(body)
 	if err != nil {
-		return nil, fmt.Errorf("open GCS usage archive gzip: %w", err)
+		return fmt.Errorf("open GCS usage archive gzip: %w", err)
 	}
 	defer gz.Close()
-	records, err := readArchiveCSV(ctx, gz)
-	if err != nil {
-		return nil, err
-	}
-	return normalizeRecords(records), nil
+	return streamArchiveCSV(ctx, gz, emit)
 }
 
 func (s *GCSStore) objectName(userID, name string) string {

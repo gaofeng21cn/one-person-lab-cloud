@@ -17,7 +17,7 @@ import (
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
 
-func (s *Server) registerOperatorUsageRoutes(mux *http.ServeMux) {
+func (s *Server) registerOperatorUsageRoutes(mux routeRegistrar) {
 	platform := api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM
 	s.publisherRoute(mux, "GET /api/v2/operator/accounts/{sub2apiUserId}/usage/months", owneridentity.Gateway,
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORUSERUSAGEMONTHS, platform, "sub2apiUserId", nil,
@@ -29,11 +29,7 @@ func (s *Server) registerOperatorUsageRoutes(mux *http.ServeMux) {
 			if err != nil {
 				return nil, err
 			}
-			result, err := s.gateway.ListOperatorUserUsageMonths(r.Context(), &api.ListOperatorUserUsageMonthsRpcRequest{Context: call, Sub2ApiUserId: userID})
-			if err == nil {
-				s.recordFeatureUsage(call, "usage_archive_export")
-			}
-			return result, err
+			return s.gateway.ListOperatorUserUsageMonths(r.Context(), &api.ListOperatorUserUsageMonthsRpcRequest{Context: call, Sub2ApiUserId: userID})
 		})
 	s.registerUsageExportRoute(mux, "GET /api/v2/operator/accounts/{sub2apiUserId}/usage/export",
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_EXPORTOPERATORUSERUSAGE, platform,
@@ -56,7 +52,7 @@ func usageExportID(value string) (string, error) {
 	return value, nil
 }
 
-func (s *Server) registerUsageExportRoute(mux *http.ServeMux, pattern string, action api.AuthorizationActionEnum, kind api.AuthorizationResourceKind, start startUsageExport) {
+func (s *Server) registerUsageExportRoute(mux routeRegistrar, pattern string, action api.AuthorizationActionEnum, kind api.AuthorizationResourceKind, start startUsageExport) {
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		publisherRequestID(r)
 		w.Header().Set("Cache-Control", "private, no-store")
@@ -121,7 +117,6 @@ func (s *Server) registerUsageExportRoute(mux *http.ServeMux, pattern string, ac
 			writeOwnerCallFailure(w, r, err)
 			return
 		}
-		s.recordFeatureUsage(call, "usage_archive_export")
 		streamUsageCSV(w, stream, first)
 	})
 }

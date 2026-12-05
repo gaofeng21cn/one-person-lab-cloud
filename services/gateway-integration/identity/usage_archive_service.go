@@ -120,6 +120,34 @@ func (s *Service) readArchiveRecords(ctx context.Context, userID, month string) 
 	return normalizeUsageRecords(out), nil
 }
 
+func (s *Service) streamArchiveMonth(ctx context.Context, userID, month string, emit func(usageRecord) error) error {
+	if err := s.requireUsageArchive(ctx); err != nil {
+		return err
+	}
+	if streamer, ok := s.UsageArchive.(usagearchive.RecordStreamer); ok {
+		err := streamer.StreamUserMonthRecords(ctx, userID, month, func(rec usagearchive.Record) error {
+			return emit(recordFromArchive(rec))
+		})
+		if err != nil {
+			if featureNotFound(err) {
+				return nil
+			}
+			return status.Error(codes.Unavailable, "usage archive read failed")
+		}
+		return nil
+	}
+	records, err := s.readArchiveRecords(ctx, userID, month)
+	if err != nil {
+		return err
+	}
+	for _, record := range records {
+		if err := emit(record); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Service) archivedRecords(ctx context.Context, userID, period string) ([]usageRecord, error) {
 	if err := s.requireUsageArchive(ctx); err != nil {
 		return nil, err
@@ -307,40 +335,58 @@ func (s *Service) writeUsageCSV(filename string, records []usageRecord, stream i
 	Context() context.Context
 	Send(*api.GatewayUsageExportChunk) error
 }) error {
+	return s.writeUsageCSVStream(filename, stream, func(emit func(usageRecord) error) error {
+		for _, record := range records {
+			if err := emit(record); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Service) writeUsageCSVStream(filename string, stream interface {
+	Context() context.Context
+	Send(*api.GatewayUsageExportChunk) error
+}, feed func(emit func(usageRecord) error) error) error {
 	var buffer bytes.Buffer
 	writer := usagearchive.NewCSVWriter(&buffer)
 	if err := writer.WriteHeader(); err != nil {
 		return status.Error(codes.Unavailable, "usage CSV export failed")
 	}
-	for _, record := range records {
-		if err := writer.WriteRow(record.export()); err != nil {
-			return status.Error(codes.Unavailable, "usage CSV export failed")
-		}
+	flushChunks := func(drain bool) error {
 		for buffer.Len() >= usageExportChunkSize {
 			if err := stream.Send(&api.GatewayUsageExportChunk{Filename: filename, Data: append([]byte(nil), buffer.Next(usageExportChunkSize)...)}); err != nil {
 				return err
 			}
 		}
+		if drain && buffer.Len() > 0 {
+			if err := stream.Send(&api.GatewayUsageExportChunk{Filename: filename, Data: append([]byte(nil), buffer.Bytes()...)}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := feed(func(record usageRecord) error {
+		if err := writer.WriteRow(record.export()); err != nil {
+			return status.Error(codes.Unavailable, "usage CSV export failed")
+		}
+		if err := flushChunks(false); err != nil {
+			return err
+		}
 		select {
 		case <-stream.Context().Done():
 			return stream.Context().Err()
 		default:
+			return nil
 		}
+	}); err != nil {
+		return err
 	}
 	if err := writer.Flush(); err != nil {
 		return status.Error(codes.Unavailable, "usage CSV export failed")
 	}
-	for buffer.Len() > usageExportChunkSize {
-		if err := stream.Send(&api.GatewayUsageExportChunk{Filename: filename, Data: append([]byte(nil), buffer.Next(usageExportChunkSize)...)}); err != nil {
-			return err
-		}
-	}
-	if buffer.Len() > 0 {
-		if err := stream.Send(&api.GatewayUsageExportChunk{Filename: filename, Data: append([]byte(nil), buffer.Bytes()...)}); err != nil {
-			return err
-		}
-	}
-	return nil
+	return flushChunks(true)
 }
 
 func usageFilename(prefix, period string) string {
@@ -420,8 +466,25 @@ func (s *Service) ExportPersonalGatewayUsage(r *api.ExportPersonalGatewayUsageRp
 		}
 		keyID = id
 	}
+	if kind == "archive" {
+		credential, err := s.personalCredential(stream.Context(), r.GetContext())
+		if err != nil {
+			return err
+		}
+		if _, err := s.historicalKeyAccess(stream.Context(), credential, keyID, r.GetPeriod()); err != nil {
+			return err
+		}
+		return s.writeUsageCSVStream(usageFilename("gateway-personal", r.GetPeriod()), stream, func(emit func(usageRecord) error) error {
+			return s.streamArchiveMonth(stream.Context(), credential.key.subject, r.GetPeriod(), func(rec usageRecord) error {
+				if keyID != "" && rec.APIKeyID != keyID {
+					return nil
+				}
+				return emit(rec)
+			})
+		})
+	}
 	var records []usageRecord
-	if kind == "archive" || kind == "all" {
+	if kind == "all" {
 		records, err = s.historicalPersonalRecords(stream.Context(), r.GetContext(), keyID, r.GetPeriod(), kind)
 	} else {
 		records, err = s.liveUsageRecords(stream.Context(), r.GetContext(), keyID, kind)
@@ -457,8 +520,18 @@ func (s *Service) ExportOperatorUserUsage(r *api.ExportOperatorUserUsageRpcReque
 		}
 		keyID = id
 	}
+	if kind == "archive" {
+		return s.writeUsageCSVStream(usageFilename("gateway-account-"+userID, r.GetPeriod()), stream, func(emit func(usageRecord) error) error {
+			return s.streamArchiveMonth(stream.Context(), userID, r.GetPeriod(), func(rec usageRecord) error {
+				if keyID != "" && rec.APIKeyID != keyID {
+					return nil
+				}
+				return emit(rec)
+			})
+		})
+	}
 	var records []usageRecord
-	if kind == "archive" || kind == "all" {
+	if kind == "all" {
 		records, err = s.archivedRecords(stream.Context(), userID, r.GetPeriod())
 		if err != nil {
 			return err

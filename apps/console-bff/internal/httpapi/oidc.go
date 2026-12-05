@@ -37,7 +37,7 @@ type oidcDynamicRegistrationInput struct {
 	SoftwareVersion         string   `json:"software_version"`
 }
 
-func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
+func (s *Server) registerOIDCCoreRoutes(mux routeRegistrar) {
 	mux.HandleFunc("GET /.well-known/openid-configuration", s.oidcDiscoveryHandler)
 	mux.HandleFunc("GET /.well-known/oauth-authorization-server", s.oidcDiscoveryHandler)
 	mux.HandleFunc("GET /.well-known/jwks.json", s.oidcJWKSHandler)
@@ -45,6 +45,9 @@ func (s *Server) registerOIDCRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /oauth2/token", s.oidcTokenHandler)
 	mux.HandleFunc("OPTIONS /oauth2/token", s.oidcCORSOptionsHandler)
 	mux.HandleFunc("GET /oauth2/userinfo", s.oidcUserInfoHandler)
+}
+
+func (s *Server) registerOIDCDynamicRegistrationRoutes(mux routeRegistrar) {
 	mux.HandleFunc("POST /oauth2/register", s.oidcRegisterHandler)
 	mux.HandleFunc("OPTIONS /oauth2/register", s.oidcCORSOptionsHandler)
 }
@@ -219,7 +222,7 @@ func (s *Server) oidcAuthorizeHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.recordFeatureActor(resp.GetActorId(), "oidc_provider")
+	recordResolvedActor(r.Context(), resp.GetActorId())
 	params.Set("code", resp.GetCode())
 	if state != "" {
 		params.Set("state", state)
@@ -349,7 +352,6 @@ func (s *Server) oidcTokenHandler(w http.ResponseWriter, r *http.Request) {
 	if resp.GetRefreshToken() != "" {
 		response["refresh_token"] = resp.GetRefreshToken()
 	}
-	s.recordFeatureActor("", "oidc_provider")
 	writeJSON(w, http.StatusOK, response)
 }
 
@@ -404,7 +406,7 @@ func (s *Server) oidcUserInfoHandler(w http.ResponseWriter, r *http.Request) {
 	if resp.GetOplLimits() != nil {
 		limits = resp.GetOplLimits().AsMap()
 	}
-	s.recordFeatureActor("", "oidc_provider")
+	recordResolvedActor(r.Context(), resp.GetSub())
 	writeJSON(w, http.StatusOK, map[string]any{
 		"sub":                resp.GetSub(),
 		"email":              resp.GetEmail(),
@@ -558,6 +560,5 @@ func (s *Server) oidcRegisterHandler(w http.ResponseWriter, r *http.Request) {
 	if resp.GetClientName() != "" {
 		payload["client_name"] = resp.GetClientName()
 	}
-	s.recordFeatureActor("", "oidc_dynamic_registration")
 	writeJSON(w, http.StatusCreated, payload)
 }

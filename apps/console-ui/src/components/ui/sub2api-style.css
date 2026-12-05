@@ -721,16 +721,21 @@ body .topbar h1 {
 
 @media (max-width: 1100px) {
   .health-card {
-    display: flex;
-    flex-wrap: wrap;
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 12px 14px;
   }
 
   .health-card__meta {
-    flex: 1 1 100%;
-    order: 3;
+    grid-column: 2 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
   }
 
   .health-card .operator-card-actions {
+    grid-column: 3;
+    grid-row: 1;
     flex-wrap: wrap;
   }
 }
@@ -1778,7 +1783,7 @@ table {
 
 .operator-account-table table {
   width: 100%;
-  min-width: 660px;
+  min-width: 760px;
   table-layout: fixed;
 }
 
@@ -1786,6 +1791,10 @@ table {
 .operator-account-table td {
   padding: 14px 12px;
   vertical-align: middle;
+}
+
+.operator-account-table th {
+  white-space: nowrap;
 }
 
 .operator-account-table th:nth-child(1) { width: auto; min-width: 230px; }
@@ -2739,8 +2748,10 @@ table {
   padding-inline: 10px;
 }
 
-.gateway-usage-toolbar {
-  align-items: end;
+@media (min-width: 821px) {
+  .gateway-usage-toolbar {
+    align-items: flex-end;
+  }
 }
 
 .gateway-usage-current-key-row > .ui-button {
@@ -3353,8 +3364,9 @@ table {
 .inspector-capability-row__title {
   display: inline-flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 6px 8px;
 }
 
 .inspector-capability-row--compact {

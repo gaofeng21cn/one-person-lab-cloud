@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	api "opl-cloud/packages/contracts/go/api"
+	"opl-cloud/packages/contracts/go/featurecatalog"
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
 
@@ -358,6 +359,9 @@ func (s *Service) ListPersonalGatewayKeys(ctx context.Context, r *api.ListPerson
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireFeature(ctx, featurecatalog.GatewayAPIKeys); err != nil {
+		return nil, err
+	}
 	var data struct {
 		Items    []personalKeyPayload `json:"items"`
 		Total    int64                `json:"total"`
@@ -470,6 +474,9 @@ func (s *Service) GetPersonalGatewayKey(ctx context.Context, r *api.GetPersonalG
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireFeature(ctx, featurecatalog.GatewayAPIKeys); err != nil {
+		return nil, err
+	}
 	key, err := s.readPersonalKey(ctx, credential, id)
 	if err != nil {
 		return nil, err
@@ -481,6 +488,9 @@ func (s *Service) GetPersonalGatewayKey(ctx context.Context, r *api.GetPersonalG
 func (s *Service) ListPersonalGatewayGroups(ctx context.Context, r *api.ListPersonalGatewayGroupsRpcRequest) (*api.PersonalGatewayGroupPage, error) {
 	credential, err := s.personalCredential(ctx, r.GetContext())
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireFeature(ctx, featurecatalog.GatewayAPIKeys); err != nil {
 		return nil, err
 	}
 	var groups []struct {
@@ -582,6 +592,9 @@ func (s *Service) listPersonalUsage(ctx context.Context, call *api.CallContext, 
 	}
 	credential, err := s.personalCredential(ctx, call)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireFeature(ctx, featurecatalog.GatewayAPIKeys); err != nil {
 		return nil, err
 	}
 	if filterKeyID != "" {
@@ -700,6 +713,9 @@ func (s *Service) getPersonalUsageSummary(ctx context.Context, call *api.CallCon
 	}
 	credential, err := s.personalCredential(ctx, call)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireFeature(ctx, featurecatalog.GatewayAPIKeys); err != nil {
 		return nil, err
 	}
 	if filterKeyID != "" {

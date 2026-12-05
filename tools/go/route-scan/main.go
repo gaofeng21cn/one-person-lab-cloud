@@ -283,8 +283,12 @@ func serveMuxNames(file *ast.File) map[string]bool {
 	return names
 }
 
-// isServeMuxType reports whether a type expression is *http.ServeMux.
+// isServeMuxType reports whether a type expression is *http.ServeMux or
+// the BFF's routeRegistrar interface.
 func isServeMuxType(expression ast.Expr) bool {
+	if ident, ok := expression.(*ast.Ident); ok && ident.Name == "routeRegistrar" {
+		return true
+	}
 	pointer, ok := expression.(*ast.StarExpr)
 	if !ok {
 		return false

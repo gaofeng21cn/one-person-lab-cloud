@@ -129,6 +129,9 @@ test("Serverless launch renders 3 all-in-one tiers, period selector, and non-blo
       if (path === "/api/v2/auth/session") {
         return route.fulfill({ json: { actorId: "user-1", tenantId: "acct-1", role: "owner", displayName: "Customer", permissions: [], csrfToken: "csrf-sv", expiresAt: "2099-01-01T00:00:00Z" } });
       }
+      if (path === "/api/v2/runtime/features") {
+        return route.fulfill({ json: { features: {}, entries: [] } });
+      }
       if (path === "/api/v2/capability-versions") return route.fulfill({ json: { items: [] } });
       if (path === "/api/v2/catalog/runtime-versions") {
         return route.fulfill({
@@ -334,6 +337,9 @@ test("Serverless detail page drives Stop (refund preview) -> stopped_hot (Start/
       const path = new URL(request.url()).pathname;
       if (path === "/api/v2/auth/session") {
         return route.fulfill({ json: { actorId: "user-1", tenantId: "acct-1", role: "owner", displayName: "Customer", permissions: [], csrfToken: "csrf-sv", expiresAt: "2099-01-01T00:00:00Z" } });
+      }
+      if (path === "/api/v2/runtime/features") {
+        return route.fulfill({ json: { features: {}, entries: [] } });
       }
       if (path === "/api/v2/workspaces") return route.fulfill({ json: { items: [currentWorkspace()] } });
       if (path === "/api/v2/announcements") return route.fulfill({ json: { items: [] } });

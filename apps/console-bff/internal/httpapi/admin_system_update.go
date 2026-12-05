@@ -23,7 +23,7 @@ type systemUpdateRequest struct {
 	Version       string `json:"version"`
 }
 
-func (s *Server) registerAdminSystemRoutes(mux *http.ServeMux) {
+func (s *Server) registerAdminSystemRoutes(mux routeRegistrar) {
 	mux.HandleFunc("GET /api/v2/admin/system/update-status", s.handleSystemUpdateStatus)
 	mux.HandleFunc("POST /api/v2/admin/system/update", s.handleSystemUpdate)
 	mux.HandleFunc("POST /api/v2/admin/system/rollback", s.handleSystemRollback)

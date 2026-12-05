@@ -41,7 +41,13 @@ func NewCatalogHandler(catalog api.ResourceCatalogProductServiceClient, identity
 // treats as platform scope; the customer list paths carry the caller's own tenant
 // scope. The owner authorizes each action again on its own boundary, so the BFF
 // check is a precondition rather than the authorization.
-func (s *Server) registerCatalogRoutes(mux *http.ServeMux, catalog api.ResourceCatalogProductServiceClient) {
+func (s *Server) registerCatalogRoutes(mux routeRegistrar, catalog api.ResourceCatalogProductServiceClient) {
+	s.registerCustomerCatalogReadRoutes(mux, catalog)
+	s.registerModelCatalogRoute(mux, s.gateway)
+	s.registerAdminCatalogManagementRoutes(mux, catalog)
+}
+
+func (s *Server) registerCustomerCatalogReadRoutes(mux routeRegistrar, catalog api.ResourceCatalogProductServiceClient) {
 	const catalogKind = api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG
 	// A GET carries no body, so the shared boundary applies session, same-origin
 	// and CloudIdentity authorization but no CSRF or idempotency key: a read writes
@@ -70,8 +76,6 @@ func (s *Server) registerCatalogRoutes(mux *http.ServeMux, catalog api.ResourceC
 			return catalog.ListStoragePlans(r.Context(), &api.ListStoragePlansRpcRequest{Context: c, QueryCursor: optionalQuery(r, "cursor"), QueryLimit: optionalLimit(r), QueryComputePlanId: optionalQuery(r, "computePlanId")})
 		})
 
-	s.registerModelCatalogRoute(mux, s.gateway)
-
 	// The customer pricing surface. A quote is priced by the owner and is neither a
 	// reservation nor a charge; the caller's own tenant scope is what the owner
 	// authorizes against.
@@ -89,6 +93,16 @@ func (s *Server) registerCatalogRoutes(mux *http.ServeMux, catalog api.ResourceC
 			}
 			return catalog.GetQuote(r.Context(), &api.GetQuoteRpcRequest{Context: c, QuoteId: r.PathValue("quoteId")})
 		})
+}
+
+func (s *Server) registerAdminCatalogManagementRoutes(mux routeRegistrar, catalog api.ResourceCatalogProductServiceClient) {
+	const catalogKind = api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG
+	require := func() error {
+		if catalog == nil {
+			return status.Error(codes.Unavailable, "resource catalog owner is not configured")
+		}
+		return nil
+	}
 
 	// Administrator plan admission.
 	s.publisherRoute(mux, "POST /api/v2/admin/catalog/compute-plans", owneridentity.ResourceCatalog, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATECOMPUTEPLAN, catalogKind, "", func() proto.Message { return &api.CreateComputePlanRequest{} },

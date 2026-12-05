@@ -6019,6 +6019,7 @@ message RuntimeFeature {
  bool enabled = 5;
  string config_source = 6;
  bool prerequisite_met = 7;
+ optional string parent_feature_key = 8;
 }
 message RuntimeFeaturesResponse {
  map<string, bool> features = 1;
@@ -6046,6 +6047,7 @@ message OperatorFeatureEntry {
  optional string updated_by = 17;
  optional google.protobuf.Timestamp updated_at = 18;
  optional string reason = 19;
+ optional string parent_feature_key = 20;
 }
 message OperatorFeatureListResponse { repeated OperatorFeatureEntry items = 1; }
 message ListOperatorFeaturesRpcRequest { CallContext context = 1; }

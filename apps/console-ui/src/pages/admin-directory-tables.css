@@ -17,14 +17,39 @@
   vertical-align: top;
 }
 
-.admin-services-table .ops-table,
-.admin-oidc-clients-table .ops-table {
-  min-width: 980px;
+.runtime-versions-desktop .ops-table {
+  min-width: 880px;
 }
 
+.admin-services-table .ops-table {
+  min-width: 1040px;
+}
+
+.admin-oidc-clients-table .ops-table {
+  min-width: 1080px;
+}
+
+.runtime-versions-desktop .ops-table th,
 .admin-services-table .ops-table th,
 .admin-oidc-clients-table .ops-table th {
+  white-space: nowrap;
   vertical-align: middle;
+}
+
+.operator-receipt-table[aria-label="系统回执记录"] .ops-table td:last-child {
+  white-space: nowrap;
+}
+
+@media (min-width: 1200px) {
+  .operator-receipt-table .ops-table th {
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+
+  .operator-receipt-table[aria-label="系统回执记录"] .ops-table td:nth-child(5),
+  .operator-receipt-table[aria-label="调账流水记录"] .ops-table td:last-child {
+    white-space: nowrap;
+  }
 }
 
 /* 6-column companion service catalog proportions */
@@ -46,10 +71,9 @@
 .admin-services-table .ui-badge,
 .admin-oidc-clients-table .ui-badge {
   max-width: 100%;
-  height: auto;
+  width: fit-content;
   min-height: 22px;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   text-align: left;
 }
 
@@ -195,9 +219,8 @@
 }
 
 .admin-badge-stack .ui-badge {
-  height: auto;
   min-height: 22px;
-  white-space: normal;
+  white-space: nowrap;
   text-align: left;
 }
 

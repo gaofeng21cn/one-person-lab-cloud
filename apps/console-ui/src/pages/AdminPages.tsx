@@ -36,6 +36,7 @@ import {
   segmentTone
 } from "../app/operator-account-controller-model.ts";
 import type { AdminConsoleRoute } from "../app/console-router.ts";
+import { getRouteDisabledModuleInfo, isControllerFeatureEnabled } from "../app/feature-modules.ts";
 import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import {
@@ -71,7 +72,7 @@ import type {
 } from "../api/dtos.ts";
 import { AccountFact, AdminAccountInspector, WalletOperationReadback } from "../components/admin/AdminAccountInspector.tsx";
 import { SourceState } from "../components/source/SourceState.tsx";
-import { Badge, Button, Checkbox, Field, InfoPopover, Modal, SegmentedControl, Select, Tabs, Tooltip, type TabItem } from "../components/ui/index.ts";
+import { Badge, Button, Checkbox, FeatureDisabledPanel, Field, InfoPopover, Modal, SegmentedControl, Select, Tabs, Tooltip, type TabItem } from "../components/ui/index.ts";
 
 import { formatCount, formatDate, formatUsdMicros } from "../console-model.ts";
 import { AdminReceiptsPage } from "./AdminReceiptsPage.tsx";
@@ -92,6 +93,15 @@ const systemDomainTabs: ReadonlyArray<TabItem<SystemDomainTab>> = [
   { id: "services", label: "应用接入与单点登录" },
   { id: "announcements", label: "平台公告" }
 ];
+
+function visibleSystemDomainTabs(controller: ConsoleController): ReadonlyArray<TabItem<SystemDomainTab>> {
+  const runtimeEnabled = isControllerFeatureEnabled(controller, "runtime_catalog_management");
+  const announcementsEnabled = isControllerFeatureEnabled(controller, "announcements");
+  return systemDomainTabs.filter((tab) => (
+    (tab.id !== "runtime" || runtimeEnabled)
+    && (tab.id !== "announcements" || announcementsEnabled)
+  ));
+}
 
 function companionServiceIcon(iconKey?: string) {
   switch ((iconKey || "").trim().toLowerCase()) {
@@ -412,7 +422,7 @@ function OverviewPage({ controller }: { controller: ConsoleController }) {
   return (
     <section className="admin-dashboard" data-slide="A-OV-01 A-OV-02">
       <section className="account-band">
-        <div className="account-band-copy"><h2>运营总览</h2></div>
+        <div className="account-band-copy"><h2>运维概览</h2></div>
         <div className="band-metrics operator-metrics">
           <Metric
             label="OPL Cloud 客户"
@@ -474,13 +484,13 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
     <section className="admin-dashboard" data-slide="A-ANN-01">
       <section className="account-band">
         <div className="account-band-copy">
-          <h2>系统状态与公告</h2>
+          <h2>系统状态</h2>
           <p>统一管理服务健康、OMA 应用运行基座、应用接入授权与平台公告发布。</p>
         </div>
       </section>
       <Tabs
         ariaLabel="系统状态分类"
-        items={systemDomainTabs}
+        items={visibleSystemDomainTabs(controller)}
         onChange={(next) => {
           if (next === "announcements") return;
           if (next === "services") {
@@ -554,7 +564,7 @@ function ServicesPage({ controller }: { controller: ConsoleController }) {
       </section>
       <Tabs
         ariaLabel="系统状态分类"
-        items={systemDomainTabs}
+        items={visibleSystemDomainTabs(controller)}
         onChange={(next) => {
           if (next === "services") return;
           if (next === "announcements") {
@@ -567,8 +577,11 @@ function ServicesPage({ controller }: { controller: ConsoleController }) {
       />
       {controller.session?.isOperator ? (
         <AdminServiceOidcManager
+          companionGrantsEnabled={isControllerFeatureEnabled(controller, "companion_service_grants")}
           csrfToken={controller.session.csrfToken}
           key={`${controller.session.user.id}:${controller.session.csrfToken}`}
+          oidcDcrEnabled={isControllerFeatureEnabled(controller, "oidc_dynamic_registration")}
+          oidcProviderEnabled={isControllerFeatureEnabled(controller, "oidc_provider")}
           onCopyText={controller.copyText}
           onSummaryChange={setSummary}
           refreshNonce={controller.refreshNonce}
@@ -1667,8 +1680,10 @@ const healthServices = [
   { key: "ledger", name: "Ledger 账单记录", icon: CircleDollarSign }
 ] as const;
 
-function HealthDiagnostics({ service, serviceKey }: { service: SourceEnvelope<ReadinessFact>; serviceKey: string }) {
+function HealthDiagnostics({ service, serviceKey }: { service: SourceEnvelope<ReadinessFact> | undefined; serviceKey: string }) {
+  if (!service) return <span>{observationReason(undefined)}</span>;
   if (service.status === "unavailable") return <span>{observationReason(service.reasonCode)}</span>;
+  if (!service.available) return <span>{observationReason(undefined)}</span>;
   if (serviceKey === "fabric") {
     const facts = service.data as OperatorFabricHealthDTO;
     return <span>已读回 {formatCount(facts.observedWorkspaces)} 个 Workspace 的资源记录</span>;
@@ -1684,8 +1699,8 @@ function HealthDiagnostics({ service, serviceKey }: { service: SourceEnvelope<Re
   return <span>{service.data.ready === true ? "服务就绪" : "服务就绪检查未通过"}</span>;
 }
 
-function healthObservationTime(service: SourceEnvelope<ReadinessFact>, key: string) {
-  if (!service.available) return "—";
+function healthObservationTime(service: SourceEnvelope<ReadinessFact> | undefined, key: string) {
+  if (!service?.available) return "—";
   const timestamp = key === "runtime" ? (service.data as OperatorRuntimeHealthDTO).observedAt : service.sourceUpdatedAt || service.data.generatedAt || service.data.updatedAt;
   if (timestamp) return formatDate(timestamp, true);
   return service.data.ready === true ? "实时探活" : "未提供时间";
@@ -1694,7 +1709,7 @@ function healthObservationTime(service: SourceEnvelope<ReadinessFact>, key: stri
 function OperatorHealthMobileCard({ controller, name, service, serviceKey, onRuntimeDetails, icon: Icon }: {
   controller: ConsoleController;
   name: string;
-  service: SourceEnvelope<ReadinessFact>;
+  service: SourceEnvelope<ReadinessFact> | undefined;
   serviceKey: string;
   onRuntimeDetails: () => void;
   icon: typeof Activity;
@@ -1708,7 +1723,7 @@ function OperatorHealthMobileCard({ controller, name, service, serviceKey, onRun
       </header>
       <dl className="operator-object-card__facts">
         <div><dt>来源观测时间</dt><dd>{healthObservationTime(service, serviceKey)}</dd></div>
-        <div><dt>Console 读回时间</dt><dd>{service.fetchedAt ? formatDate(service.fetchedAt, true) : "暂不可用"}</dd></div>
+        <div><dt>Console 读回时间</dt><dd>{service?.fetchedAt ? formatDate(service.fetchedAt, true) : "暂不可用"}</dd></div>
         <div className="operator-object-card__wide"><dt>诊断</dt><dd><HealthDiagnostics service={service} serviceKey={serviceKey} /></dd></div>
       </dl>
       <div className="operator-card-actions">{serviceKey === "runtime" ? <Button onClick={onRuntimeDetails} size="sm" variant="outline">查看 Runtime 明细</Button> : null}<Button aria-label={`刷新 ${name}`} onClick={() => void controller.refreshCurrentPage()} size="sm" variant="outline"><RefreshCw aria-hidden size={15} />刷新</Button></div>
@@ -1717,6 +1732,7 @@ function OperatorHealthMobileCard({ controller, name, service, serviceKey, onRun
 }
 
 function SystemPage({ controller }: { controller: ConsoleController }) {
+  const runtimeCatalogEnabled = isControllerFeatureEnabled(controller, "runtime_catalog_management");
   const [activeTab, setActiveTab] = useState<SystemDomainTab>(() => {
     if (typeof window === "undefined") return "health";
     const tab = new URLSearchParams(window.location.search).get("tab");
@@ -1727,13 +1743,17 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
   const [runtimeDetailsOpen, setRuntimeDetailsOpen] = useState(false);
   const healthSource = controller.sources.operatorHealth.value;
   const summary = overallHealth(healthSource);
+  const effectiveTab: SystemDomainTab = activeTab === "runtime" && !runtimeCatalogEnabled ? "health" : activeTab;
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (new URLSearchParams(window.location.search).get("tab") === "runtime") {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab === "features") {
+      setActiveTab("features");
+    } else if (tab === "runtime" && runtimeCatalogEnabled) {
       setActiveTab("runtime");
     }
-  }, [controller.route?.path]);
+  }, [controller.route?.path, runtimeCatalogEnabled]);
 
   return (
     <section className="admin-dashboard" data-slide="A-SYS-01">
@@ -1743,7 +1763,7 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
       </section>
       <Tabs
         ariaLabel="系统状态分类"
-        items={systemDomainTabs}
+        items={visibleSystemDomainTabs(controller)}
         onChange={(next) => {
           if (next === "announcements") {
             controller.navigate("/admin/announcements");
@@ -1755,9 +1775,9 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
           }
           setActiveTab(next);
         }}
-        value={activeTab}
+        value={effectiveTab}
       />
-      {activeTab === "health" ? (
+      {effectiveTab === "health" ? (
         <>
           <section className="panel">
             <div className="panel-title"><div className="panel-title__inline"><h2>服务健康</h2><Badge color={summary.tone}><span aria-hidden="true" className={`ss-dot ${summary.tone === "success" ? "ss-dot--ok" : summary.tone === "danger" ? "ss-dot--bad" : "ss-dot--warn"}`} />{summary.label}</Badge></div><Button onClick={() => void controller.refreshCurrentPage()} size="sm" variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button></div>
@@ -1778,7 +1798,7 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
                       </div>
                       <div className="health-card__meta">
                         <small>来源观测：{healthObservationTime(service, key)}</small>
-                        <small>Console 读回：{service.fetchedAt ? formatDate(service.fetchedAt, true) : "暂不可用"}</small>
+                        <small>Console 读回：{service?.fetchedAt ? formatDate(service.fetchedAt, true) : "暂不可用"}</small>
                       </div>
                       <div className="operator-card-actions">
                         {key === "runtime" ? <Button onClick={() => setRuntimeDetailsOpen(true)} size="sm" variant="outline">查看 Runtime 明细</Button> : null}
@@ -1793,7 +1813,7 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
           </section>
           {runtimeDetailsOpen && controller.session ? <OperatorRuntimeObservations key={`${controller.session.user.id}:${controller.session.csrfToken}`} onClose={() => setRuntimeDetailsOpen(false)} refreshKey={controller.refreshNonce} sessionIdentity={`${controller.session.user.id}:${controller.session.csrfToken}`} /> : null}
         </>
-      ) : activeTab === "features" ? (
+      ) : effectiveTab === "features" ? (
         controller.session?.isOperator ? (
           <AdminFeatureFlagsManager
             csrfToken={controller.session.csrfToken}
@@ -1811,6 +1831,17 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
 }
 
 export function AdminPages({ controller, route }: { controller: ConsoleController; route: AdminConsoleRoute }) {
+  const disabledInfo = getRouteDisabledModuleInfo(route, controller.isFeatureEnabled, true);
+  if (disabledInfo) {
+    return (
+      <FeatureDisabledPanel
+        info={disabledInfo}
+        isOperator
+        onBack={() => controller.navigate("/admin/overview")}
+        onManageFeatures={() => controller.navigate("/admin/system?tab=features")}
+      />
+    );
+  }
   switch (route.kind) {
     case "admin.overview":
       return <OverviewPage controller={controller} />;

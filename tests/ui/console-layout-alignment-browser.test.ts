@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { Page } from "playwright";
+import type { Page, Route } from "playwright";
 
 import { CONSOLE_DEMO_CREDENTIALS, startConsoleDemoServer } from "../../tools/start-console-demo.ts";
 import { launchBrowser } from "../../tools/launch-browser.ts";
-import { cloudOperatorSession, cloudBrowserSession, routeCloudConsole } from "./cloud-browser-session.ts";
+import { viteClientWithoutHmrTransport } from "../../tools/console-browser-qa.ts";
+import {
+  cloudOperatorSession,
+  cloudBrowserSession,
+  fulfillJson,
+  routeCloudConsole,
+  type CloudRouteOverride
+} from "./cloud-browser-session.ts";
 
 /*
  * 页面网格对齐回归：每个页面都不允许出现「内容跑出容器盒」的情况，
@@ -22,6 +29,7 @@ const ROUTES: Array<{ path: string; admin?: boolean }> = [
   { path: "/console/api/keys" },
   { path: "/console/billing" },
   { path: "/console/announcements" },
+  { path: "/console/connections" },
   { path: "/admin/overview", admin: true },
   { path: "/admin/accounts", admin: true },
   { path: "/admin/billing", admin: true },
@@ -181,10 +189,10 @@ const MEASURE = `(() => {
   return report;
 })()`;
 
-async function login(page: Page, origin: string, admin: boolean) {
+async function login(page: Page, origin: string, admin: boolean, overrides?: CloudRouteOverride[]) {
   // The Console has one track: the session and every read live on the BFF, so
   // the layout lane answers that surface instead of a retired one.
-  await routeCloudConsole(page, { session: admin ? cloudOperatorSession : cloudBrowserSession });
+  await routeCloudConsole(page, { session: admin ? cloudOperatorSession : cloudBrowserSession, overrides });
   const credentials = admin ? CONSOLE_DEMO_CREDENTIALS.admin : CONSOLE_DEMO_CREDENTIALS.customer;
   await page.goto(`${origin}/login`, { waitUntil: "domcontentloaded" });
   await page.getByLabel("邮箱").fill(credentials.email);
@@ -423,4 +431,228 @@ test("Typography, header alignment and container inset stay within design-system
     await demo.close();
   }
   assert.deepEqual(issues, []);
+});
+
+test("Dual-viewport (965x900 & 1440x900) layout fixes and feature-disabled panel gating", { timeout: 120_000 }, async () => {
+  const demo = await startConsoleDemoServer({ port: 0, log: false });
+  const browser = await launchBrowser({ headless: true });
+  try {
+    for (const vp of [
+      { name: "split-965", width: 965, height: 900 },
+      { name: "desktop-1440", width: 1440, height: 900 }
+    ]) {
+      const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
+      await context.route("**/@vite/client", (route) => route.fulfill({ contentType: "application/javascript", body: viteClientWithoutHmrTransport }));
+      try {
+        const page = await context.newPage();
+        const errors: string[] = [];
+        page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
+        page.on("console", (msg) => {
+          if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
+        });
+
+        const usageTableOverride: CloudRouteOverride = async (route, path, method) => {
+          if (path === "/api/v2/gateway/usage" && method === "GET") {
+            await fulfillJson(route, {
+              items: [
+                {
+                  apiKeyId: "key-fixture",
+                  apiKeyName: "Default Key",
+                  requestId: "req-layout-1",
+                  createdAt: "2026-08-26T00:00:00Z",
+                  model: "gpt-5.4",
+                  inboundEndpoint: "/v1/responses",
+                  requestType: "sync",
+                  inputTokens: "100",
+                  outputTokens: "20",
+                  cacheCreationTokens: "0",
+                  cacheReadTokens: "0",
+                  actualCostUSDMicros: "15000",
+                  durationMs: "100",
+                  firstTokenMs: "20"
+                }
+              ],
+              total: "1",
+              page: 1,
+              pageSize: 20,
+              pages: 1
+            });
+            return true;
+          }
+          return false;
+        };
+        await login(page, demo.origin, true, [usageTableOverride]);
+
+        await page.goto(`${demo.origin}/console/api/usage`, { waitUntil: "networkidle" });
+        await page.locator(".gateway-usage-current-key").waitFor({ state: "visible" });
+        await page.locator(".gateway-usage-table").waitFor({ state: "visible" });
+        const usageMetrics = await page.evaluate(() => {
+          const keyBox = document.querySelector(".gateway-usage-current-key")?.getBoundingClientRect();
+          const thead = document.querySelector(".gateway-usage-table thead")?.getBoundingClientRect();
+          return {
+            keyBoxWidth: keyBox?.width ?? 0,
+            theadHeight: thead?.height ?? 0,
+            overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth
+          };
+        });
+        assert.ok(usageMetrics.keyBoxWidth >= 200, `${vp.name} gateway-usage-current-key width >= 200 (got ${usageMetrics.keyBoxWidth})`);
+        assert.ok(usageMetrics.theadHeight > 0 && usageMetrics.theadHeight < 60, `${vp.name} usage table thead height < 60 (got ${usageMetrics.theadHeight})`);
+        assert.ok(usageMetrics.overflowX <= 1, `${vp.name} /console/api/usage overflowX=${usageMetrics.overflowX}`);
+
+        await page.goto(`${demo.origin}/admin/services`, { waitUntil: "networkidle" });
+        await page.locator(".admin-services-table").waitFor({ state: "visible" });
+        const servicesMetrics = await page.evaluate(() => {
+          const theads = Array.from(document.querySelectorAll(".admin-services-table thead, .admin-oidc-clients-table thead"))
+            .filter((el) => el.getBoundingClientRect().height > 0)
+            .map((el) => el.getBoundingClientRect().height);
+          const badges = Array.from(document.querySelectorAll(".ui-badge"))
+            .filter((el) => el.getBoundingClientRect().height > 0)
+            .map((el) => el.getBoundingClientRect().height);
+          return {
+            maxTheadHeight: Math.max(0, ...theads),
+            maxBadgeHeight: Math.max(0, ...badges),
+            overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth
+          };
+        });
+        assert.ok(servicesMetrics.maxTheadHeight > 0 && servicesMetrics.maxTheadHeight < 60, `${vp.name} services thead height < 60 (got ${servicesMetrics.maxTheadHeight})`);
+        assert.ok(servicesMetrics.maxBadgeHeight <= 34, `${vp.name} badge stays single-line (got ${servicesMetrics.maxBadgeHeight})`);
+        assert.ok(servicesMetrics.overflowX <= 1, `${vp.name} /admin/services overflowX=${servicesMetrics.overflowX}`);
+
+        await page.goto(`${demo.origin}/admin/system?tab=features`, { waitUntil: "networkidle" });
+        await page.locator(".feature-flags-toolbar > .metric-row").waitFor({ state: "visible" });
+        await page.getByRole("button", { name: "全部分组" }).waitFor({ state: "visible" });
+        await page.getByRole("button", { name: "零使用" }).waitFor({ state: "visible" });
+        const featureMetrics = await page.evaluate(() => {
+          const panel = document.querySelector(".feature-flags-panel");
+          const toolbar = document.querySelector(".feature-flags-toolbar");
+          const metricRow = document.querySelector(".feature-flags-toolbar > .metric-row");
+          const inlineTitle = document.querySelector(".feature-flags-panel .panel-title__inline");
+          const svg = inlineTitle?.querySelector("svg")?.getBoundingClientRect();
+          const h2 = inlineTitle?.querySelector("h2")?.getBoundingClientRect();
+          const cards = metricRow ? Array.from(metricRow.children).map((el) => el.getBoundingClientRect()) : [];
+          const panelStyle = panel ? getComputedStyle(panel) : null;
+          const panelInnerWidth = panel && panelStyle
+            ? panel.getBoundingClientRect().width - parseFloat(panelStyle.paddingLeft) - parseFloat(panelStyle.paddingRight) - parseFloat(panelStyle.borderLeftWidth) - parseFloat(panelStyle.borderRightWidth)
+            : 0;
+          const toolbarWidth = toolbar?.getBoundingClientRect().width ?? 0;
+          const metricWidth = metricRow?.getBoundingClientRect().width ?? 0;
+          const rowTops = new Set(cards.map((r) => Math.round(r.top)));
+          return {
+            titleCenterDelta: svg && h2 ? Math.abs((svg.top + svg.height / 2) - (h2.top + h2.height / 2)) : 999,
+            metricRatio: panelInnerWidth > 0 ? metricWidth / panelInnerWidth : 0,
+            toolbarRatio: panelInnerWidth > 0 ? toolbarWidth / panelInnerWidth : 0,
+            cardCount: cards.length,
+            rowTopCount: rowTops.size,
+            overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth
+          };
+        });
+        assert.ok(featureMetrics.titleCenterDelta < 10, `${vp.name} panel-title icon/h2 horizontal delta=${featureMetrics.titleCenterDelta}`);
+        assert.ok(featureMetrics.metricRatio >= 0.8, `${vp.name} metric-row fills panel (${featureMetrics.metricRatio.toFixed(2)})`);
+        assert.ok(featureMetrics.toolbarRatio >= 0.8, `${vp.name} toolbar fills panel (${featureMetrics.toolbarRatio.toFixed(2)})`);
+        assert.equal(featureMetrics.cardCount, 4, `${vp.name} metric-row has 4 cards`);
+        const expectedRows = vp.width >= 1100 ? 1 : 2;
+        assert.equal(featureMetrics.rowTopCount, expectedRows, `${vp.name} 4 metric cards lay out in ${expectedRows} row(s)`);
+        assert.ok(featureMetrics.overflowX <= 1, `${vp.name} /admin/system?tab=features overflowX=${featureMetrics.overflowX}`);
+
+        await page.goto(`${demo.origin}/admin/system`, { waitUntil: "networkidle" });
+        await page.locator(".health-card").first().waitFor({ state: "visible" });
+        const healthMetrics = await page.evaluate(() => {
+          const cards = Array.from(document.querySelectorAll(".health-card"));
+          const overflowCards = cards.filter((c) => {
+            const p = c.closest(".panel");
+            return p ? c.getBoundingClientRect().right > p.getBoundingClientRect().right + 1 : false;
+          });
+          return {
+            count: cards.length,
+            overflowCards: overflowCards.length,
+            overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth
+          };
+        });
+        assert.ok(healthMetrics.count > 0, `${vp.name} /admin/system renders health cards`);
+        assert.equal(healthMetrics.overflowCards, 0, `${vp.name} health-cards fit inside panel`);
+        assert.ok(healthMetrics.overflowX <= 1, `${vp.name} /admin/system overflowX=${healthMetrics.overflowX}`);
+
+        assert.deepEqual(errors, [], `${vp.name} produced errors: ${errors.join("; ")}`);
+        await page.close();
+      } finally {
+        await context.close();
+      }
+    }
+
+    // Disabled-feature nav filtering & FeatureDisabledPanel gating
+    const gatingCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await gatingCtx.route("**/@vite/client", (route) => route.fulfill({ contentType: "application/javascript", body: viteClientWithoutHmrTransport }));
+    try {
+      const disabledFeatures = {
+        gateway_api_keys: true,
+        usage_archive_export: false,
+        billing_and_receipts: true,
+        workspaces_and_agents: false,
+        agent_publishing: false,
+        runtime_catalog_management: false,
+        oidc_provider: true,
+        oidc_dynamic_registration: true,
+        companion_service_grants: true,
+        agent_local_credentials: false,
+        restricted_software_delivery: true,
+        link_relay_entitlements: true,
+        announcements: false,
+        tenant_governance: true,
+        system_self_update: true
+      };
+      const featureOverride: CloudRouteOverride = async (route: Route, path: string, method: string) => {
+        if (path === "/api/v2/runtime/features" && method === "GET") {
+          await fulfillJson(route, { features: disabledFeatures, entries: [] });
+          return true;
+        }
+        return false;
+      };
+
+      const customerPage = await gatingCtx.newPage();
+      const customerErrors: string[] = [];
+      customerPage.on("pageerror", (err) => customerErrors.push(err.message));
+      customerPage.on("console", (msg) => {
+        if (msg.type() === "error") customerErrors.push(msg.text());
+      });
+      await routeCloudConsole(customerPage, { session: cloudBrowserSession, overrides: [featureOverride] });
+      await customerPage.goto(`${demo.origin}/login`, { waitUntil: "domcontentloaded" });
+      await customerPage.getByLabel("邮箱").fill(CONSOLE_DEMO_CREDENTIALS.customer.email);
+      await customerPage.getByLabel("密码").fill(CONSOLE_DEMO_CREDENTIALS.customer.password);
+      const customerFeaturesRead = customerPage.waitForResponse((res) => new URL(res.url()).pathname === "/api/v2/runtime/features");
+      await customerPage.getByRole("button", { name: "登录", exact: true }).click();
+      await customerPage.waitForURL(/\/console\/overview$/);
+      await customerFeaturesRead;
+      await customerPage.getByRole("link", { name: "工作空间", exact: true }).waitFor({ state: "detached" });
+
+      assert.equal(await customerPage.getByRole("link", { name: "工作空间", exact: true }).count(), 0);
+      await customerPage.goto(`${demo.origin}/console/workspaces`, { waitUntil: "networkidle" });
+      await customerPage.locator('[data-disabled-feature="workspaces_and_agents"]').waitFor({ state: "visible" });
+      assert.deepEqual(customerErrors, [], `customer gating errors: ${customerErrors.join("; ")}`);
+      await customerPage.close();
+
+      const adminPage = await gatingCtx.newPage();
+      const adminErrors: string[] = [];
+      adminPage.on("pageerror", (err) => adminErrors.push(err.message));
+      adminPage.on("console", (msg) => {
+        if (msg.type() === "error") adminErrors.push(msg.text());
+      });
+      await routeCloudConsole(adminPage, { session: cloudOperatorSession, overrides: [featureOverride] });
+      await adminPage.goto(`${demo.origin}/login`, { waitUntil: "domcontentloaded" });
+      await adminPage.getByLabel("邮箱").fill(CONSOLE_DEMO_CREDENTIALS.admin.email);
+      await adminPage.getByLabel("密码").fill(CONSOLE_DEMO_CREDENTIALS.admin.password);
+      await adminPage.getByRole("button", { name: "登录", exact: true }).click();
+      await adminPage.waitForURL(/\/console\/overview$/);
+
+      await adminPage.goto(`${demo.origin}/admin/announcements`, { waitUntil: "networkidle" });
+      await adminPage.locator('[data-disabled-feature="announcements"]').waitFor({ state: "visible" });
+      await adminPage.getByRole("button", { name: "前往能力开关管理" }).waitFor({ state: "visible" });
+      assert.deepEqual(adminErrors, [], `admin gating errors: ${adminErrors.join("; ")}`);
+      await adminPage.close();
+    } finally {
+      await gatingCtx.close();
+    }
+  } finally {
+    await browser.close();
+    await demo.close();
+  }
 });

@@ -17,7 +17,7 @@ import (
 // while it is suspended. The owner owns the write and decides the Tenant's own
 // state; the BFF only carries the platform administrator's command over the
 // typed client and publishes the owner's answer.
-func (s *Server) registerTenantReenableRoute(mux *http.ServeMux) {
+func (s *Server) registerTenantReenableRoute(mux routeRegistrar) {
 	s.publisherRoute(mux, "POST /api/v2/admin/tenants/{tenantId}/reenable", owneridentity.Tenant, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_REENABLETENANT, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "tenantId", func() proto.Message { return &api.ReenableTenantRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
 		if s.tenant == nil {
 			return nil, status.Error(codes.Unavailable, "tenant owner is not configured")

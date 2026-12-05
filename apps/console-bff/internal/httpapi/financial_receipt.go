@@ -9,7 +9,7 @@ import (
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
 
-func (s *Server) registerFinancialReceiptRoutes(mux *http.ServeMux) {
+func (s *Server) registerFinancialReceiptRoutes(mux routeRegistrar) {
 	s.publisherRoute(mux, "GET /api/v2/workspaces/{workspaceId}/financial-receipts/{receiptId}", owneridentity.Ledger,
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACEFINANCIALRECEIPT,
 		api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, "workspaceId", nil,

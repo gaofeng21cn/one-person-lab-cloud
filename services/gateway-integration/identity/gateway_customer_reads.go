@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	api "opl-cloud/packages/contracts/go/api"
+	"opl-cloud/packages/contracts/go/featurecatalog"
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
 
@@ -238,6 +239,9 @@ func (s *Service) GetPersonalGatewayEndpoint(ctx context.Context, r *api.GetPers
 		return nil, err
 	}
 	if _, err := s.gatewaySessionActor(ctx, r.GetContext()); err != nil {
+		return nil, err
+	}
+	if err := s.requireFeature(ctx, featurecatalog.GatewayAPIKeys); err != nil {
 		return nil, err
 	}
 	if s.Gateway == nil {

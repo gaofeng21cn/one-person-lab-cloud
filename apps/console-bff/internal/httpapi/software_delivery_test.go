@@ -60,6 +60,10 @@ func (p *softwareTenantProbe) ListCallerPackageEntitlements(_ context.Context, r
 	}, nil
 }
 
+func (p *softwareTenantProbe) GetRuntimeFeatures(_ context.Context, _ *api.GetRuntimeFeaturesRpcRequest, _ ...grpc.CallOption) (*api.RuntimeFeaturesResponse, error) {
+	return &api.RuntimeFeaturesResponse{}, nil
+}
+
 func mapEnv(values map[string]string) func(string) string {
 	return func(key string) string {
 		return values[key]

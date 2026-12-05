@@ -20,7 +20,7 @@ type ServeRollbackCommander interface {
 	RollbackWorkspace(context.Context, string, *api.RollbackWorkspaceRequest) (*api.Operation, error)
 }
 
-func registerServeUpdateRoute(mux *http.ServeMux, reader ServeDeliveryReader, identity IdentityReader) {
+func registerServeUpdateRoute(mux routeRegistrar, reader ServeDeliveryReader, identity IdentityReader) {
 	s := &Server{identity: identity}
 	s.publisherRoute(mux, "POST /api/v2/workspaces/{workspaceId}/update", owneridentity.Serve,
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATEWORKSPACEVERSION,

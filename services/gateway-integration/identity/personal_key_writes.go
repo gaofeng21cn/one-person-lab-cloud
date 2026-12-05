@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	api "opl-cloud/packages/contracts/go/api"
+	"opl-cloud/packages/contracts/go/featurecatalog"
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
 
@@ -207,6 +208,9 @@ func (s *Service) CreatePersonalGatewayKey(ctx context.Context, r *api.CreatePer
 	}
 	session, credential, err := s.personalSession(ctx, r.GetContext())
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireFeature(ctx, featurecatalog.GatewayAPIKeys); err != nil {
 		return nil, err
 	}
 	request := map[string]any{"name": name, "group_id": groupID}
@@ -567,6 +571,9 @@ func (s *Service) UpdatePersonalGatewayKey(ctx context.Context, r *api.UpdatePer
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireFeature(ctx, featurecatalog.GatewayAPIKeys); err != nil {
+		return nil, err
+	}
 	// The command is registered before the provider write. A retry replays the
 	// recorded answer, so an update that resets the Key's usage is never sent to
 	// the provider twice and never clears the usage that accrued after the first
@@ -655,6 +662,9 @@ func (s *Service) RevealPersonalGatewayKey(ctx context.Context, r *api.RevealPer
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireFeature(ctx, featurecatalog.GatewayAPIKeys); err != nil {
+		return nil, err
+	}
 	var item personalKeyWritePayload
 	if err = s.personalRequest(ctx, credential, "/api/v1/keys/"+id, &item); err != nil {
 		return nil, err
@@ -693,6 +703,9 @@ func (s *Service) RevokePersonalGatewayKey(ctx context.Context, r *api.RevokePer
 	}
 	session, credential, err := s.personalSession(ctx, r.GetContext())
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireFeature(ctx, featurecatalog.GatewayAPIKeys); err != nil {
 		return nil, err
 	}
 	// The command is registered before the provider write. A repeated revoke

@@ -18,6 +18,16 @@ var (
 	ErrNotFound = errors.New("usage archive object not found")
 )
 
+const (
+	maxCachedRecordEntries  = 4
+	maxCachedRecordSliceLen = 20_000
+)
+
+// RecordStreamer is an optional Store capability that decodes and yields
+// archived rows one by one without buffering an entire month in memory.
+type RecordStreamer interface {
+	StreamUserMonthRecords(ctx context.Context, userID, month string, emit func(Record) error) error
+}
 // Store is the replaceable read-only archive surface used by Gateway usage
 // reads and exports.
 type Store interface {
@@ -83,8 +93,9 @@ type CachedStore struct {
 	ttl        time.Duration
 	maxEntries int
 
-	mu      sync.Mutex
-	entries map[string]cacheEntry
+	mu            sync.Mutex
+	entries       map[string]cacheEntry
+	recordEntries map[string]cacheEntry
 }
 
 type cacheEntry struct {
@@ -101,7 +112,13 @@ func NewCachedStore(store Store, ttl time.Duration, maxEntries int) *CachedStore
 	if maxEntries <= 0 {
 		maxEntries = 256
 	}
-	return &CachedStore{store: store, ttl: ttl, maxEntries: maxEntries, entries: make(map[string]cacheEntry)}
+	return &CachedStore{
+		store:         store,
+		ttl:           ttl,
+		maxEntries:    maxEntries,
+		entries:       make(map[string]cacheEntry),
+		recordEntries: make(map[string]cacheEntry),
+	}
 }
 
 func (c *CachedStore) ListUserMonths(ctx context.Context, userID string) ([]string, error) {
@@ -135,7 +152,7 @@ func (c *CachedStore) ReadUserMonthSummary(ctx context.Context, userID, month st
 
 func (c *CachedStore) ReadUserMonthRecords(ctx context.Context, userID, month string) ([]Record, error) {
 	key := "records:" + userID + ":" + month
-	if entry, ok := c.get(key); ok {
+	if entry, ok := c.getRecord(key); ok {
 		return cloneRecords(entry.records), nil
 	}
 	records, err := c.store.ReadUserMonthRecords(ctx, userID, month)
@@ -143,45 +160,92 @@ func (c *CachedStore) ReadUserMonthRecords(ctx context.Context, userID, month st
 		return nil, err
 	}
 	records = normalizeRecords(records)
-	c.put(key, cacheEntry{records: cloneRecords(records)})
+	if len(records) <= maxCachedRecordSliceLen {
+		c.putRecord(key, cacheEntry{records: cloneRecords(records)})
+	}
 	return cloneRecords(records), nil
 }
 
+// StreamUserMonthRecords streams archived rows directly when the backing store
+// supports streaming, falling back to ReadUserMonthRecords otherwise.
+func (c *CachedStore) StreamUserMonthRecords(ctx context.Context, userID, month string, emit func(Record) error) error {
+	key := "records:" + userID + ":" + month
+	if entry, ok := c.getRecord(key); ok {
+		for _, record := range entry.records {
+			if err := emit(cloneRecord(record)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if streamer, ok := c.store.(RecordStreamer); ok {
+		return streamer.StreamUserMonthRecords(ctx, userID, month, emit)
+	}
+	records, err := c.ReadUserMonthRecords(ctx, userID, month)
+	if err != nil {
+		return err
+	}
+	for _, record := range records {
+		if err := emit(record); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *CachedStore) getRecord(key string) (cacheEntry, bool) {
+	return getCacheMapEntry(&c.mu, c.recordEntries, key)
+}
+
+func (c *CachedStore) putRecord(key string, entry cacheEntry) {
+	putCacheMapEntry(&c.mu, c.recordEntries, key, entry, maxCachedRecordEntries, c.ttl)
+}
+
 func (c *CachedStore) get(key string) (cacheEntry, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	entry, ok := c.entries[key]
+	return getCacheMapEntry(&c.mu, c.entries, key)
+}
+
+func (c *CachedStore) put(key string, entry cacheEntry) {
+	putCacheMapEntry(&c.mu, c.entries, key, entry, c.maxEntries, c.ttl)
+}
+
+func getCacheMapEntry(mu *sync.Mutex, store map[string]cacheEntry, key string) (cacheEntry, bool) {
+	mu.Lock()
+	defer mu.Unlock()
+	entry, ok := store[key]
 	if !ok {
 		return cacheEntry{}, false
 	}
 	if !time.Now().Before(entry.expires) {
-		delete(c.entries, key)
+		delete(store, key)
 		return cacheEntry{}, false
 	}
 	return entry, true
 }
 
-func (c *CachedStore) put(key string, entry cacheEntry) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func putCacheMapEntry(mu *sync.Mutex, store map[string]cacheEntry, key string, entry cacheEntry, limit int, ttl time.Duration) {
+	mu.Lock()
+	defer mu.Unlock()
 	now := time.Now()
-	for oldKey, old := range c.entries {
+	for oldKey, old := range store {
 		if !now.Before(old.expires) {
-			delete(c.entries, oldKey)
+			delete(store, oldKey)
 		}
 	}
-	if len(c.entries) >= c.maxEntries {
+	if len(store) >= limit {
 		var oldestKey string
 		var oldest time.Time
-		for oldKey, old := range c.entries {
+		for oldKey, old := range store {
 			if oldestKey == "" || old.expires.Before(oldest) {
 				oldestKey, oldest = oldKey, old.expires
 			}
 		}
-		delete(c.entries, oldestKey)
+		if oldestKey != "" {
+			delete(store, oldestKey)
+		}
 	}
-	entry.expires = now.Add(c.ttl)
-	c.entries[key] = entry
+	entry.expires = now.Add(ttl)
+	store[key] = entry
 }
 
 func normalizeMonths(months []string) []string {
@@ -220,17 +284,22 @@ func normalizeRecords(records []Record) []Record {
 	return deduped
 }
 
+func cloneRecord(record Record) Record {
+	if record.FirstTokenMS != nil {
+		value := *record.FirstTokenMS
+		record.FirstTokenMS = &value
+	}
+	if record.DurationMS != nil {
+		value := *record.DurationMS
+		record.DurationMS = &value
+	}
+	return record
+}
+
 func cloneRecords(records []Record) []Record {
 	out := append([]Record(nil), records...)
 	for i := range out {
-		if out[i].FirstTokenMS != nil {
-			value := *out[i].FirstTokenMS
-			out[i].FirstTokenMS = &value
-		}
-		if out[i].DurationMS != nil {
-			value := *out[i].DurationMS
-			out[i].DurationMS = &value
-		}
+		out[i] = cloneRecord(out[i])
 	}
 	return out
 }

@@ -56136,16 +56136,17 @@ func (x *GetPersonalGatewayUsageSummaryRpcRequest) GetPeriod() string {
 }
 
 type RuntimeFeature struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	FeatureKey      string                 `protobuf:"bytes,1,opt,name=feature_key,json=featureKey,proto3" json:"feature_key,omitempty"`
-	DisplayName     string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	Description     string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
-	Category        string                 `protobuf:"bytes,4,opt,name=category,proto3" json:"category,omitempty"`
-	Enabled         bool                   `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	ConfigSource    string                 `protobuf:"bytes,6,opt,name=config_source,json=configSource,proto3" json:"config_source,omitempty"`
-	PrerequisiteMet bool                   `protobuf:"varint,7,opt,name=prerequisite_met,json=prerequisiteMet,proto3" json:"prerequisite_met,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	FeatureKey       string                 `protobuf:"bytes,1,opt,name=feature_key,json=featureKey,proto3" json:"feature_key,omitempty"`
+	DisplayName      string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Description      string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	Category         string                 `protobuf:"bytes,4,opt,name=category,proto3" json:"category,omitempty"`
+	Enabled          bool                   `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	ConfigSource     string                 `protobuf:"bytes,6,opt,name=config_source,json=configSource,proto3" json:"config_source,omitempty"`
+	PrerequisiteMet  bool                   `protobuf:"varint,7,opt,name=prerequisite_met,json=prerequisiteMet,proto3" json:"prerequisite_met,omitempty"`
+	ParentFeatureKey *string                `protobuf:"bytes,8,opt,name=parent_feature_key,json=parentFeatureKey,proto3,oneof" json:"parent_feature_key,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *RuntimeFeature) Reset() {
@@ -56225,6 +56226,13 @@ func (x *RuntimeFeature) GetPrerequisiteMet() bool {
 		return x.PrerequisiteMet
 	}
 	return false
+}
+
+func (x *RuntimeFeature) GetParentFeatureKey() string {
+	if x != nil && x.ParentFeatureKey != nil {
+		return *x.ParentFeatureKey
+	}
+	return ""
 }
 
 type RuntimeFeaturesResponse struct {
@@ -56344,6 +56352,7 @@ type OperatorFeatureEntry struct {
 	UpdatedBy         *string                `protobuf:"bytes,17,opt,name=updated_by,json=updatedBy,proto3,oneof" json:"updated_by,omitempty"`
 	UpdatedAt         *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=updated_at,json=updatedAt,proto3,oneof" json:"updated_at,omitempty"`
 	Reason            *string                `protobuf:"bytes,19,opt,name=reason,proto3,oneof" json:"reason,omitempty"`
+	ParentFeatureKey  *string                `protobuf:"bytes,20,opt,name=parent_feature_key,json=parentFeatureKey,proto3,oneof" json:"parent_feature_key,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -56507,6 +56516,13 @@ func (x *OperatorFeatureEntry) GetUpdatedAt() *timestamppb.Timestamp {
 func (x *OperatorFeatureEntry) GetReason() string {
 	if x != nil && x.Reason != nil {
 		return *x.Reason
+	}
+	return ""
+}
+
+func (x *OperatorFeatureEntry) GetParentFeatureKey() string {
+	if x != nil && x.ParentFeatureKey != nil {
+		return *x.ParentFeatureKey
 	}
 	return ""
 }
@@ -63363,7 +63379,7 @@ const file_internal_proto_rawDesc = "" +
 	"\acontext\x18\x01 \x01(\v2\x1a.opl.cloud.api.CallContextR\acontext\x12\x1a\n" +
 	"\x06key_id\x18\x02 \x01(\tH\x00R\x05keyId\x88\x01\x01\x12\x16\n" +
 	"\x06period\x18\x03 \x01(\tR\x06periodB\t\n" +
-	"\a_key_id\"\xfc\x01\n" +
+	"\a_key_id\"\xc6\x02\n" +
 	"\x0eRuntimeFeature\x12\x1f\n" +
 	"\vfeature_key\x18\x01 \x01(\tR\n" +
 	"featureKey\x12!\n" +
@@ -63372,7 +63388,9 @@ const file_internal_proto_rawDesc = "" +
 	"\bcategory\x18\x04 \x01(\tR\bcategory\x12\x18\n" +
 	"\aenabled\x18\x05 \x01(\bR\aenabled\x12#\n" +
 	"\rconfig_source\x18\x06 \x01(\tR\fconfigSource\x12)\n" +
-	"\x10prerequisite_met\x18\a \x01(\bR\x0fprerequisiteMet\"\xe1\x01\n" +
+	"\x10prerequisite_met\x18\a \x01(\bR\x0fprerequisiteMet\x121\n" +
+	"\x12parent_feature_key\x18\b \x01(\tH\x00R\x10parentFeatureKey\x88\x01\x01B\x15\n" +
+	"\x13_parent_feature_key\"\xe1\x01\n" +
 	"\x17RuntimeFeaturesResponse\x12P\n" +
 	"\bfeatures\x18\x01 \x03(\v24.opl.cloud.api.RuntimeFeaturesResponse.FeaturesEntryR\bfeatures\x127\n" +
 	"\aentries\x18\x02 \x03(\v2\x1d.opl.cloud.api.RuntimeFeatureR\aentries\x1a;\n" +
@@ -63380,7 +63398,7 @@ const file_internal_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\bR\x05value:\x028\x01\"T\n" +
 	"\x1cGetRuntimeFeaturesRpcRequest\x124\n" +
-	"\acontext\x18\x01 \x01(\v2\x1a.opl.cloud.api.CallContextR\acontext\"\xa1\x06\n" +
+	"\acontext\x18\x01 \x01(\v2\x1a.opl.cloud.api.CallContextR\acontext\"\xeb\x06\n" +
 	"\x14OperatorFeatureEntry\x12\x1f\n" +
 	"\vfeature_key\x18\x01 \x01(\tR\n" +
 	"featureKey\x12!\n" +
@@ -63406,11 +63424,13 @@ const file_internal_proto_rawDesc = "" +
 	"updated_by\x18\x11 \x01(\tH\x01R\tupdatedBy\x88\x01\x01\x12>\n" +
 	"\n" +
 	"updated_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampH\x02R\tupdatedAt\x88\x01\x01\x12\x1b\n" +
-	"\x06reason\x18\x13 \x01(\tH\x03R\x06reason\x88\x01\x01B\x0f\n" +
+	"\x06reason\x18\x13 \x01(\tH\x03R\x06reason\x88\x01\x01\x121\n" +
+	"\x12parent_feature_key\x18\x14 \x01(\tH\x04R\x10parentFeatureKey\x88\x01\x01B\x0f\n" +
 	"\r_last_used_atB\r\n" +
 	"\v_updated_byB\r\n" +
 	"\v_updated_atB\t\n" +
-	"\a_reason\"X\n" +
+	"\a_reasonB\x15\n" +
+	"\x13_parent_feature_key\"X\n" +
 	"\x1bOperatorFeatureListResponse\x129\n" +
 	"\x05items\x18\x01 \x03(\v2#.opl.cloud.api.OperatorFeatureEntryR\x05items\"V\n" +
 	"\x1eListOperatorFeaturesRpcRequest\x124\n" +
@@ -67934,6 +67954,7 @@ func file_internal_proto_init() {
 	file_internal_proto_msgTypes[555].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[560].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[561].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[562].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[565].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[568].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[570].OneofWrappers = []any{}

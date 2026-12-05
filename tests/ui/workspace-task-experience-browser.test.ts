@@ -121,6 +121,7 @@ test("Console exposes only its deployed publisher and delivery routes", { timeou
         const ownerWorkspace = { id: "ws-1", name: "Customer Workspace", computePlanId: "compute-1", storagePlanId: "storage-1", deliveryModel: "agent_saas", status: "active", resourceReadiness: "ready", applicationAvailability: "available", currentPeriodEnd: "2026-10-27T00:00:00Z", createdAt: "2026-09-27T00:00:00Z", updatedAt: "2026-09-27T00:00:00Z", version: "1" };
         const responses: Record<string, unknown> = {
           "/api/v2/auth/session": { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" },
+          "/api/v2/runtime/features": { features: {}, entries: [] },
           "/api/v2/workspaces": { items: [ownerWorkspace] },
           "/api/v2/workspaces/ws-1": ownerWorkspace,
           "/api/v2/workspaces/ws-1/deletion": null,
@@ -328,6 +329,7 @@ async function verifyWorkspaceCustomerJourney(browser: Browser, viewport: typeof
       const url = new URL(request.url());
       const path = url.pathname;
       if (path === "/api/v2/auth/session") return route.fulfill({ json: { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
+      if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
       if (path === "/api/v2/capability-versions") {
         assert.equal(url.searchParams.get("status"), "ready");
         return route.fulfill({ json: { items: [{ id: "cap-ready-1", versionLabel: "IBD Agent 1.0", artifactDigest: "sha256:agent", status: "ready", provenance: "build", modelRequirements: [{ slot: "default", required: true, capability: "chat", allowedModelIds: ["model-1"] }] }] } });
@@ -420,6 +422,7 @@ test("lost create response reloads into the original idempotent Workspace reques
       const request = route.request();
       const path = new URL(request.url()).pathname;
       if (path === "/api/v2/auth/session") return route.fulfill({ json: { actorId: activeActor, tenantId: "acct-1", displayName: "Customer", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
+      if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
       if (path === "/api/v2/capability-versions") return route.fulfill({ json: { items: [{ id: "cap-1", versionLabel: "Agent", status: "ready", provenance: "build", modelRequirements: [] }] } });
       if (path === "/api/v2/catalog/runtime-versions") return route.fulfill({ json: { items: [{ id: "runtime-1", name: "Default App", versionLabel: "App 1.0", artifactDigest: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", status: "approved", defaultForNewBuilds: true }] } });
       if (path === "/api/v2/catalog/compute-plans") return route.fulfill({ json: { items: [{ id: "compute-1", name: "Compute", vcpus: 2, memoryMiB: 1024, availability: "available", billingMode: "prepaid_monthly", workspaceOffers: [{ storagePlanId: "storage-1", storageName: "Storage", storageCapacityGiB: 10, pricePolicyVersionId: "p", monthlyUSDMicros: "1" }] } satisfies ComputePlanDTO] } });
@@ -480,6 +483,10 @@ test("v2 launch fails closed when Gateway or capability owner routes are unavail
       const path = new URL(route.request().url()).pathname;
       if (path === "/api/v2/auth/session") {
         await route.fulfill({ json: { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
+        return;
+      }
+      if (path === "/api/v2/runtime/features") {
+        await route.fulfill({ json: { features: {}, entries: [] } });
         return;
       }
       await route.fulfill({ status: 503, json: { error: "DEPENDENCY_UNAVAILABLE" } });
@@ -593,6 +600,7 @@ async function openNativeLaunchFixture(t: TestContext, options: NativeLaunchFixt
     const url = new URL(request.url());
     const path = url.pathname;
     if (path === "/api/v2/auth/session") return route.fulfill({ json: { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
+    if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
     const source = (Object.keys(launchSourcePaths) as LaunchSource[]).find((key) => launchSourcePaths[key] === path);
     if (source) {
       reads.push(`${request.method()} ${path}${url.search}`);
@@ -1000,6 +1008,7 @@ test("v2 operation refresh keeps the original order and never opens before Serve
       const request = route.request();
       const url = new URL(request.url());
       if (url.pathname === "/api/v2/auth/session") return route.fulfill({ json: { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
+      if (url.pathname === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
       if (url.pathname === "/api/v2/capability-versions") return route.fulfill({ json: { items: [{ id: "cap-1", versionLabel: "Agent", artifactDigest: "sha256:x", status: "ready", provenance: "build", modelRequirements: [] }] } });
       if (url.pathname === "/api/v2/catalog/runtime-versions") return route.fulfill({ json: { items: [{ id: "runtime-1", name: "Default App", versionLabel: "App 1.0", artifactDigest: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", status: "approved", defaultForNewBuilds: true }] } });
       if (url.pathname === "/api/v2/catalog/compute-plans") return route.fulfill({ json: { items: [{ id: "compute-1", name: "Compute", vcpus: 2, memoryMiB: 1024, availability: "available", billingMode: "prepaid_monthly", workspaceOffers: [{ storagePlanId: "storage-1", storageName: "Storage", storageCapacityGiB: 10, pricePolicyVersionId: "p", monthlyUSDMicros: "1" }] } satisfies ComputePlanDTO] } });
@@ -1242,6 +1251,7 @@ test("cloud Console reads the customer Workspace from the Workspace owner only",
       const path = new URL(route.request().url()).pathname;
       const responses: Record<string, unknown> = {
         "/api/v2/auth/session": { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" },
+        "/api/v2/runtime/features": { features: {}, entries: [] },
         "/api/v2/workspaces": { items: [ownerWorkspace] },
         "/api/v2/workspaces/ws-owner": ownerWorkspace,
         "/api/v2/workspaces/ws-owner/deletion": null,
@@ -1384,6 +1394,7 @@ async function openWorkspaceModelsRoute(
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path === "/api/v2/auth/session") return route.fulfill({ json: { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
+    if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
     if (path === "/api/v2/workspaces/ws-models") return route.fulfill({ json: modelsWorkspaceFixture });
     if (path === "/api/v2/workspaces/ws-models/models") {
       configurationReads += 1;
@@ -1558,6 +1569,7 @@ test("a late model configuration readback cannot replace the route that replaced
     await page.route("**/api/v2/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/api/v2/auth/session") return route.fulfill({ json: { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
+      if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
       if (path === "/api/v2/workspaces/ws-models") return route.fulfill({ json: modelsWorkspaceFixture });
       if (path === "/api/v2/workspaces/ws-models/deletion") return route.fulfill({ json: null });
       if (path === "/api/v2/delivery/ws-models") return route.fulfill({ json: modelsDeliveryFixture });
@@ -1608,6 +1620,7 @@ test("an unanswered model configuration readback never turns into the unapplied 
       const request = route.request();
       const path = new URL(request.url()).pathname;
       if (path === "/api/v2/auth/session") return route.fulfill({ json: { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
+      if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
       if (path === "/api/v2/workspaces/ws-models") return route.fulfill({ json: modelsWorkspaceFixture });
       if (path === "/api/v2/workspaces/ws-models/models") {
         configurationReads += 1;
@@ -1694,6 +1707,7 @@ async function openModelsIdentityRoute(page: Page, origin: string, scenario: "ke
       return route.fulfill({ json: {} });
     }
     if (path === "/api/v2/auth/session") return route.fulfill({ status: loggedOut ? 401 : 200, json: { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", role: "owner", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
+    if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
     if (path === "/api/v2/workspaces/ws-models") return route.fulfill({ json: modelsWorkspaceFixture });
     if (path === "/api/v2/catalog/models") return route.fulfill({ json: modelsCatalogFixture });
     reads.push(`${request.method()} ${path}`);
@@ -1902,6 +1916,7 @@ test("Cloud Workspace transactions preserve exact money, roles, paging and navig
       const url = new URL(route.request().url());
       const path = url.pathname;
       if (path === "/api/v2/auth/session") return route.fulfill({ json: { actorId: "user-customer", tenantId: "tenant-1", role, displayName: "Team member", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
+      if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
       if (path === "/api/v2/workspaces") return route.fulfill({ json: { items: [workspace("ws-a"), workspace("ws-b")] } });
       if (path === "/api/v2/workspaces/ws-a" || path === "/api/v2/workspaces/ws-b") return route.fulfill({ json: workspace(path.endsWith("ws-a") ? "ws-a" : "ws-b") });
       if (path === "/api/v2/workspaces/ws-a/deletion" || path === "/api/v2/workspaces/ws-b/deletion") return route.fulfill({ json: null });
@@ -1987,6 +2002,7 @@ test("Cloud team financial receipts show original amounts and reject late naviga
     await page.route("**/api/v2/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/api/v2/auth/session") return route.fulfill({ json: { actorId: "user-customer", tenantId: "tenant-1", role: "admin", displayName: "Team admin", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
+      if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
       if (path === "/api/v2/workspaces") return route.fulfill({ json: { items: [workspace("ws-a"), workspace("ws-b")] } });
       if (path === "/api/v2/workspaces/ws-a" || path === "/api/v2/workspaces/ws-b") return route.fulfill({ json: workspace(path.endsWith("ws-a") ? "ws-a" : "ws-b") });
       if (path === "/api/v2/workspaces/ws-a/deletion" || path === "/api/v2/workspaces/ws-b/deletion") return route.fulfill({ json: null });

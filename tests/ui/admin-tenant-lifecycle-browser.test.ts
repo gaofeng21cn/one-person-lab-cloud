@@ -48,6 +48,7 @@ test("Cloud 租户管理 suspends a tenant and reads the owner's status back", {
     await page.route("**/api/v2/**", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === "/api/v2/auth/session") return fulfill(route, operatorSession);
+      if (url.pathname === "/api/v2/runtime/features") return fulfill(route, { features: {}, entries: [] });
       if (url.pathname === "/api/v2/admin/tenants" && route.request().method() === "GET") {
         reads += 1;
         const cursor = url.searchParams.get("cursor") || "";
@@ -125,6 +126,7 @@ test("The Console always serves the tenant page and never reads a retired tenant
       // more, so the single track must never ask for one.
       if (!url.pathname.startsWith("/api/v2/")) retired.push(url.pathname);
       if (url.pathname === "/api/v2/auth/session") return fulfill(route, operatorSession);
+      if (url.pathname === "/api/v2/runtime/features") return fulfill(route, { features: {}, entries: [] });
       if (url.pathname === "/api/v2/admin/tenants" && route.request().method() === "GET") {
         return fulfill(route, { items: [tenant("tenant-alpha", "Alpha customer", "active")] });
       }

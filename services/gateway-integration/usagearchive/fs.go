@@ -110,36 +110,44 @@ func (s *FSStore) ReadUserMonthSummary(ctx context.Context, userID, month string
 }
 
 func (s *FSStore) ReadUserMonthRecords(ctx context.Context, userID, month string) ([]Record, error) {
-	if err := validateIdentity(userID, month); err != nil {
-		return nil, err
-	}
-	path := filepath.Join(s.root, filepath.FromSlash(s.prefix), "users", userID, month+".csv.gz")
-	file, err := os.Open(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	gz, err := gzip.NewReader(file)
-	if err != nil {
-		return nil, fmt.Errorf("open usage archive gzip: %w", err)
-	}
-	defer gz.Close()
-	records, err := readArchiveCSV(ctx, gz)
-	if err != nil {
+	records := make([]Record, 0)
+	if err := s.StreamUserMonthRecords(ctx, userID, month, func(rec Record) error {
+		records = append(records, rec)
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	return normalizeRecords(records), nil
 }
 
-func readArchiveCSV(ctx context.Context, reader io.Reader) ([]Record, error) {
+// StreamUserMonthRecords decodes gzipped archive CSV rows sequentially.
+func (s *FSStore) StreamUserMonthRecords(ctx context.Context, userID, month string, emit func(Record) error) error {
+	if err := validateIdentity(userID, month); err != nil {
+		return err
+	}
+	path := filepath.Join(s.root, filepath.FromSlash(s.prefix), "users", userID, month+".csv.gz")
+	file, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	gz, err := gzip.NewReader(file)
+	if err != nil {
+		return fmt.Errorf("open usage archive gzip: %w", err)
+	}
+	defer gz.Close()
+	return streamArchiveCSV(ctx, gz, emit)
+}
+
+func streamArchiveCSV(ctx context.Context, reader io.Reader, emit func(Record) error) error {
 	csvReader := csv.NewReader(reader)
-	csvReader.ReuseRecord = false
+	csvReader.ReuseRecord = true
 	header, err := csvReader.Read()
 	if err != nil {
-		return nil, fmt.Errorf("read usage archive header: %w", err)
+		return fmt.Errorf("read usage archive header: %w", err)
 	}
 	index := make(map[string]int, len(header))
 	for i, column := range header {
@@ -149,14 +157,13 @@ func readArchiveCSV(ctx context.Context, reader io.Reader) ([]Record, error) {
 	required := []string{"created_at", "api_key_id", "api_key_name", "model", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "actual_cost_usd_micros", "inbound_endpoint", "first_token_ms", "duration_ms", "request_id", "request_type"}
 	for _, column := range required {
 		if _, ok := index[column]; !ok {
-			return nil, fmt.Errorf("usage archive is missing %s", column)
+			return fmt.Errorf("usage archive is missing %s", column)
 		}
 	}
-	records := make([]Record, 0)
 	for {
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return ctx.Err()
 		default:
 		}
 		row, err := csvReader.Read()
@@ -164,7 +171,7 @@ func readArchiveCSV(ctx context.Context, reader io.Reader) ([]Record, error) {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read usage archive row: %w", err)
+			return fmt.Errorf("read usage archive row: %w", err)
 		}
 		value := func(column string) string {
 			i := index[column]
@@ -175,46 +182,48 @@ func readArchiveCSV(ctx context.Context, reader io.Reader) ([]Record, error) {
 		}
 		created, err := parseArchiveTime(value("created_at"))
 		if err != nil {
-			return nil, err
+			return err
 		}
 		input, err := parseNonNegativeInt(value("input_tokens"))
 		if err != nil {
-			return nil, err
+			return err
 		}
 		output, err := parseNonNegativeInt(value("output_tokens"))
 		if err != nil {
-			return nil, err
+			return err
 		}
 		cacheRead, err := parseNonNegativeInt(value("cache_read_tokens"))
 		if err != nil {
-			return nil, err
+			return err
 		}
 		cacheCreation, err := parseNonNegativeInt(value("cache_creation_tokens"))
 		if err != nil {
-			return nil, err
+			return err
 		}
 		cost, err := parseNonNegativeInt(value("actual_cost_usd_micros"))
 		if err != nil {
-			return nil, err
+			return err
 		}
 		first, err := parseOptionalNonNegativeInt(value("first_token_ms"))
 		if err != nil {
-			return nil, err
+			return err
 		}
 		duration, err := parseOptionalNonNegativeInt(value("duration_ms"))
 		if err != nil {
-			return nil, err
+			return err
 		}
-		records = append(records, Record{
-			CreatedAt: created, APIKeyID: value("api_key_id"), APIKeyName: value("api_key_name"),
-			Model: value("model"), InputTokens: input, OutputTokens: output,
+		if err := emit(Record{
+			CreatedAt: created, APIKeyID: strings.Clone(value("api_key_id")), APIKeyName: strings.Clone(value("api_key_name")),
+			Model: strings.Clone(value("model")), InputTokens: input, OutputTokens: output,
 			CacheReadTokens: cacheRead, CacheCreationTokens: cacheCreation,
-			ActualCostUSDMicros: cost, InboundEndpoint: value("inbound_endpoint"),
-			FirstTokenMS: first, DurationMS: duration, RequestID: value("request_id"),
-			RequestType: value("request_type"),
-		})
+			ActualCostUSDMicros: cost, InboundEndpoint: strings.Clone(value("inbound_endpoint")),
+			FirstTokenMS: first, DurationMS: duration, RequestID: strings.Clone(value("request_id")),
+			RequestType: strings.Clone(value("request_type")),
+		}); err != nil {
+			return err
+		}
 	}
-	return records, nil
+	return nil
 }
 
 func parseArchiveTime(raw string) (time.Time, error) {

@@ -75,21 +75,21 @@ func liveGatewayPeriod(period string) bool {
 	return period == "today" || period == "week" || period == "month"
 }
 
-func (s *Server) registerPersonalGatewayKeyRoutes(mux *http.ServeMux, gateway api.GatewayProductServiceClient) {
+func (s *Server) registerPersonalGatewayKeyRoutes(mux routeRegistrar, gateway api.GatewayProductServiceClient) {
+	s.registerPersonalGatewayKeyModuleRoutes(mux, mux, gateway)
+}
+
+func (s *Server) registerPersonalGatewayKeyModuleRoutes(mux, archiveMux routeRegistrar, gateway api.GatewayProductServiceClient) {
 	kind := api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT
-	s.publisherRoute(mux, "GET /api/v2/gateway/usage/months", owneridentity.Gateway,
+	s.publisherRoute(archiveMux, "GET /api/v2/gateway/usage/months", owneridentity.Gateway,
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTPERSONALGATEWAYUSAGEMONTHS, kind, "", nil,
 		func(r *http.Request, call *api.CallContext, _ proto.Message) (proto.Message, error) {
 			if _, err := personalGatewayQuery(r); err != nil {
 				return nil, err
 			}
-			result, err := gateway.ListPersonalGatewayUsageMonths(r.Context(), &api.ListPersonalGatewayUsageMonthsRpcRequest{Context: call})
-			if err == nil {
-				s.recordFeatureUsage(call, "usage_archive_export")
-			}
-			return result, err
+			return gateway.ListPersonalGatewayUsageMonths(r.Context(), &api.ListPersonalGatewayUsageMonthsRpcRequest{Context: call})
 		})
-	s.registerUsageExportRoute(mux, "GET /api/v2/gateway/usage/export",
+	s.registerUsageExportRoute(archiveMux, "GET /api/v2/gateway/usage/export",
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_EXPORTPERSONALGATEWAYUSAGE, kind,
 		func(ctx context.Context, call *api.CallContext, _ string, period string, keyID *string) (usageExportStream, error) {
 			return gateway.ExportPersonalGatewayUsage(ctx, &api.ExportPersonalGatewayUsageRpcRequest{Context: call, Period: period, KeyId: keyID})

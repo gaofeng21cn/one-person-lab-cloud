@@ -24,7 +24,7 @@ type linkRelaySeedInput struct {
 	Reason *string `json:"reason"`
 }
 
-func (s *Server) registerOperatorLinkRelayRoutes(mux *http.ServeMux) {
+func (s *Server) registerOperatorLinkRelayRoutes(mux routeRegistrar) {
 	mux.HandleFunc("POST /api/v2/operator/accounts/{actorId}/link-relay-entitlement", s.operatorLinkRelayEntitlementHandler)
 	mux.HandleFunc("POST /api/v2/operator/link-relay/seed-active-users", s.operatorLinkRelaySeedHandler)
 	mux.HandleFunc("GET /api/v2/link-relay/entitlement", s.callerLinkRelayEntitlementHandler)

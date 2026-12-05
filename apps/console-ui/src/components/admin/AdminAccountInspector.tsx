@@ -11,6 +11,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 
 import { formatDynamicServiceLabel } from "../../api/admin-services-api.ts";
 import { exportOperatorAccountUsageCsv, getOperatorAccountUsageMonths } from "../../api/features-api.ts";
+import { isControllerFeatureEnabled } from "../../app/feature-modules.ts";
 import type {
   EnrollableAccountSegment,
   OperatorAccountDTO,
@@ -211,7 +212,7 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
   const activeTenantId = account?.tenantId?.trim() || "";
   const activeSub2apiUserId = account?.sub2apiUserId?.trim() || "";
   const activeWalletBinding = Boolean(activeTenantId && account?.walletBindingActive);
-  const usageArchiveEnabled = controller.isFeatureEnabled("usage_archive_export");
+  const usageArchiveEnabled = isControllerFeatureEnabled(controller, "usage_archive_export");
 
   useEffect(() => {
     setCustomPackageId("");

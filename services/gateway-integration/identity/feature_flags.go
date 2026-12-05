@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	api "opl-cloud/packages/contracts/go/api"
+	"opl-cloud/packages/contracts/go/featurecatalog"
 	"opl-cloud/packages/contracts/go/owneridentity"
 	"opl-cloud/services/gateway-integration/usagearchive"
 )
@@ -25,14 +26,20 @@ const maxFeatureReasonRunes = 500
 
 var featureKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{1,63}$`)
 
-type featureSpec struct {
-	Key            string
-	DisplayName    string
-	Description    string
-	Category       string
-	DefaultEnabled bool
-	EnvVar         string
-	Prerequisite   func(*Service) bool
+type featureSpec = featurecatalog.Spec
+
+var featurePrerequisites = map[string]func(*Service) bool{
+	featurecatalog.UsageArchiveExport:      func(s *Service) bool { return s.UsageArchive != nil },
+	featurecatalog.OIDCProvider:            func(s *Service) bool { return s.oidcProvider != nil },
+	featurecatalog.OIDCDynamicRegistration: func(s *Service) bool { return s.oidcProvider != nil },
+	featurecatalog.CompanionServiceGrants:  func(s *Service) bool { return s.grantSigner != nil },
+}
+
+func featurePrerequisiteMet(s *Service, key string) bool {
+	if check, ok := featurePrerequisites[key]; ok {
+		return check(s)
+	}
+	return true
 }
 
 type featureState struct {
@@ -61,79 +68,8 @@ type featureFlagStore struct {
 	memRows    map[string]featureDBRow
 }
 
-var canonicalFeatureSpecs = []featureSpec{
-	{
-		Key: "usage_archive_export", DisplayName: "用量归档导出",
-		Description: "读取历史用量归档并导出脱敏 CSV。", Category: "billing",
-		DefaultEnabled: true,
-		EnvVar:         "OPL_FEATURE_USAGE_ARCHIVE_EXPORT",
-		Prerequisite:   func(s *Service) bool { return s.UsageArchive != nil },
-	},
-	{
-		Key: "oidc_provider", DisplayName: "OIDC 身份提供方",
-		Description: "启用 OAuth 2.1 / OIDC 授权、令牌与用户信息端点。", Category: "auth",
-		DefaultEnabled: true,
-		EnvVar:         "OPL_FEATURE_OIDC_PROVIDER",
-		Prerequisite:   func(s *Service) bool { return s.oidcProvider != nil },
-	},
-	{
-		Key: "oidc_dynamic_registration", DisplayName: "OIDC 动态客户端注册",
-		Description: "允许受控 RFC 7591 公共客户端动态注册。", Category: "auth",
-		DefaultEnabled: true,
-		EnvVar:         "OPL_FEATURE_OIDC_DYNAMIC_REGISTRATION",
-		Prerequisite:   func(s *Service) bool { return s.oidcProvider != nil },
-	},
-	{
-		Key: "companion_service_grants", DisplayName: "配套服务授权",
-		Description: "为已批准的配套服务签发短期访问授权。", Category: "auth",
-		DefaultEnabled: true,
-		EnvVar:         "OPL_FEATURE_COMPANION_SERVICE_GRANTS",
-		Prerequisite:   func(s *Service) bool { return s.grantSigner != nil },
-	},
-	{
-		Key: "agent_local_credentials", DisplayName: "Agent 本机连接凭证",
-		Description: "允许用户签发、查看和撤销 Agent 连接凭证。", Category: "desktop",
-		DefaultEnabled: true,
-		EnvVar:         "OPL_FEATURE_AGENT_LOCAL_CREDENTIALS",
-		Prerequisite:   func(*Service) bool { return true },
-	},
-	{
-		Key: "restricted_software_delivery", DisplayName: "受限软件交付",
-		Description: "向已授权用户交付受限软件包。", Category: "desktop",
-		DefaultEnabled: true,
-		EnvVar:         "OPL_FEATURE_RESTRICTED_SOFTWARE_DELIVERY",
-		Prerequisite:   func(*Service) bool { return true },
-	},
-	{
-		Key: "link_relay_entitlements", DisplayName: "Link Relay 权益",
-		Description: "读取用户可用的 Link Relay 加速权益。", Category: "desktop",
-		DefaultEnabled: true,
-		EnvVar:         "OPL_FEATURE_LINK_RELAY_ENTITLEMENTS",
-		Prerequisite:   func(*Service) bool { return true },
-	},
-	{
-		Key: "workspaces_and_agents", DisplayName: "工作区与 Agent",
-		Description: "启用工作区、运行环境和 Agent 相关入口。", Category: "platform",
-		DefaultEnabled: true,
-		EnvVar:         "OPL_FEATURE_WORKSPACES_AND_AGENTS",
-		Prerequisite:   func(*Service) bool { return true },
-	},
-	{
-		Key: "announcements", DisplayName: "平台公告",
-		Description: "向已登录用户展示平台公告和已读状态。", Category: "platform",
-		DefaultEnabled: true,
-		EnvVar:         "OPL_FEATURE_ANNOUNCEMENTS",
-		Prerequisite:   func(*Service) bool { return true },
-	},
-}
-
 func featureSpecByKey(key string) (featureSpec, bool) {
-	for _, spec := range canonicalFeatureSpecs {
-		if spec.Key == key {
-			return spec, true
-		}
-	}
-	return featureSpec{}, false
+	return featurecatalog.ByKey(key)
 }
 
 // ConfigureFeatureFlags installs the optional-feature environment seed. DB
@@ -217,9 +153,10 @@ func (f *featureFlagStore) states(ctx context.Context) (map[string]featureState,
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]featureState, len(canonicalFeatureSpecs))
-	for _, spec := range canonicalFeatureSpecs {
-		state := featureState{PrerequisiteMet: spec.Prerequisite(f.service)}
+	specs := featurecatalog.Specs()
+	out := make(map[string]featureState, len(specs))
+	for _, spec := range specs {
+		state := featureState{PrerequisiteMet: featurePrerequisiteMet(f.service, spec.Key)}
 		if !state.PrerequisiteMet {
 			state.Enabled = false
 			state.ConfigSource = "unconfigured"
@@ -227,7 +164,7 @@ func (f *featureFlagStore) states(ctx context.Context) (map[string]featureState,
 			state.Enabled = row.Enabled
 			state.ConfigSource = "database"
 			state.UpdatedBy, state.UpdatedAt, state.Reason = row.UpdatedBy, row.UpdatedAt, row.Reason
-		} else if raw := strings.TrimSpace(lookupFeatureEnv(f.getenv, spec.EnvVar)); raw != "" {
+		} else if raw := strings.TrimSpace(f.getenv(spec.EnvVar)); raw != "" {
 			state.Enabled = parseFeatureBool(raw)
 			state.ConfigSource = "env"
 		} else {
@@ -236,39 +173,23 @@ func (f *featureFlagStore) states(ctx context.Context) (map[string]featureState,
 		}
 		out[spec.Key] = state
 	}
-	// Dynamic registration is subordinate to the OIDC provider. Its configured
-	// value remains visible, but it is effective only when the provider is.
-	if oidc := out["oidc_provider"]; !oidc.Enabled {
-		state := out["oidc_dynamic_registration"]
-		state.Enabled = false
-		out["oidc_dynamic_registration"] = state
+	// Subordinate features remain visible with their configured source, but their
+	// effective state cannot be enabled while any ancestor dependency is off.
+	for changed := true; changed; {
+		changed = false
+		for _, spec := range specs {
+			if spec.ParentKey == "" {
+				continue
+			}
+			state := out[spec.Key]
+			if state.Enabled && !out[spec.ParentKey].Enabled {
+				state.Enabled = false
+				out[spec.Key] = state
+				changed = true
+			}
+		}
 	}
 	return out, nil
-}
-
-func lookupFeatureEnv(getenv func(string) string, envVar string) string {
-	switch envVar {
-	case "OPL_FEATURE_USAGE_ARCHIVE_EXPORT":
-		return getenv("OPL_FEATURE_USAGE_ARCHIVE_EXPORT")
-	case "OPL_FEATURE_OIDC_PROVIDER":
-		return getenv("OPL_FEATURE_OIDC_PROVIDER")
-	case "OPL_FEATURE_OIDC_DYNAMIC_REGISTRATION":
-		return getenv("OPL_FEATURE_OIDC_DYNAMIC_REGISTRATION")
-	case "OPL_FEATURE_COMPANION_SERVICE_GRANTS":
-		return getenv("OPL_FEATURE_COMPANION_SERVICE_GRANTS")
-	case "OPL_FEATURE_AGENT_LOCAL_CREDENTIALS":
-		return getenv("OPL_FEATURE_AGENT_LOCAL_CREDENTIALS")
-	case "OPL_FEATURE_RESTRICTED_SOFTWARE_DELIVERY":
-		return getenv("OPL_FEATURE_RESTRICTED_SOFTWARE_DELIVERY")
-	case "OPL_FEATURE_LINK_RELAY_ENTITLEMENTS":
-		return getenv("OPL_FEATURE_LINK_RELAY_ENTITLEMENTS")
-	case "OPL_FEATURE_WORKSPACES_AND_AGENTS":
-		return getenv("OPL_FEATURE_WORKSPACES_AND_AGENTS")
-	case "OPL_FEATURE_ANNOUNCEMENTS":
-		return getenv("OPL_FEATURE_ANNOUNCEMENTS")
-	default:
-		return getenv(envVar)
-	}
 }
 
 func parseFeatureBool(raw string) bool {
@@ -308,11 +229,15 @@ func (s *Service) requireFeature(ctx context.Context, key string) error {
 }
 
 func featureSpecProto(spec featureSpec, state featureState) *api.RuntimeFeature {
-	return &api.RuntimeFeature{
+	out := &api.RuntimeFeature{
 		FeatureKey: spec.Key, DisplayName: spec.DisplayName, Description: spec.Description,
 		Category: spec.Category, Enabled: state.Enabled, ConfigSource: state.ConfigSource,
 		PrerequisiteMet: state.PrerequisiteMet,
 	}
+	if spec.ParentKey != "" {
+		out.ParentFeatureKey = proto.String(spec.ParentKey)
+	}
+	return out
 }
 
 func (s *Service) GetRuntimeFeatures(ctx context.Context, r *api.GetRuntimeFeaturesRpcRequest) (*api.RuntimeFeaturesResponse, error) {
@@ -329,8 +254,9 @@ func (s *Service) GetRuntimeFeatures(ctx context.Context, r *api.GetRuntimeFeatu
 	if err != nil {
 		return nil, err
 	}
-	out := &api.RuntimeFeaturesResponse{Features: make(map[string]bool, len(canonicalFeatureSpecs))}
-	for _, spec := range canonicalFeatureSpecs {
+	specs := featurecatalog.Specs()
+	out := &api.RuntimeFeaturesResponse{Features: make(map[string]bool, len(specs))}
+	for _, spec := range specs {
 		state := states[spec.Key]
 		out.Features[spec.Key] = state.Enabled
 		out.Entries = append(out.Entries, featureSpecProto(spec, state))
@@ -400,6 +326,9 @@ func operatorFeatureProto(spec featureSpec, state featureState, stats featureUsa
 		Calls_90D: stats.Calls90, UniqueActors_90D: stats.Actors90,
 		Calls_180D: stats.Calls180, UniqueActors_180D: stats.Actors180,
 	}
+	if spec.ParentKey != "" {
+		out.ParentFeatureKey = proto.String(spec.ParentKey)
+	}
 	if stats.LastUsed != nil {
 		out.LastUsedAt = timestamppb.New(*stats.LastUsed)
 	}
@@ -429,8 +358,9 @@ func (s *Service) ListOperatorFeatures(ctx context.Context, r *api.ListOperatorF
 	if err != nil {
 		return nil, err
 	}
-	out := &api.OperatorFeatureListResponse{Items: make([]*api.OperatorFeatureEntry, 0, len(canonicalFeatureSpecs))}
-	for _, spec := range canonicalFeatureSpecs {
+	specs := featurecatalog.Specs()
+	out := &api.OperatorFeatureListResponse{Items: make([]*api.OperatorFeatureEntry, 0, len(specs))}
+	for _, spec := range specs {
 		out.Items = append(out.Items, operatorFeatureProto(spec, states[spec.Key], stats[spec.Key]))
 	}
 	return out, nil
@@ -559,7 +489,7 @@ func (s *Service) RecordFeatureUsageBatch(ctx context.Context, r *api.RecordFeat
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, "bucket_date must be YYYY-MM-DD")
 	}
-	if len(r.GetEvents()) > len(canonicalFeatureSpecs)*8 {
+	if len(r.GetEvents()) > len(featurecatalog.Specs())*8 {
 		return nil, status.Error(codes.InvalidArgument, "too many feature usage events")
 	}
 	seen := map[string]bool{}

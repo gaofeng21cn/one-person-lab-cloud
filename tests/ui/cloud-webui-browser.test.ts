@@ -321,6 +321,7 @@ test("Publisher presents one customer task with the owner facts behind technical
       if (url.pathname === "/api/v2/auth/context") return json({ csrfToken: "csrf-fixture" });
       if (url.pathname === "/api/v2/auth/login") return json({ actorId: "user-customer", tenantId: "tenant-fixture", displayName: "Customer", permissions: [], csrfToken: "csrf-fixture", expiresAt: "2099-01-01T00:00:00Z" });
       if (url.pathname === "/api/v2/auth/session") return json({ actorId: "user-customer", tenantId: "tenant-fixture", displayName: "Customer", permissions: [], csrfToken: "csrf-fixture", expiresAt: "2099-01-01T00:00:00Z" });
+      if (url.pathname === "/api/v2/runtime/features") return json({ features: {}, entries: [] });
       if (url.pathname === "/api/v2/namespaces") return json({ items: [{ id: "ns-1", name: "fixture", status: "active" }] });
       if (url.pathname === "/api/v2/packages") return json({ items: [{ id: "pkg-1", name: "fixture-agent", status: "ready" }] });
       // Runtime Control projects the one Runtime its effective policy names onto

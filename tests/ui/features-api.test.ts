@@ -25,8 +25,8 @@ const jsonResponse = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json" }
   });
 
-test("DEFAULT_RUNTIME_FEATURES enables pre-existing 8 capabilities and defaults usage_archive_export off until confirmed", () => {
-  assert.equal(FEATURE_KEYS.length, 9);
+test("DEFAULT_RUNTIME_FEATURES enables 14 default capabilities and defaults usage_archive_export off until confirmed", () => {
+  assert.equal(FEATURE_KEYS.length, 15);
   assert.equal(DEFAULT_RUNTIME_FEATURES.usage_archive_export, false);
   for (const key of FEATURE_KEYS) {
     if (key !== "usage_archive_export") {
@@ -36,10 +36,13 @@ test("DEFAULT_RUNTIME_FEATURES enables pre-existing 8 capabilities and defaults 
 
   const normalized = normalizeRuntimeFeatureMap({
     usage_archive_export: true,
-    announcements: false
+    announcements: false,
+    agent_publishing: false
   });
   assert.equal(normalized.usage_archive_export, true);
   assert.equal(normalized.announcements, false);
+  assert.equal(normalized.agent_publishing, false);
+  assert.equal(normalized.gateway_api_keys, true);
   assert.equal(normalized.oidc_provider, true);
 });
 

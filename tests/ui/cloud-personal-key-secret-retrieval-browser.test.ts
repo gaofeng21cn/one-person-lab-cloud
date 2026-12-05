@@ -97,6 +97,7 @@ async function routeGatewayOwner(page: Page, answers: { revealFails: boolean; re
     if (path === "/api/v2/auth/session") {
       return route.fulfill({ json: { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
     }
+    if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
     if (path === "/api/v2/gateway/endpoint") {
       return route.fulfill({ json: { source: "gateway", status: "available", available: true, fetchedAt: "2026-11-25T00:00:00.000Z", data: { baseUrl: "https://api.example.invalid" } } });
     }

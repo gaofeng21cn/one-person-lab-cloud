@@ -24,7 +24,6 @@ func (s *Server) agentConnectionsPage(w http.ResponseWriter, r *http.Request) {
 	value := hex.EncodeToString(nonce[:])
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+value+"'; style-src 'nonce-"+value+"'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	s.recordFeatureActor(caller.Session.GetActorId(), "agent_local_credentials")
 	_ = agentConnectionsTemplate.Execute(w, struct{ Nonce, CSRF, Name string }{value, caller.Session.GetCsrfToken(), caller.Session.GetDisplayName()})
 }
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	api "opl-cloud/packages/contracts/go/api"
+	"opl-cloud/packages/contracts/go/featurecatalog"
 	"opl-cloud/services/gateway-integration/usagearchive"
 )
 
@@ -86,6 +87,32 @@ func (*stubUsageArchiveStore) ReadUserMonthRecords(context.Context, string, stri
 	return nil, nil
 }
 
+func TestFeatureStatesParentPropagation(t *testing.T) {
+	svc := &Service{}
+	svc.ConfigureFeatureFlags(func(key string) string {
+		if key == featurecatalog.EnvVar(featurecatalog.WorkspacesAndAgents) {
+			return "false"
+		}
+		if key == featurecatalog.EnvVar(featurecatalog.AgentPublishing) {
+			return "true"
+		}
+		return ""
+	})
+	states, err := svc.featureFlagStore().states(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if states[featurecatalog.WorkspacesAndAgents].Enabled {
+		t.Fatalf("expected workspaces_and_agents disabled: %+v", states[featurecatalog.WorkspacesAndAgents])
+	}
+	if states[featurecatalog.AgentPublishing].Enabled || states[featurecatalog.AgentPublishing].ConfigSource != "env" {
+		t.Fatalf("agent_publishing must be suppressed by parent while preserving env configSource: %+v", states[featurecatalog.AgentPublishing])
+	}
+	if states[featurecatalog.RuntimeCatalogManagement].Enabled || states[featurecatalog.RuntimeCatalogManagement].ConfigSource != "default" {
+		t.Fatalf("runtime_catalog_management must be suppressed by parent while preserving default configSource: %+v", states[featurecatalog.RuntimeCatalogManagement])
+	}
+}
+
 func TestFeatureResponseShape(t *testing.T) {
 	svc := &Service{}
 	svc.ConfigureFeatureFlags(nil)
@@ -93,14 +120,16 @@ func TestFeatureResponseShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(states) != len(canonicalFeatureSpecs) {
-		t.Fatalf("states=%d specs=%d", len(states), len(canonicalFeatureSpecs))
+	specs := featurecatalog.Specs()
+	if len(states) != len(specs) {
+		t.Fatalf("states=%d specs=%d", len(states), len(specs))
 	}
-	for _, spec := range canonicalFeatureSpecs {
+	for _, spec := range specs {
 		if spec.Key == "" || spec.DisplayName == "" || spec.Description == "" || spec.Category == "" || spec.EnvVar == "" {
 			t.Fatalf("incomplete spec: %+v", spec)
 		}
-		if got := featureSpecProto(spec, states[spec.Key]); got.GetFeatureKey() != spec.Key {
+		got := featureSpecProto(spec, states[spec.Key])
+		if got.GetFeatureKey() != spec.Key || got.GetParentFeatureKey() != spec.ParentKey {
 			t.Fatalf("projection=%+v", got)
 		}
 	}

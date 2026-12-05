@@ -20,6 +20,7 @@ import type {
 } from "../api/dtos.ts";
 import { clearConsoleReadPrefetches, consoleReadPrefetchTTL, prefetchConsoleRead } from "../api/console-api.ts";
 import { authorizationFailureState, hasCloudTenantAccess } from "./authorization-error.ts";
+import { getRouteDisabledModuleInfo, isPrefetchReadEnabled } from "./feature-modules.ts";
 import {
   clearConsoleViewCache,
   consoleSessionCacheKey,
@@ -309,12 +310,6 @@ export function useConsoleController() {
 
   const isFeatureEnabled = (key: FeatureKey) => runtimeFeatures[key] === true;
 
-  const routeNeedsRuntimeFeatures = (kind: ConsoleRoute["kind"]) =>
-    kind === "customer.overview"
-    || kind === "customer.connections"
-    || kind === "customer.api.usage"
-    || kind === "admin.accounts";
-
   const isRequestCurrent = (generation: number, userId?: string) => generation === requestGeneration.current
     && (!userId || sessionRef.current?.user.id === userId);
 
@@ -532,6 +527,9 @@ export function useConsoleController() {
   };
 
   const loadRoute = async (generation: number, activeSession: AuthSession, activeRoute: ConsoleRoute) => {
+    if (getRouteDisabledModuleInfo(activeRoute, isFeatureEnabled, activeSession.isOperator === true)) {
+      return;
+    }
     switch (activeRoute.kind) {
       case "public.home":
       case "public.login":
@@ -541,17 +539,15 @@ export function useConsoleController() {
       case "customer.agent-detail":
         return;
       case "customer.overview":
-        ensureRuntimeFeatures(activeSession);
         await Promise.all([
-          customerWorkspaceReadCapability.load(),
+          ...(isFeatureEnabled("workspaces_and_agents") ? [customerWorkspaceReadCapability.load()] : []),
           gatewayAccountReadCapability.load(),
-          billingCapability.loadOverview(),
-          customerAnnouncementCapability.load(),
+          ...(isFeatureEnabled("billing_and_receipts") ? [billingCapability.loadOverview()] : []),
+          ...(isFeatureEnabled("announcements") ? [customerAnnouncementCapability.load()] : []),
           loadAccountEntitlements(generation, activeSession)
         ]);
         return;
       case "customer.connections":
-        ensureRuntimeFeatures(activeSession);
         await loadAccountEntitlements(generation, activeSession);
         return;
       case "customer.workspaces":
@@ -570,7 +566,6 @@ export function useConsoleController() {
         await gatewayAccountReadCapability.load();
         return;
       case "customer.api.usage":
-        ensureRuntimeFeatures(activeSession);
         await gatewayUsageCapability.load();
         return;
       case "customer.api.keys":
@@ -578,7 +573,7 @@ export function useConsoleController() {
         return;
       case "customer.billing":
         await Promise.all([
-          customerWorkspaceReadCapability.load(),
+          ...(isFeatureEnabled("workspaces_and_agents") ? [customerWorkspaceReadCapability.load()] : []),
           gatewayAccountReadCapability.load(),
           billingCapability.loadBilling()
         ]);
@@ -587,10 +582,12 @@ export function useConsoleController() {
         await customerAnnouncementCapability.load();
         return;
       case "admin.overview":
-        await Promise.all([loadOperatorOverview(generation, activeSession), operatorAnnouncementCapability.load()]);
+        await Promise.all([
+          loadOperatorOverview(generation, activeSession),
+          ...(isFeatureEnabled("announcements") ? [operatorAnnouncementCapability.load()] : [])
+        ]);
         return;
       case "admin.accounts":
-        ensureRuntimeFeatures(activeSession);
         await operatorAccountCapability.load();
         return;
       case "admin.billing":
@@ -655,6 +652,7 @@ export function useConsoleController() {
           return;
         }
         setAuthStatus("ready");
+        ensureRuntimeFeatures(activeSession);
       } catch (error) {
         if (generation === requestGeneration.current) {
           setIsRefreshing(false);
@@ -710,6 +708,7 @@ export function useConsoleController() {
     const branch = prefetchSession.current ??= new AbortController();
     const foreground = routePrefetchReads[current.path === "/admin" || current.path === "/console" ? `${current.path}/overview` : current.path];
     const eligibleReads = reads.filter((read) => !foreground?.includes(read)
+      && isPrefetchReadEnabled(read, isFeatureEnabled)
       && ((!read.startsWith("/api/v2/workspaces") && !read.startsWith("/api/v2/tenant/")) || hasCloudTenantAccess(activeSession)));
     await Promise.all(eligibleReads.map((read) => prefetchConsoleRead(read, branch.signal)));
   };
@@ -825,7 +824,7 @@ export function useConsoleController() {
     try {
       await Promise.all([
         loadRoute(generation, session, route),
-        ...(routeNeedsRuntimeFeatures(route.kind) ? [refreshRuntimeFeatures()] : [])
+        refreshRuntimeFeatures()
       ]);
     } finally {
       if (generation === requestGeneration.current) {

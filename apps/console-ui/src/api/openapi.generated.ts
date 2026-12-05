@@ -4710,11 +4710,12 @@ export interface components {
             displayName: string;
             description: string;
             /** @enum {string} */
-            category: "billing" | "auth" | "desktop" | "platform";
+            category: "billing" | "workspace" | "auth" | "desktop" | "platform";
             enabled: boolean;
             /** @enum {string} */
             configSource: "unconfigured" | "database" | "env" | "default";
             prerequisiteMet: boolean;
+            parentFeatureKey?: string;
         };
         RuntimeFeaturesResponse: {
             features: {
@@ -4727,11 +4728,12 @@ export interface components {
             displayName: string;
             description: string;
             /** @enum {string} */
-            category: "billing" | "auth" | "desktop" | "platform";
+            category: "billing" | "workspace" | "auth" | "desktop" | "platform";
             enabled: boolean;
             /** @enum {string} */
             configSource: "unconfigured" | "database" | "env" | "default";
             prerequisiteMet: boolean;
+            parentFeatureKey?: string;
             defaultEnabled: boolean;
             envVar: string;
             calls30d: number;

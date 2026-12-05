@@ -80,6 +80,7 @@ test("Cloud 租户管理 orders a Gateway balance change against the Tenant it r
     await page.route("**/api/v2/**", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === "/api/v2/auth/session") return fulfill(route, operatorSession);
+      if (url.pathname === "/api/v2/runtime/features") return fulfill(route, { features: {}, entries: [] });
       if (url.pathname === "/api/v2/admin/tenants" && route.request().method() === "GET") {
         return fulfill(route, { items: [tenant("tenant-alpha", "Alpha customer", "active")] });
       }
@@ -150,6 +151,7 @@ test("Cloud 租户管理 keeps an unconfirmed balance change open instead of cal
     await page.route("**/api/v2/**", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === "/api/v2/auth/session") return fulfill(route, operatorSession);
+      if (url.pathname === "/api/v2/runtime/features") return fulfill(route, { features: {}, entries: [] });
       if (url.pathname === "/api/v2/admin/tenants" && route.request().method() === "GET") {
         return fulfill(route, { items: [tenant("tenant-alpha", "Alpha customer", "active")] });
       }

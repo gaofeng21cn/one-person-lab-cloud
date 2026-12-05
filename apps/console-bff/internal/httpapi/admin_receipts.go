@@ -13,7 +13,7 @@ import (
 	"opl-cloud/packages/contracts/go/owneridentity"
 )
 
-func (s *Server) registerAdminReceiptRoutes(mux *http.ServeMux) {
+func (s *Server) registerAdminReceiptRoutes(mux routeRegistrar) {
 	s.publisherRoute(mux, "GET /api/v2/admin/receipts", owneridentity.Ledger,
 		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTRECEIPTS,
 		api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_RECEIPT, "", nil,

@@ -16,7 +16,7 @@ import (
 // on a Tenant it can name. The Tenant owner owns the read; the BFF only
 // carries the platform administrator's request over the typed client and
 // publishes the owner's answer.
-func (s *Server) registerAdminTenantRoutes(mux *http.ServeMux) {
+func (s *Server) registerAdminTenantRoutes(mux routeRegistrar) {
 	s.publisherRoute(mux, "GET /api/v2/admin/tenants", owneridentity.Tenant, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTTENANTS, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_TENANT, "", nil, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
 		if s.tenant == nil {
 			return nil, status.Error(codes.Unavailable, "tenant owner is not configured")

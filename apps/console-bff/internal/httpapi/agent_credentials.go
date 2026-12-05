@@ -78,7 +78,7 @@ func credentialMetadata(value *api.AgentCredential) agentCredentialMetadata {
 	return out
 }
 
-func (s *Server) registerAgentCredentialRoutes(mux *http.ServeMux) {
+func (s *Server) registerAgentCredentialRoutes(mux routeRegistrar) {
 	mux.HandleFunc("GET /api/v2/agent/connections", s.agentConnectionsPage)
 	for _, pattern := range []string{"GET /api/v2/auth/agent-credentials", "POST /api/v2/auth/agent-credentials", "DELETE /api/v2/auth/agent-credentials/{credentialId}"} {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
@@ -111,7 +111,6 @@ func (s *Server) registerAgentCredentialRoutes(mux *http.ServeMux) {
 				for _, item := range page.GetItems() {
 					items = append(items, credentialMetadata(item))
 				}
-				s.recordFeatureUsage(call, "agent_local_credentials")
 				writeJSON(w, http.StatusOK, map[string]any{"items": items})
 			case http.MethodPost:
 				content, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -140,7 +139,6 @@ func (s *Server) registerAgentCredentialRoutes(mux *http.ServeMux) {
 				// Secret bytes appear only in this explicit authenticated download.
 				// Metadata reads, logs, MCP tool output and the page DOM never include it.
 				w.Header().Set("Content-Disposition", `attachment; filename="opl-cloud-credential.json"`)
-				s.recordFeatureUsage(call, "agent_local_credentials")
 				writeJSON(w, http.StatusCreated, struct {
 					agentCredentialMetadata
 					Credential string `json:"credential"`
@@ -150,7 +148,6 @@ func (s *Server) registerAgentCredentialRoutes(mux *http.ServeMux) {
 					writePublisherIdentityError(w, r, err)
 					return
 				}
-				s.recordFeatureUsage(call, "agent_local_credentials")
 				w.WriteHeader(http.StatusNoContent)
 			}
 		})
