@@ -119,11 +119,11 @@ test("Admin Runtime management uses immutable admission and owner readback only"
       });
       await page.goto(`${server.origin}/admin/system`, { waitUntil: "networkidle" });
       if (!options.member) {
-        await page.getByRole("tab", { name: "Agent 构建 Runtime 目录", exact: true }).click();
+        await page.getByRole("tab", { name: "应用运行基座", exact: true }).click();
       }
-      const panel = page.getByRole("region", { name: "Agent 构建 Runtime 目录", exact: true });
+      const panel = page.getByRole("region", { name: "应用运行基座", exact: true });
       async function fill() {
-        await panel.getByRole("button", { name: "准入新 Runtime 版本" }).click();
+        await panel.getByRole("button", { name: "新增基座版本" }).click();
         await panel.getByLabel("Runtime 名称", { exact: true }).fill(input.name);
         await panel.getByLabel("版本标签", { exact: true }).fill(input.versionLabel);
         await panel.getByText("工程准入参数", { exact: true }).click();
@@ -158,9 +158,9 @@ test("Admin Runtime management uses immutable admission and owner readback only"
         assert.ok(writes[0].key);
         assert.equal(await s.panel.getByRole("row").count(), 3);
         const rows = s.panel.getByRole("row");
-        await rows.nth(1).getByText("查看版本事实", { exact: true }).click();
+        await rows.nth(1).getByText("查看技术详情", { exact: true }).click();
         await rows.nth(1).getByText(originalContract.image.digest, { exact: true }).waitFor();
-        await rows.nth(2).getByText("查看版本事实", { exact: true }).click();
+        await rows.nth(2).getByText("查看技术详情", { exact: true }).click();
         await rows.nth(2).getByText(contract.image.digest, { exact: true }).waitFor();
         assert.equal(await s.panel.getByRole("button", { name: "弃用", exact: true, includeHidden: true }).count(), 2);
         assert.equal(await s.panel.locator(".runtime-versions-mobile").count(), 0);
@@ -172,7 +172,7 @@ test("Admin Runtime management uses immutable admission and owner readback only"
         assert.equal(await mobileList.locator("article").count(), 2);
         assert.equal(await s.panel.getByRole("button", { name: "弃用", exact: true, includeHidden: true }).count(), 2);
         const mobileVersion = mobileList.locator("article").filter({ hasText: input.versionLabel });
-        await mobileVersion.getByText("展开版本事实").click();
+        await mobileVersion.getByText("展开技术详情").click();
         await mobileVersion.getByText(contract.image.digest, { exact: true }).waitFor();
         assert.ok(await mobileList.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
         assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
@@ -193,7 +193,7 @@ test("Admin Runtime management uses immutable admission and owner readback only"
         await s.panel.getByText(/已从 Runtime Control 目录确认新版本/).waitFor();
         assert.equal(s.requests.filter(request => request.method === "POST").length, 1);
         assert.ok(s.requests.filter(request => request.method === "GET").length > readsBeforeRetry);
-        await s.panel.getByRole("button", { name: "准入新 Runtime 版本" }).click();
+        await s.panel.getByRole("button", { name: "新增基座版本" }).click();
         assert.equal(await s.panel.getByLabel("Runtime 名称", { exact: true }).isEnabled(), true);
       } finally { await s.close(); }
     });
@@ -282,8 +282,8 @@ test("Admin Runtime management uses immutable admission and owner readback only"
         await s.panel.getByRole("alert").waitFor();
         assert.equal(await s.panel.getByText(/目录暂无版本/).count(), 0);
         s.recoverList();
-        await s.panel.getByRole("button", { name: "刷新版本目录" }).click();
-        await s.panel.getByText(/Runtime Control 目录暂无版本/).waitFor();
+        await s.panel.getByRole("button", { name: "刷新基座目录" }).click();
+        await s.panel.getByText(/应用运行基座目录暂无版本/).waitFor();
         assert.equal(s.requests.filter(request => request.method !== "GET").length, 0);
       } finally { await s.close(); }
     });

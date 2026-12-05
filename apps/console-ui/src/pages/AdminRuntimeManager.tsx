@@ -57,35 +57,35 @@ export function AdminRuntimeManager({ csrfToken, refreshNonce }: { csrfToken: st
     } catch (error) { setFormError(error instanceof Error ? error.message : "请核对准入字段。"); }
   };
 
-  return <section className="panel" aria-label="Agent 构建 Runtime 目录">
+  return <section className="panel" aria-label="应用运行基座">
     <div className="panel-title">
       <div className="inspector-capability-row__title">
-        <h2>Agent 构建 Runtime 目录</h2>
-        <InfoPopover label="Runtime 目录说明" title="Runtime 准入目录">
-          <p>管理自定义智能体镜像构建获准使用的基础 Runtime 镜像；运行中实例版本由各服务独立报告。</p>
+        <h2>应用运行基座</h2>
+        <InfoPopover label="应用运行基座说明" title="应用运行基座（容器基础镜像）">
+          <p>管理 OMA 自建应用打包所使用的官方容器基础镜像与默认基座版本；已运行实例版本由各服务独立上报。</p>
         </InfoPopover>
       </div>
       <div className="table-actions">
-        <Button busy={controller.loading} disabled={controller.busy} onClick={() => void controller.refresh()} size="sm" variant="outline">刷新版本目录</Button>
-        <Button color="primary" disabled={controller.busy} onClick={() => setAdmitOpen(true)} size="sm"><Plus aria-hidden size={15} />准入新 Runtime 版本</Button>
+        <Button busy={controller.loading} disabled={controller.busy} onClick={() => void controller.refresh()} size="sm" variant="outline">刷新基座目录</Button>
+        <Button color="primary" disabled={controller.busy} onClick={() => setAdmitOpen(true)} size="sm"><Plus aria-hidden size={15} />新增基座版本</Button>
       </div>
     </div>
-    {controller.readError ? <Alert color="danger" description={`目录读取失败：${controller.readError}`} title="Runtime 目录暂不可用" /> : null}
+    {controller.readError ? <Alert color="danger" description={`目录读取失败：${controller.readError}`} title="应用运行基座暂不可用" /> : null}
     <div className="admin-directory-toolbar">
-      <SegmentedControl<RuntimeFilter> ariaLabel="Runtime 版本筛选" options={runtimeFilters} value={filter} onChange={setFilter} />
+      <SegmentedControl<RuntimeFilter> ariaLabel="基座版本筛选" options={runtimeFilters} value={filter} onChange={setFilter} />
     </div>
     {controller.managementResult.error ? <Alert color="danger" title="目录操作未确认" description={controller.managementResult.error} /> : null}
     {controller.managementResult.success ? <div role="status"><Alert color="success" title="目录已更新" description={controller.managementResult.success} /></div> : null}
     {controller.confirmed ? <div role="status"><Alert color="success" description={`已从 Runtime Control 目录确认新版本：${controller.confirmed.name} / ${controller.confirmed.versionLabel}（${controller.confirmed.id}）。`} title="新版本已准入" /></div> : null}
-    {controller.loading && !controller.versions ? <div className="source-loading" role="status"><span className="spinner" />正在读取 Runtime 版本…</div> : null}
+    {controller.loading && !controller.versions ? <div className="source-loading" role="status"><span className="spinner" />正在读取应用运行基座…</div> : null}
     {versions ? versions.length ? !isMobile ? (
-      <div className="table-wrap runtime-versions-desktop" role="region" aria-label="Runtime 版本列表" tabIndex={0}><table className="ops-table">
-        <thead><tr><th>Runtime</th><th>准入状态</th><th>默认构建</th><th>不可变版本</th><th>操作</th></tr></thead>
+      <div className="table-wrap runtime-versions-desktop" role="region" aria-label="应用运行基座列表" tabIndex={0}><table className="ops-table">
+        <thead><tr><th>基座名称 / 版本</th><th>准入状态</th><th>默认基座</th><th>技术详情</th><th>操作</th></tr></thead>
         <tbody>{versions.map(version => <tr key={version.id}>
           <td><strong>{version.name}</strong><small>{version.versionLabel}</small></td>
           <td><Badge color={version.status === "approved" ? "success" : version.status === "revoked" ? "danger" : "warning"}>{({ approved: "已批准", deprecated: "已弃用", revoked: "已撤销" })[version.status]}</Badge></td>
           <td>{version.defaultForNewBuilds ? "当前默认" : "—"}</td>
-          <td><details><summary>查看版本事实</summary><dl className="data-list">
+          <td><details><summary>查看技术详情</summary><dl className="data-list">
             <div><dt>版本 ID</dt><dd className="mono-wrap">{version.id}</dd></div>
             <div><dt>镜像 digest</dt><dd className="mono-wrap">{version.artifactDigest}</dd></div>
             <div><dt>Runtime ABI</dt><dd>{version.runtimeAbiVersion}</dd></div>
@@ -106,11 +106,11 @@ export function AdminRuntimeManager({ csrfToken, refreshNonce }: { csrfToken: st
               <Badge color={version.status === "approved" ? "success" : version.status === "revoked" ? "danger" : "warning"}>{({ approved: "已批准", deprecated: "已弃用", revoked: "已撤销" })[version.status]}</Badge>
             </header>
             <dl className="operator-object-card__facts">
-              <div><dt>默认状态</dt><dd>{version.defaultForNewBuilds ? <Badge color="info">默认构建</Badge> : "—"}</dd></div>
+              <div><dt>默认状态</dt><dd>{version.defaultForNewBuilds ? <Badge color="info">默认基座</Badge> : "—"}</dd></div>
               <div><dt>创建时间</dt><dd>{formatDate(version.createdAt, true)}</dd></div>
             </dl>
             <details>
-              <summary>展开版本事实</summary>
+              <summary>展开技术详情</summary>
               <dl className="data-list">
                 <div><dt>版本 ID</dt><dd className="mono-wrap">{version.id}</dd></div>
                 <div><dt>镜像 digest</dt><dd className="mono-wrap">{version.artifactDigest}</dd></div>
@@ -124,8 +124,8 @@ export function AdminRuntimeManager({ csrfToken, refreshNonce }: { csrfToken: st
           </article>
         ))}
       </div>
-    ) : <div className="empty-panel">{filter === "approved" && controller.versions?.length ? "暂无已批准版本，可切换至全部查看。" : "Runtime Control 目录暂无版本，可点击右上角准入新版本。"}</div> : null}
-    <Modal onClose={() => { if (!controller.busy) setAdmitOpen(false); }} open={admitOpen} title="准入新 Runtime 版本">
+    ) : <div className="empty-panel">{filter === "approved" && controller.versions?.length ? "暂无已批准基座版本，可切换至全部查看。" : "应用运行基座目录暂无版本，可点击右上角新增基座版本。"}</div> : null}
+    <Modal onClose={() => { if (!controller.busy) setAdmitOpen(false); }} open={admitOpen} title="新增应用运行基座版本">
       <div className="runtime-admit-modal">
         <p>填写新版本身份及已有准入材料；完整契约由 Runtime Control 校验。</p>
         <form onSubmit={submit}>

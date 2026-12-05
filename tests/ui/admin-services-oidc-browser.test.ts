@@ -176,7 +176,7 @@ test("Admin services & OIDC page aligns tables, normalizes brand labels, and kee
     await page.waitForURL(/\/console\/overview$/);
 
     await page.goto(`${demo.origin}/admin/services`, { waitUntil: "networkidle" });
-    const panel = page.getByRole("region", { name: "配套服务目录与 OIDC 接入" });
+    const panel = page.getByRole("region", { name: "应用接入与单点登录" });
     await panel.waitFor({ state: "visible" });
 
     // Brand label normalization ("Mailx Web" -> "MailX Web", "Netfleet Cloud" -> "NetFleet Cloud")
@@ -201,7 +201,7 @@ test("Admin services & OIDC page aligns tables, normalizes brand labels, and kee
     await page.locator(".account-band").getByText("3 已启用", { exact: true }).waitFor({ state: "visible" });
 
     // Modal <Select> inside <dialog> #top-layer works cleanly without portal backdrop occlusion
-    await panel.getByRole("button", { name: "注册配套服务" }).click();
+    await panel.getByRole("button", { name: "接入新应用" }).click();
     const serviceDialog = page.locator("dialog.console-modal[open]");
     await serviceDialog.waitFor({ state: "visible" });
     await serviceDialog.getByLabel("服务标识 (service_id)").fill("mailx_mcp");
@@ -215,16 +215,16 @@ test("Admin services & OIDC page aligns tables, normalizes brand labels, and kee
     await snap(page, "02-modal-service.png");
     await serviceDialog.getByRole("button", { name: "保存并即时生效" }).click();
     await panel.getByText(/服务「MailX 远程 MCP」已即时生效/).waitFor({ state: "visible" });
-    await page.locator(".account-band").getByText("已激活", { exact: true }).waitFor({ state: "visible" });
+    await page.locator(".account-band").getByText("已开启", { exact: true }).waitFor({ state: "visible" });
 
     // Switch to OIDC Clients view, verify zero .api-endpoint-row class collision & create confidential client
-    await panel.getByRole("radio", { name: /OAuth 2\.1 \/ OIDC 客户端/ }).click();
+    await panel.getByRole("radio", { name: /登录客户端/ }).click();
     await panel.getByText("MailX Web SSO", { exact: true }).waitFor({ state: "visible" });
     const endpointCollisionCount = await panel.locator(".api-endpoint-row").count();
     assert.equal(endpointCollisionCount, 0, "OIDC table must not reuse .api-endpoint-row layout class");
     await snap(page, "03-desktop-1366-oidc.png", true);
 
-    await panel.getByRole("button", { name: "新增 OIDC 客户端" }).click();
+    await panel.getByRole("button", { name: "新增登录客户端" }).click();
     const clientDialog = page.locator("dialog.console-modal[open]");
     await clientDialog.waitFor({ state: "visible" });
     await clientDialog.getByLabel("Client ID（留空自动生成）").fill("mailx-mcp-confidential");
@@ -245,7 +245,7 @@ test("Admin services & OIDC page aligns tables, normalizes brand labels, and kee
     await page.setViewportSize({ width: 390, height: 844 });
     await panel.locator(".runtime-versions-mobile").waitFor({ state: "visible" });
     await snap(page, "06-mobile-390-oidc.png", true);
-    await panel.getByRole("radio", { name: /配套服务目录/ }).click();
+    await panel.getByRole("radio", { name: /已接入应用/ }).click();
     await page.waitForTimeout(150);
     await snap(page, "07-mobile-390-services.png", true);
     const mobileOverflow = await page.evaluate(() => ({

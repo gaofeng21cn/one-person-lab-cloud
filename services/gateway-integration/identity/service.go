@@ -269,19 +269,19 @@ func (s *Service) Login(ctx context.Context, r *api.LoginRpcRequest) (*api.Sessi
 // so this check does not depend on the per-login credential custody used by
 // personal Key reads. Nothing secret is written to the session table. Anything the Gateway cannot answer
 // fails closed rather than falling back to the row.
-func (s *Service) activeSubject(ctx context.Context, actor string) error {
+func (s *Service) activeSubject(ctx context.Context, actor string) (GatewayIdentity, error) {
 	binding, e := s.userBinding(ctx, actor)
 	if e != nil {
-		return e
+		return GatewayIdentity{}, e
 	}
 	subject, e := s.Gateway.directoryIdentity(ctx, binding.Sub2APIUserID)
 	if e != nil {
-		return e
+		return GatewayIdentity{}, e
 	}
 	if subject.Status != "active" {
-		return status.Error(codes.Unauthenticated, "Gateway identity is no longer active")
+		return GatewayIdentity{}, status.Error(codes.Unauthenticated, "Gateway identity is no longer active")
 	}
-	return nil
+	return subject, nil
 }
 func (s *Service) session(ctx context.Context, ref string) (*api.Session, int64, bool, error) {
 	if isAgentSession(ref) {
@@ -292,15 +292,25 @@ func (s *Service) session(ctx context.Context, ref string) (*api.Session, int64,
 
 func (s *Service) storedSession(ctx context.Context, ref string) (*api.Session, int64, bool, error) {
 	out := &api.Session{}
-	var tenant, role sql.NullString
+	var tenant, tenantName, role sql.NullString
 	var expires time.Time
 	var version int64
-	e := s.DB.QueryRowContext(ctx, `SELECT s.actor_id,s.tenant_id,s.expires_at,COALESCE(s.display_name,s.actor_id),m.role,COALESCE(t.permission_version,0)+1 FROM tenant.sessions s LEFT JOIN tenant.tenants t ON t.id=s.tenant_id LEFT JOIN tenant.tenant_members m ON m.tenant_id=s.tenant_id AND m.actor_id=s.actor_id AND m.revoked_at IS NULL WHERE s.id=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND (s.tenant_id IS NULL OR (t.status='active' AND m.id IS NOT NULL))`, ref).Scan(&out.ActorId, &tenant, &expires, &out.DisplayName, &role, &version)
+	e := s.DB.QueryRowContext(ctx, `SELECT s.actor_id,s.tenant_id,t.name,s.expires_at,COALESCE(s.display_name,s.actor_id),m.role,COALESCE(t.permission_version,0)+1 FROM tenant.sessions s LEFT JOIN tenant.tenants t ON t.id=s.tenant_id LEFT JOIN tenant.tenant_members m ON m.tenant_id=s.tenant_id AND m.actor_id=s.actor_id AND m.revoked_at IS NULL WHERE s.id=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND (s.tenant_id IS NULL OR (t.status='active' AND m.id IS NOT NULL))`, ref).Scan(&out.ActorId, &tenant, &tenantName, &expires, &out.DisplayName, &role, &version)
 	if e != nil {
 		return nil, 0, false, persistence(e)
 	}
-	if e = s.activeSubject(ctx, out.ActorId); e != nil {
+	subject, e := s.activeSubject(ctx, out.ActorId)
+	if e != nil {
 		return nil, 0, false, e
+	}
+	// Prefer the authoritative Sub2API username as the Console display name,
+	// falling back to the tenant name when Sub2API has no distinct username set.
+	if resolvedName := strings.TrimSpace(subject.Username); resolvedName != "" && !strings.EqualFold(resolvedName, strings.TrimSpace(out.DisplayName)) {
+		out.TenantName = proto.String(resolvedName)
+	} else if tenantName.Valid {
+		if fallbackName := strings.TrimSpace(tenantName.String); fallbackName != "" {
+			out.TenantName = proto.String(fallbackName)
+		}
 	}
 	out.ExpiresAt = timestamppb.New(expires)
 	if tenant.Valid {

@@ -117,11 +117,11 @@ func defaultServiceIconKey(serviceID string) string {
 func defaultServiceDescription(serviceID string) string {
 	switch serviceID {
 	case LLMGatewayServiceID:
-		return "Unified multi-provider LLM API gateway and token usage settlement."
+		return "统一多模型 LLM API 网关与用量结算服务。"
 	case LinkRemoteServiceID:
-		return "End-to-end encrypted P2P remote desktop and screen collaboration."
+		return "端到端加密的 P2P 远程桌面与屏幕协作服务。"
 	case LinkRelayServiceID:
-		return "Managed relay and TURN acceleration when direct P2P traversal is blocked."
+		return "直连受限时的托管云端中继与 TURN 加速服务。"
 	default:
 		return ""
 	}

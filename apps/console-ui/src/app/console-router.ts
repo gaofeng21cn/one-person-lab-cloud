@@ -163,7 +163,7 @@ const CANONICAL_STATIC_ROUTE_DEFINITIONS = {
   "/admin/services": {
     kind: "admin.services",
     surface: "admin",
-    title: "服务与 OIDC 接入",
+    title: "应用接入与单点登录",
     requiresSession: true,
     navigationId: "admin.system"
   },

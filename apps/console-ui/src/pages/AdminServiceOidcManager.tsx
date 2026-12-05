@@ -641,26 +641,26 @@ export function AdminServiceOidcManager({
   const operatorClientsCount = clients.length - dcrClientsCount;
 
   return (
-    <section className="panel" aria-label="配套服务目录与 OIDC 接入">
+    <section className="panel" aria-label="应用接入与单点登录">
       <div className="panel-title">
         <div className="panel-title__inline">
-          <h2>配套服务目录与 OAuth 2.1 / OIDC 接入</h2>
-          <InfoPopover label="热更新与受控 DCR 说明" title="零重启运行时目录与受控 DCR">
-            <p>所有服务目录与 OIDC 客户端变更由 CloudIdentity 写入 PostgreSQL，优先级为「数据库覆盖 &gt; 环境变量种子 &gt; 核心默认」，无需发版或重启容器。</p>
-            <p>当任一已启用服务开启受控 RFC 7591 DCR 并配置回调域名白名单时，<code>/.well-known/oauth-authorization-server</code> 将自动广播 <code>/oauth2/register</code> 端点（强制公开客户端 + PKCE S256）。</p>
+          <h2>应用接入与单点登录</h2>
+          <InfoPopover label="应用接入与单点登录说明" title="应用接入与单点登录（OAuth 2.1 / OIDC）">
+            <p>管理哪些生态应用（如 MailX、NetFleet、OPL Link）可以使用 OPL 账号一键登录，以及每项应用默认开放给哪些用户。所有变更即时写入数据库，无需重启服务。</p>
+            <p>当某个已启用应用开启「外部 AI 自助接入（RFC 7591 DCR）」并设置允许的回调域名白名单后，外部 AI 工具（如 Claude、ChatGPT、本地 MCP 客户端）即可自助完成安全的公开客户端注册（强制 PKCE S256）。</p>
           </InfoPopover>
         </div>
         <div className="admin-services-header-actions">
           <Button busy={loading} disabled={busy} onClick={() => void loadAll()} size="sm" variant="outline">
-            <RefreshCw aria-hidden size={15} />刷新配置
+            <RefreshCw aria-hidden size={15} />刷新列表
           </Button>
           {view === "services" ? (
             <Button color="primary" disabled={busy} onClick={openNewServiceModal} size="sm">
-              <Plus aria-hidden size={15} />注册配套服务
+              <Plus aria-hidden size={15} />接入新应用
             </Button>
           ) : (
             <Button color="primary" disabled={busy} onClick={openNewClientModal} size="sm">
-              <Plus aria-hidden size={15} />新增 OIDC 客户端
+              <Plus aria-hidden size={15} />新增登录客户端
             </Button>
           )}
         </div>
@@ -668,30 +668,30 @@ export function AdminServiceOidcManager({
 
       <div className="admin-services-toolbar">
         <SegmentedControl<ManagerView>
-          ariaLabel="服务与客户端视图切换"
+          ariaLabel="应用与登录客户端视图切换"
           onChange={setView}
           options={[
-            { value: "services", label: `配套服务目录 (${services.length})` },
-            { value: "oidc_clients", label: `OAuth 2.1 / OIDC 客户端 (${clients.length})` }
+            { value: "services", label: `已接入应用 (${services.length})` },
+            { value: "oidc_clients", label: `登录客户端 · SSO / MCP (${clients.length})` }
           ]}
           value={view}
         />
         <div className="admin-services-toolbar__meta">
           {view === "oidc_clients" ? (
             <SegmentedControl<ClientSourceFilter>
-              ariaLabel="OIDC 客户端注册来源筛选"
+              ariaLabel="登录客户端来源筛选"
               onChange={setClientSourceFilter}
               options={[
-                { value: "all", label: `全部客户端 (${clients.length})` },
+                { value: "all", label: `全部 (${clients.length})` },
                 { value: "operator", label: `管理员配置 (${operatorClientsCount})` },
-                { value: "dcr", label: `DCR 自助注册 (${dcrClientsCount})` }
+                { value: "dcr", label: `AI 工具自助注册 (${dcrClientsCount})` }
               ]}
               value={clientSourceFilter}
             />
           ) : (
             <Badge color={dcrActiveCount > 0 ? "success" : "secondary"}>
               <span aria-hidden="true" className={`ss-dot ${dcrActiveCount > 0 ? "ss-dot--ok" : "ss-dot--muted"}`} />
-              {dcrActiveCount > 0 ? `RFC 7591 受控 DCR 已激活（${dcrActiveCount} 项服务）` : "RFC 7591 受控 DCR 未启用"}
+              {dcrActiveCount > 0 ? `外部 AI 自助接入已开启（${dcrActiveCount} 项应用）` : "外部 AI 自助接入未开启"}
             </Badge>
           )}
         </div>
@@ -702,12 +702,12 @@ export function AdminServiceOidcManager({
       {actionSuccess ? <div role="status"><Alert color="success" description={actionSuccess} title="配置已即时生效" /></div> : null}
 
       {loading && services.length === 0 && clients.length === 0 ? (
-        <div className="source-loading" role="status"><span className="spinner" />正在读取运行时服务与 OIDC 目录…</div>
+        <div className="source-loading" role="status"><span className="spinner" />正在读取已接入应用与登录客户端…</div>
       ) : view === "services" ? (
         services.length === 0 ? (
-          <div className="empty-panel">当前暂无已注册的配套服务，点击右上角「注册配套服务」即可零重启接入新应用。</div>
+          <div className="empty-panel">当前暂无已接入应用，点击右上角「接入新应用」即可免重启新增。</div>
         ) : !isMobile ? (
-          <div className="table-wrap admin-services-table" role="region" aria-label="配套服务目录列表" tabIndex={0}>
+          <div className="table-wrap admin-services-table" role="region" aria-label="已接入应用列表" tabIndex={0}>
             <table className="ops-table">
               <colgroup>
                 <col className="admin-svc-col-identity" />
@@ -719,11 +719,11 @@ export function AdminServiceOidcManager({
               </colgroup>
               <thead>
                 <tr>
-                  <th scope="col">配套服务</th>
+                  <th scope="col">应用名称</th>
                   <th scope="col">状态 / 来源</th>
-                  <th scope="col">默认准入策略</th>
-                  <th scope="col">服务入口 / Audience</th>
-                  <th scope="col">受控 DCR 白名单</th>
+                  <th scope="col">默认开放范围</th>
+                  <th scope="col">应用地址与令牌标识</th>
+                  <th scope="col">外部 AI 自助接入</th>
                   <th scope="col">操作</th>
                 </tr>
               </thead>
@@ -902,7 +902,7 @@ export function AdminServiceOidcManager({
       ) : filteredClients.length === 0 ? (
         <div className="empty-panel">当前筛选条件下暂无 OIDC 客户端。</div>
       ) : !isMobile ? (
-        <div className="table-wrap admin-oidc-clients-table" role="region" aria-label="OIDC 客户端列表" tabIndex={0}>
+        <div className="table-wrap admin-oidc-clients-table" role="region" aria-label="登录客户端列表" tabIndex={0}>
           <table className="ops-table">
             <colgroup>
               <col className="admin-oidc-col-identity" />
@@ -915,9 +915,9 @@ export function AdminServiceOidcManager({
             <thead>
               <tr>
                 <th scope="col">客户端名称 / Client ID</th>
-                <th scope="col">类型 / 来源 / Scopes</th>
-                <th scope="col">关联服务</th>
-                <th scope="col">允许回调地址 (redirect_uris)</th>
+                <th scope="col">认证方式 / 来源 / 权限范围</th>
+                <th scope="col">关联应用</th>
+                <th scope="col">允许回调地址</th>
                 <th scope="col">状态 / 最近活跃</th>
                 <th scope="col">操作</th>
               </tr>
@@ -1115,7 +1115,7 @@ export function AdminServiceOidcManager({
 
       <Modal
         className="modal admin-service-modal"
-        description="写入 CloudIdentity 数据库覆盖配置，立即对令牌签发、客户控制台与受控 DCR 生效。"
+        description="配置应用的基本信息、默认开放范围及外部 AI 工具自助接入白名单，保存后立即生效，无需重启。"
         footer={
           <>
             <Button disabled={busy} onClick={() => setServiceModalOpen(false)} type="button" variant="outline">取消</Button>
@@ -1124,7 +1124,7 @@ export function AdminServiceOidcManager({
         }
         onClose={() => { if (!busy) setServiceModalOpen(false); }}
         open={serviceModalOpen}
-        title={serviceForm.editingExisting ? `编辑配套服务 · ${serviceForm.serviceId}` : "注册新配套服务"}
+        title={serviceForm.editingExisting ? `编辑接入应用 · ${serviceForm.serviceId}` : "接入新应用"}
       >
         <form className="runtime-admit-modal" id="admin-service-form" onSubmit={(e) => void submitServiceForm(e)}>
           <fieldset disabled={busy}>
@@ -1289,7 +1289,7 @@ export function AdminServiceOidcManager({
 
       <Modal
         className="modal admin-service-modal"
-        description="绑定配套服务后将继承该服务的账号准入策略；机密客户端仅存储 SHA-256 摘要，明文密钥仅在创建或轮换时展示一次。"
+        description="用于为网页应用或外部 AI 工具配置单点登录（OAuth 2.1 / OIDC）回调地址与密钥；绑定应用后将自动继承其账号开放策略。"
         footer={
           <>
             <Button disabled={busy} onClick={() => setClientModalOpen(false)} type="button" variant="outline">取消</Button>
@@ -1298,7 +1298,7 @@ export function AdminServiceOidcManager({
         }
         onClose={() => { if (!busy) setClientModalOpen(false); }}
         open={clientModalOpen}
-        title={clientForm.editingExisting ? `编辑 OIDC 客户端 · ${clientForm.clientId}` : "新增 OAuth 2.1 / OIDC 客户端"}
+        title={clientForm.editingExisting ? `编辑登录客户端 · ${clientForm.clientId}` : "新增登录客户端（SSO / MCP）"}
       >
         <form className="runtime-admit-modal" id="admin-oidc-client-form" onSubmit={(e) => void submitClientForm(e)}>
           <fieldset disabled={busy}>

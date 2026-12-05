@@ -86,8 +86,8 @@ type SystemDomainTab = "health" | "runtime" | "services" | "announcements";
 
 const systemDomainTabs: ReadonlyArray<TabItem<SystemDomainTab>> = [
   { id: "health", label: "服务健康" },
-  { id: "runtime", label: "Agent 构建 Runtime 目录" },
-  { id: "services", label: "服务与 OIDC 接入" },
+  { id: "runtime", label: "应用运行基座" },
+  { id: "services", label: "应用接入与单点登录" },
   { id: "announcements", label: "平台公告" }
 ];
 
@@ -473,7 +473,7 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
       <section className="account-band">
         <div className="account-band-copy">
           <h2>系统状态与公告</h2>
-          <p>统一管理服务探活、Agent 构建 Runtime 准入目录与全平台公告发布。</p>
+          <p>统一管理服务健康、OMA 应用运行基座、应用接入授权与平台公告发布。</p>
         </div>
       </section>
       <Tabs
@@ -530,23 +530,23 @@ function ServicesPage({ controller }: { controller: ConsoleController }) {
       <section className="account-band">
         <div className="account-band-copy">
           <h2>系统状态</h2>
-          <p>零重启管理配套服务准入目录、OAuth 2.1 / OIDC 客户端与受控动态注册（RFC 7591）。</p>
+          <p>统一管理生态应用的单点登录权限、默认开放范围，以及外部 AI 工具自助接入（保存即生效，无需重启）。</p>
         </div>
         <div className="band-metrics">
           <Metric
-            label="配套服务目录"
-            note={summary.ready ? `共 ${formatCount(summary.totalServices)} 项服务` : "实时目录"}
+            label="已接入应用"
+            note={summary.ready ? `共 ${formatCount(summary.totalServices)} 项应用` : "实时目录"}
             value={summary.ready ? `${formatCount(summary.enabledServices)} 已启用` : "读取中"}
           />
           <Metric
-            label="OIDC 客户端"
-            note={summary.ready ? `管理员 ${formatCount(summary.totalClients - summary.dcrClients)} · DCR ${formatCount(summary.dcrClients)}` : "SSO 与 MCP"}
+            label="登录客户端"
+            note={summary.ready ? `管理员 ${formatCount(summary.totalClients - summary.dcrClients)} · AI 自助 ${formatCount(summary.dcrClients)}` : "SSO 与 MCP"}
             value={summary.ready ? `${formatCount(summary.activeClients)} 有效` : "读取中"}
           />
           <Metric
-            label="受控 DCR"
-            note={summary.ready ? (summary.dcrServices > 0 ? `${formatCount(summary.dcrServices)} 项开放白名单` : "默认全部关闭") : "RFC 7591"}
-            value={summary.ready ? (summary.dcrServices > 0 ? "已激活" : "未启用") : "读取中"}
+            label="外部 AI 自助接入"
+            note={summary.ready ? (summary.dcrServices > 0 ? `${formatCount(summary.dcrServices)} 项开放白名单` : "默认全部关闭") : "受控 DCR"}
+            value={summary.ready ? (summary.dcrServices > 0 ? "已开启" : "未开启") : "读取中"}
           />
         </div>
       </section>
