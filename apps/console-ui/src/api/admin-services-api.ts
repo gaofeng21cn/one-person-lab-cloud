@@ -100,12 +100,36 @@ export interface OperatorOidcClientDeleteDTO {
   tombstoned: boolean;
 }
 
+const BRAND_TOKEN_LABELS: Readonly<Record<string, string>> = {
+  llm: "LLM",
+  mcp: "MCP",
+  oidc: "OIDC",
+  oauth: "OAuth",
+  api: "API",
+  sso: "SSO",
+  ui: "UI",
+  ai: "AI",
+  dns: "DNS",
+  vpn: "VPN",
+  pkce: "PKCE",
+  dcr: "DCR",
+  turn: "TURN",
+  p2p: "P2P",
+  opl: "OPL",
+  mailx: "MailX",
+  netfleet: "NetFleet"
+};
+
 export function formatDynamicServiceLabel(
   serviceId: string,
   displayName?: string
 ): string {
   const trimmedName = displayName?.trim();
-  if (trimmedName) return trimmedName;
+  if (trimmedName) {
+    return trimmedName
+      .replace(/\bMailx\b/g, "MailX")
+      .replace(/\bNetfleet\b/g, "NetFleet");
+  }
   const normalized = serviceId.trim();
   if (!normalized) return "未命名服务";
   return normalized
@@ -113,8 +137,8 @@ export function formatDynamicServiceLabel(
     .filter(Boolean)
     .map((part) => {
       const lower = part.toLowerCase();
-      if (["llm", "mcp", "oidc", "oauth", "api", "sso", "ui", "ai"].includes(lower)) {
-        return lower.toUpperCase();
+      if (BRAND_TOKEN_LABELS[lower]) {
+        return BRAND_TOKEN_LABELS[lower];
       }
       return lower.charAt(0).toUpperCase() + lower.slice(1);
     })

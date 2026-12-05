@@ -311,6 +311,66 @@ export async function routeCloudConsole(page: Page, options: CloudConsoleOptions
     if (path === "/api/v2/operator/software-packages" && method === "GET") {
       return json(cloudSource({ configured: true, items: [] }));
     }
+    if (path === "/api/v2/operator/services" && method === "GET") {
+      return json({
+        items: [
+          {
+            serviceId: "llm_gateway",
+            displayName: "LLM Gateway",
+            description: "Unified OpenAI/Anthropic compatible inference gateway.",
+            defaultOrigin: "",
+            audience: "opl-gateway",
+            admissionMode: "active_gateway_default_with_overrides",
+            homepageUrl: "",
+            iconKey: "cpu",
+            showInConsole: true,
+            allowDcr: false,
+            dcrAllowedRedirectHosts: [],
+            enabled: true,
+            sortOrder: 10,
+            configSource: "core_default"
+          },
+          {
+            serviceId: "mailx_web",
+            displayName: "Mailx Web",
+            description: "Companion webmail and remote MCP access.",
+            defaultOrigin: "https://mailx.example.invalid",
+            audience: "mailx-web",
+            admissionMode: "active_gateway_default_with_overrides",
+            homepageUrl: "https://mailx.example.invalid",
+            iconKey: "mail",
+            showInConsole: true,
+            allowDcr: true,
+            dcrAllowedRedirectHosts: ["claude.ai", "127.0.0.1"],
+            enabled: true,
+            sortOrder: 40,
+            configSource: "env_seed"
+          }
+        ]
+      });
+    }
+    if (path === "/api/v2/operator/oidc-clients" && method === "GET") {
+      return json({
+        items: [
+          {
+            clientId: "mailx-web",
+            displayName: "Mailx Web SSO",
+            redirectUris: ["https://mailx.example.invalid/api/v1/auth/oidc/callback"],
+            scopes: ["openid", "profile", "email", "offline_access"],
+            serviceId: "mailx_web",
+            public: false,
+            registrationSource: "operator",
+            enabled: true,
+            configSource: "env_seed",
+            hasClientSecret: true,
+            lastUsedAt: fetchedAt
+          }
+        ]
+      });
+    }
+    if (path === "/api/v2/admin/system/update-status" && method === "GET") {
+      return json({ currentVersion: "v0.1.55", updateAvailable: false });
+    }
     if (path === "/api/v2/admin/tenants" && method === "GET") {
       return json(cloudSource({ items: [], total: 0, nextCursor: undefined }));
     }

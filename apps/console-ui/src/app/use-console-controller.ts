@@ -70,6 +70,7 @@ const routePrefetchReads: Readonly<Record<string, readonly string[]>> = {
   "/admin/resources": ["/api/v2/operator/workspaces?page=1&pageSize=20"],
   "/admin/receipts": ["/api/v2/admin/receipts?limit=30"],
   "/admin/announcements": ["/api/v2/operator/announcements?page=1&pageSize=20"],
+  "/admin/services": ["/api/v2/operator/services?includeDisabled=true", "/api/v2/operator/oidc-clients?includeDisabled=true"],
   "/admin/tenants": ["/api/v2/admin/tenants"],
   "/admin/system": ["/api/v2/operator/health"],
   "/console/overview": ["/api/v2/workspaces?limit=100", "/api/v2/wallet", "/api/v2/announcements?page=1&pageSize=3", "/api/v2/account/entitlements", "/api/v2/tenant/transactions?limit=5", "/api/v2/tenant/transactions/trend"],

@@ -507,12 +507,47 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
 }
 
 function ServicesPage({ controller }: { controller: ConsoleController }) {
+  const [summary, setSummary] = useState<{
+    ready: boolean;
+    totalServices: number;
+    enabledServices: number;
+    totalClients: number;
+    activeClients: number;
+    dcrClients: number;
+    dcrServices: number;
+  }>({
+    ready: false,
+    totalServices: 0,
+    enabledServices: 0,
+    totalClients: 0,
+    activeClients: 0,
+    dcrClients: 0,
+    dcrServices: 0
+  });
+
   return (
     <section className="admin-dashboard" data-slide="A-SVC-01">
       <section className="account-band">
         <div className="account-band-copy">
-          <h2>系统状态与服务接入</h2>
-          <p>动态管理配套服务目录、RFC 7591 受控动态客户端注册（DCR）回调白名单与 OAuth 2.1 / OIDC 客户端。</p>
+          <h2>系统状态</h2>
+          <p>零重启管理配套服务准入目录、OAuth 2.1 / OIDC 客户端与受控动态注册（RFC 7591）。</p>
+        </div>
+        <div className="band-metrics">
+          <Metric
+            label="配套服务目录"
+            note={summary.ready ? `共 ${formatCount(summary.totalServices)} 项服务` : "实时目录"}
+            value={summary.ready ? `${formatCount(summary.enabledServices)} 已启用` : "读取中"}
+          />
+          <Metric
+            label="OIDC 客户端"
+            note={summary.ready ? `管理员 ${formatCount(summary.totalClients - summary.dcrClients)} · DCR ${formatCount(summary.dcrClients)}` : "SSO 与 MCP"}
+            value={summary.ready ? `${formatCount(summary.activeClients)} 有效` : "读取中"}
+          />
+          <Metric
+            label="受控 DCR"
+            note={summary.ready ? (summary.dcrServices > 0 ? `${formatCount(summary.dcrServices)} 项开放白名单` : "默认全部关闭") : "RFC 7591"}
+            value={summary.ready ? (summary.dcrServices > 0 ? "已激活" : "未启用") : "读取中"}
+          />
         </div>
       </section>
       <Tabs
@@ -533,6 +568,7 @@ function ServicesPage({ controller }: { controller: ConsoleController }) {
           csrfToken={controller.session.csrfToken}
           key={`${controller.session.user.id}:${controller.session.csrfToken}`}
           onCopyText={controller.copyText}
+          onSummaryChange={setSummary}
           refreshNonce={controller.refreshNonce}
         />
       ) : null}

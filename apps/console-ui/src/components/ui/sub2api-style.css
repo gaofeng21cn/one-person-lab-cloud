@@ -3915,3 +3915,96 @@ table {
   }
 }
 
+/* ==========================================================================
+   Dialog Top-Layer Select, Segmented Stability & Admin Panel Inset Polish
+   ========================================================================== */
+
+.console-select--native {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.console-native-select--custom {
+  min-height: var(--control-size-md);
+  height: var(--control-size-md);
+  padding: 0 2.25rem 0 0.75rem;
+  appearance: none;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.console-segmented [class*="_SegmentedControlThumb_"] {
+  display: none;
+}
+
+.console-segmented [role="radio"] {
+  border: 1px solid transparent;
+}
+
+.panel > [role="status"] {
+  display: block;
+  margin: var(--space-4) var(--space-panel-x);
+}
+
+.panel > [role="status"] > .console-alert,
+.panel > [role="status"] > .ui-alert {
+  width: 100%;
+  margin: 0;
+}
+
+.panel > .empty-panel {
+  padding: 28px var(--space-panel-x);
+  color: var(--color-text-secondary);
+  font-size: var(--font-text-sm);
+  line-height: 1.6;
+}
+
+.panel > .runtime-versions-mobile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: var(--space-4) var(--space-panel-x);
+}
+
+body .account-band:not(.global-slide):not(:has(.band-metrics)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+body .account-band:not(.global-slide) .account-band-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+body .account-band:not(.global-slide) .account-band-copy > p {
+  grid-column: 1 / -1;
+  max-width: 72ch;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-text-xs);
+  line-height: 1.5;
+}
+
+body .account-band:not(.global-slide):has(.band-metrics) .account-band-copy > p {
+  max-width: 36ch;
+}
+
+.topbar-title > div {
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+}
+
+@media (max-width: 520px) {
+  body .topbar h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .topbar-actions .admin-version-wrap {
+    display: none;
+  }
+}
+

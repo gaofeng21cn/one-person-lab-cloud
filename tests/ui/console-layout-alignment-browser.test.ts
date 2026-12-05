@@ -28,6 +28,7 @@ const ROUTES: Array<{ path: string; admin?: boolean }> = [
   { path: "/admin/resources", admin: true },
   { path: "/admin/receipts", admin: true },
   { path: "/admin/system", admin: true },
+  { path: "/admin/services", admin: true },
   { path: "/admin/announcements", admin: true }
 ];
 

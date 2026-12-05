@@ -73,8 +73,16 @@ func humanizeServiceID(serviceID string) string {
 			continue
 		}
 		switch strings.ToLower(part) {
-		case "llm", "mcp", "oidc", "oauth", "api", "sso", "ui", "ai", "dns", "vpn":
-			out = append(out, strings.ToUpper(part))
+		case "llm", "mcp", "oidc", "oauth", "api", "sso", "ui", "ai", "dns", "vpn", "pkce", "dcr", "turn", "p2p", "opl":
+			if strings.EqualFold(part, "oauth") {
+				out = append(out, "OAuth")
+			} else {
+				out = append(out, strings.ToUpper(part))
+			}
+		case "mailx":
+			out = append(out, "MailX")
+		case "netfleet":
+			out = append(out, "NetFleet")
 		default:
 			runes := []rune(strings.ToLower(part))
 			runes[0] = []rune(strings.ToUpper(string(runes[0])))[0]

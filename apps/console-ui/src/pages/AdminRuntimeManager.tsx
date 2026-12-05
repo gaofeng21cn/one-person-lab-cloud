@@ -71,7 +71,9 @@ export function AdminRuntimeManager({ csrfToken, refreshNonce }: { csrfToken: st
       </div>
     </div>
     {controller.readError ? <Alert color="danger" description={`目录读取失败：${controller.readError}`} title="Runtime 目录暂不可用" /> : null}
-    <SegmentedControl<RuntimeFilter> ariaLabel="Runtime 版本筛选" options={runtimeFilters} value={filter} onChange={setFilter} />
+    <div className="admin-directory-toolbar">
+      <SegmentedControl<RuntimeFilter> ariaLabel="Runtime 版本筛选" options={runtimeFilters} value={filter} onChange={setFilter} />
+    </div>
     {controller.managementResult.error ? <Alert color="danger" title="目录操作未确认" description={controller.managementResult.error} /> : null}
     {controller.managementResult.success ? <div role="status"><Alert color="success" title="目录已更新" description={controller.managementResult.success} /></div> : null}
     {controller.confirmed ? <div role="status"><Alert color="success" description={`已从 Runtime Control 目录确认新版本：${controller.confirmed.name} / ${controller.confirmed.versionLabel}（${controller.confirmed.id}）。`} title="新版本已准入" /></div> : null}

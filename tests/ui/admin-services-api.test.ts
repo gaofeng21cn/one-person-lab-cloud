@@ -22,9 +22,12 @@ const response = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json" }
   });
 
-test("formatDynamicServiceLabel prefers explicit displayName and humanizes snake_case service IDs", () => {
+test("formatDynamicServiceLabel prefers explicit displayName, normalizes brand casing, and humanizes snake_case service IDs", () => {
   assert.equal(formatDynamicServiceLabel("mailx_mcp", "MailX 远程 MCP"), "MailX 远程 MCP");
-  assert.equal(formatDynamicServiceLabel("mailx_mcp", "   "), "Mailx MCP");
+  assert.equal(formatDynamicServiceLabel("mailx_web", "Mailx Web"), "MailX Web");
+  assert.equal(formatDynamicServiceLabel("companion_mesh", "Netfleet Cloud"), "NetFleet Cloud");
+  assert.equal(formatDynamicServiceLabel("mailx_mcp", "   "), "MailX MCP");
+  assert.equal(formatDynamicServiceLabel("opl_turn_p2p"), "OPL TURN P2P");
   assert.equal(formatDynamicServiceLabel("llm_gateway"), "LLM Gateway");
   assert.equal(formatDynamicServiceLabel("custom_sso_ui"), "Custom SSO UI");
   assert.equal(formatDynamicServiceLabel(""), "未命名服务");
@@ -139,7 +142,8 @@ test("Wave 1 UI de-hardcoding guard: zero hardcoded companion service IDs across
     "app/use-operator-account-controller.ts",
     "components/admin/AdminAccountInspector.tsx",
     "pages/DesktopCapabilitiesPage.tsx",
-    "pages/AdminPages.tsx"
+    "pages/AdminPages.tsx",
+    "pages/AdminServiceOidcManager.tsx"
   ];
   for (const rel of guardedFiles) {
     const src = readFileSync(path.join(uiRoot, rel), "utf8");
