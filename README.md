@@ -82,17 +82,17 @@ Workspace purchases; self-service customer payment and top-up remain deferred.
 <details>
   <summary><strong>Implementation and runtime adapter details</strong></summary>
 
-- **Console, domain services, and wallet adapters**: Cloud-identity
-  authentication, Workspace, Publisher, and Serve delivery flows route through
-  `Console BFF` to their respective domain services, while shared
-  Gateway/Billing panels and legacy Workspace paths retain Control Plane
-  adapters. External wallet authority (`Sub2API`) remains the owner of
-  spendable balance, API keys, and usage records; see
+- **Stateless Console BFF, 10 In-Process Go Owners & Wallet Authority**:
+  Authentication, Workspace, Quote, Publisher/Build, Serve delivery, Billing,
+  and Operator workflows route through the stateless `Console BFF` (`/api/v2/*`)
+  to the 10 isolated domain owners composed inside `opl-cloud` (legacy
+  `services/control-plane` is retired). External wallet authority (`Sub2API`)
+  remains the owner of spendable balance and usage records; see
   [architecture](docs/architecture.md) and [current capability](docs/status.md).
-- **Local Linux Workspace provider (`local-docker`)**: The repository includes a
-  `local-docker` Workspace provider for supported Linux hosts. It requires
-  Workspace storage on a dedicated `ext4`/`XFS` mount with project quota enabled
-  and fails readiness when the host cannot enforce it.
+- **Serverless & Local Workspace Providers (`tencent-tke-serverless`, `local-docker`)**:
+  `Fabric` supports Tencent TKE Super Node pure-container workspaces (with
+  whole-day stop-refund and verified COS cold archiving) as well as a
+  `local-docker` Linux provider enforcing `ext4`/`XFS` project quotas.
 
 </details>
 
@@ -130,9 +130,9 @@ Agent when an Agent is selected, while prior deployments remain history.
 
 `one-person-lab-cloud` is the single OPL Cloud product and implementation
 repository. It owns the public vision, target architecture, whitepaper, roadmap,
-Console UI/BFF, Capability, Build, Runtime Control, Workspace, Resource Catalog,
-Serve, Gateway Integration/CloudIdentity, Fabric, Ledger, retained Control Plane
-paths, machine contracts, portable installation assets, GHCR images, GitHub
+Console UI/BFF, the 10 domain owners (Capability, Build, Runtime Control,
+Workspace, Resource Catalog, Serve, Gateway/CloudIdentity, Fabric, Ledger),
+machine contracts, portable 3-container installation assets, GHCR images, GitHub
 Releases, and reusable provider adapters. `opl-cloud` remains the short identifier
 for npm packages, images, binaries, services, namespaces, environment variables,
 and runner labels; it is not a second repository.
@@ -140,10 +140,9 @@ and runner labels; it is not a second repository.
 Concrete deployment instances (for example, hosted production deployments) own
 their domains, cloud/cluster selection, enabled subset of Cloud-defined plans,
 production environments and secrets, deployment workflows, image pins,
-rollback, and receipts. Cloud Resource Catalog owns the extracted plans and
-versioned pricing policies; Control Plane retains its legacy price catalog for
-existing callers, and instances cannot override pricing independently. Each
-instance consumes an immutable Cloud product SHA and image digest without
+rollback, and receipts. Cloud Resource Catalog is the sole owner of plans and
+versioned pricing policies; instances cannot override pricing independently.
+Each instance consumes an immutable Cloud product SHA and image digest without
 copying product source.
 A design, contract, generated artifact, passing test, or published image does
 not prove that an instance is deployed or ready.
@@ -177,7 +176,7 @@ one-person-lab-cloud/
   docs/                Product, implementation, planning, and provenance docs
   packages/contracts/  Current machine contracts
   scripts/             Whitepaper build and publication-request wrappers
-  services/            Domain owners and retained Control Plane paths
+  services/            10 isolated Go domain owners and shared PostgreSQL/mTLS helpers
   tools/               Local, product-release, and reusable verification tools
 ```
 

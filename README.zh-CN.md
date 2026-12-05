@@ -38,7 +38,8 @@ OPL Cloud 把这些环节留在同一条 OPL 工作链中：
 - 让审批、用量、来源、审阅和后续入口始终与原项目相连；
 - 把专业判断留给相应的领域智能体和人类负责人。
 
-OPL Cloud 是 OPL 产品体系中的第四层，仍在持续实现中。`OPL Base` 提供 Framework 宿主，`OPL App` 提供本地工作台，`OPL Packages` 提供可安装能力，OPL Cloud 则补上在线工作空间、账户治理、托管资源、协作和智能体服务。OPL Cloud 只引用这些产品各自维护的权威信息，不替代 OPL Base，不代替各仓库发布软件包，也不取得 Framework 或 Studio 各自限定的宿主权限。
+OPL Cloud 是稳定 OPL 生态体系中的第四层：
+`OPL Base` 提供 Framework 宿主，`OPL App` 提供本地工作台，`OPL Packages` 提供可安装专业能力，OPL Cloud 则补齐在线工作空间、账户治理、托管算力存储、协作与智能体服务交付。OPL Cloud 只消费各层各自维护的权威引用，不替代 OPL Base，不代替各包仓库发布制品，也不越界获取 Framework 或 Studio 宿主权限。
 
 ## 产品模型
 
@@ -51,21 +52,23 @@ OPL Cloud 是 OPL 产品体系中的第四层，仍在持续实现中。`OPL Bas
 | 数据、工具与算力 | **OPL Fabric** | 提供连接、计算、存储、运行环境和执行适配器 |
 | 证据连续性 | **OPL Ledger** | 保存回执、来源、审阅记录和继续工作的引用 |
 
-各软件包仓库维护自己的稳定身份、能力、入口和精确发布版本；配置好的原生载体负责实际安装、更新、移除以及最新的可调用状态。OPL Framework 只负责发现、载体委托、软件包状态汇总和通用执行语义；OPL Runway 负责调用与会话的执行生命周期；领域智能体继续负责专业策略、质量结论、产物和交付。OPL Cloud 使用这些权威信息，但不复制另一套事实。
+各软件包仓库维护自身的稳定身份、能力、入口和精确发布版本；配置好的原生载体负责实际安装、更新、移除及实时可调用性回读。OPL Framework 负责发现、载体委托、软件包状态投影与共享执行语义；OPL Runway 负责调用与会话执行生命周期；领域智能体继续持有专业策略、质量结论、产物与交付权威。OPL Cloud 消费这些权威引用，不建立竞争性的第二事实源。
 
-## 当前聚焦
+## 当前聚焦与运行时底座
 
-当前公开 Beta 聚焦于提供精简的 **OPL Console**，用于管理在线工作空间（Workspace）、账户额度/余额与用量，并通过同一条工作空间链交付默认的 **OPL App** 工作台（及其原生界面），或交付已构建并发布的 **Agent** 服务。公开 Beta 流程支持零余额注册、管理员充值和受控购买；客户自助支付与充值仍属后续范围。
+当前聚焦于提供精简统一的 **OPL Console**，一站式管理在线工作空间（Workspace）、账户额度/余额、运行时服务目录与用量，并通过同一条工作空间链交付默认 **OPL App** 工作台或已构建发布的标准 **Agent** 服务（支持零余额注册、管理员钱包调账与三档按日封顶 Serverless 关机退费；客户在线自助充值通道属后续扩展）。
 
 <details>
-  <summary><strong>实现与运行时适配器细节</strong></summary>
+  <summary><strong>实现架构与运行时算力适配器细节</strong></summary>
 
-- **Console、领域服务与钱包适配器**：Cloud 身份模式的认证、工作空间、Publisher 与 Serve 交付链路经由 `Console BFF` 访问各自领域服务，共用的 Gateway/Billing 面板及旧版工作空间路径仍保留 Control Plane 适配器；外部钱包权威（`Sub2API`）继续持有可用余额、API Key 与用量记录。详见[架构与职责边界](docs/architecture.md)和[当前状态](docs/status.md)。
-- **本地 Linux 工作空间适配器（`local-docker`）**：当前源码已包含适用于 Linux 主机的 `local-docker` 工作空间适配器，要求工作空间存储位于启用项目配额（project quota）的独立 `ext4`/`XFS` 挂载点上；主机条件不满足时会明确失败，不会假装配额已经生效。
+- **无状态 Console BFF、单二进制 10-Owner 组合后端与钱包权威**：
+  身份鉴权、工作空间生命周期、报价与升降配、Publisher 构建、Serve 交付、原生账单及运营治理统一经无状态 `Console BFF`（`/api/v2/*`）路由至单二进制 `opl-cloud` 内的 10 个数据库角色物理隔离 Go 领域 Owner（历史 `services/control-plane` 已彻底退役清零）。外部钱包权威（`Sub2API`）继续持有可用余额与模型计费明细；详见[架构与职责边界](docs/architecture.md)和[当前状态](docs/status.md)。
+- **Serverless 纯容器与本地 Linux 适配器（`tencent-tke-serverless`、`local-docker`）**：
+  `Fabric` 同时支持腾讯云 TKE 超级节点按需纯容器工作空间（含整日关机退费、24h 热保留与 SHA-256 校验 COS 冷归档）以及面向 Linux 主机的 `local-docker` 适配器（强制校验独立 `ext4`/`XFS` 挂载点的 project quota 配额隔离，不满足时显式拒绝就绪）。
 
 </details>
 
-源码能力、公开版本和具体部署实例是三个不同层次。可移植的 OPL Cloud 产品发布版本与部署包统一发布于 [GitHub Releases](https://github.com/gaofeng21cn/one-person-lab-cloud/releases)，各具体实例拥有独立的配置与部署证据。请从[当前状态](docs/status.md)了解已经验证的能力，从[安装说明](docs/installation.md)了解公开版本与部署边界，从[架构说明](docs/architecture.md)了解职责划分，从[路线图](docs/roadmap.md)了解仍未闭合的端到端结果。
+源码能力、公开产品发布版本（Product Release）与具体生产实例分属三个独立证据层。可移植的 OPL Cloud 发布包托管于 [GitHub Releases](https://github.com/gaofeng21cn/one-person-lab-cloud/releases)，各具体部署实例独立维护配置与验收回执。请查阅[当前状态](docs/status.md)了解已验证能力，[安装说明](docs/installation.md)了解发布与部署边界，[架构说明](docs/architecture.md)了解模块归属，[路线图](docs/roadmap.md)了解尚未闭环的验收事项。
 
 ## 一条连续的工作链
 
@@ -78,15 +81,13 @@ OPL Cloud 是 OPL 产品体系中的第四层，仍在持续实现中。`OPL Bas
 -> 服务成熟后，通过 OPL Serve 发布精确的智能体版本
 ```
 
-每个账户可以拥有零个或多个相互独立的 OPL Workspace。每个工作空间都有自己的稳定身份、访问地址、运行环境、资源绑定、账期、凭据和回执。OPL Cloud 不在产品层设置固定数量上限，但每次创建仍要满足余额、服务商容量、额度和策略要求。每个工作空间至多有一个当前应用选择，其交付与访问状态由 Serve 持有；选择 Agent 时，API、嵌入组件和托管界面访问同一个当前 Agent，旧部署只作为历史保留。
+每个账户可拥有零个或多个相互独立的 OPL Workspace，各自具备稳定身份、访问地址、运行环境、资源绑定、账期、凭据和回执。每个工作空间至多绑定一个当前应用选择，由 Serve 持有访问门禁与路由状态；选择 Agent 时，API、嵌入组件与托管界面指向同一当前版本，历史部署保留为可追溯记录。
 
-## 仓库边界
+## 仓库与实例边界
 
-`one-person-lab-cloud` 是 OPL Cloud 唯一的产品与实现仓库，负责公开愿景、目标架构、白皮书、路线图、Console UI/BFF、Capability、Build、Runtime Control、Workspace、Resource Catalog、Serve、Gateway Integration/CloudIdentity、Fabric、Ledger、保留的 Control Plane 路径、机器合同、通用安装资产、GHCR 镜像、GitHub Release 和可复用的服务商适配器。`opl-cloud` 仍是 npm 包、镜像、二进制、服务、命名空间、环境变量和运行器标签中的短名称，不代表另一个仓库。
+`one-person-lab-cloud` 是 OPL Cloud 唯一的产品与实现仓库，持有公开愿景、目标架构、白皮书、路线图、Console UI/BFF、全部 10 个 Go 领域 Owner（Capability、Build、Runtime Control、Workspace、Resource Catalog、Serve、Gateway/CloudIdentity、Fabric、Ledger）、机器契约、可移植三容器部署模板、GHCR 镜像、GitHub Releases 与可复用算力适配器。`opl-cloud` 为二进制、镜像、包名与环境变量的统一短标识，并非另一仓库。
 
-具体的部署实例（例如托管生产部署）各自负责其域名、云平台与集群选型、启用的 OPL Cloud 套餐子集、生产环境与密钥、部署流程、镜像摘要固定、回滚和回执。已抽取的套餐与版本化价格策略由 OPL Cloud Resource Catalog 持有，Control Plane 为原有调用者保留旧价格目录；部署实例不能自行改价。各实例只使用不可变的 OPL Cloud 源码提交标识和镜像摘要，不复制产品源码或运行时代码。
-
-设计、合同、生成物、测试通过或镜像发布，都不能单独证明某个实例已经部署并可用。能力、健康、安全、账单、发布和验收结论，必须分别读取相应的实现、机器合同、运行结果和负责人回执。[路线图](docs/roadmap.md)只负责记录尚未完成的 OPL Cloud 结果和下一步，不是运行状态看板。
+具体部署实例各自持有域名、云集群选型、启用的套餐子集、生产环境变量与密钥、部署工作流、镜像摘要锁定、回滚和回执。套餐定义与版本化定价策略唯一归属 Cloud `Resource Catalog`，部署实例不可私自篡改价格。任何设计、契约、单测或镜像发布本身都不自动证明生产实例已上线就绪；未闭环事项统一归口于[路线图](docs/roadmap.md)。
 
 ## 从这里开始
 
@@ -105,22 +106,19 @@ OPL Cloud 是 OPL 产品体系中的第四层，仍在持续实现中。`OPL Bas
 
 ```text
 one-person-lab-cloud/
-  apps/                Console 用户界面和 Console BFF
-  assets/              公开品牌资源与用户路径图片
+  apps/                Console 前端界面与无状态 Console BFF
+  assets/              公开品牌资源与用户旅程示意图
+  cmd/opl-cloud/       单二进制多模块组合入口与运维 CLI
   contracts/           白皮书产物配置
-  deploy/              通用安装资产和可复用适配器模板
-  docs/                产品、实现架构、规划和历史文档
-  packages/contracts/  当前机器合同
-  scripts/             白皮书构建和发布请求脚本
-  services/            领域服务和保留的 Control Plane 路径
-  tools/               本地验证、产品发布和通用验证工具
+  deploy/              可移植三容器编排与算力适配器模板
+  docs/                产品、实现架构、规划和历史决策文档
+  packages/contracts/  Protobuf 与 OpenAPI 机器契约
+  scripts/             白皮书构建与发布辅助脚本
+  services/            10 个数据库角色隔离的 Go 领域 Owner 与共享库
+  tools/               本地门禁、边界校验与生产资格验证工具
 ```
 
-技术文档统一从[文档索引](docs/README.md)进入。产品目标、当前实现、实例配置和外部权威信息必须保持清晰分层，不能再建立第二套 Cloud 当前事实。
-
-### 参与开发
-
-提交拉取请求前请阅读[贡献指南](CONTRIBUTING.md)。`main` 分支由严格的 `validate` 汇总检查和已解决的审阅对话保护；生产与部署结论仍需分别通过对应的授权和证据门槛。
+技术文档统一从[文档索引](docs/README.md)进入。提交拉取请求前请阅读[贡献指南](CONTRIBUTING.md)。
 
 ### 最小检查
 
@@ -132,6 +130,6 @@ npm run build
 git diff --check
 ```
 
-白皮书构建只能证明产物已经正确渲染。正式发布还必须经过批准的工作流，并对公开文件逐字节回读；具体边界见[白皮书交付证据](docs/delivery/whitepapers/README.md)。
+白皮书构建仅验证本地渲染；正式发布须经过受控工作流与公开逐字节回读，详见[白皮书交付证据](docs/delivery/whitepapers/README.md)。
 
 </details>
