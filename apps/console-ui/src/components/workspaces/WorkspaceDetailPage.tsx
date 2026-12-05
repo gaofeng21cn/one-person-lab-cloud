@@ -116,7 +116,22 @@ function WorkspaceOwnerDetailPage({ controller }: { controller: WorkspaceDetailC
         {activeTab === "overview" ? <>
           <WorkspaceServerlessLifecyclePanel onRefresh={controller.refreshCurrentPage} onWorkspaceChanged={controller.refreshCurrentPage} session={controller.session} workspace={detail} />
           <WorkspaceApplicationCredentialsPanel session={controller.session} workspaceId={detail.id} />
-          {controller.session && detail.state === "active" ? <NativeDefaultAppUpgrade actorId={controller.session.user.id} csrfToken={controller.session.csrfToken} onUpgraded={controller.refreshCurrentPage} workspaceId={detail.id} /> : null}
+          {controller.session && detail.state === "active" ? (
+            <NativeDefaultAppUpgrade
+              actorId={controller.session.user.id}
+              csrfToken={controller.session.csrfToken}
+              initialCapabilityVersionId={new URLSearchParams(window.location.search).get("deployCapabilityVersionId") || undefined}
+              onUpgraded={async () => {
+                const url = new URL(window.location.href);
+                if (url.searchParams.has("deployCapabilityVersionId")) {
+                  url.searchParams.delete("deployCapabilityVersionId");
+                  window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+                }
+                await controller.refreshCurrentPage();
+              }}
+              workspaceId={detail.id}
+            />
+          ) : null}
           <section className="panel workspace-technical-panel"><details className="workspace-technical-details"><summary><span>技术详情</span><ChevronDown aria-hidden size={16} /></summary><div className="workspace-technical-details__body">
             <dl className="data-list">
               <div><dt>工作空间编号</dt><dd><code>{detail.id}</code></dd></div>

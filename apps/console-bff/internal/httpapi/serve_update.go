@@ -2,17 +2,22 @@ package httpapi
 
 import (
 	"context"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/proto"
 	"net/http"
 	contracts "opl-cloud/packages/contracts/go"
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/owneridentity"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 type ServeUpdateCommander interface {
 	UpdateWorkspaceVersion(context.Context, string, *api.UpdateWorkspaceVersionRequest) (*api.Operation, error)
+}
+
+type ServeRollbackCommander interface {
+	RollbackWorkspace(context.Context, string, *api.RollbackWorkspaceRequest) (*api.Operation, error)
 }
 
 func registerServeUpdateRoute(mux *http.ServeMux, reader ServeDeliveryReader, identity IdentityReader) {
@@ -41,5 +46,21 @@ func registerServeUpdateRoute(mux *http.ServeMux, reader ServeDeliveryReader, id
 				return nil, status.Error(codes.Unavailable, "Serve update owner is not configured")
 			}
 			return commander.UpdateWorkspaceVersion(r.Context(), r.PathValue("workspaceId"), input)
+		})
+
+	s.publisherRoute(mux, "POST /api/v2/workspaces/{workspaceId}/rollback", owneridentity.Serve,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ROLLBACKWORKSPACE,
+		api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, "workspaceId",
+		func() proto.Message { return &api.RollbackWorkspaceRequest{} },
+		func(r *http.Request, _ *api.CallContext, body proto.Message) (proto.Message, error) {
+			input := body.(*api.RollbackWorkspaceRequest)
+			if input.GetTargetDeploymentId() == "" || input.GetExpectedCurrentAgentDeploymentId() == "" {
+				return nil, status.Error(codes.InvalidArgument, "target deployment and expected current deployment are required")
+			}
+			commander, ok := reader.(ServeRollbackCommander)
+			if !ok || commander == nil {
+				return nil, status.Error(codes.Unavailable, "Serve rollback owner is not configured")
+			}
+			return commander.RollbackWorkspace(r.Context(), r.PathValue("workspaceId"), input)
 		})
 }

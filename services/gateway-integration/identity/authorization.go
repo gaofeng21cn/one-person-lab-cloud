@@ -628,8 +628,11 @@ func (s *Service) grantOwner(owner api.OwnerEnum, accepted api.AuthorizationActi
 		}
 		return s.BuildCommit, accepted, buildActions
 	case api.OwnerEnum_OWNER_ENUM_SERVE:
-		if accepted == api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATEWORKSPACEVERSION {
+		switch accepted {
+		case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATEWORKSPACEVERSION:
 			return s.ServeCommit, accepted, serveUpdateActions
+		case api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ROLLBACKWORKSPACE:
+			return s.ServeCommit, accepted, serveRollbackActions
 		}
 	case api.OwnerEnum_OWNER_ENUM_WORKSPACE:
 		switch accepted {
@@ -691,11 +694,13 @@ func validWorkspacePlanChangeCommit(actual *api.OwnerCommitEvidence, d *api.Auth
 	return false
 }
 
-// A Serve update owns a new deployment, while the interactive authorization
-// names the original Workspace. Its continuation is exactly that Workspace and
-// the one accepted application version, never the deployment ID as a Workspace.
+// A Serve replacement (version switch or rollback) owns a new deployment, while
+// the interactive authorization names the original Workspace. Its continuation is
+// exactly that Workspace and the one accepted application version, never the
+// deployment ID as a Workspace.
 func validServeUpdateCommit(e *api.OwnerCommitEvidence) bool {
-	if e.GetAcceptedAction() != api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATEWORKSPACEVERSION ||
+	if (e.GetAcceptedAction() != api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATEWORKSPACEVERSION &&
+		e.GetAcceptedAction() != api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ROLLBACKWORKSPACE) ||
 		e.GetAuthorizationResource().GetKind() != api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE ||
 		e.GetAuthorizationResource().GetId() == "" || len(e.GetContinuationResources()) != 2 {
 		return false

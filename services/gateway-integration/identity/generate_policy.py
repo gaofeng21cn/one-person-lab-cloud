@@ -115,6 +115,20 @@ for action in serve_update:
  if action in serve_update_supported:
   lines.append(f'api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_{action.upper()},')
 lines += ['}']
+serve_rollback_supported = {
+ 'listRuntimeVersions', 'acquireReference', 'bindReference',
+ 'releaseReference', 'observeResources',
+}
+serve_rollback = api['x-accepted-operation-actions']['rollback_workspace']
+missing_rollback = serve_rollback_supported - set(serve_rollback)
+if missing_rollback:
+ raise ValueError(f'Serve rollback continuations missing from canonical workflow: {sorted(missing_rollback)}')
+lines += ['', '// serveRollbackActions is the implemented subset of rollback_workspace.',
+          'var serveRollbackActions = []api.AuthorizationActionEnum{']
+for action in serve_rollback:
+ if action in serve_rollback_supported:
+  lines.append(f'api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_{action.upper()},')
+lines += ['}']
 out=Path(__file__).with_name('policy_generated.go')
 out.write_text('\n'.join(lines)+'\n')
 # The generated tables are committed source, so emit them already formatted;

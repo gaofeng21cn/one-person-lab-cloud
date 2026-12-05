@@ -2,24 +2,36 @@ package clients
 
 import (
 	"context"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/metadata"
-	"google.golang.org/protobuf/proto"
 	"net"
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/owneridentity"
 	"testing"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestServeUpdateTransportPreservesTypedSourceAndAuthority(t *testing.T) {
 	call := &api.CallContext{ActorId: "actor-original", SessionId: proto.String("session-original"), IdempotencyKey: "upgrade-original", AuthorizationContextId: "serve-update-authority", Scope: &api.AuthorizationScope{Scope: &api.AuthorizationScope_Tenant{Tenant: &api.TenantScope{TenantId: "tenant-original"}}}}
 	body := &api.UpdateWorkspaceVersionRequest{ExpectedCurrentAgentDeploymentId: "dep-original", ApplicationSelection: &api.WorkspaceApplicationSelection{Kind: api.WorkspaceApplicationSelectionKindEnum_WORKSPACE_APPLICATION_SELECTION_KIND_ENUM_OPL_APP, RuntimeVersionId: proto.String("runtime-next")}}
-	called := false
+	rollbackBody := &api.RollbackWorkspaceRequest{TargetDeploymentId: "dep-prev", ExpectedCurrentAgentDeploymentId: "dep-original"}
+	called := 0
 	server := grpc.NewServer(grpc.UnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, _ grpc.UnaryHandler) (any, error) {
-		called = true
-		input, ok := req.(*api.UpdateWorkspaceVersionRpcRequest)
-		if !ok || info.FullMethod != api.ServeProductService_UpdateWorkspaceVersion_FullMethodName || input.GetWorkspaceId() != "ws_1042" || !proto.Equal(input.GetContext(), call) || !proto.Equal(input.GetBody(), body) {
-			t.Errorf("forwarded %s %v", info.FullMethod, req)
+		called++
+		switch info.FullMethod {
+		case api.ServeProductService_UpdateWorkspaceVersion_FullMethodName:
+			input, ok := req.(*api.UpdateWorkspaceVersionRpcRequest)
+			if !ok || input.GetWorkspaceId() != "ws_1042" || !proto.Equal(input.GetContext(), call) || !proto.Equal(input.GetBody(), body) {
+				t.Errorf("forwarded %s %v", info.FullMethod, req)
+			}
+		case api.ServeProductService_RollbackWorkspace_FullMethodName:
+			input, ok := req.(*api.RollbackWorkspaceRpcRequest)
+			if !ok || input.GetWorkspaceId() != "ws_1042" || !proto.Equal(input.GetContext(), call) || !proto.Equal(input.GetBody(), rollbackBody) {
+				t.Errorf("forwarded %s %v", info.FullMethod, req)
+			}
+		default:
+			t.Errorf("unexpected method %s", info.FullMethod)
 		}
 		md, _ := metadata.FromIncomingContext(ctx)
 		if values := md.Get(owneridentity.PeerHeader); len(values) != 1 || values[0] != owneridentity.ConsoleBFF.String() {
@@ -40,7 +52,11 @@ func TestServeUpdateTransportPreservesTypedSourceAndAuthority(t *testing.T) {
 	}
 	defer client.Close()
 	result, err := client.UpdateWorkspaceVersion(WithCallContext(context.Background(), call), "ws_1042", body)
-	if err != nil || !called || result.GetOperationId() != "op-original" {
-		t.Fatalf("result=%v err=%v called=%v", result, err, called)
+	if err != nil || called != 1 || result.GetOperationId() != "op-original" {
+		t.Fatalf("result=%v err=%v called=%d", result, err, called)
+	}
+	rollbackResult, err := client.RollbackWorkspace(WithCallContext(context.Background(), call), "ws_1042", rollbackBody)
+	if err != nil || called != 2 || rollbackResult.GetOperationId() != "op-original" {
+		t.Fatalf("rollback=%v err=%v called=%d", rollbackResult, err, called)
 	}
 }

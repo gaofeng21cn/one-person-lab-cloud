@@ -18,7 +18,7 @@ func refusePendingReplacement(ctx context.Context, q rowQueryer, workspace, oper
 	var pending bool
 	err := q.QueryRowContext(ctx, `SELECT
  EXISTS(SELECT 1 FROM serve.agent_deployments d JOIN serve.agent_runtime_instances i ON i.deployment_id=d.id WHERE d.workspace_id=$1 AND d.previous_deployment_id IS NOT NULL AND d.status IN ('queued','deploying','verifying','rolling_back','needs_attention','failed') AND i.status <> 'terminated')
- OR EXISTS(SELECT 1 FROM serve.operations o WHERE o.kind='update_workspace' AND o.id<>$2 AND o.status<>'succeeded' AND o.accepted_input->'request'->>'workspace_id'=$1 AND NOT EXISTS(SELECT 1 FROM serve.agent_deployments d WHERE d.operation_id=o.id))`, workspace, operation).Scan(&pending)
+ OR EXISTS(SELECT 1 FROM serve.operations o WHERE o.kind IN ('update_workspace','rollback_workspace') AND o.id<>$2 AND o.status NOT IN ('succeeded','failed','cancelled') AND o.accepted_input->'request'->>'workspace_id'=$1 AND NOT EXISTS(SELECT 1 FROM serve.agent_deployments d WHERE d.operation_id=o.id))`, workspace, operation).Scan(&pending)
 	if err != nil {
 		return dbError(err)
 	}
@@ -42,14 +42,18 @@ func (s *Service) replacementRefusal(ctx context.Context, operation string, caus
 	return cause
 }
 
-// An accepted update exists before its first reference claim. Identity reads
+// An accepted replacement exists before its first reference claim. Identity reads
 // this committed owner evidence to issue the existing, bounded operation grant.
 func (s *Service) acceptReplacementTx(ctx context.Context, tx *sql.Tx, plan *replacementPlan, current *currentDelivery, operationID string) error {
 	var tenant string
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(o.tenant_id,'') FROM serve.agent_deployments d JOIN serve.operations o ON o.id=d.operation_id WHERE d.id=$1`, current.DeploymentID).Scan(&tenant); err != nil {
 		return dbError(err)
 	}
-	deployment := stableID("dep_", tenant, plan.workspaceID, plan.call.GetActorId(), plan.call.GetIdempotencyKey())
+	deployment := plan.deploymentID
+	if deployment == "" {
+		deployment = stableID("dep_", tenant, plan.workspaceID, plan.call.GetActorId(), plan.call.GetIdempotencyKey())
+	}
+	plan.deploymentID = deployment
 	plan.accepted = true
 	accepted, err := replacementAcceptedInput(*plan, deployment, current.ResourceSetID, current.DataAttachment)
 	if err != nil {
@@ -96,6 +100,10 @@ func restoreAcceptedReplacement(input replacementInput, plan *replacementPlan) e
 	if err != nil || descriptorHash != request.GetDeploymentDescriptorDigest() || (descriptor.GetApplicationSelection() != nil && !proto.Equal(descriptor.GetApplicationSelection(), selection)) || !proto.Equal(descriptor.GetArtifact(), request.GetArtifact()) {
 		return status.Error(codes.DataLoss, "accepted replacement descriptor identity mismatch")
 	}
+	if plan.descriptor != nil && !proto.Equal(plan.descriptor, descriptor) {
+		return status.Error(codes.AlreadyExists, "replacement input differs from its original command")
+	}
+	plan.deploymentID = request.GetDeploymentId()
 	plan.descriptor, plan.descriptorDigest, plan.descriptorRef = descriptor, descriptorHash, request.GetDeploymentDescriptorObjectRef()
 	plan.inherited, plan.exclusive, plan.compatibility, plan.accepted = predecessor, input.ExclusiveWriter, input.Compatibility, true
 	return nil
@@ -106,7 +114,7 @@ func (s *Service) replacementContinuation(ctx context.Context, plan replacementP
 		return nil, status.Error(codes.Unavailable, "accepted-operation grant issuer is unavailable")
 	}
 	var deployment string
-	if err := s.DB.QueryRowContext(ctx, `SELECT resource_id FROM serve.operations WHERE id=$1 AND kind='update_workspace'`, replacementOperationID(plan)).Scan(&deployment); err != nil {
+	if err := s.DB.QueryRowContext(ctx, `SELECT resource_id FROM serve.operations WHERE id=$1 AND kind IN ('update_workspace','rollback_workspace')`, replacementOperationID(plan)).Scan(&deployment); err != nil {
 		return nil, dbError(err)
 	}
 	evidence, _, err := s.ownerEvidence(ctx, deployment)

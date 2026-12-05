@@ -391,6 +391,15 @@ func (c *Clients) UpdateWorkspaceVersion(ctx context.Context, workspaceID string
 	return c.serve.UpdateWorkspaceVersion(ctx, &api.UpdateWorkspaceVersionRpcRequest{Context: CallContext(ctx), WorkspaceId: workspaceID, Body: body})
 }
 
+// RollbackWorkspace forwards the caller's authorized, idempotent rollback
+// command unchanged to Serve.
+func (c *Clients) RollbackWorkspace(ctx context.Context, workspaceID string, body *api.RollbackWorkspaceRequest) (*api.Operation, error) {
+	if c.serve == nil {
+		return nil, fmt.Errorf("serve: %w", ErrUpstreamUnconfigured)
+	}
+	return c.serve.RollbackWorkspace(ctx, &api.RollbackWorkspaceRpcRequest{Context: CallContext(ctx), WorkspaceId: workspaceID, Body: body})
+}
+
 // Deployment reads one Serve-owned deployment attempt for one Workspace.
 func (c *Clients) Deployment(ctx context.Context, workspaceID, deploymentID string) (*api.Deployment, error) {
 	if c.serve == nil {

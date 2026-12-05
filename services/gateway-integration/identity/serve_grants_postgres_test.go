@@ -389,3 +389,93 @@ func TestServeUpdateGrantCloseoutPostgres(t *testing.T) {
 		})
 	}
 }
+
+func TestServeRollbackAcceptedGrantPostgres(t *testing.T) {
+	s, db, client, _ := system(t)
+	raw, _ := login(t, client)
+	session := owneridentity.SessionReference(raw)
+	request := &api.AuthorizationRequest{
+		Scope:         &api.AuthorizationScope{Scope: &api.AuthorizationScope_Tenant{Tenant: &api.TenantScope{TenantId: "tenant-test"}}},
+		ActorId:       "101",
+		SessionId:     &session,
+		AudienceOwner: api.OwnerEnum_OWNER_ENUM_SERVE,
+		Action:        api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ROLLBACKWORKSPACE,
+		Resource:      &api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, Id: proto.String("workspace-original")},
+		RequestId:     "rollback-workspace",
+	}
+	decision, err := s.AuthorizeAction(ownerservice.WithPeerOwner(t.Context(), owneridentity.ConsoleBFF), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := &api.OwnerCommitEvidence{
+		Owner:                  api.OwnerEnum_OWNER_ENUM_SERVE,
+		OperationId:            "serve-rollback-original",
+		ResourceId:             "deployment-rollback",
+		AcceptedInputDigest:    "sha256:" + strings.Repeat("b", 64),
+		CommittedVersion:       1,
+		AcceptedAt:             timestamppb.Now(),
+		AuthorizationContextId: decision.GetAuthorizationContextId(),
+		ActorId:                request.ActorId,
+		Scope:                  request.Scope,
+		AcceptedAction:         request.Action,
+		AuthorizationResource:  request.Resource,
+		ContinuationResources: []*api.AuthorizationResource{
+			{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_VERSION, Id: proto.String("runtime-prev")},
+			proto.Clone(request.Resource).(*api.AuthorizationResource),
+		},
+	}
+	reader := &serveUpdateCommitReader{actual: proof}
+	const token = "isolated-tenant-serve-rollback-token-0001"
+	server, err := ownerservice.NewServer(ownerservice.Config{Owner: owneridentity.Serve, TLS: owneridentity.TLSConfig{AllowInsecureLocal: true}, Peers: map[owneridentity.Service]string{owneridentity.Tenant.Service(): token}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = server.Register(func(g *grpc.Server) { api.RegisterOwnerCommitReadbackServer(g, reader) }); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = server.ServeOn(listener) }()
+	t.Cleanup(server.Stop)
+	options, err := (owneridentity.TLSConfig{AllowInsecureLocal: true}).DialOptions(owneridentity.Tenant.Service(), owneridentity.Serve.Service(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := grpc.NewClient(listener.Addr().String(), options...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	s.ServeCommit = api.NewOwnerCommitReadbackClient(conn)
+
+	allowed := []api.AuthorizationActionEnum{
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTRUNTIMEVERSIONS,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_OBSERVERESOURCES,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ACQUIREREFERENCE,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_BINDREFERENCE,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RELEASEREFERENCE,
+	}
+	grant, err := s.IssueAcceptedOperationGrant(ownerservice.WithPeerOwner(t.Context(), owneridentity.Serve.Service()), &api.AcceptedOperationGrantRequest{
+		AuthorizationContextId: decision.GetAuthorizationContextId(),
+		OwnerCommitEvidence:    proto.Clone(proof).(*api.OwnerCommitEvidence),
+		AllowedActions:         allowed,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if grant.GetAcceptedAction() != api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ROLLBACKWORKSPACE || grant.GetResourceId() != "deployment-rollback" {
+		t.Fatalf("unexpected rollback grant: %v", grant)
+	}
+	for _, action := range allowed {
+		req, peer := serveContinuation(grant, action)
+		if req.Resource.GetKind() == api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_VERSION {
+			req.Resource.Id = proto.String("runtime-prev")
+		}
+		if _, err := s.AuthorizeAction(ownerservice.WithPeerOwner(t.Context(), peer), req); err != nil {
+			t.Fatalf("rollback continuation %v denied: %v", action, err)
+		}
+	}
+	_ = db
+}

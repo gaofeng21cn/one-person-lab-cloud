@@ -402,7 +402,7 @@ func migrateLegacyReplacementState(ctx context.Context, tx *sql.Tx, operationID 
 
 func (s *Service) restoreReplacementSource(ctx context.Context, plan *replacementPlan) (bool, error) {
 	var accepted []byte
-	err := s.DB.QueryRowContext(ctx, `SELECT accepted_input FROM serve.operations WHERE id=$1 AND kind='update_workspace'`, replacementOperationID(*plan)).Scan(&accepted)
+	err := s.DB.QueryRowContext(ctx, `SELECT accepted_input FROM serve.operations WHERE id=$1 AND kind=$2`, replacementOperationID(*plan), plan.kind).Scan(&accepted)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, dbError(err)
 	}

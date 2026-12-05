@@ -19099,6 +19099,11 @@ x-accepted-operation-actions:
   - releaseReference
   - appendReceipt
   rollback_workspace:
+  - listRuntimeVersions
+  - observeResources
+  - acquireReference
+  - bindReference
+  - releaseReference
   - fenceRouteEpoch
   - rollbackRoute
   - observeRoute

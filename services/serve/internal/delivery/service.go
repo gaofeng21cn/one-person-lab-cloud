@@ -251,6 +251,14 @@ func ConfigureWithEnv(server *ownerservice.Server, database *ownerservice.Databa
 		}
 		go service.RunLedgerDelivery(deliveryCtx)
 	}
+	if service.Runtime != nil && service.Resources != nil && service.References != nil && service.Identity != nil {
+		replacementCtx, cancel := context.WithCancel(context.Background())
+		if err := server.TrackCloser(deliveryCanceler{cancel: cancel}); err != nil {
+			cancel()
+			return err
+		}
+		go service.RunReplacementDriver(replacementCtx, defaultReplacementSweepInterval)
+	}
 	return service.Register(server)
 }
 

@@ -494,7 +494,7 @@ func (s *Service) ownerEvidence(ctx context.Context, deployment string) (*api.Ow
 		return nil, "", status.Error(codes.DataLoss, "invalid persisted reservation evidence")
 	}
 	e := &api.OwnerCommitEvidence{Owner: api.OwnerEnum_OWNER_ENUM_SERVE, OperationId: op, ResourceId: deployment, AcceptedInputDigest: in.Digest, CommittedVersion: 1, AcceptedAt: timestamppb.New(created), ActorId: in.Actor, Scope: &scope, AcceptedAction: api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_RESERVERUNTIME, AuthorizationResource: &api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, Id: proto.String(req.WorkspaceId)}, ContinuationResources: []*api.AuthorizationResource{{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_VERSION, Id: proto.String(req.CapabilityVersionId)}}}
-	if kind == "update_workspace" {
+	if kind == "update_workspace" || kind == "rollback_workspace" {
 		var input replacementInput
 		if json.Unmarshal(accepted, &input) != nil {
 			return nil, "", status.Error(codes.DataLoss, "invalid persisted replacement evidence")
@@ -504,6 +504,9 @@ func (s *Service) ownerEvidence(ctx context.Context, deployment string) (*api.Ow
 				return nil, "", status.Error(codes.DataLoss, "accepted replacement deployment identity mismatch")
 			}
 			plan := replacementPlan{kind: kind, call: &api.CallContext{ActorId: in.Actor, Scope: &scope}, workspaceID: req.GetWorkspaceId(), expectedCurrent: input.ExpectedCurrent, capabilityVersionID: req.GetApplicationSelection().GetCapabilityVersionId(), runtimeVersionID: req.GetApplicationSelection().GetRuntimeVersionId()}
+			if plan.capabilityVersionID == "" {
+				plan.capabilityVersionID = req.GetCapabilityVersionId()
+			}
 			if err := restoreAcceptedReplacement(input, &plan); err != nil {
 				return nil, "", err
 			}
@@ -514,7 +517,13 @@ func (s *Service) ownerEvidence(ctx context.Context, deployment string) (*api.Ow
 		if version == "" {
 			version = req.GetCapabilityVersionId()
 		}
+		if version == "" {
+			version = req.GetApplicationSelection().GetCapabilityVersionId()
+		}
 		e.AcceptedAction = api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPDATEWORKSPACEVERSION
+		if kind == "rollback_workspace" {
+			e.AcceptedAction = api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ROLLBACKWORKSPACE
+		}
 		e.ContinuationResources = []*api.AuthorizationResource{
 			{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_VERSION, Id: proto.String(version)},
 			{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_WORKSPACE, Id: proto.String(req.GetWorkspaceId())},

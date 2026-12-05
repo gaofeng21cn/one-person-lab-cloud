@@ -2,7 +2,8 @@ import { ChevronLeft, LockKeyhole, Plus, Rocket } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { getJson } from "../api/console-api.ts";
-import type { AuthSession } from "../api/dtos.ts";
+import type { AuthSession, WorkspaceOwnerDTO } from "../api/dtos.ts";
+import { listWorkspaceOwnerRows } from "../api/workspaces-api.ts";
 import { hasCloudTenantAccess, isPermissionDeniedError } from "../app/authorization-error.ts";
 import {
   consoleSessionCacheKey,
@@ -12,7 +13,7 @@ import {
 } from "../app/console-read-cache.ts";
 import type { CustomerConsoleRoute } from "../app/console-router.ts";
 import { presentAgentStatus } from "../app/workspace-experience-model.ts";
-import { Alert, Badge, Button } from "../components/ui/index.ts";
+import { Alert, Badge, Button, Modal } from "../components/ui/index.ts";
 import "./agents.css";
 
 type Package = {
@@ -193,8 +194,31 @@ function AgentDetail({ route, controller }: { route: AgentDetailRoute; controlle
   const [loading, setLoading] = useState(!initialDetail);
   const [error, setError] = useState("");
   const [restricted, setRestricted] = useState(false);
+  const [deployModalTarget, setDeployModalTarget] = useState<{ capabilityVersionId: string; versionLabel: string } | null>(null);
+  const [activeWorkspaces, setActiveWorkspaces] = useState<WorkspaceOwnerDTO[] | null>(null);
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState("");
+  const [workspacesLoading, setWorkspacesLoading] = useState(false);
+  const [workspacesError, setWorkspacesError] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const tenantAllowed = controller.session === undefined || hasCloudTenantAccess(controller.session);
+
+  const openDeployToWorkspaceModal = (capabilityVersionId: string, versionLabel?: string) => {
+    setDeployModalTarget({ capabilityVersionId, versionLabel: versionLabel || capabilityVersionId });
+    setWorkspacesError("");
+    if (activeWorkspaces !== null) return;
+    setWorkspacesLoading(true);
+    void listWorkspaceOwnerRows().then((rows) => {
+      const running = rows.filter((row) => row.status === "active");
+      setActiveWorkspaces(running);
+      if (running.length > 0) {
+        setSelectedWorkspaceId(running[0]!.id);
+      }
+    }).catch((reason: unknown) => {
+      setWorkspacesError(reason instanceof Error ? reason.message : "暂时无法读取运行中的工作空间列表");
+    }).finally(() => {
+      setWorkspacesLoading(false);
+    });
+  };
 
   const load = () => {
     abortRef.current?.abort();
@@ -315,9 +339,18 @@ function AgentDetail({ route, controller }: { route: AgentDetailRoute; controlle
                 <div className="agent-version__actions">
                   <Badge color={deployable ? "success" : "secondary"}>{deployable ? "版本已可部署" : "暂不可部署"}</Badge>
                   {deployable && capability ? (
-                    <Button color="primary" onClick={() => controller.navigate(`/console/workspaces/new?capabilityVersionId=${encodeURIComponent(capability.id)}`)} size="sm">
-                      <Rocket aria-hidden size={14} />创建工作空间
-                    </Button>
+                    <>
+                      <Button
+                        onClick={() => openDeployToWorkspaceModal(capability.id, version.versionLabel)}
+                        size="sm"
+                        variant="outline"
+                      >
+                        部署到已有工作空间
+                      </Button>
+                      <Button color="primary" onClick={() => controller.navigate(`/console/workspaces/new?capabilityVersionId=${encodeURIComponent(capability.id)}`)} size="sm">
+                        <Rocket aria-hidden size={14} />创建工作空间
+                      </Button>
+                    </>
                   ) : null}
                 </div>
               </div>
@@ -331,6 +364,74 @@ function AgentDetail({ route, controller }: { route: AgentDetailRoute; controlle
         </div>
       </section>
     </>}
+    <Modal
+      className="console-confirm-modal"
+      footer={
+        <>
+          <Button onClick={() => setDeployModalTarget(null)} variant="outline">取消</Button>
+          {activeWorkspaces && activeWorkspaces.length === 0 && deployModalTarget ? (
+            <Button
+              color="primary"
+              onClick={() => {
+                const capId = deployModalTarget.capabilityVersionId;
+                setDeployModalTarget(null);
+                controller.navigate(`/console/workspaces/new?capabilityVersionId=${encodeURIComponent(capId)}`);
+              }}
+            >
+              新建工作空间并部署
+            </Button>
+          ) : (
+            <Button
+              color="primary"
+              disabled={!selectedWorkspaceId || !deployModalTarget}
+              onClick={() => {
+                if (!selectedWorkspaceId || !deployModalTarget) return;
+                const capId = deployModalTarget.capabilityVersionId;
+                setDeployModalTarget(null);
+                controller.navigate(`/console/workspaces/${encodeURIComponent(selectedWorkspaceId)}?deployCapabilityVersionId=${encodeURIComponent(capId)}`);
+              }}
+            >
+              前往部署
+            </Button>
+          )}
+        </>
+      }
+      onClose={() => setDeployModalTarget(null)}
+      open={deployModalTarget !== null}
+      title="部署到已有工作空间"
+    >
+      <div style={{ display: "grid", gap: 12 }}>
+        <p className="console-confirm-description">
+          选择要运行 <strong>{agent?.name || "智能体"} · {deployModalTarget?.versionLabel}</strong> 的工作空间。切换后原工作空间的独立域名、持久化数据与 OPL Gateway 计费绑定保持不变。
+        </p>
+        {workspacesLoading ? <div className="source-loading" role="status"><span className="spinner" />正在读取运行中的工作空间…</div> : null}
+        {workspacesError ? <Alert color="warning" description={workspacesError} title="读取失败" /> : null}
+        {!workspacesLoading && activeWorkspaces && activeWorkspaces.length > 0 ? (
+          <label className="console-field">
+            <span className="console-field__label">目标工作空间</span>
+            <select
+              aria-label="目标工作空间"
+              className="console-native-select"
+              onChange={(event) => setSelectedWorkspaceId(event.currentTarget.value)}
+              value={selectedWorkspaceId}
+            >
+              {activeWorkspaces.map((ws) => (
+                <option key={ws.id} value={ws.id}>
+                  {ws.name || ws.id} ({ws.id})
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {!workspacesLoading && activeWorkspaces && activeWorkspaces.length === 0 ? (
+          <Alert
+            color="info"
+            description="当前没有处于运行中（active）的工作空间，可直接新建一个工作空间并部署该智能体版本。"
+            title="暂无运行中的工作空间"
+          />
+        ) : null}
+      </div>
+    </Modal>
   </section>;
 }
 

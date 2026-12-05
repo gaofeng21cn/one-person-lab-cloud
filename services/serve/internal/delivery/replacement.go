@@ -121,8 +121,8 @@ func (s *Service) RollbackWorkspace(ctx context.Context, r *api.RollbackWorkspac
 	}
 	targetDeploymentID := strings.TrimSpace(body.GetTargetDeploymentId())
 	expectedCurrent := strings.TrimSpace(body.GetExpectedCurrentAgentDeploymentId())
-	if workspaceID == "" || targetDeploymentID == "" || expectedCurrent == "" {
-		return nil, status.Error(codes.InvalidArgument, "workspace, target deployment and the expected current deployment are required")
+	if workspaceID == "" || targetDeploymentID == "" || expectedCurrent == "" || strings.TrimSpace(r.GetContext().GetIdempotencyKey()) == "" {
+		return nil, status.Error(codes.InvalidArgument, "workspace, target deployment, expected current deployment and idempotency key are required")
 	}
 	if s.Runtime == nil || s.Resources == nil || s.References == nil {
 		return nil, status.Error(codes.Unavailable, "runtime adapter, Fabric readback and reference coordination must be configured")
@@ -134,6 +134,11 @@ func (s *Service) RollbackWorkspace(ctx context.Context, r *api.RollbackWorkspac
 	plan.kind = "rollback_workspace"
 	plan.call = r.GetContext()
 	plan.expectedCurrent = expectedCurrent
+	if found, replayErr := s.restoreReplacementSource(ctx, &plan); replayErr != nil {
+		return nil, replayErr
+	} else if found {
+		return s.runReplacement(ctx, plan)
+	}
 	return s.runReplacement(ctx, plan)
 }
 
@@ -176,6 +181,8 @@ func (s *Service) rollbackPlan(ctx context.Context, workspaceID, targetDeploymen
 // replacementPlan is the validated shape of one replacement admission.
 type replacementPlan struct {
 	call                *api.CallContext
+	operationID         string
+	deploymentID        string
 	workspaceID         string
 	expectedCurrent     string
 	capabilityVersionID string
@@ -203,11 +210,11 @@ func (s *Service) runReplacement(ctx context.Context, plan replacementPlan) (*ap
 	operationID := replacementOperationID(plan)
 	if plan.accepted {
 		var operationStatus string
-		if err := s.DB.QueryRowContext(ctx, `SELECT status FROM serve.operations WHERE id=$1`, replacementOperationID(plan)).Scan(&operationStatus); err != nil {
+		if err := s.DB.QueryRowContext(ctx, `SELECT status FROM serve.operations WHERE id=$1`, operationID).Scan(&operationStatus); err != nil {
 			return nil, dbError(err)
 		}
-		if operationStatus == "succeeded" {
-			return s.deliveryOperation(ctx, replacementOperationID(plan))
+		if operationStatus == "succeeded" || operationStatus == "failed" || operationStatus == "cancelled" {
+			return s.deliveryOperation(ctx, operationID)
 		}
 		var err error
 		plan.call, err = s.replacementContinuation(ctx, plan)
@@ -226,7 +233,7 @@ func (s *Service) runReplacement(ctx context.Context, plan replacementPlan) (*ap
 	if err = refuseClosedWorkspace(ctx, tx, plan.workspaceID); err != nil {
 		return nil, err
 	}
-	if plan.kind == "update_workspace" && !plan.accepted {
+	if (plan.kind == "update_workspace" || plan.kind == "rollback_workspace") && !plan.accepted {
 		// Another identical request may have committed acceptance after this
 		// request read the catalog but before it acquired the Workspace lock.
 		var accepted []byte
@@ -270,7 +277,7 @@ func (s *Service) runReplacement(ctx context.Context, plan replacementPlan) (*ap
 		if err = tx.QueryRowContext(ctx, `SELECT status,accepted_input FROM serve.operations WHERE id=$1`, operationID).Scan(&operationStatus, &acceptedInput); err != nil {
 			return nil, dbError(err)
 		}
-		if operationStatus == "succeeded" {
+		if operationStatus == "succeeded" || operationStatus == "failed" || operationStatus == "cancelled" {
 			if err = tx.Commit(); err != nil {
 				return nil, dbError(err)
 			}
@@ -379,7 +386,7 @@ func (s *Service) runReplacement(ctx context.Context, plan replacementPlan) (*ap
 			}
 		}
 		plan.exclusive = exclusive
-		if plan.kind == "update_workspace" && !plan.accepted {
+		if (plan.kind == "update_workspace" || plan.kind == "rollback_workspace") && !plan.accepted {
 			if err = s.acceptReplacementTx(ctx, tx, &plan, current, operationID); err != nil {
 				return nil, err
 			}
@@ -454,6 +461,9 @@ func (s *Service) runReplacement(ctx context.Context, plan replacementPlan) (*ap
 	if err = s.restoreWriterStoppedByReplacement(ctx, command.GetDeploymentId(), plan.call); err != nil {
 		return nil, err
 	}
+	if _, err = s.DB.ExecContext(ctx, `UPDATE serve.operations SET status='failed',stage='verification',observation_result='rejected',error_code=COALESCE(NULLIF(error_code,''),'RUNTIME_START_FAILED'),completed_at=COALESCE(completed_at,now()),updated_at=now() WHERE id=$1 AND status NOT IN ('succeeded','failed','cancelled')`, operationID); err != nil {
+		return nil, dbError(err)
+	}
 	return s.deliveryOperation(ctx, operationID)
 }
 
@@ -515,7 +525,10 @@ func (s *Service) admitReplacementTx(ctx context.Context, tx *sql.Tx, plan repla
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(o.tenant_id,'') FROM serve.agent_deployments d JOIN serve.operations o ON o.id=d.operation_id WHERE d.id=$1`, current.DeploymentID).Scan(&tenantID); err != nil {
 		return nil, dbError(err)
 	}
-	deploymentID := stableID("dep_", tenantID, plan.workspaceID, plan.call.GetActorId(), plan.call.GetIdempotencyKey())
+	deploymentID := plan.deploymentID
+	if deploymentID == "" {
+		deploymentID = stableID("dep_", tenantID, plan.workspaceID, plan.call.GetActorId(), plan.call.GetIdempotencyKey())
+	}
 	runtimeID := stableID("rti_", deploymentID)
 	claimTarget := &api.ReferenceTarget{}
 	if plan.capabilityVersionID != "" {
@@ -570,6 +583,9 @@ func (s *Service) admitReplacementTx(ctx context.Context, tx *sql.Tx, plan repla
 // the admission on the caller's own command identity, so a retry of the same
 // switch names the same operation while two different switches never collide.
 func replacementOperationID(plan replacementPlan) string {
+	if plan.operationID != "" {
+		return plan.operationID
+	}
 	return stableID("op_", plan.kind, plan.workspaceID, plan.call.GetActorId(), plan.call.GetIdempotencyKey())
 }
 
