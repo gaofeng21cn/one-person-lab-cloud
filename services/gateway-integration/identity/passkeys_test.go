@@ -82,6 +82,51 @@ func TestParsePasskeyConfigFromEnv(t *testing.T) {
 	}
 }
 
+func TestConfigurePasskeysFromEnvIPAndLocalhost(t *testing.T) {
+	for _, rawURL := range []string{"https://127.0.0.1:8189", "https://[::1]:8189"} {
+		svc := &Service{}
+		err := svc.ConfigurePasskeysFromEnv(func(key string) string {
+			if key == "OPL_PUBLIC_URL" {
+				return rawURL
+			}
+			return ""
+		})
+		if err != nil {
+			t.Fatalf("ConfigurePasskeysFromEnv(%s) unexpected error: %v", rawURL, err)
+		}
+		if svc.webauthn != nil || svc.webauthnRPID != "" {
+			t.Fatalf("ConfigurePasskeysFromEnv(%s) expected unconfigured passkeys, got rpid=%q", rawURL, svc.webauthnRPID)
+		}
+	}
+
+	explicitErr := (&Service{}).ConfigurePasskeysFromEnv(func(key string) string {
+		switch key {
+		case "OPL_PUBLIC_URL":
+			return "https://127.0.0.1:8189"
+		case "OPL_WEBAUTHN_RP_ID":
+			return "127.0.0.1"
+		default:
+			return ""
+		}
+	})
+	if explicitErr == nil {
+		t.Fatal("expected explicit IP OPL_WEBAUTHN_RP_ID to fail")
+	}
+
+	localhostSvc := &Service{}
+	if err := localhostSvc.ConfigurePasskeysFromEnv(func(key string) string {
+		if key == "OPL_PUBLIC_URL" {
+			return "http://localhost:8080"
+		}
+		return ""
+	}); err != nil {
+		t.Fatalf("ConfigurePasskeysFromEnv(localhost) unexpected error: %v", err)
+	}
+	if localhostSvc.webauthn == nil || localhostSvc.webauthnRPID != "localhost" {
+		t.Fatalf("ConfigurePasskeysFromEnv(localhost) = (configured=%v, rpid=%q), want (true, localhost)", localhostSvc.webauthn != nil, localhostSvc.webauthnRPID)
+	}
+}
+
 func TestActorWebAuthnHandleRoundTrip(t *testing.T) {
 	raw := actorWebAuthnHandle("101")
 	actor, ok := parseActorWebAuthnHandle(raw)

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 	"time"
@@ -103,7 +104,7 @@ func parsePasskeyConfigFromEnv(getenv func(string) string) (*webauthn.Config, er
 	}
 
 	rpID := strings.TrimSpace(getenv("OPL_WEBAUTHN_RP_ID"))
-	if rpID == "" {
+	if rpID == "" && publicHost != "" && net.ParseIP(publicHost) == nil {
 		rpID = publicHost
 	}
 	var origins []string
@@ -140,8 +141,9 @@ func parsePasskeyConfigFromEnv(getenv func(string) string) (*webauthn.Config, er
 }
 
 // ConfigurePasskeysFromEnv enables WebAuthn / Passkey authentication using
-// OPL_PUBLIC_URL and optional OPL_WEBAUTHN_* overrides. When neither RP ID nor
-// public URL is supplied, passkeys stay unconfigured without blocking startup.
+// OPL_PUBLIC_URL and optional OPL_WEBAUTHN_* overrides. When neither a domain-based
+// OPL_PUBLIC_URL nor an explicit OPL_WEBAUTHN_RP_ID is supplied (including bare IP
+// origins such as https://127.0.0.1:8189), passkeys stay unconfigured without blocking startup.
 func (s *Service) ConfigurePasskeysFromEnv(getenv func(string) string) error {
 	if s == nil {
 		return nil
