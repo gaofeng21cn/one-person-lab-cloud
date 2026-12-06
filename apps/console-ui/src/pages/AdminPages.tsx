@@ -103,6 +103,14 @@ function visibleSystemDomainTabs(controller: ConsoleController): ReadonlyArray<T
   ));
 }
 
+function systemDomainTabPath(tab: SystemDomainTab): string {
+  if (tab === "announcements") return "/admin/announcements";
+  if (tab === "services") return "/admin/services";
+  if (tab === "features") return "/admin/system?tab=features";
+  if (tab === "runtime") return "/admin/system?tab=runtime";
+  return "/admin/system";
+}
+
 function companionServiceIcon(iconKey?: string) {
   switch ((iconKey || "").trim().toLowerCase()) {
     case "mail":
@@ -493,11 +501,7 @@ function AnnouncementsPage({ controller }: { controller: ConsoleController }) {
         items={visibleSystemDomainTabs(controller)}
         onChange={(next) => {
           if (next === "announcements") return;
-          if (next === "services") {
-            controller.navigate("/admin/services");
-            return;
-          }
-          controller.navigate(next === "runtime" ? "/admin/system?tab=runtime" : "/admin/system");
+          controller.navigate(systemDomainTabPath(next));
         }}
         value="announcements"
       />
@@ -567,11 +571,7 @@ function ServicesPage({ controller }: { controller: ConsoleController }) {
         items={visibleSystemDomainTabs(controller)}
         onChange={(next) => {
           if (next === "services") return;
-          if (next === "announcements") {
-            controller.navigate("/admin/announcements");
-            return;
-          }
-          controller.navigate(next === "runtime" ? "/admin/system?tab=runtime" : "/admin/system");
+          controller.navigate(systemDomainTabPath(next));
         }}
         value="services"
       />
@@ -1742,24 +1742,31 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
   });
   const [runtimeDetailsOpen, setRuntimeDetailsOpen] = useState(false);
   const healthSource = controller.sources.operatorHealth.value;
+  const healthLoading = controller.sources.operatorHealth.loading && !healthSource;
   const summary = overallHealth(healthSource);
   const effectiveTab: SystemDomainTab = activeTab === "runtime" && !runtimeCatalogEnabled ? "health" : activeTab;
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const tab = new URLSearchParams(window.location.search).get("tab");
+    const rawSearch = controller.search || (typeof window !== "undefined" ? window.location.search : "");
+    const tab = new URLSearchParams(rawSearch).get("tab");
     if (tab === "features") {
       setActiveTab("features");
     } else if (tab === "runtime" && runtimeCatalogEnabled) {
       setActiveTab("runtime");
+    } else {
+      setActiveTab("health");
     }
-  }, [controller.route?.path, runtimeCatalogEnabled]);
+  }, [controller.route?.path, controller.search, runtimeCatalogEnabled]);
 
   return (
     <section className="admin-dashboard" data-slide="A-SYS-01">
       <section className="account-band">
         <div className="account-band-copy"><h2>系统状态</h2></div>
-        <div className="band-metrics"><Metric label="总体状态" note="按最差真实状态" value={summary.label} /><Metric label="服务域" note="服务探活" value={String(healthServices.length)} /><Metric label="Console 读回" note="最近读取" value={healthSource?.fetchedAt ? formatDate(healthSource.fetchedAt, true) : "暂不可用"} /></div>
+        <div className="band-metrics">
+          <Metric label="总体状态" note="按最差真实状态" value={healthLoading ? "读取中" : summary.label} />
+          <Metric label="服务域" note="服务探活" value={String(healthServices.length)} />
+          <Metric label="Console 读回" note="最近读取" value={healthLoading ? "读取中" : (healthSource?.fetchedAt ? formatDate(healthSource.fetchedAt, true) : "暂不可用")} />
+        </div>
       </section>
       <Tabs
         ariaLabel="系统状态分类"
@@ -1774,13 +1781,23 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
             return;
           }
           setActiveTab(next);
+          controller.navigate(systemDomainTabPath(next), true);
         }}
         value={effectiveTab}
       />
       {effectiveTab === "health" ? (
         <>
           <section className="panel">
-            <div className="panel-title"><div className="panel-title__inline"><h2>服务健康</h2><Badge color={summary.tone}><span aria-hidden="true" className={`ss-dot ${summary.tone === "success" ? "ss-dot--ok" : summary.tone === "danger" ? "ss-dot--bad" : "ss-dot--warn"}`} />{summary.label}</Badge></div><Button onClick={() => void controller.refreshCurrentPage()} size="sm" variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button></div>
+            <div className="panel-title">
+              <div className="panel-title__inline">
+                <h2>服务健康</h2>
+                <Badge color={healthLoading ? "secondary" : summary.tone}>
+                  <span aria-hidden="true" className={`ss-dot ${healthLoading ? "ss-dot--muted" : summary.tone === "success" ? "ss-dot--ok" : summary.tone === "danger" ? "ss-dot--bad" : "ss-dot--warn"}`} />
+                  {healthLoading ? "读取中" : summary.label}
+                </Badge>
+              </div>
+              <Button onClick={() => void controller.refreshCurrentPage()} size="sm" variant="outline"><RefreshCw aria-hidden size={16} />刷新</Button>
+            </div>
             <SourceState error={controller.sources.operatorHealth.error} loading={controller.sources.operatorHealth.loading} onRetry={() => void controller.refreshCurrentPage()} showReasonCode source={healthSource} unavailableTitle="系统状态暂不可用">
               {(health) => <>
                 <div className="operator-health-table">

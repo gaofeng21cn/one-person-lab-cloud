@@ -857,6 +857,7 @@ export function useConsoleController() {
     authError,
     sources,
     toast,
+    search,
     pageTitle,
     isAdminRoute,
     isKnownRoute,
