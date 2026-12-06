@@ -521,6 +521,13 @@ export async function apiFixture(route, state, session = state) {
     if (!session.authenticated) return fulfillJson(route, { error: "not_authenticated" }, 401);
     return fulfillJson(route, cloudSessionPayload(session));
   }
+  if (path === "/api/v2/auth/passkeys/login/options" && method === "POST") {
+    return fulfillJson(route, { rpId: "localhost", publicKey: { challenge: "Y2hhbGxlbmdl", rpId: "localhost", allowCredentials: [], userVerification: "preferred" } });
+  }
+  if (path === "/api/v2/auth/passkeys" && method === "GET") {
+    if (!session.authenticated) return fulfillJson(route, { error: "not_authenticated" }, 401);
+    return fulfillJson(route, { enabled: true, rpId: "localhost", userHandle: "b3BsLWFjdG9yOmFjdG9yLTE", items: [] });
+  }
   if (path === "/api/v2/auth/logout" && method === "POST") {
     clearFixtureSession(session);
     return fulfillJson(route, { ok: true });

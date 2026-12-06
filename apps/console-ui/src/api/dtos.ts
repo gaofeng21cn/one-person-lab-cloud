@@ -7,6 +7,9 @@ export type OpenAPISchemas = components["schemas"];
 export type OpenAPILoginContext = OpenAPISchemas["LoginContext"];
 export type OpenAPILoginRequest = OpenAPISchemas["LoginRequest"];
 export type OpenAPISession = OpenAPISchemas["Session"];
+export type OpenAPIPasskeyCredential = OpenAPISchemas["PasskeyCredential"];
+export type OpenAPIPasskeyListResponse = OpenAPISchemas["PasskeyListResponse"];
+export type OpenAPIPasskeyOptionsResponse = OpenAPISchemas["PasskeyOptionsResponse"];
 export type OpenAPIError = OpenAPISchemas["Error"];
 export type OpenAPIOperation = OpenAPISchemas["Operation"];
 export type OpenAPISubscription = OpenAPISchemas["Subscription"];
@@ -97,6 +100,7 @@ export type CurrentAccountDTO = AuthMeData;
 export interface LoginRequest {
   email: string;
   password: string;
+  rememberMe?: boolean;
 }
 
 export interface Workspace {

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -179,6 +180,19 @@ func (s *Server) registerSessionSelfRoute(mux routeRegistrar) {
 		if err != nil {
 			writePublisherError(w, r, 502, "invalid_session", "invalid session response")
 			return
+		}
+		if cookie, cookieErr := r.Cookie(SessionCookieName); cookieErr == nil && strings.TrimSpace(cookie.Value) != "" && caller.Session.GetExpiresAt() != nil {
+			if maxAge := int(time.Until(caller.Session.GetExpiresAt().AsTime()).Seconds()); maxAge > 0 {
+				http.SetCookie(w, &http.Cookie{
+					Name:     SessionCookieName,
+					Value:    strings.TrimSpace(cookie.Value),
+					Path:     "/",
+					HttpOnly: true,
+					Secure:   true,
+					SameSite: http.SameSiteLaxMode,
+					MaxAge:   maxAge,
+				})
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(raw)

@@ -347,6 +347,259 @@ paths:
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
       - $ref: '#/components/parameters/CsrfToken'
+  /api/v2/auth/passkeys/login/options:
+    post:
+      operationId: beginPasskeyLogin
+      summary: Begin discoverable passkey authentication
+      tags:
+      - tenant
+      x-feature-id:
+      - F01
+      x-owner: tenant
+      x-permission:
+      - anonymous
+      x-tables:
+      - tenant.passkey_challenges
+      responses:
+        '200':
+          description: Discoverable WebAuthn request options and server RP ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyOptionsResponse'
+          headers:
+            Cache-Control:
+              description: 禁止缓存
+              schema:
+                type: string
+                enum:
+                - no-store
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+      security: []
+  /api/v2/auth/passkeys/login/verify:
+    post:
+      operationId: finishPasskeyLogin
+      summary: Verify a discoverable passkey assertion and create a Console session
+      tags:
+      - tenant
+      x-feature-id:
+      - F01
+      x-owner: tenant
+      x-permission:
+      - anonymous
+      x-tables:
+      - tenant.passkey_challenges
+      - tenant.user_passkeys
+      - tenant.sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinishPasskeyLoginRequest'
+      responses:
+        '200':
+          description: Authenticated Console session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          headers:
+            Cache-Control:
+              description: 禁止缓存
+              schema:
+                type: string
+                enum:
+                - no-store
+            Set-Cookie:
+              description: HttpOnly; Secure; SameSite=Lax; Path=/
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+      security: []
+  /api/v2/auth/passkeys:
+    get:
+      operationId: listPasskeys
+      summary: List registered passkeys for the signed-in user
+      tags:
+      - tenant
+      x-feature-id:
+      - F01
+      x-owner: tenant
+      x-permission:
+      - authenticated
+      x-authorization-mode: session-only
+      x-tables:
+      - tenant.user_passkeys
+      responses:
+        '200':
+          description: Registered passkeys and WebAuthn availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyListResponse'
+          headers:
+            Cache-Control:
+              description: 禁止缓存
+              schema:
+                type: string
+                enum:
+                - no-store
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/auth/passkeys/register/options:
+    post:
+      operationId: beginPasskeyRegistration
+      summary: Begin passkey registration for the signed-in user
+      tags:
+      - tenant
+      x-feature-id:
+      - F01
+      x-owner: tenant
+      x-permission:
+      - authenticated
+      x-authorization-mode: session-only
+      x-tables:
+      - tenant.user_passkeys
+      - tenant.passkey_challenges
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BeginPasskeyRegistrationRequest'
+      responses:
+        '200':
+          description: WebAuthn creation options and server RP ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyOptionsResponse'
+          headers:
+            Cache-Control:
+              description: 禁止缓存
+              schema:
+                type: string
+                enum:
+                - no-store
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/auth/passkeys/register/verify:
+    post:
+      operationId: finishPasskeyRegistration
+      summary: Verify and persist a newly registered passkey
+      tags:
+      - tenant
+      x-feature-id:
+      - F01
+      x-owner: tenant
+      x-permission:
+      - authenticated
+      x-authorization-mode: session-only
+      x-tables:
+      - tenant.passkey_challenges
+      - tenant.user_passkeys
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinishPasskeyRegistrationRequest'
+      responses:
+        '200':
+          description: Stored passkey credential metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyCredential'
+          headers:
+            Cache-Control:
+              description: 禁止缓存
+              schema:
+                type: string
+                enum:
+                - no-store
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/auth/passkeys/{passkeyId}:
+    delete:
+      operationId: deletePasskey
+      summary: Revoke a passkey owned by the signed-in user
+      tags:
+      - tenant
+      x-feature-id:
+      - F01
+      x-owner: tenant
+      x-permission:
+      - authenticated
+      x-authorization-mode: session-only
+      x-tables:
+      - tenant.user_passkeys
+      parameters:
+      - name: passkeyId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Passkey revoked.
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v2/tenant:
     get:
       operationId: getTenant
@@ -10056,10 +10309,111 @@ components:
           type: string
           format: password
           writeOnly: true
+        rememberMe:
+          type: boolean
       required:
       - username
       - password
       description: TLS转发Gateway现有认证；密码不持久化，不进日志/事件。无公开注册、不假设OIDC能力。 幂等存储只保留请求去敏指纹/会话身份，绝不持久化password或完整request/response；session-cookie不进事件。
+    PasskeyCredential:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        credentialId:
+          type: string
+        label:
+          type: string
+        aaguid:
+          type: string
+        deviceType:
+          type: string
+        backedUp:
+          type: boolean
+        transports:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - credentialId
+      - label
+      - aaguid
+      - deviceType
+      - backedUp
+      - transports
+      - createdAt
+    PasskeyListResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        rpId:
+          type: string
+        userHandle:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PasskeyCredential'
+      required:
+      - enabled
+      - rpId
+      - userHandle
+      - items
+    BeginPasskeyRegistrationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        label:
+          type: string
+          maxLength: 80
+    PasskeyOptionsResponse:
+      x-wire-message: false
+      type: object
+      additionalProperties: false
+      properties:
+        publicKey:
+          type: object
+          additionalProperties: true
+        rpId:
+          type: string
+      required:
+      - publicKey
+      - rpId
+    FinishPasskeyRegistrationRequest:
+      x-wire-message: false
+      type: object
+      additionalProperties: false
+      properties:
+        credential:
+          type: object
+          additionalProperties: true
+        credentialJson:
+          type: string
+        label:
+          type: string
+          maxLength: 80
+    FinishPasskeyLoginRequest:
+      x-wire-message: false
+      type: object
+      additionalProperties: false
+      properties:
+        credential:
+          type: object
+          additionalProperties: true
+        credentialJson:
+          type: string
+        rememberMe:
+          type: boolean
     Session:
       type: object
       additionalProperties: false
@@ -16619,6 +16973,12 @@ components:
       - exportPersonalGatewayUsage
       - listOperatorUserUsageMonths
       - exportOperatorUserUsage
+      - beginPasskeyLogin
+      - finishPasskeyLogin
+      - listPasskeys
+      - beginPasskeyRegistration
+      - finishPasskeyRegistration
+      - deletePasskey
     ServiceIdentity:
       type: string
       enum:
@@ -18948,6 +19308,12 @@ x-service-action-allowlist:
   - exportPersonalGatewayUsage
   - listOperatorUserUsageMonths
   - exportOperatorUserUsage
+  - beginPasskeyLogin
+  - finishPasskeyLogin
+  - listPasskeys
+  - beginPasskeyRegistration
+  - finishPasskeyRegistration
+  - deletePasskey
   - setStoragePlanAvailability
   - setWebuiVersionStatus
   - suspendTenant

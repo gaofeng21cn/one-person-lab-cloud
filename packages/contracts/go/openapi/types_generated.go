@@ -111,6 +111,8 @@ const (
 	AuthorizationActionArchivePackage                         AuthorizationAction = "archivePackage"
 	AuthorizationActionArchiveWorkspace                       AuthorizationAction = "archiveWorkspace"
 	AuthorizationActionBatchSetAccountClassifications         AuthorizationAction = "batchSetAccountClassifications"
+	AuthorizationActionBeginPasskeyLogin                      AuthorizationAction = "beginPasskeyLogin"
+	AuthorizationActionBeginPasskeyRegistration               AuthorizationAction = "beginPasskeyRegistration"
 	AuthorizationActionBindManagedSecret                      AuthorizationAction = "bindManagedSecret"
 	AuthorizationActionBindReference                          AuthorizationAction = "bindReference"
 	AuthorizationActionBindTenantWallet                       AuthorizationAction = "bindTenantWallet"
@@ -146,6 +148,7 @@ const (
 	AuthorizationActionDeleteOperatorFeatureOverride          AuthorizationAction = "deleteOperatorFeatureOverride"
 	AuthorizationActionDeleteOperatorOidcClient               AuthorizationAction = "deleteOperatorOidcClient"
 	AuthorizationActionDeleteOperatorService                  AuthorizationAction = "deleteOperatorService"
+	AuthorizationActionDeletePasskey                          AuthorizationAction = "deletePasskey"
 	AuthorizationActionDeleteTenant                           AuthorizationAction = "deleteTenant"
 	AuthorizationActionDeleteTenantWorkspaces                 AuthorizationAction = "deleteTenantWorkspaces"
 	AuthorizationActionDeleteWorkspace                        AuthorizationAction = "deleteWorkspace"
@@ -156,6 +159,8 @@ const (
 	AuthorizationActionExportOperatorUserUsage                AuthorizationAction = "exportOperatorUserUsage"
 	AuthorizationActionExportPersonalGatewayUsage             AuthorizationAction = "exportPersonalGatewayUsage"
 	AuthorizationActionFenceRouteEpoch                        AuthorizationAction = "fenceRouteEpoch"
+	AuthorizationActionFinishPasskeyLogin                     AuthorizationAction = "finishPasskeyLogin"
+	AuthorizationActionFinishPasskeyRegistration              AuthorizationAction = "finishPasskeyRegistration"
 	AuthorizationActionGetAdminTenant                         AuthorizationAction = "getAdminTenant"
 	AuthorizationActionGetArchiveDownloadLink                 AuthorizationAction = "getArchiveDownloadLink"
 	AuthorizationActionGetBuild                               AuthorizationAction = "getBuild"
@@ -223,6 +228,7 @@ const (
 	AuthorizationActionListOperatorWorkspaces                 AuthorizationAction = "listOperatorWorkspaces"
 	AuthorizationActionListPackageVersions                    AuthorizationAction = "listPackageVersions"
 	AuthorizationActionListPackages                           AuthorizationAction = "listPackages"
+	AuthorizationActionListPasskeys                           AuthorizationAction = "listPasskeys"
 	AuthorizationActionListPersonalGatewayGroups              AuthorizationAction = "listPersonalGatewayGroups"
 	AuthorizationActionListPersonalGatewayKeyUsage            AuthorizationAction = "listPersonalGatewayKeyUsage"
 	AuthorizationActionListPersonalGatewayKeys                AuthorizationAction = "listPersonalGatewayKeys"
@@ -367,6 +373,10 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionBatchSetAccountClassifications:
 		return true
+	case AuthorizationActionBeginPasskeyLogin:
+		return true
+	case AuthorizationActionBeginPasskeyRegistration:
+		return true
 	case AuthorizationActionBindManagedSecret:
 		return true
 	case AuthorizationActionBindReference:
@@ -437,6 +447,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionDeleteOperatorService:
 		return true
+	case AuthorizationActionDeletePasskey:
+		return true
 	case AuthorizationActionDeleteTenant:
 		return true
 	case AuthorizationActionDeleteTenantWorkspaces:
@@ -456,6 +468,10 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionExportPersonalGatewayUsage:
 		return true
 	case AuthorizationActionFenceRouteEpoch:
+		return true
+	case AuthorizationActionFinishPasskeyLogin:
+		return true
+	case AuthorizationActionFinishPasskeyRegistration:
 		return true
 	case AuthorizationActionGetAdminTenant:
 		return true
@@ -590,6 +606,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionListPackageVersions:
 		return true
 	case AuthorizationActionListPackages:
+		return true
+	case AuthorizationActionListPasskeys:
 		return true
 	case AuthorizationActionListPersonalGatewayGroups:
 		return true
@@ -5771,6 +5789,11 @@ type BatchSetAccountClassificationsRequest struct {
 	Segment      OperatorAccountSegment `json:"segment"`
 }
 
+// BeginPasskeyRegistrationRequest defines model for BeginPasskeyRegistrationRequest.
+type BeginPasskeyRegistrationRequest struct {
+	Label *string `json:"label,omitempty"`
+}
+
 // BindTenantWalletRequest 有未结义务禁止直接换绑定；显式结算迁移需原付款引用和receipt，不覆盖旧义务。
 type BindTenantWalletRequest struct {
 	// BillingSub2apiUserId 不透明string；新旧ID原样保留，不假定UUID。
@@ -6544,6 +6567,20 @@ type FieldError struct {
 	Message string    `json:"message"`
 }
 
+// FinishPasskeyLoginRequest defines model for FinishPasskeyLoginRequest.
+type FinishPasskeyLoginRequest struct {
+	Credential     *map[string]any `json:"credential,omitempty"`
+	CredentialJson *string         `json:"credentialJson,omitempty"`
+	RememberMe     *bool           `json:"rememberMe,omitempty"`
+}
+
+// FinishPasskeyRegistrationRequest defines model for FinishPasskeyRegistrationRequest.
+type FinishPasskeyRegistrationRequest struct {
+	Credential     *map[string]any `json:"credential,omitempty"`
+	CredentialJson *string         `json:"credentialJson,omitempty"`
+	Label          *string         `json:"label,omitempty"`
+}
+
 // GatewayKey defines model for GatewayKey.
 type GatewayKey struct {
 	CreatedAt   time.Time  `json:"createdAt"`
@@ -6663,8 +6700,9 @@ type LoginContext struct {
 
 // LoginRequest TLS转发Gateway现有认证；密码不持久化，不进日志/事件。无公开注册、不假设OIDC能力。 幂等存储只保留请求去敏指纹/会话身份，绝不持久化password或完整request/response；session-cookie不进事件。
 type LoginRequest struct {
-	Password *string `json:"password,omitempty"`
-	Username string  `json:"username"`
+	Password   *string `json:"password,omitempty"`
+	RememberMe *bool   `json:"rememberMe,omitempty"`
+	Username   string  `json:"username"`
 }
 
 // Member defines model for Member.
@@ -7500,6 +7538,33 @@ type PackageVersionPage struct {
 
 	// NextCursor 不透明string；新旧ID原样保留，不假定UUID。
 	NextCursor *OpaqueId `json:"nextCursor,omitempty"`
+}
+
+// PasskeyCredential defines model for PasskeyCredential.
+type PasskeyCredential struct {
+	Aaguid       string     `json:"aaguid"`
+	BackedUp     bool       `json:"backedUp"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	CredentialId string     `json:"credentialId"`
+	DeviceType   string     `json:"deviceType"`
+	Id           string     `json:"id"`
+	Label        string     `json:"label"`
+	LastUsedAt   *time.Time `json:"lastUsedAt,omitempty"`
+	Transports   []string   `json:"transports"`
+}
+
+// PasskeyListResponse defines model for PasskeyListResponse.
+type PasskeyListResponse struct {
+	Enabled    bool                `json:"enabled"`
+	Items      []PasskeyCredential `json:"items"`
+	RpId       string              `json:"rpId"`
+	UserHandle string              `json:"userHandle"`
+}
+
+// PasskeyOptionsResponse defines model for PasskeyOptionsResponse.
+type PasskeyOptionsResponse struct {
+	PublicKey map[string]any `json:"publicKey"`
+	RpId      string         `json:"rpId"`
 }
 
 // PersonalGatewayGroup defines model for PersonalGatewayGroup.
@@ -10656,6 +10721,24 @@ type LogoutParams struct {
 	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
 }
 
+// BeginPasskeyRegistrationParams defines parameters for BeginPasskeyRegistration.
+type BeginPasskeyRegistrationParams struct {
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// FinishPasskeyRegistrationParams defines parameters for FinishPasskeyRegistration.
+type FinishPasskeyRegistrationParams struct {
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// DeletePasskeyParams defines parameters for DeletePasskey.
+type DeletePasskeyParams struct {
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
 // ListBuildsParams defines parameters for ListBuilds.
 type ListBuildsParams struct {
 	Cursor           *Cursor   `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -11537,6 +11620,15 @@ type BindTenantWalletJSONRequestBody = BindTenantWalletRequest
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
+
+// FinishPasskeyLoginJSONRequestBody defines body for FinishPasskeyLogin for application/json ContentType.
+type FinishPasskeyLoginJSONRequestBody = FinishPasskeyLoginRequest
+
+// BeginPasskeyRegistrationJSONRequestBody defines body for BeginPasskeyRegistration for application/json ContentType.
+type BeginPasskeyRegistrationJSONRequestBody = BeginPasskeyRegistrationRequest
+
+// FinishPasskeyRegistrationJSONRequestBody defines body for FinishPasskeyRegistration for application/json ContentType.
+type FinishPasskeyRegistrationJSONRequestBody = FinishPasskeyRegistrationRequest
 
 // CreateBuildJSONRequestBody defines body for CreateBuild for application/json ContentType.
 type CreateBuildJSONRequestBody = CreateBuildRequest

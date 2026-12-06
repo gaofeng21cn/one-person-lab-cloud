@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 
+import { AccountPasskeysSection } from "../components/auth/AccountPasskeysSection.tsx";
+
 import { presentAccountStatus } from "../app/customer-experience-model.ts";
 import { hasCloudTenantAccess } from "../app/authorization-error.ts";
 import { consoleSessionCacheKey } from "../app/console-read-cache.ts";
@@ -337,6 +339,10 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
               <div><dt>身份</dt><dd>{controller.session?.isOperator ? "管理员" : "客户"}</dd></div>
               <div><dt>账户状态</dt><dd>{accountStatus.label}</dd></div>
             </dl>
+            <AccountPasskeysSection
+              csrfToken={controller.session?.csrfToken || ""}
+              onFlash={controller.flash}
+            />
             {adminSurface ? (
               <details className="account-technical-details">
                 <summary>技术详情</summary>

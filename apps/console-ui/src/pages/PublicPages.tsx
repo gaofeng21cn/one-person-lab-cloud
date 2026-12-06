@@ -10,7 +10,9 @@ import {
   ReceiptText,
   RefreshCw
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+
+import { authenticateWithPasskey, getPasskeyCapabilities } from "../api/passkey-api.ts";
 
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { Button } from "../components/ui/index.ts";
@@ -117,10 +119,61 @@ export function LoginPage({ controller }: { controller: ConsoleController }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
+  const [passkeySupported, setPasskeySupported] = useState(() => (
+    typeof window !== "undefined" && Boolean(window.isSecureContext) && typeof PublicKeyCredential !== "undefined"
+  ));
+  const conditionalAbortRef = useRef<AbortController | null>(null);
+  const rememberMeRef = useRef(rememberMe);
+  const controllerRef = useRef(controller);
+  rememberMeRef.current = rememberMe;
+  controllerRef.current = controller;
+
+  const armConditionalPasskey = useCallback(async (signalGuard: { cancelled: boolean }) => {
+    const caps = await getPasskeyCapabilities();
+    if (signalGuard.cancelled) return;
+    setPasskeySupported(caps.supported);
+    if (!caps.supported || !caps.conditionalGet) return;
+    conditionalAbortRef.current?.abort();
+    const ac = new AbortController();
+    conditionalAbortRef.current = ac;
+    try {
+      const result = await authenticateWithPasskey({
+        conditional: true,
+        rememberMe: rememberMeRef.current,
+        signal: ac.signal
+      });
+      if (!signalGuard.cancelled && result.status === "session") {
+        controllerRef.current.completePasskeySession(result.session);
+      }
+    } catch {
+      // Conditional autofill errors stay silent until user triggers explicit passkey login.
+    }
+  }, []);
+
+  useEffect(() => {
+    const guard = { cancelled: false };
+    void armConditionalPasskey(guard);
+    return () => {
+      guard.cancelled = true;
+      conditionalAbortRef.current?.abort();
+      conditionalAbortRef.current = null;
+    };
+  }, [armConditionalPasskey]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (email.trim() && password) void controller.submitLogin(email.trim(), password);
+    if (email.trim() && password) {
+      conditionalAbortRef.current?.abort();
+      conditionalAbortRef.current = null;
+      void controllerRef.current.submitLogin(email.trim(), password, rememberMe);
+    }
+  };
+
+  const triggerPasskeyLogin = async () => {
+    conditionalAbortRef.current?.abort();
+    conditionalAbortRef.current = null;
+    await controllerRef.current.submitPasskeyLogin(rememberMe);
   };
 
   return (
@@ -169,16 +222,18 @@ export function LoginPage({ controller }: { controller: ConsoleController }) {
         <div className="login-card">
           <div className="login-card__head">
             <h1 id="login-heading">登录 OPL Cloud</h1>
-            <p>使用你的 OPL Cloud 账户邮箱与密码登录。</p>
+            <p>使用你的 OPL Cloud 账户邮箱与密码登录，或使用已绑定的通行密钥免密登录。</p>
           </div>
 
           <form className="login-form" onSubmit={submit}>
             <div className="login-field">
               <label htmlFor="login-email">邮箱</label>
               <input
+                aria-describedby="login-heading"
                 autoCapitalize="none"
-                autoComplete="username"
+                autoComplete="username webauthn"
                 autoCorrect="off"
+                autoFocus
                 className="login-input"
                 enterKeyHint="next"
                 id="login-email"
@@ -221,6 +276,15 @@ export function LoginPage({ controller }: { controller: ConsoleController }) {
               </div>
             </div>
 
+            <label className="login-remember">
+              <input
+                checked={rememberMe}
+                onChange={(event) => setRememberMe(event.currentTarget.checked)}
+                type="checkbox"
+              />
+              <span>保持登录（30 天）</span>
+            </label>
+
             {controller.authError ? (
               <div className="login-error" role="alert">
                 <AlertCircle aria-hidden size={16} />
@@ -230,6 +294,22 @@ export function LoginPage({ controller }: { controller: ConsoleController }) {
 
             <Button block busy={controller.authStatus === "checking"} color="primary" size="lg" type="submit">登录</Button>
           </form>
+
+          {passkeySupported ? (
+            <div className="login-passkey-section">
+              <div className="login-divider" role="separator"><span>或</span></div>
+              <Button
+                block
+                busy={controller.authStatus === "checking"}
+                onClick={() => void triggerPasskeyLogin()}
+                size="lg"
+                type="button"
+                variant="outline"
+              >
+                <KeyRound aria-hidden size={16} />使用通行密钥免密登录
+              </Button>
+            </div>
+          ) : null}
 
           <p className="login-footnote">如需开通新账户、申请工作空间或重置密码，请联系平台管理员。</p>
         </div>

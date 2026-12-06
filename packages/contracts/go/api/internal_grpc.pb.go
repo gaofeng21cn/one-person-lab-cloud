@@ -24,6 +24,12 @@ const (
 	TenantProductService_Login_FullMethodName                                  = "/opl.cloud.api.TenantProductService/Login"
 	TenantProductService_GetSession_FullMethodName                             = "/opl.cloud.api.TenantProductService/GetSession"
 	TenantProductService_Logout_FullMethodName                                 = "/opl.cloud.api.TenantProductService/Logout"
+	TenantProductService_BeginPasskeyLogin_FullMethodName                      = "/opl.cloud.api.TenantProductService/BeginPasskeyLogin"
+	TenantProductService_FinishPasskeyLogin_FullMethodName                     = "/opl.cloud.api.TenantProductService/FinishPasskeyLogin"
+	TenantProductService_ListPasskeys_FullMethodName                           = "/opl.cloud.api.TenantProductService/ListPasskeys"
+	TenantProductService_BeginPasskeyRegistration_FullMethodName               = "/opl.cloud.api.TenantProductService/BeginPasskeyRegistration"
+	TenantProductService_FinishPasskeyRegistration_FullMethodName              = "/opl.cloud.api.TenantProductService/FinishPasskeyRegistration"
+	TenantProductService_DeletePasskey_FullMethodName                          = "/opl.cloud.api.TenantProductService/DeletePasskey"
 	TenantProductService_IssueAgentCredential_FullMethodName                   = "/opl.cloud.api.TenantProductService/IssueAgentCredential"
 	TenantProductService_ResolveAgentCredential_FullMethodName                 = "/opl.cloud.api.TenantProductService/ResolveAgentCredential"
 	TenantProductService_ListAgentCredentials_FullMethodName                   = "/opl.cloud.api.TenantProductService/ListAgentCredentials"
@@ -98,6 +104,12 @@ type TenantProductServiceClient interface {
 	Login(ctx context.Context, in *LoginRpcRequest, opts ...grpc.CallOption) (*Session, error)
 	GetSession(ctx context.Context, in *GetSessionRpcRequest, opts ...grpc.CallOption) (*Session, error)
 	Logout(ctx context.Context, in *LogoutRpcRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	BeginPasskeyLogin(ctx context.Context, in *BeginPasskeyLoginRpcRequest, opts ...grpc.CallOption) (*PasskeyOptionsResponse, error)
+	FinishPasskeyLogin(ctx context.Context, in *FinishPasskeyLoginRpcRequest, opts ...grpc.CallOption) (*Session, error)
+	ListPasskeys(ctx context.Context, in *ListPasskeysRpcRequest, opts ...grpc.CallOption) (*PasskeyListResponse, error)
+	BeginPasskeyRegistration(ctx context.Context, in *BeginPasskeyRegistrationRpcRequest, opts ...grpc.CallOption) (*PasskeyOptionsResponse, error)
+	FinishPasskeyRegistration(ctx context.Context, in *FinishPasskeyRegistrationRpcRequest, opts ...grpc.CallOption) (*PasskeyCredential, error)
+	DeletePasskey(ctx context.Context, in *DeletePasskeyRpcRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	IssueAgentCredential(ctx context.Context, in *IssueAgentCredentialRpcRequest, opts ...grpc.CallOption) (*IssuedAgentCredential, error)
 	ResolveAgentCredential(ctx context.Context, in *ResolveAgentCredentialRequest, opts ...grpc.CallOption) (*ResolvedAgentCredential, error)
 	ListAgentCredentials(ctx context.Context, in *ListAgentCredentialsRpcRequest, opts ...grpc.CallOption) (*AgentCredentialPage, error)
@@ -206,6 +218,66 @@ func (c *tenantProductServiceClient) Logout(ctx context.Context, in *LogoutRpcRe
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
 	err := c.cc.Invoke(ctx, TenantProductService_Logout_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) BeginPasskeyLogin(ctx context.Context, in *BeginPasskeyLoginRpcRequest, opts ...grpc.CallOption) (*PasskeyOptionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PasskeyOptionsResponse)
+	err := c.cc.Invoke(ctx, TenantProductService_BeginPasskeyLogin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) FinishPasskeyLogin(ctx context.Context, in *FinishPasskeyLoginRpcRequest, opts ...grpc.CallOption) (*Session, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Session)
+	err := c.cc.Invoke(ctx, TenantProductService_FinishPasskeyLogin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) ListPasskeys(ctx context.Context, in *ListPasskeysRpcRequest, opts ...grpc.CallOption) (*PasskeyListResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PasskeyListResponse)
+	err := c.cc.Invoke(ctx, TenantProductService_ListPasskeys_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) BeginPasskeyRegistration(ctx context.Context, in *BeginPasskeyRegistrationRpcRequest, opts ...grpc.CallOption) (*PasskeyOptionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PasskeyOptionsResponse)
+	err := c.cc.Invoke(ctx, TenantProductService_BeginPasskeyRegistration_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) FinishPasskeyRegistration(ctx context.Context, in *FinishPasskeyRegistrationRpcRequest, opts ...grpc.CallOption) (*PasskeyCredential, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PasskeyCredential)
+	err := c.cc.Invoke(ctx, TenantProductService_FinishPasskeyRegistration_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) DeletePasskey(ctx context.Context, in *DeletePasskeyRpcRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, TenantProductService_DeletePasskey_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -860,6 +932,12 @@ type TenantProductServiceServer interface {
 	Login(context.Context, *LoginRpcRequest) (*Session, error)
 	GetSession(context.Context, *GetSessionRpcRequest) (*Session, error)
 	Logout(context.Context, *LogoutRpcRequest) (*emptypb.Empty, error)
+	BeginPasskeyLogin(context.Context, *BeginPasskeyLoginRpcRequest) (*PasskeyOptionsResponse, error)
+	FinishPasskeyLogin(context.Context, *FinishPasskeyLoginRpcRequest) (*Session, error)
+	ListPasskeys(context.Context, *ListPasskeysRpcRequest) (*PasskeyListResponse, error)
+	BeginPasskeyRegistration(context.Context, *BeginPasskeyRegistrationRpcRequest) (*PasskeyOptionsResponse, error)
+	FinishPasskeyRegistration(context.Context, *FinishPasskeyRegistrationRpcRequest) (*PasskeyCredential, error)
+	DeletePasskey(context.Context, *DeletePasskeyRpcRequest) (*emptypb.Empty, error)
 	IssueAgentCredential(context.Context, *IssueAgentCredentialRpcRequest) (*IssuedAgentCredential, error)
 	ResolveAgentCredential(context.Context, *ResolveAgentCredentialRequest) (*ResolvedAgentCredential, error)
 	ListAgentCredentials(context.Context, *ListAgentCredentialsRpcRequest) (*AgentCredentialPage, error)
@@ -945,6 +1023,24 @@ func (UnimplementedTenantProductServiceServer) GetSession(context.Context, *GetS
 }
 func (UnimplementedTenantProductServiceServer) Logout(context.Context, *LogoutRpcRequest) (*emptypb.Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Logout not implemented")
+}
+func (UnimplementedTenantProductServiceServer) BeginPasskeyLogin(context.Context, *BeginPasskeyLoginRpcRequest) (*PasskeyOptionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method BeginPasskeyLogin not implemented")
+}
+func (UnimplementedTenantProductServiceServer) FinishPasskeyLogin(context.Context, *FinishPasskeyLoginRpcRequest) (*Session, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method FinishPasskeyLogin not implemented")
+}
+func (UnimplementedTenantProductServiceServer) ListPasskeys(context.Context, *ListPasskeysRpcRequest) (*PasskeyListResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListPasskeys not implemented")
+}
+func (UnimplementedTenantProductServiceServer) BeginPasskeyRegistration(context.Context, *BeginPasskeyRegistrationRpcRequest) (*PasskeyOptionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method BeginPasskeyRegistration not implemented")
+}
+func (UnimplementedTenantProductServiceServer) FinishPasskeyRegistration(context.Context, *FinishPasskeyRegistrationRpcRequest) (*PasskeyCredential, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method FinishPasskeyRegistration not implemented")
+}
+func (UnimplementedTenantProductServiceServer) DeletePasskey(context.Context, *DeletePasskeyRpcRequest) (*emptypb.Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeletePasskey not implemented")
 }
 func (UnimplementedTenantProductServiceServer) IssueAgentCredential(context.Context, *IssueAgentCredentialRpcRequest) (*IssuedAgentCredential, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method IssueAgentCredential not implemented")
@@ -1227,6 +1323,114 @@ func _TenantProductService_Logout_Handler(srv interface{}, ctx context.Context, 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(TenantProductServiceServer).Logout(ctx, req.(*LogoutRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_BeginPasskeyLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BeginPasskeyLoginRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).BeginPasskeyLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_BeginPasskeyLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).BeginPasskeyLogin(ctx, req.(*BeginPasskeyLoginRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_FinishPasskeyLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FinishPasskeyLoginRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).FinishPasskeyLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_FinishPasskeyLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).FinishPasskeyLogin(ctx, req.(*FinishPasskeyLoginRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_ListPasskeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPasskeysRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).ListPasskeys(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_ListPasskeys_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).ListPasskeys(ctx, req.(*ListPasskeysRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_BeginPasskeyRegistration_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BeginPasskeyRegistrationRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).BeginPasskeyRegistration(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_BeginPasskeyRegistration_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).BeginPasskeyRegistration(ctx, req.(*BeginPasskeyRegistrationRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_FinishPasskeyRegistration_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FinishPasskeyRegistrationRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).FinishPasskeyRegistration(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_FinishPasskeyRegistration_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).FinishPasskeyRegistration(ctx, req.(*FinishPasskeyRegistrationRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_DeletePasskey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeletePasskeyRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).DeletePasskey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_DeletePasskey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).DeletePasskey(ctx, req.(*DeletePasskeyRpcRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2405,6 +2609,30 @@ var TenantProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Logout",
 			Handler:    _TenantProductService_Logout_Handler,
+		},
+		{
+			MethodName: "BeginPasskeyLogin",
+			Handler:    _TenantProductService_BeginPasskeyLogin_Handler,
+		},
+		{
+			MethodName: "FinishPasskeyLogin",
+			Handler:    _TenantProductService_FinishPasskeyLogin_Handler,
+		},
+		{
+			MethodName: "ListPasskeys",
+			Handler:    _TenantProductService_ListPasskeys_Handler,
+		},
+		{
+			MethodName: "BeginPasskeyRegistration",
+			Handler:    _TenantProductService_BeginPasskeyRegistration_Handler,
+		},
+		{
+			MethodName: "FinishPasskeyRegistration",
+			Handler:    _TenantProductService_FinishPasskeyRegistration_Handler,
+		},
+		{
+			MethodName: "DeletePasskey",
+			Handler:    _TenantProductService_DeletePasskey_Handler,
 		},
 		{
 			MethodName: "IssueAgentCredential",
