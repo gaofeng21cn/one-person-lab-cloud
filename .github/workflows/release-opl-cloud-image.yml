@@ -186,14 +186,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ needs.plan.outputs.product_sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Checkout OPL release toolchain
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/opl-release
-          ref: v1
-          path: .opl-release-toolchain
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
       - name: Log in to GHCR
@@ -350,6 +342,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ needs.plan.outputs.product_sha }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -399,6 +392,13 @@ jobs:
               {manifest: $manifest[0], manifestDigest: $manifestDigest, bundleInstallabilityDigest: $installabilityDigest,
                cleanHostReceiptDigest: (if $localDigest == "" then null else $localDigest end)}
             ' > artifacts/publication/release-provenance.json
+      - name: Checkout OPL release toolchain
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/opl-release
+          ref: v1
+          path: .opl-release-toolchain
+          persist-credentials: false
       - name: Log in to GHCR
         env:
           GH_TOKEN: ${{ github.token }}
