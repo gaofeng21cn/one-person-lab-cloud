@@ -10,7 +10,7 @@ Machine boundary: 面向用户的产品愿景源文，不持有服务实现、�
 > 让复杂知识工作跨越本机、私有数据、远端资源与对外服务，仍然保持连续、受控、可复查
 
 发布日期：2026-07-15
-最近修订：2026-12-03
+最近修订：2026-12-06
 
 适用对象：正在使用 AI 推进科研、基金、汇报、书籍或其他长期知识项目，希望以统一账号和受控权益使用本机 `OPL App`、AI 模型接入、伴生服务与私有软件包，或在需要时启用隔离的在线工作空间与托管智能体环境的个人、实验室和机构。
 
@@ -113,7 +113,7 @@ OPL 使用一组跨产品的能力域来保持长期一致的语言：工作空�
 
 本机 OPL App 适合个人控制、敏感材料和日常编辑；在线 OPL Workspace 适合远程访问、协作和托管执行。两者共享同一套产品语言，分别承载同一工作模型在本机与云端的工作面。
 
-用户可以从本机开始，在需要在线访问或更强资源时选择合适的 Workspace，再把结果带回原项目。环境改变后，任务身份、材料引用、产物关系和继续入口仍然保留。每个在线 Workspace 拥有独立隔离的访问源与清晰的权益边界，Serverless 算力在开通与唤醒前先预检真实可用容量与可用区以避免无算力时提前扣费，开通、授权、升级、删除与退款收口均有明确归属与可复查证据。Workspace 默认交付 OPL App 及其原生界面，也可以选择已构建的 Agent；默认 App 直接使用获准的 Runtime Release，不需要虚构 Package 或构建任务。一个 Workspace 至多有一个当前应用选择，交付状态由 Serve 持有；选择 Agent 时，API、Embed、Hosted UI 访问同一个当前 Agent，而不是另建一个与 Workspace 并列的 Agent Service。
+用户可以从本机开始，在需要在线访问或更强资源时选择合适的 Workspace，再把结果带回原项目。环境改变后，任务身份、材料引用、产物关系和继续入口仍然保留。每个在线 Workspace 拥有独立隔离的访问源与清晰的权益边界，Serverless 算力在开通与唤醒前先预检真实可用容量与可用区以避免无算力时提前扣费，开通、授权、升级、切换、回滚、删除与退款收口均有明确归属与可复查证据。Workspace 默认交付 OPL App 及其原生界面，也可以在保留同一项目存储与访问身份的前提下，于运行中平滑切换为已构建发布的自定义 Agent（或随时切回默认 OPL App、一键回滚至历史已验证版本）；新版本替换未就绪时自动恢复前任运行时，无需销毁重建或另起工作空间。默认 App 直接使用获准的 Runtime Release，不需要虚构 Package 或构建任务。一个 Workspace 至多有一个当前应用选择，交付与切换状态由 Serve 持有；选择 Agent 时，API、Embed、Hosted UI 访问同一个当前 Agent，而不是另建一个与 Workspace 并列的 Agent Service。
 
 ### 三、先形成计划，再授予资源权力
 
@@ -156,14 +156,14 @@ OPL Cloud 的能力按用户在一条工作链中遇到的问题组织。每个�
 具体而言，Serve UI 可作为上传入口，但 Agent Package 的字节、身份与元数据由 Capability 持有；Runtime Control 管理获准 Runtime 版本目录（OPL App 与 Framework 的 Runtime 实现继续由其外部 Owner 提供）；Build 固定 Package、WebUI 与获准 Runtime 版本，生成不可变 OCI；Workspace 校验身份、成员、权益与资源计划；Fabric 只负责基础设施资源的就绪校验、开通、绑定与状态读回；Serve 则唯一持有每个 Workspace 的当前 Agent 交付状态。
 
 ```text
-用户在 Serve 选择/上传 Agent Package
+用户在 Serve 选择/上传 Agent Package（或选择切换回获准 OPL App 版本）
   -> Capability 校验并保存不可变 Package 版本
   -> 选择 WebUI 与 Runtime Control 提供的获准 Runtime 版本
-  -> Build 固定三项输入并生成不可变 OCI
+  -> Build 固定三项输入并生成不可变 OCI（默认 OPL App 直接采用获准 Runtime Release）
   -> Workspace 校验目标、成员、权益和资源计划
   -> Fabric 开通/绑定所需基础设施资源并读回资源事实
-  -> Serve 将 OCI 交付到 Workspace 唯一 Agent 槽位并读回交付结果
-  -> API / Embed / Hosted UI 访问同一个当前 Agent
+  -> Serve 在 Workspace 唯一运行槽位受控推进交付（异常自动恢复前任版本，支持历史版本一键回滚）
+  -> API / Embed / Hosted UI 访问同一个当前运行版本
   -> 一次具体调用或持续会话
   -> 结果、用量与证据返回
 ```
@@ -240,7 +240,7 @@ Fabric 连接获准资源，提交并监控任务。数据默认留在资源所�
 
 ### 版本可信
 
-用户能知道正在使用或发布的是哪一版能力，变化有清楚来源。Agent Package、WebUI 和 Runtime 版本被固定进不可变 OCI，Workspace Agent 的交付状态由 Serve 唯一拥有，不由工作台、Workspace 和 Fabric 重复维护。
+用户能知道正在使用或发布的是哪一版能力，变化有清楚来源。Agent Package、WebUI 和 Runtime 版本被固定进不可变 OCI，Workspace 当前运行选择（默认 `OPL App` 或自定义 `Agent`）、在线热切换推进与历史回滚记录均由 Serve 唯一拥有，不由工作台、Workspace 和 Fabric 重复维护。
 
 在平台交付层面，OPL Cloud 同样把“产品版本”与“部署环境”严格分离：Console 前端静态资源已内嵌至摘要绑定的统一单二进制后端与便携候选包中，具体机构或自有环境再通过独立的部署配置接入自有计算、存储、数据库与密钥管理，并在挂载私有资源前完成就绪校验；管理员可在控制台内直接查看版本并执行受控的前向升级与回滚，不依赖脆弱的手工拼装。
 
@@ -260,7 +260,7 @@ Fabric 连接获准资源，提交并监控任务。数据默认留在资源所�
 
 这份白皮书面向用户解释 OPL Cloud 的设计理念与目标产品边界，回答“为什么这样设计会更好用、更可信”。功能清单、安装说明、服务状态、价格、发布时间与正式公告由对应产品页面提供。
 
-需要清晰区分“当前核心能力”与“分期演进目标”：当前核心版本优先落实统一 OPL 账号与 Gateway 接入、面向 OPL 客户端/伴生服务/私有软件的统一权益门禁与发现、按需单槽位隔离 Workspace（交付默认 `OPL App` 或不可变构建智能体）以及可对账的财务与生命周期收据；而外部 `API / 嵌入组件 / 托管界面` 分发模板、逻辑外部数据连接器（OPL Connect）、异构集群/HPC 调度、本机与云端项目自动同步回流及科研过程血缘证据，则按路线图分期逐步展开。
+需要清晰区分“当前核心能力”与“分期演进目标”：当前核心版本优先落实统一 OPL 账号与 Gateway 接入、面向 OPL 客户端/伴生服务/私有软件的统一权益门禁与发现、按需单槽位隔离 Workspace（支持默认 `OPL App` 与不可变构建智能体之间的在线热切换、失败自动回退及历史版本回滚）以及可对账的财务与生命周期收据；而外部 `API / 嵌入组件 / 托管界面` 分发模板、逻辑外部数据连接器（OPL Connect）、异构集群/HPC 调度、本机与云端项目自动同步回流及科研过程血缘证据，则按路线图分期逐步展开。
 
 本文呈现 OPL Cloud 的产品选择与设计承诺。[架构](https://github.com/gaofeng21cn/one-person-lab-cloud/blob/main/docs/architecture.md)持有职责边界，[实现说明](https://github.com/gaofeng21cn/one-person-lab-cloud/blob/main/docs/implementation-architecture.md)和[当前状态](https://github.com/gaofeng21cn/one-person-lab-cloud/blob/main/docs/status.md)分别持有源码路径与验收证据，[路线图](https://github.com/gaofeng21cn/one-person-lab-cloud/blob/main/docs/roadmap.md)持有分期缺口与未决事项，[安装说明](https://github.com/gaofeng21cn/one-person-lab-cloud/blob/main/docs/installation.md)区分公开版本和候选版本。文档、源码与构建不证明具体实例已部署，读者应按对应层次判断实际可用范围。
 
