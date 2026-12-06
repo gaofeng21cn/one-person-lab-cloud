@@ -9,20 +9,24 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	api "opl-cloud/packages/contracts/go/api"
+	"opl-cloud/packages/contracts/go/owneridentity"
 )
 
 type oidcTenantProbe struct {
 	api.TenantProductServiceClient
-	unconfigured  bool
-	lastAuthorize *api.AuthorizeOIDCRequestRpcRequest
-	lastExchange  *api.ExchangeOIDCCodeRpcRequest
+	unconfigured          bool
+	renewedSessionExpires string
+	lastAuthorize         *api.AuthorizeOIDCRequestRpcRequest
+	lastExchange          *api.ExchangeOIDCCodeRpcRequest
 }
 
 func (p *oidcTenantProbe) GetOIDCMetadata(_ context.Context, _ *api.GetOIDCMetadataRpcRequest, _ ...grpc.CallOption) (*api.OIDCMetadataResponse, error) {
@@ -57,7 +61,7 @@ func (p *oidcTenantProbe) GetOIDCJWKS(_ context.Context, _ *api.GetOIDCJWKSRpcRe
 	}, nil
 }
 
-func (p *oidcTenantProbe) AuthorizeOIDCRequest(_ context.Context, req *api.AuthorizeOIDCRequestRpcRequest, _ ...grpc.CallOption) (*api.AuthorizeOIDCResponse, error) {
+func (p *oidcTenantProbe) AuthorizeOIDCRequest(_ context.Context, req *api.AuthorizeOIDCRequestRpcRequest, opts ...grpc.CallOption) (*api.AuthorizeOIDCResponse, error) {
 	if p.unconfigured {
 		return nil, status.Error(codes.FailedPrecondition, "oidc_unconfigured")
 	}
@@ -71,6 +75,13 @@ func (p *oidcTenantProbe) AuthorizeOIDCRequest(_ context.Context, req *api.Autho
 	}
 	if req.GetSessionId() == "" {
 		return &api.AuthorizeOIDCResponse{ClientValid: true, RequiresLogin: true}, nil
+	}
+	if p.renewedSessionExpires != "" {
+		for _, opt := range opts {
+			if hdr, ok := opt.(grpc.HeaderCallOption); ok && hdr.HeaderAddr != nil {
+				*hdr.HeaderAddr = metadata.Pairs(owneridentity.SessionExpiresHeader, p.renewedSessionExpires)
+			}
+		}
 	}
 	if req.GetSessionId() == "denied-session" {
 		return &api.AuthorizeOIDCResponse{
@@ -359,5 +370,44 @@ func TestParseBasicClientCredentialsPreservesPlusAndCaseInsensitiveScheme(t *tes
 	id, secret, ok := parseBasicClientCredentials(hdr)
 	if !ok || id != "mailx-web" || secret != secretWithPlus {
 		t.Fatalf("got ok=%v id=%q secret=%q, want secret=%q", ok, id, secret, secretWithPlus)
+	}
+}
+
+func TestOIDCAuthorizeRefreshesSlidingSessionCookieOnRedirect(t *testing.T) {
+	probe := &oidcTenantProbe{
+		renewedSessionExpires: time.Now().Add(30 * 24 * time.Hour).UTC().Format(time.RFC3339),
+	}
+	srv := NewServer(oidcOwnerReader{tenant: probe}, nil)
+	handler := srv.Handler()
+
+	q := url.Values{
+		"client_id":             {"mailx-web"},
+		"redirect_uri":          {"https://mail.example.test/api/v1/auth/oidc/callback"},
+		"response_type":         {"code"},
+		"scope":                 {"openid profile email"},
+		"state":                 {"state-slide"},
+		"code_challenge":        {"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"},
+		"code_challenge_method": {"S256"},
+	}.Encode()
+	req := httptest.NewRequest(http.MethodGet, "/oauth2/authorize?"+q, nil)
+	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "sliding-session-token"})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("expected 302 redirect, got %d: %s", rec.Code, rec.Body.String())
+	}
+	cookies := rec.Result().Cookies()
+	var found *http.Cookie
+	for _, c := range cookies {
+		if c.Name == SessionCookieName {
+			found = c
+			break
+		}
+	}
+	if found == nil {
+		t.Fatalf("expected refreshed %s cookie on 302 redirect, got cookies=%v", SessionCookieName, cookies)
+	}
+	if found.Value != "sliding-session-token" || !found.HttpOnly || !found.Secure || found.SameSite != http.SameSiteLaxMode || found.MaxAge < 29*24*3600 {
+		t.Fatalf("unexpected refreshed cookie attributes: %+v", found)
 	}
 }

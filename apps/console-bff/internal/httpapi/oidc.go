@@ -11,10 +11,13 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	api "opl-cloud/packages/contracts/go/api"
+	"opl-cloud/packages/contracts/go/owneridentity"
 )
 
 const (
@@ -170,12 +173,14 @@ func (s *Server) oidcAuthorizeHandler(w http.ResponseWriter, r *http.Request) {
 		CodeChallengeMethod: codeChallengeMethod,
 		AccessType:          accessType,
 	}
+	var rawCookie string
 	if cookie, err := r.Cookie(SessionCookieName); err == nil && strings.TrimSpace(cookie.Value) != "" {
-		rawCookie := strings.TrimSpace(cookie.Value)
+		rawCookie = strings.TrimSpace(cookie.Value)
 		rpcReq.SessionId = &rawCookie
 	}
 
-	resp, err := s.tenant.AuthorizeOIDCRequest(r.Context(), rpcReq)
+	var respHeader metadata.MD
+	resp, err := s.tenant.AuthorizeOIDCRequest(r.Context(), rpcReq, grpc.Header(&respHeader))
 	if err != nil {
 		writeOIDCOwnerError(w, err)
 		return
@@ -197,6 +202,23 @@ func (s *Server) oidcAuthorizeHandler(w http.ResponseWriter, r *http.Request) {
 		loginRedirect := "/?return_to=" + url.QueryEscape(returnTo)
 		http.Redirect(w, r, loginRedirect, http.StatusFound)
 		return
+	}
+	if rawCookie != "" {
+		if vals := respHeader.Get(owneridentity.SessionExpiresHeader); len(vals) == 1 {
+			if expiresAt, parseErr := time.Parse(time.RFC3339, strings.TrimSpace(vals[0])); parseErr == nil {
+				if maxAge := int(time.Until(expiresAt).Seconds()); maxAge > 0 {
+					http.SetCookie(w, &http.Cookie{
+						Name:     SessionCookieName,
+						Value:    rawCookie,
+						Path:     "/",
+						HttpOnly: true,
+						Secure:   true,
+						SameSite: http.SameSiteLaxMode,
+						MaxAge:   maxAge,
+					})
+				}
+			}
+		}
 	}
 
 	target, parseErr := url.Parse(redirectURI)

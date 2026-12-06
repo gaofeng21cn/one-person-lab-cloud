@@ -447,9 +447,68 @@ func (s *Service) GetServiceGrantJWKS(ctx context.Context, _ *api.GetServiceGran
 	return s.grantSigner.jwks(), nil
 }
 
-// IssueServiceGrant verifies live Gateway credentials (or Gateway Bearer token),
-// evaluates instance Service Catalog + tenant.service_entitlements admission, and
-// mints a short-lived Ed25519 grant JWT containing only authorized origin and limits.
+func oidcClientAllowsServiceGrant(clientServiceID, targetServiceID string) bool {
+	svc := strings.TrimSpace(clientServiceID)
+	if svc == "" || svc == targetServiceID {
+		return true
+	}
+	return svc == LinkRemoteServiceID && targetServiceID == LinkRelayServiceID
+}
+
+func (s *Service) authenticateOIDCBearerForServiceGrant(ctx context.Context, bearer, targetServiceID string, now time.Time) (GatewayIdentity, bool, error) {
+	p := s.oidcProvider
+	if p == nil || p.backend == nil {
+		return GatewayIdentity{}, false, nil
+	}
+	if enabled, featErr := s.featureEnabled(ctx, "oidc_provider"); featErr != nil {
+		return GatewayIdentity{}, false, featErr
+	} else if !enabled {
+		return GatewayIdentity{}, false, nil
+	}
+	tokenRec, found, err := p.backend.LookupAccessToken(ctx, hash(bearer), now)
+	if err != nil {
+		return GatewayIdentity{}, true, status.Error(codes.Unavailable, "failed to read OIDC access token")
+	}
+	if !found {
+		return GatewayIdentity{}, false, nil
+	}
+	client, ok, lookupErr := s.lookupActiveOIDCClient(ctx, tokenRec.ClientID, now)
+	if lookupErr != nil {
+		return GatewayIdentity{}, true, lookupErr
+	}
+	if !ok {
+		return GatewayIdentity{}, true, status.Error(codes.Unauthenticated, "invalid_token")
+	}
+	if !oidcClientAllowsServiceGrant(client.ServiceID, targetServiceID) {
+		return GatewayIdentity{}, true, status.Error(codes.PermissionDenied, "service_not_entitled")
+	}
+	profile, active, err := p.backend.ResolveSubjectByActorID(ctx, tokenRec.ActorID)
+	if err != nil {
+		return GatewayIdentity{}, true, status.Error(codes.Unavailable, "failed to verify subject status")
+	}
+	if !active || profile.ActorID != tokenRec.ActorID || strings.TrimSpace(profile.Email) == "" {
+		return GatewayIdentity{}, true, status.Error(codes.Unauthenticated, "invalid_token")
+	}
+	if client.ServiceID != "" && client.ServiceID != targetServiceID {
+		allowed, _, _, admErr := p.backend.EvaluateServiceAdmission(ctx, profile.ActorID, profile.Email, client.ServiceID, now)
+		if admErr != nil {
+			return GatewayIdentity{}, true, admErr
+		}
+		if !allowed {
+			return GatewayIdentity{}, true, status.Error(codes.PermissionDenied, "service_not_entitled")
+		}
+	}
+	return GatewayIdentity{
+		ID:       profile.ActorID,
+		Email:    strings.ToLower(strings.TrimSpace(profile.Email)),
+		Username: profile.Name,
+		Status:   "active",
+	}, true, nil
+}
+
+// IssueServiceGrant verifies live OIDC access tokens, Gateway Bearer tokens, or
+// Gateway credentials, evaluates Service Catalog + tenant.service_entitlements,
+// and mints a short-lived Ed25519 grant JWT containing authorized origin and limits.
 func (s *Service) IssueServiceGrant(ctx context.Context, r *api.IssueServiceGrantRpcRequest) (*api.ServiceGrantResponse, error) {
 	if err := peer(ctx, owneridentity.ConsoleBFF); err != nil {
 		return nil, err
@@ -498,14 +557,28 @@ func (s *Service) IssueServiceGrant(ctx context.Context, r *api.IssueServiceGran
 		return nil, status.Error(codes.InvalidArgument, "Gateway credentials required")
 	}
 
+	now := time.Now().UTC()
 	var user GatewayIdentity
 	var err error
 	if bearer != "" {
-		user, err = s.Gateway.AuthenticateBearer(ctx, bearer)
+		var matchedOIDC bool
+		user, matchedOIDC, err = s.authenticateOIDCBearerForServiceGrant(ctx, bearer, serviceID, now)
 		if err != nil {
 			return nil, err
 		}
+		if !matchedOIDC {
+			if s.Gateway == nil {
+				return nil, status.Error(codes.Unauthenticated, "Gateway credentials rejected")
+			}
+			user, err = s.Gateway.AuthenticateBearer(ctx, bearer)
+			if err != nil {
+				return nil, err
+			}
+		}
 	} else {
+		if s.Gateway == nil {
+			return nil, status.Error(codes.Unavailable, "Gateway login is not configured")
+		}
 		var requires2FA bool
 		user, requires2FA, err = s.Gateway.LoginForServiceGrant(ctx, email, password, totpCode)
 		password = ""
@@ -534,82 +607,121 @@ func (s *Service) IssueServiceGrant(ctx context.Context, r *api.IssueServiceGran
 		}
 	}
 
-	now := time.Now().UTC()
-	var rowEnabled bool
-	var rowRole string
-	var rowOrigin sql.NullString
-	var rowLimitsRaw []byte
-	var rowExpiresAt sql.NullTime
-	scanErr := s.DB.QueryRowContext(ctx, `
-		SELECT enabled, role, origin_override, limits_json, expires_at
-		FROM tenant.service_entitlements
-		WHERE actor_id=$1 AND service_id=$2`, actorID, serviceID).
-		Scan(&rowEnabled, &rowRole, &rowOrigin, &rowLimitsRaw, &rowExpiresAt)
-
 	origin := entry.DefaultOrigin
 	role := "user"
 	limits := cloneAndMergeLimits(entry.DefaultLimits, nil)
 
-	if serviceID == LinkRelayServiceID {
-		var remoteEnabled bool
-		var remoteExpires sql.NullTime
-		remoteErr := s.DB.QueryRowContext(ctx, `
-			SELECT enabled, expires_at
-			FROM tenant.service_entitlements
-			WHERE actor_id=$1 AND service_id=$2`, actorID, LinkRemoteServiceID).
-			Scan(&remoteEnabled, &remoteExpires)
-		if remoteErr != nil && !errors.Is(remoteErr, sql.ErrNoRows) {
-			return nil, persistence(remoteErr)
+	if s.DB == nil {
+		if s.oidcProvider == nil || s.oidcProvider.backend == nil {
+			return nil, status.Error(codes.Unavailable, "CloudIdentity persistence unavailable")
 		}
-		if remoteErr == nil && (!remoteEnabled || (remoteExpires.Valid && !remoteExpires.Time.After(now))) {
-			return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
-		}
-		relayEnabled, _, _, relayErr := s.readActorLinkRelayEntitlement(ctx, actorID, user.Email)
-		if relayErr != nil {
-			return nil, relayErr
-		}
-		if scanErr != nil && !errors.Is(scanErr, sql.ErrNoRows) {
-			return nil, persistence(scanErr)
-		}
-		if scanErr == nil {
-			if rowExpiresAt.Valid && !rowExpiresAt.Time.After(now) {
-				relayEnabled = false
+		if serviceID == LinkRelayServiceID {
+			remoteAllowed, _, _, remoteErr := s.oidcProvider.backend.EvaluateServiceAdmission(ctx, user.ID, user.Email, LinkRemoteServiceID, now)
+			if remoteErr != nil {
+				return nil, remoteErr
 			}
-			var err error
-			role, origin, limits, err = applyServiceEntitlementOverrides(rowRole, rowOrigin, rowLimitsRaw, origin, role, limits)
-			if err != nil {
-				return nil, err
+			if !remoteAllowed {
+				return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
 			}
+			relayAllowed, relayRole, relayLimits, relayErr := s.oidcProvider.backend.EvaluateServiceAdmission(ctx, user.ID, user.Email, LinkRelayServiceID, now)
+			if relayErr != nil {
+				return nil, relayErr
+			}
+			if strings.TrimSpace(relayRole) != "" {
+				role = strings.TrimSpace(relayRole)
+			}
+			limits = cloneAndMergeLimits(limits, relayLimits)
+			if limits == nil {
+				limits = make(map[string]any, 2)
+			}
+			limits["relay_data_enabled"] = relayAllowed
+			limits["turn_enabled"] = relayAllowed
+		} else {
+			allowed, evalRole, evalLimits, evalErr := s.oidcProvider.backend.EvaluateServiceAdmission(ctx, user.ID, user.Email, serviceID, now)
+			if evalErr != nil {
+				return nil, evalErr
+			}
+			if !allowed {
+				return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
+			}
+			if strings.TrimSpace(evalRole) != "" {
+				role = strings.TrimSpace(evalRole)
+			}
+			limits = cloneAndMergeLimits(limits, evalLimits)
 		}
-		if limits == nil {
-			limits = make(map[string]any, 2)
-		}
-		limits["relay_data_enabled"] = relayEnabled
-		limits["turn_enabled"] = relayEnabled
 	} else {
-		switch {
-		case errors.Is(scanErr, sql.ErrNoRows):
-			var segment string
-			if entry.AdmissionMode == AdmissionCommercialCustomerDefaultWithOverrides {
+		var rowEnabled bool
+		var rowRole string
+		var rowOrigin sql.NullString
+		var rowLimitsRaw []byte
+		var rowExpiresAt sql.NullTime
+		scanErr := s.DB.QueryRowContext(ctx, `
+			SELECT enabled, role, origin_override, limits_json, expires_at
+			FROM tenant.service_entitlements
+			WHERE actor_id=$1 AND service_id=$2`, actorID, serviceID).
+			Scan(&rowEnabled, &rowRole, &rowOrigin, &rowLimitsRaw, &rowExpiresAt)
+
+		if serviceID == LinkRelayServiceID {
+			var remoteEnabled bool
+			var remoteExpires sql.NullTime
+			remoteErr := s.DB.QueryRowContext(ctx, `
+				SELECT enabled, expires_at
+				FROM tenant.service_entitlements
+				WHERE actor_id=$1 AND service_id=$2`, actorID, LinkRemoteServiceID).
+				Scan(&remoteEnabled, &remoteExpires)
+			if remoteErr != nil && !errors.Is(remoteErr, sql.ErrNoRows) {
+				return nil, persistence(remoteErr)
+			}
+			if remoteErr == nil && (!remoteEnabled || (remoteExpires.Valid && !remoteExpires.Time.After(now))) {
+				return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
+			}
+			relayEnabled, _, _, relayErr := s.readActorLinkRelayEntitlement(ctx, actorID, user.Email)
+			if relayErr != nil {
+				return nil, relayErr
+			}
+			if scanErr != nil && !errors.Is(scanErr, sql.ErrNoRows) {
+				return nil, persistence(scanErr)
+			}
+			if scanErr == nil {
+				if rowExpiresAt.Valid && !rowExpiresAt.Time.After(now) {
+					relayEnabled = false
+				}
 				var err error
-				segment, _, err = s.readActorEffectiveSegment(ctx, actorID, user.Email)
+				role, origin, limits, err = applyServiceEntitlementOverrides(rowRole, rowOrigin, rowLimitsRaw, origin, role, limits)
 				if err != nil {
 					return nil, err
 				}
 			}
-			if !defaultServiceAdmission(entry.AdmissionMode, segment) {
-				return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
+			if limits == nil {
+				limits = make(map[string]any, 2)
 			}
-		case scanErr != nil:
-			return nil, persistence(scanErr)
-		default:
-			if !rowEnabled || (rowExpiresAt.Valid && !rowExpiresAt.Time.After(now)) {
-				return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
-			}
-			var err error
-			role, origin, limits, err = applyServiceEntitlementOverrides(rowRole, rowOrigin, rowLimitsRaw, origin, role, limits)
-			if err != nil {
-				return nil, err
+			limits["relay_data_enabled"] = relayEnabled
+			limits["turn_enabled"] = relayEnabled
+		} else {
+			switch {
+			case errors.Is(scanErr, sql.ErrNoRows):
+				var segment string
+				if entry.AdmissionMode == AdmissionCommercialCustomerDefaultWithOverrides {
+					var err error
+					segment, _, err = s.readActorEffectiveSegment(ctx, actorID, user.Email)
+					if err != nil {
+						return nil, err
+					}
+				}
+				if !defaultServiceAdmission(entry.AdmissionMode, segment) {
+					return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
+				}
+			case scanErr != nil:
+				return nil, persistence(scanErr)
+			default:
+				if !rowEnabled || (rowExpiresAt.Valid && !rowExpiresAt.Time.After(now)) {
+					return nil, status.Error(codes.PermissionDenied, "service_not_entitled")
+				}
+				var err error
+				role, origin, limits, err = applyServiceEntitlementOverrides(rowRole, rowOrigin, rowLimitsRaw, origin, role, limits)
+				if err != nil {
+					return nil, err
+				}
 			}
 		}
 	}

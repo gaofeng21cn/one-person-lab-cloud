@@ -25,7 +25,9 @@ import (
 	"sync"
 	"time"
 
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	api "opl-cloud/packages/contracts/go/api"
@@ -608,6 +610,10 @@ func (s *Service) GetOIDCJWKS(ctx context.Context, _ *api.GetOIDCJWKSRpcRequest)
 	return resp, nil
 }
 
+type oidcSlidingSessionBackend interface {
+	SlideSessionIfDue(ctx context.Context, sessionRef string, now time.Time) (newExpiresAt time.Time, renewed bool, err error)
+}
+
 // AuthorizeOIDCRequest validates client_id, exact redirect_uri, PKCE S256, live session,
 // and service_entitlements before issuing a single-use authorization code.
 func (s *Service) AuthorizeOIDCRequest(ctx context.Context, r *api.AuthorizeOIDCRequestRpcRequest) (*api.AuthorizeOIDCResponse, error) {
@@ -686,6 +692,11 @@ func (s *Service) AuthorizeOIDCRequest(ctx context.Context, r *api.AuthorizeOIDC
 			ClientValid:   true,
 			RequiresLogin: true,
 		}, nil
+	}
+	if slider, ok := p.backend.(oidcSlidingSessionBackend); ok && sessionRef != "" {
+		if newExpires, renewed, slideErr := slider.SlideSessionIfDue(ctx, sessionRef, now); slideErr == nil && renewed && !newExpires.IsZero() {
+			_ = grpc.SetHeader(ctx, metadata.Pairs(owneridentity.SessionExpiresHeader, newExpires.UTC().Format(time.RFC3339)))
+		}
 	}
 
 	if client.ServiceID != "" {
@@ -1219,6 +1230,27 @@ func (b *postgresOIDCBackend) ConsumeRefreshToken(ctx context.Context, tokenHash
 	return rec, true, nil
 }
 
+func (b *postgresOIDCBackend) SlideSessionIfDue(ctx context.Context, sessionRef string, _ time.Time) (time.Time, bool, error) {
+	if b.svc == nil || b.svc.DB == nil || strings.TrimSpace(sessionRef) == "" {
+		return time.Time{}, false, nil
+	}
+	var currentExpires time.Time
+	var ttlSeconds sql.NullInt64
+	err := b.svc.DB.QueryRowContext(ctx, `
+		SELECT expires_at, session_ttl_seconds
+		FROM tenant.sessions
+		WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()`, sessionRef).
+		Scan(&currentExpires, &ttlSeconds)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	newExpires, renewed := b.svc.slideStoredSessionIfDue(ctx, sessionRef, currentExpires, ttlSeconds)
+	return newExpires, renewed, nil
+}
+
 func (b *postgresOIDCBackend) IsSessionRefActive(ctx context.Context, sessionRef string, actorID int64) (bool, error) {
 	if strings.TrimSpace(sessionRef) == "" {
 		return false, nil
@@ -1426,12 +1458,18 @@ type MemoryOIDCSubject struct {
 // MemoryOIDCBackend is a concurrency-safe in-memory OIDCBackend used by unit
 // tests and self-contained E2E harnesses to exercise the real OIDCProvider and
 // Console BFF gRPC stack without requiring an external PostgreSQL daemon.
+type memoryOIDCSession struct {
+	actorID   int64
+	expiresAt time.Time
+	ttl       time.Duration
+}
+
 type MemoryOIDCBackend struct {
 	mu           sync.Mutex
 	svc          *Service
 	catalog      map[string]ServiceCatalogEntry
 	subjects     map[int64]MemoryOIDCSubject
-	sessions     map[string]int64
+	sessions     map[string]memoryOIDCSession
 	entitlements map[string]MemoryOIDCEntitlement
 	codes        map[string]struct {
 		rec      OIDCAuthCodeRecord
@@ -1457,7 +1495,7 @@ func NewMemoryOIDCBackend(catalog map[string]ServiceCatalogEntry) *MemoryOIDCBac
 	return &MemoryOIDCBackend{
 		catalog:      copied,
 		subjects:     make(map[int64]MemoryOIDCSubject),
-		sessions:     make(map[string]int64),
+		sessions:     make(map[string]memoryOIDCSession),
 		entitlements: make(map[string]MemoryOIDCEntitlement),
 		codes: make(map[string]struct {
 			rec      OIDCAuthCodeRecord
@@ -1484,9 +1522,53 @@ func (m *MemoryOIDCBackend) PutSubject(subject MemoryOIDCSubject) {
 
 // PutSession binds a raw opl_console_session cookie value to an actor ID.
 func (m *MemoryOIDCBackend) PutSession(rawCookie string, actorID int64) {
+	m.PutSessionWithWindow(rawCookie, actorID, time.Now().Add(defaultPersistentSessionTTL), defaultPersistentSessionTTL)
+}
+
+// PutSessionWithWindow binds a raw opl_console_session cookie value with explicit expiry and sliding TTL.
+func (m *MemoryOIDCBackend) PutSessionWithWindow(rawCookie string, actorID int64, expiresAt time.Time, ttl time.Duration) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.sessions[owneridentity.SessionReference(rawCookie)] = actorID
+	m.sessions[owneridentity.SessionReference(rawCookie)] = memoryOIDCSession{
+		actorID:   actorID,
+		expiresAt: expiresAt,
+		ttl:       ttl,
+	}
+}
+
+// SessionExpiresAt returns the stored session expiry in the in-memory backend.
+func (m *MemoryOIDCBackend) SessionExpiresAt(rawCookie string) (time.Time, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sess, ok := m.sessions[owneridentity.SessionReference(rawCookie)]
+	if !ok {
+		return time.Time{}, false
+	}
+	return sess.expiresAt, true
+}
+
+// SlideSessionIfDue extends a persistent session when less than half of its window remains.
+func (m *MemoryOIDCBackend) SlideSessionIfDue(_ context.Context, sessionRef string, now time.Time) (time.Time, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sess, ok := m.sessions[sessionRef]
+	if !ok {
+		return time.Time{}, false, nil
+	}
+	window := sess.ttl
+	if window <= 0 {
+		window = defaultPersistentSessionTTL
+	}
+	if window <= shortSessionTTL || sess.expiresAt.IsZero() {
+		return sess.expiresAt, false, nil
+	}
+	remaining := sess.expiresAt.Sub(now)
+	if remaining <= 0 || remaining >= window/2 {
+		return sess.expiresAt, false, nil
+	}
+	sess.expiresAt = now.Add(window)
+	m.sessions[sessionRef] = sess
+	return sess.expiresAt, true, nil
 }
 
 // DeleteSession revokes a raw opl_console_session cookie value from the in-memory store.
@@ -1501,7 +1583,13 @@ func (m *MemoryOIDCBackend) IsSessionRefActive(_ context.Context, sessionRef str
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	got, ok := m.sessions[sessionRef]
-	return ok && got == actorID, nil
+	if !ok || got.actorID != actorID {
+		return false, nil
+	}
+	if !got.expiresAt.IsZero() && !got.expiresAt.After(time.Now()) {
+		return false, nil
+	}
+	return true, nil
 }
 
 // SetEntitlement sets an explicit service entitlement row for (actorID, serviceID).
@@ -1593,11 +1681,14 @@ func (m *MemoryOIDCBackend) ResolveSessionSubject(_ context.Context, rawSessionC
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	ref := owneridentity.SessionReference(rawSessionCookie)
-	actorID, ok := m.sessions[ref]
+	sess, ok := m.sessions[ref]
 	if !ok {
 		return "", OIDCSubjectProfile{}, false, nil
 	}
-	subj, ok := m.subjects[actorID]
+	if !sess.expiresAt.IsZero() && !sess.expiresAt.After(time.Now()) {
+		return "", OIDCSubjectProfile{}, false, nil
+	}
+	subj, ok := m.subjects[sess.actorID]
 	if !ok || !subj.Active {
 		return "", OIDCSubjectProfile{}, false, nil
 	}

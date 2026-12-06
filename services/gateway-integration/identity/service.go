@@ -417,20 +417,36 @@ func (s *Service) GetSession(ctx context.Context, r *api.GetSessionRpcRequest) (
 	if subtle.ConstantTimeCompare([]byte(expected), []byte(hash(out.CsrfToken))) != 1 {
 		return nil, denied()
 	}
+	if newExpires, renewed := s.slideStoredSessionIfDue(ctx, ref, out.ExpiresAt.AsTime(), ttlSeconds); renewed {
+		out.ExpiresAt = timestamppb.New(newExpires)
+	}
+	return out, nil
+}
+
+func (s *Service) slideStoredSessionIfDue(ctx context.Context, ref string, currentExpires time.Time, ttlSeconds sql.NullInt64) (time.Time, bool) {
+	if s == nil || s.DB == nil {
+		return currentExpires, false
+	}
 	window := s.effectiveSessionTTL()
 	if ttlSeconds.Valid && ttlSeconds.Int64 > 0 {
 		window = time.Duration(ttlSeconds.Int64) * time.Second
 	}
-	if window > shortSessionTTL {
-		remaining := time.Until(out.ExpiresAt.AsTime())
-		if remaining > 0 && remaining < window/2 {
-			newExpires := time.Now().Add(window)
-			if _, err := s.DB.ExecContext(ctx, `UPDATE tenant.sessions SET expires_at=$2, updated_at=now() WHERE id=$1 AND revoked_at IS NULL AND expires_at>now()`, ref, newExpires); err == nil {
-				out.ExpiresAt = timestamppb.New(newExpires)
-			}
-		}
+	if window <= shortSessionTTL {
+		return currentExpires, false
 	}
-	return out, nil
+	remaining := time.Until(currentExpires)
+	if remaining <= 0 || remaining >= window/2 {
+		return currentExpires, false
+	}
+	newExpires := time.Now().Add(window)
+	res, err := s.DB.ExecContext(ctx, `UPDATE tenant.sessions SET expires_at=$2, updated_at=now() WHERE id=$1 AND revoked_at IS NULL AND expires_at>now()`, ref, newExpires)
+	if err != nil {
+		return currentExpires, false
+	}
+	if affected, affErr := res.RowsAffected(); affErr == nil && affected == 0 {
+		return currentExpires, false
+	}
+	return newExpires, true
 }
 func (s *Service) Logout(ctx context.Context, r *api.LogoutRpcRequest) (*emptypb.Empty, error) {
 	if e := peer(ctx, owneridentity.ConsoleBFF); e != nil {

@@ -26,6 +26,11 @@ func SessionReference(cookie string) string {
 // and the BFF. The BFF delivers it only as an HttpOnly cookie, never in JSON.
 const SessionCookieHeader = "x-opl-session-cookie"
 
+// SessionExpiresHeader carries an updated RFC3339 session expiration timestamp
+// from CloudIdentity to the BFF when an authenticated browser session slides
+// forward (such as during GET /oauth2/authorize SSO).
+const SessionExpiresHeader = "x-opl-session-expires-at"
+
 // OutboundInterceptor presents the calling owner's identity and token on every
 // outbound call. The target verifies the token against its own allowlist.
 func OutboundInterceptor(owner interface{ String() string }, token string) grpc.UnaryClientInterceptor {

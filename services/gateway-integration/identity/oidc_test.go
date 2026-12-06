@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"crypto"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -777,5 +778,205 @@ func TestOIDCScopeMinimizationRevokedSessionAndRefreshReplayFamilyRevocation(t *
 		CodeVerifier: verifier,
 	}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("expected PermissionDenied when session logged out before code exchange, got %v", err)
+	}
+}
+
+func TestOIDCSlidingSessionAndServiceGrantExchange(t *testing.T) {
+	svc, backend, _ := testOIDCServiceSetup(t)
+	// Register opl-link-web and netfleet-web OIDC clients plus grant catalog & Ed25519 signer.
+	svc.oidcProvider.clients["opl-link-web"] = OIDCClientConfig{
+		ClientID:           "opl-link-web",
+		ClientSecretSHA256: hash("link-web-secret"),
+		RedirectURIs:       []string{"https://remote.example.test/api/auth/oidc/callback"},
+		Scopes:             []string{"openid", "profile", "email", "offline_access"},
+		ServiceID:          LinkRemoteServiceID,
+		Public:             false,
+	}
+	svc.oidcProvider.clients["netfleet-web"] = OIDCClientConfig{
+		ClientID:           "netfleet-web",
+		ClientSecretSHA256: hash("netfleet-web-secret"),
+		RedirectURIs:       []string{"https://netfleet.example.test/api/v1/auth/oidc/callback"},
+		Scopes:             []string{"openid", "profile", "email"},
+		ServiceID:          "netfleet_cloud",
+		Public:             false,
+	}
+	svc.invalidateRuntimeConfigCache()
+
+	grantPub, grantPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := NewGrantSigner(
+		base64.RawURLEncoding.EncodeToString(grantPriv.Seed()),
+		"grant-k1",
+		"https://cloud.example.test",
+		"",
+		120*time.Second,
+	)
+	if err != nil {
+		t.Fatalf("NewGrantSigner failed: %v", err)
+	}
+	svc.ConfigureServiceGrants(map[string]ServiceCatalogEntry{
+		LinkRemoteServiceID: {
+			DefaultOrigin: "https://remote.example.test",
+			Audience:      "opl-link-remote",
+			AdmissionMode: AdmissionActiveGatewayDefault,
+		},
+		LinkRelayServiceID: {
+			DefaultOrigin: "https://link.example.test",
+			Audience:      "opl-link-relay",
+			AdmissionMode: AdmissionAllowlistOnly,
+		},
+		"netfleet_cloud": {
+			DefaultOrigin: "https://netfleet.example.test",
+			Audience:      "opl-netfleet-cloud",
+			AdmissionMode: AdmissionActiveGatewayDefault,
+			DefaultLimits: map[string]any{"max_sites": 10},
+		},
+		"mailx_web": {
+			DefaultOrigin: "https://mail.example.test",
+			Audience:      "mailx-web",
+			AdmissionMode: AdmissionAllowlistOnly,
+		},
+	}, signer)
+
+	ctx := ownerservice.WithPeerOwner(context.Background(), owneridentity.ConsoleBFF)
+	backend.PutSubject(MemoryOIDCSubject{
+		Profile: OIDCSubjectProfile{
+			ActorID:           6,
+			Email:             "gf@fenggaolab.org",
+			Name:              "Gao Feng",
+			PreferredUsername: "gf@fenggaolab.org",
+		},
+		Active:  true,
+		Segment: segmentExternalCommercial,
+	})
+	backend.SetEntitlement(6, "mailx_web", MemoryOIDCEntitlement{Enabled: true, Role: "admin"})
+
+	// 1. Fresh session (>= half window remaining) does NOT slide.
+	freshCookie := "cookie-fresh"
+	initialFreshExp := time.Now().Add(25 * 24 * time.Hour)
+	backend.PutSessionWithWindow(freshCookie, 6, initialFreshExp, 30*24*time.Hour)
+	verifier := "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk-slide-and-grant"
+	authFresh, err := svc.AuthorizeOIDCRequest(ctx, &api.AuthorizeOIDCRequestRpcRequest{
+		SessionId:           &freshCookie,
+		ClientId:            "opl-link-web",
+		RedirectUri:         "https://remote.example.test/api/auth/oidc/callback",
+		ResponseType:        "code",
+		Scope:               "openid profile email offline_access",
+		CodeChallenge:       pkceS256Challenge(verifier),
+		CodeChallengeMethod: "S256",
+	})
+	if err != nil || !authFresh.GetAllowed() {
+		t.Fatalf("AuthorizeOIDCRequest fresh failed: %+v %v", authFresh, err)
+	}
+	if gotExp, _ := backend.SessionExpiresAt(freshCookie); !gotExp.Equal(initialFreshExp) {
+		t.Fatalf("fresh session should not slide: got %v, want %v", gotExp, initialFreshExp)
+	}
+
+	// 2. Aging session (< half window remaining) DOES slide forward to ~30 days.
+	agingCookie := "cookie-aging"
+	agingExp := time.Now().Add(10 * 24 * time.Hour)
+	backend.PutSessionWithWindow(agingCookie, 6, agingExp, 30*24*time.Hour)
+	authAging, err := svc.AuthorizeOIDCRequest(ctx, &api.AuthorizeOIDCRequestRpcRequest{
+		SessionId:           &agingCookie,
+		ClientId:            "opl-link-web",
+		RedirectUri:         "https://remote.example.test/api/auth/oidc/callback",
+		ResponseType:        "code",
+		Scope:               "openid profile email offline_access",
+		CodeChallenge:       pkceS256Challenge(verifier),
+		CodeChallengeMethod: "S256",
+	})
+	if err != nil || !authAging.GetAllowed() {
+		t.Fatalf("AuthorizeOIDCRequest aging failed: %+v %v", authAging, err)
+	}
+	if gotExp, _ := backend.SessionExpiresAt(agingCookie); time.Until(gotExp) < 29*24*time.Hour {
+		t.Fatalf("expected aging session to slide to ~30d, got remaining %v", time.Until(gotExp))
+	}
+
+	// 3. Exchange opl-link-web authorization code -> use OIDC access_token on IssueServiceGrant(link_relay).
+	linkTokens, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "authorization_code",
+		Code:         authAging.GetCode(),
+		ClientId:     "opl-link-web",
+		ClientSecret: "link-web-secret",
+		RedirectUri:  "https://remote.example.test/api/auth/oidc/callback",
+		CodeVerifier: verifier,
+	})
+	if err != nil || linkTokens.GetAccessToken() == "" || linkTokens.GetRefreshToken() == "" {
+		t.Fatalf("ExchangeOIDCCode(opl-link-web) failed: %+v %v", linkTokens, err)
+	}
+
+	scope := "device:enroll"
+	grantResp, err := svc.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+		BearerToken: linkTokens.GetAccessToken(),
+		Body: &api.ServiceGrantRequest{
+			Service: LinkRelayServiceID,
+			Scope:   &scope,
+		},
+	})
+	if err != nil {
+		t.Fatalf("IssueServiceGrant(link_relay) via OIDC access_token failed: %v", err)
+	}
+	if grantResp.GetActorId() != "6" || grantResp.GetOrigin() != "https://link.example.test" || grantResp.GetLimits().AsMap()["relay_data_enabled"] != false {
+		t.Fatalf("unexpected grant response before relay entitlement: %+v", grantResp)
+	}
+	jwtParts := strings.Split(grantResp.GetGrantToken(), ".")
+	if len(jwtParts) != 3 {
+		t.Fatalf("expected 3 grant JWT parts, got %d", len(jwtParts))
+	}
+	sigBytes, _ := base64.RawURLEncoding.DecodeString(jwtParts[2])
+	if !ed25519.Verify(grantPub, []byte(jwtParts[0]+"."+jwtParts[1]), sigBytes) {
+		t.Fatal("Ed25519 grant signature verification failed")
+	}
+
+	// Enable link_relay entitlement -> relay_data_enabled & turn_enabled become true.
+	backend.SetEntitlement(6, LinkRelayServiceID, MemoryOIDCEntitlement{Enabled: true, Role: "admin"})
+	grantResp2, err := svc.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+		BearerToken: linkTokens.GetAccessToken(),
+		Body: &api.ServiceGrantRequest{
+			Service: LinkRelayServiceID,
+			Scope:   &scope,
+		},
+	})
+	if err != nil || grantResp2.GetLimits().AsMap()["relay_data_enabled"] != true || grantResp2.GetLimits().AsMap()["turn_enabled"] != true {
+		t.Fatalf("expected relay_data_enabled=true after entitlement grant, got %+v err=%v", grantResp2, err)
+	}
+
+	// 4. Cross-service fence: mailx-web OIDC access_token MUST NOT mint link_relay or netfleet_cloud grants.
+	authMailx, err := svc.AuthorizeOIDCRequest(ctx, &api.AuthorizeOIDCRequestRpcRequest{
+		SessionId:           &agingCookie,
+		ClientId:            "mailx-web",
+		RedirectUri:         "https://mail.example.test/api/v1/auth/oidc/callback",
+		ResponseType:        "code",
+		Scope:               "openid profile email",
+		CodeChallenge:       pkceS256Challenge(verifier),
+		CodeChallengeMethod: "S256",
+	})
+	if err != nil || !authMailx.GetAllowed() {
+		t.Fatalf("AuthorizeOIDCRequest(mailx-web) failed: %+v %v", authMailx, err)
+	}
+	mailxTok, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+		GrantType:    "authorization_code",
+		Code:         authMailx.GetCode(),
+		ClientId:     "mailx-web",
+		ClientSecret: "super-secret-mailx-client",
+		RedirectUri:  "https://mail.example.test/api/v1/auth/oidc/callback",
+		CodeVerifier: verifier,
+	})
+	if err != nil {
+		t.Fatalf("ExchangeOIDCCode(mailx-web) failed: %v", err)
+	}
+	if _, err := svc.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+		BearerToken: mailxTok.GetAccessToken(),
+		Body:        &api.ServiceGrantRequest{Service: LinkRelayServiceID, Scope: &scope},
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected PermissionDenied when mailx-web token requests link_relay grant, got %v", err)
+	}
+	if _, err := svc.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
+		BearerToken: mailxTok.GetAccessToken(),
+		Body:        &api.ServiceGrantRequest{Service: "netfleet_cloud", Scope: &scope},
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected PermissionDenied when mailx-web token requests netfleet_cloud grant, got %v", err)
 	}
 }

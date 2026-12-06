@@ -103,12 +103,17 @@ func defaultServiceIconKey(serviceID string) string {
 		return "monitor"
 	case LinkRelayServiceID:
 		return "radio"
+	case "opl_desk":
+		return "terminal"
 	default:
 		if strings.Contains(serviceID, "mail") {
 			return "mail"
 		}
 		if strings.Contains(serviceID, "net") || strings.Contains(serviceID, "fleet") {
 			return "network"
+		}
+		if strings.Contains(serviceID, "desk") {
+			return "terminal"
 		}
 		return "globe"
 	}
@@ -122,6 +127,8 @@ func defaultServiceDescription(serviceID string) string {
 		return "端到端加密的 P2P 远程桌面与屏幕协作服务。"
 	case LinkRelayServiceID:
 		return "直连受限时的托管云端中继与 TURN 加速服务。"
+	case "opl_desk":
+		return "个人与团队远程 SSH 终端及图形桌面入口服务。"
 	default:
 		return ""
 	}
@@ -876,7 +883,7 @@ func (s *Service) UpsertServiceCatalogEntry(ctx context.Context, r *api.UpsertSe
 			return nil, convErr
 		}
 		return &api.ServiceCatalogEntryCommand{
-			OperationId: "service-catalog-" + hash(c.GetIdempotencyKey()+":"+serviceID)[:18],
+			OperationId: "service-catalog-" + hash(c.GetIdempotencyKey() + ":" + serviceID)[:18],
 			Status:      "succeeded",
 			Entry:       pb,
 		}, nil
@@ -959,7 +966,7 @@ func (s *Service) UpsertServiceCatalogEntry(ctx context.Context, r *api.UpsertSe
 			return convErr
 		}
 		proto.Merge(out, &api.ServiceCatalogEntryCommand{
-			OperationId: "service-catalog-" + hash(c.GetIdempotencyKey()+":"+serviceID)[:18],
+			OperationId: "service-catalog-" + hash(c.GetIdempotencyKey() + ":" + serviceID)[:18],
 			Status:      "succeeded",
 			Entry:       pb,
 		})
@@ -1035,7 +1042,7 @@ func (s *Service) DeleteServiceCatalogEntry(ctx context.Context, r *api.DeleteSe
 		}
 		s.runtimeMu.Unlock()
 		return &api.DeleteServiceCatalogEntryCommand{
-			OperationId: "service-catalog-del-" + hash(c.GetIdempotencyKey()+":"+serviceID)[:18],
+			OperationId: "service-catalog-del-" + hash(c.GetIdempotencyKey() + ":" + serviceID)[:18],
 			ServiceId:   serviceID,
 			Status:      "succeeded",
 			Deleted:     !needsTombstone,
@@ -1098,7 +1105,7 @@ func (s *Service) DeleteServiceCatalogEntry(ctx context.Context, r *api.DeleteSe
 			return auditErr
 		}
 		proto.Merge(out, &api.DeleteServiceCatalogEntryCommand{
-			OperationId: "service-catalog-del-" + hash(c.GetIdempotencyKey()+":"+serviceID)[:18],
+			OperationId: "service-catalog-del-" + hash(c.GetIdempotencyKey() + ":" + serviceID)[:18],
 			ServiceId:   serviceID,
 			Status:      "succeeded",
 			Deleted:     !needsTombstone,
@@ -1345,7 +1352,7 @@ func (s *Service) UpsertOIDCClient(ctx context.Context, r *api.UpsertOIDCClientR
 		s.memOIDCClientRows[clientID] = saved
 		s.runtimeMu.Unlock()
 		cmd := &api.UpsertOIDCClientCommand{
-			OperationId: "oidc-client-" + hash(c.GetIdempotencyKey()+":"+clientID)[:18],
+			OperationId: "oidc-client-" + hash(c.GetIdempotencyKey() + ":" + clientID)[:18],
 			Status:      "succeeded",
 			Client:      oidcClientToProto(saved),
 		}
@@ -1434,7 +1441,7 @@ func (s *Service) UpsertOIDCClient(ctx context.Context, r *api.UpsertOIDCClientR
 			return auditErr
 		}
 		proto.Merge(persistedOut, &api.UpsertOIDCClientCommand{
-			OperationId: "oidc-client-" + hash(c.GetIdempotencyKey()+":"+clientID)[:18],
+			OperationId: "oidc-client-" + hash(c.GetIdempotencyKey() + ":" + clientID)[:18],
 			Status:      "succeeded",
 			Client:      oidcClientToProto(saved),
 		})
@@ -1516,7 +1523,7 @@ func (s *Service) RotateOIDCClientSecret(ctx context.Context, r *api.RotateOIDCC
 		s.memOIDCClientRows[clientID] = updated
 		s.runtimeMu.Unlock()
 		return &api.UpsertOIDCClientCommand{
-			OperationId:        "oidc-secret-rot-" + hash(c.GetIdempotencyKey()+":"+clientID)[:18],
+			OperationId:        "oidc-secret-rot-" + hash(c.GetIdempotencyKey() + ":" + clientID)[:18],
 			Status:             "succeeded",
 			Client:             oidcClientToProto(updated),
 			IssuedClientSecret: proto.String(issuedSecret),
@@ -1574,7 +1581,7 @@ func (s *Service) RotateOIDCClientSecret(ctx context.Context, r *api.RotateOIDCC
 			return auditErr
 		}
 		proto.Merge(persistedOut, &api.UpsertOIDCClientCommand{
-			OperationId: "oidc-secret-rot-" + hash(c.GetIdempotencyKey()+":"+clientID)[:18],
+			OperationId: "oidc-secret-rot-" + hash(c.GetIdempotencyKey() + ":" + clientID)[:18],
 			Status:      "succeeded",
 			Client:      oidcClientToProto(updated),
 		})
@@ -1656,7 +1663,7 @@ func (s *Service) DeleteOIDCClient(ctx context.Context, r *api.DeleteOIDCClientR
 		}
 		s.runtimeMu.Unlock()
 		return &api.DeleteOIDCClientCommand{
-			OperationId: "oidc-client-del-" + hash(c.GetIdempotencyKey()+":"+clientID)[:18],
+			OperationId: "oidc-client-del-" + hash(c.GetIdempotencyKey() + ":" + clientID)[:18],
 			ClientId:    clientID,
 			Status:      "succeeded",
 			Deleted:     !needsTombstone,
@@ -1714,7 +1721,7 @@ func (s *Service) DeleteOIDCClient(ctx context.Context, r *api.DeleteOIDCClientR
 			return auditErr
 		}
 		proto.Merge(out, &api.DeleteOIDCClientCommand{
-			OperationId: "oidc-client-del-" + hash(c.GetIdempotencyKey()+":"+clientID)[:18],
+			OperationId: "oidc-client-del-" + hash(c.GetIdempotencyKey() + ":" + clientID)[:18],
 			ClientId:    clientID,
 			Status:      "succeeded",
 			Deleted:     !needsTombstone,
