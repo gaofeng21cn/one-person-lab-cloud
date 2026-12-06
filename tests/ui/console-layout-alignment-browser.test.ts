@@ -7,6 +7,7 @@ import { CONSOLE_DEMO_CREDENTIALS, startConsoleDemoServer } from "../../tools/st
 import { launchBrowser } from "../../tools/launch-browser.ts";
 import { viteClientWithoutHmrTransport } from "../../tools/console-browser-qa.ts";
 import {
+  cloudOperatorHealth,
   cloudOperatorSession,
   cloudBrowserSession,
   fulfillJson,
@@ -650,6 +651,73 @@ test("Dual-viewport (965x900 & 1440x900) layout fixes and feature-disabled panel
       await adminPage.close();
     } finally {
       await gatingCtx.close();
+    }
+  } finally {
+    await browser.close();
+    await demo.close();
+  }
+});
+
+test("Admin system tabs preserve query routing and show loading state before health settles", { timeout: 60_000 }, async () => {
+  const demo = await startConsoleDemoServer({ port: 0, log: false });
+  const browser = await launchBrowser({ headless: true });
+  try {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await context.route("**/@vite/client", (route) => route.fulfill({ contentType: "application/javascript", body: viteClientWithoutHmrTransport }));
+    try {
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
+      page.on("console", (msg) => {
+        if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
+      });
+
+      let holdHealth = true;
+      let healthGateResolve!: () => void;
+      const healthGate = new Promise<void>((resolve) => { healthGateResolve = resolve; });
+      const deferredHealthOverride: CloudRouteOverride = async (route, path, method) => {
+        if (path === "/api/v2/operator/health" && method === "GET") {
+          if (holdHealth) await healthGate;
+          await fulfillJson(route, cloudOperatorHealth());
+          return true;
+        }
+        return false;
+      };
+
+      await login(page, demo.origin, true, [deferredHealthOverride]);
+      await page.goto(`${demo.origin}/admin/system?tab=features`, { waitUntil: "domcontentloaded" });
+      await page.locator(".feature-flags-panel").waitFor({ state: "visible" });
+      const bandMetricsTextWhileLoading = await page.locator(".band-metrics").innerText();
+      assert.match(bandMetricsTextWhileLoading, /读取中/);
+      assert.doesNotMatch(bandMetricsTextWhileLoading, /暂不可用/);
+
+      holdHealth = false;
+      healthGateResolve();
+      await page.locator(".band-metrics").getByText("正常", { exact: true }).waitFor({ state: "visible" });
+
+      // Cross-page tab routing into /admin/system?tab=features from Services & Announcements
+      await page.goto(`${demo.origin}/admin/services`, { waitUntil: "networkidle" });
+      await page.getByRole("tab", { name: "能力开关与用量", exact: true }).click();
+      await page.waitForURL((url) => url.pathname === "/admin/system" && url.search === "?tab=features");
+      await page.locator(".feature-flags-panel").waitFor({ state: "visible" });
+
+      await page.goto(`${demo.origin}/admin/announcements`, { waitUntil: "networkidle" });
+      await page.getByRole("tab", { name: "能力开关与用量", exact: true }).click();
+      await page.waitForURL((url) => url.pathname === "/admin/system" && url.search === "?tab=features");
+      await page.locator(".feature-flags-panel").waitFor({ state: "visible" });
+
+      // In-page tab switching syncs URL query without leaving stale ?tab=features
+      await page.getByRole("tab", { name: "服务健康", exact: true }).click();
+      await page.waitForURL((url) => url.pathname === "/admin/system" && url.search === "");
+      await page.locator(".health-card").first().waitFor({ state: "visible" });
+
+      await page.getByRole("tab", { name: "能力开关与用量", exact: true }).click();
+      await page.waitForURL((url) => url.pathname === "/admin/system" && url.search === "?tab=features");
+      await page.locator(".feature-flags-panel").waitFor({ state: "visible" });
+
+      assert.deepEqual(errors, [], `unexpected browser errors: ${errors.join("; ")}`);
+    } finally {
+      await context.close();
     }
   } finally {
     await browser.close();
