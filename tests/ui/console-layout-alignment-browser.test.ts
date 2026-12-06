@@ -509,15 +509,50 @@ test("Dual-viewport (965x900 & 1440x900) layout fixes and feature-disabled panel
           const badges = Array.from(document.querySelectorAll(".ui-badge"))
             .filter((el) => el.getBoundingClientRect().height > 0)
             .map((el) => el.getBoundingClientRect().height);
+          const clippedButtons = Array.from(document.querySelectorAll(".admin-services-table .runtime-row-actions button"))
+            .filter((btn) => {
+              const r = btn.getBoundingClientRect();
+              const table = btn.closest(".ops-table")?.getBoundingClientRect();
+              return r.width > 0 && table ? r.right > table.right + 1 : false;
+            }).length;
           return {
             maxTheadHeight: Math.max(0, ...theads),
             maxBadgeHeight: Math.max(0, ...badges),
+            clippedButtons,
             overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth
           };
         });
         assert.ok(servicesMetrics.maxTheadHeight > 0 && servicesMetrics.maxTheadHeight < 60, `${vp.name} services thead height < 60 (got ${servicesMetrics.maxTheadHeight})`);
         assert.ok(servicesMetrics.maxBadgeHeight <= 34, `${vp.name} badge stays single-line (got ${servicesMetrics.maxBadgeHeight})`);
+        assert.equal(servicesMetrics.clippedButtons, 0, `${vp.name} .admin-services-table action buttons fit inside table`);
         assert.ok(servicesMetrics.overflowX <= 1, `${vp.name} /admin/services overflowX=${servicesMetrics.overflowX}`);
+
+        await page.getByRole("radio", { name: /登录客户端/ }).click();
+        await page.locator(".admin-oidc-clients-table").waitFor({ state: "visible" });
+        if (vp.width >= 1200) {
+          await page.setViewportSize({ width: 1202, height: 900 });
+          const oidc1202 = await page.evaluate(() => {
+            const wrap = document.querySelector(".admin-oidc-clients-table");
+            const table = wrap?.querySelector(".ops-table");
+            const wr = wrap?.getBoundingClientRect();
+            const tr = table?.getBoundingClientRect();
+            const clippedButtons = Array.from(document.querySelectorAll(".admin-oidc-clients-table .runtime-row-actions button"))
+              .filter((btn) => {
+                const r = btn.getBoundingClientRect();
+                return r.width > 0 && wr ? r.right > wr.right + 1 : false;
+              }).length;
+            return {
+              wrapClientW: wrap?.clientWidth ?? 0,
+              wrapScrollW: wrap?.scrollWidth ?? 0,
+              tableRightOverflow: wr && tr ? Math.round((tr.right - wr.right) * 100) / 100 : 999,
+              clippedButtons
+            };
+          });
+          assert.ok(oidc1202.wrapScrollW <= oidc1202.wrapClientW + 1, `1202px .admin-oidc-clients-table fits without horizontal scroll (${oidc1202.wrapScrollW} <= ${oidc1202.wrapClientW})`);
+          assert.ok(oidc1202.tableRightOverflow <= 1, `1202px .admin-oidc-clients-table right edge fits wrap (${oidc1202.tableRightOverflow})`);
+          assert.equal(oidc1202.clippedButtons, 0, "1202px .admin-oidc-clients-table action buttons fit inside container");
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+        }
 
         await page.goto(`${demo.origin}/admin/system?tab=features`, { waitUntil: "networkidle" });
         await page.locator(".feature-flags-toolbar > .metric-row").waitFor({ state: "visible" });

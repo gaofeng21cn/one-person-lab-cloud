@@ -1,13 +1,15 @@
 /*
  * 公共首页（/）、分屏登录（/login）与身份状态页样式。
- * 无边框吸顶导航 + 居中建筑感主视觉 + 细线分割能力清单，全站消费 tokens.css。
+ * 精密仪器风（Precision-Instrument）：细线吸顶导航 + 精密工程矢量拓扑 + 三列细线能力网格 + 安全信任条，全站消费 tokens.css。
  */
 
 .access-page {
   display: grid;
   min-height: 100dvh;
   grid-template-rows: auto 1fr auto;
-  background: var(--color-surface);
+  background:
+    radial-gradient(960px 380px at 50% 0%, var(--color-background-primary-soft), transparent 72%),
+    var(--color-surface);
   color: var(--color-text);
 }
 
@@ -15,7 +17,8 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-border) 78%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
   backdrop-filter: blur(16px);
 }
 
@@ -58,18 +61,30 @@
 .public-nav-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 18px;
+}
+
+.public-nav-link {
+  color: var(--color-text-secondary);
+  font-size: var(--font-text-sm);
+  font-weight: 500;
+  transition: color var(--motion-fast) var(--motion-ease);
+}
+
+.public-nav-link:hover {
+  color: var(--color-text);
 }
 
 .access-main {
   display: grid;
-  width: min(1160px, calc(100% - 48px));
+  width: min(1120px, calc(100% - 48px));
   align-content: start;
-  gap: 36px;
+  gap: 44px;
   margin: 0 auto;
-  padding: 28px 0 64px;
+  padding: 40px 0 72px;
 }
 
+/* ---------- Hero 区 ---------- */
 .access-hero {
   display: grid;
   justify-items: center;
@@ -79,10 +94,39 @@
   text-align: center;
 }
 
-.access-hero__title {
+.access-eyebrow,
+.login-showcase__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  padding: 5px 14px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-text-xs);
+  font-weight: 500;
+  box-shadow: var(--elevation-100);
+}
+
+.login-showcase__eyebrow {
+  width: fit-content;
+  margin-bottom: 4px;
+}
+
+.access-eyebrow__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--action);
+  box-shadow: 0 0 0 3px var(--color-background-primary-soft-hover);
+}
+
+.access-hero__title {
+  margin: 2px 0 0;
   color: var(--color-text);
-  font-size: clamp(2rem, 3.6vw, 2.75rem);
+  font-size: clamp(2rem, 3.8vw, 2.875rem);
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.16;
@@ -95,10 +139,11 @@
 
 .access-lede {
   margin: 0;
-  max-width: 560px;
+  max-width: 640px;
   color: var(--color-text-secondary);
-  font-size: 1.0625rem;
+  font-size: var(--font-text-lg);
   line-height: 1.65;
+  text-wrap: balance;
 }
 
 .access-actions {
@@ -110,83 +155,261 @@
   margin-top: 6px;
 }
 
-.access-showcase {
-  width: min(900px, 100%);
-  margin: 0 auto;
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
-  overflow: hidden;
-  background: var(--color-surface-secondary);
-  box-shadow: var(--shadow-showcase);
+.access-meta {
+  margin: 2px 0 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-text-xs);
+  line-height: 1.5;
 }
 
-.access-showcase img {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1280 / 853;
-  object-fit: cover;
+/* ---------- 精密工程风矢量拓扑图 ---------- */
+.access-showcase {
+  width: min(1020px, 100%);
+  margin: 0 auto;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-showcase);
 }
 
 .access-showcase__caption {
   border-top: 1px solid var(--color-border);
-  background: var(--color-surface);
-  padding: 12px 18px;
+  background: var(--color-surface-secondary);
+  padding: 11px 18px;
   color: var(--color-text-tertiary);
   font-size: var(--font-text-xs);
   text-align: center;
 }
 
-.access-features-section {
-  width: min(920px, 100%);
-  margin: 12px auto 0;
+.blueprint-frame {
+  display: grid;
+  background: var(--color-surface);
 }
 
-.access-features-section h2 {
-  margin: 0 0 14px;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-text-sm);
+.blueprint-frame__bar {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-secondary);
+  padding: 8px 18px;
+}
+
+.blueprint-frame__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--font-text-xs);
   font-weight: 600;
 }
 
-.access-features {
+.blueprint-frame__title svg {
+  color: var(--action);
+}
+
+.blueprint-frame__legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-text-xs);
+}
+
+.blueprint-frame__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.blueprint-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.blueprint-dot--accent {
+  background: var(--action);
+}
+
+.blueprint-dot--ok {
+  background: var(--green);
+}
+
+.blueprint-canvas-wrap {
+  padding: 10px 12px 6px;
+  background: var(--color-surface);
+}
+
+.blueprint-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.blueprint-svg--mobile {
+  display: none;
+}
+
+/* ---------- 核心能力：三列细线建筑感网格 ---------- */
+.access-features-section {
+  display: grid;
+  gap: 18px;
+  width: min(1020px, 100%);
+  margin: 4px auto 0;
+}
+
+.access-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.access-section-head h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-heading-md);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.access-section-head p {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-text-sm);
+}
+
+.access-features-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--color-border);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  overflow: hidden;
 }
 
-.access-feature-row {
-  display: grid;
-  grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
-  align-items: baseline;
-  gap: 12px 32px;
-  border-bottom: 1px solid var(--color-border);
-  padding: 20px 0;
+.access-feature-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
 }
 
-.access-feature-row__title {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--color-text);
-  font-size: var(--font-text-md);
+.access-feature-card + .access-feature-card {
+  border-left: 1px solid var(--color-border);
 }
 
-.access-feature-row__title svg {
+.access-feature-card__icon {
+  display: inline-grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid var(--color-border-info);
+  border-radius: 9px;
+  background: var(--color-background-primary-soft);
   color: var(--action);
-  flex: none;
 }
 
-.access-feature-row__title strong {
-  font-weight: var(--font-weight-semibold);
+.access-feature-card__body {
+  display: grid;
+  gap: 8px;
 }
 
-.access-feature-row__desc {
+.access-feature-card__body strong {
+  color: var(--color-text);
+  font-size: var(--font-heading-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.access-feature-card__body p {
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: var(--font-text-md);
+  font-size: var(--font-text-sm);
   line-height: 1.65;
+}
+
+.access-feature-points {
+  display: grid;
+  gap: 8px;
+  margin: auto 0 0;
+  border-top: 1px solid var(--color-border);
+  padding: 16px 0 0;
+  list-style: none;
+}
+
+.access-feature-points li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-text-xs);
+  line-height: 1.5;
+}
+
+.access-feature-points svg {
+  color: var(--action);
+  transform: translateY(2px);
+}
+
+/* ---------- 安全与治理信任栏 ---------- */
+.access-trust-section {
+  width: min(1020px, 100%);
+  margin: 0 auto;
+}
+
+.access-trust-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface-secondary);
+  overflow: hidden;
+}
+
+.access-trust-item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 18px;
+}
+
+.access-trust-item + .access-trust-item {
+  border-left: 1px solid var(--color-border);
+}
+
+.access-trust-item svg {
+  margin-top: 2px;
+  color: var(--action);
+}
+
+.access-trust-item strong {
+  display: block;
+  color: var(--color-text);
+  font-size: var(--font-text-xs);
+  font-weight: 600;
+}
+
+.access-trust-item small {
+  display: block;
+  margin-top: 3px;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-text-xs);
+  line-height: 1.5;
 }
 
 .public-footer {
@@ -196,13 +419,13 @@
 
 .public-footer__inner {
   display: flex;
-  width: min(1160px, calc(100% - 48px));
+  width: min(1120px, calc(100% - 48px));
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
   margin: 0 auto;
-  padding: 20px 0;
+  padding: 22px 0;
   color: var(--color-text-tertiary);
   font-size: var(--font-text-xs);
 }
@@ -555,7 +778,29 @@
   line-height: 1.6;
 }
 
+/* ---------- 响应式适配 ---------- */
 @media (max-width: 960px) {
+  .access-features-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .access-feature-card + .access-feature-card {
+    border-top: 1px solid var(--color-border);
+    border-left: 0;
+  }
+
+  .access-trust-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .access-trust-item:nth-child(3) {
+    border-left: 0;
+  }
+
+  .access-trust-item:nth-child(n + 3) {
+    border-top: 1px solid var(--color-border);
+  }
+
   .login-page {
     grid-template-columns: 1fr;
   }
@@ -590,19 +835,40 @@
     width: calc(100% - 32px);
   }
 
-  .access-main {
-    gap: 32px;
-    padding: 28px 0 52px;
+  .public-nav-link {
+    display: none;
   }
 
-  .access-feature-row {
-    grid-template-columns: 1fr;
-    gap: 8px;
+  .access-main {
+    gap: 32px;
+    padding: 24px 0 56px;
+  }
+
+  .access-eyebrow {
+    max-width: 100%;
+    text-align: center;
   }
 
   .access-actions,
   .access-actions .ui-button {
     width: 100%;
+  }
+
+  .blueprint-svg--desktop {
+    display: none;
+  }
+
+  .blueprint-svg--mobile {
+    display: block;
+  }
+
+  .access-trust-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .access-trust-item + .access-trust-item {
+    border-top: 1px solid var(--color-border);
+    border-left: 0;
   }
 
   .login-card__head h1 {
@@ -611,6 +877,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .public-nav-link,
   .login-input,
   .login-back-link,
   .login-password-toggle {
