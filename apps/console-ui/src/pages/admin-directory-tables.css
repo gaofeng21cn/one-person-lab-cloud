@@ -26,7 +26,7 @@
 }
 
 .admin-oidc-clients-table .ops-table {
-  min-width: 1080px;
+  min-width: 890px;
 }
 
 .runtime-versions-desktop .ops-table th,
@@ -53,20 +53,20 @@
 }
 
 /* 6-column companion service catalog proportions */
-.admin-svc-col-identity { width: 23%; }
+.admin-svc-col-identity { width: 20%; }
 .admin-svc-col-status { width: 15%; }
-.admin-svc-col-policy { width: 15%; }
-.admin-svc-col-origin { width: 22%; }
-.admin-svc-col-dcr { width: 14%; }
-.admin-svc-col-actions { width: 156px; }
+.admin-svc-col-policy { width: 16%; }
+.admin-svc-col-origin { width: 19%; }
+.admin-svc-col-dcr { width: 16%; }
+.admin-svc-col-actions { width: 14%; }
 
 /* 6-column OIDC client registry proportions */
-.admin-oidc-col-identity { width: 23%; }
-.admin-oidc-col-type { width: 19%; }
-.admin-oidc-col-service { width: 13%; }
-.admin-oidc-col-uris { width: 22%; }
-.admin-oidc-col-status { width: 12%; }
-.admin-oidc-col-actions { width: 204px; }
+.admin-oidc-col-identity { width: 19%; }
+.admin-oidc-col-type { width: 22%; }
+.admin-oidc-col-service { width: 11%; }
+.admin-oidc-col-uris { width: 16%; }
+.admin-oidc-col-status { width: 15%; }
+.admin-oidc-col-actions { width: 17%; }
 
 .admin-services-table .ui-badge,
 .admin-oidc-clients-table .ui-badge {
