@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -88,6 +89,55 @@ type Service struct {
 	memOIDCClientRows    map[string]OIDCClientConfig
 	featureFlags         *featureFlagStore
 	UsageArchive         usagearchive.Store
+
+	sessionTTL            time.Duration
+	webauthn              *webauthn.WebAuthn
+	webauthnRPID          string
+	webauthnRPDisplayName string
+	webauthnOrigins       []string
+}
+
+const (
+	defaultPersistentSessionTTL = 30 * 24 * time.Hour
+	shortSessionTTL             = 12 * time.Hour
+	minSessionTTL               = time.Hour
+	maxSessionTTL               = 90 * 24 * time.Hour
+)
+
+// ParseSessionTTL resolves an optional persistent session TTL string, clamping
+// values to [1h, 90d] and defaulting to 30 days (720h) when unset or invalid.
+func ParseSessionTTL(raw string) time.Duration {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return defaultPersistentSessionTTL
+	}
+	parsed, err := time.ParseDuration(trimmed)
+	if err != nil || parsed <= 0 {
+		return defaultPersistentSessionTTL
+	}
+	if parsed < minSessionTTL {
+		return minSessionTTL
+	}
+	if parsed > maxSessionTTL {
+		return maxSessionTTL
+	}
+	return parsed
+}
+
+func (s *Service) effectiveSessionTTL() time.Duration {
+	if s != nil && s.sessionTTL > 0 {
+		return s.sessionTTL
+	}
+	return defaultPersistentSessionTTL
+}
+
+// ConfigureSessionTTLFromEnv configures the default persistent Console session
+// lifetime from OPL_SESSION_TTL (defaults to 720h / 30 days).
+func (s *Service) ConfigureSessionTTLFromEnv(getenv func(string) string) {
+	if s == nil || getenv == nil {
+		return
+	}
+	s.sessionTTL = ParseSessionTTL(getenv("OPL_SESSION_TTL"))
 }
 
 // Platform administrators are explicit deployment-owned Gateway subject IDs,
@@ -232,33 +282,45 @@ func (s *Service) Login(ctx context.Context, r *api.LoginRpcRequest) (*api.Sessi
 	if _, e = s.GatewayStore.bindAuthenticatedUser(ctx, actor, strconv.FormatInt(user.ID, 10), host, namespace, repository); e != nil {
 		return nil, e
 	}
-	var tenant sql.NullString
-	e = s.DB.QueryRowContext(ctx, `SELECT tenant_id FROM tenant.tenant_members m JOIN tenant.tenants t ON t.id=m.tenant_id WHERE m.actor_id=$1 AND m.revoked_at IS NULL AND t.status='active'`, actor).Scan(&tenant)
-	if e != nil && e != sql.ErrNoRows {
-		return nil, persistence(e)
-	}
-	cookie := randomID()
-	ref := owneridentity.SessionReference(cookie)
-	expires := time.Now().Add(12 * time.Hour)
-	// The display name is captured here so any replica can answer this session
-	// from the row alone. It is the email the identity owner just returned, not
-	// a secret. Delegated personal reads retain the member credential only in
-	// process memory; ordinary session reads remain independent of that custody. A row written by an image that predates the column resolves the name
-	// from the actor id instead.
-	_, e = s.DB.ExecContext(ctx, `INSERT INTO tenant.sessions(id,session_hash,actor_id,tenant_id,gateway_session_ref,csrf_hash,expires_at,display_name) VALUES($1,$2,$3,$4,$1,$5,$6,$7)`, ref, hash(cookie), actor, tenant, hash(s.mac("csrf:"+cookie)), expires, user.Email)
+	out, ref, expires, e := s.issueSession(ctx, actor, user.Email, r.GetBody().RememberMe)
 	if e != nil {
-		return nil, persistence(e)
-	}
-	out, _, _, e := s.session(ctx, ref)
-	if e != nil {
-		return nil, e
-	}
-	out.CsrfToken = s.mac("csrf:" + cookie)
-	if e = grpc.SetHeader(ctx, metadata.Pairs(owneridentity.SessionCookieHeader, cookie)); e != nil {
 		return nil, e
 	}
 	s.rememberDelegated(ref, actor, bearer, delegatedUntil, expires)
 	return out, nil
+}
+
+func (s *Service) issueSession(ctx context.Context, actor, displayName string, rememberMe *bool) (*api.Session, string, time.Time, error) {
+	var tenant sql.NullString
+	e := s.DB.QueryRowContext(ctx, `SELECT tenant_id FROM tenant.tenant_members m JOIN tenant.tenants t ON t.id=m.tenant_id WHERE m.actor_id=$1 AND m.revoked_at IS NULL AND t.status='active'`, actor).Scan(&tenant)
+	if e != nil && e != sql.ErrNoRows {
+		return nil, "", time.Time{}, persistence(e)
+	}
+	ttl := s.effectiveSessionTTL()
+	if rememberMe != nil && !*rememberMe {
+		ttl = shortSessionTTL
+	}
+	cookie := randomID()
+	ref := owneridentity.SessionReference(cookie)
+	expires := time.Now().Add(ttl)
+	ttlSeconds := int64(ttl / time.Second)
+	// The display name is captured here so any replica can answer this session
+	// from the row alone. It is the email the identity owner just returned, not
+	// a secret. Delegated personal reads retain the member credential only in
+	// process memory; ordinary session reads remain independent of that custody.
+	_, e = s.DB.ExecContext(ctx, `INSERT INTO tenant.sessions(id,session_hash,actor_id,tenant_id,gateway_session_ref,csrf_hash,expires_at,display_name,session_ttl_seconds) VALUES($1,$2,$3,$4,$1,$5,$6,$7,$8)`, ref, hash(cookie), actor, tenant, hash(s.mac("csrf:"+cookie)), expires, displayName, ttlSeconds)
+	if e != nil {
+		return nil, "", time.Time{}, persistence(e)
+	}
+	out, _, _, e := s.session(ctx, ref)
+	if e != nil {
+		return nil, "", time.Time{}, e
+	}
+	out.CsrfToken = s.mac("csrf:" + cookie)
+	if e = grpc.SetHeader(ctx, metadata.Pairs(owneridentity.SessionCookieHeader, cookie)); e != nil {
+		return nil, "", time.Time{}, e
+	}
+	return out, ref, expires, nil
 }
 
 // activeSubject is the authoritative check that the actor behind a session row may
@@ -341,17 +403,32 @@ func (s *Service) GetSession(ctx context.Context, r *api.GetSessionRpcRequest) (
 	if isAgentSession(raw) || strings.HasPrefix(raw, agentCredentialPrefix) {
 		return nil, denied()
 	}
-	out, _, _, e := s.session(ctx, owneridentity.SessionReference(raw))
+	ref := owneridentity.SessionReference(raw)
+	out, _, _, e := s.session(ctx, ref)
 	if e != nil {
 		return nil, e
 	}
 	out.CsrfToken = s.mac("csrf:" + raw)
 	var expected string
-	if e = s.DB.QueryRowContext(ctx, `SELECT csrf_hash FROM tenant.sessions WHERE id=$1`, owneridentity.SessionReference(raw)).Scan(&expected); e != nil {
+	var ttlSeconds sql.NullInt64
+	if e = s.DB.QueryRowContext(ctx, `SELECT csrf_hash, session_ttl_seconds FROM tenant.sessions WHERE id=$1`, ref).Scan(&expected, &ttlSeconds); e != nil {
 		return nil, persistence(e)
 	}
 	if subtle.ConstantTimeCompare([]byte(expected), []byte(hash(out.CsrfToken))) != 1 {
 		return nil, denied()
+	}
+	window := s.effectiveSessionTTL()
+	if ttlSeconds.Valid && ttlSeconds.Int64 > 0 {
+		window = time.Duration(ttlSeconds.Int64) * time.Second
+	}
+	if window > shortSessionTTL {
+		remaining := time.Until(out.ExpiresAt.AsTime())
+		if remaining > 0 && remaining < window/2 {
+			newExpires := time.Now().Add(window)
+			if _, err := s.DB.ExecContext(ctx, `UPDATE tenant.sessions SET expires_at=$2, updated_at=now() WHERE id=$1 AND revoked_at IS NULL AND expires_at>now()`, ref, newExpires); err == nil {
+				out.ExpiresAt = timestamppb.New(newExpires)
+			}
+		}
 	}
 	return out, nil
 }

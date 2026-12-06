@@ -141,6 +141,7 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		http.SetCookie(w, &http.Cookie{Name: SessionCookieName, Value: "", Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
 		w.WriteHeader(204)
 	})
+	s.registerPasskeyAuthRoutes(mux)
 }
 
 // identityProjection projects a CloudIdentity message onto the public contract

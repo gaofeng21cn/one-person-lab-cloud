@@ -33,6 +33,49 @@ func (c *Clients) Logout(ctx context.Context, ref string) error {
 	_, e := c.tenant.Logout(ctx, &api.LogoutRpcRequest{Context: &api.CallContext{SessionId: &ref}})
 	return e
 }
+func (c *Clients) BeginPasskeyLogin(ctx context.Context) (*api.PasskeyOptionsResponse, string, error) {
+	if c.tenant == nil {
+		return nil, "", fmt.Errorf("CloudIdentity: %w", ErrUpstreamUnconfigured)
+	}
+	var header metadata.MD
+	out, e := c.tenant.BeginPasskeyLogin(ctx, &api.BeginPasskeyLoginRpcRequest{}, grpc.Header(&header))
+	return out, cookie(header), e
+}
+func (c *Clients) FinishPasskeyLogin(ctx context.Context, challenge string, body *api.FinishPasskeyLoginRequest) (*api.Session, string, error) {
+	if c.tenant == nil {
+		return nil, "", fmt.Errorf("CloudIdentity: %w", ErrUpstreamUnconfigured)
+	}
+	var header metadata.MD
+	out, e := c.tenant.FinishPasskeyLogin(ctx, &api.FinishPasskeyLoginRpcRequest{ChallengeId: challenge, Body: body}, grpc.Header(&header))
+	return out, cookie(header), e
+}
+func (c *Clients) ListPasskeys(ctx context.Context) (*api.PasskeyListResponse, error) {
+	if c.tenant == nil {
+		return nil, fmt.Errorf("CloudIdentity: %w", ErrUpstreamUnconfigured)
+	}
+	return c.tenant.ListPasskeys(ctx, &api.ListPasskeysRpcRequest{Context: CallContext(ctx)})
+}
+func (c *Clients) BeginPasskeyRegistration(ctx context.Context, body *api.BeginPasskeyRegistrationRequest) (*api.PasskeyOptionsResponse, string, error) {
+	if c.tenant == nil {
+		return nil, "", fmt.Errorf("CloudIdentity: %w", ErrUpstreamUnconfigured)
+	}
+	var header metadata.MD
+	out, e := c.tenant.BeginPasskeyRegistration(ctx, &api.BeginPasskeyRegistrationRpcRequest{Context: CallContext(ctx), Body: body}, grpc.Header(&header))
+	return out, cookie(header), e
+}
+func (c *Clients) FinishPasskeyRegistration(ctx context.Context, challenge string, body *api.FinishPasskeyRegistrationRequest) (*api.PasskeyCredential, error) {
+	if c.tenant == nil {
+		return nil, fmt.Errorf("CloudIdentity: %w", ErrUpstreamUnconfigured)
+	}
+	return c.tenant.FinishPasskeyRegistration(ctx, &api.FinishPasskeyRegistrationRpcRequest{Context: CallContext(ctx), ChallengeId: challenge, Body: body})
+}
+func (c *Clients) DeletePasskey(ctx context.Context, passkeyID string) error {
+	if c.tenant == nil {
+		return fmt.Errorf("CloudIdentity: %w", ErrUpstreamUnconfigured)
+	}
+	_, e := c.tenant.DeletePasskey(ctx, &api.DeletePasskeyRpcRequest{Context: CallContext(ctx), PasskeyId: passkeyID})
+	return e
+}
 func cookie(header metadata.MD) string {
 	v := header.Get(owneridentity.SessionCookieHeader)
 	if len(v) != 1 {

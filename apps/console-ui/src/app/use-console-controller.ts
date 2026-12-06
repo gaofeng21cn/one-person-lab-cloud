@@ -5,6 +5,7 @@ import {
   type AccountEntitlementsDTO
 } from "../api/account-entitlements-api.ts";
 import { currentSession, login as loginRequest, logoutAndConfirm } from "../api/auth-api.ts";
+import { authenticateWithPasskey } from "../api/passkey-api.ts";
 import {
   DEFAULT_RUNTIME_FEATURES,
   loadRuntimeFeaturesOrDefault,
@@ -752,7 +753,20 @@ export function useConsoleController() {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
   }, []);
 
-  const submitLogin = async (email: string, password: string) => {
+  const completeAuthenticatedSession = (next: AuthSession) => {
+    replaceSession(next);
+    setAuthStatus("ready");
+    const params = new URLSearchParams(window.location.search);
+    const safeReturnTo = safeSameOriginReturnTo(params.get("return_to"), window.location.origin);
+    if (safeReturnTo) {
+      window.location.assign(safeReturnTo);
+      return;
+    }
+    const requested = params.get("redirect");
+    navigate(authenticatedRedirect(requested, next.isOperator === true) || "/console/overview");
+  };
+
+  const submitLogin = async (email: string, password: string, rememberMe = true) => {
     invalidateLoginAttempt();
     const attempt = loginAttemptGeneration.current;
     const abortController = new AbortController();
@@ -760,18 +774,40 @@ export function useConsoleController() {
     setAuthError("");
     setAuthStatus("checking");
     try {
-      const next = await loginRequest({ email, password }, abortController.signal);
+      const next = await loginRequest({ email, password, rememberMe }, abortController.signal);
       if (attempt !== loginAttemptGeneration.current || abortController.signal.aborted || logoutState.current !== "idle" || currentRouteRef.current?.kind !== "public.login") return;
-      replaceSession(next);
-      setAuthStatus("ready");
-      const params = new URLSearchParams(window.location.search);
-      const safeReturnTo = safeSameOriginReturnTo(params.get("return_to"), window.location.origin);
-      if (safeReturnTo) {
-        window.location.assign(safeReturnTo);
+      completeAuthenticatedSession(next);
+    } catch (error) {
+      if (attempt !== loginAttemptGeneration.current || abortController.signal.aborted) return;
+      setAuthStatus("public");
+      setAuthError(friendlyError(error));
+    } finally {
+      if (attempt === loginAttemptGeneration.current) loginAbortController.current = null;
+    }
+  };
+
+  const completePasskeySession = (next: AuthSession) => {
+    invalidateLoginAttempt();
+    if (logoutState.current !== "idle" || currentRouteRef.current?.kind !== "public.login") return;
+    setAuthError("");
+    completeAuthenticatedSession(next);
+  };
+
+  const submitPasskeyLogin = async (rememberMe = true) => {
+    invalidateLoginAttempt();
+    const attempt = loginAttemptGeneration.current;
+    const abortController = new AbortController();
+    loginAbortController.current = abortController;
+    setAuthError("");
+    setAuthStatus("checking");
+    try {
+      const result = await authenticateWithPasskey({ conditional: false, rememberMe, signal: abortController.signal });
+      if (attempt !== loginAttemptGeneration.current || abortController.signal.aborted || logoutState.current !== "idle" || currentRouteRef.current?.kind !== "public.login") return;
+      if (result.status === "cancelled") {
+        setAuthStatus("public");
         return;
       }
-      const requested = params.get("redirect");
-      navigate(authenticatedRedirect(requested, next.isOperator === true) || "/console/overview");
+      completeAuthenticatedSession(result.session);
     } catch (error) {
       if (attempt !== loginAttemptGeneration.current || abortController.signal.aborted) return;
       setAuthStatus("public");
@@ -866,6 +902,8 @@ export function useConsoleController() {
     globalSlide,
     setGlobalSlide: (slide: GlobalSlide) => setGlobalSlide(slide),
     submitLogin,
+    submitPasskeyLogin,
+    completePasskeySession,
     signOut,
     refreshCurrentPage,
     refreshNonce,

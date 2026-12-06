@@ -12,21 +12,47 @@ const fetchedAt = "2026-11-27T12:00:00Z";
 interface CloudStubOptions {
   tenantId?: string;
   loginReject?: boolean;
+  passkeyLoginStatus?: number;
   workspaceMode?: "forbidden" | "unavailable";
   tenantBillingMode?: "ok" | "unavailable" | "forbidden";
   onRestrictedCall?: (path: string) => void;
+  onLoginBody?: (body: Record<string, unknown>) => void;
 }
 
 async function installCloudRoutes(page: Page, origin: string, options: CloudStubOptions = {}) {
   const {
     tenantId,
     loginReject = false,
+    passkeyLoginStatus = 200,
     workspaceMode = "forbidden",
     tenantBillingMode = "ok",
-    onRestrictedCall
+    onRestrictedCall,
+    onLoginBody
   } = options;
   let signedIn = false;
   let agentCreds: Array<{ id: string; label: string; audience: string; issuedAt: string; expiresAt: string; revokedAt?: string }> = [];
+  let passkeys: Array<{
+    id: string;
+    credentialId: string;
+    label: string;
+    aaguid: string;
+    deviceType: string;
+    backedUp: boolean;
+    transports: string[];
+    createdAt: string;
+    lastUsedAt?: string;
+  }> = [
+    {
+      id: "pk-initial",
+      credentialId: "cred-initial-1",
+      label: "已有通行密钥",
+      aaguid: "00000000-0000-0000-0000-000000000000",
+      deviceType: "multiDevice",
+      backedUp: true,
+      transports: ["internal", "hybrid"],
+      createdAt: fetchedAt
+    }
+  ];
 
   await page.route("**/*", async (route) => {
     const request = route.request();
@@ -62,11 +88,75 @@ async function installCloudRoutes(page: Page, origin: string, options: CloudStub
 
     if (url.pathname === "/api/v2/auth/context") return json({ csrfToken: "csrf-login", expiresAt: "2099-01-01T00:00:00Z" });
     if (url.pathname === "/api/v2/auth/login") {
+      onLoginBody?.((request.postDataJSON() as Record<string, unknown>) || {});
       if (loginReject) {
         return json({ code: "UNAUTHENTICATED", message: "invalid credentials", requestId: "req-login" }, 401);
       }
       signedIn = true;
       return json(sessionPayload);
+    }
+    if (url.pathname === "/api/v2/auth/passkeys/login/options" && request.method() === "POST") {
+      return json({
+        rpId: "cloud.medopl.com",
+        publicKey: {
+          challenge: "Y2hhbGxlbmdlLTE",
+          rpId: "cloud.medopl.com",
+          allowCredentials: [],
+          userVerification: "preferred"
+        }
+      });
+    }
+    if (url.pathname === "/api/v2/auth/passkeys/login/verify" && request.method() === "POST") {
+      onLoginBody?.((request.postDataJSON() as Record<string, unknown>) || {});
+      if (passkeyLoginStatus === 404) {
+        return json({ code: "NOT_FOUND", message: "passkey credential not found", requestId: "req-pk-404" }, 404);
+      }
+      if (passkeyLoginStatus !== 200) {
+        return json({ code: "UNAUTHENTICATED", message: "passkey verification failed", requestId: "req-pk-err" }, passkeyLoginStatus);
+      }
+      signedIn = true;
+      return json(sessionPayload);
+    }
+    if (url.pathname === "/api/v2/auth/passkeys" && request.method() === "GET") {
+      if (!signedIn) return json({ code: "UNAUTHENTICATED", message: "session required", requestId: "req-session" }, 401);
+      return json({
+        enabled: true,
+        rpId: "cloud.medopl.com",
+        userHandle: "b3BsLWFjdG9yOjEyMA",
+        items: passkeys
+      });
+    }
+    if (url.pathname === "/api/v2/auth/passkeys/register/options" && request.method() === "POST") {
+      return json({
+        rpId: "cloud.medopl.com",
+        publicKey: {
+          challenge: "cmVnLWNoYWxsZW5nZQ",
+          rp: { id: "cloud.medopl.com", name: "OPL Cloud" },
+          user: { id: "b3BsLWFjdG9yOjEyMA", name: CONSOLE_DEMO_CREDENTIALS.customer.email, displayName: "Customer" },
+          pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+          authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "preferred" }
+        }
+      });
+    }
+    if (url.pathname === "/api/v2/auth/passkeys/register/verify" && request.method() === "POST") {
+      const body = (request.postDataJSON() as { label?: string }) || {};
+      const created = {
+        id: `pk-added-${passkeys.length + 1}`,
+        credentialId: `cred-added-${passkeys.length + 1}`,
+        label: body.label?.trim() || "通行密钥",
+        aaguid: "00000000-0000-0000-0000-000000000000",
+        deviceType: "multiDevice",
+        backedUp: true,
+        transports: ["internal", "hybrid"],
+        createdAt: fetchedAt
+      };
+      passkeys = [created, ...passkeys];
+      return json(created);
+    }
+    if (url.pathname.startsWith("/api/v2/auth/passkeys/") && request.method() === "DELETE") {
+      const id = decodeURIComponent(url.pathname.slice("/api/v2/auth/passkeys/".length));
+      passkeys = passkeys.filter((item) => item.id !== id);
+      return json({}, 204);
     }
     if (url.pathname === "/api/v2/auth/session") {
       if (!signedIn) return json({ code: "UNAUTHENTICATED", message: "session required", requestId: "req-session" }, 401);
@@ -281,9 +371,10 @@ test("PublicHome and split LoginPage enforce generic OPL Cloud UX, accessibility
       const email = page.getByLabel("邮箱");
       const password = page.getByLabel("密码");
       assert.equal(await email.getAttribute("type"), "email");
-      assert.equal(await email.getAttribute("autocomplete"), "username");
+      assert.equal(await email.getAttribute("autocomplete"), "username webauthn");
       assert.equal(await password.getAttribute("type"), "password");
       assert.equal(await password.getAttribute("autocomplete"), "current-password");
+      assert.equal(await page.getByLabel("保持登录（30 天）").isChecked(), true);
 
       await password.fill("secret-pass");
       await page.getByRole("button", { name: "显示明文", exact: true }).click();
@@ -437,6 +528,103 @@ test("Real upstream failures and role denials remain explicit and fail-closed fo
     await mixedPage.getByRole("heading", { name: "最近账户流水", exact: true }).waitFor({ state: "visible" });
     assert.equal(await mixedPage.getByRole("button", { name: "重试读取工作空间" }).count(), 0);
     await mixedPage.close();
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
+
+test("LoginPage supports Passkey authentication, rememberMe toggle, 404 Signal API cleanup, and Account drawer management", { timeout: 60_000 }, async () => {
+  const server = await startConsoleDemoServer({ port: 0, log: false });
+  const browser = await launchBrowser({ headless: true });
+  try {
+    const installWebAuthnMock = async (page: Page) => {
+      await page.addInitScript(() => {
+        const w = window as unknown as Record<string, unknown>;
+        w.__webauthnCalls = { unknownSignals: [], acceptedSignals: [] };
+        class MockPublicKeyCredential {
+          toJSON() {
+            return {};
+          }
+          static async getClientCapabilities() {
+            return { conditionalGet: true, passkeyPlatformAuthenticator: true };
+          }
+          static parseRequestOptionsFromJSON(json: Record<string, unknown>) {
+            return json;
+          }
+          static parseCreationOptionsFromJSON(json: Record<string, unknown>) {
+            return json;
+          }
+          static async signalUnknownCredential(arg: unknown) {
+            (w.__webauthnCalls as { unknownSignals: unknown[] }).unknownSignals.push(arg);
+          }
+          static async signalAllAcceptedCredentials(arg: unknown) {
+            (w.__webauthnCalls as { acceptedSignals: unknown[] }).acceptedSignals.push(arg);
+          }
+        }
+        Object.defineProperty(window, "PublicKeyCredential", { value: MockPublicKeyCredential, configurable: true });
+        const mockGet = async (opts: { mediation?: string }) => {
+          if (opts?.mediation === "conditional") {
+            return await new Promise<null>(() => {});
+          }
+          return {
+            id: "cred-mock-1",
+            type: "public-key",
+            toJSON: () => ({ id: "cred-mock-1", rawId: "cred-mock-1", type: "public-key", response: {} })
+          };
+        };
+        const mockCreate = async () => ({
+          id: "cred-mock-new",
+          type: "public-key",
+          toJSON: () => ({ id: "cred-mock-new", rawId: "cred-mock-new", type: "public-key", response: {} })
+        });
+        Object.defineProperty(navigator, "credentials", {
+          value: { get: mockGet, create: mockCreate },
+          configurable: true
+        });
+      });
+    };
+
+    // Case 1: 404 from verify triggers signalUnknownCredential with server rpId
+    const unknownPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await installWebAuthnMock(unknownPage);
+    await installCloudRoutes(unknownPage, server.origin, { passkeyLoginStatus: 404 });
+    await unknownPage.goto(`${server.origin}/login`, { waitUntil: "networkidle" });
+    await unknownPage.getByRole("button", { name: "使用通行密钥免密登录", exact: true }).click();
+    await unknownPage.getByRole("alert").getByText("该通行密钥已不存在或已被移除，请改用邮箱密码登录后重新添加。", { exact: true }).waitFor({ state: "visible" });
+    const unknownSignals = await unknownPage.evaluate(() => (window as unknown as { __webauthnCalls: { unknownSignals: Array<{ rpId: string; credentialId: string }> } }).__webauthnCalls.unknownSignals);
+    assert.deepEqual(unknownSignals, [{ rpId: "cloud.medopl.com", credentialId: "cred-mock-1" }]);
+    await unknownPage.close();
+
+    // Case 2: Successful passkey login + Account drawer passkey registration and deletion
+    const loginBodies: Array<Record<string, unknown>> = [];
+    const okPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const okErrors: string[] = [];
+    okPage.on("pageerror", (e) => okErrors.push(e.message));
+    await installWebAuthnMock(okPage);
+    await installCloudRoutes(okPage, server.origin, {
+      passkeyLoginStatus: 200,
+      onLoginBody: (body) => loginBodies.push(body)
+    });
+    await okPage.goto(`${server.origin}/login`, { waitUntil: "networkidle" });
+    await okPage.getByLabel("保持登录（30 天）").uncheck();
+    await okPage.getByRole("button", { name: "使用通行密钥免密登录", exact: true }).click();
+    await okPage.waitForURL(/\/console\/overview$/);
+    assert.equal(loginBodies[0]?.rememberMe, false);
+
+    // Open Account drawer -> register new passkey -> delete existing passkey
+    await okPage.getByRole("button", { name: "账号信息", exact: true }).first().click();
+    await okPage.locator(".account-passkeys").getByText("已有通行密钥", { exact: true }).waitFor({ state: "visible" });
+    await okPage.getByLabel("新通行密钥名称").fill("MacBook Touch ID");
+    await okPage.getByRole("button", { name: "添加通行密钥", exact: true }).click();
+    await okPage.locator(".account-passkeys").getByText("MacBook Touch ID", { exact: true }).waitFor({ state: "visible" });
+
+    await okPage.getByRole("button", { name: "移除通行密钥 已有通行密钥", exact: true }).click();
+    await okPage.locator(".account-passkeys").getByText("已有通行密钥", { exact: true }).waitFor({ state: "detached" });
+    const acceptedSignals = await okPage.evaluate(() => (window as unknown as { __webauthnCalls: { acceptedSignals: Array<{ rpId: string; userId: string; allAcceptedCredentialIds: string[] }> } }).__webauthnCalls.acceptedSignals);
+    assert.deepEqual(acceptedSignals, [{ rpId: "cloud.medopl.com", userId: "b3BsLWFjdG9yOjEyMA", allAcceptedCredentialIds: ["cred-added-2"] }]);
+    assert.deepEqual(okErrors, []);
+    await okPage.close();
   } finally {
     await browser.close();
     await server.close();

@@ -52,6 +52,12 @@ export function cloudAuthAnswer(
   if (path === "/api/v2/auth/session" && method === "GET") {
     return { status: 200, body: session };
   }
+  if (path === "/api/v2/auth/passkeys/login/options" && method === "POST") {
+    return { status: 200, body: { rpId: "localhost", publicKey: { challenge: "Y2hhbGxlbmdl", rpId: "localhost", allowCredentials: [], userVerification: "preferred" } } };
+  }
+  if (path === "/api/v2/auth/passkeys" && method === "GET") {
+    return { status: 200, body: { enabled: true, rpId: "localhost", userHandle: "b3BsLWFjdG9yOmFjdG9yLTE", items: [] } };
+  }
   if (path === "/api/v2/auth/logout" && method === "POST") {
     return { status: 200, body: { ok: true } };
   }
@@ -250,6 +256,12 @@ export async function routeCloudConsole(page: Page, options: CloudConsoleOptions
     if (path === "/api/v2/auth/logout" && method === "POST") {
       signedOut = true;
       return json({ ok: true });
+    }
+    if (path === "/api/v2/auth/passkeys/login/options" && method === "POST") {
+      return json({ rpId: "localhost", publicKey: { challenge: "Y2hhbGxlbmdl", rpId: "localhost", allowCredentials: [], userVerification: "preferred" } });
+    }
+    if (path === "/api/v2/auth/passkeys" && method === "GET") {
+      return json({ enabled: true, rpId: "localhost", userHandle: "b3BsLWFjdG9yOmFjdG9yLTE", items: [] });
     }
 
     if (path === "/api/v2/wallet" && method === "GET") return json(cloudWalletReadback);

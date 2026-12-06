@@ -147,6 +147,10 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 		s.ConfigureUsageArchive(usageArchive)
 		s.ConfigureFeatureFlags(env.Env)
 		s.ConfigureSegmentDefaultRules(identity.ParseSegmentDefaultRulesFromEnv(env.Env))
+		s.ConfigureSessionTTLFromEnv(env.Env)
+		if err := s.ConfigurePasskeysFromEnv(env.Env); err != nil {
+			return err
+		}
 		if fabricAddr, fabricToken := strings.TrimSpace(env.Env("OPL_FABRIC_ADDR")), strings.TrimSpace(env.Env("OPL_FABRIC_TOKEN")); fabricAddr != "" && fabricToken != "" {
 			options, err := config.TLS.DialOptions(owneridentity.Tenant.Service(), owneridentity.Fabric.Service(), fabricToken)
 			if err != nil {

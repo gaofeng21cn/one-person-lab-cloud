@@ -521,6 +521,7 @@ test("Dual-viewport (965x900 & 1440x900) layout fixes and feature-disabled panel
 
         await page.goto(`${demo.origin}/admin/system?tab=features`, { waitUntil: "networkidle" });
         await page.locator(".feature-flags-toolbar > .metric-row").waitFor({ state: "visible" });
+        await page.locator(".feature-flag-card").first().waitFor({ state: "visible" });
         await page.getByRole("button", { name: "全部分组" }).waitFor({ state: "visible" });
         await page.getByRole("button", { name: "零使用" }).waitFor({ state: "visible" });
         const featureMetrics = await page.evaluate(() => {
@@ -531,19 +532,40 @@ test("Dual-viewport (965x900 & 1440x900) layout fixes and feature-disabled panel
           const svg = inlineTitle?.querySelector("svg")?.getBoundingClientRect();
           const h2 = inlineTitle?.querySelector("h2")?.getBoundingClientRect();
           const cards = metricRow ? Array.from(metricRow.children).map((el) => el.getBoundingClientRect()) : [];
+          const flagCards = Array.from(document.querySelectorAll(".feature-flag-card"));
+          const headBadges = Array.from(document.querySelectorAll(".feature-flag-card__head .ui-badge"));
+          const envCodes = Array.from(document.querySelectorAll(".feature-flag-card__meta code"));
+          const panelRect = panel?.getBoundingClientRect();
+          const toolbarRect = toolbar?.getBoundingClientRect();
           const panelStyle = panel ? getComputedStyle(panel) : null;
-          const panelInnerWidth = panel && panelStyle
-            ? panel.getBoundingClientRect().width - parseFloat(panelStyle.paddingLeft) - parseFloat(panelStyle.paddingRight) - parseFloat(panelStyle.borderLeftWidth) - parseFloat(panelStyle.borderRightWidth)
+          const panelInnerWidth = panel && panelStyle && panelRect
+            ? panelRect.width - parseFloat(panelStyle.paddingLeft) - parseFloat(panelStyle.paddingRight) - parseFloat(panelStyle.borderLeftWidth) - parseFloat(panelStyle.borderRightWidth)
             : 0;
-          const toolbarWidth = toolbar?.getBoundingClientRect().width ?? 0;
+          const toolbarWidth = toolbarRect?.width ?? 0;
           const metricWidth = metricRow?.getBoundingClientRect().width ?? 0;
           const rowTops = new Set(cards.map((r) => Math.round(r.top)));
+          const firstMetricRect = cards[0];
+          const lastMetricRect = cards[cards.length - 1];
+          const cardInsets = panelRect
+            ? flagCards.map((el) => {
+                const r = el.getBoundingClientRect();
+                return { left: r.left - panelRect.left, right: panelRect.right - r.right, bottom: panelRect.bottom - r.bottom };
+              })
+            : [];
           return {
             titleCenterDelta: svg && h2 ? Math.abs((svg.top + svg.height / 2) - (h2.top + h2.height / 2)) : 999,
             metricRatio: panelInnerWidth > 0 ? metricWidth / panelInnerWidth : 0,
             toolbarRatio: panelInnerWidth > 0 ? toolbarWidth / panelInnerWidth : 0,
             cardCount: cards.length,
+            flagCardCount: flagCards.length,
             rowTopCount: rowTops.size,
+            metricLeftInset: panelRect && firstMetricRect ? firstMetricRect.left - panelRect.left : 0,
+            metricRightInset: panelRect && lastMetricRect ? panelRect.right - lastMetricRect.right : 0,
+            minCardLeftInset: cardInsets.length ? Math.min(...cardInsets.map((c) => c.left)) : 0,
+            minCardRightInset: cardInsets.length ? Math.min(...cardInsets.map((c) => c.right)) : 0,
+            lastCardBottomInset: cardInsets.length ? cardInsets[cardInsets.length - 1].bottom : 0,
+            minBadgeHeight: headBadges.length ? Math.min(...headBadges.map((el) => el.getBoundingClientRect().height)) : 0,
+            minEnvCodeHeight: envCodes.length ? Math.min(...envCodes.map((el) => el.getBoundingClientRect().height)) : 0,
             overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth
           };
         });
@@ -551,8 +573,14 @@ test("Dual-viewport (965x900 & 1440x900) layout fixes and feature-disabled panel
         assert.ok(featureMetrics.metricRatio >= 0.8, `${vp.name} metric-row fills panel (${featureMetrics.metricRatio.toFixed(2)})`);
         assert.ok(featureMetrics.toolbarRatio >= 0.8, `${vp.name} toolbar fills panel (${featureMetrics.toolbarRatio.toFixed(2)})`);
         assert.equal(featureMetrics.cardCount, 4, `${vp.name} metric-row has 4 cards`);
+        assert.ok(featureMetrics.flagCardCount > 0, `${vp.name} feature flag cards render`);
         const expectedRows = vp.width >= 1100 ? 1 : 2;
         assert.equal(featureMetrics.rowTopCount, expectedRows, `${vp.name} 4 metric cards lay out in ${expectedRows} row(s)`);
+        assert.ok(featureMetrics.metricLeftInset >= 14 && featureMetrics.metricRightInset >= 14, `${vp.name} metric cards inset inside panel (left=${featureMetrics.metricLeftInset}, right=${featureMetrics.metricRightInset})`);
+        assert.ok(featureMetrics.minCardLeftInset >= 14 && featureMetrics.minCardRightInset >= 14, `${vp.name} flag cards inset inside panel (left=${featureMetrics.minCardLeftInset}, right=${featureMetrics.minCardRightInset})`);
+        assert.ok(featureMetrics.lastCardBottomInset >= 14, `${vp.name} last flag card has bottom clearance inside panel (${featureMetrics.lastCardBottomInset})`);
+        assert.ok(featureMetrics.minBadgeHeight >= 22, `${vp.name} flag badge height >= 22 (got ${featureMetrics.minBadgeHeight})`);
+        assert.ok(featureMetrics.minEnvCodeHeight >= 22, `${vp.name} flag env code height >= 22 (got ${featureMetrics.minEnvCodeHeight})`);
         assert.ok(featureMetrics.overflowX <= 1, `${vp.name} /admin/system?tab=features overflowX=${featureMetrics.overflowX}`);
 
         await page.goto(`${demo.origin}/admin/system`, { waitUntil: "networkidle" });

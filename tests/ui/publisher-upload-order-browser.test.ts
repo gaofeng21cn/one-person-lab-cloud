@@ -71,6 +71,10 @@ test("Publisher requires successful complete and exact uploaded readback before 
           actorId: "user-customer", tenantId: "tenant-upload", displayName: "Publisher", permissions: [],
           csrfToken: "csrf-upload", expiresAt: "2099-01-01T00:00:00Z"
         });
+        if (path === "/api/v2/auth/passkeys/login/options" && method === "POST") return json({
+          rpId: "localhost",
+          publicKey: { challenge: "Y2hhbGxlbmdl", rpId: "localhost", allowCredentials: [], userVerification: "preferred" }
+        });
         // Login opens Overview before Publisher. Its unrelated customer reads
         // remain served by the local demo server, outside this publisher trace.
         if (method === "GET" && ["/api/v2/workspaces", "/api/v2/wallet", "/api/v2/usage/summary", "/api/v2/announcements", "/api/v2/tenant/transactions", "/api/v2/tenant/transactions/trend", "/api/v2/account/entitlements", "/api/v2/runtime/features"].includes(path)) return route.continue();

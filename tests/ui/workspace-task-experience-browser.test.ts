@@ -1089,7 +1089,7 @@ async function verifyWorkspaceDetailExperience() {
         const request = route.request();
         const url = new URL(request.url());
         const path = url.pathname;
-        if (request.method() !== "GET") ownerWrites.push(`${request.method()} ${path}`);
+        if (request.method() !== "GET" && path !== "/api/v2/auth/passkeys/login/options") ownerWrites.push(`${request.method()} ${path}`);
         if (path === "/api/v2/workspaces") {
           ownerReads.push(path);
           return route.fulfill({ json: { items: [ownerWorkspace] } });
@@ -1707,6 +1707,7 @@ async function openModelsIdentityRoute(page: Page, origin: string, scenario: "ke
       return route.fulfill({ json: {} });
     }
     if (path === "/api/v2/auth/session") return route.fulfill({ status: loggedOut ? 401 : 200, json: { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", role: "owner", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
+    if (path === "/api/v2/auth/passkeys") return route.fulfill({ json: { enabled: true, rpId: "localhost", userHandle: "b3BsLWFjdG9yOnVzZXItY3VzdG9tZXI", items: [] } });
     if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
     if (path === "/api/v2/workspaces/ws-models") return route.fulfill({ json: modelsWorkspaceFixture });
     if (path === "/api/v2/catalog/models") return route.fulfill({ json: modelsCatalogFixture });

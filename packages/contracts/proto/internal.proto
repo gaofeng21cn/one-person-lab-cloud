@@ -61,6 +61,45 @@ message LoginContext {
 message LoginRequest {
  string username = 1;
  string password = 2;
+ optional bool remember_me = 3;
+}
+
+message PasskeyCredential {
+ string id = 1;
+ string credential_id = 2;
+ string label = 3;
+ string aaguid = 4;
+ string device_type = 5;
+ bool backed_up = 6;
+ repeated string transports = 7;
+ google.protobuf.Timestamp created_at = 8;
+ optional google.protobuf.Timestamp last_used_at = 9;
+}
+
+message PasskeyListResponse {
+ bool enabled = 1;
+ string rp_id = 2;
+ string user_handle = 3;
+ repeated PasskeyCredential items = 4;
+}
+
+message BeginPasskeyRegistrationRequest {
+ optional string label = 1;
+}
+
+message PasskeyOptionsResponse {
+ string options_json = 1;
+ string rp_id = 2;
+}
+
+message FinishPasskeyRegistrationRequest {
+ string credential_json = 1;
+ optional string label = 2;
+}
+
+message FinishPasskeyLoginRequest {
+ string credential_json = 1;
+ optional bool remember_me = 2;
 }
 
 message Session {
@@ -1659,6 +1698,36 @@ message LogoutRpcRequest {
  CallContext context = 1;
 }
 
+message BeginPasskeyLoginRpcRequest {
+ CallContext context = 1;
+}
+
+message FinishPasskeyLoginRpcRequest {
+ CallContext context = 1;
+ FinishPasskeyLoginRequest body = 2;
+ string challenge_id = 3;
+}
+
+message ListPasskeysRpcRequest {
+ CallContext context = 1;
+}
+
+message BeginPasskeyRegistrationRpcRequest {
+ CallContext context = 1;
+ BeginPasskeyRegistrationRequest body = 2;
+}
+
+message FinishPasskeyRegistrationRpcRequest {
+ CallContext context = 1;
+ FinishPasskeyRegistrationRequest body = 2;
+ string challenge_id = 3;
+}
+
+message DeletePasskeyRpcRequest {
+ CallContext context = 1;
+ string passkey_id = 2;
+}
+
 message GetTenantRpcRequest {
  CallContext context = 1;
 }
@@ -3129,6 +3198,12 @@ service TenantProductService {
  rpc Login(LoginRpcRequest) returns (Session);
  rpc GetSession(GetSessionRpcRequest) returns (Session);
  rpc Logout(LogoutRpcRequest) returns (google.protobuf.Empty);
+ rpc BeginPasskeyLogin(BeginPasskeyLoginRpcRequest) returns (PasskeyOptionsResponse);
+ rpc FinishPasskeyLogin(FinishPasskeyLoginRpcRequest) returns (Session);
+ rpc ListPasskeys(ListPasskeysRpcRequest) returns (PasskeyListResponse);
+ rpc BeginPasskeyRegistration(BeginPasskeyRegistrationRpcRequest) returns (PasskeyOptionsResponse);
+ rpc FinishPasskeyRegistration(FinishPasskeyRegistrationRpcRequest) returns (PasskeyCredential);
+ rpc DeletePasskey(DeletePasskeyRpcRequest) returns (google.protobuf.Empty);
  rpc IssueAgentCredential(IssueAgentCredentialRpcRequest) returns (IssuedAgentCredential);
  rpc ResolveAgentCredential(ResolveAgentCredentialRequest) returns (ResolvedAgentCredential);
  rpc ListAgentCredentials(ListAgentCredentialsRpcRequest) returns (AgentCredentialPage);
@@ -4730,6 +4805,12 @@ AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES = 153;
  AUTHORIZATION_ACTION_ENUM_EXPORTPERSONALGATEWAYUSAGE = 238;
  AUTHORIZATION_ACTION_ENUM_LISTOPERATORUSERUSAGEMONTHS = 239;
  AUTHORIZATION_ACTION_ENUM_EXPORTOPERATORUSERUSAGE = 240;
+ AUTHORIZATION_ACTION_ENUM_BEGINPASSKEYLOGIN = 241;
+ AUTHORIZATION_ACTION_ENUM_FINISHPASSKEYLOGIN = 242;
+ AUTHORIZATION_ACTION_ENUM_LISTPASSKEYS = 243;
+ AUTHORIZATION_ACTION_ENUM_BEGINPASSKEYREGISTRATION = 244;
+ AUTHORIZATION_ACTION_ENUM_FINISHPASSKEYREGISTRATION = 245;
+ AUTHORIZATION_ACTION_ENUM_DELETEPASSKEY = 246;
 }
 
 enum ServiceIdentityEnum {

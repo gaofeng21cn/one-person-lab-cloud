@@ -1160,8 +1160,16 @@ test("Cloud personal Key adapter preserves public money casing and the owner's m
     let total: unknown = "1";
     let summaryCost: unknown = "7000";
     await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
-      requests.push(new URL(route.request().url()).pathname);
-      const path = requests.at(-1)!;
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/v2/auth/passkeys/login/options") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ rpId: "localhost", publicKey: { challenge: "Y2hhbGxlbmdl", rpId: "localhost", allowCredentials: [], userVerification: "preferred" } })
+        });
+        return;
+      }
+      requests.push(path);
       const method = route.request().method();
       let response: unknown;
       // The create answers with the Key summary. The plaintext is never in the
