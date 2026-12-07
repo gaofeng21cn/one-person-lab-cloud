@@ -3,8 +3,8 @@
   "subject_id": "opl-cloud",
   "kind": "product",
   "repository": "gaofeng21cn/one-person-lab-cloud",
-  "schedule": "daily_patch",
-  "trigger": "tag",
+  "schedule": "owner_schedule",
+  "trigger": "owner_schedule",
   "tag_prefix": "v",
   "delivery_paths": [
     "apps",
