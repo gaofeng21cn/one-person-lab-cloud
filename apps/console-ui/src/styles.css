@@ -4964,10 +4964,17 @@ select:focus-visible,
   z-index: 90;
   right: 24px;
   bottom: 24px;
-  width: min(680px, calc(100vw - 48px));
+  width: min(500px, calc(100vw - 48px));
+  width: min(500px, calc(100dvw - 48px));
   min-height: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
+  max-block-size: calc(100vh - 48px);
+  max-block-size: calc(100dvh - 48px);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
+  gap: 14px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 
 .global-slide .data-list {
@@ -4993,8 +5000,13 @@ select:focus-visible,
 
 .global-slide .account-band-action {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  width: 100%;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 
 .keys-panel {
@@ -5708,6 +5720,9 @@ select:focus-visible,
     right: 14px;
     bottom: 78px;
     width: calc(100vw - 28px);
+    width: calc(100dvw - 28px);
+    max-block-size: calc(100vh - 100px);
+    max-block-size: calc(100dvh - 100px);
     grid-template-columns: 1fr;
   }
 
@@ -6772,7 +6787,15 @@ textarea:focus-visible,
 }
 
 .global-slide .account-band-copy {
+  width: 100%;
+  justify-items: stretch;
   gap: 12px;
+}
+
+.global-slide .account-notif-email {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0;
 }
 
 .global-slide .account-band-copy h2,
