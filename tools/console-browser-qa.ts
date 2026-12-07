@@ -303,10 +303,37 @@ function demoAnnouncement(id = "announcement-demo-1") {
   };
 }
 
+export function createServiceTelemetryFixture(services) {
+  const rotations = new Map();
+  return (serviceId, idempotencyKey, reason) => {
+    const previous = rotations.get(idempotencyKey);
+    if (previous) {
+      return previous.serviceId === serviceId && previous.reason === reason
+        ? { status: 200, body: previous.result }
+        : { status: 409, body: { error: "idempotency_conflict" } };
+    }
+    const service = services.find((entry) => entry.serviceId === serviceId);
+    if (!service) return { status: 404, body: { error: "service_not_found" } };
+    if (!service.enabled) return { status: 422, body: { error: "service_disabled" } };
+    Object.assign(service, { hasTelemetryToken: true, configSource: "database" });
+    const result = { operationId: `demo-telemetry-${rotations.size + 1}`, status: "succeeded", entry: { ...service } };
+    rotations.set(idempotencyKey, { serviceId, reason, result });
+    return { status: 200, body: { ...result, issuedTelemetryToken: `fixture-telemetry-${rotations.size}` } };
+  };
+}
+
 export function createConsoleFixtureState({ faultInjection = true, seedDemoData = false } = {}) {
+  const services = [{
+    serviceId: "demo_service", displayName: "Demo Service", description: "",
+    defaultOrigin: "https://companion.example.invalid", audience: "demo-service",
+    admissionMode: "allowlist_only", homepageUrl: "", iconKey: "globe",
+    showInConsole: false, allowDcr: false, dcrAllowedRedirectHosts: [],
+    enabled: true, hasTelemetryToken: false, sortOrder: 10, configSource: "env_seed"
+  }];
   return {
     ...createConsoleFixtureSession(),
     sourceState: "available",
+    services, rotateTelemetry: createServiceTelemetryFixture(services),
     keys: seedDemoData ? [gatewayKey()] : [],
     workspaceKeys: [
       gatewayKey("9", "Workspace Key", {}, { kind: "workspace", ownerAccountId: "acct-1", secret: WORKSPACE_KEYS["9"] }),
@@ -1020,6 +1047,23 @@ export async function apiFixture(route, state, session = state) {
   }
   if (path === "/api/v2/operator/runtime-observations" && method === "GET") {
     return fulfillJson(route, source(operatorRuntimeObservations(), "gateway"));
+  }
+  if (path === "/api/v2/operator/services" && method === "GET") {
+    return fulfillJson(route, { items: state.services });
+  }
+  if (path === "/api/v2/operator/services/usage-summary" && method === "GET") {
+    return fulfillJson(route, { items: [], windowDays: Number(url.searchParams.get("windowDays") || "30") });
+  }
+  if (path === "/api/v2/operator/oidc-clients" && method === "GET") {
+    return fulfillJson(route, { items: [] });
+  }
+  const telemetryMatch = /^\/api\/v2\/operator\/services\/([^/]+)\/rotate-telemetry-token$/.exec(path);
+  if (telemetryMatch && method === "POST") {
+    const key = request.headers()["idempotency-key"];
+    if (request.headers()["x-csrf-token"] !== "csrf-fixture") return fulfillJson(route, { error: "invalid_csrf" }, 403);
+    if (!key) return fulfillJson(route, { error: "idempotency_key_required" }, 400);
+    const result = state.rotateTelemetry(decodeURIComponent(telemetryMatch[1]), key, request.postDataJSON().reason);
+    return fulfillJson(route, result.body, result.status, { "cache-control": "private, no-store" });
   }
   if (path === "/api/v2/operator/software-packages" && method === "GET") {
     return fulfillJson(route, source({ configured: true, items: [] }, "gateway"));

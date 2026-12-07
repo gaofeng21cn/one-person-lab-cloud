@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -25,6 +26,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/owneridentity"
 	"opl-cloud/services/gateway-integration/gatewaymigrations"
@@ -263,6 +265,122 @@ func TestRuntimeServiceCatalogOIDCClientsAndDCRPostgres(t *testing.T) {
 		t.Fatalf("UpsertServiceCatalogEntry failed: resp=%+v err=%v", upsertSvcResp, err)
 	}
 
+	t.Run("telemetry rotation and batch ingest", func(t *testing.T) {
+		for _, serviceID := range []string{"seeded_app", "llm_gateway"} {
+			t.Run(serviceID+" materialization", func(t *testing.T) {
+				issued, err := client.RotateServiceTelemetryToken(ctx, &api.RotateServiceTelemetryTokenRpcRequest{
+					Context: adminCall("req-telemetry-"+serviceID, "idem-telemetry-"+serviceID), ServiceId: serviceID,
+				})
+				if err != nil || !issued.GetEntry().GetHasTelemetryToken() || issued.GetEntry().GetConfigSource() != "database" {
+					t.Fatalf("catalog materialization failed: %v", err)
+				}
+				var enabled bool
+				if err := db.QueryRowContext(ctx, `SELECT enabled FROM tenant.service_catalog WHERE service_id = $1`, serviceID).Scan(&enabled); err != nil || !enabled {
+					t.Fatalf("expected an enabled catalog row: %v", err)
+				}
+			})
+		}
+		rotation := &api.RotateServiceTelemetryTokenRpcRequest{
+			Context:   adminCall("req-telemetry-rotate", "idem-telemetry-rotate"),
+			ServiceId: "mailx_mcp",
+			Body:      &api.RotateServiceTelemetryTokenRequest{Reason: "configure reporter"},
+		}
+		issued, err := client.RotateServiceTelemetryToken(ctx, rotation)
+		if err != nil || !issued.GetEntry().GetHasTelemetryToken() || !strings.HasPrefix(issued.GetIssuedTelemetryToken(), "opl_stt_") {
+			t.Fatalf("initial rotation failed: %v", err)
+		}
+		token := issued.GetIssuedTelemetryToken()
+		replayed, err := client.RotateServiceTelemetryToken(ctx, rotation)
+		if err != nil || replayed.GetOperationId() != issued.GetOperationId() || replayed.IssuedTelemetryToken != nil {
+			t.Fatalf("rotation replay did not return the stored result without plaintext: %v", err)
+		}
+		var digest, responseBody, auditDetails string
+		if err := db.QueryRowContext(ctx, `SELECT telemetry_token_sha256 FROM tenant.service_catalog WHERE service_id = 'mailx_mcp'`).Scan(&digest); err != nil ||
+			digest != fmt.Sprintf("%x", sha256.Sum256([]byte(token))) {
+			t.Fatalf("catalog did not store the expected digest: %v", err)
+		}
+		if err := db.QueryRowContext(ctx, `SELECT response_body FROM tenant.idempotency_records WHERE idempotency_key = 'idem-telemetry-rotate'`).Scan(&responseBody); err != nil ||
+			strings.Contains(responseBody, token) || strings.Contains(responseBody, "issuedTelemetryToken") {
+			t.Fatalf("idempotency response did not exclude the issued token: %v", err)
+		}
+		if err := db.QueryRowContext(ctx, `SELECT safe_details FROM tenant.audit_events WHERE action = 'platform.service_catalog.rotate_telemetry_token' AND resource_id = 'mailx_mcp'`).Scan(&auditDetails); err != nil ||
+			strings.Contains(auditDetails, token) || strings.Contains(auditDetails, digest) {
+			t.Fatalf("rotation audit did not exclude credentials: %v", err)
+		}
+		entry := issued.GetEntry()
+		edited, err := client.UpsertServiceCatalogEntry(ctx, &api.UpsertServiceCatalogEntryRpcRequest{
+			Context: adminCall("req-telemetry-edit", "idem-telemetry-edit"), ServiceId: "mailx_mcp",
+			Body: &api.UpsertServiceCatalogEntryRequest{
+				ServiceId: entry.GetServiceId(), DisplayName: entry.GetDisplayName(), Description: entry.GetDescription(),
+				DefaultOrigin: entry.GetDefaultOrigin(), Audience: entry.GetAudience(), AdmissionMode: entry.GetAdmissionMode(),
+				HomepageUrl: entry.GetHomepageUrl(), IconKey: entry.GetIconKey(), ShowInConsole: entry.GetShowInConsole(),
+				AllowDcr: entry.GetAllowDcr(), DcrAllowedRedirectHosts: entry.GetDcrAllowedRedirectHosts(),
+				Enabled: entry.GetEnabled(), SortOrder: entry.GetSortOrder(), Reason: "edit existing service",
+			},
+		})
+		if err != nil || !edited.GetEntry().GetHasTelemetryToken() {
+			t.Fatalf("catalog edit did not preserve token status: %v", err)
+		}
+
+		end := time.Date(2026, 12, 7, 16, 5, 0, 0, time.UTC)
+		start := end.Add(-15 * time.Minute)
+		last := end.Add(-time.Minute)
+		report := &api.IngestCompanionServiceUsageReportRpcRequest{
+			BearerToken: "fixture-wrong-token", ServiceId: "mailx_mcp", ReporterId: "reporter-01",
+			WindowStart: timestamppb.New(start), WindowEnd: timestamppb.New(end),
+			Records: []*api.CompanionServiceUsageRecord{
+				{ActorId: "201", SessionCount: 2, ClientActiveSeconds: 80, LastUsedAt: timestamppb.New(last)},
+				{ActorId: "201", SessionCount: 1, HostOnlineSeconds: 620},
+				{ActorId: "inactive-report-actor"},
+			},
+		}
+		if _, err := client.IngestCompanionServiceUsageReport(ctx, report); status.Code(err) != codes.Unauthenticated {
+			t.Fatalf("wrong token returned %v", err)
+		}
+		report.BearerToken = token
+		for _, invalidStart := range []time.Time{end.Add(time.Minute), end.Add(-24*time.Hour - time.Minute)} {
+			report.WindowStart = timestamppb.New(invalidStart)
+			if _, err := client.IngestCompanionServiceUsageReport(ctx, report); status.Code(err) != codes.InvalidArgument {
+				t.Fatalf("invalid window returned %v", err)
+			}
+		}
+		report.WindowStart = timestamppb.New(start)
+		for _, deduplicated := range []bool{false, true} {
+			resp, err := client.IngestCompanionServiceUsageReport(ctx, report)
+			if err != nil || !resp.GetAccepted() || resp.GetDeduplicated() != deduplicated {
+				t.Fatalf("ingest with deduplicated=%t returned %v: %v", deduplicated, resp, err)
+			}
+		}
+		var day string
+		var sessions, clientSeconds, hostSeconds int64
+		var firstUsed, lastUsed time.Time
+		if err := db.QueryRowContext(ctx, `
+			SELECT bucket_date::text, session_count, client_active_seconds, host_online_seconds, first_used_at, last_used_at
+			FROM tenant.service_usage_daily WHERE service_id = 'mailx_mcp' AND actor_id = '201'
+		`).Scan(&day, &sessions, &clientSeconds, &hostSeconds, &firstUsed, &lastUsed); err != nil ||
+			day != "2026-12-08" || sessions != 3 || clientSeconds != 80 || hostSeconds != 620 ||
+			!firstUsed.Equal(last) || !lastUsed.Equal(end) {
+			t.Fatalf("daily usage = %s (%d, %d, %d) [%v, %v]: %v", day, sessions, clientSeconds, hostSeconds, firstUsed, lastUsed, err)
+		}
+		var batches, recordCount, inactive int
+		if err := db.QueryRowContext(ctx, `SELECT count(*), max(record_count) FROM tenant.service_usage_report_batches WHERE service_id = 'mailx_mcp'`).Scan(&batches, &recordCount); err != nil ||
+			batches != 1 || recordCount != 3 {
+			t.Fatalf("stored batches=%d records=%d: %v", batches, recordCount, err)
+		}
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM tenant.service_usage_daily WHERE actor_id = 'inactive-report-actor'`).Scan(&inactive); err != nil || inactive != 0 {
+			t.Fatalf("inactive usage rows=%d: %v", inactive, err)
+		}
+
+		rotation.Context = adminCall("req-telemetry-rotate-again", "idem-telemetry-rotate-again")
+		second, err := client.RotateServiceTelemetryToken(ctx, rotation)
+		if err != nil || second.GetIssuedTelemetryToken() == "" || second.GetIssuedTelemetryToken() == token {
+			t.Fatalf("rotating existing telemetry token failed: %v", err)
+		}
+		if _, err := client.IngestCompanionServiceUsageReport(ctx, report); status.Code(err) != codes.Unauthenticated {
+			t.Fatalf("old token after rotation returned %v", err)
+		}
+	})
+
 	grantResp, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
 		BearerToken: "gw-customer@example.test",
 		Body:        &api.ServiceGrantRequest{Service: "mailx_mcp"},
@@ -359,6 +477,11 @@ func TestRuntimeServiceCatalogOIDCClientsAndDCRPostgres(t *testing.T) {
 	})
 	if err != nil || !delSeededSvc.GetTombstoned() {
 		t.Fatalf("expected seeded_app tombstone, got resp=%+v err=%v", delSeededSvc, err)
+	}
+	if _, err := client.RotateServiceTelemetryToken(ctx, &api.RotateServiceTelemetryTokenRpcRequest{
+		Context: adminCall("req-telemetry-disabled", "idem-telemetry-disabled"), ServiceId: "seeded_app",
+	}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("disabled service rotation returned %v", err)
 	}
 	if _, err := client.IssueServiceGrant(ctx, &api.IssueServiceGrantRpcRequest{
 		BearerToken: "gw-customer@example.test",

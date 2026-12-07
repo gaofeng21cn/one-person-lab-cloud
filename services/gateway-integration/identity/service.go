@@ -80,17 +80,18 @@ type Service struct {
 	oidcProvider   *OIDCProvider
 	segmentRules   SegmentDefaultRules
 
-	runtimeMu            sync.RWMutex
-	cachedDBCatalog      map[string]ServiceCatalogEntry
-	cachedDBCatalogAt    time.Time
-	cachedDBOIDCClients  map[string]OIDCClientConfig
-	cachedDBOIDCClientAt time.Time
-	memCatalogRows       map[string]ServiceCatalogEntry
-	memOIDCClientRows    map[string]OIDCClientConfig
-	memEntitlementRows   map[string]MemoryOIDCEntitlement
-	serviceTelemetry     serviceUsageTelemetryRecorder
-	featureFlags         *featureFlagStore
-	UsageArchive         usagearchive.Store
+	runtimeMu             sync.RWMutex
+	cachedDBCatalog       map[string]ServiceCatalogEntry
+	cachedDBCatalogAt     time.Time
+	cachedDBOIDCClients   map[string]OIDCClientConfig
+	cachedDBOIDCClientAt  time.Time
+	memCatalogRows        map[string]ServiceCatalogEntry
+	memTelemetryRotations map[telemetryRotationKey]telemetryRotation
+	memOIDCClientRows     map[string]OIDCClientConfig
+	memEntitlementRows    map[string]MemoryOIDCEntitlement
+	serviceTelemetry      serviceUsageTelemetryRecorder
+	featureFlags          *featureFlagStore
+	UsageArchive          usagearchive.Store
 
 	sessionTTL              time.Duration
 	webauthn                *webauthn.WebAuthn

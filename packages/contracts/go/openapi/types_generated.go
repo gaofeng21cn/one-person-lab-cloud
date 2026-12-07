@@ -320,6 +320,7 @@ const (
 	AuthorizationActionRollbackRoute                          AuthorizationAction = "rollbackRoute"
 	AuthorizationActionRollbackWorkspace                      AuthorizationAction = "rollbackWorkspace"
 	AuthorizationActionRotateOperatorOidcClientSecret         AuthorizationAction = "rotateOperatorOidcClientSecret"
+	AuthorizationActionRotateOperatorServiceTelemetryToken    AuthorizationAction = "rotateOperatorServiceTelemetryToken"
 	AuthorizationActionSeedActiveGatewayLinkRelayEntitlements AuthorizationAction = "seedActiveGatewayLinkRelayEntitlements"
 	AuthorizationActionSetAccountClassification               AuthorizationAction = "setAccountClassification"
 	AuthorizationActionSetBuildRuntimePolicy                  AuthorizationAction = "setBuildRuntimePolicy"
@@ -798,6 +799,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionRollbackWorkspace:
 		return true
 	case AuthorizationActionRotateOperatorOidcClientSecret:
+		return true
+	case AuthorizationActionRotateOperatorServiceTelemetryToken:
 		return true
 	case AuthorizationActionSeedActiveGatewayLinkRelayEntitlements:
 		return true
@@ -6148,6 +6151,32 @@ type CloudPrivateAccessContractEntryContract string
 // CloudPrivateAccessContractMode defines model for CloudPrivateAccessContract.Mode.
 type CloudPrivateAccessContractMode string
 
+// CompanionServiceUsageRecord defines model for CompanionServiceUsageRecord.
+type CompanionServiceUsageRecord struct {
+	ActorId             string `json:"actor_id"`
+	ClientActiveSeconds int64  `json:"client_active_seconds"`
+	HostOnlineSeconds   int64  `json:"host_online_seconds"`
+
+	// LastUsedAt Defaults to window_end when omitted.
+	LastUsedAt   *time.Time `json:"last_used_at,omitempty"`
+	SessionCount int64      `json:"session_count"`
+}
+
+// CompanionServiceUsageReportRequest defines model for CompanionServiceUsageReportRequest.
+type CompanionServiceUsageReportRequest struct {
+	Records     []CompanionServiceUsageRecord `json:"records"`
+	ReporterId  string                        `json:"reporter_id"`
+	ServiceId   string                        `json:"service_id"`
+	WindowEnd   time.Time                     `json:"window_end"`
+	WindowStart time.Time                     `json:"window_start"`
+}
+
+// CompanionServiceUsageReportResponse defines model for CompanionServiceUsageReportResponse.
+type CompanionServiceUsageReportResponse struct {
+	Accepted     bool `json:"accepted"`
+	Deduplicated bool `json:"deduplicated"`
+}
+
 // CompleteUploadRequest 按partNumber升序且唯一，Owner逐片+完整对象实际校验；客户端etag不视为完整性证据。
 type CompleteUploadRequest struct {
 	Parts []UploadPart `json:"parts"`
@@ -7495,6 +7524,7 @@ type OperatorServiceCatalogEntry struct {
 	Description             string          `json:"description"`
 	DisplayName             string          `json:"displayName"`
 	Enabled                 bool            `json:"enabled"`
+	HasTelemetryToken       bool            `json:"hasTelemetryToken"`
 	HomepageUrl             string          `json:"homepageUrl"`
 	IconKey                 string          `json:"iconKey"`
 	ServiceId               string          `json:"serviceId"`
@@ -9032,6 +9062,18 @@ type RollbackWorkspaceRequest struct {
 
 	// TargetDeploymentId 不透明string；新旧ID原样保留，不假定UUID。
 	TargetDeploymentId OpaqueId `json:"targetDeploymentId"`
+}
+
+// RotateOperatorServiceTelemetryTokenResponse defines model for RotateOperatorServiceTelemetryTokenResponse.
+type RotateOperatorServiceTelemetryTokenResponse struct {
+	Entry OperatorServiceCatalogEntry `json:"entry"`
+
+	// IssuedTelemetryToken Plaintext token returned only on first execution of the command.
+	IssuedTelemetryToken *string `json:"issuedTelemetryToken,omitempty"`
+
+	// OperationId 不透明string；新旧ID原样保留，不假定UUID。
+	OperationId OpaqueId `json:"operationId"`
+	Status      string   `json:"status"`
 }
 
 // RuntimeFeature defines model for RuntimeFeature.
@@ -11442,6 +11484,15 @@ type UpsertOperatorServiceParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// RotateOperatorServiceTelemetryTokenParams defines parameters for RotateOperatorServiceTelemetryToken.
+type RotateOperatorServiceTelemetryTokenParams struct {
+	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
 // ListOperatorServiceUsageUsersParams defines parameters for ListOperatorServiceUsageUsers.
 type ListOperatorServiceUsageUsersParams struct {
 	WindowDays       *ListOperatorServiceUsageUsersParamsWindowDays  `form:"windowDays,omitempty" json:"windowDays,omitempty"`
@@ -11903,6 +11954,9 @@ type UpsertClientPushDeviceJSONRequestBody = UpsertClientPushDeviceRequest
 // IssueServiceGrantJSONRequestBody defines body for IssueServiceGrant for application/json ContentType.
 type IssueServiceGrantJSONRequestBody = ServiceGrantRequest
 
+// IngestCompanionServiceUsageReportJSONRequestBody defines body for IngestCompanionServiceUsageReport for application/json ContentType.
+type IngestCompanionServiceUsageReportJSONRequestBody = CompanionServiceUsageReportRequest
+
 // CreateGatewayKeyJSONRequestBody defines body for CreateGatewayKey for application/json ContentType.
 type CreateGatewayKeyJSONRequestBody = CreateGatewayKeyRequest
 
@@ -11974,6 +12028,9 @@ type DeleteOperatorServiceJSONRequestBody = OperatorRuntimeDeleteRequest
 
 // UpsertOperatorServiceJSONRequestBody defines body for UpsertOperatorService for application/json ContentType.
 type UpsertOperatorServiceJSONRequestBody = OperatorServiceCatalogUpsertRequest
+
+// RotateOperatorServiceTelemetryTokenJSONRequestBody defines body for RotateOperatorServiceTelemetryToken for application/json ContentType.
+type RotateOperatorServiceTelemetryTokenJSONRequestBody = OperatorRuntimeDeleteRequest
 
 // CreatePackageJSONRequestBody defines body for CreatePackage for application/json ContentType.
 type CreatePackageJSONRequestBody = CreatePackageRequest

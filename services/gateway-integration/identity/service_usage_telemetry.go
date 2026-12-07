@@ -74,10 +74,11 @@ type serviceUsageBatchRow struct {
 }
 
 type serviceUsageTelemetryRecorder struct {
-	mu          sync.Mutex
-	pending     map[serviceUsageKey]serviceUsageDelta
-	memDaily    map[serviceUsageKey]serviceUsageDelta
-	flushDBHook func(ctx context.Context, rows []serviceUsageBatchRow) error
+	mu               sync.Mutex
+	pending          map[serviceUsageKey]serviceUsageDelta
+	memReportBatches map[companionUsageBatchKey]struct{}
+	memDaily         map[serviceUsageKey]serviceUsageDelta
+	flushDBHook      func(ctx context.Context, rows []serviceUsageBatchRow) error
 }
 
 func serviceUsageBucketDate(at time.Time) string {
@@ -196,15 +197,7 @@ func (s *Service) FlushServiceUsageTelemetry(ctx context.Context) {
 	for k, v := range pending {
 		rows = append(rows, serviceUsageBatchRow{key: k, delta: v})
 	}
-	sort.Slice(rows, func(i, j int) bool {
-		if rows[i].key.bucketDate != rows[j].key.bucketDate {
-			return rows[i].key.bucketDate < rows[j].key.bucketDate
-		}
-		if rows[i].key.serviceID != rows[j].key.serviceID {
-			return rows[i].key.serviceID < rows[j].key.serviceID
-		}
-		return rows[i].key.actorID < rows[j].key.actorID
-	})
+	sortServiceUsageRows(rows)
 
 	if hook != nil {
 		flushCtx, cancel := context.WithTimeout(ctx, serviceUsageFlushTimeout)
@@ -217,14 +210,7 @@ func (s *Service) FlushServiceUsageTelemetry(ctx context.Context) {
 
 	if s.DB == nil {
 		rec.mu.Lock()
-		if rec.memDaily == nil {
-			rec.memDaily = make(map[serviceUsageKey]serviceUsageDelta, len(rows))
-		}
-		for _, item := range rows {
-			cur := rec.memDaily[item.key]
-			cur.merge(item.delta)
-			rec.memDaily[item.key] = cur
-		}
+		rec.mergeMemoryRows(rows)
 		rec.mu.Unlock()
 		return
 	}
@@ -238,8 +224,42 @@ func (s *Service) FlushServiceUsageTelemetry(ctx context.Context) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := upsertServiceUsageRows(flushCtx, tx, rows); err != nil {
+		slog.Warn("service usage telemetry upsert failed (dropped)", "error", err)
+		return
+	}
+	if commitErr := tx.Commit(); commitErr != nil {
+		slog.Warn("service usage telemetry commit failed (dropped)", "error", commitErr)
+	}
+}
+
+// mergeMemoryRows requires the recorder lock.
+func (rec *serviceUsageTelemetryRecorder) mergeMemoryRows(rows []serviceUsageBatchRow) {
+	if rec.memDaily == nil {
+		rec.memDaily = make(map[serviceUsageKey]serviceUsageDelta, len(rows))
+	}
 	for _, item := range rows {
-		if _, execErr := tx.ExecContext(flushCtx, `
+		cur := rec.memDaily[item.key]
+		cur.merge(item.delta)
+		rec.memDaily[item.key] = cur
+	}
+}
+
+func sortServiceUsageRows(rows []serviceUsageBatchRow) {
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].key.bucketDate != rows[j].key.bucketDate {
+			return rows[i].key.bucketDate < rows[j].key.bucketDate
+		}
+		if rows[i].key.serviceID != rows[j].key.serviceID {
+			return rows[i].key.serviceID < rows[j].key.serviceID
+		}
+		return rows[i].key.actorID < rows[j].key.actorID
+	})
+}
+
+func upsertServiceUsageRows(ctx context.Context, tx *sql.Tx, rows []serviceUsageBatchRow) error {
+	for _, item := range rows {
+		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO tenant.service_usage_daily (
 				bucket_date, service_id, actor_id,
 				grant_issue_count, oidc_login_count, oidc_refresh_count,
@@ -266,14 +286,11 @@ func (s *Service) FlushServiceUsageTelemetry(ctx context.Context) {
 			item.delta.hostOnlineSeconds,
 			item.delta.firstUsedAt.UTC(),
 			item.delta.lastUsedAt.UTC(),
-		); execErr != nil {
-			slog.Warn("service usage telemetry upsert failed (dropped)", "service_id", item.key.serviceID, "error", execErr)
-			return
+		); err != nil {
+			return err
 		}
 	}
-	if commitErr := tx.Commit(); commitErr != nil {
-		slog.Warn("service usage telemetry commit failed (dropped)", "error", commitErr)
-	}
+	return nil
 }
 
 type aggregatedActorServiceUsage struct {

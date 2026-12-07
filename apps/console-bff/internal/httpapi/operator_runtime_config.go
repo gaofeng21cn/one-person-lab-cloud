@@ -67,6 +67,7 @@ func (s *Server) registerOperatorServiceCatalogRoutes(mux routeRegistrar) {
 	mux.HandleFunc("POST /api/v2/operator/services", s.createOperatorServiceHandler)
 	mux.HandleFunc("PUT /api/v2/operator/services/{serviceId}", s.upsertOperatorServiceHandler)
 	mux.HandleFunc("DELETE /api/v2/operator/services/{serviceId}", s.deleteOperatorServiceHandler)
+	mux.HandleFunc("POST /api/v2/operator/services/{serviceId}/rotate-telemetry-token", s.rotateOperatorServiceTelemetryTokenHandler)
 	mux.HandleFunc("GET /api/v2/operator/services/usage-summary", s.getOperatorServicesUsageSummaryHandler)
 	mux.HandleFunc("GET /api/v2/operator/services/{serviceId}/usage-users", s.listOperatorServiceUsageUsersHandler)
 }
@@ -99,6 +100,7 @@ func serializeOperatorServiceCatalogEntry(entry *api.ServiceCatalogEntryReadback
 		"enabled":                 entry.GetEnabled(),
 		"sortOrder":               entry.GetSortOrder(),
 		"configSource":            entry.GetConfigSource(),
+		"hasTelemetryToken":       entry.GetHasTelemetryToken(),
 	}
 	if entry.GetDefaultLimits() != nil {
 		out["defaultLimits"] = entry.GetDefaultLimits().AsMap()
@@ -629,6 +631,64 @@ func (s *Server) handleUpsertOperatorOIDCClient(w http.ResponseWriter, r *http.R
 	}
 	if resp.IssuedClientSecret != nil && resp.GetIssuedClientSecret() != "" {
 		payload["issuedClientSecret"] = resp.GetIssuedClientSecret()
+	}
+	writeJSON(w, http.StatusOK, payload)
+}
+
+func (s *Server) rotateOperatorServiceTelemetryTokenHandler(w http.ResponseWriter, r *http.Request) {
+	publisherRequestID(r)
+	w.Header().Set("Cache-Control", "private, no-store")
+	if r.URL.RawQuery != "" {
+		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "query parameters are not accepted")
+		return
+	}
+	caller, err := RequireSession(r.Context(), s.identity, r)
+	if err != nil {
+		writePublisherIdentityError(w, r, err)
+		return
+	}
+	caller.Session = proto.Clone(caller.Session).(*api.Session)
+	caller.Session.TenantId = nil
+	ctx := WithCaller(r.Context(), caller, r.Header.Get(requestIDHeader))
+	if !requirePublisherWriteGuards(w, r, caller, clients.CallContext(ctx)) {
+		return
+	}
+	serviceID := r.PathValue("serviceId")
+	if !operatorServiceIDPattern.MatchString(serviceID) {
+		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "a valid serviceId is required")
+		return
+	}
+	reason, ok := decodeOptionalOperatorReason(w, r, "operator rotated service telemetry token")
+	if !ok {
+		return
+	}
+	if s.tenant == nil {
+		writePublisherError(w, r, http.StatusServiceUnavailable, "owner_unconfigured", "tenant owner is not configured")
+		return
+	}
+	if err := RequireAuthorizedAction(ctx, s.identity, caller, owneridentity.Tenant,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ROTATEOPERATORSERVICETELEMETRYTOKEN,
+		&api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM, Id: proto.String(serviceID)},
+		r.Header.Get(requestIDHeader)); err != nil {
+		writePublisherIdentityError(w, r, err)
+		return
+	}
+	resp, err := s.tenant.RotateServiceTelemetryToken(ctx, &api.RotateServiceTelemetryTokenRpcRequest{
+		Context:   clients.CallContext(ctx),
+		ServiceId: serviceID,
+		Body:      &api.RotateServiceTelemetryTokenRequest{Reason: reason},
+	})
+	if err != nil {
+		writeOwnerCallFailure(w, r, err)
+		return
+	}
+	payload := map[string]any{
+		"operationId": resp.GetOperationId(),
+		"status":      resp.GetStatus(),
+		"entry":       serializeOperatorServiceCatalogEntry(resp.GetEntry()),
+	}
+	if resp.IssuedTelemetryToken != nil && resp.GetIssuedTelemetryToken() != "" {
+		payload["issuedTelemetryToken"] = resp.GetIssuedTelemetryToken()
 	}
 	writeJSON(w, http.StatusOK, payload)
 }

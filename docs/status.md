@@ -66,6 +66,11 @@ Git history preserves chronological migration logs.
     details, and Account Inspector shows per-service activity over 30 days.
     CloudIdentity aggregates successful grants, OIDC logins, and refreshes by
     service and actor on the `Asia/Shanghai` calendar.
+  - Phase 2 adds per-service telemetry token issuance and rotation in the
+    operator Console. CloudIdentity accepts authenticated usage batches
+    idempotently and aggregates interactive client time and background host
+    uptime separately. Downstream reporter rollout remains tracked in the
+    [roadmap](roadmap.md#p1-cross-host-runtime-links-client-alignment--runtime-config-waves-23).
 - **Generic Agent WebUI (`webui/cloud-agent`)**: Simplified Chinese customer interface aligned with OPL Cloud visual tokens (`tokens.css`), reduced-motion accessibility, expired-session/missing-model guidance, IME composition protection, DOM-safe Markdown rendering, and explicit `consoleUrl` link gating.
 
 ## 4. Verification Scope & Open Qualification Boundaries
