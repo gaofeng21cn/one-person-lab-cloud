@@ -22,7 +22,7 @@
 }
 
 .admin-services-table .ops-table {
-  min-width: 1060px;
+  min-width: 1180px;
 }
 
 .admin-oidc-clients-table .ops-table {
@@ -54,12 +54,12 @@
 
 /* 7-column companion service catalog proportions */
 .admin-svc-col-identity { width: 18%; }
-.admin-svc-col-status { width: 13%; }
-.admin-svc-col-policy { width: 13%; }
+.admin-svc-col-status { width: 16%; }
+.admin-svc-col-policy { width: 16%; }
 .admin-svc-col-usage { width: 17%; }
 .admin-svc-col-origin { width: 15%; }
-.admin-svc-col-dcr { width: 10%; }
-.admin-svc-col-actions { width: 14%; }
+.admin-svc-col-dcr { width: 12%; }
+.admin-svc-col-actions { width: 11%; }
 
 /* 6-column OIDC client registry proportions */
 .admin-oidc-col-identity { width: 19%; }
@@ -69,7 +69,51 @@
 .admin-oidc-col-status { width: 15%; }
 .admin-oidc-col-actions { width: 17%; }
 
-.admin-services-table .ui-badge,
+.admin-services-table .ui-badge {
+  max-width: 100%;
+  width: fit-content;
+}
+
+.admin-services-table .admin-policy-badge {
+  box-sizing: border-box;
+  display: inline-block;
+  min-width: 0;
+  padding-inline: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+.admin-services-table .runtime-row-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.admin-dcr-label {
+  display: block;
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.admin-dcr-heading {
+  display: block;
+  min-width: 0;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+.admin-services-table .runtime-row-actions .ui-button {
+  justify-content: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  padding-inline: 6px;
+  text-align: left;
+  white-space: normal;
+}
+
 .admin-oidc-clients-table .ui-badge {
   max-width: 100%;
   width: fit-content;
@@ -104,6 +148,15 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+.admin-dcr-summary {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  overflow-wrap: anywhere;
 }
 
 .admin-services-header-actions {
@@ -221,17 +274,32 @@
 
 .admin-badge-stack .ui-badge {
   min-height: 22px;
-  white-space: nowrap;
   text-align: left;
+}
+
+.admin-services-table .admin-badge-stack .ui-badge {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
 }
 
 .admin-origin-stack,
 .admin-status-meta-stack,
 .admin-dcr-stack {
+  box-sizing: border-box;
   display: grid;
   min-width: 0;
   justify-items: start;
+  justify-self: stretch;
   gap: 4px;
+}
+
+.admin-host-chip {
+  box-sizing: border-box;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .admin-origin-link {
@@ -308,7 +376,9 @@
 
 .admin-scope-list,
 .admin-host-list {
+  box-sizing: border-box;
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   gap: 4px;
   margin-top: 5px;

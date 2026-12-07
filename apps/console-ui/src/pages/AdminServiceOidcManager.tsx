@@ -897,10 +897,10 @@ export function AdminServiceOidcManager({
                 ]}
                 value={String(usageWindowDays)}
               />
-              <Badge color={dcrActiveCount > 0 ? "success" : "secondary"}>
-                <span aria-hidden="true" className={`ss-dot ${dcrActiveCount > 0 ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                {dcrActiveCount > 0 ? `外部 AI 自助接入已开启（${dcrActiveCount} 项应用）` : "外部 AI 自助接入未开启"}
-              </Badge>
+              <span className="admin-dcr-summary">
+                <span aria-hidden="true" className={dcrActiveCount > 0 ? "ss-dot ss-dot--ok" : "ss-dot ss-dot--muted"} />
+                {dcrActiveCount > 0 ? "外部 AI 自助接入已开启（" + dcrActiveCount + " 项应用）" : "外部 AI 自助接入未开启"}
+              </span>
             </>
           )}
         </div>
@@ -955,7 +955,7 @@ export function AdminServiceOidcManager({
                   <th scope="col">默认开放范围</th>
                   <th scope="col">{`近 ${usageWindowDays} 天使用`}</th>
                   <th scope="col">应用地址与令牌标识</th>
-                  <th scope="col">外部 AI 自助接入</th>
+                  <th scope="col"><span className="admin-dcr-heading">外部 AI 自助接入</span></th>
                   <th scope="col">操作</th>
                 </tr>
               </thead>
@@ -1002,7 +1002,7 @@ export function AdminServiceOidcManager({
                         </div>
                       </td>
                       <td>
-                        <Badge color={policyMeta.color}>{policyMeta.label}</Badge>
+                        <Badge className="admin-policy-badge" color={policyMeta.color}>{policyMeta.label}</Badge>
                       </td>
                       <td>{renderUsageCell(entry.serviceId)}</td>
                       <td>
@@ -1023,7 +1023,7 @@ export function AdminServiceOidcManager({
                       <td>
                         {entry.allowDcr ? (
                           <div className="admin-dcr-stack">
-                            <Badge color="info">公开 PKCE DCR</Badge>
+                            <span className="admin-dcr-label">公开 PKCE DCR</span>
                             {entry.dcrAllowedRedirectHosts.length > 0 ? (
                               <div className="admin-host-list">
                                 {entry.dcrAllowedRedirectHosts.map((host) => (
