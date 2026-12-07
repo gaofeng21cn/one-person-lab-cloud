@@ -23,11 +23,12 @@ require (
 	github.com/riverqueue/river/rivertype v0.51.2
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cbs v1.3.179
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.222
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.227
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm v1.3.213
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/tke v1.3.221
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc v1.3.219
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc v1.3.226
 	github.com/tencentyun/cos-go-sdk-v5 v0.7.77
+	golang.org/x/sync v0.25.0
 	golang.org/x/sys v0.50.0
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261110000943-09e21b237f2c
 	google.golang.org/grpc v1.85.0
@@ -114,7 +115,6 @@ require (
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/oauth2 v0.36.0 // indirect
-	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/telemetry v0.0.0-20261116191925-e77a43154acb // indirect
 	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
