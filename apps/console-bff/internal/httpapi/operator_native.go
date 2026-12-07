@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -55,6 +56,34 @@ type operatorPlatformCost struct {
 	cost  int64
 }
 
+type operatorOverviewFlights struct {
+	accounts   singleflight.Group
+	workspaces singleflight.Group
+	fabric     singleflight.Group
+	gateway    singleflight.Group
+	ledger     singleflight.Group
+}
+
+type operatorOverviewFlightKey struct{}
+
+func shareOperatorRead[T any](ctx context.Context, selectGroup func(*operatorOverviewFlights) *singleflight.Group, key string, read func() (T, error)) (T, error) {
+	flights, ok := ctx.Value(operatorOverviewFlightKey{}).(*operatorOverviewFlights)
+	if !ok {
+		return read()
+	}
+	var zero T
+	result := selectGroup(flights).DoChan(key, func() (any, error) { return read() })
+	select {
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case completed := <-result:
+		if completed.Err != nil {
+			return zero, completed.Err
+		}
+		return completed.Val.(T), nil
+	}
+}
+
 // authorizeOperatorOwner asks CloudIdentity for one exact platform-operator
 // decision on the owner's own boundary. Every owner read gets its own
 // decision; a decision for one owner never authorizes another.
@@ -79,6 +108,12 @@ func (s *Server) readOperatorAccountTotals(ctx context.Context, caller Caller) (
 	if err != nil {
 		return nil, err
 	}
+	return shareOperatorRead(ctx, func(f *operatorOverviewFlights) *singleflight.Group { return &f.accounts }, "", func() (*operatorAccountTotals, error) {
+		return s.collectOperatorAccountTotals(ownerCtx, call)
+	})
+}
+
+func (s *Server) collectOperatorAccountTotals(ownerCtx context.Context, call *api.CallContext) (*operatorAccountTotals, error) {
 	totals := &operatorAccountTotals{
 		walletComplete: true,
 		keysComplete:   true,
@@ -186,6 +221,18 @@ func (s *Server) readOperatorWorkspaceList(ctx context.Context, caller Caller) (
 	if err != nil {
 		return nil, 0, err
 	}
+	result, err := shareOperatorRead(ctx, func(f *operatorOverviewFlights) *singleflight.Group { return &f.workspaces }, "", func() (operatorWorkspaceList, error) {
+		return s.collectOperatorWorkspaceList(ownerCtx, call)
+	})
+	return result.items, result.total, err
+}
+
+type operatorWorkspaceList struct {
+	items []*api.OperatorWorkspace
+	total int64
+}
+
+func (s *Server) collectOperatorWorkspaceList(ownerCtx context.Context, call *api.CallContext) (operatorWorkspaceList, error) {
 	items := []*api.OperatorWorkspace{}
 	total := int64(0)
 	seen := map[string]bool{}
@@ -194,32 +241,32 @@ func (s *Server) readOperatorWorkspaceList(ctx context.Context, caller Caller) (
 			Context: call, Page: int32(page), PageSize: operatorNativeWorkspacePageSize,
 		})
 		if err != nil {
-			return nil, 0, err
+			return operatorWorkspaceList{}, err
 		}
 		if response == nil || response.Page != int32(page) || response.PageSize != operatorNativeWorkspacePageSize ||
 			response.Total < 0 || int64(len(response.Items)) > int64(operatorNativeWorkspacePageSize) {
-			return nil, 0, status.Error(codes.DataLoss, "invalid Workspace owner page")
+			return operatorWorkspaceList{}, status.Error(codes.DataLoss, "invalid Workspace owner page")
 		}
 		for _, item := range response.Items {
 			id := item.GetWorkspace().GetId()
 			if id == "" || seen[id] {
-				return nil, 0, status.Error(codes.DataLoss, "invalid Workspace owner identity")
+				return operatorWorkspaceList{}, status.Error(codes.DataLoss, "invalid Workspace owner identity")
 			}
 			seen[id] = true
 			items = append(items, item)
 		}
 		total = response.Total
 		if int64(len(items)) > total {
-			return nil, 0, status.Error(codes.DataLoss, "Workspace owner count is inconsistent")
+			return operatorWorkspaceList{}, status.Error(codes.DataLoss, "Workspace owner count is inconsistent")
 		}
 		if int64(len(items)) == total {
-			return items, total, nil
+			return operatorWorkspaceList{items, total}, nil
 		}
 		if len(response.Items) == 0 {
-			return nil, 0, status.Error(codes.DataLoss, "Workspace owner page is short")
+			return operatorWorkspaceList{}, status.Error(codes.DataLoss, "Workspace owner page is short")
 		}
 	}
-	return nil, 0, status.Error(codes.ResourceExhausted, "operator workspace collection is larger than the composition bound")
+	return operatorWorkspaceList{}, status.Error(codes.ResourceExhausted, "operator workspace collection is larger than the composition bound")
 }
 
 // operatorWorkspaceState is the Workspace owner's own business state of one
@@ -266,9 +313,12 @@ func (s *Server) readOperatorWorkspaceResources(ctx context.Context, caller Call
 	if err != nil {
 		return nil, err
 	}
-	read, err := s.fabric.ReadResources(ownerCtx, &api.ResourceReadbackRequest{
-		Context: call, ResourceSetId: resourceSetID, WorkspaceId: workspaceID,
-	})
+	read, err := shareOperatorRead(ctx, func(f *operatorOverviewFlights) *singleflight.Group { return &f.fabric },
+		strconv.Itoa(len(workspaceID))+":"+workspaceID+resourceSetID, func() (*api.ResourceReadback, error) {
+			return s.fabric.ReadResources(ownerCtx, &api.ResourceReadbackRequest{
+				Context: call, ResourceSetId: resourceSetID, WorkspaceId: workspaceID,
+			})
+		})
 	if err != nil {
 		return nil, err
 	}
@@ -559,6 +609,11 @@ func operatorNativeObservedAt(observations map[string]any) string {
 	return ""
 }
 
+func shareOperatorProbe(ctx context.Context, group func(*operatorOverviewFlights) *singleflight.Group, probe func() error) error {
+	_, err := shareOperatorRead(ctx, group, "", func() (struct{}, error) { return struct{}{}, probe() })
+	return err
+}
+
 // probeOperatorGateway asks the Gateway owner for its own administrative
 // answer. A Gateway owner that answers is ready; one that cannot is reported
 // as unavailable.
@@ -573,7 +628,11 @@ func (s *Server) probeOperatorGateway(ctx context.Context, caller Caller) (map[s
 		return nil, err
 	}
 	limit := int32(1)
-	if _, err = s.gateway.ListRechargeRecords(ownerCtx, &api.ListRechargeRecordsRpcRequest{Context: call, QueryLimit: &limit}); err != nil {
+	err = shareOperatorProbe(ctx, func(f *operatorOverviewFlights) *singleflight.Group { return &f.gateway }, func() error {
+		_, err := s.gateway.ListRechargeRecords(ownerCtx, &api.ListRechargeRecordsRpcRequest{Context: call, QueryLimit: &limit})
+		return err
+	})
+	if err != nil {
 		switch status.Code(err) {
 		case codes.Unavailable, codes.DeadlineExceeded:
 			return operatorSource("gateway", nil, "owner_unavailable", ""), nil
@@ -594,7 +653,11 @@ func (s *Server) probeOperatorLedger(ctx context.Context, caller Caller) (map[st
 	if err != nil {
 		return nil, err
 	}
-	if _, err = s.ledger.ListReceipts(ownerCtx, &api.ListReceiptsRpcRequest{Context: call, QueryLimit: proto.Int32(1)}); err != nil {
+	err = shareOperatorProbe(ctx, func(f *operatorOverviewFlights) *singleflight.Group { return &f.ledger }, func() error {
+		_, err := s.ledger.ListReceipts(ownerCtx, &api.ListReceiptsRpcRequest{Context: call, QueryLimit: proto.Int32(1)})
+		return err
+	})
+	if err != nil {
 		switch status.Code(err) {
 		case codes.Unavailable, codes.DeadlineExceeded:
 			return operatorSource("ledger", nil, "owner_unavailable", ""), nil
@@ -609,6 +672,8 @@ func (s *Server) probeOperatorLedger(ctx context.Context, caller Caller) (map[st
 // hold each fact. A fact no owner holds any more is reported as unavailable
 // instead of being carried over from a retired projection.
 func (s *Server) readOperatorOverview(ctx context.Context, caller Caller) (map[string]any, error) {
+	// Each branch authorizes this caller before joining its platform-wide read.
+	ctx = context.WithValue(ctx, operatorOverviewFlightKey{}, &s.operatorOverview)
 	data := map[string]any{}
 	var group sync.WaitGroup
 	var totals *operatorAccountTotals

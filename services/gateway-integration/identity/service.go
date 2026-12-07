@@ -99,6 +99,7 @@ type Service struct {
 	webauthnRPDisplayName   string
 	webauthnOrigins         []string
 	notificationEmailMailer NotificationEmailMailer
+	notificationEmailQuota  notificationEmailLimits
 }
 
 const (
@@ -343,7 +344,7 @@ func (s *Service) activeSubject(ctx context.Context, actor string) (GatewayIdent
 	if e != nil {
 		return GatewayIdentity{}, e
 	}
-	subject, e := s.Gateway.directoryIdentity(ctx, binding.Sub2APIUserID)
+	subject, e := s.Gateway.liveDirectoryIdentity(ctx, binding.Sub2APIUserID)
 	if e != nil {
 		return GatewayIdentity{}, e
 	}

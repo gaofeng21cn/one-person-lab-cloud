@@ -27,6 +27,7 @@ import (
 
 // Server serves the Console BFF REST surface over typed owner reads.
 type Server struct {
+	operatorOverview operatorOverviewFlights
 	featureTelemetry featureTelemetryRecorder
 	featureCache     bffRuntimeFeatureCache
 	announcements    AnnouncementReader

@@ -118,11 +118,24 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmAction>(null);
   const [feedback, setFeedback] = useState<{ tone: "success" | "error"; text: string; url?: string } | null>(null);
   const [copiedHint, setCopiedHint] = useState(false);
+  const nextRequestIdRef = useRef(0);
+  const activeRequestRef = useRef<{ id: number } | null>(null);
 
   const loadStatus = useCallback(async (force = false, signal?: AbortSignal) => {
+    if (!force && activeRequestRef.current && !signal?.aborted) return;
+    const requestId = nextRequestIdRef.current + 1;
+    nextRequestIdRef.current = requestId;
+    activeRequestRef.current = { id: requestId };
+    const onAbort = () => {
+      if (activeRequestRef.current?.id === requestId) {
+        activeRequestRef.current = null;
+      }
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
     setLoading(true);
     try {
       const next = await fetchAdminSystemUpdateStatus(force, signal);
+      if (signal?.aborted || activeRequestRef.current?.id !== requestId) return;
       if (!initialVersionRef.current && next.currentVersion && next.currentVersion !== "版本") {
         initialVersionRef.current = next.currentVersion;
       }
@@ -136,7 +149,11 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
     } catch {
       // Keep the trigger discreet when the endpoint is unavailable in fixture/dev shells.
     } finally {
-      setLoading(false);
+      signal?.removeEventListener("abort", onAbort);
+      if (activeRequestRef.current?.id === requestId) {
+        activeRequestRef.current = null;
+        setLoading(false);
+      }
     }
   }, [scopeKey]);
 
@@ -158,9 +175,24 @@ export function AdminVersionBadge({ cacheScopeKey, csrfToken }: { cacheScopeKey?
     const intervalMs = open ? (hasPendingOp ? 10_000 : 0) : (hasPendingOp || trackPendingRef.current ? 15_000 : 0);
     if (!intervalMs) return;
     const timer = window.setInterval(() => {
-      void loadStatus(true);
+      if ((typeof document === "undefined" || !document.hidden) && !activeRequestRef.current) {
+        void loadStatus(true);
+      }
     }, intervalMs);
-    return () => window.clearInterval(timer);
+    const onVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden && !activeRequestRef.current) {
+        void loadStatus(true);
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
+    return () => {
+      window.clearInterval(timer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
+    };
   }, [open, hasPendingOp, status?.currentVersion, loadStatus]);
 
   useEffect(() => {

@@ -82,10 +82,33 @@ function decodeUpload(value: UploadWire): Upload {
   });
   return { ...value, partSizeBytes, completedParts };
 }
-function delay(signal: AbortSignal) {
+function waitForVisible(signal: AbortSignal): Promise<void> {
+  if (typeof document === "undefined" || !document.hidden) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    const onVisibility = () => {
+      if (!document.hidden) {
+        cleanup();
+        resolve();
+      }
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    const cleanup = () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      signal.removeEventListener("abort", onAbort);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    signal.addEventListener("abort", onAbort, { once: true });
+    if (signal.aborted) onAbort();
+  });
+}
+
+function delay(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     const abort = () => { clearTimeout(timer); reject(new DOMException("Aborted", "AbortError")); };
-    const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, 1500);
+    const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, ms);
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) abort();
   });
@@ -280,8 +303,26 @@ export function PublisherPage({ onNavigate, refreshNonce = 0, session: initialSe
   }, [build?.id, build?.status, logRevision]);
 
   async function readBuild(id: string, signal: AbortSignal) {
-    for (;;) {
-      const job = await getJson<Build>(`${base}/builds/${encodeURIComponent(id)}`, { signal });
+    let pollIntervalMs = 1500;
+    let lastStage = "";
+    let consecutiveErrors = 0;
+    for (let attempt = 0; attempt < 600; attempt++) {
+      await waitForVisible(signal);
+      if (signal.aborted) return;
+      let job: Build;
+      try {
+        job = await getJson<Build>(`${base}/builds/${encodeURIComponent(id)}`, { signal });
+        consecutiveErrors = 0;
+      } catch (err) {
+        if (signal.aborted) return;
+        consecutiveErrors += 1;
+        if (consecutiveErrors >= 10) {
+          throw err instanceof Error ? err : new Error("查询构建状态失败，请刷新页面重试。");
+        }
+        await delay(pollIntervalMs, signal);
+        pollIntervalMs = Math.min(8000, Math.round(pollIntervalMs * 1.5));
+        continue;
+      }
       if (signal.aborted) return;
       setBuild(job); setMessage(stageLabel[job.stage] || "正在查询构建进度…");
       if (job.status === "succeeded" && job.resultCapabilityVersionId) {
@@ -295,8 +336,15 @@ export function PublisherPage({ onNavigate, refreshNonce = 0, session: initialSe
         if (!signal.aborted && code) setError(failureText[code] || `构建未完成（${code}）。`);
         return;
       }
-      await delay(signal);
+      if (job.stage !== lastStage) {
+        lastStage = job.stage;
+        pollIntervalMs = 1500;
+      } else {
+        pollIntervalMs = Math.min(8000, Math.round(pollIntervalMs * 1.5));
+      }
+      await delay(pollIntervalMs, signal);
     }
+    throw new Error("构建状态轮询超时，请刷新页面查看最新进度。");
   }
 
   async function run(resumeBuild = false) {

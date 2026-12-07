@@ -113,13 +113,13 @@ func TestOperatorWorkspaceReadsRequirePlatformScopeAndIndependentAction(t *testi
 	if _, err = service.ListOperatorWorkspaces(ctx, &api.ListOperatorWorkspacesRpcRequest{Context: call, Page: 1, PageSize: 10}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("denied list error=%v", err)
 	}
-	tenantCall := *call
+	tenantCall := proto.Clone(call).(*api.CallContext)
 	tenantCall.Scope = &api.AuthorizationScope{Scope: &api.AuthorizationScope_Tenant{Tenant: &api.TenantScope{TenantId: op.TenantID}}}
-	if _, err = service.GetOperatorWorkspace(ctx, &api.GetOperatorWorkspaceRpcRequest{Context: &tenantCall, WorkspaceId: op.ResourceID}); status.Code(err) != codes.PermissionDenied {
+	if _, err = service.GetOperatorWorkspace(ctx, &api.GetOperatorWorkspaceRpcRequest{Context: tenantCall, WorkspaceId: op.ResourceID}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("tenant-scoped operator read error=%v", err)
 	}
 	identity.last = nil
-	if _, err = service.ListOperatorWorkspaces(ctx, &api.ListOperatorWorkspacesRpcRequest{Context: &tenantCall, Page: 1, PageSize: 10}); status.Code(err) != codes.PermissionDenied || identity.last != nil {
+	if _, err = service.ListOperatorWorkspaces(ctx, &api.ListOperatorWorkspacesRpcRequest{Context: tenantCall, Page: 1, PageSize: 10}); status.Code(err) != codes.PermissionDenied || identity.last != nil {
 		t.Fatalf("tenant-scoped list error=%v authorization=%v", err, identity.last)
 	}
 	if _, err = service.GetOperatorWorkspace(context.Background(), &api.GetOperatorWorkspaceRpcRequest{Context: call, WorkspaceId: op.ResourceID}); status.Code(err) != codes.Unauthenticated {

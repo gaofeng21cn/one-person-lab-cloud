@@ -52,10 +52,12 @@ func (s *Service) ListOperatorAccounts(ctx context.Context, r *api.ListOperatorA
 	}
 	offset := int64(page-1) * int64(pageSize)
 	directorySegment := segment
+	directorySize := pageSize
 	if search != "" {
 		directorySegment = ""
+		directorySize = 0 // Only the unfiltered summary is needed for a search.
 	}
-	summary, users, total, err := s.scanOperatorDirectory(ctx, "", directorySegment, offset, pageSize)
+	summary, users, total, err := s.scanOperatorDirectory(ctx, "", directorySegment, offset, directorySize)
 	if err != nil {
 		return nil, err
 	}

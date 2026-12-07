@@ -266,18 +266,25 @@ func ConfigureWithEnv(server *ownerservice.Server, database *ownerservice.Databa
 // from Workspace. A missing Ledger connection leaves the delivery pending so a
 // later process restart can replay the same immutable event identity.
 func (s *Service) DeliverLedgerEvents(ctx context.Context) error {
+	_, err := s.deliverLedgerEvents(ctx)
+	return err
+}
+
+func (s *Service) deliverLedgerEvents(ctx context.Context) (bool, error) {
+	worked := false
 	if s.LedgerInbox == nil {
-		return nil
+		return worked, nil
 	}
 	pending, err := s.Store.PendingDeliveries(ctx, "ledger", 20)
 	if err != nil {
-		return err
+		return worked, err
 	}
 	for _, delivery := range pending {
 		e := delivery.Event
 		if e.EventType != "serve.agent_readiness_observed.v1" {
 			continue
 		}
+		worked = true
 		payload := &api.RuntimeReadinessObservedEvent{}
 		if err := protojson.Unmarshal(e.Payload, payload); err != nil {
 			_ = s.Store.RecordDeliveryFailure(ctx, delivery.DeliveryID, "invalid_payload", time.Now().UTC().Add(time.Minute))
@@ -289,26 +296,42 @@ func (s *Service) DeliverLedgerEvents(ctx context.Context) error {
 		cancel()
 		if callErr != nil || ack.GetEventId() != e.ID || ack.GetConsumer() != "ledger" || !ack.GetCommitted() {
 			if err := s.Store.RecordDeliveryFailure(ctx, delivery.DeliveryID, "consumer_unavailable", time.Now().UTC().Add(5*time.Second)); err != nil {
-				return err
+				return worked, err
 			}
 			continue
 		}
 		if err := s.Store.AcknowledgeDelivery(ctx, "ledger", e.ID); err != nil {
-			return err
+			return worked, err
 		}
 	}
-	return nil
+	return worked, nil
 }
 
 func (s *Service) RunLedgerDelivery(ctx context.Context) {
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
+	runDeliveryPoll(ctx, time.Second, s.deliverLedgerEvents)
+}
+
+func runDeliveryPoll(ctx context.Context, base time.Duration, poll func(context.Context) (bool, error)) {
+	const maxIdle = 15 * time.Second
+	delay := base
+	timer := time.NewTimer(0)
+	defer timer.Stop()
 	for {
-		_ = s.DeliverLedgerEvents(ctx)
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-timer.C:
+			if ctx.Err() != nil {
+				return
+			}
+		}
+		worked, _ := poll(ctx)
+		if worked {
+			delay = base
+		}
+		timer.Reset(delay)
+		if delay < maxIdle {
+			delay = min(2*delay, maxIdle)
 		}
 	}
 }

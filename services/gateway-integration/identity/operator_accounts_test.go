@@ -3,13 +3,18 @@ package identity
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func TestOperatorAccountsEnrichUsageBatchAndMerge(t *testing.T) {
@@ -167,5 +172,123 @@ func TestOperatorAccountsEnrichUsageFailureKeepsIndependentKeyCounts(t *testing.
 		if keyCounts[id] != 2 {
 			t.Fatalf("expected keyCount 2 for user %d, got %d", id, keyCounts[id])
 		}
+	}
+}
+
+type directoryTestTransport func(*http.Request) (*http.Response, error)
+
+func (f directoryTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestDirectoryIdentityCoalescesLiveReadsAndInvalidatesCache(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g, err := NewGatewayWithDirectory("https://gateway.example.test", &GatewayDirectory{Email: "dir@example.test", Password: "test"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.token, g.until = "directory-test-token", time.Now().Add(time.Hour)
+		started, release := make(chan struct{}), make(chan struct{})
+		var calls atomic.Int32
+		var disabled atomic.Bool
+		g.client.Transport = directoryTestTransport(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path != "/api/v1/admin/users/17" {
+				return nil, fmt.Errorf("unexpected request to %s", r.URL.Path)
+			}
+			if calls.Add(1) == 1 {
+				close(started)
+				<-release
+			}
+			state := "active"
+			if disabled.Load() {
+				state = "disabled"
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(
+				fmt.Sprintf(`{"code":0,"data":{"id":17,"status":%q}}`, state)))}, nil
+		})
+		var group sync.WaitGroup
+		read := func() {
+			got, err := g.directoryIdentity(t.Context(), "17")
+			if err != nil || got.Status != "active" {
+				t.Errorf("identity=%+v err=%v", got, err)
+			}
+		}
+		group.Go(read)
+		<-started
+		group.Go(read)
+		synctest.Wait()
+		close(release)
+		group.Wait()
+		if got := calls.Load(); got != 1 {
+			t.Fatalf("concurrent lookups made %d requests", got)
+		}
+		read()
+		if got := calls.Load(); got != 2 {
+			t.Fatalf("default TTL retained an identity: %d requests", got)
+		}
+		g.SetDirectoryIdentityCacheTTL(time.Second)
+		read()
+		read()
+		if got := calls.Load(); got != 3 {
+			t.Fatalf("ordinary reads with TTL made %d requests", got)
+		}
+		disabled.Store(true)
+		got, err := g.liveDirectoryIdentity(t.Context(), "17")
+		if err != nil || got.Status != "disabled" {
+			t.Fatalf("live lookup after disable=%+v err=%v", got, err)
+		}
+		disabled.Store(false)
+		g.InvalidateDirectoryIdentity("17")
+		read()
+		time.Sleep(time.Second)
+		disabled.Store(true)
+		got, err = g.directoryIdentity(t.Context(), "17")
+		if err != nil || got.Status != "disabled" || calls.Load() != 6 {
+			t.Fatalf("expired lookup=%+v err=%v calls=%d", got, err, calls.Load())
+		}
+	})
+}
+
+func TestOperatorDirectoryCacheIsolatesPagesAndKeyCounts(t *testing.T) {
+	g, err := NewGatewayWithDirectory("https://gateway.example.test", &GatewayDirectory{Email: "dir@example.test", Password: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.token, g.until = "directory-test-token", time.Now().Add(time.Hour)
+	var pages, keys int
+	g.client.Transport = directoryTestTransport(func(r *http.Request) (*http.Response, error) {
+		var body string
+		switch r.URL.Path {
+		case "/api/v1/admin/users":
+			pages++
+			body = `{"code":0,"data":{"items":[{"id":17,"email":"user@example.test","status":"active"}],"total":1,"page":1,"page_size":50,"pages":1}}`
+		case "/api/v1/admin/users/17/api-keys":
+			keys++
+			body = `{"code":0,"data":{"total":3}}`
+		default:
+			return nil, fmt.Errorf("unexpected path %s", r.URL.Path)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	read := func(search string) {
+		t.Helper()
+		page, err := g.DirectoryUsers(t.Context(), 1, 50, search)
+		if err != nil || len(page.Items) != 1 || page.Items[0].ID != 17 {
+			t.Fatalf("page=%+v err=%v", page, err)
+		}
+		page.Items[0].ID = -1
+		if count, err := g.DirectoryUserKeyCount(t.Context(), 17); count != 3 || err != nil {
+			t.Fatalf("count=%d err=%v", count, err)
+		}
+	}
+	read("")
+	read("")
+	if pages != 2 || keys != 2 {
+		t.Fatalf("default TTL pages=%d keys=%d", pages, keys)
+	}
+	g.SetOperatorDirectoryCacheTTL(time.Minute)
+	read("")
+	read("")
+	read("different search")
+	if pages != 4 || keys != 3 {
+		t.Fatalf("cached pages=%d keys=%d", pages, keys)
 	}
 }

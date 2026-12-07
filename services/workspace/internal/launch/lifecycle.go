@@ -829,24 +829,33 @@ func (s *Service) checkpointLifecycle(ctx context.Context, op ownerstore.Operati
 // confirmed paid term that ended suspends the Workspace, a provider-confirmed
 // loss of the original resources suspends it, and a Workspace whose customer
 // holds a confirmed paid term again recovers its original key and standing.
-func (s *Service) sweepWorkspaceLifecycle(ctx context.Context) error {
+const workspaceLifecycleSweepInterval = 30 * time.Second
+
+func workspaceLifecycleSweepDue(last *time.Time, now time.Time) bool {
+	if last == nil {
+		return true
+	}
+	if !last.IsZero() && now.Sub(*last) < workspaceLifecycleSweepInterval {
+		return false
+	}
+	*last = now
+	return true
+}
+
+func (s *Service) sweepWorkspaceLifecycle(ctx context.Context, last *time.Time) (bool, error) {
+	if !workspaceLifecycleSweepDue(last, time.Now()) {
+		return false, nil
+	}
 	now := s.lifecycleNow()
-	var failures []error
-	if err := s.sweepServerlessRetention(ctx, now); err != nil {
-		failures = append(failures, err)
-	}
-	if err := s.suspendExpiredWorkspaces(ctx, now); err != nil {
-		failures = append(failures, err)
-	}
+	retention, retentionErr := s.processServerlessRetention(ctx, now)
+	expiry, expiryErr := s.suspendExpiredWorkspaces(ctx, now)
+	var lost bool
+	var lostErr error
 	if s.providerReconcileDue(now) {
-		if err := s.suspendLostWorkspaces(ctx, now); err != nil {
-			failures = append(failures, err)
-		}
+		lost, lostErr = s.suspendLostWorkspaces(ctx, now)
 	}
-	if err := s.recoverRestoredWorkspaces(ctx, now); err != nil {
-		failures = append(failures, err)
-	}
-	return errors.Join(failures...)
+	recovery, recoveryErr := s.recoverRestoredWorkspaces(ctx, now)
+	return retention || expiry || lost || recovery, errors.Join(retentionErr, expiryErr, lostErr, recoveryErr)
 }
 
 // providerReconcileInterval is how often this owner re-reads provider resources
@@ -867,7 +876,7 @@ func (s *Service) providerReconcileDue(now time.Time) bool {
 // suspendExpiredWorkspaces suspends Workspaces whose confirmed paid period ended
 // without a confirmed successor. It never reads a quote, a pending renewal or a
 // provider state: an unpaid term is the owner's own confirmed fact.
-func (s *Service) suspendExpiredWorkspaces(ctx context.Context, now time.Time) error {
+func (s *Service) suspendExpiredWorkspaces(ctx context.Context, now time.Time) (bool, error) {
 	rows, err := s.Store.DB().QueryContext(ctx, `SELECT w.id FROM workspace.workspaces w
 		JOIN workspace.subscriptions s ON s.workspace_id=w.id
 		WHERE w.status='active' AND s.current_period_end <= $1 AND w.billing_mode IS DISTINCT FROM 'SERVERLESS_CEILING'
@@ -876,27 +885,29 @@ func (s *Service) suspendExpiredWorkspaces(ctx context.Context, now time.Time) e
 			AND o.status IN ('accepted','running','awaiting_confirmation'))
 		ORDER BY s.current_period_end,w.id LIMIT $2`, now, lifecycleSweepLimit)
 	if err != nil {
-		return dbError(err)
+		return false, dbError(err)
 	}
 	ids, err := scanIDs(rows)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var failures []error
+	worked := false
 	for _, workspaceID := range ids {
+		worked = true
 		if _, err = s.suspendWorkspaceLifecycle(ctx, workspaceID, lifecycleReasonUnpaidExpiry, lifecycleTriggerExpiry); err != nil {
 			failures = append(failures, err)
 		}
 	}
-	return errors.Join(failures...)
+	return worked, errors.Join(failures...)
 }
 
 // suspendLostWorkspaces suspends a Workspace whose original resource set Fabric
 // confirms absent. An unanswered or present readback is a wait, never a
 // suspension, so a provider outage can never close a customer's Workspace.
-func (s *Service) suspendLostWorkspaces(ctx context.Context, now time.Time) error {
+func (s *Service) suspendLostWorkspaces(ctx context.Context, now time.Time) (bool, error) {
 	if s.Fabric == nil {
-		return nil
+		return false, nil
 	}
 	rows, err := s.Store.DB().QueryContext(ctx, `SELECT w.id FROM workspace.workspaces w
 		JOIN workspace.operations l ON l.resource_id=w.id AND l.kind='create_workspace' AND l.status='succeeded'
@@ -905,13 +916,14 @@ func (s *Service) suspendLostWorkspaces(ctx context.Context, now time.Time) erro
 			AND o.status IN ('accepted','running','awaiting_confirmation'))
 		ORDER BY l.created_at,w.id LIMIT $1`, lifecycleSweepLimit)
 	if err != nil {
-		return dbError(err)
+		return false, dbError(err)
 	}
 	ids, err := scanIDs(rows)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var failures []error
+	worked := false
 	for _, workspaceID := range ids {
 		st, readErr := s.readWorkspaceStanding(ctx, workspaceID)
 		if readErr != nil {
@@ -933,17 +945,18 @@ func (s *Service) suspendLostWorkspaces(ctx context.Context, now time.Time) erro
 		if readback.GetOutcome() != api.Observation_OBSERVATION_CONFIRMED || !readback.GetAbsenceConfirmed() {
 			continue
 		}
+		worked = true
 		if _, err = s.suspendWorkspaceLifecycle(ctx, workspaceID, lifecycleReasonResourceAbsent, lifecycleTriggerReconcile); err != nil {
 			failures = append(failures, err)
 		}
 	}
-	return errors.Join(failures...)
+	return worked, errors.Join(failures...)
 }
 
 // recoverRestoredWorkspaces recovers a suspended Workspace only when the owner
 // holds a confirmed paid term again and the original resources are present. The
 // original binding is re-enabled by the event itself; no new key is issued.
-func (s *Service) recoverRestoredWorkspaces(ctx context.Context, now time.Time) error {
+func (s *Service) recoverRestoredWorkspaces(ctx context.Context, now time.Time) (bool, error) {
 	rows, err := s.Store.DB().QueryContext(ctx, `SELECT w.id FROM workspace.workspaces w
 		JOIN workspace.subscriptions s ON s.workspace_id=w.id
 		WHERE w.status='suspended' AND w.suspend_reason <> 'tenant_suspended'
@@ -957,13 +970,14 @@ func (s *Service) recoverRestoredWorkspaces(ctx context.Context, now time.Time) 
 			AND o.status IN ('accepted','running','awaiting_confirmation'))
 		ORDER BY s.current_period_end,w.id LIMIT $2`, now, lifecycleSweepLimit)
 	if err != nil {
-		return dbError(err)
+		return false, dbError(err)
 	}
 	ids, err := scanIDs(rows)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var failures []error
+	worked := false
 	for _, workspaceID := range ids {
 		st, readErr := s.readWorkspaceStanding(ctx, workspaceID)
 		if readErr != nil {
@@ -980,11 +994,12 @@ func (s *Service) recoverRestoredWorkspaces(ctx context.Context, now time.Time) 
 				continue
 			}
 		}
+		worked = true
 		if _, err = s.resumeWorkspaceLifecycle(ctx, workspaceID); err != nil {
 			failures = append(failures, err)
 		}
 	}
-	return errors.Join(failures...)
+	return worked, errors.Join(failures...)
 }
 
 func scanIDs(rows *sql.Rows) ([]string, error) {

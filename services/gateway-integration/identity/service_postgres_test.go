@@ -641,3 +641,43 @@ func TestSessionDisplayNameMigrationKeepsRemainingOldWriterWorking(t *testing.T)
 		t.Fatalf("the pre-change reader saw %v/%v/%v, want the unchanged session facts", actor, tenant, role)
 	}
 }
+
+func TestCleanupExpiredAuthStatePreservesCommitEvidenceAndCredentialSessions(t *testing.T) {
+	svc, db, _, _ := system(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	for _, query := range []string{
+		`INSERT INTO tenant.sessions (id,session_hash,actor_id,gateway_session_ref,csrf_hash,expires_at)
+		SELECT id,id,'101',id,id,$1::timestamptz - interval '2 days'
+		FROM unnest(ARRAY['cleanup-read','cleanup-owner','cleanup-parent','agent:cleanup']) AS ids(id)`,
+		`INSERT INTO tenant.authorization_contexts
+		(id,scope_type,actor_id,session_id,permission_version,audience_owner,action,resource_kind,issuer,issued_at,expires_at)
+		VALUES
+		('cleanup-read','platform','101','cleanup-read',1,'workspace','GETWORKSPACE','workspace','cloud_identity',$1::timestamptz - interval '3 days',$1::timestamptz - interval '2 days'),
+		('cleanup-owner','platform','101','cleanup-owner',1,'workspace','RENEWWORKSPACE','workspace','cloud_identity',$1::timestamptz - interval '3 days',$1::timestamptz - interval '2 days')`,
+		`INSERT INTO tenant.agent_credentials
+		(id,credential_hash,label,parent_session_id,session_id,actor_id,audience,issued_at,expires_at)
+		VALUES ('cleanup',repeat('a',64),'cleanup','cleanup-parent','agent:cleanup','101','opl-cloud-mcp',
+		$1::timestamptz - interval '49 hours',$1::timestamptz - interval '48 hours')`,
+		`INSERT INTO tenant.notification_email_challenges(id,actor_id,email,code_hash,expires_at)
+		VALUES ('cleanup-old','101','actor@example.test','mac',$1::timestamptz - interval '8 days'),
+		       ('cleanup-recent','101','actor@example.test','mac',$1::timestamptz - interval '6 days')`,
+	} {
+		if _, err := db.ExecContext(ctx, query, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := svc.CleanupExpiredAuthState(ctx, now)
+	if err != nil || result != (identity.AuthStateCleanupResult{AuthorizationContexts: 1, Sessions: 1, EmailChallenges: 1}) {
+		t.Fatalf("cleanup=%+v err=%v", result, err)
+	}
+	var retainedSessions, retainedCommit, retainedChallenge int
+	if err := db.QueryRowContext(ctx, `SELECT
+		(SELECT count(*) FROM tenant.sessions WHERE id IN ('cleanup-owner','cleanup-parent','agent:cleanup')),
+		(SELECT count(*) FROM tenant.authorization_contexts WHERE id='cleanup-owner'),
+		(SELECT count(*) FROM tenant.notification_email_challenges WHERE id='cleanup-recent')`).
+		Scan(&retainedSessions, &retainedCommit, &retainedChallenge); err != nil ||
+		retainedSessions != 3 || retainedCommit != 1 || retainedChallenge != 1 {
+		t.Fatalf("retained sessions=%d commit=%d challenge=%d err=%v", retainedSessions, retainedCommit, retainedChallenge, err)
+	}
+}

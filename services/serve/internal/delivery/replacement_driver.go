@@ -18,8 +18,14 @@ const defaultReplacementSweepInterval = 2 * time.Second
 // so a replacement converges to readiness or failure recovery even if the
 // browser tab that submitted the command closes.
 func (s *Service) SweepPendingReplacements(ctx context.Context) error {
+	_, err := s.sweepPendingReplacements(ctx)
+	return err
+}
+
+func (s *Service) sweepPendingReplacements(ctx context.Context) (bool, error) {
+	worked := false
 	if s == nil || s.DB == nil || s.Runtime == nil || s.Resources == nil || s.References == nil || s.Identity == nil {
-		return nil
+		return worked, nil
 	}
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT id, kind, resource_id, COALESCE(request_id,''), accepted_input
@@ -29,7 +35,7 @@ func (s *Service) SweepPendingReplacements(ctx context.Context) error {
 		ORDER BY updated_at ASC, id ASC
 		LIMIT 20`)
 	if err != nil {
-		return err
+		return worked, err
 	}
 	type pendingRow struct {
 		operationID string
@@ -43,15 +49,15 @@ func (s *Service) SweepPendingReplacements(ctx context.Context) error {
 		var row pendingRow
 		if scanErr := rows.Scan(&row.operationID, &row.kind, &row.resourceID, &row.requestID, &row.acceptedRaw); scanErr != nil {
 			_ = rows.Close()
-			return scanErr
+			return worked, scanErr
 		}
 		pending = append(pending, row)
 	}
 	if closeErr := rows.Close(); closeErr != nil {
-		return closeErr
+		return worked, closeErr
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		return rowsErr
+		return worked, rowsErr
 	}
 
 	peerCtx := ownerservice.WithPeerOwner(ctx, owneridentity.Serve.Service())
@@ -90,11 +96,12 @@ func (s *Service) SweepPendingReplacements(ctx context.Context) error {
 		if restoreAcceptedReplacement(input, &plan) != nil {
 			continue
 		}
+		worked = true
 		stepCtx, cancel := context.WithTimeout(peerCtx, 30*time.Second)
 		_, _ = s.runReplacement(stepCtx, plan)
 		cancel()
 	}
-	return nil
+	return worked, nil
 }
 
 // RunReplacementDriver periodically drives pending Serve application
@@ -103,14 +110,5 @@ func (s *Service) RunReplacementDriver(ctx context.Context, interval time.Durati
 	if interval <= 0 {
 		interval = defaultReplacementSweepInterval
 	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		_ = s.SweepPendingReplacements(ctx)
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
+	runDeliveryPoll(ctx, interval, s.sweepPendingReplacements)
 }

@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -57,7 +58,9 @@ func TestRevalidateOriginalContextEnforcesExactBindingWithoutDB(t *testing.T) {
 		{"scope_mismatch", func(_ *api.AuthorizationDecision, r *api.AuthorizationRequest) {
 			r.Scope = &api.AuthorizationScope{Scope: &api.AuthorizationScope_Tenant{Tenant: &api.TenantScope{TenantId: "tenant-2"}}}
 		}},
-		{"expired_decision", func(d *api.AuthorizationDecision, _ *api.AuthorizationRequest) { d.ExpiresAt = timestamppb.New(time.Now().Add(-time.Second)) }},
+		{"expired_decision", func(d *api.AuthorizationDecision, _ *api.AuthorizationRequest) {
+			d.ExpiresAt = timestamppb.New(time.Now().Add(-time.Second))
+		}},
 		{"different_action", func(_ *api.AuthorizationDecision, r *api.AuthorizationRequest) {
 			r.Action = api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEWORKSPACE
 		}},
@@ -119,5 +122,33 @@ func TestRequiredFeatureForAuthorizedActionDecoupling(t *testing.T) {
 	})
 	if err := svc.requireFeature(context.Background(), featurecatalog.AgentPublishing); status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("expected FailedPrecondition for suppressed agent_publishing, got %v", err)
+	}
+}
+
+func TestCleanupProtectsEveryOwnerCommitAction(t *testing.T) {
+	service := &Service{}
+	expected := map[string]bool{}
+	for owner := range api.OwnerEnum_name {
+		for action := range api.AuthorizationActionEnum_name {
+			_, commit, _ := service.grantOwner(api.OwnerEnum(owner), api.AuthorizationActionEnum(action))
+			if commit != 0 {
+				expected[actionName(commit)] = true
+			}
+		}
+	}
+	_, predicate, found := strings.Cut(cleanupExpiredAuthorizationContextsSQL, "action NOT IN (")
+	list, _, closed := strings.Cut(predicate, ")")
+	if !found || !closed || len(expected) != 13 {
+		t.Fatalf("cleanup predicate missing or grantOwner returned %d commit actions", len(expected))
+	}
+	for _, quoted := range strings.Split(list, ",") {
+		action := strings.Trim(strings.TrimSpace(quoted), "'")
+		if !expected[action] {
+			t.Fatalf("unexpected or repeated excluded action %q", action)
+		}
+		delete(expected, action)
+	}
+	if len(expected) != 0 {
+		t.Fatalf("owner commit actions exposed to cleanup: %v", expected)
 	}
 }

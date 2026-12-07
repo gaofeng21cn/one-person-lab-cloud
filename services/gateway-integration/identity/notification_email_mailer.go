@@ -78,9 +78,11 @@ func (s *Service) ConfigureNotificationEmailFromEnv(getenv func(string) string) 
 	if err != nil {
 		return err
 	}
-	if mailer == nil {
-		s.notificationEmailMailer = nil
-		return nil
+	if getenv != nil {
+		s.notificationEmailQuota = notificationEmailLimits{
+			actor:  parseNotificationEmailLimit(getenv("OPL_NOTIFICATION_EMAIL_ACTOR_DAILY_LIMIT")),
+			global: parseNotificationEmailLimit(getenv("OPL_NOTIFICATION_EMAIL_GLOBAL_DAILY_LIMIT")),
+		}
 	}
 	s.notificationEmailMailer = mailer
 	return nil
@@ -106,7 +108,7 @@ func (m *SMTPNotificationMailer) SendVerificationCode(ctx context.Context, toEma
 	if err != nil || fromParsed.Address == "" {
 		return errors.New("invalid notification sender address")
 	}
-	minutes := max(1, int((ttl + time.Minute - 1) / time.Minute))
+	minutes := max(1, int((ttl+time.Minute-1)/time.Minute))
 	subject := "OPL Cloud Notification Email Verification Code"
 	body := fmt.Sprintf(
 		"Your OPL Cloud notification email verification code is: %s\r\n\r\n"+

@@ -9,6 +9,7 @@ import (
 	"opl-cloud/apps/console-bff/internal/clients"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/grpc"
@@ -648,4 +649,45 @@ func TestOperatorRuntimeFanoutBoundsReadsAndPreservesOrder(t *testing.T) {
 	if result["observedAt"] != latest.Format(time.RFC3339Nano) {
 		t.Fatalf("observedAt=%v", result["observedAt"])
 	}
+}
+
+func TestOperatorOverviewSharesAccountReadAfterCheckingBothCallers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		id := &operatorIdentity{}
+		server := operatorNativeServer(id)
+		started, release := make(chan struct{}), make(chan struct{})
+		var reads atomic.Int32
+		server.tenant = &operatorNativeTenantClient{
+			page: &api.OperatorGatewayAccountPage{Page: 1, PageSize: operatorNativeAccountPageSize},
+			read: func(context.Context, *api.ListOperatorAccountsRpcRequest) error {
+				if reads.Add(1) == 1 {
+					close(started)
+				}
+				<-release
+				return nil
+			},
+		}
+		errors := make(chan error, 2)
+		read := func(actor string) {
+			caller := Caller{Session: &api.Session{ActorId: actor}, SessionID: actor + "-session"}
+			_, err := server.readOperatorOverview(WithCaller(t.Context(), caller, actor+"-request"), caller)
+			errors <- err
+		}
+		go read("operator-1")
+		<-started
+		go read("operator-2")
+		synctest.Wait()
+		close(release)
+		for range 2 {
+			if err := <-errors; err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := reads.Load(); got != 1 {
+			t.Fatalf("two concurrent overviews made %d account reads", got)
+		}
+		if len(id.calls) != 2 || id.calls[0].GetActorId() != "operator-1" || id.calls[1].GetActorId() != "operator-2" {
+			t.Fatalf("account authorization did not separately check each caller: %v", id.calls)
+		}
+	})
 }

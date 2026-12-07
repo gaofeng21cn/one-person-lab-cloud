@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -101,6 +102,121 @@ type Gateway struct {
 	mu    sync.Mutex
 	token string
 	until time.Time
+
+	identities directoryReadCache[int64, GatewayIdentity]
+	pages      directoryReadCache[directoryPageQuery, GatewayDirectoryUserPage]
+	keyCounts  directoryReadCache[int64, int32]
+}
+
+type directoryPageQuery struct {
+	page, size int
+	search     string
+}
+
+type directoryReadCache[K comparable, V any] struct {
+	mu       sync.Mutex
+	ttl      time.Duration
+	cached   map[K]*directoryRead[V]
+	inFlight map[K]*directoryRead[V]
+}
+
+type directoryRead[V any] struct {
+	done    chan struct{}
+	value   V
+	err     error
+	expires time.Time
+}
+
+func (c *directoryReadCache[K, V]) setTTL(ttl time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ttl = ttl
+	clear(c.cached)
+}
+
+func (c *directoryReadCache[K, V]) invalidate(key K) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.cached, key)
+	delete(c.inFlight, key)
+}
+
+func (c *directoryReadCache[K, V]) read(ctx context.Context, key K, allowCached bool, load func() (V, error)) (V, error) {
+	var zero V
+	if err := ctx.Err(); err != nil {
+		return zero, err
+	}
+	c.mu.Lock()
+	// A live read also refreshes the ordinary lookup's cache.
+	read := c.inFlight[key]
+	if read != nil {
+		c.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return zero, ctx.Err()
+		case <-read.done:
+			return read.value, read.err
+		}
+	}
+	if entry := c.cached[key]; entry != nil {
+		if allowCached && time.Now().Before(entry.expires) {
+			c.mu.Unlock()
+			return entry.value, nil
+		}
+		delete(c.cached, key)
+	}
+	read = &directoryRead[V]{done: make(chan struct{})}
+	if c.inFlight == nil {
+		c.inFlight = make(map[K]*directoryRead[V])
+	}
+	c.inFlight[key] = read
+	c.mu.Unlock()
+
+	read.value, read.err = load()
+
+	c.mu.Lock()
+	if c.inFlight[key] == read {
+		delete(c.inFlight, key)
+		if read.err == nil && c.ttl > 0 {
+			now := time.Now()
+			const maxEntries = 4096
+			if len(c.cached) >= maxEntries {
+				for k, entry := range c.cached {
+					if !now.Before(entry.expires) {
+						delete(c.cached, k)
+					}
+				}
+			}
+			if len(c.cached) < maxEntries {
+				if c.cached == nil {
+					c.cached = make(map[K]*directoryRead[V])
+				}
+				read.expires = now.Add(c.ttl)
+				c.cached[key] = read
+			}
+		}
+	}
+	close(read.done)
+	c.mu.Unlock()
+	return read.value, read.err
+}
+
+// SetDirectoryIdentityCacheTTL configures caching of successful ordinary subject reads.
+func (g *Gateway) SetDirectoryIdentityCacheTTL(ttl time.Duration) {
+	g.identities.setTTL(ttl)
+}
+
+// InvalidateDirectoryIdentity drops a subject's cached and in-flight lookup.
+func (g *Gateway) InvalidateDirectoryIdentity(subject string) {
+	if id, err := strconv.ParseInt(strings.TrimSpace(subject), 10, 64); err == nil {
+		g.identities.invalidate(id)
+	}
+}
+
+// SetOperatorDirectoryCacheTTL configures caching of raw directory pages and key totals.
+func (g *Gateway) SetOperatorDirectoryCacheTTL(ttl time.Duration) {
+	g.pages.setTTL(ttl)
+	g.keyCounts.setTTL(ttl)
 }
 
 // GatewayDirectory is the bounded administrative identity CloudIdentity uses to
@@ -155,6 +271,15 @@ func (g *Gateway) displayName(ctx context.Context, subject string) (string, erro
 // service authenticates as its own configured identity; it never presents a
 // member credential and never mutates anything.
 func (g *Gateway) directoryIdentity(ctx context.Context, subject string) (GatewayIdentity, error) {
+	return g.readDirectoryIdentity(ctx, subject, true)
+}
+
+// liveDirectoryIdentity is used when the subject's current status authorizes an action.
+func (g *Gateway) liveDirectoryIdentity(ctx context.Context, subject string) (GatewayIdentity, error) {
+	return g.readDirectoryIdentity(ctx, subject, false)
+}
+
+func (g *Gateway) readDirectoryIdentity(ctx context.Context, subject string, allowCached bool) (GatewayIdentity, error) {
 	id, err := strconv.ParseInt(strings.TrimSpace(subject), 10, 64)
 	if err != nil || id <= 0 {
 		return GatewayIdentity{}, status.Error(codes.InvalidArgument, "a Gateway subject id is required")
@@ -162,6 +287,12 @@ func (g *Gateway) directoryIdentity(ctx context.Context, subject string) (Gatewa
 	if !g.DirectoryConfigured() {
 		return GatewayIdentity{}, status.Error(codes.FailedPrecondition, "the Gateway directory identity is not configured")
 	}
+	return g.identities.read(ctx, id, allowCached, func() (GatewayIdentity, error) {
+		return g.fetchDirectoryIdentity(ctx, id)
+	})
+}
+
+func (g *Gateway) fetchDirectoryIdentity(ctx context.Context, id int64) (GatewayIdentity, error) {
 	token, err := g.directoryToken(ctx)
 	if err != nil {
 		return GatewayIdentity{}, err
@@ -783,7 +914,7 @@ func delegatedExpiry(token string, raw json.RawMessage, started time.Time) time.
 }
 
 // DirectoryUsers reads one paginated page of Sub2API users via the configured
-// administrative directory credential. No local user cache is maintained.
+// administrative directory credential.
 func (g *Gateway) DirectoryUsers(ctx context.Context, page, pageSize int, search string) (GatewayDirectoryUserPage, error) {
 	trimmedSearch := strings.TrimSpace(search)
 	if page < 1 || pageSize < 1 || pageSize > 50 || utf8.RuneCountInString(trimmedSearch) > 100 {
@@ -792,6 +923,14 @@ func (g *Gateway) DirectoryUsers(ctx context.Context, page, pageSize int, search
 	if !g.DirectoryConfigured() {
 		return GatewayDirectoryUserPage{}, status.Error(codes.FailedPrecondition, "the Gateway directory identity is not configured")
 	}
+	result, err := g.pages.read(ctx, directoryPageQuery{page, pageSize, trimmedSearch}, true, func() (GatewayDirectoryUserPage, error) {
+		return g.fetchDirectoryUsers(ctx, page, pageSize, trimmedSearch)
+	})
+	result.Items = slices.Clone(result.Items)
+	return result, err
+}
+
+func (g *Gateway) fetchDirectoryUsers(ctx context.Context, page, pageSize int, trimmedSearch string) (GatewayDirectoryUserPage, error) {
 	token, err := g.directoryToken(ctx)
 	if err != nil {
 		return GatewayDirectoryUserPage{}, err
@@ -979,6 +1118,12 @@ func (g *Gateway) DirectoryUserKeyCount(ctx context.Context, userID int64) (int3
 	if !g.DirectoryConfigured() {
 		return 0, status.Error(codes.FailedPrecondition, "the Gateway directory identity is not configured")
 	}
+	return g.keyCounts.read(ctx, userID, true, func() (int32, error) {
+		return g.fetchDirectoryUserKeyCount(ctx, userID)
+	})
+}
+
+func (g *Gateway) fetchDirectoryUserKeyCount(ctx context.Context, userID int64) (int32, error) {
 	token, err := g.directoryToken(ctx)
 	if err != nil {
 		return 0, err

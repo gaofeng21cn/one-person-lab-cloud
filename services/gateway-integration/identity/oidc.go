@@ -1332,7 +1332,7 @@ func (b *postgresOIDCBackend) ResolveSubjectByActorID(ctx context.Context, actor
 			return OIDCSubjectProfile{}, false, err
 		}
 	}
-	subject, err := b.svc.Gateway.directoryIdentity(ctx, binding.Sub2APIUserID)
+	subject, err := b.svc.Gateway.liveDirectoryIdentity(ctx, binding.Sub2APIUserID)
 	if err != nil {
 		if status.Code(err) == codes.NotFound || status.Code(err) == codes.Unauthenticated {
 			return OIDCSubjectProfile{}, false, nil

@@ -15,48 +15,55 @@ import (
 // DeliverRegistrations retries each consumer of the original registration event.
 // A Build acknowledgement never acknowledges Ledger, or vice versa.
 func (s *Service) DeliverRegistrations(ctx context.Context) error {
+	_, err := s.deliverRegistrations(ctx)
+	return err
+}
+
+func (s *Service) deliverRegistrations(ctx context.Context) (bool, error) {
+	worked := false
 	for consumer, client := range map[string]api.DomainInboxClient{"build": s.BuildInbox, "ledger": s.LedgerInbox} {
 		if client == nil {
 			continue
 		}
 		pending, err := s.Store.PendingDeliveries(ctx, consumer, 20)
 		if err != nil {
-			return err
+			return worked, err
 		}
 		for _, delivery := range pending {
+			worked = true
 			e := delivery.Event
 			envelope := &api.EventEnvelope{EventId: e.ID, EventType: e.EventType, SchemaVersion: e.SchemaVersion, Owner: "capability", TenantId: e.TenantID, Scope: "tenant", AggregateId: e.AggregateID, AggregateVersion: e.AggregateRevision, RequestId: e.CorrelationID, OccurredAt: timestamppb.New(e.OccurredAt)}
 			switch e.EventType {
 			case "capability.version_registered.v1":
 				payload := &api.CapabilityVersionRegisteredEvent{}
 				if err := protojson.Unmarshal(e.Payload, payload); err != nil {
-					return err
+					return worked, err
 				}
 				envelope.Payload = &api.EventEnvelope_CapabilityVersionRegistered{CapabilityVersionRegistered: payload}
 			case "package.uploaded.v1":
 				payload := &api.PackageUploadedEvent{}
 				if err := protojson.Unmarshal(e.Payload, payload); err != nil {
-					return err
+					return worked, err
 				}
 				envelope.Payload = &api.EventEnvelope_PackageUploaded{PackageUploaded: payload}
 			default:
-				return fmt.Errorf("unsupported Capability event %s", e.EventType)
+				return worked, fmt.Errorf("unsupported Capability event %s", e.EventType)
 			}
 			callCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 			ack, err := client.Deliver(callCtx, &api.DeliverEventRequest{AuthenticatedProducer: "capability", Event: envelope})
 			cancel()
 			if err != nil || ack.GetEventId() != e.ID || ack.GetConsumer() != consumer || !ack.GetCommitted() {
 				if err = s.Store.RecordDeliveryFailure(ctx, delivery.DeliveryID, "consumer_unavailable", time.Now().Add(5*time.Second)); err != nil {
-					return err
+					return worked, err
 				}
 				continue
 			}
 			if err = s.Store.AcknowledgeDelivery(ctx, consumer, e.ID); err != nil {
-				return err
+				return worked, err
 			}
 		}
 	}
-	return nil
+	return worked, nil
 }
 func (s *Service) RunRegistrationDelivery(ctx context.Context) {
 	if pool := s.Store.Pool(); pool != nil {
@@ -72,7 +79,7 @@ func (s *Service) RunRegistrationDelivery(ctx context.Context) {
 				Workers: workers,
 				PeriodicJobs: []*river.PeriodicJob{
 					river.NewPeriodicJob(
-						river.PeriodicInterval(time.Second),
+						river.PeriodicInterval(5*time.Second),
 						func() (river.JobArgs, *river.InsertOpts) {
 							return ownerstore.OutboxDispatchJobArgs{Owner: s.Store.Schema()}, nil
 						},
@@ -91,14 +98,24 @@ func (s *Service) RunRegistrationDelivery(ctx context.Context) {
 			}
 		}
 	}
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
+	const maxIdle = 15 * time.Second
+	delay := time.Second
+	timer := time.NewTimer(0)
+	defer timer.Stop()
 	for {
-		_ = s.DeliverRegistrations(ctx)
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-timer.C:
+			if ctx.Err() != nil {
+				return
+			}
 		}
+		worked, _ := s.deliverRegistrations(ctx)
+		if worked {
+			delay = time.Second
+		}
+		timer.Reset(delay)
+		delay = min(2*delay, maxIdle)
 	}
 }

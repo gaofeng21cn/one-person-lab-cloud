@@ -350,7 +350,7 @@ func (s *Service) resolveCallerGatewaySubject(ctx context.Context, c *api.CallCo
 	if binding, bindErr := s.userBinding(ctx, session.GetActorId()); bindErr == nil && strings.TrimSpace(binding.Sub2APIUserID) != "" {
 		subjectID = binding.Sub2APIUserID
 	}
-	user, err := s.Gateway.directoryIdentity(ctx, subjectID)
+	user, err := s.Gateway.liveDirectoryIdentity(ctx, subjectID)
 	if err != nil {
 		return "", "", false, err
 	}
@@ -382,7 +382,7 @@ func (s *Service) ReadLinkRelayEntitlement(ctx context.Context, r *api.ReadLinkR
 	if err != nil {
 		return nil, err
 	}
-	user, err := s.Gateway.directoryIdentity(ctx, actorID)
+	user, err := s.Gateway.liveDirectoryIdentity(ctx, actorID)
 	if err != nil {
 		return nil, err
 	}

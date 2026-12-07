@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -31,6 +32,12 @@ import (
 	"opl-cloud/services/internal/ownerservice"
 	"opl-cloud/services/internal/ownerstore/ownerstoretest"
 )
+
+type notificationMailerFunc func(context.Context, string, string, time.Duration) error
+
+func (f notificationMailerFunc) SendVerificationCode(ctx context.Context, email, code string, ttl time.Duration) error {
+	return f(ctx, email, code, ttl)
+}
 
 type sentOTPMessage struct {
 	to   string
@@ -268,6 +275,75 @@ func TestNotificationEmailAndPushDevicesPostgres(t *testing.T) {
 	if !ok || otpMsg.to != "notify+ops@example.test" || len(otpMsg.code) != 6 {
 		t.Fatalf("unexpected sent OTP: %+v ok=%v", otpMsg, ok)
 	}
+
+	t.Run("daily quotas and failed send compensation", func(t *testing.T) {
+		configure := func(actor, global string) {
+			t.Helper()
+			if err := svc.ConfigureNotificationEmailFromEnv(func(key string) string {
+				switch key {
+				case "OPL_NOTIFICATION_EMAIL_ACTOR_DAILY_LIMIT":
+					return actor
+				case "OPL_NOTIFICATION_EMAIL_GLOBAL_DAILY_LIMIT":
+					return global
+				}
+				return ""
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		defer func() {
+			configure("", "")
+			svc.SetNotificationEmailMailer(mailer)
+		}()
+		start := func(ctx context.Context, call *api.CallContext) error {
+			t.Helper()
+			_, err := svc.StartNotificationEmailVerification(ctx, &api.StartNotificationEmailVerificationRpcRequest{
+				Context: call, Body: &api.StartNotificationEmailVerificationRequest{Email: "extra@example.test"},
+			})
+			return err
+		}
+		checkRejected := func(call *api.CallContext) {
+			t.Helper()
+			svc.SetNotificationEmailMailer(notificationMailerFunc(func(context.Context, string, string, time.Duration) error {
+				t.Error("over-limit request attempted to send email")
+				return nil
+			}))
+			if err := start(bffCtx, call); status.Code(err) != codes.ResourceExhausted || !strings.Contains(err.Error(), "daily") {
+				t.Fatalf("daily quota returned %v", err)
+			}
+		}
+		configure("1", "80")
+		checkRejected(custCall)
+		configure("10", "1")
+		checkRejected(adminCall)
+		configure("", "")
+
+		maxOpen := db.Stats().MaxOpenConnections
+		db.SetMaxOpenConns(1)
+		defer db.SetMaxOpenConns(maxOpen)
+		sendCtx, cancelSend := context.WithCancel(bffCtx)
+		defer cancelSend()
+		svc.SetNotificationEmailMailer(notificationMailerFunc(func(ctx context.Context, _, _ string, _ time.Duration) error {
+			dbCtx, cancel := context.WithTimeout(ctx, time.Second)
+			defer cancel()
+			var committed int
+			err := db.QueryRowContext(dbCtx, `SELECT count(*) FROM tenant.notification_email_challenges
+				WHERE actor_id='103' AND consumed_at IS NULL`).Scan(&committed)
+			if err != nil || committed != 1 {
+				t.Errorf("mailer saw %d committed challenges, err=%v", committed, err)
+			}
+			cancelSend()
+			return errors.New("test SMTP failure")
+		}))
+		if err := start(sendCtx, adminCall); status.Code(err) != codes.Unavailable {
+			t.Fatalf("failed send returned %v", err)
+		}
+		var consumed bool
+		if err := db.QueryRowContext(bffCtx, `SELECT consumed_at IS NOT NULL FROM tenant.notification_email_challenges
+			WHERE actor_id='103' AND email='extra@example.test'`).Scan(&consumed); err != nil || !consumed {
+			t.Fatalf("failed challenge consumed=%v err=%v", consumed, err)
+		}
+	})
 
 	// Wrong code increments attempts without binding
 	wrongCode := "000000"

@@ -83,8 +83,36 @@ export function useWorkspaceDeleteController({
     const awaitingReadback = operation?.status === "pending"
       || operation?.status === "deleted" && operation.pageState !== "completed" && operation.pageState !== "blocked";
     if (readback.workspaceId !== activeWorkspaceId || !awaitingReadback || loading || busy || issue) return;
-    const timer = window.setTimeout(() => void refresh(), operation.pollAfterSeconds! * 1000);
-    return () => window.clearTimeout(timer);
+    const rawSeconds = Number(operation.pollAfterSeconds);
+    const pollMs = Math.max(1, Number.isFinite(rawSeconds) && rawSeconds > 0 ? rawSeconds : 3) * 1000;
+    let timer: number | undefined;
+    const schedule = () => {
+      if (timer !== undefined) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        void refresh();
+      }, pollMs);
+    };
+    const onVisibilityChange = () => {
+      if (typeof document === "undefined" || document.hidden) return;
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+      void refresh();
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
+    if (typeof document === "undefined" || !document.hidden) {
+      schedule();
+    }
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
+    };
   }, [readback, activeWorkspaceId, loading, busy, issue]);
 
   const requestIsCurrent = (
