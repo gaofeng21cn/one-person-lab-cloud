@@ -877,7 +877,23 @@ func (s *Service) UpsertServiceCatalogEntry(ctx context.Context, r *api.UpsertSe
 			s.memCatalogRows = make(map[string]ServiceCatalogEntry)
 		}
 		s.memCatalogRows[serviceID] = saved
+		if body.GetGrantCallerAccess() && strings.TrimSpace(c.GetActorId()) != "" {
+			if s.memEntitlementRows == nil {
+				s.memEntitlementRows = make(map[string]MemoryOIDCEntitlement)
+			}
+			s.memEntitlementRows[strings.TrimSpace(c.GetActorId())+":"+serviceID] = MemoryOIDCEntitlement{
+				Enabled: true,
+				Role:    "admin",
+			}
+		}
 		s.runtimeMu.Unlock()
+		if body.GetGrantCallerAccess() && s.oidcProvider != nil {
+			if mb, ok := s.oidcProvider.backend.(*MemoryOIDCBackend); ok {
+				if callerID, parseErr := strconv.ParseInt(strings.TrimSpace(c.GetActorId()), 10, 64); parseErr == nil && callerID > 0 {
+					mb.SetEntitlement(callerID, serviceID, MemoryOIDCEntitlement{Enabled: true, Role: "admin"})
+				}
+			}
+		}
 		pb, convErr := serviceCatalogEntryToProto(serviceID, saved)
 		if convErr != nil {
 			return nil, convErr
@@ -941,6 +957,54 @@ func (s *Service) UpsertServiceCatalogEntry(ctx context.Context, r *api.UpsertSe
 			return persistence(scanErr)
 		}
 		resolvedEntry.UpdatedAt = updatedAt.UTC()
+		callerActorID := strings.TrimSpace(c.GetActorId())
+		if body.GetGrantCallerAccess() && callerActorID != "" {
+			if _, grantErr := tx.ExecContext(ctx, `
+				INSERT INTO tenant.service_entitlements(
+					actor_id, service_id, enabled, role, limits_json, reason, updated_by, updated_at
+				) VALUES ($1, $2, true, 'admin', '{}'::jsonb, 'initial_operator_dev_grant', $1, now())
+				ON CONFLICT (actor_id, service_id) DO UPDATE SET
+					enabled = true,
+					role = 'admin',
+					expires_at = NULL,
+					reason = EXCLUDED.reason,
+					updated_by = EXCLUDED.updated_by,
+					updated_at = now()`,
+				callerActorID, serviceID,
+			); grantErr != nil {
+				return persistence(grantErr)
+			}
+			if serviceID == LinkRelayServiceID {
+				if _, lrErr := tx.ExecContext(ctx, `
+					INSERT INTO tenant.link_relay_entitlements(actor_id, relay_enabled, reason, updated_by, updated_at)
+					VALUES ($1, true, 'initial_operator_dev_grant', $1, now())
+					ON CONFLICT (actor_id) DO UPDATE SET
+						relay_enabled = true,
+						reason = EXCLUDED.reason,
+						updated_by = EXCLUDED.updated_by,
+						updated_at = now()`,
+					callerActorID,
+				); lrErr != nil {
+					return persistence(lrErr)
+				}
+			}
+			if grantAuditErr := s.recordAudit(ctx, tx, auditEvent{
+				actorID:      callerActorID,
+				action:       "account.service_entitlement.grant",
+				resourceType: "account",
+				resourceID:   callerActorID,
+				requestID:    c.GetRequestId(),
+				details: map[string]any{
+					"serviceId": serviceID,
+					"enabled":   true,
+					"role":      "admin",
+					"reason":    "initial_operator_dev_grant",
+				},
+				outcome: "succeeded",
+			}); grantAuditErr != nil {
+				return grantAuditErr
+			}
+		}
 		if auditErr := s.recordAudit(ctx, tx, auditEvent{
 			actorID:      c.GetActorId(),
 			action:       "platform.service_catalog.upsert",
@@ -955,6 +1019,7 @@ func (s *Service) UpsertServiceCatalogEntry(ctx context.Context, r *api.UpsertSe
 				"allowDcr":                resolvedEntry.AllowDCR,
 				"dcrAllowedRedirectHosts": resolvedEntry.DCRAllowedRedirectHosts,
 				"enabled":                 en,
+				"grantCallerAccess":       body.GetGrantCallerAccess(),
 				"reason":                  reason,
 			},
 			outcome: "succeeded",

@@ -2,6 +2,7 @@ package identity_test
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -322,7 +323,7 @@ func TestNotificationEmailAndPushDevicesPostgres(t *testing.T) {
 		return tokResp.GetAccessToken()
 	}
 
-	custOIDCTok := issueAccessToken(custSess)
+	custOIDCTok := issueAccessToken(custCookie)
 	custUI, err := svc.GetOIDCUserInfo(bffCtx, &api.GetOIDCUserInfoRpcRequest{AccessToken: custOIDCTok})
 	if err != nil || custUI.GetNotificationEmail() != "notify+ops@example.test" || !custUI.GetNotificationEmailVerified() {
 		t.Fatalf("UserInfo notification_email = (%+v, %v)", custUI, err)
@@ -336,6 +337,16 @@ func TestNotificationEmailAndPushDevicesPostgres(t *testing.T) {
 	if err != nil || afterDelState.GetVerified() || afterDelState.GetEmail() != "" {
 		t.Fatalf("expected cleared state after delete, got (%+v, %v)", afterDelState, err)
 	}
+
+	_, grantKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grantSigner, err := identity.NewGrantSigner(base64.RawURLEncoding.EncodeToString(grantKey.Seed()), "push-test", "https://cloud.example.test", "", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.ConfigureServiceGrants(nil, grantSigner)
 
 	// Push device sync: customer registers via Gateway bearer, reads own devices, blocked from reading admin's, admin can read customer's
 	pubKey := base64.StdEncoding.EncodeToString(make([]byte, 32))
@@ -369,7 +380,7 @@ func TestNotificationEmailAndPushDevicesPostgres(t *testing.T) {
 	}
 
 	_ = adminCall
-	adminOIDCTok := issueAccessToken(adminSess)
+	adminOIDCTok := issueAccessToken(seededSessionCookie)
 	custEmail := "customer@example.test"
 	adminReadCustDevs, err := svc.ListOIDCPushDevices(bffCtx, &api.ListOIDCPushDevicesRpcRequest{
 		AccessToken: adminOIDCTok,

@@ -87,6 +87,8 @@ type Service struct {
 	cachedDBOIDCClientAt time.Time
 	memCatalogRows       map[string]ServiceCatalogEntry
 	memOIDCClientRows    map[string]OIDCClientConfig
+	memEntitlementRows   map[string]MemoryOIDCEntitlement
+	serviceTelemetry     serviceUsageTelemetryRecorder
 	featureFlags         *featureFlagStore
 	UsageArchive         usagearchive.Store
 

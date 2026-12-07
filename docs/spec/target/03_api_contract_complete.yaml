@@ -8075,6 +8075,144 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/services/usage-summary:
+    get:
+      operationId: getOperatorServicesUsageSummary
+      summary: Read aggregated adoption, frequency, and duration telemetry across companion services
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.service_catalog
+      - tenant.service_entitlements
+      - tenant.link_relay_entitlements
+      - tenant.account_classifications
+      - tenant.service_usage_daily
+      parameters:
+      - name: windowDays
+        in: query
+        required: false
+        schema:
+          type: integer
+          enum:
+          - 7
+          - 30
+          - 90
+          - 180
+          default: 30
+      responses:
+        '200':
+          description: Per-service adoption and usage summary for the selected window
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorServicesUsageSummaryResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/services/{serviceId}/usage-users:
+    get:
+      operationId: listOperatorServiceUsageUsers
+      summary: List per-user entitlement and actual usage breakdown for one companion service
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.service_catalog
+      - tenant.service_entitlements
+      - tenant.link_relay_entitlements
+      - tenant.account_classifications
+      - tenant.service_usage_daily
+      parameters:
+      - name: serviceId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{1,63}$
+      - name: windowDays
+        in: query
+        required: false
+        schema:
+          type: integer
+          enum:
+          - 7
+          - 30
+          - 90
+          - 180
+          default: 30
+      - name: usageFilter
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - all
+          - active
+          - unused
+          default: all
+      - name: segment
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: hideTestAccounts
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 50
+      responses:
+        '200':
+          description: Paginated per-user entitlement and usage breakdown for the service
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorServiceUsageUsersPage'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v2/runtime/features:
     get:
       operationId: getRuntimeFeatures
@@ -9330,10 +9468,189 @@ components:
           type: boolean
         sortOrder:
           type: integer
+        grantCallerAccess:
+          type: boolean
         reason:
           type: string
           minLength: 1
           maxLength: 200
+    OperatorServiceUsageSummaryItem:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - serviceId
+      - entitledUserCount
+      - activeUserCount
+      - entitledUnusedCount
+      - totalAuthEvents
+      - totalSessions
+      - totalClientActiveSeconds
+      - totalHostOnlineSeconds
+      - hasDurationTelemetry
+      properties:
+        serviceId:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{1,63}$
+        entitledUserCount:
+          type: integer
+          minimum: 0
+        activeUserCount:
+          type: integer
+          minimum: 0
+        entitledUnusedCount:
+          type: integer
+          minimum: 0
+        totalAuthEvents:
+          type: integer
+          minimum: 0
+        totalSessions:
+          type: integer
+          minimum: 0
+        totalClientActiveSeconds:
+          type: integer
+          minimum: 0
+        totalHostOnlineSeconds:
+          type: integer
+          minimum: 0
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+        hasDurationTelemetry:
+          type: boolean
+    OperatorServicesUsageSummaryResponse:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - windowDays
+      - items
+      properties:
+        windowDays:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OperatorServiceUsageSummaryItem'
+    OperatorServiceUsageUserItem:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - actorId
+      - email
+      - displayName
+      - segment
+      - accountStatus
+      - entitled
+      - entitlementSource
+      - role
+      - activeDays
+      - authEvents
+      - grantIssues
+      - oidcLogins
+      - oidcRefreshes
+      - sessionCount
+      - clientActiveSeconds
+      - hostOnlineSeconds
+      properties:
+        actorId:
+          type: string
+        email:
+          type: string
+        displayName:
+          type: string
+        segment:
+          type: string
+        accountStatus:
+          type: string
+        entitled:
+          type: boolean
+        entitlementSource:
+          type: string
+          x-wire-enum: false
+          enum:
+          - explicit_enabled
+          - default_enabled
+          - explicit_disabled
+          - not_entitled
+        role:
+          type: string
+        activeDays:
+          type: integer
+          minimum: 0
+        authEvents:
+          type: integer
+          minimum: 0
+        grantIssues:
+          type: integer
+          minimum: 0
+        oidcLogins:
+          type: integer
+          minimum: 0
+        oidcRefreshes:
+          type: integer
+          minimum: 0
+        sessionCount:
+          type: integer
+          minimum: 0
+        clientActiveSeconds:
+          type: integer
+          minimum: 0
+        hostOnlineSeconds:
+          type: integer
+          minimum: 0
+        firstUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+    OperatorServiceUsageUsersPage:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - serviceId
+      - windowDays
+      - total
+      - page
+      - pageSize
+      - activeTotal
+      - unusedTotal
+      - allTotal
+      - items
+      properties:
+        serviceId:
+          type: string
+        windowDays:
+          type: integer
+        total:
+          type: integer
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 50
+        activeTotal:
+          type: integer
+          minimum: 0
+        unusedTotal:
+          type: integer
+          minimum: 0
+        allTotal:
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OperatorServiceUsageUserItem'
     OperatorServiceCatalogCommandResponse:
       type: object
       x-wire-message: false
@@ -17303,6 +17620,8 @@ components:
       - deleteNotificationEmail
       - upsertClientPushDevice
       - deleteClientPushDevice
+      - getOperatorServicesUsageSummary
+      - listOperatorServiceUsageUsers
     ServiceIdentity:
       type: string
       enum:
@@ -19644,6 +19963,8 @@ x-service-action-allowlist:
   - deleteNotificationEmail
   - upsertClientPushDevice
   - deleteClientPushDevice
+  - getOperatorServicesUsageSummary
+  - listOperatorServiceUsageUsers
   - setStoragePlanAvailability
   - setWebuiVersionStatus
   - suspendTenant

@@ -86,6 +86,11 @@ follow-up obligations:
      (`show_in_console`, `homepage_url`) and instance branding dynamically from
      runtime metadata.
 
+4. **Companion Service Usage Telemetry Phase 2**: Add downstream usage
+   reporting for interactive sessions and background host uptime, then migrate
+   companion services off their static allowlists. See the
+   [telemetry and governance plan](service-usage-telemetry-and-governance.md#5-phase-2-downstream-duration-telemetry--static-allowlist-retirement).
+
 ## P2: Workspace UX Parity & Proto Contract Hygiene
 
 1. **Cloud Workspace Detail Parity & Seamless Login Tickets**: Surface Workspace

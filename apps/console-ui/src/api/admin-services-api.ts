@@ -1,5 +1,5 @@
 import { deleteJson, getJson, postJson, putJson } from "./console-api.ts";
-import { decodeDto } from "./dtos.ts";
+import { decodeDto, type OperatorServiceEntitlementCommandDTO, type OperatorLinkRelayEntitlementCommandDTO } from "./dtos.ts";
 
 export interface OperatorServiceCatalogEntryDTO {
   serviceId: string;
@@ -36,6 +36,7 @@ export interface OperatorServiceCatalogUpsertInput {
   dcrAllowedRedirectHosts?: string[];
   enabled?: boolean;
   sortOrder?: number;
+  grantCallerAccess?: boolean;
   reason: string;
 }
 
@@ -51,6 +52,65 @@ export interface OperatorServiceCatalogDeleteDTO {
   status: string;
   deleted: boolean;
   tombstoned: boolean;
+}
+
+export type ServiceUsageWindowDays = 7 | 30 | 90 | 180;
+export type ServiceUsageFilter = "all" | "active" | "unused";
+export type ServiceEntitlementSource =
+  | "explicit_enabled"
+  | "default_enabled"
+  | "explicit_disabled"
+  | "not_entitled";
+
+export interface OperatorServiceUsageSummaryItemDTO {
+  serviceId: string;
+  entitledUserCount: number;
+  activeUserCount: number;
+  entitledUnusedCount: number;
+  totalAuthEvents: number;
+  totalSessions: number;
+  totalClientActiveSeconds: number;
+  totalHostOnlineSeconds: number;
+  lastUsedAt?: string | null;
+  hasDurationTelemetry: boolean;
+}
+
+export interface OperatorServicesUsageSummaryDTO {
+  windowDays: number;
+  items: OperatorServiceUsageSummaryItemDTO[];
+}
+
+export interface OperatorServiceUsageUserItemDTO {
+  actorId: string;
+  email: string;
+  displayName: string;
+  segment: string;
+  accountStatus: string;
+  entitled: boolean;
+  entitlementSource: ServiceEntitlementSource;
+  role: string;
+  activeDays: number;
+  authEvents: number;
+  grantIssues: number;
+  oidcLogins: number;
+  oidcRefreshes: number;
+  sessionCount: number;
+  clientActiveSeconds: number;
+  hostOnlineSeconds: number;
+  firstUsedAt?: string | null;
+  lastUsedAt?: string | null;
+}
+
+export interface OperatorServiceUsageUsersPageDTO {
+  serviceId: string;
+  windowDays: number;
+  total: number;
+  page: number;
+  pageSize: number;
+  activeTotal: number;
+  unusedTotal: number;
+  allTotal: number;
+  items: OperatorServiceUsageUserItemDTO[];
 }
 
 export interface OperatorOidcClientEntryDTO {
@@ -145,6 +205,15 @@ export function formatDynamicServiceLabel(
     .join(" ");
 }
 
+export function formatUsageDurationCompact(seconds?: number): string {
+  const total = Math.max(0, Math.floor(Number(seconds || 0)));
+  if (total <= 0) return "";
+  if (total < 60) return `${total}s`;
+  if (total < 3600) return `${Math.max(1, Math.round(total / 60))}m`;
+  const hours = total / 3600;
+  return `${hours >= 10 ? Math.round(hours) : hours.toFixed(1).replace(/\.0$/, "")}h`;
+}
+
 export async function listOperatorServices(
   includeDisabled = true,
   signal?: AbortSignal
@@ -157,6 +226,94 @@ export async function listOperatorServices(
     throw new Error("invalid_operator_services_response");
   }
   return raw;
+}
+
+export async function getOperatorServicesUsageSummary(
+  windowDays: ServiceUsageWindowDays = 30,
+  signal?: AbortSignal
+): Promise<OperatorServicesUsageSummaryDTO> {
+  const raw = decodeDto<OperatorServicesUsageSummaryDTO>(
+    await getJson<unknown>(`/api/v2/operator/services/usage-summary?windowDays=${windowDays}`, { signal })
+  );
+  if (!raw || !Array.isArray(raw.items)) {
+    throw new Error("invalid_operator_services_usage_summary_response");
+  }
+  return raw;
+}
+
+export async function listOperatorServiceUsageUsers(
+  serviceId: string,
+  options: {
+    windowDays?: ServiceUsageWindowDays;
+    usageFilter?: ServiceUsageFilter;
+    segment?: string;
+    hideTestAccounts?: boolean;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  } = {},
+  signal?: AbortSignal
+): Promise<OperatorServiceUsageUsersPageDTO> {
+  const params = new URLSearchParams();
+  params.set("windowDays", String(options.windowDays ?? 30));
+  params.set("usageFilter", options.usageFilter ?? "all");
+  if (options.segment?.trim() && options.segment.trim() !== "all") {
+    params.set("segment", options.segment.trim());
+  }
+  if (options.hideTestAccounts) {
+    params.set("hideTestAccounts", "true");
+  }
+  if (options.search?.trim()) {
+    params.set("search", options.search.trim());
+  }
+  params.set("page", String(options.page ?? 1));
+  params.set("pageSize", String(options.pageSize ?? 50));
+  const raw = decodeDto<OperatorServiceUsageUsersPageDTO>(
+    await getJson<unknown>(
+      `/api/v2/operator/services/${encodeURIComponent(serviceId)}/usage-users?${params.toString()}`,
+      { signal }
+    )
+  );
+  if (!raw || !Array.isArray(raw.items)) {
+    throw new Error("invalid_operator_service_usage_users_response");
+  }
+  return raw;
+}
+
+export async function setOperatorServiceAccountAccess(
+  actorId: string,
+  serviceId: string,
+  enabled: boolean,
+  reason: string,
+  csrfToken: string,
+  idempotencyKey: string
+): Promise<OperatorServiceEntitlementCommandDTO | OperatorLinkRelayEntitlementCommandDTO> {
+  if (serviceId === "link_relay") {
+    return decodeDto<OperatorLinkRelayEntitlementCommandDTO>(
+      await postJson<unknown>(
+        `/api/v2/operator/accounts/${encodeURIComponent(actorId)}/link-relay-entitlement`,
+        {
+          confirmationAccountId: actorId,
+          enabled,
+          reason
+        },
+        csrfToken,
+        idempotencyKey
+      )
+    );
+  }
+  return decodeDto<OperatorServiceEntitlementCommandDTO>(
+    await postJson<unknown>(
+      `/api/v2/operator/accounts/${encodeURIComponent(actorId)}/service-entitlements/${encodeURIComponent(serviceId)}`,
+      {
+        confirmationAccountId: actorId,
+        enabled,
+        reason
+      },
+      csrfToken,
+      idempotencyKey
+    )
+  );
 }
 
 export async function createOperatorService(

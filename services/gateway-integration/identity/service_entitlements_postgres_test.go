@@ -609,13 +609,15 @@ func verifyGrantEd25519(t *testing.T, token string, pub ed25519.PublicKey, wantA
 	return claims["aud"] == wantAud && claims["sub"] == wantSub && claims["scope"] == wantScope
 }
 
+const seededSessionCookie = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
 func seedSessionForTest(t *testing.T, db, gwDB *sql.DB, actorID, email string) string {
 	t.Helper()
 	_, err := gwDB.ExecContext(context.Background(), `INSERT INTO gateway.identity_mappings(id,actor_id,sub2api_user_id,external_identity_ref,verified_at) VALUES($1,$2,$3,$4,now())`, "id-"+actorID, actorID, actorID, "sub2api:user:"+actorID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rawCookie := strings.Repeat("a", 64)
+	rawCookie := seededSessionCookie
 	ref := owneridentity.SessionReference(rawCookie)
 	_, err = db.ExecContext(context.Background(), `INSERT INTO tenant.sessions(id,session_hash,actor_id,gateway_session_ref,csrf_hash,expires_at,display_name) VALUES($1,$2,$3,$1,$4,now() + interval '1 hour',$5)`, ref, rawCookie, actorID, rawCookie, email)
 	if err != nil {

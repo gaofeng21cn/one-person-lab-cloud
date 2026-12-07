@@ -221,6 +221,21 @@ func serializeServiceEntitlementReadback(entry *api.ServiceEntitlementReadback) 
 	if entry.GetUpdatedAt() != nil {
 		out["updatedAt"] = entry.GetUpdatedAt().AsTime().UTC().Format(time.RFC3339)
 	}
+	if entry.Usage_30DAuthEvents != nil {
+		out["usage30dAuthEvents"] = entry.GetUsage_30DAuthEvents()
+	}
+	if entry.Usage_30DActiveDays != nil {
+		out["usage30dActiveDays"] = entry.GetUsage_30DActiveDays()
+	}
+	if entry.Usage_30DClientActiveSeconds != nil {
+		out["usage30dClientActiveSeconds"] = entry.GetUsage_30DClientActiveSeconds()
+	}
+	if entry.Usage_30DHostOnlineSeconds != nil {
+		out["usage30dHostOnlineSeconds"] = entry.GetUsage_30DHostOnlineSeconds()
+	}
+	if entry.GetLastUsedAt() != nil {
+		out["lastUsedAt"] = entry.GetLastUsedAt().AsTime().UTC().Format(time.RFC3339)
+	}
 	return out
 }
 

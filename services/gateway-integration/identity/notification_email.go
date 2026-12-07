@@ -269,7 +269,7 @@ func (s *Service) ConfirmNotificationEmailVerification(ctx context.Context, r *a
 		nextAttempts := attempts + 1
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE tenant.notification_email_challenges
-			SET attempts=$2, consumed_at=CASE WHEN $2 >= max_attempts THEN $3 ELSE NULL END
+			SET attempts=$2, consumed_at=CASE WHEN $2 >= max_attempts THEN $3::timestamptz ELSE NULL END
 			WHERE id=$1`, challengeID, nextAttempts, now); err != nil {
 			return nil, persistence(err)
 		}

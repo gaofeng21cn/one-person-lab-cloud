@@ -22,7 +22,7 @@
 }
 
 .admin-services-table .ops-table {
-  min-width: 1040px;
+  min-width: 1060px;
 }
 
 .admin-oidc-clients-table .ops-table {
@@ -52,12 +52,13 @@
   }
 }
 
-/* 6-column companion service catalog proportions */
-.admin-svc-col-identity { width: 20%; }
-.admin-svc-col-status { width: 15%; }
-.admin-svc-col-policy { width: 16%; }
-.admin-svc-col-origin { width: 19%; }
-.admin-svc-col-dcr { width: 16%; }
+/* 7-column companion service catalog proportions */
+.admin-svc-col-identity { width: 18%; }
+.admin-svc-col-status { width: 13%; }
+.admin-svc-col-policy { width: 13%; }
+.admin-svc-col-usage { width: 17%; }
+.admin-svc-col-origin { width: 15%; }
+.admin-svc-col-dcr { width: 10%; }
 .admin-svc-col-actions { width: 14%; }
 
 /* 6-column OIDC client registry proportions */
@@ -513,6 +514,145 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.admin-usage-stack {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-usage-stack strong {
+  color: var(--color-text);
+  font-size: var(--font-text-xs);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.admin-usage-stack span,
+.admin-usage-stack small {
+  color: var(--color-text-secondary);
+  font-size: var(--font-text-xs);
+  line-height: 1.4;
+}
+
+.admin-usage-stack small {
+  color: var(--color-text-tertiary);
+}
+
+.admin-self-grant-callout {
+  border: 1px solid var(--color-border-info);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--action) 5%, var(--color-surface));
+  padding: 10px 14px;
+}
+
+.admin-usage-drawer {
+  background: var(--gray-50, #f8fafc);
+}
+
+.admin-usage-drawer .unifi-drawer__header {
+  background: var(--color-surface);
+}
+
+.admin-usage-drawer__title {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.admin-usage-drawer__kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.admin-usage-drawer__kpi {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  background: var(--color-surface);
+  padding: 12px 14px;
+}
+
+.admin-usage-drawer__kpi span {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-text-xs);
+}
+
+.admin-usage-drawer__kpi strong {
+  color: var(--color-text);
+  font-size: var(--font-heading-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-usage-drawer__controls {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  padding: 12px 14px;
+}
+
+.admin-usage-drawer__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.admin-usage-drawer__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.admin-usage-drawer__filters > .console-select,
+.admin-usage-drawer__filters > .console-field {
+  min-width: 170px;
+}
+
+.admin-usage-users-table {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+.admin-usage-users-table table {
+  width: 100%;
+  min-width: 720px;
+}
+
+.admin-usage-user-cell {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.admin-usage-user-cell strong {
+  color: var(--color-text);
+  font-size: var(--font-text-xs);
+  font-weight: 600;
+}
+
+.admin-usage-user-cell small {
+  color: var(--color-text-secondary);
+  font-size: var(--font-text-xs);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .admin-usage-drawer__kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 820px) {
