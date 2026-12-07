@@ -463,7 +463,8 @@ test("Operator Account eligibility retains its key across command and readback m
     assert.ok(keys[0]);
     assert.deepEqual(keys, [keys[0], keys[0], keys[0]]);
     assert.equal(reads, 4);
-    await accountRow(page, eligible.email).locator('[data-capability="workspace"][data-enabled="false"]').waitFor({ state: "visible" });
+    await accountRow(page, eligible.email).locator('[data-capability="workspace"]').waitFor({ state: "detached" });
+    assert.equal(await accountRow(page, eligible.email).locator('[data-capability="workspace"]').count(), 0);
   } finally {
     await browser.close();
     await demo.close();
@@ -1289,6 +1290,122 @@ test("Operator Console supports commercial segmentation tabs, Overview classific
     assert.deepEqual(batchPayloads[0], { actorIds: ["102"], segment: "other", reason: "operator_batch_console" });
     assert.deepEqual(enrollPayloads, [{ actorId: "102", segment: "external_commercial", reason: "operator_enroll_cloud" }]);
     assert.deepEqual(suspendCalls, ["tenant-102"]);
+  } finally {
+    await browser.close();
+    await demo.close();
+  }
+});
+
+test("Operator Account exposes service role switching (user/admin) and collapses >6 enabled capabilities cleanly", { timeout: 60_000 }, async () => {
+  const demo = await startConsoleDemoServer({ port: 0, log: false });
+  const browser = await launchBrowser({ headless: true });
+  const servicePayloads: Array<{ actorId: string; serviceId: string; enabled: boolean; role?: string }> = [];
+  let adminAccount: OperatorAccountDTO = {
+    ...account("acct-admin-1", "gf@fenggaolab.org", { workspacePurchaseEnabled: true }),
+    sub2apiUserId: "6",
+    segment: "internal_staff",
+    linkRelayEnabled: true,
+    serviceEntitlements: [
+      { serviceId: "llm_gateway", displayName: "OPL Gateway", admissionMode: "active_gateway_default_with_overrides", hasExplicitOverride: false, enabled: true, effectiveEnabled: true, role: "user", origin: "https://gateway.medopl.com" },
+      { serviceId: "link_remote", displayName: "OPL Link 直连", admissionMode: "active_gateway_default_with_overrides", hasExplicitOverride: false, enabled: true, effectiveEnabled: true, role: "user", origin: "https://remote.medopl.com" },
+      { serviceId: "netfleet_cloud", displayName: "OPL NetFleet", admissionMode: "active_gateway_default_with_overrides", hasExplicitOverride: false, enabled: true, effectiveEnabled: true, role: "user", origin: "https://netfleet.medopl.com" },
+      { serviceId: "opl_desk", displayName: "OPL Desk", admissionMode: "active_gateway_default_with_overrides", hasExplicitOverride: false, enabled: true, effectiveEnabled: true, role: "user", origin: "https://desk.medopl.com" },
+      { serviceId: "mailx_cloud", displayName: "MailX Cloud", admissionMode: "active_gateway_default_with_overrides", hasExplicitOverride: false, enabled: true, effectiveEnabled: true, role: "user", origin: "https://mailx.medopl.com" },
+      { serviceId: "opl_status", displayName: "OPL Status", admissionMode: "allowlist_only", hasExplicitOverride: true, enabled: true, effectiveEnabled: true, role: "user", origin: "https://status.medopl.com" }
+    ]
+  };
+  let disabledAccount: OperatorAccountDTO = {
+    ...account("acct-disabled-1", "disabled@example.com", { status: "disabled", workspacePurchaseEnabled: false }),
+    sub2apiUserId: "7",
+    segment: "internal_staff"
+  };
+
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await login(page, demo.origin);
+    await page.route("**/api/v2/operator/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/v2/operator/accounts" && route.request().method() === "GET") {
+        return fulfill(route, source({
+          items: [adminAccount, disabledAccount],
+          total: 2,
+          page: 1,
+          pageSize: 20,
+          serviceCatalog: [
+            { serviceId: "netfleet_cloud", displayName: "OPL NetFleet", enabled: true, admissionMode: "active_gateway_default_with_overrides", defaultOrigin: "https://netfleet.medopl.com", showInConsole: true, allowDcr: false, sortOrder: 10 },
+            { serviceId: "opl_desk", displayName: "OPL Desk", enabled: true, admissionMode: "active_gateway_default_with_overrides", defaultOrigin: "https://desk.medopl.com", showInConsole: true, allowDcr: false, sortOrder: 20 },
+            { serviceId: "mailx_cloud", displayName: "MailX Cloud", enabled: true, admissionMode: "active_gateway_default_with_overrides", defaultOrigin: "https://mailx.medopl.com", showInConsole: true, allowDcr: false, sortOrder: 30 },
+            { serviceId: "opl_status", displayName: "OPL Status", enabled: true, admissionMode: "allowlist_only", defaultOrigin: "https://status.medopl.com", showInConsole: true, allowDcr: false, sortOrder: 40 }
+          ],
+          summary: {
+            externalCommercialCount: 0,
+            unclassifiedCount: 0,
+            internalStaffCount: 2,
+            sandboxTestCount: 0,
+            otherCount: 0,
+            unclassifiedWithBalanceCount: 0,
+            totalGatewayUsers: 2
+          }
+        }));
+      }
+      if (url.pathname === "/api/v2/operator/software-packages") {
+        return fulfill(route, source({ items: [] }));
+      }
+      const seMatch = /^\/api\/v2\/operator\/accounts\/([^/]+)\/service-entitlements\/([^/]+)$/.exec(url.pathname);
+      if (seMatch && route.request().method() === "POST") {
+        const [, actorId, serviceId] = seMatch;
+        const body = route.request().postDataJSON() as { enabled: boolean; role?: string };
+        servicePayloads.push({ actorId, serviceId, enabled: body.enabled, role: body.role });
+        adminAccount = {
+          ...adminAccount,
+          serviceEntitlements: (adminAccount.serviceEntitlements || []).map((entry) =>
+            entry.serviceId === serviceId
+              ? { ...entry, hasExplicitOverride: true, enabled: body.enabled, effectiveEnabled: body.enabled, role: body.role || entry.role }
+              : entry
+          )
+        };
+        return fulfill(route, {
+          operationId: `op-se-${serviceId}`,
+          accountId: actorId,
+          serviceId,
+          status: "succeeded",
+          enabled: body.enabled,
+          effectiveEnabled: body.enabled,
+          role: body.role || "user"
+        });
+      }
+      return fulfill(route, { error: `unexpected_route:${url.pathname}` }, 500);
+    });
+
+    await openAccounts(page, demo.origin);
+    await page.getByRole("tab", { name: /内部用户/ }).click();
+
+    const adminRow = accountRow(page, "gf@fenggaolab.org");
+    await adminRow.waitFor({ state: "visible" });
+    assert.equal(await adminRow.locator(".capability-icon-slot.is-disabled").count(), 0);
+    assert.equal(await adminRow.locator(".capability-icon-slot.is-enabled").count(), 5);
+    assert.equal(await adminRow.locator('.capability-overflow-chip[data-capability-overflow="3"]').textContent(), "+3");
+
+    const disabledRow = accountRow(page, "disabled@example.com");
+    assert.equal(await disabledRow.locator('[data-capability-empty="true"]').textContent(), "未开放");
+
+    const overflowRatio = await page.evaluate(() => {
+      const matrix = document.querySelector<HTMLElement>(".operator-account-table .capability-icon-matrix");
+      const cell = matrix?.closest("td");
+      if (!matrix || !cell) return 999;
+      return matrix.getBoundingClientRect().right - cell.getBoundingClientRect().right;
+    });
+    assert.ok(overflowRatio <= 1, `expected no cell overflow, got delta=${overflowRatio}`);
+
+    const inspector = await openInspector(page, "gf@fenggaolab.org");
+    const statusRow = inspector.locator('[data-service-row="opl_status"]');
+    await statusRow.getByRole("button", { name: "管理", exact: true }).click();
+    await page.getByRole("dialog", { name: "调整 OPL Status 角色为管理员" }).getByRole("button", { name: "设为管理员", exact: true }).click();
+    await page.getByText("已将 OPL Status 角色设为管理员", { exact: true }).waitFor({ state: "visible" });
+
+    assert.deepEqual(servicePayloads, [{ actorId: "6", serviceId: "opl_status", enabled: true, role: "admin" }]);
+    await statusRow.getByText("管理员", { exact: true }).waitFor({ state: "visible" });
+    assert.equal(await statusRow.getByRole("button", { name: "管理", exact: true }).getAttribute("aria-pressed"), "true");
   } finally {
     await browser.close();
     await demo.close();
