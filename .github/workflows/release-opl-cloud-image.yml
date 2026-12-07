@@ -406,6 +406,7 @@ jobs:
       - name: Admit version and promote the assembled digest
         env:
           GH_TOKEN: ${{ github.token }}
+          OPL_RELEASE_NOTES_CODEX_API_KEY: ${{ secrets.OPL_RELEASE_NOTES_CODEX_API_KEY }}
         shell: bash
         run: |
           set -euo pipefail
