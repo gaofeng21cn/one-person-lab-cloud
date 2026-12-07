@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/opl-cloud-logo-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/branding/opl-cloud-logo.png" />
-    <img src="assets/branding/opl-cloud-logo.png" alt="OPL Cloud 标志" width="132" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/opl-cloud-logo-dark.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/opl-cloud-logo.webp" />
+    <img src="assets/branding/opl-cloud-logo.webp" alt="OPL Cloud 标志" width="132" decoding="async" />
   </picture>
 </p>
 
@@ -24,9 +24,9 @@ Machine boundary: 面向读者的产品与架构入口。本仓库同时持有 C
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/opl-cloud-overview-v2-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/branding/opl-cloud-overview-v2.png" />
-    <img src="assets/branding/opl-cloud-overview-v2.png" alt="OPL Cloud 将本地项目、在线延续、私有数据、远程计算、协作审阅和服务交付连接为一条工作链" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/opl-cloud-overview-v2-dark.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/opl-cloud-overview-v2.webp" />
+    <img src="assets/branding/opl-cloud-overview-v2.webp" alt="OPL Cloud 将本地项目、在线延续、私有数据、远程计算、协作审阅和服务交付连接为一条工作链" width="100%" decoding="async" loading="lazy" />
   </picture>
 </p>
 
