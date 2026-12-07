@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   CheckCircle2,
   Copy,
   Cpu,
@@ -12,7 +13,8 @@ import {
   Radio,
   RefreshCw,
   RotateCcw,
-  Trash2
+  Trash2,
+  X
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
@@ -22,19 +24,31 @@ import {
   deleteOperatorOidcClient,
   deleteOperatorService,
   formatDynamicServiceLabel,
+  formatUsageDurationCompact,
+  getOperatorServicesUsageSummary,
   listOperatorOidcClients,
+  listOperatorServiceUsageUsers,
   listOperatorServices,
   rotateOperatorOidcClientSecret,
+  setOperatorServiceAccountAccess,
   upsertOperatorOidcClient,
   upsertOperatorService,
   type OperatorOidcClientEntryDTO,
-  type OperatorServiceCatalogEntryDTO
+  type OperatorServiceCatalogEntryDTO,
+  type OperatorServiceUsageSummaryItemDTO,
+  type OperatorServiceUsageUserItemDTO,
+  type OperatorServiceUsageUsersPageDTO,
+  type ServiceEntitlementSource,
+  type ServiceUsageFilter,
+  type ServiceUsageWindowDays
 } from "../api/admin-services-api.ts";
+import { segmentLabel, segmentTone } from "../app/operator-account-controller-model.ts";
 import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 import {
   Alert,
   Badge,
   Button,
+  Checkbox,
   Field,
   InfoPopover,
   Modal,
@@ -44,7 +58,7 @@ import {
   Tooltip,
   requestConfirm
 } from "../components/ui/index.ts";
-import { formatDate } from "../console-model.ts";
+import { formatCount, formatDate } from "../console-model.ts";
 import "./admin-directory-tables.css";
 
 type ManagerView = "services" | "oidc_clients";
@@ -68,6 +82,7 @@ interface ServiceFormState {
   defaultOrigin: string;
   audience: string;
   admissionMode: string;
+  grantCallerAccess: boolean;
   homepageUrl: string;
   iconKey: string;
   sortOrder: string;
@@ -99,7 +114,8 @@ const emptyServiceForm = (): ServiceFormState => ({
   description: "",
   defaultOrigin: "",
   audience: "",
-  admissionMode: "active_gateway_default_with_overrides",
+  admissionMode: "allowlist_only",
+  grantCallerAccess: true,
   homepageUrl: "",
   iconKey: "globe",
   sortOrder: "100",
@@ -167,6 +183,22 @@ function presentConfigSource(source: string): { label: string; color: "info" | "
   }
 }
 
+function presentEntitlementSource(source: ServiceEntitlementSource): {
+  label: string;
+  color: "info" | "secondary" | "success" | "warning" | "danger";
+} {
+  switch (source) {
+    case "explicit_enabled":
+      return { label: "显式白名单开启", color: "success" };
+    case "default_enabled":
+      return { label: "默认策略开放", color: "info" };
+    case "explicit_disabled":
+      return { label: "已手动禁用", color: "danger" };
+    default:
+      return { label: "未授权", color: "secondary" };
+  }
+}
+
 function isHttpUrl(candidate?: string): boolean {
   if (!candidate) return false;
   return /^https?:\/\//i.test(candidate.trim());
@@ -203,8 +235,10 @@ export function AdminServiceOidcManager({
   const isMobile = useMobileViewport();
   const [view, setView] = useState<ManagerView>("services");
   const [clientSourceFilter, setClientSourceFilter] = useState<ClientSourceFilter>("all");
+  const [usageWindowDays, setUsageWindowDays] = useState<ServiceUsageWindowDays>(30);
 
   const [services, setServices] = useState<OperatorServiceCatalogEntryDTO[]>([]);
+  const [usageSummaryItems, setUsageSummaryItems] = useState<OperatorServiceUsageSummaryItemDTO[]>([]);
   const [clients, setClients] = useState<OperatorOidcClientEntryDTO[]>([]);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -227,16 +261,48 @@ export function AdminServiceOidcManager({
     secret: string;
   } | null>(null);
 
+  const [drawerServiceId, setDrawerServiceId] = useState("");
+  const [usageFilter, setUsageFilter] = useState<ServiceUsageFilter>("all");
+  const [usageSegment, setUsageSegment] = useState("all");
+  const [usageHideTest, setUsageHideTest] = useState(false);
+  const [usageSearchInput, setUsageSearchInput] = useState("");
+  const [usageSearchCommitted, setUsageSearchCommitted] = useState("");
+  const [usagePage, setUsagePage] = useState<OperatorServiceUsageUsersPageDTO | null>(null);
+  const [usageLoading, setUsageLoading] = useState(false);
+  const [usageError, setUsageError] = useState("");
+  const [usageAccessBusyActorId, setUsageAccessBusyActorId] = useState("");
+
+  const loadUsageSummaryOnly = useCallback(async (windowDays: ServiceUsageWindowDays, signal?: AbortSignal) => {
+    if (!companionGrantsEnabled) {
+      setUsageSummaryItems([]);
+      return;
+    }
+    try {
+      const res = await getOperatorServicesUsageSummary(windowDays, signal);
+      if (!signal?.aborted) {
+        setUsageSummaryItems(res.items);
+      }
+    } catch {
+      if (!signal?.aborted) {
+        setUsageSummaryItems([]);
+      }
+    }
+  }, [companionGrantsEnabled]);
+
   const loadAll = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setReadError("");
     try {
-      const [svcRes, cliRes] = await Promise.all([
+      const [svcRes, cliRes, summaryRes] = await Promise.all([
         companionGrantsEnabled ? listOperatorServices(true, signal) : Promise.resolve({ items: [] }),
-        oidcProviderEnabled ? listOperatorOidcClients({ includeDisabled: true }, signal) : Promise.resolve({ items: [] })
+        oidcProviderEnabled ? listOperatorOidcClients({ includeDisabled: true }, signal) : Promise.resolve({ items: [] }),
+        companionGrantsEnabled
+          ? getOperatorServicesUsageSummary(usageWindowDays, signal).catch(() => ({ windowDays: usageWindowDays, items: [] }))
+          : Promise.resolve({ windowDays: usageWindowDays, items: [] })
       ]);
       setServices(svcRes.items);
       setClients(cliRes.items);
+      setUsageSummaryItems(summaryRes.items);
       setHasLoadedOnce(true);
     } catch (error) {
       if (signal?.aborted) return;
@@ -244,13 +310,64 @@ export function AdminServiceOidcManager({
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [companionGrantsEnabled, oidcProviderEnabled]);
+  }, [companionGrantsEnabled, oidcProviderEnabled, usageWindowDays]);
 
   useEffect(() => {
     const controller = new AbortController();
     void loadAll(controller.signal);
     return () => controller.abort();
   }, [loadAll, refreshNonce]);
+
+  const loadDrawerUsers = useCallback(async (signal?: AbortSignal) => {
+    if (!drawerServiceId) return;
+    setUsageLoading(true);
+    setUsageError("");
+    try {
+      const res = await listOperatorServiceUsageUsers(
+        drawerServiceId,
+        {
+          windowDays: usageWindowDays,
+          usageFilter,
+          segment: usageSegment,
+          hideTestAccounts: usageHideTest,
+          search: usageSearchCommitted,
+          page: 1,
+          pageSize: 50
+        },
+        signal
+      );
+      if (!signal?.aborted) {
+        setUsagePage(res);
+      }
+    } catch (error) {
+      if (!signal?.aborted) {
+        setUsageError(error instanceof Error ? error.message : "读取服务使用明细失败");
+      }
+    } finally {
+      if (!signal?.aborted) {
+        setUsageLoading(false);
+      }
+    }
+  }, [drawerServiceId, usageFilter, usageHideTest, usageSearchCommitted, usageSegment, usageWindowDays]);
+
+  useEffect(() => {
+    if (!drawerServiceId) return;
+    const controller = new AbortController();
+    void loadDrawerUsers(controller.signal);
+    return () => controller.abort();
+  }, [drawerServiceId, loadDrawerUsers]);
+
+  useEffect(() => {
+    if (!drawerServiceId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      setDrawerServiceId("");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerServiceId]);
 
   const dcrActiveCount = useMemo(
     () => services.filter((svc) => svc.enabled && svc.allowDcr && svc.dcrAllowedRedirectHosts.length > 0).length,
@@ -265,6 +382,11 @@ export function AdminServiceOidcManager({
   const servicesById = useMemo(
     () => new Map(services.map((svc) => [svc.serviceId, svc])),
     [services]
+  );
+
+  const usageSummaryById = useMemo(
+    () => new Map(usageSummaryItems.map((item) => [item.serviceId, item])),
+    [usageSummaryItems]
   );
 
   useEffect(() => {
@@ -299,6 +421,41 @@ export function AdminServiceOidcManager({
     setClientForm((cur) => ({ ...cur, [field]: value }));
   };
 
+  const openUsageDrawer = (entry: OperatorServiceCatalogEntryDTO) => {
+    setDrawerServiceId(entry.serviceId);
+    setUsageFilter("all");
+    setUsageSegment("all");
+    setUsageHideTest(false);
+    setUsageSearchInput("");
+    setUsageSearchCommitted("");
+    setUsagePage(null);
+    setUsageError("");
+  };
+
+  const handleToggleUsageUserAccess = async (user: OperatorServiceUsageUserItemDTO, nextEnabled: boolean) => {
+    if (!drawerServiceId || usageAccessBusyActorId) return;
+    setUsageAccessBusyActorId(user.actorId);
+    setUsageError("");
+    try {
+      await setOperatorServiceAccountAccess(
+        user.actorId,
+        drawerServiceId,
+        nextEnabled,
+        nextEnabled ? "operator_service_usage_grant" : "operator_service_usage_revoke",
+        csrfToken,
+        `svc-usage-ent:${drawerServiceId}:${user.actorId}:${nextEnabled}:${crypto.randomUUID()}`
+      );
+      await Promise.all([
+        loadDrawerUsers(),
+        loadUsageSummaryOnly(usageWindowDays)
+      ]);
+    } catch (error) {
+      setUsageError(error instanceof Error ? error.message : "更新用户服务权限失败");
+    } finally {
+      setUsageAccessBusyActorId("");
+    }
+  };
+
   const openNewServiceModal = () => {
     setServiceForm(emptyServiceForm());
     setServiceFormError("");
@@ -314,6 +471,7 @@ export function AdminServiceOidcManager({
       defaultOrigin: entry.defaultOrigin,
       audience: entry.audience,
       admissionMode: entry.admissionMode,
+      grantCallerAccess: false,
       homepageUrl: entry.homepageUrl,
       iconKey: entry.iconKey || "globe",
       sortOrder: String(entry.sortOrder || 100),
@@ -361,6 +519,9 @@ export function AdminServiceOidcManager({
     setActionError("");
     setActionSuccess("");
     try {
+      const shouldGrantCaller = !serviceForm.editingExisting
+        && serviceForm.admissionMode === "allowlist_only"
+        && serviceForm.grantCallerAccess;
       const payload = {
         serviceId,
         displayName: serviceForm.displayName.trim(),
@@ -376,6 +537,7 @@ export function AdminServiceOidcManager({
         dcrAllowedRedirectHosts: hosts,
         enabled: serviceForm.enabled,
         sortOrder: Number.isFinite(sortOrderNum) ? sortOrderNum : 100,
+        ...(shouldGrantCaller ? { grantCallerAccess: true } : {}),
         reason: serviceForm.reason.trim() || "operator_console"
       };
       const idem = `svc-upsert:${serviceId}:${crypto.randomUUID()}`;
@@ -639,12 +801,40 @@ export function AdminServiceOidcManager({
     }
   };
 
+  const renderUsageCell = (serviceId: string) => {
+    const summary = usageSummaryById.get(serviceId);
+    const activeCount = summary?.activeUserCount ?? 0;
+    const entitledCount = summary?.entitledUserCount ?? 0;
+    const totalAuth = summary?.totalAuthEvents ?? 0;
+    const clientDur = summary?.hasDurationTelemetry
+      ? formatUsageDurationCompact(summary.totalClientActiveSeconds)
+      : "";
+    const hostDur = summary?.hasDurationTelemetry
+      ? formatUsageDurationCompact(summary.totalHostOnlineSeconds)
+      : "";
+    const secondaryParts = [`登录/授权 ${formatCount(totalAuth)} 次`];
+    if (clientDur) secondaryParts.push(`客户端活跃 ${clientDur}`);
+    if (hostDur) secondaryParts.push(`宿主在线 ${hostDur}`);
+    return (
+      <div className="admin-usage-stack">
+        <strong>{`活跃 ${formatCount(activeCount)} / 授权 ${formatCount(entitledCount)} 人`}</strong>
+        <span>{secondaryParts.join(" · ")}</span>
+        <small>{summary?.lastUsedAt ? `最近活跃：${formatDate(summary.lastUsedAt, true)}` : "暂无使用记录"}</small>
+      </div>
+    );
+  };
+
   const filteredClients = clients.filter((item) => {
     if (clientSourceFilter === "all") return true;
     return item.registrationSource === clientSourceFilter;
   });
 
   const operatorClientsCount = clients.length - dcrClientsCount;
+  const drawerService = drawerServiceId ? servicesById.get(drawerServiceId) : undefined;
+  const drawerSummary = drawerServiceId ? usageSummaryById.get(drawerServiceId) : undefined;
+  const drawerServiceTitle = drawerService
+    ? formatDynamicServiceLabel(drawerService.serviceId, drawerService.displayName)
+    : drawerServiceId;
 
   return (
     <section className="panel" aria-label="应用接入与单点登录">
@@ -653,7 +843,7 @@ export function AdminServiceOidcManager({
           <h2>应用接入与单点登录</h2>
           <InfoPopover label="应用接入与单点登录说明" title="应用接入与单点登录（OAuth 2.1 / OIDC）">
             <p>管理哪些生态应用（如 MailX、NetFleet、OPL Link）可以使用 OPL 账号一键登录，以及每项应用默认开放给哪些用户。所有变更即时写入数据库，无需重启服务。</p>
-            <p>当某个已启用应用开启「外部 AI 自助接入（RFC 7591 DCR）」并设置允许的回调域名白名单后，外部 AI 工具（如 Claude、ChatGPT、本地 MCP 客户端）即可自助完成安全的公开客户端注册（强制 PKCE S256）。</p>
+            <p>新接入应用默认采用「严格白名单」策略并自动授权当前操作管理员，配合按日聚合的授权人数、实际活跃人数与闲置白名单明细，实现精细化访问治理。</p>
           </InfoPopover>
         </div>
         <div className="admin-services-header-actions">
@@ -695,10 +885,23 @@ export function AdminServiceOidcManager({
               value={clientSourceFilter}
             />
           ) : (
-            <Badge color={dcrActiveCount > 0 ? "success" : "secondary"}>
-              <span aria-hidden="true" className={`ss-dot ${dcrActiveCount > 0 ? "ss-dot--ok" : "ss-dot--muted"}`} />
-              {dcrActiveCount > 0 ? `外部 AI 自助接入已开启（${dcrActiveCount} 项应用）` : "外部 AI 自助接入未开启"}
-            </Badge>
+            <>
+              <SegmentedControl
+                ariaLabel="服务使用统计时间窗"
+                onChange={(val) => setUsageWindowDays(Number(val) as ServiceUsageWindowDays)}
+                options={[
+                  { value: "7", label: "近 7 天" },
+                  { value: "30", label: "近 30 天" },
+                  { value: "90", label: "近 90 天" },
+                  { value: "180", label: "近 180 天" }
+                ]}
+                value={String(usageWindowDays)}
+              />
+              <span className="admin-dcr-summary">
+                <span aria-hidden="true" className={dcrActiveCount > 0 ? "ss-dot ss-dot--ok" : "ss-dot ss-dot--muted"} />
+                {dcrActiveCount > 0 ? "外部 AI 自助接入已开启（" + dcrActiveCount + " 项应用）" : "外部 AI 自助接入未开启"}
+              </span>
+            </>
           )}
         </div>
       </div>
@@ -740,6 +943,7 @@ export function AdminServiceOidcManager({
                 <col className="admin-svc-col-identity" />
                 <col className="admin-svc-col-status" />
                 <col className="admin-svc-col-policy" />
+                <col className="admin-svc-col-usage" />
                 <col className="admin-svc-col-origin" />
                 <col className="admin-svc-col-dcr" />
                 <col className="admin-svc-col-actions" />
@@ -749,8 +953,9 @@ export function AdminServiceOidcManager({
                   <th scope="col">应用名称</th>
                   <th scope="col">状态 / 来源</th>
                   <th scope="col">默认开放范围</th>
+                  <th scope="col">{`近 ${usageWindowDays} 天使用`}</th>
                   <th scope="col">应用地址与令牌标识</th>
-                  <th scope="col">外部 AI 自助接入</th>
+                  <th scope="col"><span className="admin-dcr-heading">外部 AI 自助接入</span></th>
                   <th scope="col">操作</th>
                 </tr>
               </thead>
@@ -797,8 +1002,9 @@ export function AdminServiceOidcManager({
                         </div>
                       </td>
                       <td>
-                        <Badge color={policyMeta.color}>{policyMeta.label}</Badge>
+                        <Badge className="admin-policy-badge" color={policyMeta.color}>{policyMeta.label}</Badge>
                       </td>
+                      <td>{renderUsageCell(entry.serviceId)}</td>
                       <td>
                         <div className="admin-origin-stack">
                           {entryHref && originText ? (
@@ -817,7 +1023,7 @@ export function AdminServiceOidcManager({
                       <td>
                         {entry.allowDcr ? (
                           <div className="admin-dcr-stack">
-                            <Badge color="info">公开 PKCE DCR</Badge>
+                            <span className="admin-dcr-label">公开 PKCE DCR</span>
                             {entry.dcrAllowedRedirectHosts.length > 0 ? (
                               <div className="admin-host-list">
                                 {entry.dcrAllowedRedirectHosts.map((host) => (
@@ -834,6 +1040,9 @@ export function AdminServiceOidcManager({
                       </td>
                       <td>
                         <div className="runtime-row-actions">
+                          <Button disabled={busy} onClick={() => openUsageDrawer(entry)} size="sm" variant="outline">
+                            <BarChart3 aria-hidden size={14} />使用明细
+                          </Button>
                           <Button disabled={busy} onClick={() => openEditServiceModal(entry)} size="sm" variant="outline">编辑</Button>
                           {!entry.enabled ? (
                             <Button color="primary" disabled={busy} onClick={() => void handleQuickEnableService(entry)} size="sm" variant="outline">
@@ -889,6 +1098,10 @@ export function AdminServiceOidcManager({
                     <div><dt>配置来源</dt><dd><Badge color={sourceMeta.color}>{sourceMeta.label}</Badge></dd></div>
                     <div><dt>准入策略</dt><dd><Badge color={policyMeta.color}>{policyMeta.label}</Badge></dd></div>
                     <div className="operator-object-card__wide">
+                      <dt>{`近 ${usageWindowDays} 天使用`}</dt>
+                      <dd>{renderUsageCell(entry.serviceId)}</dd>
+                    </div>
+                    <div className="operator-object-card__wide">
                       <dt>服务入口 / Audience</dt>
                       <dd>
                         {entryHref && originText ? (
@@ -909,6 +1122,9 @@ export function AdminServiceOidcManager({
                     </div>
                   </dl>
                   <div className="operator-card-actions">
+                    <Button disabled={busy} onClick={() => openUsageDrawer(entry)} size="sm" variant="outline">
+                      <BarChart3 aria-hidden size={14} />使用明细
+                    </Button>
                     <Button disabled={busy} onClick={() => openEditServiceModal(entry)} size="sm" variant="outline">编辑</Button>
                     {!entry.enabled ? (
                       <Button color="primary" disabled={busy} onClick={() => void handleQuickEnableService(entry)} size="sm" variant="outline">
@@ -1140,6 +1356,230 @@ export function AdminServiceOidcManager({
         </div>
       )}
 
+      {drawerServiceId ? (
+        <>
+          <div aria-hidden="true" className="unifi-drawer-backdrop" onClick={() => setDrawerServiceId("")} />
+          <aside
+            aria-label={`使用明细 · ${drawerServiceTitle}`}
+            className="unifi-drawer unifi-drawer--wide admin-usage-drawer"
+            role="dialog"
+          >
+            <header className="unifi-drawer__header">
+              <div className="admin-usage-drawer__title">
+                <h3>{`使用明细 · ${drawerServiceTitle}`}</h3>
+                <div className="admin-service-meta-row">
+                  <code>{drawerServiceId}</code>
+                  {drawerService ? (
+                    <Badge color={presentAdmissionMode(drawerService.admissionMode).color}>
+                      {presentAdmissionMode(drawerService.admissionMode).label}
+                    </Badge>
+                  ) : null}
+                  <small>{`统计窗口：近 ${usageWindowDays} 天（Asia/Shanghai 自然日）`}</small>
+                </div>
+              </div>
+              <Button
+                aria-label="关闭使用明细"
+                color="secondary"
+                onClick={() => setDrawerServiceId("")}
+                size="sm"
+                uniform
+                variant="ghost"
+              >
+                <X aria-hidden size={18} />
+              </Button>
+            </header>
+
+            <div className="unifi-drawer__body">
+              <div className="admin-usage-drawer__kpis">
+                <div className="admin-usage-drawer__kpi">
+                  <span>当前已授权</span>
+                  <strong>{formatCount(drawerSummary?.entitledUserCount ?? usagePage?.unusedTotal ?? 0)}</strong>
+                </div>
+                <div className="admin-usage-drawer__kpi">
+                  <span>{`近 ${usageWindowDays} 天实际使用`}</span>
+                  <strong>{formatCount(usagePage?.activeTotal ?? drawerSummary?.activeUserCount ?? 0)}</strong>
+                </div>
+                <div className="admin-usage-drawer__kpi">
+                  <span>仅授权未使用</span>
+                  <strong>{formatCount(usagePage?.unusedTotal ?? drawerSummary?.entitledUnusedCount ?? 0)}</strong>
+                </div>
+                <div className="admin-usage-drawer__kpi">
+                  <span>累计登录 / 授权</span>
+                  <strong>{formatCount(drawerSummary?.totalAuthEvents ?? 0)}</strong>
+                </div>
+              </div>
+
+              <div className="admin-usage-drawer__controls">
+                <div className="admin-usage-drawer__row">
+                  <SegmentedControl<ServiceUsageFilter>
+                    ariaLabel="使用状态筛选"
+                    onChange={setUsageFilter}
+                    options={[
+                      { value: "all", label: `全部 (${formatCount(usagePage?.allTotal ?? 0)})` },
+                      { value: "active", label: `实际使用 (${formatCount(usagePage?.activeTotal ?? 0)})` },
+                      { value: "unused", label: `仅授权未使用 (${formatCount(usagePage?.unusedTotal ?? 0)})` }
+                    ]}
+                    value={usageFilter}
+                  />
+                  <Checkbox
+                    checked={usageHideTest}
+                    label="隐藏测试/其他账号"
+                    onChange={setUsageHideTest}
+                  />
+                </div>
+                <div className="admin-usage-drawer__filters">
+                  <Select
+                    ariaLabel="商业分组过滤"
+                    label="商业分组"
+                    onChange={setUsageSegment}
+                    options={[
+                      { value: "all", label: "全部分组" },
+                      { value: "external_commercial", label: "OPL Cloud 客户" },
+                      { value: "internal_staff", label: "内部用户" },
+                      { value: "other", label: "其他" }
+                    ]}
+                    value={usageSegment}
+                  />
+                  <form
+                    className="operator-accounts-search"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      setUsageSearchCommitted(usageSearchInput.trim());
+                    }}
+                  >
+                    <input
+                      aria-label="搜索使用明细用户"
+                      onChange={(event) => {
+                        const val = event.currentTarget.value;
+                        setUsageSearchInput(val);
+                        if (!val && usageSearchCommitted) setUsageSearchCommitted("");
+                      }}
+                      placeholder="搜索邮箱、显示名或用户 ID"
+                      type="search"
+                      value={usageSearchInput}
+                    />
+                    <Button className="operator-accounts-search__submit" size="sm" type="submit" variant="outline">
+                      搜索
+                    </Button>
+                  </form>
+                  <Button
+                    busy={usageLoading}
+                    onClick={() => void loadDrawerUsers()}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    <RefreshCw aria-hidden size={14} />刷新明细
+                  </Button>
+                </div>
+              </div>
+
+              {usageError ? <Alert color="danger" description={usageError} title="使用明细操作未成功" /> : null}
+
+              {usageLoading && !usagePage ? (
+                <div className="source-loading" role="status"><span className="spinner" />正在汇总用户授权与活跃明细…</div>
+              ) : !usagePage || usagePage.items.length === 0 ? (
+                <div className="empty-panel">当前筛选条件下暂无匹配的已授权或活跃用户。</div>
+              ) : (
+                <div className="table-wrap admin-usage-users-table" role="region" aria-label="服务使用明细列表" tabIndex={0}>
+                  <table className="ops-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">用户 / 分组</th>
+                        <th scope="col">授权状态</th>
+                        <th scope="col">活跃天数 / 频次</th>
+                        <th scope="col">活跃时长</th>
+                        <th scope="col">最近使用</th>
+                        <th scope="col">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {usagePage.items.map((user) => {
+                        const sourceBadge = presentEntitlementSource(user.entitlementSource);
+                        const clientDur = formatUsageDurationCompact(user.clientActiveSeconds);
+                        const hostDur = formatUsageDurationCompact(user.hostOnlineSeconds);
+                        const durationParts: string[] = [];
+                        if (clientDur) durationParts.push(`客户端 ${clientDur}`);
+                        if (hostDur) durationParts.push(`宿主 ${hostDur}`);
+                        const rowBusy = usageAccessBusyActorId === user.actorId;
+                        return (
+                          <tr key={user.actorId}>
+                            <td>
+                              <div className="admin-usage-user-cell">
+                                <strong>{user.displayName || user.email || `#${user.actorId}`}</strong>
+                                <small>{user.email ? `${user.email} · #${user.actorId}` : `#${user.actorId}`}</small>
+                                <div className="admin-service-meta-row">
+                                  <Badge color={segmentTone(user.segment as "external_commercial" | "internal_staff" | "other")}>
+                                    {segmentLabel(user.segment as "external_commercial" | "internal_staff" | "other")}
+                                  </Badge>
+                                  {user.role === "admin" ? <span className="admin-inline-tag">role: admin</span> : null}
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <Badge color={sourceBadge.color}>{sourceBadge.label}</Badge>
+                            </td>
+                            <td>
+                              {user.authEvents > 0 || user.activeDays > 0 ? (
+                                <div className="admin-usage-stack">
+                                  <strong>{`${formatCount(user.authEvents)} 次（${formatCount(Math.max(user.activeDays, 1))} 天）`}</strong>
+                                  <small>{`登录 ${formatCount(user.oidcLogins)} · 续期 ${formatCount(user.oidcRefreshes)} · 令牌 ${formatCount(user.grantIssues)}`}</small>
+                                </div>
+                              ) : (
+                                <span className="admin-muted-cell">0 次</span>
+                              )}
+                            </td>
+                            <td>
+                              {durationParts.length > 0 ? (
+                                <span>{durationParts.join(" · ")}</span>
+                              ) : (
+                                <span className="admin-muted-cell">—</span>
+                              )}
+                            </td>
+                            <td>
+                              {user.lastUsedAt ? (
+                                <span>{formatDate(user.lastUsedAt, true)}</span>
+                              ) : (
+                                <span className="admin-muted-cell">无记录</span>
+                              )}
+                            </td>
+                            <td>
+                              {user.entitled ? (
+                                <Button
+                                  busy={rowBusy}
+                                  color="danger"
+                                  disabled={Boolean(usageAccessBusyActorId)}
+                                  onClick={() => void handleToggleUsageUserAccess(user, false)}
+                                  size="sm"
+                                  variant="outline"
+                                >
+                                  撤销授权
+                                </Button>
+                              ) : (
+                                <Button
+                                  busy={rowBusy}
+                                  color="primary"
+                                  disabled={Boolean(usageAccessBusyActorId)}
+                                  onClick={() => void handleToggleUsageUserAccess(user, true)}
+                                  size="sm"
+                                  variant="outline"
+                                >
+                                  授予权限
+                                </Button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </aside>
+        </>
+      ) : null}
+
       <Modal
         className="modal admin-service-modal"
         description="配置应用的基本信息、默认开放范围及外部 AI 工具自助接入白名单，保存后立即生效，无需重启。"
@@ -1205,9 +1645,9 @@ export function AdminServiceOidcManager({
                 label="默认准入模式"
                 onChange={(val) => updateServiceField("admissionMode", val)}
                 options={[
-                  { value: "active_gateway_default_with_overrides", label: "活跃账号默认开放（支持按人覆写）" },
+                  { value: "allowlist_only", label: "严格白名单（仅显式授权开放）" },
                   { value: "commercial_customer_default_with_overrides", label: "商业客户默认开放（支持按人覆写）" },
-                  { value: "allowlist_only", label: "严格白名单（仅显式授权开放）" }
+                  { value: "active_gateway_default_with_overrides", label: "活跃账号默认开放（支持按人覆写）" }
                 ]}
                 value={serviceForm.admissionMode}
               />
@@ -1220,6 +1660,16 @@ export function AdminServiceOidcManager({
                 value={serviceForm.homepageUrl}
               />
             </div>
+            {!serviceForm.editingExisting && serviceForm.admissionMode === "allowlist_only" ? (
+              <div className="admin-self-grant-callout">
+                <Checkbox
+                  checked={serviceForm.grantCallerAccess}
+                  description="在创建白名单应用时原子写入当前管理员显式授权（role: admin），避免新建后无法立即登录联调。"
+                  label="同时授权当前管理员用于开发测试"
+                  onChange={(checked) => updateServiceField("grantCallerAccess", checked)}
+                />
+              </div>
+            ) : null}
             <div className="admin-service-form-grid">
               <Select
                 label="图标键 (icon_key)"

@@ -1013,6 +1013,11 @@ export interface OperatorServiceEntitlementDTO {
   reason?: string;
   updatedBy?: string;
   updatedAt?: string;
+  usage30dAuthEvents?: number;
+  usage30dActiveDays?: number;
+  usage30dClientActiveSeconds?: number;
+  usage30dHostOnlineSeconds?: number;
+  lastUsedAt?: string;
 }
 
 export type OperatorAccountSegment = "external_commercial" | "internal_staff" | "other" | "sandbox_test" | "unclassified";

@@ -61,6 +61,11 @@ Git history preserves chronological migration logs.
 - **Console UI & Stateless BFF (`apps/console-ui`, `apps/console-bff`)**:
   - Unified `/api/v2/*` Console surface with 3-phase concurrent `deliveryView` DAG fan-out (`apps/console-bff/internal/httpapi/delivery.go`), session/CSRF/same-origin/`Idempotency-Key` enforcement, and read-only Agent MCP (`/api/v2/mcp`).
   - Customer & Operator views cover 3-tier Serverless launch (`Air 轻享版` / `Pro 专业版` / `Ultra 智算版`, `7天 / 30天封顶`), `WorkspaceServerlessLifecyclePanel` (`关机省钱` whole-day refund preview, hot restart, cold restore, archive download), `WorkspaceSubscriptionPanel` (auto-renewal & `续费并恢复运行`), `WorkspacePlanChangeModal`, `<WalletAdjustmentModal>`, `/admin/services` runtime catalog & OIDC client management, and `DesktopCapabilitiesPage` (with non-whitelisted navigation de-emphasis), guarded by `tests/ui/ui-ssot-guard.test.ts` and Playwright suites (`test:browser:workspace-lifecycle`).
+  - Companion service onboarding defaults to `allowlist_only` with an optional
+    administrator self-grant. The service directory shows adoption and usage
+    details, and Account Inspector shows per-service activity over 30 days.
+    CloudIdentity aggregates successful grants, OIDC logins, and refreshes by
+    service and actor on the `Asia/Shanghai` calendar.
 - **Generic Agent WebUI (`webui/cloud-agent`)**: Simplified Chinese customer interface aligned with OPL Cloud visual tokens (`tokens.css`), reduced-motion accessibility, expired-session/missing-model guidance, IME composition protection, DOM-safe Markdown rendering, and explicit `consoleUrl` link gating.
 
 ## 4. Verification Scope & Open Qualification Boundaries

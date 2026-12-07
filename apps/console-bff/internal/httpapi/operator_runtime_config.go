@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -39,6 +40,7 @@ type operatorServiceCatalogInput struct {
 	DCRAllowedRedirectHosts []string       `json:"dcrAllowedRedirectHosts"`
 	Enabled                 *bool          `json:"enabled"`
 	SortOrder               *int32         `json:"sortOrder"`
+	GrantCallerAccess       *bool          `json:"grantCallerAccess"`
 	Reason                  *string        `json:"reason"`
 }
 
@@ -65,6 +67,8 @@ func (s *Server) registerOperatorServiceCatalogRoutes(mux routeRegistrar) {
 	mux.HandleFunc("POST /api/v2/operator/services", s.createOperatorServiceHandler)
 	mux.HandleFunc("PUT /api/v2/operator/services/{serviceId}", s.upsertOperatorServiceHandler)
 	mux.HandleFunc("DELETE /api/v2/operator/services/{serviceId}", s.deleteOperatorServiceHandler)
+	mux.HandleFunc("GET /api/v2/operator/services/usage-summary", s.getOperatorServicesUsageSummaryHandler)
+	mux.HandleFunc("GET /api/v2/operator/services/{serviceId}/usage-users", s.listOperatorServiceUsageUsersHandler)
 }
 
 func (s *Server) registerOperatorOIDCClientRoutes(mux routeRegistrar) {
@@ -338,6 +342,7 @@ func (s *Server) handleUpsertOperatorService(w http.ResponseWriter, r *http.Requ
 			DcrAllowedRedirectHosts: input.DCRAllowedRedirectHosts,
 			Enabled:                 enabled,
 			SortOrder:               sortOrder,
+			GrantCallerAccess:       input.GrantCallerAccess != nil && *input.GrantCallerAccess,
 			Reason:                  reason,
 		},
 	})
@@ -739,5 +744,248 @@ func (s *Server) deleteOperatorOIDCClientHandler(w http.ResponseWriter, r *http.
 		"status":      resp.GetStatus(),
 		"deleted":     resp.GetDeleted(),
 		"tombstoned":  resp.GetTombstoned(),
+	})
+}
+
+func parseOperatorServiceUsageWindowDays(raw string) (int32, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 30, true
+	}
+	n, err := strconv.Atoi(trimmed)
+	if err != nil {
+		return 0, false
+	}
+	switch n {
+	case 7, 30, 90, 180:
+		return int32(n), true
+	default:
+		return 0, false
+	}
+}
+
+func serializeOperatorServiceUsageSummaryItem(item *api.OperatorServiceUsageSummaryItem) map[string]any {
+	var lastUsed any
+	if item.GetLastUsedAt() != nil {
+		lastUsed = item.GetLastUsedAt().AsTime().UTC().Format(time.RFC3339)
+	}
+	return map[string]any{
+		"serviceId":                item.GetServiceId(),
+		"entitledUserCount":        item.GetEntitledUserCount(),
+		"activeUserCount":          item.GetActiveUserCount(),
+		"entitledUnusedCount":      item.GetEntitledUnusedCount(),
+		"totalAuthEvents":          item.GetTotalAuthEvents(),
+		"totalSessions":            item.GetTotalSessions(),
+		"totalClientActiveSeconds": item.GetTotalClientActiveSeconds(),
+		"totalHostOnlineSeconds":   item.GetTotalHostOnlineSeconds(),
+		"lastUsedAt":               lastUsed,
+		"hasDurationTelemetry":     item.GetHasDurationTelemetry(),
+	}
+}
+
+func serializeOperatorServiceUsageUserItem(item *api.OperatorServiceUsageUserItem) map[string]any {
+	var firstUsed, lastUsed any
+	if item.GetFirstUsedAt() != nil {
+		firstUsed = item.GetFirstUsedAt().AsTime().UTC().Format(time.RFC3339)
+	}
+	if item.GetLastUsedAt() != nil {
+		lastUsed = item.GetLastUsedAt().AsTime().UTC().Format(time.RFC3339)
+	}
+	return map[string]any{
+		"actorId":             item.GetActorId(),
+		"email":               item.GetEmail(),
+		"displayName":         item.GetDisplayName(),
+		"segment":             item.GetSegment(),
+		"accountStatus":       item.GetAccountStatus(),
+		"entitled":            item.GetEntitled(),
+		"entitlementSource":   item.GetEntitlementSource(),
+		"role":                item.GetRole(),
+		"activeDays":          item.GetActiveDays(),
+		"authEvents":          item.GetAuthEvents(),
+		"grantIssues":         item.GetGrantIssues(),
+		"oidcLogins":          item.GetOidcLogins(),
+		"oidcRefreshes":       item.GetOidcRefreshes(),
+		"sessionCount":        item.GetSessionCount(),
+		"clientActiveSeconds": item.GetClientActiveSeconds(),
+		"hostOnlineSeconds":   item.GetHostOnlineSeconds(),
+		"firstUsedAt":         firstUsed,
+		"lastUsedAt":          lastUsed,
+	}
+}
+
+func (s *Server) getOperatorServicesUsageSummaryHandler(w http.ResponseWriter, r *http.Request) {
+	publisherRequestID(r)
+	w.Header().Set("Cache-Control", "private, no-store")
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" || (r.Header.Get("Origin") != "" && !s.sameOrigin(r)) {
+		writePublisherError(w, r, http.StatusForbidden, "origin_rejected", "cross-site request rejected")
+		return
+	}
+	caller, err := RequireSession(r.Context(), s.identity, r)
+	if err != nil {
+		writePublisherIdentityError(w, r, err)
+		return
+	}
+	caller.Session = proto.Clone(caller.Session).(*api.Session)
+	caller.Session.TenantId = nil
+	if s.tenant == nil {
+		writeOwnerCallFailure(w, r, status.Error(codes.Unavailable, "Tenant owner is not configured"))
+		return
+	}
+	for k := range r.URL.Query() {
+		if k != "windowDays" {
+			writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "unsupported query parameter")
+			return
+		}
+	}
+	windowDays, ok := parseOperatorServiceUsageWindowDays(r.URL.Query().Get("windowDays"))
+	if !ok {
+		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "windowDays must be 7, 30, 90 or 180")
+		return
+	}
+	ctx := WithCaller(r.Context(), caller, r.Header.Get(requestIDHeader))
+	call := clients.CallContext(ctx)
+	if err := RequireAuthorizedAction(ctx, s.identity, caller, owneridentity.Tenant,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETOPERATORSERVICESUSAGESUMMARY,
+		&api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM},
+		call.GetRequestId()); err != nil {
+		writePublisherIdentityError(w, r, err)
+		return
+	}
+	resp, err := s.tenant.GetOperatorServicesUsageSummary(ctx, &api.GetOperatorServicesUsageSummaryRpcRequest{
+		Context:    clients.CallContext(ctx),
+		WindowDays: windowDays,
+	})
+	if err != nil {
+		writeOwnerCallFailure(w, r, err)
+		return
+	}
+	items := make([]map[string]any, 0, len(resp.GetItems()))
+	for _, item := range resp.GetItems() {
+		items = append(items, serializeOperatorServiceUsageSummaryItem(item))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"windowDays": resp.GetWindowDays(),
+		"items":      items,
+	})
+}
+
+func (s *Server) listOperatorServiceUsageUsersHandler(w http.ResponseWriter, r *http.Request) {
+	publisherRequestID(r)
+	w.Header().Set("Cache-Control", "private, no-store")
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" || (r.Header.Get("Origin") != "" && !s.sameOrigin(r)) {
+		writePublisherError(w, r, http.StatusForbidden, "origin_rejected", "cross-site request rejected")
+		return
+	}
+	serviceID := strings.TrimSpace(r.PathValue("serviceId"))
+	if !operatorServiceIDPattern.MatchString(serviceID) || serviceID != r.PathValue("serviceId") {
+		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "a valid serviceId path parameter is required")
+		return
+	}
+	caller, err := RequireSession(r.Context(), s.identity, r)
+	if err != nil {
+		writePublisherIdentityError(w, r, err)
+		return
+	}
+	caller.Session = proto.Clone(caller.Session).(*api.Session)
+	caller.Session.TenantId = nil
+	if s.tenant == nil {
+		writeOwnerCallFailure(w, r, status.Error(codes.Unavailable, "Tenant owner is not configured"))
+		return
+	}
+	q := r.URL.Query()
+	for k := range q {
+		switch k {
+		case "windowDays", "usageFilter", "segment", "hideTestAccounts", "search", "page", "pageSize":
+		default:
+			writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "unsupported query parameter")
+			return
+		}
+	}
+	windowDays, ok := parseOperatorServiceUsageWindowDays(q.Get("windowDays"))
+	if !ok {
+		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "windowDays must be 7, 30, 90 or 180")
+		return
+	}
+	usageFilter := strings.TrimSpace(q.Get("usageFilter"))
+	if usageFilter == "" {
+		usageFilter = "all"
+	}
+	switch usageFilter {
+	case "all", "active", "unused":
+	default:
+		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "usageFilter must be all, active or unused")
+		return
+	}
+	hideTestAccounts := false
+	switch strings.ToLower(strings.TrimSpace(q.Get("hideTestAccounts"))) {
+	case "", "false", "0":
+		hideTestAccounts = false
+	case "true", "1":
+		hideTestAccounts = true
+	default:
+		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "hideTestAccounts must be a boolean")
+		return
+	}
+	page := 1
+	if rawPage := strings.TrimSpace(q.Get("page")); rawPage != "" {
+		parsedPage, parseErr := strconv.Atoi(rawPage)
+		if parseErr != nil || parsedPage < 1 {
+			writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "page must be >= 1")
+			return
+		}
+		page = parsedPage
+	}
+	pageSize := 50
+	if rawSize := strings.TrimSpace(q.Get("pageSize")); rawSize != "" {
+		parsedSize, parseErr := strconv.Atoi(rawSize)
+		if parseErr != nil || parsedSize < 1 || parsedSize > 50 {
+			writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "pageSize must be between 1 and 50")
+			return
+		}
+		pageSize = parsedSize
+	}
+	search := strings.TrimSpace(q.Get("search"))
+	if utf8.RuneCountInString(search) > 100 {
+		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "search must be at most 100 characters")
+		return
+	}
+	ctx := WithCaller(r.Context(), caller, r.Header.Get(requestIDHeader))
+	call := clients.CallContext(ctx)
+	if err := RequireAuthorizedAction(ctx, s.identity, caller, owneridentity.Tenant,
+		api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORSERVICEUSAGEUSERS,
+		&api.AuthorizationResource{Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_PLATFORM, Id: proto.String(serviceID)},
+		call.GetRequestId()); err != nil {
+		writePublisherIdentityError(w, r, err)
+		return
+	}
+	resp, err := s.tenant.ListOperatorServiceUsageUsers(ctx, &api.ListOperatorServiceUsageUsersRpcRequest{
+		Context:          clients.CallContext(ctx),
+		ServiceId:        serviceID,
+		WindowDays:       windowDays,
+		UsageFilter:      usageFilter,
+		Segment:          strings.TrimSpace(q.Get("segment")),
+		HideTestAccounts: hideTestAccounts,
+		Search:           search,
+		Page:             int32(page),
+		PageSize:         int32(pageSize),
+	})
+	if err != nil {
+		writeOwnerCallFailure(w, r, err)
+		return
+	}
+	items := make([]map[string]any, 0, len(resp.GetItems()))
+	for _, item := range resp.GetItems() {
+		items = append(items, serializeOperatorServiceUsageUserItem(item))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"serviceId":   resp.GetServiceId(),
+		"windowDays":  resp.GetWindowDays(),
+		"total":       resp.GetTotal(),
+		"page":        resp.GetPage(),
+		"pageSize":    resp.GetPageSize(),
+		"activeTotal": resp.GetActiveTotal(),
+		"unusedTotal": resp.GetUnusedTotal(),
+		"allTotal":    resp.GetAllTotal(),
+		"items":       items,
 	})
 }

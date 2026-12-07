@@ -2461,6 +2461,11 @@ message ServiceEntitlementReadback {
  bool show_in_console = 19;
  bool allow_dcr = 20;
  int32 sort_order = 21;
+ optional int64 usage_30d_auth_events = 22;
+ optional int64 usage_30d_active_days = 23;
+ optional int64 usage_30d_client_active_seconds = 24;
+ optional int64 usage_30d_host_online_seconds = 25;
+ optional google.protobuf.Timestamp last_used_at = 26;
 }
 
 message ServiceEntitlementList {
@@ -2512,6 +2517,7 @@ message UpsertServiceCatalogEntryRequest {
  bool enabled = 13;
  int32 sort_order = 14;
  string reason = 15;
+ bool grant_caller_access = 16;
 }
 
 message UpsertServiceCatalogEntryRpcRequest {
@@ -2528,6 +2534,74 @@ message ServiceCatalogEntryCommand {
 
 message DeleteServiceCatalogEntryRequest {
  string reason = 1;
+}
+
+message GetOperatorServicesUsageSummaryRpcRequest {
+ CallContext context = 1;
+ int32 window_days = 2;
+}
+
+message OperatorServiceUsageSummaryItem {
+ string service_id = 1;
+ int64 entitled_user_count = 2;
+ int64 active_user_count = 3;
+ int64 entitled_unused_count = 4;
+ int64 total_auth_events = 5;
+ int64 total_sessions = 6;
+ int64 total_client_active_seconds = 7;
+ int64 total_host_online_seconds = 8;
+ optional google.protobuf.Timestamp last_used_at = 9;
+ bool has_duration_telemetry = 10;
+}
+
+message OperatorServicesUsageSummaryResponse {
+ int32 window_days = 1;
+ repeated OperatorServiceUsageSummaryItem items = 2;
+}
+
+message ListOperatorServiceUsageUsersRpcRequest {
+ CallContext context = 1;
+ string service_id = 2;
+ int32 window_days = 3;
+ string usage_filter = 4;
+ string segment = 5;
+ bool hide_test_accounts = 6;
+ string search = 7;
+ int32 page = 8;
+ int32 page_size = 9;
+}
+
+message OperatorServiceUsageUserItem {
+ string actor_id = 1;
+ string email = 2;
+ string display_name = 3;
+ string segment = 4;
+ string account_status = 5;
+ bool entitled = 6;
+ string entitlement_source = 7;
+ string role = 8;
+ int64 active_days = 9;
+ int64 auth_events = 10;
+ int64 grant_issues = 11;
+ int64 oidc_logins = 12;
+ int64 oidc_refreshes = 13;
+ int64 session_count = 14;
+ int64 client_active_seconds = 15;
+ int64 host_online_seconds = 16;
+ optional google.protobuf.Timestamp first_used_at = 17;
+ optional google.protobuf.Timestamp last_used_at = 18;
+}
+
+message OperatorServiceUsageUsersPage {
+ string service_id = 1;
+ int32 window_days = 2;
+ int64 total = 3;
+ int32 page = 4;
+ int32 page_size = 5;
+ int64 active_total = 6;
+ int64 unused_total = 7;
+ int64 all_total = 8;
+ repeated OperatorServiceUsageUserItem items = 9;
 }
 
 message DeleteServiceCatalogEntryRpcRequest {
@@ -3340,6 +3414,8 @@ service TenantProductService {
  rpc ListServiceCatalog(ListServiceCatalogRpcRequest) returns (ServiceCatalogList);
  rpc UpsertServiceCatalogEntry(UpsertServiceCatalogEntryRpcRequest) returns (ServiceCatalogEntryCommand);
  rpc DeleteServiceCatalogEntry(DeleteServiceCatalogEntryRpcRequest) returns (DeleteServiceCatalogEntryCommand);
+ rpc GetOperatorServicesUsageSummary(GetOperatorServicesUsageSummaryRpcRequest) returns (OperatorServicesUsageSummaryResponse);
+ rpc ListOperatorServiceUsageUsers(ListOperatorServiceUsageUsersRpcRequest) returns (OperatorServiceUsageUsersPage);
  rpc ListOIDCClients(ListOIDCClientsRpcRequest) returns (OIDCClientList);
  rpc UpsertOIDCClient(UpsertOIDCClientRpcRequest) returns (UpsertOIDCClientCommand);
  rpc RotateOIDCClientSecret(RotateOIDCClientSecretRpcRequest) returns (UpsertOIDCClientCommand);
@@ -4899,6 +4975,8 @@ AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES = 153;
  AUTHORIZATION_ACTION_ENUM_DELETENOTIFICATIONEMAIL = 250;
  AUTHORIZATION_ACTION_ENUM_UPSERTCLIENTPUSHDEVICE = 251;
  AUTHORIZATION_ACTION_ENUM_DELETECLIENTPUSHDEVICE = 252;
+ AUTHORIZATION_ACTION_ENUM_GETOPERATORSERVICESUSAGESUMMARY = 253;
+ AUTHORIZATION_ACTION_ENUM_LISTOPERATORSERVICEUSAGEUSERS = 254;
 }
 
 enum ServiceIdentityEnum {

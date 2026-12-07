@@ -134,6 +134,8 @@ var actions = map[api.AuthorizationActionEnum]actionPolicy{
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_CREATEOPERATORSERVICE:                  {api.OwnerEnum_OWNER_ENUM_TENANT, []string{"platform_admin"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPSERTOPERATORSERVICE:                  {api.OwnerEnum_OWNER_ENUM_TENANT, []string{"platform_admin"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DELETEOPERATORSERVICE:                  {api.OwnerEnum_OWNER_ENUM_TENANT, []string{"platform_admin"}},
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETOPERATORSERVICESUSAGESUMMARY:        {api.OwnerEnum_OWNER_ENUM_TENANT, []string{"platform_admin"}},
+	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORSERVICEUSAGEUSERS:          {api.OwnerEnum_OWNER_ENUM_TENANT, []string{"platform_admin"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORFEATURES:                   {api.OwnerEnum_OWNER_ENUM_TENANT, []string{"platform_admin"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_UPSERTOPERATORFEATURE:                  {api.OwnerEnum_OWNER_ENUM_TENANT, []string{"platform_admin"}},
 	api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DELETEOPERATORFEATUREOVERRIDE:          {api.OwnerEnum_OWNER_ENUM_TENANT, []string{"platform_admin"}},

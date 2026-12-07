@@ -750,6 +750,7 @@ func (s *Service) IssueServiceGrant(ctx context.Context, r *api.IssueServiceGran
 	if structErr != nil {
 		return nil, status.Error(codes.Internal, "failed to encode service limits")
 	}
+	s.recordServiceGrantIssued(serviceID, actorID, now)
 	return &api.ServiceGrantResponse{
 		ActorId:    actorID,
 		Email:      user.Email,
@@ -1292,6 +1293,11 @@ func (s *Service) evaluateServiceEntitlements(ctx context.Context, rawIDs []stri
 			}
 			populateServiceEntitlementPresentation(readback, entry)
 			items = append(items, readback)
+		}
+	}
+	if includeAdminMetadata {
+		if usageErr := s.populateEntitlementReadbackUsage30d(ctx, unique, items); usageErr != nil {
+			return nil, usageErr
 		}
 	}
 	return &api.ServiceEntitlementList{Items: items}, nil

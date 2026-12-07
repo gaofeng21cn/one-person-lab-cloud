@@ -17,6 +17,10 @@ import (
 	"opl-cloud/services/internal/ownerservice"
 )
 
+type closerFunc func() error
+
+func (f closerFunc) Close() error { return f() }
+
 // Run executes the Gateway Integration & CloudIdentity deployment unit until ctx is canceled.
 func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 	config, e := ownerservice.LoadConfig(env.Env, ownerservice.OwnerTenant, ":8187")
@@ -152,6 +156,21 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 			return err
 		}
 		if err := s.ConfigureNotificationEmailFromEnv(env.Env); err != nil {
+			return err
+		}
+		telemetryCtx, cancelTelemetry := context.WithCancel(ctx)
+		telemetryDone := make(chan struct{})
+		go func() {
+			defer close(telemetryDone)
+			s.RunServiceUsageTelemetry(telemetryCtx)
+		}()
+		if err := server.TrackCloser(closerFunc(func() error {
+			cancelTelemetry()
+			<-telemetryDone
+			return nil
+		})); err != nil {
+			cancelTelemetry()
+			<-telemetryDone
 			return err
 		}
 		if fabricAddr, fabricToken := strings.TrimSpace(env.Env("OPL_FABRIC_ADDR")), strings.TrimSpace(env.Env("OPL_FABRIC_TOKEN")); fabricAddr != "" && fabricToken != "" {

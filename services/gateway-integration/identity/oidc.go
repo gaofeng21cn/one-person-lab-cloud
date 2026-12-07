@@ -875,21 +875,21 @@ func oidcScopeSet(raw string) map[string]struct{} {
 	return out
 }
 
-func (p *OIDCProvider) exchangeOIDCRefreshToken(ctx context.Context, r *api.ExchangeOIDCCodeRpcRequest, client OIDCClientConfig) (*api.ExchangeOIDCCodeResponse, error) {
+func (p *OIDCProvider) exchangeOIDCRefreshToken(ctx context.Context, r *api.ExchangeOIDCCodeRpcRequest, client OIDCClientConfig) (*api.ExchangeOIDCCodeResponse, int64, error) {
 	rawRefreshToken := strings.TrimSpace(r.GetRefreshToken())
 	if rawRefreshToken == "" {
-		return nil, status.Error(codes.InvalidArgument, "invalid_request")
+		return nil, 0, status.Error(codes.InvalidArgument, "invalid_request")
 	}
 	now := time.Now().UTC()
 	refreshRec, consumed, err := p.backend.ConsumeRefreshToken(ctx, hash(rawRefreshToken), now)
 	if err != nil {
-		return nil, status.Error(codes.Unavailable, "failed to consume refresh token")
+		return nil, 0, status.Error(codes.Unavailable, "failed to consume refresh token")
 	}
 	if !consumed {
-		return nil, status.Error(codes.PermissionDenied, "invalid_grant")
+		return nil, 0, status.Error(codes.PermissionDenied, "invalid_grant")
 	}
 	if refreshRec.ClientID != client.ClientID {
-		return nil, status.Error(codes.PermissionDenied, "invalid_grant")
+		return nil, 0, status.Error(codes.PermissionDenied, "invalid_grant")
 	}
 
 	refreshScopes := strings.Fields(refreshRec.Scope)
@@ -899,17 +899,17 @@ func (p *OIDCProvider) exchangeOIDCRefreshToken(ctx context.Context, r *api.Exch
 		clientScopes := oidcScopeSet(strings.Join(client.Scopes, " "))
 		for _, item := range strings.Fields(requestedScope) {
 			if _, granted := grantedScopes[item]; !granted {
-				return nil, status.Error(codes.InvalidArgument, "invalid_request")
+				return nil, 0, status.Error(codes.InvalidArgument, "invalid_request")
 			}
 			if _, allowed := clientScopes[item]; !allowed {
-				return nil, status.Error(codes.InvalidArgument, "invalid_request")
+				return nil, 0, status.Error(codes.InvalidArgument, "invalid_request")
 			}
 			if !slices.Contains(effectiveScopes, item) {
 				effectiveScopes = append(effectiveScopes, item)
 			}
 		}
 		if len(effectiveScopes) == 0 {
-			return nil, status.Error(codes.InvalidArgument, "invalid_request")
+			return nil, 0, status.Error(codes.InvalidArgument, "invalid_request")
 		}
 	} else {
 		effectiveScopes = slices.Clone(refreshScopes)
@@ -918,21 +918,21 @@ func (p *OIDCProvider) exchangeOIDCRefreshToken(ctx context.Context, r *api.Exch
 
 	profile, role, limits, err := p.resolveOIDCSubject(ctx, refreshRec.ActorID, client, now)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	rawAccessToken, err := p.issueOIDCAccessToken(ctx, now, client, profile.ActorID, scope)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	rawNewRefreshToken, err := p.issueOIDCRefreshToken(ctx, now, client, profile.ActorID, scope, refreshRec.FamilyID)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	var idToken string
 	if slices.Contains(strings.Fields(scope), "openid") {
 		idToken, err = p.issueOIDCIDToken(now, client, profile, role, limits, "", scope)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
 	return &api.ExchangeOIDCCodeResponse{
@@ -942,7 +942,7 @@ func (p *OIDCProvider) exchangeOIDCRefreshToken(ctx context.Context, r *api.Exch
 		IdToken:      idToken,
 		Scope:        scope,
 		RefreshToken: rawNewRefreshToken,
-	}, nil
+	}, profile.ActorID, nil
 }
 
 // ExchangeOIDCCode atomically consumes a single-use authorization code or
@@ -969,9 +969,12 @@ func (s *Service) ExchangeOIDCCode(ctx context.Context, r *api.ExchangeOIDCCodeR
 		return nil, err
 	}
 	if grantType == "refresh_token" {
-		resp, exErr := p.exchangeOIDCRefreshToken(ctx, r, client)
+		resp, refreshedActorID, exErr := p.exchangeOIDCRefreshToken(ctx, r, client)
 		if exErr == nil {
 			s.touchOIDCClientUsage(ctx, client, now)
+			if client.ServiceID != "" && refreshedActorID > 0 {
+				s.recordServiceOIDCRefresh(client.ServiceID, strconv.FormatInt(refreshedActorID, 10), now)
+			}
 		}
 		return resp, exErr
 	}
@@ -1033,6 +1036,9 @@ func (s *Service) ExchangeOIDCCode(ctx context.Context, r *api.ExchangeOIDCCodeR
 	}
 
 	s.touchOIDCClientUsage(ctx, client, now)
+	if client.ServiceID != "" && profile.ActorID > 0 {
+		s.recordServiceOIDCLogin(client.ServiceID, strconv.FormatInt(profile.ActorID, 10), now)
+	}
 	return &api.ExchangeOIDCCodeResponse{
 		AccessToken:  rawAccessToken,
 		TokenType:    "Bearer",

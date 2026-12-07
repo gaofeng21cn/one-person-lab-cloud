@@ -83,6 +83,7 @@ cannot yet follow is an explicit roadmap gap, not a competing SSOT.
 - [Console UI design audit and UniFi UX plan](./product/console-ui-design-audit-and-unifi-ux-plan.md)
 - [Workspace identity and external SaaS boundary](./workspace-identity-and-external-saas-boundary.md)
 - [Runtime configuration decoupling & self-service OAuth 2.1](./runtime-configuration-and-decoupling.md)
+- [Service usage telemetry & centralized governance](./service-usage-telemetry-and-governance.md)
 - [Documentation lifecycle policy](./policies/docs-lifecycle-policy.md)
 - [Development worktree policy](./policies/development-worktree-policy.md)
 
@@ -99,3 +100,4 @@ cannot yet follow is an explicit roadmap gap, not a competing SSOT.
 - [`software-package-entitlements.md`](./software-package-entitlements.md): per-subject Cloud entitlement governance and controlled delivery for restricted Software Center packages.
 - [`service-entitlements-and-discovery.md`](./service-entitlements-and-discovery.md): unified per-subject companion-service entitlements (`tenant.service_entitlements`), instance service catalog dispatch, and short-lived Ed25519 `service-grant` discovery protocol.
 - [`runtime-configuration-and-decoupling.md`](./runtime-configuration-and-decoupling.md): phased target architecture for DB-backed runtime service catalog, OIDC client registry, controlled RFC 7591 DCR self-service onboarding, and UI/config decoupling.
+- [`service-usage-telemetry-and-governance.md`](./service-usage-telemetry-and-governance.md): phased plan for per-service/per-actor adoption, frequency and duration telemetry (`tenant.service_usage_daily`), fail-closed service onboarding defaults, and removing static app-side allowlists.

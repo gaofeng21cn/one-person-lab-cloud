@@ -2578,6 +2578,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/operator/services/usage-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read aggregated adoption, frequency, and duration telemetry across companion services */
+        get: operations["getOperatorServicesUsageSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/operator/services/{serviceId}/usage-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List per-user entitlement and actual usage breakdown for one companion service */
+        get: operations["listOperatorServiceUsageUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/runtime/features": {
         parameters: {
             query?: never;
@@ -3042,7 +3076,59 @@ export interface components {
             dcrAllowedRedirectHosts?: string[];
             enabled?: boolean;
             sortOrder?: number;
+            grantCallerAccess?: boolean;
             reason: string;
+        };
+        OperatorServiceUsageSummaryItem: {
+            serviceId: string;
+            entitledUserCount: number;
+            activeUserCount: number;
+            entitledUnusedCount: number;
+            totalAuthEvents: number;
+            totalSessions: number;
+            totalClientActiveSeconds: number;
+            totalHostOnlineSeconds: number;
+            /** Format: date-time */
+            lastUsedAt?: string | null;
+            hasDurationTelemetry: boolean;
+        };
+        OperatorServicesUsageSummaryResponse: {
+            windowDays: number;
+            items: components["schemas"]["OperatorServiceUsageSummaryItem"][];
+        };
+        OperatorServiceUsageUserItem: {
+            actorId: string;
+            email: string;
+            displayName: string;
+            segment: string;
+            accountStatus: string;
+            entitled: boolean;
+            /** @enum {string} */
+            entitlementSource: "explicit_enabled" | "default_enabled" | "explicit_disabled" | "not_entitled";
+            role: string;
+            activeDays: number;
+            authEvents: number;
+            grantIssues: number;
+            oidcLogins: number;
+            oidcRefreshes: number;
+            sessionCount: number;
+            clientActiveSeconds: number;
+            hostOnlineSeconds: number;
+            /** Format: date-time */
+            firstUsedAt?: string | null;
+            /** Format: date-time */
+            lastUsedAt?: string | null;
+        };
+        OperatorServiceUsageUsersPage: {
+            serviceId: string;
+            windowDays: number;
+            total: number;
+            page: number;
+            pageSize: number;
+            activeTotal: number;
+            unusedTotal: number;
+            allTotal: number;
+            items: components["schemas"]["OperatorServiceUsageUserItem"][];
         };
         OperatorServiceCatalogCommandResponse: {
             operationId: components["schemas"]["OpaqueId"];
@@ -5535,7 +5621,7 @@ export interface components {
             pageSize: number;
         };
         /** @enum {string} */
-        AuthorizationAction: "acceptInvitation" | "acquireReference" | "activateRoute" | "adjustTenantWallet" | "adoptWorkspace" | "appendPlanChangeEvidence" | "appendReceipt" | "archiveNamespace" | "archivePackage" | "bindManagedSecret" | "bindReference" | "bindTenantWallet" | "cancelAcceptedObligation" | "cancelPlanChange" | "chargeAcceptedObligation" | "chargePlanChangeSupplement" | "claimNextPeriodObligation" | "closeoutAcceptedObligation" | "completeAcceptedObligation" | "completeUpload" | "createBuild" | "createComputePlan" | "createGatewayKey" | "createNamespace" | "createPackage" | "createPricePolicyVersion" | "createPublisherNamespace" | "createQuote" | "createRefundPolicyVersion" | "createRetentionPolicyVersion" | "createStoragePlan" | "createTenant" | "createUpload" | "createUploadPart" | "createWorkspace" | "deleteAcceptedResources" | "deleteCapabilityVersion" | "deleteTenant" | "deleteWorkspace" | "executeScheduledPlanChange" | "fenceRouteEpoch" | "getAdminTenant" | "getBuild" | "getBuildRuntimePolicy" | "getCapabilityVersion" | "getDeployment" | "getLoginContext" | "getOperation" | "getPackage" | "getPackageVersion" | "getPlanChange" | "getQuote" | "getReceipt" | "getWorkspaceFinancialReceipt" | "getSession" | "getSelfUserExternalBinding" | "getSubscription" | "getTenant" | "getTenantAssetCustody" | "getTenantLifecycleOperation" | "getTenantWallet" | "getUpload" | "getWallet" | "getWorkspace" | "getWorkspaceAccess" | "getWorkspaceDeletion" | "getWorkspaceModels" | "inviteMember" | "issueAcceptedOperationGrant" | "listAdminOperations" | "listAdminAnnouncements" | "listAnnouncements" | "listAuditEvents" | "listBuildLogs" | "listBuilds" | "listCapabilityVersions" | "listComputePlans" | "listDeployments" | "listGatewayKeys" | "listInvitations" | "listMembers" | "listModels" | "listNamespaces" | "listPackageVersions" | "listPackages" | "listPlanChanges" | "listPricePolicyVersions" | "listPublisherNamespaces" | "listQualifications" | "listReceipts" | "listRechargeRecords" | "listRefundPolicyVersions" | "listRetentionPolicyVersions" | "listRuntimeVersions" | "listStoragePlans" | "listTenants" | "getUsageSummary" | "listUsage" | "listWebuiVersions" | "listWorkspaceTransactions" | "getWorkspaceTransactionTrend" | "listWorkspaces" | "listOperatorWorkspaces" | "getOperatorWorkspace" | "readOperatorResources" | "listOperatorDeployments" | "getOperatorWorkspaceAccess" | "login" | "logout" | "markAnnouncementRead" | "publishAnnouncement" | "observeResources" | "observeRoute" | "provisionAcceptedResources" | "publishOfficialPackage" | "readApplicationCredentials" | "readApprovedPlanTransition" | "readArtifact" | "readAuthorizationContext" | "readClaimUsage" | "readNextPeriodObligation" | "readOwnerCommit" | "readRenewalConsent" | "readSubscriptionPlanState" | "readWalletAction" | "readWalletAdjustment" | "reconcileOperation" | "reenableTenant" | "refundConfirmedDeletion" | "refundPlanChangeCompensation" | "refundSupplementOnDeletion" | "registerRuntimeVersion" | "registerWebuiVersion" | "releaseReference" | "removeMember" | "renewAcceptedResources" | "renewWorkspace" | "reserveRuntime" | "resizeAcceptedResources" | "resizeWorkspace" | "resolveBuildInput" | "resolvePublisherContract" | "restoreTenant" | "resumeTenantWorkspaces" | "retireRuntime" | "retryBuild" | "revealGatewayKey" | "revealWorkspaceApplicationCredentials" | "revokeGatewayKey" | "revokeInvitation" | "revokePublisherNamespace" | "rollbackRoute" | "rollbackWorkspace" | "setBuildRuntimePolicy" | "setComputePlanAvailability" | "setRuntimeVersionStatus" | "setStoragePlanAvailability" | "setWebuiVersionStatus" | "suspendTenant" | "updateMemberRole" | "updateNamespace" | "updatePackage" | "updateRenewalSettings" | "updateWorkspaceModels" | "updateWorkspaceVersion" | "withdrawAnnouncement" | "readExecutionPlan" | "restoreAfterResourceChange" | "debitScheduledPeriod" | "readPlanChangeFailure" | "listPersonalGatewayKeys" | "getPersonalGatewayKey" | "listPersonalGatewayGroups" | "listPersonalGatewayKeyUsage" | "getPersonalGatewayKeyUsageSummary" | "listPersonalGatewayUsage" | "getPersonalGatewayUsageSummary" | "createPersonalGatewayKey" | "updatePersonalGatewayKey" | "revealPersonalGatewayKey" | "revokePersonalGatewayKey" | "setWorkspacePurchaseEligibility" | "listOperatorAccounts" | "setAccountClassification" | "batchSetAccountClassifications" | "enrollGatewayAccount" | "setPlatformAdmin" | "setServiceEntitlement" | "issueServiceGrant" | "getServiceGrantJWKS" | "setLinkRelayEntitlement" | "seedActiveGatewayLinkRelayEntitlements" | "getLinkRelayEntitlement" | "setPackageEntitlement" | "listOperatorSoftwarePackages" | "listSoftwareEntitlements" | "downloadSoftwarePackage" | "listTenantTransactions" | "getTenantTransactionTrend" | "listCallerServiceEntitlements" | "suspendTenantWorkspaces" | "deleteTenantWorkspaces" | "suspendAcceptedResources" | "resumeAcceptedResources" | "refundRenewalFailure" | "reviveWorkspace" | "stopWorkspace" | "startWorkspace" | "archiveWorkspace" | "restoreWorkspace" | "getArchiveDownloadLink" | "preflightFabricCapacity" | "stopFabricResources" | "startFabricResources" | "archiveFabricResources" | "restoreFabricResources" | "getFabricArchiveDownloadUrl" | "drainServeDelivery" | "restoreServeDelivery" | "refundStoppedWorkspace" | "provisionOperatorAccount" | "listOperatorServices" | "createOperatorService" | "upsertOperatorService" | "deleteOperatorService" | "listOperatorOidcClients" | "createOperatorOidcClient" | "upsertOperatorOidcClient" | "rotateOperatorOidcClientSecret" | "deleteOperatorOidcClient" | "registerOidcClient" | "getRuntimeFeatures" | "listOperatorFeatures" | "upsertOperatorFeature" | "deleteOperatorFeatureOverride" | "listPersonalGatewayUsageMonths" | "exportPersonalGatewayUsage" | "listOperatorUserUsageMonths" | "exportOperatorUserUsage" | "beginPasskeyLogin" | "finishPasskeyLogin" | "listPasskeys" | "beginPasskeyRegistration" | "finishPasskeyRegistration" | "deletePasskey" | "getNotificationEmail" | "startNotificationEmailVerification" | "confirmNotificationEmailVerification" | "deleteNotificationEmail" | "upsertClientPushDevice" | "deleteClientPushDevice";
+        AuthorizationAction: "acceptInvitation" | "acquireReference" | "activateRoute" | "adjustTenantWallet" | "adoptWorkspace" | "appendPlanChangeEvidence" | "appendReceipt" | "archiveNamespace" | "archivePackage" | "bindManagedSecret" | "bindReference" | "bindTenantWallet" | "cancelAcceptedObligation" | "cancelPlanChange" | "chargeAcceptedObligation" | "chargePlanChangeSupplement" | "claimNextPeriodObligation" | "closeoutAcceptedObligation" | "completeAcceptedObligation" | "completeUpload" | "createBuild" | "createComputePlan" | "createGatewayKey" | "createNamespace" | "createPackage" | "createPricePolicyVersion" | "createPublisherNamespace" | "createQuote" | "createRefundPolicyVersion" | "createRetentionPolicyVersion" | "createStoragePlan" | "createTenant" | "createUpload" | "createUploadPart" | "createWorkspace" | "deleteAcceptedResources" | "deleteCapabilityVersion" | "deleteTenant" | "deleteWorkspace" | "executeScheduledPlanChange" | "fenceRouteEpoch" | "getAdminTenant" | "getBuild" | "getBuildRuntimePolicy" | "getCapabilityVersion" | "getDeployment" | "getLoginContext" | "getOperation" | "getPackage" | "getPackageVersion" | "getPlanChange" | "getQuote" | "getReceipt" | "getWorkspaceFinancialReceipt" | "getSession" | "getSelfUserExternalBinding" | "getSubscription" | "getTenant" | "getTenantAssetCustody" | "getTenantLifecycleOperation" | "getTenantWallet" | "getUpload" | "getWallet" | "getWorkspace" | "getWorkspaceAccess" | "getWorkspaceDeletion" | "getWorkspaceModels" | "inviteMember" | "issueAcceptedOperationGrant" | "listAdminOperations" | "listAdminAnnouncements" | "listAnnouncements" | "listAuditEvents" | "listBuildLogs" | "listBuilds" | "listCapabilityVersions" | "listComputePlans" | "listDeployments" | "listGatewayKeys" | "listInvitations" | "listMembers" | "listModels" | "listNamespaces" | "listPackageVersions" | "listPackages" | "listPlanChanges" | "listPricePolicyVersions" | "listPublisherNamespaces" | "listQualifications" | "listReceipts" | "listRechargeRecords" | "listRefundPolicyVersions" | "listRetentionPolicyVersions" | "listRuntimeVersions" | "listStoragePlans" | "listTenants" | "getUsageSummary" | "listUsage" | "listWebuiVersions" | "listWorkspaceTransactions" | "getWorkspaceTransactionTrend" | "listWorkspaces" | "listOperatorWorkspaces" | "getOperatorWorkspace" | "readOperatorResources" | "listOperatorDeployments" | "getOperatorWorkspaceAccess" | "login" | "logout" | "markAnnouncementRead" | "publishAnnouncement" | "observeResources" | "observeRoute" | "provisionAcceptedResources" | "publishOfficialPackage" | "readApplicationCredentials" | "readApprovedPlanTransition" | "readArtifact" | "readAuthorizationContext" | "readClaimUsage" | "readNextPeriodObligation" | "readOwnerCommit" | "readRenewalConsent" | "readSubscriptionPlanState" | "readWalletAction" | "readWalletAdjustment" | "reconcileOperation" | "reenableTenant" | "refundConfirmedDeletion" | "refundPlanChangeCompensation" | "refundSupplementOnDeletion" | "registerRuntimeVersion" | "registerWebuiVersion" | "releaseReference" | "removeMember" | "renewAcceptedResources" | "renewWorkspace" | "reserveRuntime" | "resizeAcceptedResources" | "resizeWorkspace" | "resolveBuildInput" | "resolvePublisherContract" | "restoreTenant" | "resumeTenantWorkspaces" | "retireRuntime" | "retryBuild" | "revealGatewayKey" | "revealWorkspaceApplicationCredentials" | "revokeGatewayKey" | "revokeInvitation" | "revokePublisherNamespace" | "rollbackRoute" | "rollbackWorkspace" | "setBuildRuntimePolicy" | "setComputePlanAvailability" | "setRuntimeVersionStatus" | "setStoragePlanAvailability" | "setWebuiVersionStatus" | "suspendTenant" | "updateMemberRole" | "updateNamespace" | "updatePackage" | "updateRenewalSettings" | "updateWorkspaceModels" | "updateWorkspaceVersion" | "withdrawAnnouncement" | "readExecutionPlan" | "restoreAfterResourceChange" | "debitScheduledPeriod" | "readPlanChangeFailure" | "listPersonalGatewayKeys" | "getPersonalGatewayKey" | "listPersonalGatewayGroups" | "listPersonalGatewayKeyUsage" | "getPersonalGatewayKeyUsageSummary" | "listPersonalGatewayUsage" | "getPersonalGatewayUsageSummary" | "createPersonalGatewayKey" | "updatePersonalGatewayKey" | "revealPersonalGatewayKey" | "revokePersonalGatewayKey" | "setWorkspacePurchaseEligibility" | "listOperatorAccounts" | "setAccountClassification" | "batchSetAccountClassifications" | "enrollGatewayAccount" | "setPlatformAdmin" | "setServiceEntitlement" | "issueServiceGrant" | "getServiceGrantJWKS" | "setLinkRelayEntitlement" | "seedActiveGatewayLinkRelayEntitlements" | "getLinkRelayEntitlement" | "setPackageEntitlement" | "listOperatorSoftwarePackages" | "listSoftwareEntitlements" | "downloadSoftwarePackage" | "listTenantTransactions" | "getTenantTransactionTrend" | "listCallerServiceEntitlements" | "suspendTenantWorkspaces" | "deleteTenantWorkspaces" | "suspendAcceptedResources" | "resumeAcceptedResources" | "refundRenewalFailure" | "reviveWorkspace" | "stopWorkspace" | "startWorkspace" | "archiveWorkspace" | "restoreWorkspace" | "getArchiveDownloadLink" | "preflightFabricCapacity" | "stopFabricResources" | "startFabricResources" | "archiveFabricResources" | "restoreFabricResources" | "getFabricArchiveDownloadUrl" | "drainServeDelivery" | "restoreServeDelivery" | "refundStoppedWorkspace" | "provisionOperatorAccount" | "listOperatorServices" | "createOperatorService" | "upsertOperatorService" | "deleteOperatorService" | "listOperatorOidcClients" | "createOperatorOidcClient" | "upsertOperatorOidcClient" | "rotateOperatorOidcClientSecret" | "deleteOperatorOidcClient" | "registerOidcClient" | "getRuntimeFeatures" | "listOperatorFeatures" | "upsertOperatorFeature" | "deleteOperatorFeatureOverride" | "listPersonalGatewayUsageMonths" | "exportPersonalGatewayUsage" | "listOperatorUserUsageMonths" | "exportOperatorUserUsage" | "beginPasskeyLogin" | "finishPasskeyLogin" | "listPasskeys" | "beginPasskeyRegistration" | "finishPasskeyRegistration" | "deletePasskey" | "getNotificationEmail" | "startNotificationEmailVerification" | "confirmNotificationEmailVerification" | "deleteNotificationEmail" | "upsertClientPushDevice" | "deleteClientPushDevice" | "getOperatorServicesUsageSummary" | "listOperatorServiceUsageUsers";
         /** @enum {string} */
         ServiceIdentity: "console_bff" | "capability" | "build" | "workspace" | "runtime_control" | "fabric" | "gateway_integration" | "resource_catalog" | "ledger";
         WorkspaceApplicationExecution: {
@@ -11997,6 +12083,67 @@ export interface operations {
             403: components["responses"]["ErrorResponse"];
             404: components["responses"]["ErrorResponse"];
             409: components["responses"]["ErrorResponse"];
+            503: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOperatorServicesUsageSummary: {
+        parameters: {
+            query?: {
+                windowDays?: 7 | 30 | 90 | 180;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per-service adoption and usage summary for the selected window */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorServicesUsageSummaryResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            503: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOperatorServiceUsageUsers: {
+        parameters: {
+            query?: {
+                windowDays?: 7 | 30 | 90 | 180;
+                usageFilter?: "all" | "active" | "unused";
+                segment?: string;
+                hideTestAccounts?: boolean;
+                search?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                serviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated per-user entitlement and usage breakdown for the service */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorServiceUsageUsersPage"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
             503: components["responses"]["ErrorResponse"];
         };
     };

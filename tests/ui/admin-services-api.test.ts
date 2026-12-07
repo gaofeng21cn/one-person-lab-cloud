@@ -9,9 +9,13 @@ import {
   deleteOperatorOidcClient,
   deleteOperatorService,
   formatDynamicServiceLabel,
+  formatUsageDurationCompact,
+  getOperatorServicesUsageSummary,
   listOperatorOidcClients,
+  listOperatorServiceUsageUsers,
   listOperatorServices,
   rotateOperatorOidcClientSecret,
+  setOperatorServiceAccountAccess,
   upsertOperatorOidcClient,
   upsertOperatorService
 } from "../../apps/console-ui/src/api/admin-services-api.ts";
@@ -33,7 +37,16 @@ test("formatDynamicServiceLabel prefers explicit displayName, normalizes brand c
   assert.equal(formatDynamicServiceLabel(""), "未命名服务");
 });
 
-test("Operator service catalog and OIDC client API routes hit canonical BFF endpoints with CSRF and Idempotency-Key", async (t) => {
+test("formatUsageDurationCompact formats seconds into compact human durations", () => {
+  assert.equal(formatUsageDurationCompact(0), "");
+  assert.equal(formatUsageDurationCompact(undefined), "");
+  assert.equal(formatUsageDurationCompact(45), "45s");
+  assert.equal(formatUsageDurationCompact(900), "15m");
+  assert.equal(formatUsageDurationCompact(15120), "4.2h");
+  assert.equal(formatUsageDurationCompact(36000), "10h");
+});
+
+test("Operator service catalog, usage telemetry, and OIDC client API routes hit canonical BFF endpoints with CSRF and Idempotency-Key", async (t) => {
   const calls: Array<{ path: string; method: string; csrf?: string; idem?: string; body?: unknown }> = [];
   t.mock.method(globalThis, "fetch", async (input: string, options?: RequestInit) => {
     const headers = (options?.headers || {}) as Record<string, string>;
@@ -44,6 +57,18 @@ test("Operator service catalog and OIDC client API routes hit canonical BFF endp
       idem: headers["Idempotency-Key"],
       body: typeof options?.body === "string" ? JSON.parse(options.body) : undefined
     });
+    if (String(input).startsWith("/api/v2/operator/services/usage-summary") && (options?.method || "GET") === "GET") {
+      return response({ windowDays: 90, items: [{ serviceId: "mailx_mcp", entitledUserCount: 3, activeUserCount: 1, entitledUnusedCount: 2, totalAuthEvents: 8, totalSessions: 0, totalClientActiveSeconds: 0, totalHostOnlineSeconds: 0, hasDurationTelemetry: false }] });
+    }
+    if (String(input).includes("/usage-users?") && (options?.method || "GET") === "GET") {
+      return response({ serviceId: "mailx_mcp", windowDays: 30, total: 1, page: 1, pageSize: 50, activeTotal: 1, unusedTotal: 0, allTotal: 1, items: [{ actorId: "43", email: "operator@example.test", displayName: "Operator", segment: "internal_staff", accountStatus: "active", entitled: true, entitlementSource: "explicit_enabled", role: "admin", activeDays: 2, authEvents: 5, grantIssues: 1, oidcLogins: 2, oidcRefreshes: 2, sessionCount: 0, clientActiveSeconds: 0, hostOnlineSeconds: 0 }] });
+    }
+    if (String(input).includes("/service-entitlements/") && options?.method === "POST") {
+      return response({ operationId: "op-ent-1", accountId: "43", serviceId: "mailx_mcp", status: "succeeded", enabled: false, effectiveEnabled: false, role: "user" });
+    }
+    if (String(input).includes("/link-relay-entitlement") && options?.method === "POST") {
+      return response({ operationId: "op-lr-1", accountId: "43", status: "succeeded", linkRelayEnabled: true });
+    }
     if (String(input).startsWith("/api/v2/operator/services") && (options?.method || "GET") === "GET") {
       return response({ items: [{ serviceId: "mailx_mcp", displayName: "MailX MCP", enabled: true }] });
     }
@@ -68,12 +93,28 @@ test("Operator service catalog and OIDC client API routes hit canonical BFF endp
   const svcList = await listOperatorServices(true);
   assert.equal(svcList.items.length, 1);
 
+  const usageSum = await getOperatorServicesUsageSummary(90);
+  assert.equal(usageSum.windowDays, 90);
+
+  const usageUsers = await listOperatorServiceUsageUsers("mailx_mcp", {
+    windowDays: 30,
+    usageFilter: "unused",
+    segment: "internal_staff",
+    hideTestAccounts: true,
+    search: "operator"
+  });
+  assert.equal(usageUsers.items.length, 1);
+
+  await setOperatorServiceAccountAccess("43", "mailx_mcp", false, "revoke_unused", "csrf-1", "idem-ent-1");
+  await setOperatorServiceAccountAccess("43", "link_relay", true, "grant_relay", "csrf-1", "idem-ent-2");
+
   await createOperatorService({
     serviceId: "mailx_mcp",
     displayName: "MailX MCP",
     defaultOrigin: "https://mail.example.test",
     audience: "mailx-mcp",
-    admissionMode: "active_gateway_default_with_overrides",
+    admissionMode: "allowlist_only",
+    grantCallerAccess: true,
     allowDcr: true,
     dcrAllowedRedirectHosts: ["claude.ai"],
     reason: "onboard_mailx"
@@ -119,6 +160,10 @@ test("Operator service catalog and OIDC client API routes hit canonical BFF endp
     calls.map((c) => `${c.method} ${c.path}`),
     [
       "GET /api/v2/operator/services?includeDisabled=true",
+      "GET /api/v2/operator/services/usage-summary?windowDays=90",
+      "GET /api/v2/operator/services/mailx_mcp/usage-users?windowDays=30&usageFilter=unused&segment=internal_staff&hideTestAccounts=true&search=operator&page=1&pageSize=50",
+      "POST /api/v2/operator/accounts/43/service-entitlements/mailx_mcp",
+      "POST /api/v2/operator/accounts/43/link-relay-entitlement",
       "POST /api/v2/operator/services",
       "PUT /api/v2/operator/services/mailx_mcp",
       "DELETE /api/v2/operator/services/mailx_mcp",
@@ -129,6 +174,8 @@ test("Operator service catalog and OIDC client API routes hit canonical BFF endp
       "DELETE /api/v2/operator/oidc-clients/mailx-web"
     ]
   );
+  const createSvcCall = calls.find((c) => c.method === "POST" && c.path === "/api/v2/operator/services");
+  assert.equal((createSvcCall?.body as Record<string, unknown>)?.grantCallerAccess, true);
   for (const mutating of calls.filter((c) => c.method !== "GET")) {
     assert.equal(mutating.csrf, "csrf-1");
     assert.ok(mutating.idem?.startsWith("idem-"));

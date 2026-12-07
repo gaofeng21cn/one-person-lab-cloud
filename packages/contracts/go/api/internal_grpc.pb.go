@@ -91,6 +91,8 @@ const (
 	TenantProductService_ListServiceCatalog_FullMethodName                     = "/opl.cloud.api.TenantProductService/ListServiceCatalog"
 	TenantProductService_UpsertServiceCatalogEntry_FullMethodName              = "/opl.cloud.api.TenantProductService/UpsertServiceCatalogEntry"
 	TenantProductService_DeleteServiceCatalogEntry_FullMethodName              = "/opl.cloud.api.TenantProductService/DeleteServiceCatalogEntry"
+	TenantProductService_GetOperatorServicesUsageSummary_FullMethodName        = "/opl.cloud.api.TenantProductService/GetOperatorServicesUsageSummary"
+	TenantProductService_ListOperatorServiceUsageUsers_FullMethodName          = "/opl.cloud.api.TenantProductService/ListOperatorServiceUsageUsers"
 	TenantProductService_ListOIDCClients_FullMethodName                        = "/opl.cloud.api.TenantProductService/ListOIDCClients"
 	TenantProductService_UpsertOIDCClient_FullMethodName                       = "/opl.cloud.api.TenantProductService/UpsertOIDCClient"
 	TenantProductService_RotateOIDCClientSecret_FullMethodName                 = "/opl.cloud.api.TenantProductService/RotateOIDCClientSecret"
@@ -178,6 +180,8 @@ type TenantProductServiceClient interface {
 	ListServiceCatalog(ctx context.Context, in *ListServiceCatalogRpcRequest, opts ...grpc.CallOption) (*ServiceCatalogList, error)
 	UpsertServiceCatalogEntry(ctx context.Context, in *UpsertServiceCatalogEntryRpcRequest, opts ...grpc.CallOption) (*ServiceCatalogEntryCommand, error)
 	DeleteServiceCatalogEntry(ctx context.Context, in *DeleteServiceCatalogEntryRpcRequest, opts ...grpc.CallOption) (*DeleteServiceCatalogEntryCommand, error)
+	GetOperatorServicesUsageSummary(ctx context.Context, in *GetOperatorServicesUsageSummaryRpcRequest, opts ...grpc.CallOption) (*OperatorServicesUsageSummaryResponse, error)
+	ListOperatorServiceUsageUsers(ctx context.Context, in *ListOperatorServiceUsageUsersRpcRequest, opts ...grpc.CallOption) (*OperatorServiceUsageUsersPage, error)
 	ListOIDCClients(ctx context.Context, in *ListOIDCClientsRpcRequest, opts ...grpc.CallOption) (*OIDCClientList, error)
 	UpsertOIDCClient(ctx context.Context, in *UpsertOIDCClientRpcRequest, opts ...grpc.CallOption) (*UpsertOIDCClientCommand, error)
 	RotateOIDCClientSecret(ctx context.Context, in *RotateOIDCClientSecretRpcRequest, opts ...grpc.CallOption) (*UpsertOIDCClientCommand, error)
@@ -908,6 +912,26 @@ func (c *tenantProductServiceClient) DeleteServiceCatalogEntry(ctx context.Conte
 	return out, nil
 }
 
+func (c *tenantProductServiceClient) GetOperatorServicesUsageSummary(ctx context.Context, in *GetOperatorServicesUsageSummaryRpcRequest, opts ...grpc.CallOption) (*OperatorServicesUsageSummaryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OperatorServicesUsageSummaryResponse)
+	err := c.cc.Invoke(ctx, TenantProductService_GetOperatorServicesUsageSummary_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) ListOperatorServiceUsageUsers(ctx context.Context, in *ListOperatorServiceUsageUsersRpcRequest, opts ...grpc.CallOption) (*OperatorServiceUsageUsersPage, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OperatorServiceUsageUsersPage)
+	err := c.cc.Invoke(ctx, TenantProductService_ListOperatorServiceUsageUsers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *tenantProductServiceClient) ListOIDCClients(ctx context.Context, in *ListOIDCClientsRpcRequest, opts ...grpc.CallOption) (*OIDCClientList, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(OIDCClientList)
@@ -1083,6 +1107,8 @@ type TenantProductServiceServer interface {
 	ListServiceCatalog(context.Context, *ListServiceCatalogRpcRequest) (*ServiceCatalogList, error)
 	UpsertServiceCatalogEntry(context.Context, *UpsertServiceCatalogEntryRpcRequest) (*ServiceCatalogEntryCommand, error)
 	DeleteServiceCatalogEntry(context.Context, *DeleteServiceCatalogEntryRpcRequest) (*DeleteServiceCatalogEntryCommand, error)
+	GetOperatorServicesUsageSummary(context.Context, *GetOperatorServicesUsageSummaryRpcRequest) (*OperatorServicesUsageSummaryResponse, error)
+	ListOperatorServiceUsageUsers(context.Context, *ListOperatorServiceUsageUsersRpcRequest) (*OperatorServiceUsageUsersPage, error)
 	ListOIDCClients(context.Context, *ListOIDCClientsRpcRequest) (*OIDCClientList, error)
 	UpsertOIDCClient(context.Context, *UpsertOIDCClientRpcRequest) (*UpsertOIDCClientCommand, error)
 	RotateOIDCClientSecret(context.Context, *RotateOIDCClientSecretRpcRequest) (*UpsertOIDCClientCommand, error)
@@ -1315,6 +1341,12 @@ func (UnimplementedTenantProductServiceServer) UpsertServiceCatalogEntry(context
 }
 func (UnimplementedTenantProductServiceServer) DeleteServiceCatalogEntry(context.Context, *DeleteServiceCatalogEntryRpcRequest) (*DeleteServiceCatalogEntryCommand, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteServiceCatalogEntry not implemented")
+}
+func (UnimplementedTenantProductServiceServer) GetOperatorServicesUsageSummary(context.Context, *GetOperatorServicesUsageSummaryRpcRequest) (*OperatorServicesUsageSummaryResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetOperatorServicesUsageSummary not implemented")
+}
+func (UnimplementedTenantProductServiceServer) ListOperatorServiceUsageUsers(context.Context, *ListOperatorServiceUsageUsersRpcRequest) (*OperatorServiceUsageUsersPage, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListOperatorServiceUsageUsers not implemented")
 }
 func (UnimplementedTenantProductServiceServer) ListOIDCClients(context.Context, *ListOIDCClientsRpcRequest) (*OIDCClientList, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListOIDCClients not implemented")
@@ -2645,6 +2677,42 @@ func _TenantProductService_DeleteServiceCatalogEntry_Handler(srv interface{}, ct
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TenantProductService_GetOperatorServicesUsageSummary_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetOperatorServicesUsageSummaryRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).GetOperatorServicesUsageSummary(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_GetOperatorServicesUsageSummary_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).GetOperatorServicesUsageSummary(ctx, req.(*GetOperatorServicesUsageSummaryRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_ListOperatorServiceUsageUsers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListOperatorServiceUsageUsersRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).ListOperatorServiceUsageUsers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_ListOperatorServiceUsageUsers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).ListOperatorServiceUsageUsers(ctx, req.(*ListOperatorServiceUsageUsersRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _TenantProductService_ListOIDCClients_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListOIDCClientsRpcRequest)
 	if err := dec(in); err != nil {
@@ -3115,6 +3183,14 @@ var TenantProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteServiceCatalogEntry",
 			Handler:    _TenantProductService_DeleteServiceCatalogEntry_Handler,
+		},
+		{
+			MethodName: "GetOperatorServicesUsageSummary",
+			Handler:    _TenantProductService_GetOperatorServicesUsageSummary_Handler,
+		},
+		{
+			MethodName: "ListOperatorServiceUsageUsers",
+			Handler:    _TenantProductService_ListOperatorServiceUsageUsers_Handler,
 		},
 		{
 			MethodName: "ListOIDCClients",

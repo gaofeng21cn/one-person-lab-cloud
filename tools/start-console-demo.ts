@@ -1,3 +1,5 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { createServer as createHttpServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { dirname, resolve } from "node:path";
@@ -84,13 +86,20 @@ export async function startConsoleDemoServer({ port = 5197, log = true } = {}) {
 
   const state = createConsoleFixtureState({ faultInjection: false, seedDemoData: true });
   const sessions = new Map();
+  const cacheDir = await mkdtemp(resolve(tmpdir(), "opl-console-demo-vite-"));
+  const removeCache = () => rm(cacheDir, { recursive: true, force: true });
   const vite = await createViteServer({
     root: ROOT,
+    cacheDir,
     configFile: resolve(ROOT, "vite.config.ts"),
     appType: "spa",
     logLevel: log ? "info" : "silent",
     server: { middlewareMode: true, hmr: false, proxy: {} }
+  }).catch(async (error) => {
+    await removeCache();
+    throw error;
   });
+  const closeVite = () => vite.close().finally(removeCache);
 
   const server = createHttpServer(async (request, response) => {
     try {
@@ -146,14 +155,14 @@ export async function startConsoleDemoServer({ port = 5197, log = true } = {}) {
       });
     });
   } catch (error) {
-    await vite.close();
+    await closeVite();
     throw error;
   }
 
   const address = server.address();
   if (!address || typeof address === "string") {
     server.close();
-    await vite.close();
+    await closeVite();
     throw new Error("console_demo_address_missing");
   }
   const origin = `http://${HOST}:${address.port}`;
@@ -187,7 +196,7 @@ export async function startConsoleDemoServer({ port = 5197, log = true } = {}) {
         clearTimeout(forceClose);
         server.closeAllConnections();
         sessions.clear();
-        await vite.close();
+        await closeVite();
       }
     }
   };

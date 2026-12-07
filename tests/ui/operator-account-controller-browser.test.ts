@@ -643,7 +643,12 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
         enabled: true,
         effectiveEnabled: true,
         role: "user",
-        origin: "https://netfleet.example.test"
+        origin: "https://netfleet.example.test",
+        usage30dAuthEvents: 18,
+        usage30dActiveDays: 7,
+        usage30dClientActiveSeconds: 15120,
+        usage30dHostOnlineSeconds: 0,
+        lastUsedAt: fetchedAt
       }
     ],
     gatewayIdentity: { source: "sub2api", status: "available", available: true, fetchedAt, data: { userId: "43", email: "operator@example.com", status: "active" } },
@@ -858,6 +863,8 @@ test("Cloud operator accounts list renders Gateway-only users, supports server s
     // Bootstrap root admin role switch is locked while functional capabilities remain manually toggleable, and a bound Cloud tenant allows wallet adjustments + recharge readback.
     const rootInspector = await openInspector(page, rootAdmin.email);
     await rootInspector.getByText("引导根管理员", { exact: true }).first().waitFor({ state: "visible" });
+    await rootInspector.locator('[data-service-row="netfleet_cloud"]').getByText(/近 30 天 18 次（7 天） · 客户端活跃 4\.2h/).waitFor({ state: "visible" });
+    await rootInspector.locator('[data-service-row="llm_gateway"]').getByText("已授权 · 近 30 天无使用记录", { exact: true }).waitFor({ state: "visible" });
     assert.equal(await rootInspector.getByRole("switch", { name: "平台管理员角色", exact: true }).isDisabled(), true);
     assert.equal(await rootInspector.getByRole("switch", { name: "云端 Workspace 新购权限", exact: true }).isDisabled(), false);
     assert.equal(await rootInspector.getByRole("switch", { name: "OPL Link Relay 转发准入", exact: true }).isDisabled(), false);

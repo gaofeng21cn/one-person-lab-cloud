@@ -175,6 +175,7 @@ const (
 	AuthorizationActionGetLoginContext                        AuthorizationAction = "getLoginContext"
 	AuthorizationActionGetNotificationEmail                   AuthorizationAction = "getNotificationEmail"
 	AuthorizationActionGetOperation                           AuthorizationAction = "getOperation"
+	AuthorizationActionGetOperatorServicesUsageSummary        AuthorizationAction = "getOperatorServicesUsageSummary"
 	AuthorizationActionGetOperatorWorkspace                   AuthorizationAction = "getOperatorWorkspace"
 	AuthorizationActionGetOperatorWorkspaceAccess             AuthorizationAction = "getOperatorWorkspaceAccess"
 	AuthorizationActionGetPackage                             AuthorizationAction = "getPackage"
@@ -226,6 +227,7 @@ const (
 	AuthorizationActionListOperatorDeployments                AuthorizationAction = "listOperatorDeployments"
 	AuthorizationActionListOperatorFeatures                   AuthorizationAction = "listOperatorFeatures"
 	AuthorizationActionListOperatorOidcClients                AuthorizationAction = "listOperatorOidcClients"
+	AuthorizationActionListOperatorServiceUsageUsers          AuthorizationAction = "listOperatorServiceUsageUsers"
 	AuthorizationActionListOperatorServices                   AuthorizationAction = "listOperatorServices"
 	AuthorizationActionListOperatorSoftwarePackages           AuthorizationAction = "listOperatorSoftwarePackages"
 	AuthorizationActionListOperatorUserUsageMonths            AuthorizationAction = "listOperatorUserUsageMonths"
@@ -507,6 +509,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionGetOperation:
 		return true
+	case AuthorizationActionGetOperatorServicesUsageSummary:
+		return true
 	case AuthorizationActionGetOperatorWorkspace:
 		return true
 	case AuthorizationActionGetOperatorWorkspaceAccess:
@@ -608,6 +612,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionListOperatorFeatures:
 		return true
 	case AuthorizationActionListOperatorOidcClients:
+		return true
+	case AuthorizationActionListOperatorServiceUsageUsers:
 		return true
 	case AuthorizationActionListOperatorServices:
 		return true
@@ -2527,6 +2533,30 @@ func (e OperatorFeatureEntryConfigSource) Valid() bool {
 	case OperatorFeatureEntryConfigSourceEnv:
 		return true
 	case OperatorFeatureEntryConfigSourceUnconfigured:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperatorServiceUsageUserItemEntitlementSource.
+const (
+	DefaultEnabled   OperatorServiceUsageUserItemEntitlementSource = "default_enabled"
+	ExplicitDisabled OperatorServiceUsageUserItemEntitlementSource = "explicit_disabled"
+	ExplicitEnabled  OperatorServiceUsageUserItemEntitlementSource = "explicit_enabled"
+	NotEntitled      OperatorServiceUsageUserItemEntitlementSource = "not_entitled"
+)
+
+// Valid indicates whether the value is a known member of the OperatorServiceUsageUserItemEntitlementSource enum.
+func (e OperatorServiceUsageUserItemEntitlementSource) Valid() bool {
+	switch e {
+	case DefaultEnabled:
+		return true
+	case ExplicitDisabled:
+		return true
+	case ExplicitEnabled:
+		return true
+	case NotEntitled:
 		return true
 	default:
 		return false
@@ -5472,19 +5502,88 @@ func (e ListOperatorAccounts200JSONResponseBodyDataItemsTenantStatus) Valid() bo
 
 // Defines values for ListOperatorFeaturesParamsWindowDays.
 const (
-	N180 ListOperatorFeaturesParamsWindowDays = 180
-	N30  ListOperatorFeaturesParamsWindowDays = 30
-	N90  ListOperatorFeaturesParamsWindowDays = 90
+	ListOperatorFeaturesParamsWindowDaysN180 ListOperatorFeaturesParamsWindowDays = 180
+	ListOperatorFeaturesParamsWindowDaysN30  ListOperatorFeaturesParamsWindowDays = 30
+	ListOperatorFeaturesParamsWindowDaysN90  ListOperatorFeaturesParamsWindowDays = 90
 )
 
 // Valid indicates whether the value is a known member of the ListOperatorFeaturesParamsWindowDays enum.
 func (e ListOperatorFeaturesParamsWindowDays) Valid() bool {
 	switch e {
-	case N180:
+	case ListOperatorFeaturesParamsWindowDaysN180:
 		return true
-	case N30:
+	case ListOperatorFeaturesParamsWindowDaysN30:
 		return true
-	case N90:
+	case ListOperatorFeaturesParamsWindowDaysN90:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetOperatorServicesUsageSummaryParamsWindowDays.
+const (
+	GetOperatorServicesUsageSummaryParamsWindowDaysN180 GetOperatorServicesUsageSummaryParamsWindowDays = 180
+	GetOperatorServicesUsageSummaryParamsWindowDaysN30  GetOperatorServicesUsageSummaryParamsWindowDays = 30
+	GetOperatorServicesUsageSummaryParamsWindowDaysN7   GetOperatorServicesUsageSummaryParamsWindowDays = 7
+	GetOperatorServicesUsageSummaryParamsWindowDaysN90  GetOperatorServicesUsageSummaryParamsWindowDays = 90
+)
+
+// Valid indicates whether the value is a known member of the GetOperatorServicesUsageSummaryParamsWindowDays enum.
+func (e GetOperatorServicesUsageSummaryParamsWindowDays) Valid() bool {
+	switch e {
+	case GetOperatorServicesUsageSummaryParamsWindowDaysN180:
+		return true
+	case GetOperatorServicesUsageSummaryParamsWindowDaysN30:
+		return true
+	case GetOperatorServicesUsageSummaryParamsWindowDaysN7:
+		return true
+	case GetOperatorServicesUsageSummaryParamsWindowDaysN90:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListOperatorServiceUsageUsersParamsWindowDays.
+const (
+	ListOperatorServiceUsageUsersParamsWindowDaysN180 ListOperatorServiceUsageUsersParamsWindowDays = 180
+	ListOperatorServiceUsageUsersParamsWindowDaysN30  ListOperatorServiceUsageUsersParamsWindowDays = 30
+	ListOperatorServiceUsageUsersParamsWindowDaysN7   ListOperatorServiceUsageUsersParamsWindowDays = 7
+	ListOperatorServiceUsageUsersParamsWindowDaysN90  ListOperatorServiceUsageUsersParamsWindowDays = 90
+)
+
+// Valid indicates whether the value is a known member of the ListOperatorServiceUsageUsersParamsWindowDays enum.
+func (e ListOperatorServiceUsageUsersParamsWindowDays) Valid() bool {
+	switch e {
+	case ListOperatorServiceUsageUsersParamsWindowDaysN180:
+		return true
+	case ListOperatorServiceUsageUsersParamsWindowDaysN30:
+		return true
+	case ListOperatorServiceUsageUsersParamsWindowDaysN7:
+		return true
+	case ListOperatorServiceUsageUsersParamsWindowDaysN90:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListOperatorServiceUsageUsersParamsUsageFilter.
+const (
+	ListOperatorServiceUsageUsersParamsUsageFilterActive ListOperatorServiceUsageUsersParamsUsageFilter = "active"
+	ListOperatorServiceUsageUsersParamsUsageFilterAll    ListOperatorServiceUsageUsersParamsUsageFilter = "all"
+	ListOperatorServiceUsageUsersParamsUsageFilterUnused ListOperatorServiceUsageUsersParamsUsageFilter = "unused"
+)
+
+// Valid indicates whether the value is a known member of the ListOperatorServiceUsageUsersParamsUsageFilter enum.
+func (e ListOperatorServiceUsageUsersParamsUsageFilter) Valid() bool {
+	switch e {
+	case ListOperatorServiceUsageUsersParamsUsageFilterActive:
+		return true
+	case ListOperatorServiceUsageUsersParamsUsageFilterAll:
+		return true
+	case ListOperatorServiceUsageUsersParamsUsageFilterUnused:
 		return true
 	default:
 		return false
@@ -7422,12 +7521,71 @@ type OperatorServiceCatalogUpsertRequest struct {
 	Description             *string         `json:"description,omitempty"`
 	DisplayName             *string         `json:"displayName,omitempty"`
 	Enabled                 *bool           `json:"enabled,omitempty"`
+	GrantCallerAccess       *bool           `json:"grantCallerAccess,omitempty"`
 	HomepageUrl             *string         `json:"homepageUrl,omitempty"`
 	IconKey                 *string         `json:"iconKey,omitempty"`
 	Reason                  string          `json:"reason"`
 	ServiceId               *string         `json:"serviceId,omitempty"`
 	ShowInConsole           *bool           `json:"showInConsole,omitempty"`
 	SortOrder               *int            `json:"sortOrder,omitempty"`
+}
+
+// OperatorServiceUsageSummaryItem defines model for OperatorServiceUsageSummaryItem.
+type OperatorServiceUsageSummaryItem struct {
+	ActiveUserCount          int        `json:"activeUserCount"`
+	EntitledUnusedCount      int        `json:"entitledUnusedCount"`
+	EntitledUserCount        int        `json:"entitledUserCount"`
+	HasDurationTelemetry     bool       `json:"hasDurationTelemetry"`
+	LastUsedAt               *time.Time `json:"lastUsedAt"`
+	ServiceId                string     `json:"serviceId"`
+	TotalAuthEvents          int        `json:"totalAuthEvents"`
+	TotalClientActiveSeconds int        `json:"totalClientActiveSeconds"`
+	TotalHostOnlineSeconds   int        `json:"totalHostOnlineSeconds"`
+	TotalSessions            int        `json:"totalSessions"`
+}
+
+// OperatorServiceUsageUserItem defines model for OperatorServiceUsageUserItem.
+type OperatorServiceUsageUserItem struct {
+	AccountStatus       string                                        `json:"accountStatus"`
+	ActiveDays          int                                           `json:"activeDays"`
+	ActorId             string                                        `json:"actorId"`
+	AuthEvents          int                                           `json:"authEvents"`
+	ClientActiveSeconds int                                           `json:"clientActiveSeconds"`
+	DisplayName         string                                        `json:"displayName"`
+	Email               string                                        `json:"email"`
+	Entitled            bool                                          `json:"entitled"`
+	EntitlementSource   OperatorServiceUsageUserItemEntitlementSource `json:"entitlementSource"`
+	FirstUsedAt         *time.Time                                    `json:"firstUsedAt"`
+	GrantIssues         int                                           `json:"grantIssues"`
+	HostOnlineSeconds   int                                           `json:"hostOnlineSeconds"`
+	LastUsedAt          *time.Time                                    `json:"lastUsedAt"`
+	OidcLogins          int                                           `json:"oidcLogins"`
+	OidcRefreshes       int                                           `json:"oidcRefreshes"`
+	Role                string                                        `json:"role"`
+	Segment             string                                        `json:"segment"`
+	SessionCount        int                                           `json:"sessionCount"`
+}
+
+// OperatorServiceUsageUserItemEntitlementSource defines model for OperatorServiceUsageUserItem.EntitlementSource.
+type OperatorServiceUsageUserItemEntitlementSource string
+
+// OperatorServiceUsageUsersPage defines model for OperatorServiceUsageUsersPage.
+type OperatorServiceUsageUsersPage struct {
+	ActiveTotal int                            `json:"activeTotal"`
+	AllTotal    int                            `json:"allTotal"`
+	Items       []OperatorServiceUsageUserItem `json:"items"`
+	Page        int                            `json:"page"`
+	PageSize    int                            `json:"pageSize"`
+	ServiceId   string                         `json:"serviceId"`
+	Total       int                            `json:"total"`
+	UnusedTotal int                            `json:"unusedTotal"`
+	WindowDays  int                            `json:"windowDays"`
+}
+
+// OperatorServicesUsageSummaryResponse defines model for OperatorServicesUsageSummaryResponse.
+type OperatorServicesUsageSummaryResponse struct {
+	Items      []OperatorServiceUsageSummaryItem `json:"items"`
+	WindowDays int                               `json:"windowDays"`
 }
 
 // OperatorWorkspace Workspace-owner management read; resourceSetId is an opaque reference, not a copied Fabric state.
@@ -11264,6 +11422,14 @@ type CreateOperatorServiceParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// GetOperatorServicesUsageSummaryParams defines parameters for GetOperatorServicesUsageSummary.
+type GetOperatorServicesUsageSummaryParams struct {
+	WindowDays *GetOperatorServicesUsageSummaryParamsWindowDays `form:"windowDays,omitempty" json:"windowDays,omitempty"`
+}
+
+// GetOperatorServicesUsageSummaryParamsWindowDays defines parameters for GetOperatorServicesUsageSummary.
+type GetOperatorServicesUsageSummaryParamsWindowDays int
+
 // DeleteOperatorServiceParams defines parameters for DeleteOperatorService.
 type DeleteOperatorServiceParams struct {
 	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
@@ -11275,6 +11441,23 @@ type UpsertOperatorServiceParams struct {
 	// IdempotencyKey tenant+actor+operationId作用域；相同规范化body返回同一身份；异body 409，保留覆盖业务义务。
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
+
+// ListOperatorServiceUsageUsersParams defines parameters for ListOperatorServiceUsageUsers.
+type ListOperatorServiceUsageUsersParams struct {
+	WindowDays       *ListOperatorServiceUsageUsersParamsWindowDays  `form:"windowDays,omitempty" json:"windowDays,omitempty"`
+	UsageFilter      *ListOperatorServiceUsageUsersParamsUsageFilter `form:"usageFilter,omitempty" json:"usageFilter,omitempty"`
+	Segment          *string                                         `form:"segment,omitempty" json:"segment,omitempty"`
+	HideTestAccounts *bool                                           `form:"hideTestAccounts,omitempty" json:"hideTestAccounts,omitempty"`
+	Search           *string                                         `form:"search,omitempty" json:"search,omitempty"`
+	Page             *int                                            `form:"page,omitempty" json:"page,omitempty"`
+	PageSize         *int                                            `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+}
+
+// ListOperatorServiceUsageUsersParamsWindowDays defines parameters for ListOperatorServiceUsageUsers.
+type ListOperatorServiceUsageUsersParamsWindowDays int
+
+// ListOperatorServiceUsageUsersParamsUsageFilter defines parameters for ListOperatorServiceUsageUsers.
+type ListOperatorServiceUsageUsersParamsUsageFilter string
 
 // ListOperatorWorkspacesParams defines parameters for ListOperatorWorkspaces.
 type ListOperatorWorkspacesParams struct {

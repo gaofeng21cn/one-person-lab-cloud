@@ -3380,6 +3380,22 @@ table {
   padding-top: 2px;
 }
 
+.inspector-capability-row__main {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 3px;
+}
+
+.inspector-capability-row__usage {
+  display: block;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .inspector-capability-row--compact .inspector-capability-row__copy {
   display: flex;
   flex-wrap: wrap;

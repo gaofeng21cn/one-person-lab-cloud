@@ -386,6 +386,76 @@ export async function routeCloudConsole(page: Page, options: CloudConsoleOptions
         ]
       });
     }
+    if (path === "/api/v2/operator/services/usage-summary" && method === "GET") {
+      const url = new URL(request.url());
+      const windowDays = Number(url.searchParams.get("windowDays") || "30");
+      return json({
+        windowDays,
+        items: [
+          {
+            serviceId: "llm_gateway",
+            entitledUserCount: 4,
+            activeUserCount: 3,
+            entitledUnusedCount: 1,
+            totalAuthEvents: 42,
+            totalSessions: 0,
+            totalClientActiveSeconds: 0,
+            totalHostOnlineSeconds: 0,
+            lastUsedAt: fetchedAt,
+            hasDurationTelemetry: false
+          },
+          {
+            serviceId: "mailx_web",
+            entitledUserCount: 4,
+            activeUserCount: 2,
+            entitledUnusedCount: 2,
+            totalAuthEvents: 15,
+            totalSessions: 6,
+            totalClientActiveSeconds: 7200,
+            totalHostOnlineSeconds: 0,
+            lastUsedAt: fetchedAt,
+            hasDurationTelemetry: true
+          }
+        ]
+      });
+    }
+    const usageUsersMatch = /^\/api\/v2\/operator\/services\/([^/]+)\/usage-users$/.exec(path);
+    if (usageUsersMatch && method === "GET") {
+      const url = new URL(request.url());
+      const windowDays = Number(url.searchParams.get("windowDays") || "30");
+      return json({
+        serviceId: decodeURIComponent(usageUsersMatch[1]),
+        windowDays,
+        total: 1,
+        page: 1,
+        pageSize: 50,
+        activeTotal: 1,
+        unusedTotal: 0,
+        allTotal: 1,
+        items: [
+          {
+            actorId: "user-operator",
+            email: "operator@example.com",
+            displayName: "Operator",
+            segment: "internal_staff",
+            accountStatus: "active",
+            entitled: true,
+            entitlementSource: "explicit_enabled",
+            role: "admin",
+            activeDays: 3,
+            authEvents: 9,
+            grantIssues: 2,
+            oidcLogins: 4,
+            oidcRefreshes: 3,
+            sessionCount: 2,
+            clientActiveSeconds: 3600,
+            hostOnlineSeconds: 0,
+            firstUsedAt: fetchedAt,
+            lastUsedAt: fetchedAt
+          }
+        ]
+      });
+    }
     if (path === "/api/v2/operator/oidc-clients" && method === "GET") {
       return json({
         items: [

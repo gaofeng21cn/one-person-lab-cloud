@@ -9,13 +9,14 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
-import { formatDynamicServiceLabel } from "../../api/admin-services-api.ts";
+import { formatDynamicServiceLabel, formatUsageDurationCompact } from "../../api/admin-services-api.ts";
 import { exportOperatorAccountUsageCsv, getOperatorAccountUsageMonths } from "../../api/features-api.ts";
 import { isControllerFeatureEnabled } from "../../app/feature-modules.ts";
 import type {
   EnrollableAccountSegment,
   OperatorAccountDTO,
   OperatorAccountSegment,
+  OperatorServiceEntitlementDTO,
   SourceEnvelope
 } from "../../api/dtos.ts";
 import {
@@ -86,6 +87,28 @@ function walletOperationStatusLabel(status: string) {
     rejected: "已拒绝",
     unknown: "结果待确认"
   } as Record<string, string>)[status] || status;
+}
+
+function formatServiceEntitlementUsage30d(
+  entitlement: OperatorServiceEntitlementDTO | undefined,
+  effectiveEnabled: boolean
+): string {
+  const authEvents = Number(entitlement?.usage30dAuthEvents || 0);
+  const activeDays = Number(entitlement?.usage30dActiveDays || 0);
+  const clientSec = Number(entitlement?.usage30dClientActiveSeconds || 0);
+  const hostSec = Number(entitlement?.usage30dHostOnlineSeconds || 0);
+  const lastUsedAt = entitlement?.lastUsedAt || "";
+  const hasActivity = authEvents > 0 || activeDays > 0 || clientSec > 0 || hostSec > 0 || Boolean(lastUsedAt);
+  if (hasActivity) {
+    const parts = [`近 30 天 ${formatCount(authEvents)} 次（${formatCount(Math.max(activeDays, authEvents > 0 ? 1 : 0))} 天）`];
+    const clientDur = formatUsageDurationCompact(clientSec);
+    if (clientDur) parts.push(`客户端活跃 ${clientDur}`);
+    const hostDur = formatUsageDurationCompact(hostSec);
+    if (hostDur) parts.push(`宿主在线 ${hostDur}`);
+    if (lastUsedAt) parts.push(`最近 ${formatDate(lastUsedAt, true)}`);
+    return parts.join(" · ");
+  }
+  return effectiveEnabled ? "已授权 · 近 30 天无使用记录" : "未授权 · 暂无使用记录";
 }
 
 
@@ -575,14 +598,19 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                   {!active ? <Badge color="danger">账户已停用</Badge> : null}
                 </div>
 
-                <div className="inspector-capability-row inspector-capability-row--compact">
-                  <div className="inspector-capability-row__title">
-                    <strong>OPL Gateway</strong>
-                    {gatewayEntitlement?.hasExplicitOverride ? <Badge color="info">手动覆写</Badge> : null}
-                    <InfoPopover label="OPL Gateway 权限说明" title="OPL Gateway">
-                      <p>控制 API 密钥、模型网关接入与关联服务统一身份准入。</p>
-                      <p>当前状态：{gatewayEntitlement?.hasExplicitOverride ? (gatewayEnabled ? "已手动开启" : "已手动关闭") : "活跃账号默认开启"}。</p>
-                    </InfoPopover>
+                <div className="inspector-capability-row inspector-capability-row--compact" data-service-row="llm_gateway">
+                  <div className="inspector-capability-row__main">
+                    <div className="inspector-capability-row__title">
+                      <strong>OPL Gateway</strong>
+                      {gatewayEntitlement?.hasExplicitOverride ? <Badge color="info">手动覆写</Badge> : null}
+                      <InfoPopover label="OPL Gateway 权限说明" title="OPL Gateway">
+                        <p>控制 API 密钥、模型网关接入与关联服务统一身份准入。</p>
+                        <p>当前状态：{gatewayEntitlement?.hasExplicitOverride ? (gatewayEnabled ? "已手动开启" : "已手动关闭") : "活跃账号默认开启"}。</p>
+                      </InfoPopover>
+                    </div>
+                    <small className="inspector-capability-row__usage">
+                      {formatServiceEntitlementUsage30d(gatewayEntitlement, gatewayEnabled)}
+                    </small>
                   </div>
                   <div className="inspector-capability-row__control">
                     <Switch
@@ -615,14 +643,19 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                   </div>
                 </div>
 
-                <div className="inspector-capability-row inspector-capability-row--compact">
-                  <div className="inspector-capability-row__title">
-                    <strong>OPL Link 直连</strong>
-                    {linkRemoteEntitlement?.hasExplicitOverride ? <Badge color="info">手动覆写</Badge> : null}
-                    <InfoPopover label="OPL Link 直连说明" title="OPL Link Remote（控制面与直连）">
-                      <p>控制设备登记、同账号发现与局域网 / P2P 直连协商。关闭后将同步阻断云端中转签发。</p>
-                      <p>当前状态：{linkRemoteEntitlement?.hasExplicitOverride ? (linkRemoteEnabled ? "已手动开启" : "已手动关闭") : "活跃账号默认开启"}。</p>
-                    </InfoPopover>
+                <div className="inspector-capability-row inspector-capability-row--compact" data-service-row="link_remote">
+                  <div className="inspector-capability-row__main">
+                    <div className="inspector-capability-row__title">
+                      <strong>OPL Link 直连</strong>
+                      {linkRemoteEntitlement?.hasExplicitOverride ? <Badge color="info">手动覆写</Badge> : null}
+                      <InfoPopover label="OPL Link 直连说明" title="OPL Link Remote（控制面与直连）">
+                        <p>控制设备登记、同账号发现与局域网 / P2P 直连协商。关闭后将同步阻断云端中转签发。</p>
+                        <p>当前状态：{linkRemoteEntitlement?.hasExplicitOverride ? (linkRemoteEnabled ? "已手动开启" : "已手动关闭") : "活跃账号默认开启"}。</p>
+                      </InfoPopover>
+                    </div>
+                    <small className="inspector-capability-row__usage">
+                      {formatServiceEntitlementUsage30d(linkRemoteEntitlement, linkRemoteEnabled)}
+                    </small>
                   </div>
                   <div className="inspector-capability-row__control">
                     <Switch
@@ -635,14 +668,19 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                   </div>
                 </div>
 
-                <div className="inspector-capability-row inspector-capability-row--compact">
-                  <div className="inspector-capability-row__title">
-                    <strong>OPL Link 云端中转</strong>
-                    {account.linkRelayExplicit ? <Badge color="info">手动覆写</Badge> : null}
-                    <InfoPopover label="OPL Link 云端中转说明" title="OPL Link 云端中转（Relay / TURN）">
-                      <p>控制 P2P 不可达时的服务器 TURN / WSS 流量转发与网页端远程访问。</p>
-                      <p>当前策略：{linkRelayStrategyText}。</p>
-                    </InfoPopover>
+                <div className="inspector-capability-row inspector-capability-row--compact" data-service-row="link_relay">
+                  <div className="inspector-capability-row__main">
+                    <div className="inspector-capability-row__title">
+                      <strong>OPL Link 云端中转</strong>
+                      {account.linkRelayExplicit ? <Badge color="info">手动覆写</Badge> : null}
+                      <InfoPopover label="OPL Link 云端中转说明" title="OPL Link 云端中转（Relay / TURN）">
+                        <p>控制 P2P 不可达时的服务器 TURN / WSS 流量转发与网页端远程访问。</p>
+                        <p>当前策略：{linkRelayStrategyText}。</p>
+                      </InfoPopover>
+                    </div>
+                    <small className="inspector-capability-row__usage">
+                      {formatServiceEntitlementUsage30d(serviceById.get("link_relay"), Boolean(account.linkRelayEnabled))}
+                    </small>
                   </div>
                   <div className="inspector-capability-row__control">
                     <Switch
@@ -675,14 +713,19 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                       ? (effectiveSegment === "external_commercial" ? "商业默认开启" : "非商业默认关闭")
                       : "默认开启";
                   return (
-                    <div className="inspector-capability-row inspector-capability-row--compact" key={serviceId}>
-                      <div className="inspector-capability-row__title">
-                        <strong>{title}</strong>
-                        {item?.hasExplicitOverride ? <Badge color="info">手动覆写</Badge> : null}
-                        <InfoPopover label={`${title} 权限说明`} title={title}>
-                          <p>{subtitle}</p>
-                          <p>准入策略：{modeHint}{origin ? ` · 入口 ${origin}` : ""}。</p>
-                        </InfoPopover>
+                    <div className="inspector-capability-row inspector-capability-row--compact" data-service-row={serviceId} key={serviceId}>
+                      <div className="inspector-capability-row__main">
+                        <div className="inspector-capability-row__title">
+                          <strong>{title}</strong>
+                          {item?.hasExplicitOverride ? <Badge color="info">手动覆写</Badge> : null}
+                          <InfoPopover label={`${title} 权限说明`} title={title}>
+                            <p>{subtitle}</p>
+                            <p>准入策略：{modeHint}{origin ? ` · 入口 ${origin}` : ""}。</p>
+                          </InfoPopover>
+                        </div>
+                        <small className="inspector-capability-row__usage">
+                          {formatServiceEntitlementUsage30d(item, effectiveEnabled)}
+                        </small>
                       </div>
                       <div className="inspector-capability-row__control">
                         <Switch
