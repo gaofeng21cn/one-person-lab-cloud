@@ -273,11 +273,15 @@ export function serviceEntitlementCommandSucceeded(
   command: OperatorServiceEntitlementCommandDTO,
   accountId: string,
   serviceId: string,
-  enabled: boolean
+  enabled: boolean,
+  role?: string
 ) {
+  const expectedRole = role?.trim().toLowerCase();
+  const actualRole = (command.role || "user").trim().toLowerCase();
   return accountCommandSucceeded(command, accountId)
     && command.serviceId === serviceId
-    && command.effectiveEnabled === enabled;
+    && command.effectiveEnabled === enabled
+    && (!expectedRole || actualRole === expectedRole);
 }
 
 export function platformAdminCommandSucceeded(

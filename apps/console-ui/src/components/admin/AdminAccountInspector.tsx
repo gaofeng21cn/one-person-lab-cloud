@@ -706,6 +706,8 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                       ? effectiveSegment === "external_commercial"
                       : true;
                   const effectiveEnabled = item ? item.effectiveEnabled : (active && defaultAllowed);
+                  const currentRole = (item?.role || "user").trim().toLowerCase() === "admin" ? "admin" : "user";
+                  const isServiceAdmin = effectiveEnabled && currentRole === "admin";
                   const origin = item?.origin || catalogEntry?.defaultOrigin || "";
                   const modeHint = admissionMode === "allowlist_only"
                     ? "严格白名单"
@@ -717,10 +719,12 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                       <div className="inspector-capability-row__main">
                         <div className="inspector-capability-row__title">
                           <strong>{title}</strong>
+                          {isServiceAdmin ? <Badge color="warning">管理员</Badge> : null}
                           {item?.hasExplicitOverride ? <Badge color="info">手动覆写</Badge> : null}
                           <InfoPopover label={`${title} 权限说明`} title={title}>
                             <p>{subtitle}</p>
                             <p>准入策略：{modeHint}{origin ? ` · 入口 ${origin}` : ""}。</p>
+                            <p>当前角色：{isServiceAdmin ? "管理员 (admin)" : "普通成员 (user)"}。</p>
                           </InfoPopover>
                         </div>
                         <small className="inspector-capability-row__usage">
@@ -728,6 +732,36 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                         </small>
                       </div>
                       <div className="inspector-capability-row__control">
+                        {effectiveEnabled ? (
+                          <div aria-label={`${title}角色`} className="service-role-toggle" role="group">
+                            <button
+                              aria-pressed={!isServiceAdmin}
+                              className={`service-role-toggle__btn ${!isServiceAdmin ? "is-active" : ""}`}
+                              disabled={!active || busy}
+                              onClick={() => {
+                                if (isServiceAdmin) {
+                                  void controller.operatorAccounts.setServiceEntitlement(account.accountId, serviceId, true, "user");
+                                }
+                              }}
+                              type="button"
+                            >
+                              成员
+                            </button>
+                            <button
+                              aria-pressed={isServiceAdmin}
+                              className={`service-role-toggle__btn ${isServiceAdmin ? "is-active is-admin" : ""}`}
+                              disabled={!active || busy}
+                              onClick={() => {
+                                if (!isServiceAdmin) {
+                                  void controller.operatorAccounts.setServiceEntitlement(account.accountId, serviceId, true, "admin");
+                                }
+                              }}
+                              type="button"
+                            >
+                              管理
+                            </button>
+                          </div>
+                        ) : null}
                         <Switch
                           ariaLabel={`${title}准入`}
                           busy={busy}

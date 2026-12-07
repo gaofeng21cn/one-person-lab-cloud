@@ -41,6 +41,14 @@ function makeAccountsPayload(): SourceEnvelope<OperatorAccountPageDTO> {
       status: "active",
       workspacePurchaseEnabled: true,
       linkRelayEnabled: true,
+      serviceEntitlements: [
+        { serviceId: "llm_gateway", displayName: "OPL Gateway", admissionMode: "active_gateway_default_with_overrides", hasExplicitOverride: false, enabled: true, effectiveEnabled: true, role: "user", origin: "https://gateway.medopl.com" },
+        { serviceId: "link_remote", displayName: "OPL Link 直连", admissionMode: "active_gateway_default_with_overrides", hasExplicitOverride: false, enabled: true, effectiveEnabled: true, role: "user", origin: "https://remote.medopl.com" },
+        { serviceId: "netfleet_cloud", displayName: "OPL NetFleet", admissionMode: "active_gateway_default_with_overrides", hasExplicitOverride: false, enabled: true, effectiveEnabled: true, role: "user", origin: "https://netfleet.medopl.com" },
+        { serviceId: "opl_desk", displayName: "OPL Desk", admissionMode: "active_gateway_default_with_overrides", hasExplicitOverride: false, enabled: true, effectiveEnabled: true, role: "user", origin: "https://desk.medopl.com" },
+        { serviceId: "mailx_cloud", displayName: "MailX Cloud", admissionMode: "active_gateway_default_with_overrides", hasExplicitOverride: false, enabled: true, effectiveEnabled: true, role: "user", origin: "https://mailx.medopl.com" },
+        { serviceId: "opl_status", displayName: "OPL Status", admissionMode: "allowlist_only", hasExplicitOverride: true, enabled: true, effectiveEnabled: true, role: "admin", origin: "https://status.medopl.com" }
+      ],
       tenantId: "tenant-root-01",
       walletBindingActive: true,
       gatewayIdentity: available({ userId: "1", email: "gf@fenggaolab.org", status: "active" }),
@@ -316,6 +324,16 @@ test("UniFi Admin Overview, Accounts table + 3-tab Inspector Drawer, and Resourc
           const issues: string[] = [];
           const panel = document.querySelector<HTMLElement>(".accounts-master-detail > .panel");
           const panelRight = panel ? panel.getBoundingClientRect().right : window.innerWidth;
+          for (const matrix of document.querySelectorAll<HTMLElement>(".operator-account-table .capability-icon-matrix")) {
+            const cell = matrix.closest("td");
+            if (cell) {
+              const mRect = matrix.getBoundingClientRect();
+              const cRect = cell.getBoundingClientRect();
+              if (mRect.right > cRect.right + 1) {
+                issues.push(`capability icons overflow cell (${mRect.right.toFixed(1)} > ${cRect.right.toFixed(1)})`);
+              }
+            }
+          }
           for (const btn of document.querySelectorAll<HTMLElement>(".operator-account-table td.table-actions button")) {
             const bRect = btn.getBoundingClientRect();
             if (bRect.right > panelRight + 1) {
@@ -341,10 +359,10 @@ test("UniFi Admin Overview, Accounts table + 3-tab Inspector Drawer, and Resourc
 
       assert.deepEqual(await measureDrawerBounds(page), [], `${vp.width}px gateway user Tab 1 bounds failed`);
       await drawer.getByRole("tab", { name: "余额与账本", exact: true }).click();
-      await drawer.getByText(/尚未绑定 Cloud 个人租户钱包/).waitFor({ state: "visible" });
+      await drawer.getByText(/尚未绑定.*个人租户钱包/).waitFor({ state: "visible" });
       assert.deepEqual(await measureDrawerBounds(page), [], `${vp.width}px gateway user Tab 2 bounds failed`);
       await drawer.getByRole("tab", { name: "生命周期", exact: true }).click();
-      await drawer.getByText(/尚无 Cloud 个人租户/).waitFor({ state: "visible" });
+      await drawer.getByText(/尚未创建.*个人租户/).waitFor({ state: "visible" });
       assert.deepEqual(await measureDrawerBounds(page), [], `${vp.width}px gateway user Tab 3 bounds failed`);
       await drawer.getByRole("button", { name: "关闭详情", exact: true }).click();
 
@@ -358,6 +376,12 @@ test("UniFi Admin Overview, Accounts table + 3-tab Inspector Drawer, and Resourc
       await drawer.getByRole("tab", { name: "能力与分类", exact: true }).click();
       await drawer.getByText("技术映射与来源读回", { exact: true }).click();
       assert.deepEqual(await measureDrawerBounds(page), [], `${vp.width}px active user Tab 1 tech details failed`);
+      if (vp.width >= 821) {
+        await page.locator(".operator-account-table tbody tr").filter({ hasText: "gf@fenggaolab.org" })
+          .locator(".capability-overflow-chip[data-capability-overflow]")
+          .waitFor({ state: "visible" });
+        await drawer.locator('[data-service-row="opl_status"] .service-role-toggle').waitFor({ state: "visible" });
+      }
       await drawer.getByRole("tab", { name: "余额与账本", exact: true }).click();
       await drawer.getByText("tenant-root-01", { exact: true }).first().waitFor({ state: "visible" });
       assert.deepEqual(await measureDrawerBounds(page), [], `${vp.width}px active user Tab 2 bounds failed`);

@@ -338,8 +338,10 @@ test("workspace purchase eligibility routes to the Cloud BFF", async () => {
 
 test("service entitlements route exclusively through Cloud BFF", async () => {
   const calls: string[] = [];
-  globalThis.fetch = (async (url: string | URL | Request) => {
+  const bodies: unknown[] = [];
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
     calls.push(String(url));
+    bodies.push(init?.body ? JSON.parse(String(init.body)) : null);
     return new Response(JSON.stringify({
       operationId: "op-se",
       accountId: "42",
@@ -347,11 +349,19 @@ test("service entitlements route exclusively through Cloud BFF", async () => {
       status: "succeeded",
       enabled: true,
       effectiveEnabled: true,
-      role: "user"
+      role: "admin"
     }), { status: 200, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
   await operatorApi.setOperatorServiceEntitlement("42", "netfleet_cloud", true, "operator_requested", "csrf", "key-se");
-  assert.deepEqual(calls, ["/api/v2/operator/accounts/42/service-entitlements/netfleet_cloud"]);
+  await operatorApi.setOperatorServiceEntitlement("42", "opl_status", true, "operator_requested", "csrf", "key-se-admin", "admin");
+  assert.deepEqual(calls, [
+    "/api/v2/operator/accounts/42/service-entitlements/netfleet_cloud",
+    "/api/v2/operator/accounts/42/service-entitlements/opl_status"
+  ]);
+  assert.deepEqual(bodies, [
+    { confirmationAccountId: "42", serviceId: "netfleet_cloud", enabled: true, reason: "operator_requested" },
+    { confirmationAccountId: "42", serviceId: "opl_status", enabled: true, reason: "operator_requested", role: "admin" }
+  ]);
 });
 
 test("activation uses its Cloud BFF owner", async () => {

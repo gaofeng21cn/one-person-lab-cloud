@@ -258,6 +258,9 @@ test("service entitlement commands require exact account, service, and effective
   };
 
   assert.equal(serviceEntitlementCommandSucceeded(command, "42", "netfleet_cloud", false), true);
+  assert.equal(serviceEntitlementCommandSucceeded(command, "42", "netfleet_cloud", false, "user"), true);
+  assert.equal(serviceEntitlementCommandSucceeded(command, "42", "netfleet_cloud", false, "admin"), false);
+  assert.equal(serviceEntitlementCommandSucceeded({ ...command, role: "admin" }, "42", "netfleet_cloud", false, "admin"), true);
   assert.equal(serviceEntitlementCommandSucceeded(command, "43", "netfleet_cloud", false), false);
   assert.equal(serviceEntitlementCommandSucceeded(command, "42", "link_relay", false), false);
   assert.equal(serviceEntitlementCommandSucceeded(command, "42", "netfleet_cloud", true), false);

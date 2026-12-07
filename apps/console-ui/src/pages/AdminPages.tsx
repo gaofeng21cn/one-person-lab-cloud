@@ -595,10 +595,12 @@ type AccountDialog = "provision" | "wallet" | "";
 
 function AccountCapabilityIcons({
   account,
-  serviceCatalog = []
+  serviceCatalog = [],
+  variant = "table"
 }: {
   account: OperatorAccountDTO;
   serviceCatalog?: ReadonlyArray<OperatorServiceCatalogSummaryDTO>;
+  variant?: "table" | "card";
 }) {
   const active = account.status === "active";
   const catalogById = new Map(serviceCatalog.map((entry) => [entry.serviceId, entry]));
@@ -623,69 +625,130 @@ function AccountCapabilityIcons({
         ? account.segment === "external_commercial"
         : true;
     const enabled = active && (ent ? ent.effectiveEnabled : defaultEnabled);
+    const isAdminRole = enabled && (ent?.role || "user").trim().toLowerCase() === "admin";
+    const override = Boolean(ent?.hasExplicitOverride);
+    const suffixParts = [
+      ...(isAdminRole ? ["管理员"] : []),
+      ...(override ? ["手动覆写"] : [])
+    ];
     return {
       key: serviceId,
+      label,
       icon: companionServiceIcon(ent?.iconKey || cat?.iconKey),
       enabled,
-      override: Boolean(ent?.hasExplicitOverride),
-      tip: `${label}：${enabled ? "已启用" : "已停用"}`
+      override,
+      isAdminRole,
+      detailLabel: suffixParts.length > 0 ? `${label}（${suffixParts.join(" · ")}）` : label,
+      tip: `${label}：${enabled ? (isAdminRole ? "已启用（管理员）" : "已启用") : "已停用"}`
     };
   });
 
   const slots = [
     {
       key: "gateway",
+      label: "OPL Gateway",
       icon: KeyRound,
       enabled: active && (gatewayEnt ? gatewayEnt.effectiveEnabled : true),
       override: Boolean(gatewayEnt?.hasExplicitOverride),
+      isAdminRole: false,
+      detailLabel: gatewayEnt?.hasExplicitOverride ? "OPL Gateway（手动覆写）" : "OPL Gateway",
       tip: `OPL Gateway：${active && (gatewayEnt ? gatewayEnt.effectiveEnabled : true) ? "已启用" : "已停用"}`
     },
     {
       key: "workspace",
+      label: "Workspace 新购",
       icon: Boxes,
       enabled: active && Boolean(account.workspacePurchaseEnabled),
       override: Boolean(account.workspacePurchaseExplicit),
+      isAdminRole: false,
+      detailLabel: account.workspacePurchaseExplicit ? "Workspace 新购（手动覆写）" : "Workspace 新购",
       tip: `Workspace 新购：${active && account.workspacePurchaseEnabled ? "可新购 Workspace" : "不可新购 Workspace"}`
     },
     {
       key: "link_remote",
+      label: "OPL Link 直连",
       icon: MonitorSmartphone,
       enabled: active && (linkRemoteEnt ? linkRemoteEnt.effectiveEnabled : true),
       override: Boolean(linkRemoteEnt?.hasExplicitOverride),
+      isAdminRole: false,
+      detailLabel: linkRemoteEnt?.hasExplicitOverride ? "OPL Link 直连（手动覆写）" : "OPL Link 直连",
       tip: `OPL Link 直连：${active && (linkRemoteEnt ? linkRemoteEnt.effectiveEnabled : true) ? "已启用" : "已停用"}`
     },
     {
       key: "link_relay",
+      label: "OPL Link 云端中转",
       icon: Waypoints,
       enabled: active && Boolean(account.linkRelayEnabled),
       override: Boolean(account.linkRelayExplicit),
+      isAdminRole: false,
+      detailLabel: account.linkRelayExplicit ? "OPL Link 云端中转（手动覆写）" : "OPL Link 云端中转",
       tip: `OPL Link 云端中转：${active && account.linkRelayEnabled ? "已启用" : "仅直连"}`
     },
     ...companionSlots,
     {
       key: "packages",
+      label: "私有软件白名单",
       icon: PackageCheck,
       enabled: active && activePackages.length > 0,
       override: activePackages.length > 0,
+      isAdminRole: false,
+      detailLabel: activePackages.length > 0 ? `私有软件白名单（${activePackages.join("、")}）` : "私有软件白名单",
       tip: activePackages.length > 0 ? `私有软件白名单：${activePackages.join("、")}` : "私有软件白名单：未授权"
     }
   ];
 
+  const enabledSlots = slots.filter((slot) => slot.enabled);
+  if (enabledSlots.length === 0) {
+    return (
+      <span aria-label="已开放能力：未开放" className="capability-icon-matrix" role="list">
+        <span className="capability-empty" data-capability-empty="true">未开放</span>
+      </span>
+    );
+  }
+
+  const collapseOverflow = variant === "table" && enabledSlots.length > 6;
+  const visibleSlots = collapseOverflow ? enabledSlots.slice(0, 5) : enabledSlots;
+  const hiddenSlots = collapseOverflow ? enabledSlots.slice(5) : [];
+
   return (
     <span aria-label="已开放能力" className="capability-icon-matrix" role="list">
-      {slots.map(({ key, icon: Icon, enabled, override, tip }) => (
+      {visibleSlots.map(({ key, icon: Icon, override, isAdminRole, tip }) => (
         <Tooltip compact content={tip} key={key}>
           <span
             aria-label={tip}
-            className={`capability-icon-slot ${enabled ? "is-enabled" : "is-disabled"} ${override ? "is-override" : ""}`}
+            className={`capability-icon-slot is-enabled ${override ? "is-override" : ""} ${isAdminRole ? "is-admin-role" : ""}`}
             data-capability={key}
-            data-enabled={enabled ? "true" : "false"}
+            data-enabled="true"
             role="listitem"
           >
             <Icon aria-hidden size={14} />
           </span>
         </Tooltip>
       ))}
+      {hiddenSlots.length > 0 ? (
+        <Tooltip
+          content={(
+            <div className="capability-overflow-list">
+              <strong>其余已启用能力（{hiddenSlots.length}）</strong>
+              <ul>
+                {hiddenSlots.map((slot) => (
+                  <li key={slot.key}>{slot.detailLabel}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        >
+          <button
+            aria-label={`其余 ${hiddenSlots.length} 项已启用能力：${hiddenSlots.map((slot) => slot.detailLabel).join("、")}`}
+            className="capability-overflow-chip"
+            data-capability-overflow={String(hiddenSlots.length)}
+            onClick={(event) => event.stopPropagation()}
+            type="button"
+          >
+            +{hiddenSlots.length}
+          </button>
+        </Tooltip>
+      ) : null}
     </span>
   );
 }
@@ -734,7 +797,7 @@ function OperatorAccountMobileCard({ account, serviceCatalog, checked, selected,
         </Badge>
       </header>
       <dl className="operator-object-card__facts operator-account-mobile-facts">
-        <div className="operator-object-card__wide"><dt>已开放能力</dt><dd><AccountCapabilityIcons account={account} serviceCatalog={serviceCatalog} /></dd></div>
+        <div className="operator-object-card__wide"><dt>已开放能力</dt><dd><AccountCapabilityIcons account={account} serviceCatalog={serviceCatalog} variant="card" /></dd></div>
         <div><dt>可用余额</dt><dd><AccountFact source={account.wallet}>{(wallet) => <strong>{formatUsdMicros(wallet.usdMicros)}</strong>}</AccountFact></dd></div>
         <div title="近 30 天实际消费"><dt>近 30 天 API 消费</dt><dd><AccountFact source={account.usage}>{(usage) => <strong>{formatUsdMicros(usage.totalActualCostUsdMicros)}</strong>}</AccountFact></dd></div>
       </dl>

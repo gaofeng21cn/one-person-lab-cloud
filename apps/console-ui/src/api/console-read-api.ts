@@ -600,8 +600,18 @@ export function setOperatorWorkspacePurchaseEligibility(accountId: string, enabl
   return postJson<unknown>(operatorPurchaseEligibilityRoute(accountId), { confirmationAccountId: accountId, enabled, reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorWorkspacePurchaseEligibilityCommandDTO>);
 }
 
-export function setOperatorServiceEntitlement(accountId: string, serviceId: string, enabled: boolean, reason: string, csrfToken: string, idempotencyKey: string): Promise<OperatorServiceEntitlementCommandDTO> {
-  return postJson<unknown>(operatorServiceEntitlementRoute(accountId, serviceId), { confirmationAccountId: accountId, serviceId, enabled, reason }, csrfToken, idempotencyKey).then(decodeDto<OperatorServiceEntitlementCommandDTO>);
+export function setOperatorServiceEntitlement(accountId: string, serviceId: string, enabled: boolean, reason: string, csrfToken: string, idempotencyKey: string, role?: string): Promise<OperatorServiceEntitlementCommandDTO> {
+  const payload: {
+    confirmationAccountId: string;
+    serviceId: string;
+    enabled: boolean;
+    reason: string;
+    role?: string;
+  } = { confirmationAccountId: accountId, serviceId, enabled, reason };
+  if (role?.trim()) {
+    payload.role = role.trim();
+  }
+  return postJson<unknown>(operatorServiceEntitlementRoute(accountId, serviceId), payload, csrfToken, idempotencyKey).then(decodeDto<OperatorServiceEntitlementCommandDTO>);
 }
 
 export function setOperatorPlatformAdmin(accountId: string, enabled: boolean, reason: string, csrfToken: string, idempotencyKey: string): Promise<OperatorPlatformAdminCommandDTO> {

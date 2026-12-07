@@ -85,6 +85,7 @@ interface ToggleIntent extends DisableIntent {
 interface ServiceEntitlementIntent extends DisableIntent {
   serviceId: string;
   enabled: boolean;
+  role?: string;
 }
 
 export interface OperatorAccountCapability extends OperatorAccountController {
@@ -627,17 +628,24 @@ export function useOperatorAccountController({
     return formatDynamicServiceLabel(serviceId);
   }, [accounts.value]);
 
-  const setServiceEntitlement = useCallback(async (accountId: string, serviceId: string, enabled: boolean) => {
+  const setServiceEntitlement = useCallback(async (accountId: string, serviceId: string, enabled: boolean, role?: string) => {
     const session = currentSession();
     const account = currentAccount(accountId);
     if (!session || !activeRef.current || !account) return;
     const label = serviceDisplayName(serviceId);
+    const normalizedRole = role?.trim().toLowerCase();
+    const isRoleUpdate = Boolean(normalizedRole && enabled);
+    const roleLabel = normalizedRole === "admin" ? "管理员" : "普通成员";
     const confirmed = await requestConfirm({
-      title: enabled ? `启用 ${label}` : `停用 ${label}`,
-      description: enabled
-        ? `确认为 ${account.email} 启用「${label}」权限？`
-        : `确认停用 ${account.email} 的「${label}」权限？新登录与新签发连接将立即受限。`,
-      confirmLabel: enabled ? "确认启用" : "确认停用",
+      title: isRoleUpdate
+        ? `调整 ${label} 角色为${roleLabel}`
+        : enabled ? `启用 ${label}` : `停用 ${label}`,
+      description: isRoleUpdate
+        ? `确认为 ${account.email} 将「${label}」的服务角色调整为「${roleLabel}」？下次 OIDC 登录将立即按新角色签发。`
+        : enabled
+          ? `确认为 ${account.email} 启用「${label}」权限？`
+          : `确认停用 ${account.email} 的「${label}」权限？新登录与新签发连接将立即受限。`,
+      confirmLabel: isRoleUpdate ? `设为${roleLabel}` : enabled ? "确认启用" : "确认停用",
       tone: enabled ? "primary" : "danger"
     });
     if (!confirmed) return;
@@ -647,7 +655,7 @@ export function useOperatorAccountController({
     const reason = "operator_requested";
     const intentKey = `${accountId}:${serviceId}`;
     const current = serviceEntitlementIntents.current.get(intentKey);
-    const intent = current && current.enabled === enabled && current.reason === reason
+    const intent = current && current.enabled === enabled && current.role === normalizedRole && current.reason === reason
       && sameAccountIdentity(current.identity, account)
       ? current
       : {
@@ -655,6 +663,7 @@ export function useOperatorAccountController({
           serviceId,
           identity,
           enabled,
+          ...(normalizedRole ? { role: normalizedRole } : {}),
           reason,
           idempotencyKey: `service-entitlement:${accountId}:${serviceId}:${crypto.randomUUID()}`
         };
@@ -676,17 +685,22 @@ export function useOperatorAccountController({
         enabled,
         reason,
         csrfToken,
-        intent.idempotencyKey
+        intent.idempotencyKey,
+        normalizedRole
       );
       if (accountClaims.current.get(accountId) !== claim || !requestOwnsScope(scope, userId, csrfToken)) return;
-      if (!serviceEntitlementCommandSucceeded(result, targetId, serviceId, enabled)) {
+      if (!serviceEntitlementCommandSucceeded(result, targetId, serviceId, enabled, normalizedRole)) {
         throw new Error("operator_account_service_entitlement_identity_mismatch");
       }
       const readback = await findAccountProjection(
         session,
         scope,
         (candidate) => sameAccountIdentity(intent.identity, candidate)
-          && candidate.serviceEntitlements?.some((entry) => entry.serviceId === serviceId && entry.effectiveEnabled === enabled) === true,
+          && candidate.serviceEntitlements?.some((entry) =>
+            entry.serviceId === serviceId
+            && entry.effectiveEnabled === enabled
+            && (!normalizedRole || (entry.role || "user").trim().toLowerCase() === normalizedRole)
+          ) === true,
         projectionPage
       );
       if (accountClaims.current.get(accountId) !== claim || !requestOwnsScope(scope, userId, csrfToken)) return;
@@ -695,7 +709,9 @@ export function useOperatorAccountController({
         commitPage(readback.visibleResult);
       }
       if (serviceEntitlementIntents.current.get(intentKey) === intent) serviceEntitlementIntents.current.delete(intentKey);
-      flash(enabled ? `已启用 ${label}` : `已停用 ${label}`);
+      flash(isRoleUpdate
+        ? `已将 ${label} 角色设为${roleLabel}`
+        : enabled ? `已启用 ${label}` : `已停用 ${label}`);
     } catch (error) {
       if (accountClaims.current.get(accountId) === claim && requestOwnsScope(scope, userId, csrfToken)) {
         flash(mutationError(error), "danger");
