@@ -16,7 +16,7 @@ const coldExpiryKind = "expire_workspace_archive"
 // requires an interactive action for the archive receipt and destructive
 // cleanup. Without such an authorization the worker retains the archive or
 // hot volume and exposes the pending operation for explicit continuation.
-func (s *Service) sweepServerlessRetention(ctx context.Context, now time.Time) error {
+func (s *Service) processServerlessRetention(ctx context.Context, now time.Time) (bool, error) {
 	rows, err := s.Store.DB().QueryContext(ctx, `
 		SELECT w.id,w.tenant_id,w.created_by,w.status
 		FROM workspace.workspaces w JOIN workspace.subscriptions s ON s.workspace_id=w.id
@@ -29,7 +29,7 @@ func (s *Service) sweepServerlessRetention(ctx context.Context, now time.Time) e
 		  AND o.status IN ('accepted','running','awaiting_confirmation','needs_attention'))
 		ORDER BY w.updated_at,w.id LIMIT $2`, now, lifecycleSweepLimit)
 	if err != nil {
-		return dbError(err)
+		return false, dbError(err)
 	}
 	type dueWorkspace struct{ id, tenant, actor, state string }
 	var due []dueWorkspace
@@ -37,13 +37,13 @@ func (s *Service) sweepServerlessRetention(ctx context.Context, now time.Time) e
 		var item dueWorkspace
 		if err = rows.Scan(&item.id, &item.tenant, &item.actor, &item.state); err != nil {
 			rows.Close()
-			return dbError(err)
+			return false, dbError(err)
 		}
 		due = append(due, item)
 	}
 	rows.Close()
 	if err = rows.Err(); err != nil {
-		return dbError(err)
+		return false, dbError(err)
 	}
 	var failures []error
 	for _, item := range due {
@@ -51,7 +51,7 @@ func (s *Service) sweepServerlessRetention(ctx context.Context, now time.Time) e
 			failures = append(failures, err)
 		}
 	}
-	return errors.Join(failures...)
+	return len(due) > 0, errors.Join(failures...)
 }
 
 func (s *Service) enqueueServerlessRetention(ctx context.Context, now time.Time, wid, tenant, actor, state string) error {

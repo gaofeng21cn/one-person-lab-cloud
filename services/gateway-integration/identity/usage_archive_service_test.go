@@ -292,3 +292,52 @@ func TestFeatureUsageCountsAnonymousCallsWithoutAddingActors(t *testing.T) {
 	}
 	t.Fatal("OIDC feature missing")
 }
+
+func TestFeatureUsageBatchUpsertsDistinctFeatures(t *testing.T) {
+	_, tenant, svc := gatewayProductSystem(t)
+	latest := time.Date(2026, 5, 6, 11, 0, 0, 0, time.UTC)
+	req := &api.RecordFeatureUsageBatchRpcRequest{
+		Context:    &api.CallContext{ActorId: "batch-actor"},
+		BucketDate: "2026-05-06",
+		Events: []*api.FeatureUsageEvent{
+			{FeatureKey: "oidc_provider", EventCount: 2, LastUsedAt: timestamppb.New(latest)},
+			{FeatureKey: "oidc_provider", EventCount: 99},
+			{FeatureKey: "announcements", EventCount: 3},
+			{FeatureKey: "unknown_feature", EventCount: 10},
+		},
+	}
+	if _, err := tenant.RecordFeatureUsageBatch(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	req.Events = []*api.FeatureUsageEvent{{FeatureKey: "oidc_provider", EventCount: 4, LastUsedAt: timestamppb.New(latest.Add(-time.Hour))}}
+	if _, err := tenant.RecordFeatureUsageBatch(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := svc.DB.QueryContext(t.Context(), `SELECT feature_key,event_count,last_used_at
+		FROM tenant.feature_usage_daily WHERE actor_id='batch-actor' ORDER BY feature_key`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for _, expected := range []struct {
+		key   string
+		count int64
+		last  time.Time
+	}{
+		{"announcements", 3, time.Date(2026, 5, 5, 16, 0, 0, 0, time.UTC)},
+		{"oidc_provider", 6, latest},
+	} {
+		if !rows.Next() {
+			t.Fatalf("missing %s: %v", expected.key, rows.Err())
+		}
+		var key string
+		var count int64
+		var last time.Time
+		if err := rows.Scan(&key, &count, &last); err != nil || key != expected.key || count != expected.count || !last.Equal(expected.last) {
+			t.Fatalf("read %s count=%d last=%s err=%v, expected %+v", key, count, last, err, expected)
+		}
+	}
+	if rows.Next() || rows.Err() != nil {
+		t.Fatalf("unexpected extra feature rows, err=%v", rows.Err())
+	}
+}

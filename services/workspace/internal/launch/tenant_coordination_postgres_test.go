@@ -169,7 +169,7 @@ func TestTenantWorkspaceCoordinationAndFencePostgres(t *testing.T) {
 	}
 
 	// CRITICAL FENCE TEST: background paid-period recovery worker MUST NOT auto-revive ws-active-paid.
-	if err := service.recoverRestoredWorkspaces(ctx, time.Now().UTC()); err != nil {
+	if _, err := service.recoverRestoredWorkspaces(ctx, time.Now().UTC()); err != nil {
 		t.Fatalf("recoverRestoredWorkspaces: %v", err)
 	}
 	var stAfterSweep string

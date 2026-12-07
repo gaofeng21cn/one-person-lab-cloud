@@ -297,7 +297,7 @@ func TestServerlessStopStartArchiveRestorePostgres(t *testing.T) {
 	fabric.now = fabric.now.Add(time.Hour)
 	stop("stop-2")
 	state("stopped_hot")
-	if err = s.sweepServerlessRetention(f.ctx, fabric.now.Add(24*time.Hour)); err != nil {
+	if _, err = s.processServerlessRetention(f.ctx, fabric.now.Add(24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	var queued int
@@ -387,7 +387,7 @@ func TestServerlessAutomaticRetentionArchiveAndExpiryPostgres(t *testing.T) {
 	if _, err := s.StopWorkspace(f.ctx, &api.StopWorkspaceRpcRequest{Context: call("stop-auto"), WorkspaceId: wid, Body: &api.StopWorkspaceRequest{}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.sweepServerlessRetention(f.ctx, fabric.now.Add(24*time.Hour)); err != nil {
+	if _, err := s.processServerlessRetention(f.ctx, fabric.now.Add(24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	var retOpID, authCtx string
@@ -405,7 +405,7 @@ func TestServerlessAutomaticRetentionArchiveAndExpiryPostgres(t *testing.T) {
 
 	// Advance past 90d cold expiry -> sweep fences in needs_attention without touching archive data, and download link refuses.
 	fabric.now = fabric.now.AddDate(0, 0, 91)
-	if err := s.sweepServerlessRetention(f.ctx, fabric.now); err != nil {
+	if _, err := s.processServerlessRetention(f.ctx, fabric.now); err != nil {
 		t.Fatal(err)
 	}
 	var expStatus string

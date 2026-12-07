@@ -496,3 +496,20 @@ func TestRefusedKeyCloseoutDoesNotBlockDeletionOrRefund(t *testing.T) {
 		t.Fatalf("workspace status=%q", state)
 	}
 }
+
+func TestBackgroundLifecycleSweepStartsImmediatelyAndWaitsThirtySeconds(t *testing.T) {
+	var last time.Time
+	start := time.Now()
+	if !workspaceLifecycleSweepDue(&last, start) || last != start {
+		t.Fatalf("first background sweep did not run: %s", last)
+	}
+	if workspaceLifecycleSweepDue(&last, start.Add(30*time.Second-time.Nanosecond)) || last != start {
+		t.Fatalf("background sweep ran before the 30s interval: %s", last)
+	}
+	if !workspaceLifecycleSweepDue(&last, start.Add(30*time.Second)) {
+		t.Fatal("background sweep did not run at the 30s boundary")
+	}
+	if !workspaceLifecycleSweepDue(nil, start) {
+		t.Fatal("explicit RunOnce must permit an immediate sweep")
+	}
+}

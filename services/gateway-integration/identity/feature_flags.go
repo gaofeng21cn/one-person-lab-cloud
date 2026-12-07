@@ -493,12 +493,9 @@ func (s *Service) RecordFeatureUsageBatch(ctx context.Context, r *api.RecordFeat
 		return nil, status.Error(codes.InvalidArgument, "too many feature usage events")
 	}
 	seen := map[string]bool{}
-	type event struct {
-		key    string
-		count  int64
-		lastAt time.Time
-	}
-	events := make([]event, 0, len(r.GetEvents()))
+	keys := make([]string, 0, len(r.GetEvents()))
+	counts := make([]int64, 0, len(r.GetEvents()))
+	lastUsed := make([]time.Time, 0, len(r.GetEvents()))
 	for _, item := range r.GetEvents() {
 		if item == nil || !featureKeyPattern.MatchString(item.GetFeatureKey()) {
 			continue
@@ -514,28 +511,22 @@ func (s *Service) RecordFeatureUsageBatch(ctx context.Context, r *api.RecordFeat
 			lastAt = item.GetLastUsedAt().AsTime().UTC()
 		}
 		seen[item.GetFeatureKey()] = true
-		events = append(events, event{key: item.GetFeatureKey(), count: item.GetEventCount(), lastAt: lastAt})
+		keys = append(keys, item.GetFeatureKey())
+		counts = append(counts, item.GetEventCount())
+		lastUsed = append(lastUsed, lastAt)
 	}
-	if len(events) == 0 {
+	if len(keys) == 0 {
 		return &emptypb.Empty{}, nil
 	}
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, persistence(err)
-	}
-	defer tx.Rollback()
-	for _, e := range events {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO tenant.feature_usage_daily(bucket_date,feature_key,actor_id,event_count,last_used_at)
-			VALUES($1::date,$2,$3,$4,$5)
-			ON CONFLICT (bucket_date, feature_key, actor_id) DO UPDATE SET
-				event_count = tenant.feature_usage_daily.event_count + EXCLUDED.event_count,
-				last_used_at = GREATEST(tenant.feature_usage_daily.last_used_at, EXCLUDED.last_used_at)`,
-			r.GetBucketDate(), e.key, actorID, e.count, e.lastAt); err != nil {
-			return nil, persistence(err)
-		}
-	}
-	if err := tx.Commit(); err != nil {
+	if _, err := s.DB.ExecContext(ctx, `
+		INSERT INTO tenant.feature_usage_daily(bucket_date,feature_key,actor_id,event_count,last_used_at)
+		SELECT $1::date, usage.feature_key, $5, usage.event_count, usage.last_used_at
+		FROM unnest($2::text[], $3::bigint[], $4::timestamptz[]) AS usage(feature_key,event_count,last_used_at)
+		ORDER BY usage.feature_key
+		ON CONFLICT (bucket_date, feature_key, actor_id) DO UPDATE SET
+			event_count = tenant.feature_usage_daily.event_count + EXCLUDED.event_count,
+			last_used_at = GREATEST(tenant.feature_usage_daily.last_used_at, EXCLUDED.last_used_at)`,
+		r.GetBucketDate(), keys, counts, lastUsed, actorID); err != nil {
 		return nil, persistence(err)
 	}
 	return &emptypb.Empty{}, nil

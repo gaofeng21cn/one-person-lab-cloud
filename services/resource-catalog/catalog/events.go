@@ -50,22 +50,29 @@ func (s *Service) emitPolicyChanged(ctx context.Context, tx *sql.Tx, call *api.C
 // event. A consumer that is not wired in this deployment is skipped, which
 // leaves its delivery pending rather than dropping it.
 func (s *Service) DeliverPolicyEvents(ctx context.Context) error {
+	_, err := s.deliverPolicyEvents(ctx)
+	return err
+}
+
+func (s *Service) deliverPolicyEvents(ctx context.Context) (bool, error) {
+	worked := false
 	for consumer, client := range map[string]api.DomainInboxClient{"ledger": s.Ledger} {
 		if client == nil {
 			continue
 		}
 		pending, err := s.Store.PendingDeliveries(ctx, consumer, 20)
 		if err != nil {
-			return err
+			return worked, err
 		}
 		for _, delivery := range pending {
 			event := delivery.Event
 			if event.EventType != "catalog.policy_changed.v1" {
 				continue
 			}
+			worked = true
 			payload := &api.CatalogPolicyChangedEvent{}
 			if err := protojson.Unmarshal(event.Payload, payload); err != nil {
-				return err
+				return worked, err
 			}
 			scope := "platform"
 			if event.TenantID != "" {
@@ -89,28 +96,38 @@ func (s *Service) DeliverPolicyEvents(ctx context.Context) error {
 			cancel()
 			if err != nil || ack.GetEventId() != event.ID || ack.GetConsumer() != consumer || !ack.GetCommitted() {
 				if err := s.Store.RecordDeliveryFailure(ctx, delivery.DeliveryID, "consumer_unavailable", time.Now().Add(5*time.Second)); err != nil {
-					return err
+					return worked, err
 				}
 				continue
 			}
 			if err := s.Store.AcknowledgeDelivery(ctx, consumer, event.ID); err != nil {
-				return err
+				return worked, err
 			}
 		}
 	}
-	return nil
+	return worked, nil
 }
 
 // RunPolicyDelivery polls the owner's own Outbox until the context is cancelled.
 func (s *Service) RunPolicyDelivery(ctx context.Context) {
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
+	const maxIdle = 15 * time.Second
+	delay := time.Second
+	timer := time.NewTimer(0)
+	defer timer.Stop()
 	for {
-		_ = s.DeliverPolicyEvents(ctx)
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-timer.C:
+			if ctx.Err() != nil {
+				return
+			}
 		}
+		worked, _ := s.deliverPolicyEvents(ctx)
+		if worked {
+			delay = time.Second
+		}
+		timer.Reset(delay)
+		delay = min(2*delay, maxIdle)
 	}
 }

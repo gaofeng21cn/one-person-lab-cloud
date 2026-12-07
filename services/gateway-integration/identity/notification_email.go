@@ -7,8 +7,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"net/mail"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +29,32 @@ const (
 	notificationEmailMaxWindowRequests = 5
 	notificationEmailMaxAttempts       = 5
 )
+
+type notificationEmailLimits struct {
+	actor, global int
+}
+
+func parseNotificationEmailLimit(raw string) int {
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return n
+}
+
+func (limits notificationEmailLimits) check(actorCount, globalCount int) error {
+	actorLimit, globalLimit := limits.actor, limits.global
+	if actorLimit == 0 {
+		actorLimit = 10
+	}
+	if globalLimit == 0 {
+		globalLimit = 80
+	}
+	if actorCount >= actorLimit || globalCount >= globalLimit {
+		return status.Error(codes.ResourceExhausted, "daily verification email limit reached")
+	}
+	return nil
+}
 
 func normalizeNotificationEmailAddress(raw string) (string, error) {
 	trimmed := strings.ToLower(strings.TrimSpace(raw))
@@ -152,17 +180,40 @@ func (s *Service) StartNotificationEmailVerification(ctx context.Context, r *api
 		return nil, err
 	}
 
+	code, err := generateNotificationEmailOTP()
+	if err != nil {
+		return nil, status.Error(codes.Internal, "failed to generate verification code")
+	}
+	challengeID := randomID()
+	codeHash := s.notificationEmailCodeMAC(challengeID, code)
+
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return nil, persistence(err)
+	}
+	defer tx.Rollback()
+
+	// Reserve a send under one short, cross-replica lock so concurrent actors
+	// cannot both spend the last slot. Failed sends still count as attempts.
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('tenant:notification_email_quota',0))`); err != nil {
+		return nil, persistence(err)
+	}
 	now := time.Now().UTC()
-	var recentCount int
+	var recentCount, dailyActorCount, dailyGlobalCount int
 	var latestCreatedAt sql.NullTime
-	rateErr := s.DB.QueryRowContext(ctx, `
-		SELECT COUNT(*), MAX(created_at)
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FILTER (WHERE actor_id=$1 AND created_at > $2),
+		       MAX(created_at) FILTER (WHERE actor_id=$1 AND created_at > $2),
+		       COUNT(*) FILTER (WHERE actor_id=$1),
+		       COUNT(*)
 		FROM tenant.notification_email_challenges
-		WHERE actor_id=$1 AND created_at > $2`,
-		session.GetActorId(), now.Add(-notificationEmailWindowDuration),
-	).Scan(&recentCount, &latestCreatedAt)
-	if rateErr != nil {
-		return nil, persistence(rateErr)
+		WHERE created_at > $3`,
+		session.GetActorId(), now.Add(-notificationEmailWindowDuration), now.Add(-24*time.Hour),
+	).Scan(&recentCount, &latestCreatedAt, &dailyActorCount, &dailyGlobalCount); err != nil {
+		return nil, persistence(err)
+	}
+	if err := s.notificationEmailQuota.check(dailyActorCount, dailyGlobalCount); err != nil {
+		return nil, err
 	}
 	if latestCreatedAt.Valid && now.Sub(latestCreatedAt.Time) < notificationEmailResendCooldown {
 		return nil, status.Error(codes.ResourceExhausted, "please wait before requesting another verification code")
@@ -170,21 +221,7 @@ func (s *Service) StartNotificationEmailVerification(ctx context.Context, r *api
 	if recentCount >= notificationEmailMaxWindowRequests {
 		return nil, status.Error(codes.ResourceExhausted, "too many verification code requests")
 	}
-
-	code, err := generateNotificationEmailOTP()
-	if err != nil {
-		return nil, status.Error(codes.Internal, "failed to generate verification code")
-	}
-	challengeID := randomID()
 	expiresAt := now.Add(notificationEmailChallengeTTL)
-	codeHash := s.notificationEmailCodeMAC(challengeID, code)
-
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, persistence(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE tenant.notification_email_challenges
 		SET consumed_at=$2
@@ -199,11 +236,19 @@ func (s *Service) StartNotificationEmailVerification(ctx context.Context, r *api
 	); err != nil {
 		return nil, persistence(err)
 	}
-	if err := s.notificationEmailMailer.SendVerificationCode(ctx, targetEmail, code, notificationEmailChallengeTTL); err != nil {
-		return nil, status.Errorf(codes.Unavailable, "failed to send verification email: %v", err)
-	}
 	if err := tx.Commit(); err != nil {
 		return nil, persistence(err)
+	}
+	if err := s.notificationEmailMailer.SendVerificationCode(ctx, targetEmail, code, notificationEmailChallengeTTL); err != nil {
+		// The SMTP failure may itself be caused by request cancellation.
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		if _, cleanupErr := s.DB.ExecContext(cleanupCtx, `
+			UPDATE tenant.notification_email_challenges SET consumed_at=$1
+			WHERE id=$2 AND consumed_at IS NULL`, time.Now().UTC(), challengeID); cleanupErr != nil {
+			slog.Warn("failed to consume unsent notification email challenge", "error", cleanupErr)
+		}
+		return nil, status.Errorf(codes.Unavailable, "failed to send verification email: %v", err)
 	}
 	return s.readNotificationEmailState(ctx, session.GetActorId(), now)
 }

@@ -79,9 +79,21 @@ function UpgradePanel({ workspaceId, csrfToken, initialCapabilityVersionId, onUp
     }
   }
 
+  const hiddenResumePending = useRef(false);
+  const advanceRef = useRef<() => Promise<void>>(async () => {});
+
   useEffect(() => {
     const controller = new AbortController();
     lifecycle.current = controller;
+    const onVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden && hiddenResumePending.current) {
+        hiddenResumePending.current = false;
+        void advanceRef.current();
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
     if (initialCapabilityVersionId) {
       setBusy(true);
       setError("");
@@ -108,6 +120,10 @@ function UpgradePanel({ workspaceId, csrfToken, initialCapabilityVersionId, onUp
     }
     return () => {
       controller.abort();
+      hiddenResumePending.current = false;
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
       if (timer.current) clearTimeout(timer.current);
     };
   }, [workspaceId, initialCapabilityVersionId]);
@@ -180,7 +196,15 @@ function UpgradePanel({ workspaceId, csrfToken, initialCapabilityVersionId, onUp
       } else if (["accepted", "running", "awaiting_confirmation"].includes(value.status)) {
         // Same command, same key: Serve resumes its frozen replacement and reads
         // actual readiness while Serve's background driver also progresses it.
-        timer.current = setTimeout(() => void advance(), value.pollAfterSeconds! * 1000);
+        const rawSeconds = Number(value.pollAfterSeconds);
+        const pollMs = Math.max(1, Number.isFinite(rawSeconds) && rawSeconds > 0 ? rawSeconds : 3) * 1000;
+        if (typeof document !== "undefined" && document.hidden) {
+          hiddenResumePending.current = true;
+        } else {
+          hiddenResumePending.current = false;
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(() => void advance(), pollMs);
+        }
       }
     } catch (reason: unknown) {
       if (!signal.aborted) setError(reason instanceof Error ? reason.message : "升级结果待确认，请继续同一次升级");
@@ -189,6 +213,7 @@ function UpgradePanel({ workspaceId, csrfToken, initialCapabilityVersionId, onUp
       if (!signal.aborted) setBusy(false);
     }
   }
+  advanceRef.current = advance;
 
   const runningCustomAgent = Boolean(context?.currentDeployment.capabilityVersionId && !context?.currentDeployment.runtimeVersionId);
   const activeTargetId = mode === "opl_app" ? target : mode === "agent" ? agentTarget : rollbackTarget;

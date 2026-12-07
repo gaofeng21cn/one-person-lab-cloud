@@ -24,32 +24,47 @@ const resumeTimeout = 45 * time.Second
 const stepRetryDelay = 5 * time.Second
 
 func (s *Service) Run(ctx context.Context) error {
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
+	const baseInterval = 5 * time.Second
+	const maxInterval = 15 * time.Second
+	delay := baseInterval
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	var lastLifecycleSweep time.Time
 	for {
-		if err := s.RunOnce(ctx); err != nil && ctx.Err() != nil {
-			return ctx.Err()
-		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-ticker.C:
+		case <-timer.C:
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 		}
+		worked, _ := s.runOnce(ctx, &lastLifecycleSweep)
+		if worked {
+			delay = baseInterval
+		}
+		timer.Reset(delay)
+		delay = min(delay+baseInterval, maxInterval)
 	}
 }
 
 func (s *Service) RunOnce(ctx context.Context) error {
+	_, err := s.runOnce(ctx, nil)
+	return err
+}
+
+func (s *Service) runOnce(ctx context.Context, lastLifecycleSweep *time.Time) (bool, error) {
 	// Due automatic downgrades must enqueue and execute before expiry suspension
 	// checks run, so an active automatic-renewal Workspace advances its paid period
 	// at E instead of being suspended before apply_scheduled_plan_change runs.
 	if err := s.sweepScheduledPlanChanges(ctx); err != nil {
-		return err
+		return false, err
 	}
 	// Non-downgrade automatic renewals sweep inside the renewal lead window before
 	// pending operation resumption and expiry checks so an active paid subscription
 	// advances cleanly when automatic consent is active.
 	if err := s.sweepAutoRenewals(ctx); err != nil {
-		return err
+		return false, err
 	}
 	// Pending deletions stay awaiting_confirmation and remain recoverable. Legacy
 	// needs_attention rows cannot distinguish a retry-limit wait from invalid
@@ -64,11 +79,11 @@ func (s *Service) RunOnce(ctx context.Context) error {
 		AND NOT EXISTS (SELECT 1 FROM workspace.saga_steps st WHERE st.operation_id=o.id AND st.next_attempt_at>now())
 		ORDER BY o.updated_at,o.id LIMIT 20`)
 	if err != nil {
-		return dbError(err)
+		return false, dbError(err)
 	}
 	ids, err := scanIDs(rows)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var failures []error
 	for _, operationID := range ids {
@@ -76,17 +91,18 @@ func (s *Service) RunOnce(ctx context.Context) error {
 			failures = append(failures, err)
 		}
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return len(ids) > 0, ctx.Err()
 		}
 	}
 	// This owner's own lifecycle facts advance on the same pass: a confirmed paid
 	// term that ended, a provider-confirmed loss of the original resources and an
 	// authorized recovery each commit their event here after scheduled plan
 	// changes and pending operations finish advancing paid periods.
-	if err := s.sweepWorkspaceLifecycle(ctx); err != nil {
+	lifecycleWorked, err := s.sweepWorkspaceLifecycle(ctx, lastLifecycleSweep)
+	if err != nil {
 		failures = append(failures, err)
 	}
-	return errors.Join(failures...)
+	return len(ids) > 0 || lifecycleWorked, errors.Join(failures...)
 }
 
 func continuation(op ownerstore.Operation, grant, step string) *api.CallContext {

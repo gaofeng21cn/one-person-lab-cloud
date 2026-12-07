@@ -15,6 +15,54 @@ import (
 	"opl-cloud/services/internal/postgresmigrate"
 )
 
+// AuthStateCleanupResult reports rows deleted by this bounded maintenance pass.
+type AuthStateCleanupResult struct {
+	AuthorizationContexts int64
+	Sessions              int64
+	EmailChallenges       int64
+}
+
+// Keep the original session decisions that an owner can cite as commit evidence,
+// even after the interactive authorization itself expires.
+const cleanupExpiredAuthorizationContextsSQL = `
+	DELETE FROM tenant.authorization_contexts WHERE id IN (
+		SELECT id FROM tenant.authorization_contexts WHERE expires_at < $1
+		AND (accepted_operation_grant_id IS NOT NULL OR action NOT IN (
+			'CREATEBUILD','UPDATEWORKSPACEVERSION','ROLLBACKWORKSPACE','CREATEWORKSPACE',
+			'DELETEWORKSPACE','RENEWWORKSPACE','REVIVEWORKSPACE','RESIZEWORKSPACE',
+			'STOPWORKSPACE','STARTWORKSPACE','ARCHIVEWORKSPACE','RESTOREWORKSPACE',
+			'EXECUTESCHEDULEDPLANCHANGE'))
+		LIMIT 5000)`
+
+func (s *Service) CleanupExpiredAuthState(ctx context.Context, now time.Time) (AuthStateCleanupResult, error) {
+	var result AuthStateCleanupResult
+	for _, batch := range []struct {
+		query  string
+		cutoff time.Time
+		count  *int64
+	}{
+		{cleanupExpiredAuthorizationContextsSQL, now.Add(-time.Hour), &result.AuthorizationContexts},
+		{`DELETE FROM tenant.sessions WHERE id IN (
+			SELECT s.id FROM tenant.sessions s WHERE s.expires_at < $1
+			AND NOT EXISTS (SELECT 1 FROM tenant.authorization_contexts a WHERE a.session_id = s.id)
+			AND NOT EXISTS (SELECT 1 FROM tenant.agent_credentials c WHERE c.parent_session_id = s.id OR c.session_id = s.id)
+			LIMIT 2000)`, now.Add(-24 * time.Hour), &result.Sessions},
+		{`DELETE FROM tenant.notification_email_challenges WHERE id IN (
+			SELECT id FROM tenant.notification_email_challenges WHERE expires_at < $1 LIMIT 2000)`,
+			now.Add(-7 * 24 * time.Hour), &result.EmailChallenges},
+	} {
+		deleted, err := s.DB.ExecContext(ctx, batch.query, batch.cutoff)
+		if err != nil {
+			return result, err
+		}
+		*batch.count, err = deleted.RowsAffected()
+		if err != nil {
+			return result, err
+		}
+	}
+	return result, nil
+}
+
 func actionName(a api.AuthorizationActionEnum) string {
 	return strings.TrimPrefix(a.String(), "AUTHORIZATION_ACTION_ENUM_")
 }

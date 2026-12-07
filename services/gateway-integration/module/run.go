@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,17 @@ import (
 type closerFunc func() error
 
 func (f closerFunc) Close() error { return f() }
+
+func directoryCacheTTL(raw string) time.Duration {
+	if strings.TrimSpace(raw) == "" {
+		return 15 * time.Second
+	}
+	ms, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || ms <= 0 || ms > int64((1<<63-1)/time.Millisecond) {
+		return 0
+	}
+	return time.Duration(ms) * time.Millisecond
+}
 
 // Run executes the Gateway Integration & CloudIdentity deployment unit until ctx is canceled.
 func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
@@ -41,6 +53,8 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 	if e != nil {
 		return e
 	}
+	gateway.SetDirectoryIdentityCacheTTL(directoryCacheTTL(env.Env("OPL_DIRECTORY_IDENTITY_CACHE_TTL_MS")))
+	gateway.SetOperatorDirectoryCacheTTL(directoryCacheTTL(env.Env("OPL_OPERATOR_DIRECTORY_CACHE_TTL_MS")))
 	source, e := migrations.Source()
 	if e != nil {
 		return e
@@ -171,6 +185,32 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 		})); err != nil {
 			cancelTelemetry()
 			<-telemetryDone
+			return err
+		}
+		cleanupCtx, cancelCleanup := context.WithCancel(ctx)
+		cleanupDone := make(chan struct{})
+		go func() {
+			defer close(cleanupDone)
+			ticker := time.NewTicker(15 * time.Minute)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-cleanupCtx.Done():
+					return
+				case now := <-ticker.C:
+					if _, err := s.CleanupExpiredAuthState(cleanupCtx, now); err != nil && cleanupCtx.Err() == nil {
+						slog.Warn("expired tenant auth state cleanup failed", "error", err)
+					}
+				}
+			}
+		}()
+		if err := server.TrackCloser(closerFunc(func() error {
+			cancelCleanup()
+			<-cleanupDone
+			return nil
+		})); err != nil {
+			cancelCleanup()
+			<-cleanupDone
 			return err
 		}
 		if fabricAddr, fabricToken := strings.TrimSpace(env.Env("OPL_FABRIC_ADDR")), strings.TrimSpace(env.Env("OPL_FABRIC_TOKEN")); fabricAddr != "" && fabricToken != "" {
