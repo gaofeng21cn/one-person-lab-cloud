@@ -395,6 +395,11 @@
     "OPL_GRANT_SIGNING_KEY_ID",
     "OPL_GRANT_SIGNING_PRIVATE_KEY",
     "OPL_GRANT_SIGNING_PRIVATE_KEY_FILE",
+    "OPL_NOTIFICATION_EMAIL_FROM",
+    "OPL_NOTIFICATION_EMAIL_SMTP_HOST",
+    "OPL_NOTIFICATION_EMAIL_SMTP_PASSWORD",
+    "OPL_NOTIFICATION_EMAIL_SMTP_PORT",
+    "OPL_NOTIFICATION_EMAIL_SMTP_USERNAME",
     "OPL_OIDC_ADDITIONAL_PUBLIC_KEYS",
     "OPL_OIDC_CLIENTS_JSON",
     "OPL_OIDC_SIGNING_KEY_ID",
@@ -909,7 +914,7 @@
      "console-bff"
     ],
     "browserFacing": false,
-    "evidence": "apps/console-bff/internal/httpapi/oidc.go registers GET /oauth2/authorize, POST /oauth2/token, GET /oauth2/userinfo, and POST /oauth2/register for standard OAuth 2.1 / OIDC 1.0."
+    "evidence": "apps/console-bff/internal/httpapi/oidc.go registers GET /oauth2/authorize, POST /oauth2/token, GET /oauth2/userinfo, GET /oauth2/push-devices, and POST /oauth2/register for standard OAuth 2.1 / OIDC 1.0."
    }
   ],
   "probes": [],

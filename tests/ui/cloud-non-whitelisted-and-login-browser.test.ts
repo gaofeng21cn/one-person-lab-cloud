@@ -53,6 +53,19 @@ async function installCloudRoutes(page: Page, origin: string, options: CloudStub
       createdAt: fetchedAt
     }
   ];
+  let notifState: {
+    email: string;
+    verified: boolean;
+    verifiedAt?: string;
+    pendingEmail: string;
+    pendingExpiresAt?: string;
+    mailerConfigured: boolean;
+  } = {
+    email: "",
+    verified: false,
+    pendingEmail: "",
+    mailerConfigured: true
+  };
 
   await page.route("**/*", async (route) => {
     const request = route.request();
@@ -156,6 +169,34 @@ async function installCloudRoutes(page: Page, origin: string, options: CloudStub
     if (url.pathname.startsWith("/api/v2/auth/passkeys/") && request.method() === "DELETE") {
       const id = decodeURIComponent(url.pathname.slice("/api/v2/auth/passkeys/".length));
       passkeys = passkeys.filter((item) => item.id !== id);
+      return json({}, 204);
+    }
+    if (url.pathname === "/api/v2/auth/notification-email" && request.method() === "GET") {
+      if (!signedIn) return json({ code: "UNAUTHENTICATED", message: "session required", requestId: "req-session" }, 401);
+      return json(notifState);
+    }
+    if (url.pathname === "/api/v2/auth/notification-email/start" && request.method() === "POST") {
+      const body = (request.postDataJSON() as { email?: string }) || {};
+      notifState = {
+        ...notifState,
+        pendingEmail: String(body.email || "").trim().toLowerCase(),
+        pendingExpiresAt: "2099-01-01T00:10:00Z"
+      };
+      return json(notifState);
+    }
+    if (url.pathname === "/api/v2/auth/notification-email/verify" && request.method() === "POST") {
+      const boundEmail = notifState.pendingEmail || "alerts@example.test";
+      notifState = {
+        email: boundEmail,
+        verified: true,
+        verifiedAt: fetchedAt,
+        pendingEmail: "",
+        mailerConfigured: true
+      };
+      return json(notifState);
+    }
+    if (url.pathname === "/api/v2/auth/notification-email" && request.method() === "DELETE") {
+      notifState = { email: "", verified: false, pendingEmail: "", mailerConfigured: true };
       return json({}, 204);
     }
     if (url.pathname === "/api/v2/auth/session") {
@@ -612,8 +653,16 @@ test("LoginPage supports Passkey authentication, rememberMe toggle, 404 Signal A
     await okPage.waitForURL(/\/console\/overview$/);
     assert.equal(loginBodies[0]?.rememberMe, false);
 
-    // Open Account drawer -> register new passkey -> delete existing passkey
+    // Open Account drawer -> verify and unbind notification email -> register & delete passkey
     await okPage.getByRole("button", { name: "账号信息", exact: true }).first().click();
+    await okPage.locator(".account-notif-email").getByLabel("接收通知的邮箱地址").fill("alerts@example.test");
+    await okPage.locator(".account-notif-email").getByRole("button", { name: "发送验证码", exact: true }).click();
+    await okPage.locator(".account-notif-email").getByLabel("6 位邮箱验证码").fill("123456");
+    await okPage.locator(".account-notif-email").getByRole("button", { name: "确认验证", exact: true }).click();
+    await okPage.locator(".account-notif-email").getByText("alerts@example.test", { exact: true }).waitFor({ state: "visible" });
+    await okPage.getByRole("button", { name: "解绑通知邮箱 alerts@example.test", exact: true }).click();
+    await okPage.locator(".account-notif-email").getByText("未绑定", { exact: true }).waitFor({ state: "visible" });
+
     await okPage.locator(".account-passkeys").getByText("已有通行密钥", { exact: true }).waitFor({ state: "visible" });
     await okPage.getByLabel("新通行密钥名称").fill("MacBook Touch ID");
     await okPage.getByRole("button", { name: "添加通行密钥", exact: true }).click();

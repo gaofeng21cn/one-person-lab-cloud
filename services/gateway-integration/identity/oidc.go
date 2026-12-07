@@ -101,10 +101,12 @@ type OIDCRefreshTokenRecord struct {
 
 // OIDCSubjectProfile carries verified identity claims for one OPL Cloud actor.
 type OIDCSubjectProfile struct {
-	ActorID           int64
-	Email             string
-	Name              string
-	PreferredUsername string
+	ActorID                   int64
+	Email                     string
+	NotificationEmail         string
+	NotificationEmailVerified bool
+	Name                      string
+	PreferredUsername         string
 }
 
 // OIDCBackend abstracts OIDC persistence and subject/entitlement resolution so
@@ -586,7 +588,8 @@ func (s *Service) GetOIDCMetadata(ctx context.Context, _ *api.GetOIDCMetadataRpc
 		GrantTypesSupported:               []string{"authorization_code", "refresh_token"},
 		ClaimsSupported: []string{
 			"iss", "sub", "aud", "iat", "exp", "nonce",
-			"email", "email_verified", "name", "preferred_username",
+			"email", "email_verified", "notification_email", "notification_email_verified",
+			"name", "preferred_username",
 			"opl_role", "opl_limits",
 		},
 	}, nil
@@ -801,6 +804,12 @@ func (p *OIDCProvider) issueOIDCIDToken(now time.Time, client OIDCClientConfig, 
 	if oidcScopeHas(scope, "email") {
 		idClaims["email"] = profile.Email
 		idClaims["email_verified"] = profile.Email != ""
+		if profile.NotificationEmailVerified && profile.NotificationEmail != "" {
+			idClaims["notification_email"] = profile.NotificationEmail
+			idClaims["notification_email_verified"] = true
+		} else {
+			idClaims["notification_email_verified"] = false
+		}
 	}
 	if oidcScopeHas(scope, "profile") {
 		idClaims["name"] = profile.Name
@@ -1096,6 +1105,10 @@ func (s *Service) GetOIDCUserInfo(ctx context.Context, r *api.GetOIDCUserInfoRpc
 	if oidcScopeHas(tokenRec.Scope, "email") {
 		resp.Email = profile.Email
 		resp.EmailVerified = profile.Email != ""
+		if profile.NotificationEmailVerified && profile.NotificationEmail != "" {
+			resp.NotificationEmail = profile.NotificationEmail
+			resp.NotificationEmailVerified = true
+		}
 	}
 	if oidcScopeHas(tokenRec.Scope, "profile") {
 		resp.Name = profile.Name
@@ -1331,11 +1344,17 @@ func (b *postgresOIDCBackend) ResolveSubjectByActorID(ctx context.Context, actor
 			customerDisplayName = dbDisplayName.String
 		}
 	}
+	notifEmail, notifVerified, notifErr := b.svc.lookupVerifiedNotificationEmail(ctx, actorStr)
+	if notifErr != nil {
+		return OIDCSubjectProfile{}, false, notifErr
+	}
 	return OIDCSubjectProfile{
-		ActorID:           actorID,
-		Email:             email,
-		Name:              resolveOIDCDisplayName(subject.Username, customerDisplayName, email),
-		PreferredUsername: email,
+		ActorID:                   actorID,
+		Email:                     email,
+		NotificationEmail:         notifEmail,
+		NotificationEmailVerified: notifVerified,
+		Name:                      resolveOIDCDisplayName(subject.Username, customerDisplayName, email),
+		PreferredUsername:         email,
 	}, true, nil
 }
 

@@ -30,6 +30,10 @@ const (
 	TenantProductService_BeginPasskeyRegistration_FullMethodName               = "/opl.cloud.api.TenantProductService/BeginPasskeyRegistration"
 	TenantProductService_FinishPasskeyRegistration_FullMethodName              = "/opl.cloud.api.TenantProductService/FinishPasskeyRegistration"
 	TenantProductService_DeletePasskey_FullMethodName                          = "/opl.cloud.api.TenantProductService/DeletePasskey"
+	TenantProductService_GetNotificationEmail_FullMethodName                   = "/opl.cloud.api.TenantProductService/GetNotificationEmail"
+	TenantProductService_StartNotificationEmailVerification_FullMethodName     = "/opl.cloud.api.TenantProductService/StartNotificationEmailVerification"
+	TenantProductService_ConfirmNotificationEmailVerification_FullMethodName   = "/opl.cloud.api.TenantProductService/ConfirmNotificationEmailVerification"
+	TenantProductService_DeleteNotificationEmail_FullMethodName                = "/opl.cloud.api.TenantProductService/DeleteNotificationEmail"
 	TenantProductService_IssueAgentCredential_FullMethodName                   = "/opl.cloud.api.TenantProductService/IssueAgentCredential"
 	TenantProductService_ResolveAgentCredential_FullMethodName                 = "/opl.cloud.api.TenantProductService/ResolveAgentCredential"
 	TenantProductService_ListAgentCredentials_FullMethodName                   = "/opl.cloud.api.TenantProductService/ListAgentCredentials"
@@ -62,6 +66,9 @@ const (
 	TenantProductService_AuthorizeOIDCRequest_FullMethodName                   = "/opl.cloud.api.TenantProductService/AuthorizeOIDCRequest"
 	TenantProductService_ExchangeOIDCCode_FullMethodName                       = "/opl.cloud.api.TenantProductService/ExchangeOIDCCode"
 	TenantProductService_GetOIDCUserInfo_FullMethodName                        = "/opl.cloud.api.TenantProductService/GetOIDCUserInfo"
+	TenantProductService_UpsertClientPushDevice_FullMethodName                 = "/opl.cloud.api.TenantProductService/UpsertClientPushDevice"
+	TenantProductService_DeleteClientPushDevice_FullMethodName                 = "/opl.cloud.api.TenantProductService/DeleteClientPushDevice"
+	TenantProductService_ListOIDCPushDevices_FullMethodName                    = "/opl.cloud.api.TenantProductService/ListOIDCPushDevices"
 	TenantProductService_SetServiceEntitlement_FullMethodName                  = "/opl.cloud.api.TenantProductService/SetServiceEntitlement"
 	TenantProductService_ListServiceEntitlements_FullMethodName                = "/opl.cloud.api.TenantProductService/ListServiceEntitlements"
 	TenantProductService_ListOperatorAccounts_FullMethodName                   = "/opl.cloud.api.TenantProductService/ListOperatorAccounts"
@@ -110,6 +117,10 @@ type TenantProductServiceClient interface {
 	BeginPasskeyRegistration(ctx context.Context, in *BeginPasskeyRegistrationRpcRequest, opts ...grpc.CallOption) (*PasskeyOptionsResponse, error)
 	FinishPasskeyRegistration(ctx context.Context, in *FinishPasskeyRegistrationRpcRequest, opts ...grpc.CallOption) (*PasskeyCredential, error)
 	DeletePasskey(ctx context.Context, in *DeletePasskeyRpcRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	GetNotificationEmail(ctx context.Context, in *GetNotificationEmailRpcRequest, opts ...grpc.CallOption) (*NotificationEmailState, error)
+	StartNotificationEmailVerification(ctx context.Context, in *StartNotificationEmailVerificationRpcRequest, opts ...grpc.CallOption) (*NotificationEmailState, error)
+	ConfirmNotificationEmailVerification(ctx context.Context, in *ConfirmNotificationEmailVerificationRpcRequest, opts ...grpc.CallOption) (*NotificationEmailState, error)
+	DeleteNotificationEmail(ctx context.Context, in *DeleteNotificationEmailRpcRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	IssueAgentCredential(ctx context.Context, in *IssueAgentCredentialRpcRequest, opts ...grpc.CallOption) (*IssuedAgentCredential, error)
 	ResolveAgentCredential(ctx context.Context, in *ResolveAgentCredentialRequest, opts ...grpc.CallOption) (*ResolvedAgentCredential, error)
 	ListAgentCredentials(ctx context.Context, in *ListAgentCredentialsRpcRequest, opts ...grpc.CallOption) (*AgentCredentialPage, error)
@@ -142,6 +153,9 @@ type TenantProductServiceClient interface {
 	AuthorizeOIDCRequest(ctx context.Context, in *AuthorizeOIDCRequestRpcRequest, opts ...grpc.CallOption) (*AuthorizeOIDCResponse, error)
 	ExchangeOIDCCode(ctx context.Context, in *ExchangeOIDCCodeRpcRequest, opts ...grpc.CallOption) (*ExchangeOIDCCodeResponse, error)
 	GetOIDCUserInfo(ctx context.Context, in *GetOIDCUserInfoRpcRequest, opts ...grpc.CallOption) (*OIDCUserInfoResponse, error)
+	UpsertClientPushDevice(ctx context.Context, in *UpsertClientPushDeviceRpcRequest, opts ...grpc.CallOption) (*ClientPushDevice, error)
+	DeleteClientPushDevice(ctx context.Context, in *DeleteClientPushDeviceRpcRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	ListOIDCPushDevices(ctx context.Context, in *ListOIDCPushDevicesRpcRequest, opts ...grpc.CallOption) (*OIDCPushDevicesResponse, error)
 	SetServiceEntitlement(ctx context.Context, in *SetServiceEntitlementRpcRequest, opts ...grpc.CallOption) (*ServiceEntitlementCommand, error)
 	ListServiceEntitlements(ctx context.Context, in *ListServiceEntitlementsRpcRequest, opts ...grpc.CallOption) (*ServiceEntitlementList, error)
 	ListOperatorAccounts(ctx context.Context, in *ListOperatorAccountsRpcRequest, opts ...grpc.CallOption) (*OperatorGatewayAccountPage, error)
@@ -278,6 +292,46 @@ func (c *tenantProductServiceClient) DeletePasskey(ctx context.Context, in *Dele
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
 	err := c.cc.Invoke(ctx, TenantProductService_DeletePasskey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) GetNotificationEmail(ctx context.Context, in *GetNotificationEmailRpcRequest, opts ...grpc.CallOption) (*NotificationEmailState, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NotificationEmailState)
+	err := c.cc.Invoke(ctx, TenantProductService_GetNotificationEmail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) StartNotificationEmailVerification(ctx context.Context, in *StartNotificationEmailVerificationRpcRequest, opts ...grpc.CallOption) (*NotificationEmailState, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NotificationEmailState)
+	err := c.cc.Invoke(ctx, TenantProductService_StartNotificationEmailVerification_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) ConfirmNotificationEmailVerification(ctx context.Context, in *ConfirmNotificationEmailVerificationRpcRequest, opts ...grpc.CallOption) (*NotificationEmailState, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NotificationEmailState)
+	err := c.cc.Invoke(ctx, TenantProductService_ConfirmNotificationEmailVerification_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) DeleteNotificationEmail(ctx context.Context, in *DeleteNotificationEmailRpcRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, TenantProductService_DeleteNotificationEmail_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -598,6 +652,36 @@ func (c *tenantProductServiceClient) GetOIDCUserInfo(ctx context.Context, in *Ge
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(OIDCUserInfoResponse)
 	err := c.cc.Invoke(ctx, TenantProductService_GetOIDCUserInfo_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) UpsertClientPushDevice(ctx context.Context, in *UpsertClientPushDeviceRpcRequest, opts ...grpc.CallOption) (*ClientPushDevice, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClientPushDevice)
+	err := c.cc.Invoke(ctx, TenantProductService_UpsertClientPushDevice_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) DeleteClientPushDevice(ctx context.Context, in *DeleteClientPushDeviceRpcRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, TenantProductService_DeleteClientPushDevice_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) ListOIDCPushDevices(ctx context.Context, in *ListOIDCPushDevicesRpcRequest, opts ...grpc.CallOption) (*OIDCPushDevicesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OIDCPushDevicesResponse)
+	err := c.cc.Invoke(ctx, TenantProductService_ListOIDCPushDevices_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -938,6 +1022,10 @@ type TenantProductServiceServer interface {
 	BeginPasskeyRegistration(context.Context, *BeginPasskeyRegistrationRpcRequest) (*PasskeyOptionsResponse, error)
 	FinishPasskeyRegistration(context.Context, *FinishPasskeyRegistrationRpcRequest) (*PasskeyCredential, error)
 	DeletePasskey(context.Context, *DeletePasskeyRpcRequest) (*emptypb.Empty, error)
+	GetNotificationEmail(context.Context, *GetNotificationEmailRpcRequest) (*NotificationEmailState, error)
+	StartNotificationEmailVerification(context.Context, *StartNotificationEmailVerificationRpcRequest) (*NotificationEmailState, error)
+	ConfirmNotificationEmailVerification(context.Context, *ConfirmNotificationEmailVerificationRpcRequest) (*NotificationEmailState, error)
+	DeleteNotificationEmail(context.Context, *DeleteNotificationEmailRpcRequest) (*emptypb.Empty, error)
 	IssueAgentCredential(context.Context, *IssueAgentCredentialRpcRequest) (*IssuedAgentCredential, error)
 	ResolveAgentCredential(context.Context, *ResolveAgentCredentialRequest) (*ResolvedAgentCredential, error)
 	ListAgentCredentials(context.Context, *ListAgentCredentialsRpcRequest) (*AgentCredentialPage, error)
@@ -970,6 +1058,9 @@ type TenantProductServiceServer interface {
 	AuthorizeOIDCRequest(context.Context, *AuthorizeOIDCRequestRpcRequest) (*AuthorizeOIDCResponse, error)
 	ExchangeOIDCCode(context.Context, *ExchangeOIDCCodeRpcRequest) (*ExchangeOIDCCodeResponse, error)
 	GetOIDCUserInfo(context.Context, *GetOIDCUserInfoRpcRequest) (*OIDCUserInfoResponse, error)
+	UpsertClientPushDevice(context.Context, *UpsertClientPushDeviceRpcRequest) (*ClientPushDevice, error)
+	DeleteClientPushDevice(context.Context, *DeleteClientPushDeviceRpcRequest) (*emptypb.Empty, error)
+	ListOIDCPushDevices(context.Context, *ListOIDCPushDevicesRpcRequest) (*OIDCPushDevicesResponse, error)
 	SetServiceEntitlement(context.Context, *SetServiceEntitlementRpcRequest) (*ServiceEntitlementCommand, error)
 	ListServiceEntitlements(context.Context, *ListServiceEntitlementsRpcRequest) (*ServiceEntitlementList, error)
 	ListOperatorAccounts(context.Context, *ListOperatorAccountsRpcRequest) (*OperatorGatewayAccountPage, error)
@@ -1041,6 +1132,18 @@ func (UnimplementedTenantProductServiceServer) FinishPasskeyRegistration(context
 }
 func (UnimplementedTenantProductServiceServer) DeletePasskey(context.Context, *DeletePasskeyRpcRequest) (*emptypb.Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeletePasskey not implemented")
+}
+func (UnimplementedTenantProductServiceServer) GetNotificationEmail(context.Context, *GetNotificationEmailRpcRequest) (*NotificationEmailState, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetNotificationEmail not implemented")
+}
+func (UnimplementedTenantProductServiceServer) StartNotificationEmailVerification(context.Context, *StartNotificationEmailVerificationRpcRequest) (*NotificationEmailState, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StartNotificationEmailVerification not implemented")
+}
+func (UnimplementedTenantProductServiceServer) ConfirmNotificationEmailVerification(context.Context, *ConfirmNotificationEmailVerificationRpcRequest) (*NotificationEmailState, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ConfirmNotificationEmailVerification not implemented")
+}
+func (UnimplementedTenantProductServiceServer) DeleteNotificationEmail(context.Context, *DeleteNotificationEmailRpcRequest) (*emptypb.Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteNotificationEmail not implemented")
 }
 func (UnimplementedTenantProductServiceServer) IssueAgentCredential(context.Context, *IssueAgentCredentialRpcRequest) (*IssuedAgentCredential, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method IssueAgentCredential not implemented")
@@ -1137,6 +1240,15 @@ func (UnimplementedTenantProductServiceServer) ExchangeOIDCCode(context.Context,
 }
 func (UnimplementedTenantProductServiceServer) GetOIDCUserInfo(context.Context, *GetOIDCUserInfoRpcRequest) (*OIDCUserInfoResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetOIDCUserInfo not implemented")
+}
+func (UnimplementedTenantProductServiceServer) UpsertClientPushDevice(context.Context, *UpsertClientPushDeviceRpcRequest) (*ClientPushDevice, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpsertClientPushDevice not implemented")
+}
+func (UnimplementedTenantProductServiceServer) DeleteClientPushDevice(context.Context, *DeleteClientPushDeviceRpcRequest) (*emptypb.Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteClientPushDevice not implemented")
+}
+func (UnimplementedTenantProductServiceServer) ListOIDCPushDevices(context.Context, *ListOIDCPushDevicesRpcRequest) (*OIDCPushDevicesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListOIDCPushDevices not implemented")
 }
 func (UnimplementedTenantProductServiceServer) SetServiceEntitlement(context.Context, *SetServiceEntitlementRpcRequest) (*ServiceEntitlementCommand, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetServiceEntitlement not implemented")
@@ -1431,6 +1543,78 @@ func _TenantProductService_DeletePasskey_Handler(srv interface{}, ctx context.Co
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(TenantProductServiceServer).DeletePasskey(ctx, req.(*DeletePasskeyRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_GetNotificationEmail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetNotificationEmailRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).GetNotificationEmail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_GetNotificationEmail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).GetNotificationEmail(ctx, req.(*GetNotificationEmailRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_StartNotificationEmailVerification_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartNotificationEmailVerificationRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).StartNotificationEmailVerification(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_StartNotificationEmailVerification_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).StartNotificationEmailVerification(ctx, req.(*StartNotificationEmailVerificationRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_ConfirmNotificationEmailVerification_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConfirmNotificationEmailVerificationRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).ConfirmNotificationEmailVerification(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_ConfirmNotificationEmailVerification_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).ConfirmNotificationEmailVerification(ctx, req.(*ConfirmNotificationEmailVerificationRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_DeleteNotificationEmail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteNotificationEmailRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).DeleteNotificationEmail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_DeleteNotificationEmail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).DeleteNotificationEmail(ctx, req.(*DeleteNotificationEmailRpcRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2007,6 +2191,60 @@ func _TenantProductService_GetOIDCUserInfo_Handler(srv interface{}, ctx context.
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(TenantProductServiceServer).GetOIDCUserInfo(ctx, req.(*GetOIDCUserInfoRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_UpsertClientPushDevice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpsertClientPushDeviceRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).UpsertClientPushDevice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_UpsertClientPushDevice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).UpsertClientPushDevice(ctx, req.(*UpsertClientPushDeviceRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_DeleteClientPushDevice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteClientPushDeviceRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).DeleteClientPushDevice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_DeleteClientPushDevice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).DeleteClientPushDevice(ctx, req.(*DeleteClientPushDeviceRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_ListOIDCPushDevices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListOIDCPushDevicesRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).ListOIDCPushDevices(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_ListOIDCPushDevices_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).ListOIDCPushDevices(ctx, req.(*ListOIDCPushDevicesRpcRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2635,6 +2873,22 @@ var TenantProductService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _TenantProductService_DeletePasskey_Handler,
 		},
 		{
+			MethodName: "GetNotificationEmail",
+			Handler:    _TenantProductService_GetNotificationEmail_Handler,
+		},
+		{
+			MethodName: "StartNotificationEmailVerification",
+			Handler:    _TenantProductService_StartNotificationEmailVerification_Handler,
+		},
+		{
+			MethodName: "ConfirmNotificationEmailVerification",
+			Handler:    _TenantProductService_ConfirmNotificationEmailVerification_Handler,
+		},
+		{
+			MethodName: "DeleteNotificationEmail",
+			Handler:    _TenantProductService_DeleteNotificationEmail_Handler,
+		},
+		{
 			MethodName: "IssueAgentCredential",
 			Handler:    _TenantProductService_IssueAgentCredential_Handler,
 		},
@@ -2761,6 +3015,18 @@ var TenantProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetOIDCUserInfo",
 			Handler:    _TenantProductService_GetOIDCUserInfo_Handler,
+		},
+		{
+			MethodName: "UpsertClientPushDevice",
+			Handler:    _TenantProductService_UpsertClientPushDevice_Handler,
+		},
+		{
+			MethodName: "DeleteClientPushDevice",
+			Handler:    _TenantProductService_DeleteClientPushDevice_Handler,
+		},
+		{
+			MethodName: "ListOIDCPushDevices",
+			Handler:    _TenantProductService_ListOIDCPushDevices_Handler,
 		},
 		{
 			MethodName: "SetServiceEntitlement",

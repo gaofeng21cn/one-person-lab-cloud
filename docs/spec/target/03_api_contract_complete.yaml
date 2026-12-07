@@ -600,6 +600,169 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v2/auth/notification-email:
+    get:
+      operationId: getNotificationEmail
+      summary: Read verified and pending notification email status for the signed-in user
+      tags:
+      - tenant
+      x-feature-id:
+      - F01
+      x-owner: tenant
+      x-permission:
+      - authenticated
+      x-authorization-mode: session-only
+      x-tables:
+      - tenant.user_notification_emails
+      - tenant.notification_email_challenges
+      responses:
+        '200':
+          description: Notification email binding state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationEmailState'
+          headers:
+            Cache-Control:
+              description: 禁止缓存
+              schema:
+                type: string
+                enum:
+                - no-store
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteNotificationEmail
+      summary: Remove bound notification email for the signed-in user
+      tags:
+      - tenant
+      x-feature-id:
+      - F01
+      x-owner: tenant
+      x-permission:
+      - authenticated
+      x-authorization-mode: session-only
+      x-tables:
+      - tenant.user_notification_emails
+      - tenant.notification_email_challenges
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Notification email unbound.
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/auth/notification-email/start:
+    post:
+      operationId: startNotificationEmailVerification
+      summary: Send a one-time verification code to bind a notification email
+      tags:
+      - tenant
+      x-feature-id:
+      - F01
+      x-owner: tenant
+      x-permission:
+      - authenticated
+      x-authorization-mode: session-only
+      x-tables:
+      - tenant.notification_email_challenges
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartNotificationEmailVerificationRequest'
+      responses:
+        '200':
+          description: Verification challenge dispatched.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationEmailState'
+          headers:
+            Cache-Control:
+              description: 禁止缓存
+              schema:
+                type: string
+                enum:
+                - no-store
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '412':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/auth/notification-email/verify:
+    post:
+      operationId: confirmNotificationEmailVerification
+      summary: Confirm the one-time code and persist the verified notification email
+      tags:
+      - tenant
+      x-feature-id:
+      - F01
+      x-owner: tenant
+      x-permission:
+      - authenticated
+      x-authorization-mode: session-only
+      x-tables:
+      - tenant.user_notification_emails
+      - tenant.notification_email_challenges
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmNotificationEmailVerificationRequest'
+      responses:
+        '200':
+          description: Verified notification email bound to the account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationEmailState'
+          headers:
+            Cache-Control:
+              description: 禁止缓存
+              schema:
+                type: string
+                enum:
+                - no-store
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '410':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v2/tenant:
     get:
       operationId: getTenant
@@ -7644,6 +7807,72 @@ paths:
                 $ref: '#/components/schemas/ServiceGrantJWKSResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v2/client/push-devices:
+    put:
+      operationId: upsertClientPushDevice
+      summary: Register or update a companion mobile APNs and HPKE X25519 push target for the signed-in account
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-tables:
+      - tenant.user_push_devices
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertClientPushDeviceRequest'
+      responses:
+        '200':
+          description: Registered push device target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientPushDevice'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/client/push-devices/{deviceId}:
+    delete:
+      operationId: deleteClientPushDevice
+      summary: Remove a registered companion mobile push device target
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-tables:
+      - tenant.user_push_devices
+      security: []
+      parameters:
+      - name: deviceId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+      responses:
+        '204':
+          description: Push device target removed
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
   /oauth2/register:
     post:
       operationId: registerOidcClient
@@ -10414,6 +10643,47 @@ components:
           type: string
         rememberMe:
           type: boolean
+    NotificationEmailState:
+      type: object
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+        verified:
+          type: boolean
+        verifiedAt:
+          type: string
+          format: date-time
+        pendingEmail:
+          type: string
+        pendingExpiresAt:
+          type: string
+          format: date-time
+        mailerConfigured:
+          type: boolean
+      required:
+      - email
+      - verified
+      - pendingEmail
+      - mailerConfigured
+    StartNotificationEmailVerificationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          maxLength: 254
+      required:
+      - email
+    ConfirmNotificationEmailVerificationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          maxLength: 16
+      required:
+      - code
     Session:
       type: object
       additionalProperties: false
@@ -10768,6 +11038,54 @@ components:
           type: object
           additionalProperties: true
       description: Dispatched companion service endpoint and short-lived Ed25519 grant token, or a 2FA challenge indicator.
+    UpsertClientPushDeviceRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        device_id:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 60
+        apns_token:
+          type: string
+          maxLength: 512
+        public_key:
+          type: string
+          maxLength: 128
+        sandbox:
+          type: boolean
+      required:
+      - device_id
+      - apns_token
+      - public_key
+      description: Register or refresh a companion mobile push delivery target for the authenticated OPL account.
+    ClientPushDevice:
+      type: object
+      additionalProperties: false
+      properties:
+        device_id:
+          type: string
+        name:
+          type: string
+        apns_token:
+          type: string
+        public_key:
+          type: string
+        sandbox:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - device_id
+      - name
+      - apns_token
+      - public_key
+      - sandbox
+      - updated_at
+      description: Registered companion mobile push delivery target bound to an OPL account.
     ServiceGrantJWK:
       type: object
       additionalProperties: false
@@ -16979,6 +17297,12 @@ components:
       - beginPasskeyRegistration
       - finishPasskeyRegistration
       - deletePasskey
+      - getNotificationEmail
+      - startNotificationEmailVerification
+      - confirmNotificationEmailVerification
+      - deleteNotificationEmail
+      - upsertClientPushDevice
+      - deleteClientPushDevice
     ServiceIdentity:
       type: string
       enum:
@@ -19314,6 +19638,12 @@ x-service-action-allowlist:
   - beginPasskeyRegistration
   - finishPasskeyRegistration
   - deletePasskey
+  - getNotificationEmail
+  - startNotificationEmailVerification
+  - confirmNotificationEmailVerification
+  - deleteNotificationEmail
+  - upsertClientPushDevice
+  - deleteClientPushDevice
   - setStoragePlanAvailability
   - setWebuiVersionStatus
   - suspendTenant

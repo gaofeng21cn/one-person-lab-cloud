@@ -124,6 +124,7 @@ const (
 	AuthorizationActionCloseoutAcceptedObligation             AuthorizationAction = "closeoutAcceptedObligation"
 	AuthorizationActionCompleteAcceptedObligation             AuthorizationAction = "completeAcceptedObligation"
 	AuthorizationActionCompleteUpload                         AuthorizationAction = "completeUpload"
+	AuthorizationActionConfirmNotificationEmailVerification   AuthorizationAction = "confirmNotificationEmailVerification"
 	AuthorizationActionCreateBuild                            AuthorizationAction = "createBuild"
 	AuthorizationActionCreateComputePlan                      AuthorizationAction = "createComputePlan"
 	AuthorizationActionCreateGatewayKey                       AuthorizationAction = "createGatewayKey"
@@ -145,6 +146,8 @@ const (
 	AuthorizationActionDebitScheduledPeriod                   AuthorizationAction = "debitScheduledPeriod"
 	AuthorizationActionDeleteAcceptedResources                AuthorizationAction = "deleteAcceptedResources"
 	AuthorizationActionDeleteCapabilityVersion                AuthorizationAction = "deleteCapabilityVersion"
+	AuthorizationActionDeleteClientPushDevice                 AuthorizationAction = "deleteClientPushDevice"
+	AuthorizationActionDeleteNotificationEmail                AuthorizationAction = "deleteNotificationEmail"
 	AuthorizationActionDeleteOperatorFeatureOverride          AuthorizationAction = "deleteOperatorFeatureOverride"
 	AuthorizationActionDeleteOperatorOidcClient               AuthorizationAction = "deleteOperatorOidcClient"
 	AuthorizationActionDeleteOperatorService                  AuthorizationAction = "deleteOperatorService"
@@ -170,6 +173,7 @@ const (
 	AuthorizationActionGetFabricArchiveDownloadUrl            AuthorizationAction = "getFabricArchiveDownloadUrl"
 	AuthorizationActionGetLinkRelayEntitlement                AuthorizationAction = "getLinkRelayEntitlement"
 	AuthorizationActionGetLoginContext                        AuthorizationAction = "getLoginContext"
+	AuthorizationActionGetNotificationEmail                   AuthorizationAction = "getNotificationEmail"
 	AuthorizationActionGetOperation                           AuthorizationAction = "getOperation"
 	AuthorizationActionGetOperatorWorkspace                   AuthorizationAction = "getOperatorWorkspace"
 	AuthorizationActionGetOperatorWorkspaceAccess             AuthorizationAction = "getOperatorWorkspaceAccess"
@@ -327,6 +331,7 @@ const (
 	AuthorizationActionSetWebuiVersionStatus                  AuthorizationAction = "setWebuiVersionStatus"
 	AuthorizationActionSetWorkspacePurchaseEligibility        AuthorizationAction = "setWorkspacePurchaseEligibility"
 	AuthorizationActionStartFabricResources                   AuthorizationAction = "startFabricResources"
+	AuthorizationActionStartNotificationEmailVerification     AuthorizationAction = "startNotificationEmailVerification"
 	AuthorizationActionStartWorkspace                         AuthorizationAction = "startWorkspace"
 	AuthorizationActionStopFabricResources                    AuthorizationAction = "stopFabricResources"
 	AuthorizationActionStopWorkspace                          AuthorizationAction = "stopWorkspace"
@@ -340,6 +345,7 @@ const (
 	AuthorizationActionUpdateRenewalSettings                  AuthorizationAction = "updateRenewalSettings"
 	AuthorizationActionUpdateWorkspaceModels                  AuthorizationAction = "updateWorkspaceModels"
 	AuthorizationActionUpdateWorkspaceVersion                 AuthorizationAction = "updateWorkspaceVersion"
+	AuthorizationActionUpsertClientPushDevice                 AuthorizationAction = "upsertClientPushDevice"
 	AuthorizationActionUpsertOperatorFeature                  AuthorizationAction = "upsertOperatorFeature"
 	AuthorizationActionUpsertOperatorOidcClient               AuthorizationAction = "upsertOperatorOidcClient"
 	AuthorizationActionUpsertOperatorService                  AuthorizationAction = "upsertOperatorService"
@@ -399,6 +405,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionCompleteUpload:
 		return true
+	case AuthorizationActionConfirmNotificationEmailVerification:
+		return true
 	case AuthorizationActionCreateBuild:
 		return true
 	case AuthorizationActionCreateComputePlan:
@@ -440,6 +448,10 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionDeleteAcceptedResources:
 		return true
 	case AuthorizationActionDeleteCapabilityVersion:
+		return true
+	case AuthorizationActionDeleteClientPushDevice:
+		return true
+	case AuthorizationActionDeleteNotificationEmail:
 		return true
 	case AuthorizationActionDeleteOperatorFeatureOverride:
 		return true
@@ -490,6 +502,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionGetLinkRelayEntitlement:
 		return true
 	case AuthorizationActionGetLoginContext:
+		return true
+	case AuthorizationActionGetNotificationEmail:
 		return true
 	case AuthorizationActionGetOperation:
 		return true
@@ -805,6 +819,8 @@ func (e AuthorizationAction) Valid() bool {
 		return true
 	case AuthorizationActionStartFabricResources:
 		return true
+	case AuthorizationActionStartNotificationEmailVerification:
+		return true
 	case AuthorizationActionStartWorkspace:
 		return true
 	case AuthorizationActionStopFabricResources:
@@ -830,6 +846,8 @@ func (e AuthorizationAction) Valid() bool {
 	case AuthorizationActionUpdateWorkspaceModels:
 		return true
 	case AuthorizationActionUpdateWorkspaceVersion:
+		return true
+	case AuthorizationActionUpsertClientPushDevice:
 		return true
 	case AuthorizationActionUpsertOperatorFeature:
 		return true
@@ -6008,6 +6026,16 @@ type CatalogStatusRequest struct {
 // CatalogStatusRequestStatus defines model for CatalogStatusRequest.Status.
 type CatalogStatusRequestStatus string
 
+// ClientPushDevice Registered companion mobile push delivery target bound to an OPL account.
+type ClientPushDevice struct {
+	ApnsToken string    `json:"apns_token"`
+	DeviceId  string    `json:"device_id"`
+	Name      string    `json:"name"`
+	PublicKey string    `json:"public_key"`
+	Sandbox   bool      `json:"sandbox"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 // CloudPrivateAccessContract 复用当前canonical exposurePolicy与WorkspaceApplicationEntry；provider未具受保护入口能力时准入拒绝，不自行发App session、GatewayOIDC或改应用登录。Source当前cloud_private不发布公网入口，不能伪装可打开。
 type CloudPrivateAccessContract struct {
 	AdmissionReceiptId string                                  `json:"admissionReceiptId"`
@@ -6067,6 +6095,11 @@ type ComputePlanPage struct {
 
 	// NextCursor 不透明string；新旧ID原样保留，不假定UUID。
 	NextCursor *OpaqueId `json:"nextCursor,omitempty"`
+}
+
+// ConfirmNotificationEmailVerificationRequest defines model for ConfirmNotificationEmailVerificationRequest.
+type ConfirmNotificationEmailVerificationRequest struct {
+	Code string `json:"code"`
 }
 
 // CreateBuildRequest 客户显式选择获准的精确RuntimeRelease；Build创建时冻结三项版本引用，服务端仍校验Owner准入与兼容性。客户不传镜像/provider。
@@ -6851,6 +6884,16 @@ type NextPeriodPlanQuote struct {
 
 // NonnegativeInt64 非负int64的JSON十进制字符串，范围0..9223372036854775807；无前导零，不经JavaScript Number转换。
 type NonnegativeInt64 = string
+
+// NotificationEmailState defines model for NotificationEmailState.
+type NotificationEmailState struct {
+	Email            string     `json:"email"`
+	MailerConfigured bool       `json:"mailerConfigured"`
+	PendingEmail     string     `json:"pendingEmail"`
+	PendingExpiresAt *time.Time `json:"pendingExpiresAt,omitempty"`
+	Verified         bool       `json:"verified"`
+	VerifiedAt       *time.Time `json:"verifiedAt,omitempty"`
+}
 
 // OidcClientRegistrationRequest defines model for OidcClientRegistrationRequest.
 type OidcClientRegistrationRequest struct {
@@ -9133,6 +9176,11 @@ type SetWorkspacePurchaseEligibilityRequest struct {
 	Reason                string   `json:"reason"`
 }
 
+// StartNotificationEmailVerificationRequest defines model for StartNotificationEmailVerificationRequest.
+type StartNotificationEmailVerificationRequest struct {
+	Email string `json:"email"`
+}
+
 // StopWorkspaceRequest defines model for StopWorkspaceRequest.
 type StopWorkspaceRequest struct {
 	Reason *string `json:"reason,omitempty"`
@@ -9656,6 +9704,15 @@ type UploadSession struct {
 
 // UploadSessionStatus defines model for UploadSession.Status.
 type UploadSessionStatus string
+
+// UpsertClientPushDeviceRequest Register or refresh a companion mobile push delivery target for the authenticated OPL account.
+type UpsertClientPushDeviceRequest struct {
+	ApnsToken string  `json:"apns_token"`
+	DeviceId  string  `json:"device_id"`
+	Name      *string `json:"name,omitempty"`
+	PublicKey string  `json:"public_key"`
+	Sandbox   *bool   `json:"sandbox,omitempty"`
+}
 
 // Usage defines model for Usage.
 type Usage struct {
@@ -10721,6 +10778,24 @@ type LogoutParams struct {
 	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
 }
 
+// DeleteNotificationEmailParams defines parameters for DeleteNotificationEmail.
+type DeleteNotificationEmailParams struct {
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// StartNotificationEmailVerificationParams defines parameters for StartNotificationEmailVerification.
+type StartNotificationEmailVerificationParams struct {
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
+// ConfirmNotificationEmailVerificationParams defines parameters for ConfirmNotificationEmailVerification.
+type ConfirmNotificationEmailVerificationParams struct {
+	// XCSRFToken 匹配同源session并校验Origin。
+	XCSRFToken CsrfToken `json:"X-CSRF-Token"`
+}
+
 // BeginPasskeyRegistrationParams defines parameters for BeginPasskeyRegistration.
 type BeginPasskeyRegistrationParams struct {
 	// XCSRFToken 匹配同源session并校验Origin。
@@ -11621,6 +11696,12 @@ type BindTenantWalletJSONRequestBody = BindTenantWalletRequest
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
+// StartNotificationEmailVerificationJSONRequestBody defines body for StartNotificationEmailVerification for application/json ContentType.
+type StartNotificationEmailVerificationJSONRequestBody = StartNotificationEmailVerificationRequest
+
+// ConfirmNotificationEmailVerificationJSONRequestBody defines body for ConfirmNotificationEmailVerification for application/json ContentType.
+type ConfirmNotificationEmailVerificationJSONRequestBody = ConfirmNotificationEmailVerificationRequest
+
 // FinishPasskeyLoginJSONRequestBody defines body for FinishPasskeyLogin for application/json ContentType.
 type FinishPasskeyLoginJSONRequestBody = FinishPasskeyLoginRequest
 
@@ -11632,6 +11713,9 @@ type FinishPasskeyRegistrationJSONRequestBody = FinishPasskeyRegistrationRequest
 
 // CreateBuildJSONRequestBody defines body for CreateBuild for application/json ContentType.
 type CreateBuildJSONRequestBody = CreateBuildRequest
+
+// UpsertClientPushDeviceJSONRequestBody defines body for UpsertClientPushDevice for application/json ContentType.
+type UpsertClientPushDeviceJSONRequestBody = UpsertClientPushDeviceRequest
 
 // IssueServiceGrantJSONRequestBody defines body for IssueServiceGrant for application/json ContentType.
 type IssueServiceGrantJSONRequestBody = ServiceGrantRequest

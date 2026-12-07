@@ -142,6 +142,7 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 		w.WriteHeader(204)
 	})
 	s.registerPasskeyAuthRoutes(mux)
+	s.registerNotificationEmailAuthRoutes(mux)
 }
 
 // identityProjection projects a CloudIdentity message onto the public contract
