@@ -43,7 +43,7 @@ const (
 
 var repoPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$`)
 var workflowPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+\.ya?ml$`)
-var releasePattern = regexp.MustCompile(`^v0\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
+var releasePattern = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
 
 var allowedHosts = map[string]bool{
 	"api.github.com":                       true,

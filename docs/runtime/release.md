@@ -9,13 +9,15 @@ deployment, rollback and installation receipts. See
 
 ## Forward Automated Release Pipeline
 
-Merging delivery-path changes into `main`, pushing a `v0.*` tag, or dispatching
+Merging delivery-path changes into `main`, pushing a `v*` SemVer tag, or dispatching
 `.github/workflows/release-opl-cloud-image.yml` executes a single forward
 pipeline with zero manual Run-ID copying and zero version-bump commits back to
 `main`:
 
 1. **`plan`**: Resolves exact source SHA and determines target tag (`inputs.version`,
-   pushed tag, or next `v0.1.(max_tag+1)` computed read-only from existing Git tags).
+   pushed tag, or next SemVer version computed from existing `v*` Git tags and
+   Conventional Commits since the latest tag: `feat:` bumps `minor+1`, other
+   delivery commits bump `patch+1`, `major` graduations are passed explicitly).
 2. **`build_platform` (`linux/amd64` + `linux/arm64`)**:
    - Builds Console SPA (`apps/console-ui`), embeds `dist/` directly into
      `opl-cloud` via `-tags embed_console_ui`, stamps `ProductVersion`,
@@ -29,7 +31,7 @@ pipeline with zero manual Run-ID copying and zero version-bump commits back to
 4. **`clean_host_qualification` (`local-v2`)**: Exercises native owner stores,
    HTTPS Console access, restart continuity and delete/replay (`LOCAL_NO_CHARGE`,
    `p0Ready: false`) directly against the exact assembled OCI index digest.
-5. **`publish`**: Promotes immutable GHCR tags (`:v0.x.y` + `:latest`), creates/updates
+5. **`publish`**: Promotes immutable GHCR tags (`:vX.Y.Z` + `:latest`), creates/updates
    the GitHub Release (`--latest`) with portable assets + single-binary tarballs +
    `SHA256SUMS`, emits OIDC release attestations and standard `opl.release-receipt.v1`.
 ### Retired Reverse-Gated Release & Compatibility Workflows

@@ -25,8 +25,20 @@ class DailyProductReleaseTests(unittest.TestCase):
                 call(['git', 'rev-parse', f'refs/tags/{TAG}^{{commit}}']),
                 call(['git', 'merge-base', '--is-ancestor', SHA, 'origin/main']),
             ])
+        with patch.object(daily, 'command', side_effect=[SHA + '\n', '']) as command:
+            self.assertEqual(daily.frozen_product('v1.0.0'), SHA)
+        with self.assertRaisesRegex(RuntimeError, 'Invalid Cloud release tag'):
+            daily.frozen_product('v01.0.0')
         with self.assertRaisesRegex(RuntimeError, 'Invalid Cloud release tag'):
             daily.frozen_product('main')
+
+    def test_next_version_follows_conventional_commits_without_v0_ceiling(self):
+        self.assertEqual(daily.next_version_from_tags_and_subjects([], ['fix: init']), 'v0.1.1')
+        self.assertEqual(daily.next_version_from_tags_and_subjects(['v0.1.66'], ['fix: bug', 'chore: deps']), 'v0.1.67')
+        self.assertEqual(daily.next_version_from_tags_and_subjects(['v0.1.66'], ['feat(api): add endpoint']), 'v0.2.0')
+        self.assertEqual(daily.next_version_from_tags_and_subjects(['v0.9.9', 'v0.10.0'], ['fix: patch']), 'v0.10.1')
+        self.assertEqual(daily.next_version_from_tags_and_subjects(['v0.10.0', 'v1.0.0'], ['fix: after ga']), 'v1.0.1')
+        self.assertEqual(daily.next_version_from_tags_and_subjects(['v1.0.0'], ['feat!: breaking']), 'v1.1.0')
 
     def test_uses_only_forward_publication_and_public_tag_identity(self):
         with patch.object(daily, 'frozen_product', return_value=SHA), \

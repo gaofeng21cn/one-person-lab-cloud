@@ -9,6 +9,21 @@ import sys
 import time
 
 REPO = os.environ.get('GITHUB_REPOSITORY') or 'gaofeng21cn/one-person-lab-cloud'
+SEMVER_TAG_RE = re.compile(r'^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')
+FEAT_SUBJECT_RE = re.compile(r'^feat(?:\([^)\r\n]+\))?!?:(?:\s|$)', re.IGNORECASE)
+DELIVERY_PATHS = (
+    'apps',
+    'services',
+    'packages',
+    'cmd',
+    'deploy',
+    'tools',
+    'Dockerfile',
+    'go.mod',
+    'go.sum',
+    'package.json',
+    'package-lock.json',
+)
 
 def command(args, *, data=None, timeout=300):
     result = subprocess.run(args, input=data, text=True, capture_output=True, timeout=timeout)
@@ -71,8 +86,48 @@ def ensure_run(workflow, inputs, title):
     return run
 
 
+def parse_semver_tag(tag):
+    match = SEMVER_TAG_RE.fullmatch(tag.strip())
+    if not match:
+        return None
+    return tuple(int(part) for part in match.groups())
+
+
+def next_version_from_tags_and_subjects(tags, subjects):
+    parsed = [(parse_semver_tag(tag), tag) for tag in tags]
+    valid = [item for item in parsed if item[0] is not None]
+    if not valid:
+        major, minor, patch = (0, 1, 0)
+    else:
+        (major, minor, patch), _ = max(valid, key=lambda item: item[0])
+    if any(FEAT_SUBJECT_RE.match(subject.strip()) for subject in subjects if isinstance(subject, str)):
+        return f'v{major}.{minor + 1}.0'
+    return f'v{major}.{minor}.{patch + 1}'
+
+
+def select_next_version(product_sha, *, delivery_paths=DELIVERY_PATHS):
+    tags = [line.strip() for line in command(['git', 'tag', '-l', 'v*']).splitlines() if line.strip()]
+    parsed = [(parse_semver_tag(tag), tag) for tag in tags]
+    valid = [item for item in parsed if item[0] is not None]
+    subjects = []
+    if valid:
+        _, latest_tag = max(valid, key=lambda item: item[0])
+        base_commit = command(['git', 'rev-parse', f'{latest_tag}^{{commit}}']).strip()
+        is_ancestor = subprocess.run(
+            ['git', 'merge-base', '--is-ancestor', base_commit, product_sha],
+            capture_output=True,
+            text=True,
+        )
+        if is_ancestor.returncode == 0:
+            argv = ['git', 'log', '--no-merges', '--format=%s', f'{base_commit}..{product_sha}']
+            if delivery_paths:
+                argv += ['--', *delivery_paths]
+            subjects = [line.strip() for line in command(argv).splitlines() if line.strip()]
+    return next_version_from_tags_and_subjects([tag for _, tag in valid], subjects)
+
+
 def frozen_product(tag):
-    if not re.fullmatch(r'v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', tag):
+    if not SEMVER_TAG_RE.fullmatch(tag):
         raise RuntimeError('Invalid Cloud release tag')
     source = command(['git', 'rev-parse', 'refs/tags/' + tag + '^{commit}']).strip()
     if not re.fullmatch(r'[a-f0-9]{40}', source):
@@ -100,12 +155,15 @@ def continuation_receipt(tag):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == '--next-version':
+        print(select_next_version(sys.argv[2]))
+        raise SystemExit(0)
     if len(sys.argv) == 3 and sys.argv[1] == '--dispatch-tag':
         tag = sys.argv[2]
     elif len(sys.argv) == 1:
         tag = os.environ['RELEASE_TAG']
     else:
-        raise SystemExit('usage: daily-product-release.py [--dispatch-tag v0.x.y]')
+        raise SystemExit('usage: daily-product-release.py [--dispatch-tag vX.Y.Z | --next-version <sha>]')
     result = continuation_receipt(tag)
     output = Path(os.environ.get('RUNNER_TEMP', '.')) / 'cloud-daily-release-result.json'
     output.write_text(json.dumps(result, indent=2) + '\n')

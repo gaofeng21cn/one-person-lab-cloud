@@ -15,11 +15,11 @@ on:
       - 'go.sum'
       - 'package.json'
       - 'package-lock.json'
-    tags: ['v0.*']
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       version:
-        description: Optional v0.x.y release tag. Empty selects the next patch version.
+        description: Optional vX.Y.Z release tag. Empty selects the next SemVer version automatically.
         required: false
         default: ''
         type: string
@@ -87,10 +87,9 @@ jobs:
           fi
           git merge-base --is-ancestor "$product_sha" origin/main
           if [ -n "$version" ]; then
-            [[ "$version" =~ ^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+            [[ "$version" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           else
-            max_patch="$(git tag -l 'v0.*' | sed -nE 's/^v0\.1\.([0-9]+)$/\1/p' | sort -n | tail -n 1)"
-            version="v0.1.$(( ${max_patch:-0} + 1 ))"
+            version="$(python3 tools/daily-product-release.py --next-version "$product_sha")"
           fi
           already_published=false
           if git show-ref --verify --quiet "refs/tags/$version"; then
@@ -416,7 +415,7 @@ jobs:
             grep -Eq 'HTTP (404|422)' "$RUNNER_TEMP/tag-error"
           fi
           if latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>"$RUNNER_TEMP/latest-error")"; then
-            [[ "$latest" =~ ^v0\.[0-9]+\.[0-9]+$ ]]
+            [[ "$latest" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
             test "$(printf '%s\n' "$latest" "$VERSION" | sort -V | tail -1)" = "$VERSION"
           else
             grep -Fq 'HTTP 404' "$RUNNER_TEMP/latest-error"
