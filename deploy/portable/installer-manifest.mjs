@@ -104,7 +104,7 @@ export function forwardReleaseNames(contract) {
 function validateForwardRelease(value, contract) {
   if (!exactKeys(value, ['schemaVersion', 'version', 'source', 'cloudImage', 'assets', 'binaries', 'provenance'])) fail();
   const { source, cloudImage: image, provenance } = value;
-  if (!/^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(value.version) ||
+  if (!/^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(value.version) ||
       !exactKeys(source, ['sha', 'tree']) || !SHA.test(source.sha) || !SHA.test(source.tree) ||
       !exactKeys(image, ['indexRef', 'indexDigest', 'platforms']) || !DIGEST.test(image.indexDigest) ||
       image.indexRef !== `${IMAGE}@${image.indexDigest}` || !validPlatforms(image.platforms, image.indexDigest) ||
@@ -124,7 +124,7 @@ export function validateRelease(value, contract) {
   if (format !== 'legacy-v2') keys.push('assetFormat', 'assetDigests');
   const c = value.candidate;
   if (!exactKeys(value, keys) || value.schemaVersion !== 4 || value.product !== 'OPL Cloud' || value.productRepository !== REPO ||
-      !/^v0\.[0-9]+\.[0-9]+$/.test(value.releaseTag) || !exactKeys(value.source, ['sha','tree']) ||
+      !/^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(value.releaseTag) || !exactKeys(value.source, ['sha','tree']) ||
       !SHA.test(value.source.sha) || !SHA.test(value.source.tree) || value.acceptance !== 'installation_and_source_paths' ||
       !exactKeys(c, ['workflowRunId','workflowRunAttempt','receiptDigest','image']) ||
       !DECIMAL.test(c.workflowRunId) || !DECIMAL.test(c.workflowRunAttempt) || !DIGEST.test(c.receiptDigest) ||

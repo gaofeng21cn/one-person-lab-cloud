@@ -54,7 +54,7 @@ const productSHA = "${{ needs.plan.outputs.product_sha }}";
 const assembledDigest = "${{ needs.assemble_bundle.outputs.image_digest }}";
 const imageRepository = "ghcr.io/${{ github.repository }}";
 if (!same(Object.keys(releaseWorkflow.jobs).sort(), [...unlockedJobs, ownerJob].sort()) ||
-    !same(releaseWorkflow.on?.push?.branches, ["main"]) || !same(releaseWorkflow.on?.push?.tags, ["v0.*"]) ||
+    !same(releaseWorkflow.on?.push?.branches, ["main"]) || !same(releaseWorkflow.on?.push?.tags, ["v*"]) ||
     !dispatch?.inputs?.version || !dispatch?.inputs?.ref || dispatch?.inputs?.skip_clean_host?.default !== false ||
     plan?.outputs?.product_sha === undefined ||
     !same(build?.needs, ["plan"]) || !same(assemble?.needs, ["plan", "build_platform"]) ||

@@ -681,6 +681,22 @@ func TestManagerPreventsOverlappingUpdateAndRollback(t *testing.T) {
 	}
 }
 
+func TestValidReleaseTagAndSemVerComparison(t *testing.T) {
+	for _, valid := range []string{"v0.1.66", "v1.0.0", "v2.10.3"} {
+		if !validReleaseTag(valid) {
+			t.Fatalf("validReleaseTag(%q) = false, want true", valid)
+		}
+	}
+	for _, invalid := range []string{"v01.0.0", "1.0.0", "v1.0", "v1.0.0-rc1"} {
+		if validReleaseTag(invalid) {
+			t.Fatalf("validReleaseTag(%q) = true, want false", invalid)
+		}
+	}
+	if compareVersions("v1.0.0", "v0.99.99") != 1 {
+		t.Fatalf("compareVersions(v1.0.0, v0.99.99) = %d, want 1", compareVersions("v1.0.0", "v0.99.99"))
+	}
+}
+
 func equalStrings(left, right []string) bool {
 	if len(left) != len(right) {
 		return false

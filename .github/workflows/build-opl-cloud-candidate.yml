@@ -76,7 +76,7 @@ jobs:
           # canonical product tag verified below.
           git fetch --no-tags "https://github.com/$PRODUCT_REPOSITORY.git" main:refs/remotes/candidate-source/main
           if [ -n "$FROZEN_RELEASE_TAG" ]; then
-            [[ "$FROZEN_RELEASE_TAG" =~ ^v0\.[0-9]+\.[0-9]+$ ]]
+            [[ "$FROZEN_RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
             git fetch --quiet "https://github.com/$PRODUCT_REPOSITORY.git" "refs/tags/$FROZEN_RELEASE_TAG:refs/tags/$FROZEN_RELEASE_TAG"
             test "$(git cat-file -t "$FROZEN_RELEASE_TAG")" = tag
             test "$(git rev-parse "$FROZEN_RELEASE_TAG^{commit}")" = "$PRODUCT_SHA"
