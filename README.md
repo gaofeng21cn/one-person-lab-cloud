@@ -23,7 +23,11 @@ Machine boundary: Human-readable product and architecture entry. This repository
 -->
 
 <p align="center">
-  <img src="assets/branding/opl-cloud-overview-v2.png" alt="OPL Cloud carries work from local projects into online continuation, private data, remote compute, shared review, and service delivery" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/opl-cloud-overview-v2-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/opl-cloud-overview-v2.png" />
+    <img src="assets/branding/opl-cloud-overview-v2.png" alt="OPL Cloud carries work from local projects into online continuation, private data, remote compute, shared review, and service delivery" width="100%" />
+  </picture>
 </p>
 
 ## Why OPL Cloud

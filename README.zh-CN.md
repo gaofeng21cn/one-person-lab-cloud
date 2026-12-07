@@ -23,7 +23,11 @@ Machine boundary: 面向读者的产品与架构入口。本仓库同时持有 C
 -->
 
 <p align="center">
-  <img src="assets/branding/opl-cloud-overview-v2.png" alt="OPL Cloud 将本地项目、在线延续、私有数据、远程计算、协作审阅和服务交付连接为一条工作链" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/opl-cloud-overview-v2-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/opl-cloud-overview-v2.png" />
+    <img src="assets/branding/opl-cloud-overview-v2.png" alt="OPL Cloud 将本地项目、在线延续、私有数据、远程计算、协作审阅和服务交付连接为一条工作链" width="100%" />
+  </picture>
 </p>
 
 ## 为什么需要 OPL Cloud
