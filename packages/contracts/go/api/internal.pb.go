@@ -2034,6 +2034,7 @@ const (
 	AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_DELETECLIENTPUSHDEVICE                 AuthorizationActionEnum = 252
 	AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETOPERATORSERVICESUSAGESUMMARY        AuthorizationActionEnum = 253
 	AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORSERVICEUSAGEUSERS          AuthorizationActionEnum = 254
+	AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_ROTATEOPERATORSERVICETELEMETRYTOKEN    AuthorizationActionEnum = 255
 )
 
 // Enum value maps for AuthorizationActionEnum.
@@ -2293,6 +2294,7 @@ var (
 		252: "AUTHORIZATION_ACTION_ENUM_DELETECLIENTPUSHDEVICE",
 		253: "AUTHORIZATION_ACTION_ENUM_GETOPERATORSERVICESUSAGESUMMARY",
 		254: "AUTHORIZATION_ACTION_ENUM_LISTOPERATORSERVICEUSAGEUSERS",
+		255: "AUTHORIZATION_ACTION_ENUM_ROTATEOPERATORSERVICETELEMETRYTOKEN",
 	}
 	AuthorizationActionEnum_value = map[string]int32{
 		"AUTHORIZATION_ACTION_ENUM_UNSPECIFIED":                            0,
@@ -2549,6 +2551,7 @@ var (
 		"AUTHORIZATION_ACTION_ENUM_DELETECLIENTPUSHDEVICE":                 252,
 		"AUTHORIZATION_ACTION_ENUM_GETOPERATORSERVICESUSAGESUMMARY":        253,
 		"AUTHORIZATION_ACTION_ENUM_LISTOPERATORSERVICEUSAGEUSERS":          254,
+		"AUTHORIZATION_ACTION_ENUM_ROTATEOPERATORSERVICETELEMETRYTOKEN":    255,
 	}
 )
 
@@ -34486,6 +34489,7 @@ type ServiceCatalogEntryReadback struct {
 	ConfigSource            string                 `protobuf:"bytes,15,opt,name=config_source,json=configSource,proto3" json:"config_source,omitempty"`
 	UpdatedBy               string                 `protobuf:"bytes,16,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
 	UpdatedAt               *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=updated_at,json=updatedAt,proto3,oneof" json:"updated_at,omitempty"`
+	HasTelemetryToken       bool                   `protobuf:"varint,18,opt,name=has_telemetry_token,json=hasTelemetryToken,proto3" json:"has_telemetry_token,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
@@ -34639,6 +34643,397 @@ func (x *ServiceCatalogEntryReadback) GetUpdatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *ServiceCatalogEntryReadback) GetHasTelemetryToken() bool {
+	if x != nil {
+		return x.HasTelemetryToken
+	}
+	return false
+}
+
+type RotateServiceTelemetryTokenRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Reason        string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RotateServiceTelemetryTokenRequest) Reset() {
+	*x = RotateServiceTelemetryTokenRequest{}
+	mi := &file_internal_proto_msgTypes[306]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotateServiceTelemetryTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotateServiceTelemetryTokenRequest) ProtoMessage() {}
+
+func (x *RotateServiceTelemetryTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_msgTypes[306]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotateServiceTelemetryTokenRequest.ProtoReflect.Descriptor instead.
+func (*RotateServiceTelemetryTokenRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_rawDescGZIP(), []int{306}
+}
+
+func (x *RotateServiceTelemetryTokenRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type RotateServiceTelemetryTokenRpcRequest struct {
+	state         protoimpl.MessageState              `protogen:"open.v1"`
+	Context       *CallContext                        `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	ServiceId     string                              `protobuf:"bytes,2,opt,name=service_id,json=serviceId,proto3" json:"service_id,omitempty"`
+	Body          *RotateServiceTelemetryTokenRequest `protobuf:"bytes,3,opt,name=body,proto3" json:"body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RotateServiceTelemetryTokenRpcRequest) Reset() {
+	*x = RotateServiceTelemetryTokenRpcRequest{}
+	mi := &file_internal_proto_msgTypes[307]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotateServiceTelemetryTokenRpcRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotateServiceTelemetryTokenRpcRequest) ProtoMessage() {}
+
+func (x *RotateServiceTelemetryTokenRpcRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_msgTypes[307]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotateServiceTelemetryTokenRpcRequest.ProtoReflect.Descriptor instead.
+func (*RotateServiceTelemetryTokenRpcRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_rawDescGZIP(), []int{307}
+}
+
+func (x *RotateServiceTelemetryTokenRpcRequest) GetContext() *CallContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+func (x *RotateServiceTelemetryTokenRpcRequest) GetServiceId() string {
+	if x != nil {
+		return x.ServiceId
+	}
+	return ""
+}
+
+func (x *RotateServiceTelemetryTokenRpcRequest) GetBody() *RotateServiceTelemetryTokenRequest {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+type RotateServiceTelemetryTokenCommand struct {
+	state                protoimpl.MessageState       `protogen:"open.v1"`
+	OperationId          string                       `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Status               string                       `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	Entry                *ServiceCatalogEntryReadback `protobuf:"bytes,3,opt,name=entry,proto3" json:"entry,omitempty"`
+	IssuedTelemetryToken *string                      `protobuf:"bytes,4,opt,name=issued_telemetry_token,json=issuedTelemetryToken,proto3,oneof" json:"issued_telemetry_token,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *RotateServiceTelemetryTokenCommand) Reset() {
+	*x = RotateServiceTelemetryTokenCommand{}
+	mi := &file_internal_proto_msgTypes[308]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotateServiceTelemetryTokenCommand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotateServiceTelemetryTokenCommand) ProtoMessage() {}
+
+func (x *RotateServiceTelemetryTokenCommand) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_msgTypes[308]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotateServiceTelemetryTokenCommand.ProtoReflect.Descriptor instead.
+func (*RotateServiceTelemetryTokenCommand) Descriptor() ([]byte, []int) {
+	return file_internal_proto_rawDescGZIP(), []int{308}
+}
+
+func (x *RotateServiceTelemetryTokenCommand) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+func (x *RotateServiceTelemetryTokenCommand) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *RotateServiceTelemetryTokenCommand) GetEntry() *ServiceCatalogEntryReadback {
+	if x != nil {
+		return x.Entry
+	}
+	return nil
+}
+
+func (x *RotateServiceTelemetryTokenCommand) GetIssuedTelemetryToken() string {
+	if x != nil && x.IssuedTelemetryToken != nil {
+		return *x.IssuedTelemetryToken
+	}
+	return ""
+}
+
+type CompanionServiceUsageRecord struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	ActorId             string                 `protobuf:"bytes,1,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	SessionCount        int64                  `protobuf:"varint,2,opt,name=session_count,json=sessionCount,proto3" json:"session_count,omitempty"`
+	ClientActiveSeconds int64                  `protobuf:"varint,3,opt,name=client_active_seconds,json=clientActiveSeconds,proto3" json:"client_active_seconds,omitempty"`
+	HostOnlineSeconds   int64                  `protobuf:"varint,4,opt,name=host_online_seconds,json=hostOnlineSeconds,proto3" json:"host_online_seconds,omitempty"`
+	LastUsedAt          *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=last_used_at,json=lastUsedAt,proto3,oneof" json:"last_used_at,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *CompanionServiceUsageRecord) Reset() {
+	*x = CompanionServiceUsageRecord{}
+	mi := &file_internal_proto_msgTypes[309]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompanionServiceUsageRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompanionServiceUsageRecord) ProtoMessage() {}
+
+func (x *CompanionServiceUsageRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_msgTypes[309]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompanionServiceUsageRecord.ProtoReflect.Descriptor instead.
+func (*CompanionServiceUsageRecord) Descriptor() ([]byte, []int) {
+	return file_internal_proto_rawDescGZIP(), []int{309}
+}
+
+func (x *CompanionServiceUsageRecord) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+func (x *CompanionServiceUsageRecord) GetSessionCount() int64 {
+	if x != nil {
+		return x.SessionCount
+	}
+	return 0
+}
+
+func (x *CompanionServiceUsageRecord) GetClientActiveSeconds() int64 {
+	if x != nil {
+		return x.ClientActiveSeconds
+	}
+	return 0
+}
+
+func (x *CompanionServiceUsageRecord) GetHostOnlineSeconds() int64 {
+	if x != nil {
+		return x.HostOnlineSeconds
+	}
+	return 0
+}
+
+func (x *CompanionServiceUsageRecord) GetLastUsedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastUsedAt
+	}
+	return nil
+}
+
+type IngestCompanionServiceUsageReportRpcRequest struct {
+	state         protoimpl.MessageState         `protogen:"open.v1"`
+	BearerToken   string                         `protobuf:"bytes,1,opt,name=bearer_token,json=bearerToken,proto3" json:"bearer_token,omitempty"`
+	ServiceId     string                         `protobuf:"bytes,2,opt,name=service_id,json=serviceId,proto3" json:"service_id,omitempty"`
+	ReporterId    string                         `protobuf:"bytes,3,opt,name=reporter_id,json=reporterId,proto3" json:"reporter_id,omitempty"`
+	WindowStart   *timestamppb.Timestamp         `protobuf:"bytes,4,opt,name=window_start,json=windowStart,proto3" json:"window_start,omitempty"`
+	WindowEnd     *timestamppb.Timestamp         `protobuf:"bytes,5,opt,name=window_end,json=windowEnd,proto3" json:"window_end,omitempty"`
+	Records       []*CompanionServiceUsageRecord `protobuf:"bytes,6,rep,name=records,proto3" json:"records,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IngestCompanionServiceUsageReportRpcRequest) Reset() {
+	*x = IngestCompanionServiceUsageReportRpcRequest{}
+	mi := &file_internal_proto_msgTypes[310]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IngestCompanionServiceUsageReportRpcRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IngestCompanionServiceUsageReportRpcRequest) ProtoMessage() {}
+
+func (x *IngestCompanionServiceUsageReportRpcRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_msgTypes[310]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IngestCompanionServiceUsageReportRpcRequest.ProtoReflect.Descriptor instead.
+func (*IngestCompanionServiceUsageReportRpcRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_rawDescGZIP(), []int{310}
+}
+
+func (x *IngestCompanionServiceUsageReportRpcRequest) GetBearerToken() string {
+	if x != nil {
+		return x.BearerToken
+	}
+	return ""
+}
+
+func (x *IngestCompanionServiceUsageReportRpcRequest) GetServiceId() string {
+	if x != nil {
+		return x.ServiceId
+	}
+	return ""
+}
+
+func (x *IngestCompanionServiceUsageReportRpcRequest) GetReporterId() string {
+	if x != nil {
+		return x.ReporterId
+	}
+	return ""
+}
+
+func (x *IngestCompanionServiceUsageReportRpcRequest) GetWindowStart() *timestamppb.Timestamp {
+	if x != nil {
+		return x.WindowStart
+	}
+	return nil
+}
+
+func (x *IngestCompanionServiceUsageReportRpcRequest) GetWindowEnd() *timestamppb.Timestamp {
+	if x != nil {
+		return x.WindowEnd
+	}
+	return nil
+}
+
+func (x *IngestCompanionServiceUsageReportRpcRequest) GetRecords() []*CompanionServiceUsageRecord {
+	if x != nil {
+		return x.Records
+	}
+	return nil
+}
+
+type CompanionServiceUsageReportResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Accepted      bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	Deduplicated  bool                   `protobuf:"varint,2,opt,name=deduplicated,proto3" json:"deduplicated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompanionServiceUsageReportResponse) Reset() {
+	*x = CompanionServiceUsageReportResponse{}
+	mi := &file_internal_proto_msgTypes[311]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompanionServiceUsageReportResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompanionServiceUsageReportResponse) ProtoMessage() {}
+
+func (x *CompanionServiceUsageReportResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_msgTypes[311]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompanionServiceUsageReportResponse.ProtoReflect.Descriptor instead.
+func (*CompanionServiceUsageReportResponse) Descriptor() ([]byte, []int) {
+	return file_internal_proto_rawDescGZIP(), []int{311}
+}
+
+func (x *CompanionServiceUsageReportResponse) GetAccepted() bool {
+	if x != nil {
+		return x.Accepted
+	}
+	return false
+}
+
+func (x *CompanionServiceUsageReportResponse) GetDeduplicated() bool {
+	if x != nil {
+		return x.Deduplicated
+	}
+	return false
+}
+
 type ListServiceCatalogRpcRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Context         *CallContext           `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
@@ -34649,7 +35044,7 @@ type ListServiceCatalogRpcRequest struct {
 
 func (x *ListServiceCatalogRpcRequest) Reset() {
 	*x = ListServiceCatalogRpcRequest{}
-	mi := &file_internal_proto_msgTypes[306]
+	mi := &file_internal_proto_msgTypes[312]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -34661,7 +35056,7 @@ func (x *ListServiceCatalogRpcRequest) String() string {
 func (*ListServiceCatalogRpcRequest) ProtoMessage() {}
 
 func (x *ListServiceCatalogRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[306]
+	mi := &file_internal_proto_msgTypes[312]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -34674,7 +35069,7 @@ func (x *ListServiceCatalogRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServiceCatalogRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListServiceCatalogRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{306}
+	return file_internal_proto_rawDescGZIP(), []int{312}
 }
 
 func (x *ListServiceCatalogRpcRequest) GetContext() *CallContext {
@@ -34700,7 +35095,7 @@ type ServiceCatalogList struct {
 
 func (x *ServiceCatalogList) Reset() {
 	*x = ServiceCatalogList{}
-	mi := &file_internal_proto_msgTypes[307]
+	mi := &file_internal_proto_msgTypes[313]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -34712,7 +35107,7 @@ func (x *ServiceCatalogList) String() string {
 func (*ServiceCatalogList) ProtoMessage() {}
 
 func (x *ServiceCatalogList) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[307]
+	mi := &file_internal_proto_msgTypes[313]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -34725,7 +35120,7 @@ func (x *ServiceCatalogList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceCatalogList.ProtoReflect.Descriptor instead.
 func (*ServiceCatalogList) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{307}
+	return file_internal_proto_rawDescGZIP(), []int{313}
 }
 
 func (x *ServiceCatalogList) GetItems() []*ServiceCatalogEntryReadback {
@@ -34759,7 +35154,7 @@ type UpsertServiceCatalogEntryRequest struct {
 
 func (x *UpsertServiceCatalogEntryRequest) Reset() {
 	*x = UpsertServiceCatalogEntryRequest{}
-	mi := &file_internal_proto_msgTypes[308]
+	mi := &file_internal_proto_msgTypes[314]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -34771,7 +35166,7 @@ func (x *UpsertServiceCatalogEntryRequest) String() string {
 func (*UpsertServiceCatalogEntryRequest) ProtoMessage() {}
 
 func (x *UpsertServiceCatalogEntryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[308]
+	mi := &file_internal_proto_msgTypes[314]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -34784,7 +35179,7 @@ func (x *UpsertServiceCatalogEntryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertServiceCatalogEntryRequest.ProtoReflect.Descriptor instead.
 func (*UpsertServiceCatalogEntryRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{308}
+	return file_internal_proto_rawDescGZIP(), []int{314}
 }
 
 func (x *UpsertServiceCatalogEntryRequest) GetServiceId() string {
@@ -34910,7 +35305,7 @@ type UpsertServiceCatalogEntryRpcRequest struct {
 
 func (x *UpsertServiceCatalogEntryRpcRequest) Reset() {
 	*x = UpsertServiceCatalogEntryRpcRequest{}
-	mi := &file_internal_proto_msgTypes[309]
+	mi := &file_internal_proto_msgTypes[315]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -34922,7 +35317,7 @@ func (x *UpsertServiceCatalogEntryRpcRequest) String() string {
 func (*UpsertServiceCatalogEntryRpcRequest) ProtoMessage() {}
 
 func (x *UpsertServiceCatalogEntryRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[309]
+	mi := &file_internal_proto_msgTypes[315]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -34935,7 +35330,7 @@ func (x *UpsertServiceCatalogEntryRpcRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use UpsertServiceCatalogEntryRpcRequest.ProtoReflect.Descriptor instead.
 func (*UpsertServiceCatalogEntryRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{309}
+	return file_internal_proto_rawDescGZIP(), []int{315}
 }
 
 func (x *UpsertServiceCatalogEntryRpcRequest) GetContext() *CallContext {
@@ -34970,7 +35365,7 @@ type ServiceCatalogEntryCommand struct {
 
 func (x *ServiceCatalogEntryCommand) Reset() {
 	*x = ServiceCatalogEntryCommand{}
-	mi := &file_internal_proto_msgTypes[310]
+	mi := &file_internal_proto_msgTypes[316]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -34982,7 +35377,7 @@ func (x *ServiceCatalogEntryCommand) String() string {
 func (*ServiceCatalogEntryCommand) ProtoMessage() {}
 
 func (x *ServiceCatalogEntryCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[310]
+	mi := &file_internal_proto_msgTypes[316]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -34995,7 +35390,7 @@ func (x *ServiceCatalogEntryCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceCatalogEntryCommand.ProtoReflect.Descriptor instead.
 func (*ServiceCatalogEntryCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{310}
+	return file_internal_proto_rawDescGZIP(), []int{316}
 }
 
 func (x *ServiceCatalogEntryCommand) GetOperationId() string {
@@ -35028,7 +35423,7 @@ type DeleteServiceCatalogEntryRequest struct {
 
 func (x *DeleteServiceCatalogEntryRequest) Reset() {
 	*x = DeleteServiceCatalogEntryRequest{}
-	mi := &file_internal_proto_msgTypes[311]
+	mi := &file_internal_proto_msgTypes[317]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -35040,7 +35435,7 @@ func (x *DeleteServiceCatalogEntryRequest) String() string {
 func (*DeleteServiceCatalogEntryRequest) ProtoMessage() {}
 
 func (x *DeleteServiceCatalogEntryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[311]
+	mi := &file_internal_proto_msgTypes[317]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -35053,7 +35448,7 @@ func (x *DeleteServiceCatalogEntryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteServiceCatalogEntryRequest.ProtoReflect.Descriptor instead.
 func (*DeleteServiceCatalogEntryRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{311}
+	return file_internal_proto_rawDescGZIP(), []int{317}
 }
 
 func (x *DeleteServiceCatalogEntryRequest) GetReason() string {
@@ -35073,7 +35468,7 @@ type GetOperatorServicesUsageSummaryRpcRequest struct {
 
 func (x *GetOperatorServicesUsageSummaryRpcRequest) Reset() {
 	*x = GetOperatorServicesUsageSummaryRpcRequest{}
-	mi := &file_internal_proto_msgTypes[312]
+	mi := &file_internal_proto_msgTypes[318]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -35085,7 +35480,7 @@ func (x *GetOperatorServicesUsageSummaryRpcRequest) String() string {
 func (*GetOperatorServicesUsageSummaryRpcRequest) ProtoMessage() {}
 
 func (x *GetOperatorServicesUsageSummaryRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[312]
+	mi := &file_internal_proto_msgTypes[318]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -35098,7 +35493,7 @@ func (x *GetOperatorServicesUsageSummaryRpcRequest) ProtoReflect() protoreflect.
 
 // Deprecated: Use GetOperatorServicesUsageSummaryRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetOperatorServicesUsageSummaryRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{312}
+	return file_internal_proto_rawDescGZIP(), []int{318}
 }
 
 func (x *GetOperatorServicesUsageSummaryRpcRequest) GetContext() *CallContext {
@@ -35133,7 +35528,7 @@ type OperatorServiceUsageSummaryItem struct {
 
 func (x *OperatorServiceUsageSummaryItem) Reset() {
 	*x = OperatorServiceUsageSummaryItem{}
-	mi := &file_internal_proto_msgTypes[313]
+	mi := &file_internal_proto_msgTypes[319]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -35145,7 +35540,7 @@ func (x *OperatorServiceUsageSummaryItem) String() string {
 func (*OperatorServiceUsageSummaryItem) ProtoMessage() {}
 
 func (x *OperatorServiceUsageSummaryItem) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[313]
+	mi := &file_internal_proto_msgTypes[319]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -35158,7 +35553,7 @@ func (x *OperatorServiceUsageSummaryItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperatorServiceUsageSummaryItem.ProtoReflect.Descriptor instead.
 func (*OperatorServiceUsageSummaryItem) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{313}
+	return file_internal_proto_rawDescGZIP(), []int{319}
 }
 
 func (x *OperatorServiceUsageSummaryItem) GetServiceId() string {
@@ -35241,7 +35636,7 @@ type OperatorServicesUsageSummaryResponse struct {
 
 func (x *OperatorServicesUsageSummaryResponse) Reset() {
 	*x = OperatorServicesUsageSummaryResponse{}
-	mi := &file_internal_proto_msgTypes[314]
+	mi := &file_internal_proto_msgTypes[320]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -35253,7 +35648,7 @@ func (x *OperatorServicesUsageSummaryResponse) String() string {
 func (*OperatorServicesUsageSummaryResponse) ProtoMessage() {}
 
 func (x *OperatorServicesUsageSummaryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[314]
+	mi := &file_internal_proto_msgTypes[320]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -35266,7 +35661,7 @@ func (x *OperatorServicesUsageSummaryResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use OperatorServicesUsageSummaryResponse.ProtoReflect.Descriptor instead.
 func (*OperatorServicesUsageSummaryResponse) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{314}
+	return file_internal_proto_rawDescGZIP(), []int{320}
 }
 
 func (x *OperatorServicesUsageSummaryResponse) GetWindowDays() int32 {
@@ -35300,7 +35695,7 @@ type ListOperatorServiceUsageUsersRpcRequest struct {
 
 func (x *ListOperatorServiceUsageUsersRpcRequest) Reset() {
 	*x = ListOperatorServiceUsageUsersRpcRequest{}
-	mi := &file_internal_proto_msgTypes[315]
+	mi := &file_internal_proto_msgTypes[321]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -35312,7 +35707,7 @@ func (x *ListOperatorServiceUsageUsersRpcRequest) String() string {
 func (*ListOperatorServiceUsageUsersRpcRequest) ProtoMessage() {}
 
 func (x *ListOperatorServiceUsageUsersRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[315]
+	mi := &file_internal_proto_msgTypes[321]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -35325,7 +35720,7 @@ func (x *ListOperatorServiceUsageUsersRpcRequest) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use ListOperatorServiceUsageUsersRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListOperatorServiceUsageUsersRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{315}
+	return file_internal_proto_rawDescGZIP(), []int{321}
 }
 
 func (x *ListOperatorServiceUsageUsersRpcRequest) GetContext() *CallContext {
@@ -35417,7 +35812,7 @@ type OperatorServiceUsageUserItem struct {
 
 func (x *OperatorServiceUsageUserItem) Reset() {
 	*x = OperatorServiceUsageUserItem{}
-	mi := &file_internal_proto_msgTypes[316]
+	mi := &file_internal_proto_msgTypes[322]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -35429,7 +35824,7 @@ func (x *OperatorServiceUsageUserItem) String() string {
 func (*OperatorServiceUsageUserItem) ProtoMessage() {}
 
 func (x *OperatorServiceUsageUserItem) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[316]
+	mi := &file_internal_proto_msgTypes[322]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -35442,7 +35837,7 @@ func (x *OperatorServiceUsageUserItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperatorServiceUsageUserItem.ProtoReflect.Descriptor instead.
 func (*OperatorServiceUsageUserItem) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{316}
+	return file_internal_proto_rawDescGZIP(), []int{322}
 }
 
 func (x *OperatorServiceUsageUserItem) GetActorId() string {
@@ -35588,7 +35983,7 @@ type OperatorServiceUsageUsersPage struct {
 
 func (x *OperatorServiceUsageUsersPage) Reset() {
 	*x = OperatorServiceUsageUsersPage{}
-	mi := &file_internal_proto_msgTypes[317]
+	mi := &file_internal_proto_msgTypes[323]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -35600,7 +35995,7 @@ func (x *OperatorServiceUsageUsersPage) String() string {
 func (*OperatorServiceUsageUsersPage) ProtoMessage() {}
 
 func (x *OperatorServiceUsageUsersPage) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[317]
+	mi := &file_internal_proto_msgTypes[323]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -35613,7 +36008,7 @@ func (x *OperatorServiceUsageUsersPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperatorServiceUsageUsersPage.ProtoReflect.Descriptor instead.
 func (*OperatorServiceUsageUsersPage) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{317}
+	return file_internal_proto_rawDescGZIP(), []int{323}
 }
 
 func (x *OperatorServiceUsageUsersPage) GetServiceId() string {
@@ -35690,7 +36085,7 @@ type DeleteServiceCatalogEntryRpcRequest struct {
 
 func (x *DeleteServiceCatalogEntryRpcRequest) Reset() {
 	*x = DeleteServiceCatalogEntryRpcRequest{}
-	mi := &file_internal_proto_msgTypes[318]
+	mi := &file_internal_proto_msgTypes[324]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -35702,7 +36097,7 @@ func (x *DeleteServiceCatalogEntryRpcRequest) String() string {
 func (*DeleteServiceCatalogEntryRpcRequest) ProtoMessage() {}
 
 func (x *DeleteServiceCatalogEntryRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[318]
+	mi := &file_internal_proto_msgTypes[324]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -35715,7 +36110,7 @@ func (x *DeleteServiceCatalogEntryRpcRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use DeleteServiceCatalogEntryRpcRequest.ProtoReflect.Descriptor instead.
 func (*DeleteServiceCatalogEntryRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{318}
+	return file_internal_proto_rawDescGZIP(), []int{324}
 }
 
 func (x *DeleteServiceCatalogEntryRpcRequest) GetContext() *CallContext {
@@ -35752,7 +36147,7 @@ type DeleteServiceCatalogEntryCommand struct {
 
 func (x *DeleteServiceCatalogEntryCommand) Reset() {
 	*x = DeleteServiceCatalogEntryCommand{}
-	mi := &file_internal_proto_msgTypes[319]
+	mi := &file_internal_proto_msgTypes[325]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -35764,7 +36159,7 @@ func (x *DeleteServiceCatalogEntryCommand) String() string {
 func (*DeleteServiceCatalogEntryCommand) ProtoMessage() {}
 
 func (x *DeleteServiceCatalogEntryCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[319]
+	mi := &file_internal_proto_msgTypes[325]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -35777,7 +36172,7 @@ func (x *DeleteServiceCatalogEntryCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteServiceCatalogEntryCommand.ProtoReflect.Descriptor instead.
 func (*DeleteServiceCatalogEntryCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{319}
+	return file_internal_proto_rawDescGZIP(), []int{325}
 }
 
 func (x *DeleteServiceCatalogEntryCommand) GetOperationId() string {
@@ -35838,7 +36233,7 @@ type OIDCClientReadback struct {
 
 func (x *OIDCClientReadback) Reset() {
 	*x = OIDCClientReadback{}
-	mi := &file_internal_proto_msgTypes[320]
+	mi := &file_internal_proto_msgTypes[326]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -35850,7 +36245,7 @@ func (x *OIDCClientReadback) String() string {
 func (*OIDCClientReadback) ProtoMessage() {}
 
 func (x *OIDCClientReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[320]
+	mi := &file_internal_proto_msgTypes[326]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -35863,7 +36258,7 @@ func (x *OIDCClientReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OIDCClientReadback.ProtoReflect.Descriptor instead.
 func (*OIDCClientReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{320}
+	return file_internal_proto_rawDescGZIP(), []int{326}
 }
 
 func (x *OIDCClientReadback) GetClientId() string {
@@ -35983,7 +36378,7 @@ type ListOIDCClientsRpcRequest struct {
 
 func (x *ListOIDCClientsRpcRequest) Reset() {
 	*x = ListOIDCClientsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[321]
+	mi := &file_internal_proto_msgTypes[327]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -35995,7 +36390,7 @@ func (x *ListOIDCClientsRpcRequest) String() string {
 func (*ListOIDCClientsRpcRequest) ProtoMessage() {}
 
 func (x *ListOIDCClientsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[321]
+	mi := &file_internal_proto_msgTypes[327]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -36008,7 +36403,7 @@ func (x *ListOIDCClientsRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOIDCClientsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListOIDCClientsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{321}
+	return file_internal_proto_rawDescGZIP(), []int{327}
 }
 
 func (x *ListOIDCClientsRpcRequest) GetContext() *CallContext {
@@ -36048,7 +36443,7 @@ type OIDCClientList struct {
 
 func (x *OIDCClientList) Reset() {
 	*x = OIDCClientList{}
-	mi := &file_internal_proto_msgTypes[322]
+	mi := &file_internal_proto_msgTypes[328]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -36060,7 +36455,7 @@ func (x *OIDCClientList) String() string {
 func (*OIDCClientList) ProtoMessage() {}
 
 func (x *OIDCClientList) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[322]
+	mi := &file_internal_proto_msgTypes[328]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -36073,7 +36468,7 @@ func (x *OIDCClientList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OIDCClientList.ProtoReflect.Descriptor instead.
 func (*OIDCClientList) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{322}
+	return file_internal_proto_rawDescGZIP(), []int{328}
 }
 
 func (x *OIDCClientList) GetItems() []*OIDCClientReadback {
@@ -36102,7 +36497,7 @@ type UpsertOIDCClientRequest struct {
 
 func (x *UpsertOIDCClientRequest) Reset() {
 	*x = UpsertOIDCClientRequest{}
-	mi := &file_internal_proto_msgTypes[323]
+	mi := &file_internal_proto_msgTypes[329]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -36114,7 +36509,7 @@ func (x *UpsertOIDCClientRequest) String() string {
 func (*UpsertOIDCClientRequest) ProtoMessage() {}
 
 func (x *UpsertOIDCClientRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[323]
+	mi := &file_internal_proto_msgTypes[329]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -36127,7 +36522,7 @@ func (x *UpsertOIDCClientRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertOIDCClientRequest.ProtoReflect.Descriptor instead.
 func (*UpsertOIDCClientRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{323}
+	return file_internal_proto_rawDescGZIP(), []int{329}
 }
 
 func (x *UpsertOIDCClientRequest) GetClientId() string {
@@ -36218,7 +36613,7 @@ type UpsertOIDCClientRpcRequest struct {
 
 func (x *UpsertOIDCClientRpcRequest) Reset() {
 	*x = UpsertOIDCClientRpcRequest{}
-	mi := &file_internal_proto_msgTypes[324]
+	mi := &file_internal_proto_msgTypes[330]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -36230,7 +36625,7 @@ func (x *UpsertOIDCClientRpcRequest) String() string {
 func (*UpsertOIDCClientRpcRequest) ProtoMessage() {}
 
 func (x *UpsertOIDCClientRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[324]
+	mi := &file_internal_proto_msgTypes[330]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -36243,7 +36638,7 @@ func (x *UpsertOIDCClientRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertOIDCClientRpcRequest.ProtoReflect.Descriptor instead.
 func (*UpsertOIDCClientRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{324}
+	return file_internal_proto_rawDescGZIP(), []int{330}
 }
 
 func (x *UpsertOIDCClientRpcRequest) GetContext() *CallContext {
@@ -36279,7 +36674,7 @@ type UpsertOIDCClientCommand struct {
 
 func (x *UpsertOIDCClientCommand) Reset() {
 	*x = UpsertOIDCClientCommand{}
-	mi := &file_internal_proto_msgTypes[325]
+	mi := &file_internal_proto_msgTypes[331]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -36291,7 +36686,7 @@ func (x *UpsertOIDCClientCommand) String() string {
 func (*UpsertOIDCClientCommand) ProtoMessage() {}
 
 func (x *UpsertOIDCClientCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[325]
+	mi := &file_internal_proto_msgTypes[331]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -36304,7 +36699,7 @@ func (x *UpsertOIDCClientCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertOIDCClientCommand.ProtoReflect.Descriptor instead.
 func (*UpsertOIDCClientCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{325}
+	return file_internal_proto_rawDescGZIP(), []int{331}
 }
 
 func (x *UpsertOIDCClientCommand) GetOperationId() string {
@@ -36344,7 +36739,7 @@ type RotateOIDCClientSecretRequest struct {
 
 func (x *RotateOIDCClientSecretRequest) Reset() {
 	*x = RotateOIDCClientSecretRequest{}
-	mi := &file_internal_proto_msgTypes[326]
+	mi := &file_internal_proto_msgTypes[332]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -36356,7 +36751,7 @@ func (x *RotateOIDCClientSecretRequest) String() string {
 func (*RotateOIDCClientSecretRequest) ProtoMessage() {}
 
 func (x *RotateOIDCClientSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[326]
+	mi := &file_internal_proto_msgTypes[332]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -36369,7 +36764,7 @@ func (x *RotateOIDCClientSecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateOIDCClientSecretRequest.ProtoReflect.Descriptor instead.
 func (*RotateOIDCClientSecretRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{326}
+	return file_internal_proto_rawDescGZIP(), []int{332}
 }
 
 func (x *RotateOIDCClientSecretRequest) GetReason() string {
@@ -36390,7 +36785,7 @@ type RotateOIDCClientSecretRpcRequest struct {
 
 func (x *RotateOIDCClientSecretRpcRequest) Reset() {
 	*x = RotateOIDCClientSecretRpcRequest{}
-	mi := &file_internal_proto_msgTypes[327]
+	mi := &file_internal_proto_msgTypes[333]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -36402,7 +36797,7 @@ func (x *RotateOIDCClientSecretRpcRequest) String() string {
 func (*RotateOIDCClientSecretRpcRequest) ProtoMessage() {}
 
 func (x *RotateOIDCClientSecretRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[327]
+	mi := &file_internal_proto_msgTypes[333]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -36415,7 +36810,7 @@ func (x *RotateOIDCClientSecretRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateOIDCClientSecretRpcRequest.ProtoReflect.Descriptor instead.
 func (*RotateOIDCClientSecretRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{327}
+	return file_internal_proto_rawDescGZIP(), []int{333}
 }
 
 func (x *RotateOIDCClientSecretRpcRequest) GetContext() *CallContext {
@@ -36448,7 +36843,7 @@ type DeleteOIDCClientRequest struct {
 
 func (x *DeleteOIDCClientRequest) Reset() {
 	*x = DeleteOIDCClientRequest{}
-	mi := &file_internal_proto_msgTypes[328]
+	mi := &file_internal_proto_msgTypes[334]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -36460,7 +36855,7 @@ func (x *DeleteOIDCClientRequest) String() string {
 func (*DeleteOIDCClientRequest) ProtoMessage() {}
 
 func (x *DeleteOIDCClientRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[328]
+	mi := &file_internal_proto_msgTypes[334]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -36473,7 +36868,7 @@ func (x *DeleteOIDCClientRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteOIDCClientRequest.ProtoReflect.Descriptor instead.
 func (*DeleteOIDCClientRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{328}
+	return file_internal_proto_rawDescGZIP(), []int{334}
 }
 
 func (x *DeleteOIDCClientRequest) GetReason() string {
@@ -36494,7 +36889,7 @@ type DeleteOIDCClientRpcRequest struct {
 
 func (x *DeleteOIDCClientRpcRequest) Reset() {
 	*x = DeleteOIDCClientRpcRequest{}
-	mi := &file_internal_proto_msgTypes[329]
+	mi := &file_internal_proto_msgTypes[335]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -36506,7 +36901,7 @@ func (x *DeleteOIDCClientRpcRequest) String() string {
 func (*DeleteOIDCClientRpcRequest) ProtoMessage() {}
 
 func (x *DeleteOIDCClientRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[329]
+	mi := &file_internal_proto_msgTypes[335]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -36519,7 +36914,7 @@ func (x *DeleteOIDCClientRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteOIDCClientRpcRequest.ProtoReflect.Descriptor instead.
 func (*DeleteOIDCClientRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{329}
+	return file_internal_proto_rawDescGZIP(), []int{335}
 }
 
 func (x *DeleteOIDCClientRpcRequest) GetContext() *CallContext {
@@ -36556,7 +36951,7 @@ type DeleteOIDCClientCommand struct {
 
 func (x *DeleteOIDCClientCommand) Reset() {
 	*x = DeleteOIDCClientCommand{}
-	mi := &file_internal_proto_msgTypes[330]
+	mi := &file_internal_proto_msgTypes[336]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -36568,7 +36963,7 @@ func (x *DeleteOIDCClientCommand) String() string {
 func (*DeleteOIDCClientCommand) ProtoMessage() {}
 
 func (x *DeleteOIDCClientCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[330]
+	mi := &file_internal_proto_msgTypes[336]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -36581,7 +36976,7 @@ func (x *DeleteOIDCClientCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteOIDCClientCommand.ProtoReflect.Descriptor instead.
 func (*DeleteOIDCClientCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{330}
+	return file_internal_proto_rawDescGZIP(), []int{336}
 }
 
 func (x *DeleteOIDCClientCommand) GetOperationId() string {
@@ -36638,7 +37033,7 @@ type RegisterOIDCClientRpcRequest struct {
 
 func (x *RegisterOIDCClientRpcRequest) Reset() {
 	*x = RegisterOIDCClientRpcRequest{}
-	mi := &file_internal_proto_msgTypes[331]
+	mi := &file_internal_proto_msgTypes[337]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -36650,7 +37045,7 @@ func (x *RegisterOIDCClientRpcRequest) String() string {
 func (*RegisterOIDCClientRpcRequest) ProtoMessage() {}
 
 func (x *RegisterOIDCClientRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[331]
+	mi := &file_internal_proto_msgTypes[337]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -36663,7 +37058,7 @@ func (x *RegisterOIDCClientRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterOIDCClientRpcRequest.ProtoReflect.Descriptor instead.
 func (*RegisterOIDCClientRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{331}
+	return file_internal_proto_rawDescGZIP(), []int{337}
 }
 
 func (x *RegisterOIDCClientRpcRequest) GetClientName() string {
@@ -36761,7 +37156,7 @@ type RegisterOIDCClientResponse struct {
 
 func (x *RegisterOIDCClientResponse) Reset() {
 	*x = RegisterOIDCClientResponse{}
-	mi := &file_internal_proto_msgTypes[332]
+	mi := &file_internal_proto_msgTypes[338]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -36773,7 +37168,7 @@ func (x *RegisterOIDCClientResponse) String() string {
 func (*RegisterOIDCClientResponse) ProtoMessage() {}
 
 func (x *RegisterOIDCClientResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[332]
+	mi := &file_internal_proto_msgTypes[338]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -36786,7 +37181,7 @@ func (x *RegisterOIDCClientResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterOIDCClientResponse.ProtoReflect.Descriptor instead.
 func (*RegisterOIDCClientResponse) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{332}
+	return file_internal_proto_rawDescGZIP(), []int{338}
 }
 
 func (x *RegisterOIDCClientResponse) GetClientId() string {
@@ -36870,7 +37265,7 @@ type SetPlatformAdminRequest struct {
 
 func (x *SetPlatformAdminRequest) Reset() {
 	*x = SetPlatformAdminRequest{}
-	mi := &file_internal_proto_msgTypes[333]
+	mi := &file_internal_proto_msgTypes[339]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -36882,7 +37277,7 @@ func (x *SetPlatformAdminRequest) String() string {
 func (*SetPlatformAdminRequest) ProtoMessage() {}
 
 func (x *SetPlatformAdminRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[333]
+	mi := &file_internal_proto_msgTypes[339]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -36895,7 +37290,7 @@ func (x *SetPlatformAdminRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPlatformAdminRequest.ProtoReflect.Descriptor instead.
 func (*SetPlatformAdminRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{333}
+	return file_internal_proto_rawDescGZIP(), []int{339}
 }
 
 func (x *SetPlatformAdminRequest) GetConfirmationAccountId() string {
@@ -36930,7 +37325,7 @@ type SetPlatformAdminRpcRequest struct {
 
 func (x *SetPlatformAdminRpcRequest) Reset() {
 	*x = SetPlatformAdminRpcRequest{}
-	mi := &file_internal_proto_msgTypes[334]
+	mi := &file_internal_proto_msgTypes[340]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -36942,7 +37337,7 @@ func (x *SetPlatformAdminRpcRequest) String() string {
 func (*SetPlatformAdminRpcRequest) ProtoMessage() {}
 
 func (x *SetPlatformAdminRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[334]
+	mi := &file_internal_proto_msgTypes[340]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -36955,7 +37350,7 @@ func (x *SetPlatformAdminRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPlatformAdminRpcRequest.ProtoReflect.Descriptor instead.
 func (*SetPlatformAdminRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{334}
+	return file_internal_proto_rawDescGZIP(), []int{340}
 }
 
 func (x *SetPlatformAdminRpcRequest) GetContext() *CallContext {
@@ -36992,7 +37387,7 @@ type PlatformAdminCommand struct {
 
 func (x *PlatformAdminCommand) Reset() {
 	*x = PlatformAdminCommand{}
-	mi := &file_internal_proto_msgTypes[335]
+	mi := &file_internal_proto_msgTypes[341]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -37004,7 +37399,7 @@ func (x *PlatformAdminCommand) String() string {
 func (*PlatformAdminCommand) ProtoMessage() {}
 
 func (x *PlatformAdminCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[335]
+	mi := &file_internal_proto_msgTypes[341]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -37017,7 +37412,7 @@ func (x *PlatformAdminCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlatformAdminCommand.ProtoReflect.Descriptor instead.
 func (*PlatformAdminCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{335}
+	return file_internal_proto_rawDescGZIP(), []int{341}
 }
 
 func (x *PlatformAdminCommand) GetOperationId() string {
@@ -37068,7 +37463,7 @@ type ListOperatorAccountsRpcRequest struct {
 
 func (x *ListOperatorAccountsRpcRequest) Reset() {
 	*x = ListOperatorAccountsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[336]
+	mi := &file_internal_proto_msgTypes[342]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -37080,7 +37475,7 @@ func (x *ListOperatorAccountsRpcRequest) String() string {
 func (*ListOperatorAccountsRpcRequest) ProtoMessage() {}
 
 func (x *ListOperatorAccountsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[336]
+	mi := &file_internal_proto_msgTypes[342]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -37093,7 +37488,7 @@ func (x *ListOperatorAccountsRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOperatorAccountsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListOperatorAccountsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{336}
+	return file_internal_proto_rawDescGZIP(), []int{342}
 }
 
 func (x *ListOperatorAccountsRpcRequest) GetContext() *CallContext {
@@ -37142,7 +37537,7 @@ type OperatorGatewayPlatformUsage struct {
 
 func (x *OperatorGatewayPlatformUsage) Reset() {
 	*x = OperatorGatewayPlatformUsage{}
-	mi := &file_internal_proto_msgTypes[337]
+	mi := &file_internal_proto_msgTypes[343]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -37154,7 +37549,7 @@ func (x *OperatorGatewayPlatformUsage) String() string {
 func (*OperatorGatewayPlatformUsage) ProtoMessage() {}
 
 func (x *OperatorGatewayPlatformUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[337]
+	mi := &file_internal_proto_msgTypes[343]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -37167,7 +37562,7 @@ func (x *OperatorGatewayPlatformUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperatorGatewayPlatformUsage.ProtoReflect.Descriptor instead.
 func (*OperatorGatewayPlatformUsage) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{337}
+	return file_internal_proto_rawDescGZIP(), []int{343}
 }
 
 func (x *OperatorGatewayPlatformUsage) GetPlatform() string {
@@ -37204,7 +37599,7 @@ type OperatorPackageEntitlement struct {
 
 func (x *OperatorPackageEntitlement) Reset() {
 	*x = OperatorPackageEntitlement{}
-	mi := &file_internal_proto_msgTypes[338]
+	mi := &file_internal_proto_msgTypes[344]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -37216,7 +37611,7 @@ func (x *OperatorPackageEntitlement) String() string {
 func (*OperatorPackageEntitlement) ProtoMessage() {}
 
 func (x *OperatorPackageEntitlement) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[338]
+	mi := &file_internal_proto_msgTypes[344]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -37229,7 +37624,7 @@ func (x *OperatorPackageEntitlement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperatorPackageEntitlement.ProtoReflect.Descriptor instead.
 func (*OperatorPackageEntitlement) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{338}
+	return file_internal_proto_rawDescGZIP(), []int{344}
 }
 
 func (x *OperatorPackageEntitlement) GetPackageId() string {
@@ -37303,7 +37698,7 @@ type OperatorGatewayAccount struct {
 
 func (x *OperatorGatewayAccount) Reset() {
 	*x = OperatorGatewayAccount{}
-	mi := &file_internal_proto_msgTypes[339]
+	mi := &file_internal_proto_msgTypes[345]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -37315,7 +37710,7 @@ func (x *OperatorGatewayAccount) String() string {
 func (*OperatorGatewayAccount) ProtoMessage() {}
 
 func (x *OperatorGatewayAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[339]
+	mi := &file_internal_proto_msgTypes[345]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -37328,7 +37723,7 @@ func (x *OperatorGatewayAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperatorGatewayAccount.ProtoReflect.Descriptor instead.
 func (*OperatorGatewayAccount) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{339}
+	return file_internal_proto_rawDescGZIP(), []int{345}
 }
 
 func (x *OperatorGatewayAccount) GetActorId() string {
@@ -37542,7 +37937,7 @@ type OperatorAccountSegmentSummary struct {
 
 func (x *OperatorAccountSegmentSummary) Reset() {
 	*x = OperatorAccountSegmentSummary{}
-	mi := &file_internal_proto_msgTypes[340]
+	mi := &file_internal_proto_msgTypes[346]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -37554,7 +37949,7 @@ func (x *OperatorAccountSegmentSummary) String() string {
 func (*OperatorAccountSegmentSummary) ProtoMessage() {}
 
 func (x *OperatorAccountSegmentSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[340]
+	mi := &file_internal_proto_msgTypes[346]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -37567,7 +37962,7 @@ func (x *OperatorAccountSegmentSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperatorAccountSegmentSummary.ProtoReflect.Descriptor instead.
 func (*OperatorAccountSegmentSummary) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{340}
+	return file_internal_proto_rawDescGZIP(), []int{346}
 }
 
 func (x *OperatorAccountSegmentSummary) GetExternalCommercialCount() int64 {
@@ -37633,7 +38028,7 @@ type OperatorGatewayAccountPage struct {
 
 func (x *OperatorGatewayAccountPage) Reset() {
 	*x = OperatorGatewayAccountPage{}
-	mi := &file_internal_proto_msgTypes[341]
+	mi := &file_internal_proto_msgTypes[347]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -37645,7 +38040,7 @@ func (x *OperatorGatewayAccountPage) String() string {
 func (*OperatorGatewayAccountPage) ProtoMessage() {}
 
 func (x *OperatorGatewayAccountPage) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[341]
+	mi := &file_internal_proto_msgTypes[347]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -37658,7 +38053,7 @@ func (x *OperatorGatewayAccountPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperatorGatewayAccountPage.ProtoReflect.Descriptor instead.
 func (*OperatorGatewayAccountPage) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{341}
+	return file_internal_proto_rawDescGZIP(), []int{347}
 }
 
 func (x *OperatorGatewayAccountPage) GetItems() []*OperatorGatewayAccount {
@@ -37716,7 +38111,7 @@ type SetAccountClassificationRequest struct {
 
 func (x *SetAccountClassificationRequest) Reset() {
 	*x = SetAccountClassificationRequest{}
-	mi := &file_internal_proto_msgTypes[342]
+	mi := &file_internal_proto_msgTypes[348]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -37728,7 +38123,7 @@ func (x *SetAccountClassificationRequest) String() string {
 func (*SetAccountClassificationRequest) ProtoMessage() {}
 
 func (x *SetAccountClassificationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[342]
+	mi := &file_internal_proto_msgTypes[348]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -37741,7 +38136,7 @@ func (x *SetAccountClassificationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAccountClassificationRequest.ProtoReflect.Descriptor instead.
 func (*SetAccountClassificationRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{342}
+	return file_internal_proto_rawDescGZIP(), []int{348}
 }
 
 func (x *SetAccountClassificationRequest) GetConfirmationAccountId() string {
@@ -37790,7 +38185,7 @@ type SetAccountClassificationRpcRequest struct {
 
 func (x *SetAccountClassificationRpcRequest) Reset() {
 	*x = SetAccountClassificationRpcRequest{}
-	mi := &file_internal_proto_msgTypes[343]
+	mi := &file_internal_proto_msgTypes[349]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -37802,7 +38197,7 @@ func (x *SetAccountClassificationRpcRequest) String() string {
 func (*SetAccountClassificationRpcRequest) ProtoMessage() {}
 
 func (x *SetAccountClassificationRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[343]
+	mi := &file_internal_proto_msgTypes[349]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -37815,7 +38210,7 @@ func (x *SetAccountClassificationRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use SetAccountClassificationRpcRequest.ProtoReflect.Descriptor instead.
 func (*SetAccountClassificationRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{343}
+	return file_internal_proto_rawDescGZIP(), []int{349}
 }
 
 func (x *SetAccountClassificationRpcRequest) GetContext() *CallContext {
@@ -37855,7 +38250,7 @@ type AccountClassificationCommand struct {
 
 func (x *AccountClassificationCommand) Reset() {
 	*x = AccountClassificationCommand{}
-	mi := &file_internal_proto_msgTypes[344]
+	mi := &file_internal_proto_msgTypes[350]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -37867,7 +38262,7 @@ func (x *AccountClassificationCommand) String() string {
 func (*AccountClassificationCommand) ProtoMessage() {}
 
 func (x *AccountClassificationCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[344]
+	mi := &file_internal_proto_msgTypes[350]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -37880,7 +38275,7 @@ func (x *AccountClassificationCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountClassificationCommand.ProtoReflect.Descriptor instead.
 func (*AccountClassificationCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{344}
+	return file_internal_proto_rawDescGZIP(), []int{350}
 }
 
 func (x *AccountClassificationCommand) GetOperationId() string {
@@ -37951,7 +38346,7 @@ type BatchSetAccountClassificationsRequest struct {
 
 func (x *BatchSetAccountClassificationsRequest) Reset() {
 	*x = BatchSetAccountClassificationsRequest{}
-	mi := &file_internal_proto_msgTypes[345]
+	mi := &file_internal_proto_msgTypes[351]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -37963,7 +38358,7 @@ func (x *BatchSetAccountClassificationsRequest) String() string {
 func (*BatchSetAccountClassificationsRequest) ProtoMessage() {}
 
 func (x *BatchSetAccountClassificationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[345]
+	mi := &file_internal_proto_msgTypes[351]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -37976,7 +38371,7 @@ func (x *BatchSetAccountClassificationsRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use BatchSetAccountClassificationsRequest.ProtoReflect.Descriptor instead.
 func (*BatchSetAccountClassificationsRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{345}
+	return file_internal_proto_rawDescGZIP(), []int{351}
 }
 
 func (x *BatchSetAccountClassificationsRequest) GetActorIds() []string {
@@ -38017,7 +38412,7 @@ type BatchSetAccountClassificationsRpcRequest struct {
 
 func (x *BatchSetAccountClassificationsRpcRequest) Reset() {
 	*x = BatchSetAccountClassificationsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[346]
+	mi := &file_internal_proto_msgTypes[352]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -38029,7 +38424,7 @@ func (x *BatchSetAccountClassificationsRpcRequest) String() string {
 func (*BatchSetAccountClassificationsRpcRequest) ProtoMessage() {}
 
 func (x *BatchSetAccountClassificationsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[346]
+	mi := &file_internal_proto_msgTypes[352]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -38042,7 +38437,7 @@ func (x *BatchSetAccountClassificationsRpcRequest) ProtoReflect() protoreflect.M
 
 // Deprecated: Use BatchSetAccountClassificationsRpcRequest.ProtoReflect.Descriptor instead.
 func (*BatchSetAccountClassificationsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{346}
+	return file_internal_proto_rawDescGZIP(), []int{352}
 }
 
 func (x *BatchSetAccountClassificationsRpcRequest) GetContext() *CallContext {
@@ -38071,7 +38466,7 @@ type BatchAccountClassificationCommand struct {
 
 func (x *BatchAccountClassificationCommand) Reset() {
 	*x = BatchAccountClassificationCommand{}
-	mi := &file_internal_proto_msgTypes[347]
+	mi := &file_internal_proto_msgTypes[353]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -38083,7 +38478,7 @@ func (x *BatchAccountClassificationCommand) String() string {
 func (*BatchAccountClassificationCommand) ProtoMessage() {}
 
 func (x *BatchAccountClassificationCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[347]
+	mi := &file_internal_proto_msgTypes[353]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -38096,7 +38491,7 @@ func (x *BatchAccountClassificationCommand) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use BatchAccountClassificationCommand.ProtoReflect.Descriptor instead.
 func (*BatchAccountClassificationCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{347}
+	return file_internal_proto_rawDescGZIP(), []int{353}
 }
 
 func (x *BatchAccountClassificationCommand) GetOperationId() string {
@@ -38141,7 +38536,7 @@ type EnrollGatewayAccountRequest struct {
 
 func (x *EnrollGatewayAccountRequest) Reset() {
 	*x = EnrollGatewayAccountRequest{}
-	mi := &file_internal_proto_msgTypes[348]
+	mi := &file_internal_proto_msgTypes[354]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -38153,7 +38548,7 @@ func (x *EnrollGatewayAccountRequest) String() string {
 func (*EnrollGatewayAccountRequest) ProtoMessage() {}
 
 func (x *EnrollGatewayAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[348]
+	mi := &file_internal_proto_msgTypes[354]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -38166,7 +38561,7 @@ func (x *EnrollGatewayAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollGatewayAccountRequest.ProtoReflect.Descriptor instead.
 func (*EnrollGatewayAccountRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{348}
+	return file_internal_proto_rawDescGZIP(), []int{354}
 }
 
 func (x *EnrollGatewayAccountRequest) GetConfirmationAccountId() string {
@@ -38222,7 +38617,7 @@ type EnrollGatewayAccountRpcRequest struct {
 
 func (x *EnrollGatewayAccountRpcRequest) Reset() {
 	*x = EnrollGatewayAccountRpcRequest{}
-	mi := &file_internal_proto_msgTypes[349]
+	mi := &file_internal_proto_msgTypes[355]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -38234,7 +38629,7 @@ func (x *EnrollGatewayAccountRpcRequest) String() string {
 func (*EnrollGatewayAccountRpcRequest) ProtoMessage() {}
 
 func (x *EnrollGatewayAccountRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[349]
+	mi := &file_internal_proto_msgTypes[355]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -38247,7 +38642,7 @@ func (x *EnrollGatewayAccountRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollGatewayAccountRpcRequest.ProtoReflect.Descriptor instead.
 func (*EnrollGatewayAccountRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{349}
+	return file_internal_proto_rawDescGZIP(), []int{355}
 }
 
 func (x *EnrollGatewayAccountRpcRequest) GetContext() *CallContext {
@@ -38289,7 +38684,7 @@ type EnrollGatewayAccountCommand struct {
 
 func (x *EnrollGatewayAccountCommand) Reset() {
 	*x = EnrollGatewayAccountCommand{}
-	mi := &file_internal_proto_msgTypes[350]
+	mi := &file_internal_proto_msgTypes[356]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -38301,7 +38696,7 @@ func (x *EnrollGatewayAccountCommand) String() string {
 func (*EnrollGatewayAccountCommand) ProtoMessage() {}
 
 func (x *EnrollGatewayAccountCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[350]
+	mi := &file_internal_proto_msgTypes[356]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -38314,7 +38709,7 @@ func (x *EnrollGatewayAccountCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollGatewayAccountCommand.ProtoReflect.Descriptor instead.
 func (*EnrollGatewayAccountCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{350}
+	return file_internal_proto_rawDescGZIP(), []int{356}
 }
 
 func (x *EnrollGatewayAccountCommand) GetOperationId() string {
@@ -38408,7 +38803,7 @@ type Announcement struct {
 
 func (x *Announcement) Reset() {
 	*x = Announcement{}
-	mi := &file_internal_proto_msgTypes[351]
+	mi := &file_internal_proto_msgTypes[357]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -38420,7 +38815,7 @@ func (x *Announcement) String() string {
 func (*Announcement) ProtoMessage() {}
 
 func (x *Announcement) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[351]
+	mi := &file_internal_proto_msgTypes[357]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -38433,7 +38828,7 @@ func (x *Announcement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Announcement.ProtoReflect.Descriptor instead.
 func (*Announcement) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{351}
+	return file_internal_proto_rawDescGZIP(), []int{357}
 }
 
 func (x *Announcement) GetId() string {
@@ -38518,7 +38913,7 @@ type AnnouncementPage struct {
 
 func (x *AnnouncementPage) Reset() {
 	*x = AnnouncementPage{}
-	mi := &file_internal_proto_msgTypes[352]
+	mi := &file_internal_proto_msgTypes[358]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -38530,7 +38925,7 @@ func (x *AnnouncementPage) String() string {
 func (*AnnouncementPage) ProtoMessage() {}
 
 func (x *AnnouncementPage) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[352]
+	mi := &file_internal_proto_msgTypes[358]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -38543,7 +38938,7 @@ func (x *AnnouncementPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnnouncementPage.ProtoReflect.Descriptor instead.
 func (*AnnouncementPage) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{352}
+	return file_internal_proto_rawDescGZIP(), []int{358}
 }
 
 func (x *AnnouncementPage) GetItems() []*Announcement {
@@ -38585,7 +38980,7 @@ type SetLinkRelayEntitlementRequest struct {
 
 func (x *SetLinkRelayEntitlementRequest) Reset() {
 	*x = SetLinkRelayEntitlementRequest{}
-	mi := &file_internal_proto_msgTypes[353]
+	mi := &file_internal_proto_msgTypes[359]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -38597,7 +38992,7 @@ func (x *SetLinkRelayEntitlementRequest) String() string {
 func (*SetLinkRelayEntitlementRequest) ProtoMessage() {}
 
 func (x *SetLinkRelayEntitlementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[353]
+	mi := &file_internal_proto_msgTypes[359]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -38610,7 +39005,7 @@ func (x *SetLinkRelayEntitlementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetLinkRelayEntitlementRequest.ProtoReflect.Descriptor instead.
 func (*SetLinkRelayEntitlementRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{353}
+	return file_internal_proto_rawDescGZIP(), []int{359}
 }
 
 func (x *SetLinkRelayEntitlementRequest) GetConfirmationAccountId() string {
@@ -38645,7 +39040,7 @@ type SetLinkRelayEntitlementRpcRequest struct {
 
 func (x *SetLinkRelayEntitlementRpcRequest) Reset() {
 	*x = SetLinkRelayEntitlementRpcRequest{}
-	mi := &file_internal_proto_msgTypes[354]
+	mi := &file_internal_proto_msgTypes[360]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -38657,7 +39052,7 @@ func (x *SetLinkRelayEntitlementRpcRequest) String() string {
 func (*SetLinkRelayEntitlementRpcRequest) ProtoMessage() {}
 
 func (x *SetLinkRelayEntitlementRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[354]
+	mi := &file_internal_proto_msgTypes[360]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -38670,7 +39065,7 @@ func (x *SetLinkRelayEntitlementRpcRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SetLinkRelayEntitlementRpcRequest.ProtoReflect.Descriptor instead.
 func (*SetLinkRelayEntitlementRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{354}
+	return file_internal_proto_rawDescGZIP(), []int{360}
 }
 
 func (x *SetLinkRelayEntitlementRpcRequest) GetContext() *CallContext {
@@ -38706,7 +39101,7 @@ type LinkRelayEntitlementCommand struct {
 
 func (x *LinkRelayEntitlementCommand) Reset() {
 	*x = LinkRelayEntitlementCommand{}
-	mi := &file_internal_proto_msgTypes[355]
+	mi := &file_internal_proto_msgTypes[361]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -38718,7 +39113,7 @@ func (x *LinkRelayEntitlementCommand) String() string {
 func (*LinkRelayEntitlementCommand) ProtoMessage() {}
 
 func (x *LinkRelayEntitlementCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[355]
+	mi := &file_internal_proto_msgTypes[361]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -38731,7 +39126,7 @@ func (x *LinkRelayEntitlementCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkRelayEntitlementCommand.ProtoReflect.Descriptor instead.
 func (*LinkRelayEntitlementCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{355}
+	return file_internal_proto_rawDescGZIP(), []int{361}
 }
 
 func (x *LinkRelayEntitlementCommand) GetOperationId() string {
@@ -38771,7 +39166,7 @@ type SeedActiveGatewayLinkRelayEntitlementsRequest struct {
 
 func (x *SeedActiveGatewayLinkRelayEntitlementsRequest) Reset() {
 	*x = SeedActiveGatewayLinkRelayEntitlementsRequest{}
-	mi := &file_internal_proto_msgTypes[356]
+	mi := &file_internal_proto_msgTypes[362]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -38783,7 +39178,7 @@ func (x *SeedActiveGatewayLinkRelayEntitlementsRequest) String() string {
 func (*SeedActiveGatewayLinkRelayEntitlementsRequest) ProtoMessage() {}
 
 func (x *SeedActiveGatewayLinkRelayEntitlementsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[356]
+	mi := &file_internal_proto_msgTypes[362]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -38796,7 +39191,7 @@ func (x *SeedActiveGatewayLinkRelayEntitlementsRequest) ProtoReflect() protorefl
 
 // Deprecated: Use SeedActiveGatewayLinkRelayEntitlementsRequest.ProtoReflect.Descriptor instead.
 func (*SeedActiveGatewayLinkRelayEntitlementsRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{356}
+	return file_internal_proto_rawDescGZIP(), []int{362}
 }
 
 func (x *SeedActiveGatewayLinkRelayEntitlementsRequest) GetReason() string {
@@ -38816,7 +39211,7 @@ type SeedActiveGatewayLinkRelayEntitlementsRpcRequest struct {
 
 func (x *SeedActiveGatewayLinkRelayEntitlementsRpcRequest) Reset() {
 	*x = SeedActiveGatewayLinkRelayEntitlementsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[357]
+	mi := &file_internal_proto_msgTypes[363]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -38828,7 +39223,7 @@ func (x *SeedActiveGatewayLinkRelayEntitlementsRpcRequest) String() string {
 func (*SeedActiveGatewayLinkRelayEntitlementsRpcRequest) ProtoMessage() {}
 
 func (x *SeedActiveGatewayLinkRelayEntitlementsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[357]
+	mi := &file_internal_proto_msgTypes[363]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -38841,7 +39236,7 @@ func (x *SeedActiveGatewayLinkRelayEntitlementsRpcRequest) ProtoReflect() protor
 
 // Deprecated: Use SeedActiveGatewayLinkRelayEntitlementsRpcRequest.ProtoReflect.Descriptor instead.
 func (*SeedActiveGatewayLinkRelayEntitlementsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{357}
+	return file_internal_proto_rawDescGZIP(), []int{363}
 }
 
 func (x *SeedActiveGatewayLinkRelayEntitlementsRpcRequest) GetContext() *CallContext {
@@ -38871,7 +39266,7 @@ type SeedLinkRelayEntitlementsCommand struct {
 
 func (x *SeedLinkRelayEntitlementsCommand) Reset() {
 	*x = SeedLinkRelayEntitlementsCommand{}
-	mi := &file_internal_proto_msgTypes[358]
+	mi := &file_internal_proto_msgTypes[364]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -38883,7 +39278,7 @@ func (x *SeedLinkRelayEntitlementsCommand) String() string {
 func (*SeedLinkRelayEntitlementsCommand) ProtoMessage() {}
 
 func (x *SeedLinkRelayEntitlementsCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[358]
+	mi := &file_internal_proto_msgTypes[364]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -38896,7 +39291,7 @@ func (x *SeedLinkRelayEntitlementsCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SeedLinkRelayEntitlementsCommand.ProtoReflect.Descriptor instead.
 func (*SeedLinkRelayEntitlementsCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{358}
+	return file_internal_proto_rawDescGZIP(), []int{364}
 }
 
 func (x *SeedLinkRelayEntitlementsCommand) GetOperationId() string {
@@ -38944,7 +39339,7 @@ type ReadCallerLinkRelayEntitlementRpcRequest struct {
 
 func (x *ReadCallerLinkRelayEntitlementRpcRequest) Reset() {
 	*x = ReadCallerLinkRelayEntitlementRpcRequest{}
-	mi := &file_internal_proto_msgTypes[359]
+	mi := &file_internal_proto_msgTypes[365]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -38956,7 +39351,7 @@ func (x *ReadCallerLinkRelayEntitlementRpcRequest) String() string {
 func (*ReadCallerLinkRelayEntitlementRpcRequest) ProtoMessage() {}
 
 func (x *ReadCallerLinkRelayEntitlementRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[359]
+	mi := &file_internal_proto_msgTypes[365]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -38969,7 +39364,7 @@ func (x *ReadCallerLinkRelayEntitlementRpcRequest) ProtoReflect() protoreflect.M
 
 // Deprecated: Use ReadCallerLinkRelayEntitlementRpcRequest.ProtoReflect.Descriptor instead.
 func (*ReadCallerLinkRelayEntitlementRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{359}
+	return file_internal_proto_rawDescGZIP(), []int{365}
 }
 
 func (x *ReadCallerLinkRelayEntitlementRpcRequest) GetContext() *CallContext {
@@ -38995,7 +39390,7 @@ type ReadLinkRelayEntitlementRequest struct {
 
 func (x *ReadLinkRelayEntitlementRequest) Reset() {
 	*x = ReadLinkRelayEntitlementRequest{}
-	mi := &file_internal_proto_msgTypes[360]
+	mi := &file_internal_proto_msgTypes[366]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39007,7 +39402,7 @@ func (x *ReadLinkRelayEntitlementRequest) String() string {
 func (*ReadLinkRelayEntitlementRequest) ProtoMessage() {}
 
 func (x *ReadLinkRelayEntitlementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[360]
+	mi := &file_internal_proto_msgTypes[366]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39020,7 +39415,7 @@ func (x *ReadLinkRelayEntitlementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadLinkRelayEntitlementRequest.ProtoReflect.Descriptor instead.
 func (*ReadLinkRelayEntitlementRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{360}
+	return file_internal_proto_rawDescGZIP(), []int{366}
 }
 
 func (x *ReadLinkRelayEntitlementRequest) GetActorId() string {
@@ -39045,7 +39440,7 @@ type LinkRelayEntitlementReadback struct {
 
 func (x *LinkRelayEntitlementReadback) Reset() {
 	*x = LinkRelayEntitlementReadback{}
-	mi := &file_internal_proto_msgTypes[361]
+	mi := &file_internal_proto_msgTypes[367]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39057,7 +39452,7 @@ func (x *LinkRelayEntitlementReadback) String() string {
 func (*LinkRelayEntitlementReadback) ProtoMessage() {}
 
 func (x *LinkRelayEntitlementReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[361]
+	mi := &file_internal_proto_msgTypes[367]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39070,7 +39465,7 @@ func (x *LinkRelayEntitlementReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkRelayEntitlementReadback.ProtoReflect.Descriptor instead.
 func (*LinkRelayEntitlementReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{361}
+	return file_internal_proto_rawDescGZIP(), []int{367}
 }
 
 func (x *LinkRelayEntitlementReadback) GetActorId() string {
@@ -39136,7 +39531,7 @@ type SetPackageEntitlementRequest struct {
 
 func (x *SetPackageEntitlementRequest) Reset() {
 	*x = SetPackageEntitlementRequest{}
-	mi := &file_internal_proto_msgTypes[362]
+	mi := &file_internal_proto_msgTypes[368]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39148,7 +39543,7 @@ func (x *SetPackageEntitlementRequest) String() string {
 func (*SetPackageEntitlementRequest) ProtoMessage() {}
 
 func (x *SetPackageEntitlementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[362]
+	mi := &file_internal_proto_msgTypes[368]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39161,7 +39556,7 @@ func (x *SetPackageEntitlementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPackageEntitlementRequest.ProtoReflect.Descriptor instead.
 func (*SetPackageEntitlementRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{362}
+	return file_internal_proto_rawDescGZIP(), []int{368}
 }
 
 func (x *SetPackageEntitlementRequest) GetConfirmationAccountId() string {
@@ -39217,7 +39612,7 @@ type SetPackageEntitlementRpcRequest struct {
 
 func (x *SetPackageEntitlementRpcRequest) Reset() {
 	*x = SetPackageEntitlementRpcRequest{}
-	mi := &file_internal_proto_msgTypes[363]
+	mi := &file_internal_proto_msgTypes[369]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39229,7 +39624,7 @@ func (x *SetPackageEntitlementRpcRequest) String() string {
 func (*SetPackageEntitlementRpcRequest) ProtoMessage() {}
 
 func (x *SetPackageEntitlementRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[363]
+	mi := &file_internal_proto_msgTypes[369]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39242,7 +39637,7 @@ func (x *SetPackageEntitlementRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPackageEntitlementRpcRequest.ProtoReflect.Descriptor instead.
 func (*SetPackageEntitlementRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{363}
+	return file_internal_proto_rawDescGZIP(), []int{369}
 }
 
 func (x *SetPackageEntitlementRpcRequest) GetContext() *CallContext {
@@ -39280,7 +39675,7 @@ type PackageEntitlementCommand struct {
 
 func (x *PackageEntitlementCommand) Reset() {
 	*x = PackageEntitlementCommand{}
-	mi := &file_internal_proto_msgTypes[364]
+	mi := &file_internal_proto_msgTypes[370]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39292,7 +39687,7 @@ func (x *PackageEntitlementCommand) String() string {
 func (*PackageEntitlementCommand) ProtoMessage() {}
 
 func (x *PackageEntitlementCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[364]
+	mi := &file_internal_proto_msgTypes[370]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39305,7 +39700,7 @@ func (x *PackageEntitlementCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackageEntitlementCommand.ProtoReflect.Descriptor instead.
 func (*PackageEntitlementCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{364}
+	return file_internal_proto_rawDescGZIP(), []int{370}
 }
 
 func (x *PackageEntitlementCommand) GetOperationId() string {
@@ -39360,7 +39755,7 @@ type ListCallerPackageEntitlementsRpcRequest struct {
 
 func (x *ListCallerPackageEntitlementsRpcRequest) Reset() {
 	*x = ListCallerPackageEntitlementsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[365]
+	mi := &file_internal_proto_msgTypes[371]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39372,7 +39767,7 @@ func (x *ListCallerPackageEntitlementsRpcRequest) String() string {
 func (*ListCallerPackageEntitlementsRpcRequest) ProtoMessage() {}
 
 func (x *ListCallerPackageEntitlementsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[365]
+	mi := &file_internal_proto_msgTypes[371]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39385,7 +39780,7 @@ func (x *ListCallerPackageEntitlementsRpcRequest) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use ListCallerPackageEntitlementsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListCallerPackageEntitlementsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{365}
+	return file_internal_proto_rawDescGZIP(), []int{371}
 }
 
 func (x *ListCallerPackageEntitlementsRpcRequest) GetContext() *CallContext {
@@ -39413,7 +39808,7 @@ type CallerPackageEntitlementsReadback struct {
 
 func (x *CallerPackageEntitlementsReadback) Reset() {
 	*x = CallerPackageEntitlementsReadback{}
-	mi := &file_internal_proto_msgTypes[366]
+	mi := &file_internal_proto_msgTypes[372]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39425,7 +39820,7 @@ func (x *CallerPackageEntitlementsReadback) String() string {
 func (*CallerPackageEntitlementsReadback) ProtoMessage() {}
 
 func (x *CallerPackageEntitlementsReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[366]
+	mi := &file_internal_proto_msgTypes[372]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39438,7 +39833,7 @@ func (x *CallerPackageEntitlementsReadback) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CallerPackageEntitlementsReadback.ProtoReflect.Descriptor instead.
 func (*CallerPackageEntitlementsReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{366}
+	return file_internal_proto_rawDescGZIP(), []int{372}
 }
 
 func (x *CallerPackageEntitlementsReadback) GetActorId() string {
@@ -39471,7 +39866,7 @@ type ListCallerServiceEntitlementsRpcRequest struct {
 
 func (x *ListCallerServiceEntitlementsRpcRequest) Reset() {
 	*x = ListCallerServiceEntitlementsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[367]
+	mi := &file_internal_proto_msgTypes[373]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39483,7 +39878,7 @@ func (x *ListCallerServiceEntitlementsRpcRequest) String() string {
 func (*ListCallerServiceEntitlementsRpcRequest) ProtoMessage() {}
 
 func (x *ListCallerServiceEntitlementsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[367]
+	mi := &file_internal_proto_msgTypes[373]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39496,7 +39891,7 @@ func (x *ListCallerServiceEntitlementsRpcRequest) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use ListCallerServiceEntitlementsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListCallerServiceEntitlementsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{367}
+	return file_internal_proto_rawDescGZIP(), []int{373}
 }
 
 func (x *ListCallerServiceEntitlementsRpcRequest) GetContext() *CallContext {
@@ -39518,7 +39913,7 @@ type AnnouncementRead struct {
 
 func (x *AnnouncementRead) Reset() {
 	*x = AnnouncementRead{}
-	mi := &file_internal_proto_msgTypes[368]
+	mi := &file_internal_proto_msgTypes[374]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39530,7 +39925,7 @@ func (x *AnnouncementRead) String() string {
 func (*AnnouncementRead) ProtoMessage() {}
 
 func (x *AnnouncementRead) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[368]
+	mi := &file_internal_proto_msgTypes[374]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39543,7 +39938,7 @@ func (x *AnnouncementRead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnnouncementRead.ProtoReflect.Descriptor instead.
 func (*AnnouncementRead) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{368}
+	return file_internal_proto_rawDescGZIP(), []int{374}
 }
 
 func (x *AnnouncementRead) GetAnnouncementId() string {
@@ -39571,7 +39966,7 @@ type ListAnnouncementsRpcRequest struct {
 
 func (x *ListAnnouncementsRpcRequest) Reset() {
 	*x = ListAnnouncementsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[369]
+	mi := &file_internal_proto_msgTypes[375]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39583,7 +39978,7 @@ func (x *ListAnnouncementsRpcRequest) String() string {
 func (*ListAnnouncementsRpcRequest) ProtoMessage() {}
 
 func (x *ListAnnouncementsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[369]
+	mi := &file_internal_proto_msgTypes[375]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39596,7 +39991,7 @@ func (x *ListAnnouncementsRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAnnouncementsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListAnnouncementsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{369}
+	return file_internal_proto_rawDescGZIP(), []int{375}
 }
 
 func (x *ListAnnouncementsRpcRequest) GetContext() *CallContext {
@@ -39630,7 +40025,7 @@ type MarkAnnouncementReadRpcRequest struct {
 
 func (x *MarkAnnouncementReadRpcRequest) Reset() {
 	*x = MarkAnnouncementReadRpcRequest{}
-	mi := &file_internal_proto_msgTypes[370]
+	mi := &file_internal_proto_msgTypes[376]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39642,7 +40037,7 @@ func (x *MarkAnnouncementReadRpcRequest) String() string {
 func (*MarkAnnouncementReadRpcRequest) ProtoMessage() {}
 
 func (x *MarkAnnouncementReadRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[370]
+	mi := &file_internal_proto_msgTypes[376]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39655,7 +40050,7 @@ func (x *MarkAnnouncementReadRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkAnnouncementReadRpcRequest.ProtoReflect.Descriptor instead.
 func (*MarkAnnouncementReadRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{370}
+	return file_internal_proto_rawDescGZIP(), []int{376}
 }
 
 func (x *MarkAnnouncementReadRpcRequest) GetContext() *CallContext {
@@ -39684,7 +40079,7 @@ type PublishAnnouncementRequest struct {
 
 func (x *PublishAnnouncementRequest) Reset() {
 	*x = PublishAnnouncementRequest{}
-	mi := &file_internal_proto_msgTypes[371]
+	mi := &file_internal_proto_msgTypes[377]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39696,7 +40091,7 @@ func (x *PublishAnnouncementRequest) String() string {
 func (*PublishAnnouncementRequest) ProtoMessage() {}
 
 func (x *PublishAnnouncementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[371]
+	mi := &file_internal_proto_msgTypes[377]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39709,7 +40104,7 @@ func (x *PublishAnnouncementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishAnnouncementRequest.ProtoReflect.Descriptor instead.
 func (*PublishAnnouncementRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{371}
+	return file_internal_proto_rawDescGZIP(), []int{377}
 }
 
 func (x *PublishAnnouncementRequest) GetTitle() string {
@@ -39750,7 +40145,7 @@ type PublishAnnouncementRpcRequest struct {
 
 func (x *PublishAnnouncementRpcRequest) Reset() {
 	*x = PublishAnnouncementRpcRequest{}
-	mi := &file_internal_proto_msgTypes[372]
+	mi := &file_internal_proto_msgTypes[378]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39762,7 +40157,7 @@ func (x *PublishAnnouncementRpcRequest) String() string {
 func (*PublishAnnouncementRpcRequest) ProtoMessage() {}
 
 func (x *PublishAnnouncementRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[372]
+	mi := &file_internal_proto_msgTypes[378]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39775,7 +40170,7 @@ func (x *PublishAnnouncementRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishAnnouncementRpcRequest.ProtoReflect.Descriptor instead.
 func (*PublishAnnouncementRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{372}
+	return file_internal_proto_rawDescGZIP(), []int{378}
 }
 
 func (x *PublishAnnouncementRpcRequest) GetContext() *CallContext {
@@ -39802,7 +40197,7 @@ type WithdrawAnnouncementRpcRequest struct {
 
 func (x *WithdrawAnnouncementRpcRequest) Reset() {
 	*x = WithdrawAnnouncementRpcRequest{}
-	mi := &file_internal_proto_msgTypes[373]
+	mi := &file_internal_proto_msgTypes[379]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39814,7 +40209,7 @@ func (x *WithdrawAnnouncementRpcRequest) String() string {
 func (*WithdrawAnnouncementRpcRequest) ProtoMessage() {}
 
 func (x *WithdrawAnnouncementRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[373]
+	mi := &file_internal_proto_msgTypes[379]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39827,7 +40222,7 @@ func (x *WithdrawAnnouncementRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WithdrawAnnouncementRpcRequest.ProtoReflect.Descriptor instead.
 func (*WithdrawAnnouncementRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{373}
+	return file_internal_proto_rawDescGZIP(), []int{379}
 }
 
 func (x *WithdrawAnnouncementRpcRequest) GetContext() *CallContext {
@@ -39854,7 +40249,7 @@ type CreateTenantRpcRequest struct {
 
 func (x *CreateTenantRpcRequest) Reset() {
 	*x = CreateTenantRpcRequest{}
-	mi := &file_internal_proto_msgTypes[374]
+	mi := &file_internal_proto_msgTypes[380]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39866,7 +40261,7 @@ func (x *CreateTenantRpcRequest) String() string {
 func (*CreateTenantRpcRequest) ProtoMessage() {}
 
 func (x *CreateTenantRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[374]
+	mi := &file_internal_proto_msgTypes[380]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39879,7 +40274,7 @@ func (x *CreateTenantRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateTenantRpcRequest.ProtoReflect.Descriptor instead.
 func (*CreateTenantRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{374}
+	return file_internal_proto_rawDescGZIP(), []int{380}
 }
 
 func (x *CreateTenantRpcRequest) GetContext() *CallContext {
@@ -39912,7 +40307,7 @@ type ProvisionAccountRequest struct {
 
 func (x *ProvisionAccountRequest) Reset() {
 	*x = ProvisionAccountRequest{}
-	mi := &file_internal_proto_msgTypes[375]
+	mi := &file_internal_proto_msgTypes[381]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39924,7 +40319,7 @@ func (x *ProvisionAccountRequest) String() string {
 func (*ProvisionAccountRequest) ProtoMessage() {}
 
 func (x *ProvisionAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[375]
+	mi := &file_internal_proto_msgTypes[381]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -39937,7 +40332,7 @@ func (x *ProvisionAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProvisionAccountRequest.ProtoReflect.Descriptor instead.
 func (*ProvisionAccountRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{375}
+	return file_internal_proto_rawDescGZIP(), []int{381}
 }
 
 func (x *ProvisionAccountRequest) GetEmail() string {
@@ -39985,7 +40380,7 @@ type ProvisionOperatorAccountRpcRequest struct {
 
 func (x *ProvisionOperatorAccountRpcRequest) Reset() {
 	*x = ProvisionOperatorAccountRpcRequest{}
-	mi := &file_internal_proto_msgTypes[376]
+	mi := &file_internal_proto_msgTypes[382]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -39997,7 +40392,7 @@ func (x *ProvisionOperatorAccountRpcRequest) String() string {
 func (*ProvisionOperatorAccountRpcRequest) ProtoMessage() {}
 
 func (x *ProvisionOperatorAccountRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[376]
+	mi := &file_internal_proto_msgTypes[382]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40010,7 +40405,7 @@ func (x *ProvisionOperatorAccountRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ProvisionOperatorAccountRpcRequest.ProtoReflect.Descriptor instead.
 func (*ProvisionOperatorAccountRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{376}
+	return file_internal_proto_rawDescGZIP(), []int{382}
 }
 
 func (x *ProvisionOperatorAccountRpcRequest) GetContext() *CallContext {
@@ -40043,7 +40438,7 @@ type OperatorAccountCommand struct {
 
 func (x *OperatorAccountCommand) Reset() {
 	*x = OperatorAccountCommand{}
-	mi := &file_internal_proto_msgTypes[377]
+	mi := &file_internal_proto_msgTypes[383]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40055,7 +40450,7 @@ func (x *OperatorAccountCommand) String() string {
 func (*OperatorAccountCommand) ProtoMessage() {}
 
 func (x *OperatorAccountCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[377]
+	mi := &file_internal_proto_msgTypes[383]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40068,7 +40463,7 @@ func (x *OperatorAccountCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperatorAccountCommand.ProtoReflect.Descriptor instead.
 func (*OperatorAccountCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{377}
+	return file_internal_proto_rawDescGZIP(), []int{383}
 }
 
 func (x *OperatorAccountCommand) GetOperationId() string {
@@ -40116,7 +40511,7 @@ type GetAdminTenantRpcRequest struct {
 
 func (x *GetAdminTenantRpcRequest) Reset() {
 	*x = GetAdminTenantRpcRequest{}
-	mi := &file_internal_proto_msgTypes[378]
+	mi := &file_internal_proto_msgTypes[384]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40128,7 +40523,7 @@ func (x *GetAdminTenantRpcRequest) String() string {
 func (*GetAdminTenantRpcRequest) ProtoMessage() {}
 
 func (x *GetAdminTenantRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[378]
+	mi := &file_internal_proto_msgTypes[384]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40141,7 +40536,7 @@ func (x *GetAdminTenantRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAdminTenantRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetAdminTenantRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{378}
+	return file_internal_proto_rawDescGZIP(), []int{384}
 }
 
 func (x *GetAdminTenantRpcRequest) GetContext() *CallContext {
@@ -40169,7 +40564,7 @@ type DeleteTenantRpcRequest struct {
 
 func (x *DeleteTenantRpcRequest) Reset() {
 	*x = DeleteTenantRpcRequest{}
-	mi := &file_internal_proto_msgTypes[379]
+	mi := &file_internal_proto_msgTypes[385]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40181,7 +40576,7 @@ func (x *DeleteTenantRpcRequest) String() string {
 func (*DeleteTenantRpcRequest) ProtoMessage() {}
 
 func (x *DeleteTenantRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[379]
+	mi := &file_internal_proto_msgTypes[385]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40194,7 +40589,7 @@ func (x *DeleteTenantRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteTenantRpcRequest.ProtoReflect.Descriptor instead.
 func (*DeleteTenantRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{379}
+	return file_internal_proto_rawDescGZIP(), []int{385}
 }
 
 func (x *DeleteTenantRpcRequest) GetContext() *CallContext {
@@ -40229,7 +40624,7 @@ type BindTenantWalletRpcRequest struct {
 
 func (x *BindTenantWalletRpcRequest) Reset() {
 	*x = BindTenantWalletRpcRequest{}
-	mi := &file_internal_proto_msgTypes[380]
+	mi := &file_internal_proto_msgTypes[386]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40241,7 +40636,7 @@ func (x *BindTenantWalletRpcRequest) String() string {
 func (*BindTenantWalletRpcRequest) ProtoMessage() {}
 
 func (x *BindTenantWalletRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[380]
+	mi := &file_internal_proto_msgTypes[386]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40254,7 +40649,7 @@ func (x *BindTenantWalletRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BindTenantWalletRpcRequest.ProtoReflect.Descriptor instead.
 func (*BindTenantWalletRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{380}
+	return file_internal_proto_rawDescGZIP(), []int{386}
 }
 
 func (x *BindTenantWalletRpcRequest) GetContext() *CallContext {
@@ -40289,7 +40684,7 @@ type SuspendTenantRpcRequest struct {
 
 func (x *SuspendTenantRpcRequest) Reset() {
 	*x = SuspendTenantRpcRequest{}
-	mi := &file_internal_proto_msgTypes[381]
+	mi := &file_internal_proto_msgTypes[387]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40301,7 +40696,7 @@ func (x *SuspendTenantRpcRequest) String() string {
 func (*SuspendTenantRpcRequest) ProtoMessage() {}
 
 func (x *SuspendTenantRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[381]
+	mi := &file_internal_proto_msgTypes[387]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40314,7 +40709,7 @@ func (x *SuspendTenantRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuspendTenantRpcRequest.ProtoReflect.Descriptor instead.
 func (*SuspendTenantRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{381}
+	return file_internal_proto_rawDescGZIP(), []int{387}
 }
 
 func (x *SuspendTenantRpcRequest) GetContext() *CallContext {
@@ -40349,7 +40744,7 @@ type RestoreTenantRpcRequest struct {
 
 func (x *RestoreTenantRpcRequest) Reset() {
 	*x = RestoreTenantRpcRequest{}
-	mi := &file_internal_proto_msgTypes[382]
+	mi := &file_internal_proto_msgTypes[388]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40361,7 +40756,7 @@ func (x *RestoreTenantRpcRequest) String() string {
 func (*RestoreTenantRpcRequest) ProtoMessage() {}
 
 func (x *RestoreTenantRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[382]
+	mi := &file_internal_proto_msgTypes[388]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40374,7 +40769,7 @@ func (x *RestoreTenantRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreTenantRpcRequest.ProtoReflect.Descriptor instead.
 func (*RestoreTenantRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{382}
+	return file_internal_proto_rawDescGZIP(), []int{388}
 }
 
 func (x *RestoreTenantRpcRequest) GetContext() *CallContext {
@@ -40408,7 +40803,7 @@ type GetTenantAssetCustodyRpcRequest struct {
 
 func (x *GetTenantAssetCustodyRpcRequest) Reset() {
 	*x = GetTenantAssetCustodyRpcRequest{}
-	mi := &file_internal_proto_msgTypes[383]
+	mi := &file_internal_proto_msgTypes[389]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40420,7 +40815,7 @@ func (x *GetTenantAssetCustodyRpcRequest) String() string {
 func (*GetTenantAssetCustodyRpcRequest) ProtoMessage() {}
 
 func (x *GetTenantAssetCustodyRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[383]
+	mi := &file_internal_proto_msgTypes[389]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40433,7 +40828,7 @@ func (x *GetTenantAssetCustodyRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTenantAssetCustodyRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetTenantAssetCustodyRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{383}
+	return file_internal_proto_rawDescGZIP(), []int{389}
 }
 
 func (x *GetTenantAssetCustodyRpcRequest) GetContext() *CallContext {
@@ -40463,7 +40858,7 @@ type ListAdminOperationsRpcRequest struct {
 
 func (x *ListAdminOperationsRpcRequest) Reset() {
 	*x = ListAdminOperationsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[384]
+	mi := &file_internal_proto_msgTypes[390]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40475,7 +40870,7 @@ func (x *ListAdminOperationsRpcRequest) String() string {
 func (*ListAdminOperationsRpcRequest) ProtoMessage() {}
 
 func (x *ListAdminOperationsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[384]
+	mi := &file_internal_proto_msgTypes[390]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40488,7 +40883,7 @@ func (x *ListAdminOperationsRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAdminOperationsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListAdminOperationsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{384}
+	return file_internal_proto_rawDescGZIP(), []int{390}
 }
 
 func (x *ListAdminOperationsRpcRequest) GetContext() *CallContext {
@@ -40538,7 +40933,7 @@ type ReconcileOperationRpcRequest struct {
 
 func (x *ReconcileOperationRpcRequest) Reset() {
 	*x = ReconcileOperationRpcRequest{}
-	mi := &file_internal_proto_msgTypes[385]
+	mi := &file_internal_proto_msgTypes[391]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40550,7 +40945,7 @@ func (x *ReconcileOperationRpcRequest) String() string {
 func (*ReconcileOperationRpcRequest) ProtoMessage() {}
 
 func (x *ReconcileOperationRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[385]
+	mi := &file_internal_proto_msgTypes[391]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40563,7 +40958,7 @@ func (x *ReconcileOperationRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileOperationRpcRequest.ProtoReflect.Descriptor instead.
 func (*ReconcileOperationRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{385}
+	return file_internal_proto_rawDescGZIP(), []int{391}
 }
 
 func (x *ReconcileOperationRpcRequest) GetContext() *CallContext {
@@ -40606,7 +41001,7 @@ type ListAuditEventsRpcRequest struct {
 
 func (x *ListAuditEventsRpcRequest) Reset() {
 	*x = ListAuditEventsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[386]
+	mi := &file_internal_proto_msgTypes[392]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40618,7 +41013,7 @@ func (x *ListAuditEventsRpcRequest) String() string {
 func (*ListAuditEventsRpcRequest) ProtoMessage() {}
 
 func (x *ListAuditEventsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[386]
+	mi := &file_internal_proto_msgTypes[392]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40631,7 +41026,7 @@ func (x *ListAuditEventsRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditEventsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListAuditEventsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{386}
+	return file_internal_proto_rawDescGZIP(), []int{392}
 }
 
 func (x *ListAuditEventsRpcRequest) GetContext() *CallContext {
@@ -40674,7 +41069,7 @@ type ListReceiptsRpcRequest struct {
 
 func (x *ListReceiptsRpcRequest) Reset() {
 	*x = ListReceiptsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[387]
+	mi := &file_internal_proto_msgTypes[393]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40686,7 +41081,7 @@ func (x *ListReceiptsRpcRequest) String() string {
 func (*ListReceiptsRpcRequest) ProtoMessage() {}
 
 func (x *ListReceiptsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[387]
+	mi := &file_internal_proto_msgTypes[393]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40699,7 +41094,7 @@ func (x *ListReceiptsRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReceiptsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListReceiptsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{387}
+	return file_internal_proto_rawDescGZIP(), []int{393}
 }
 
 func (x *ListReceiptsRpcRequest) GetContext() *CallContext {
@@ -40740,7 +41135,7 @@ type GetReceiptRpcRequest struct {
 
 func (x *GetReceiptRpcRequest) Reset() {
 	*x = GetReceiptRpcRequest{}
-	mi := &file_internal_proto_msgTypes[388]
+	mi := &file_internal_proto_msgTypes[394]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40752,7 +41147,7 @@ func (x *GetReceiptRpcRequest) String() string {
 func (*GetReceiptRpcRequest) ProtoMessage() {}
 
 func (x *GetReceiptRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[388]
+	mi := &file_internal_proto_msgTypes[394]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40765,7 +41160,7 @@ func (x *GetReceiptRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReceiptRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetReceiptRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{388}
+	return file_internal_proto_rawDescGZIP(), []int{394}
 }
 
 func (x *GetReceiptRpcRequest) GetContext() *CallContext {
@@ -40794,7 +41189,7 @@ type ListQualificationsRpcRequest struct {
 
 func (x *ListQualificationsRpcRequest) Reset() {
 	*x = ListQualificationsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[389]
+	mi := &file_internal_proto_msgTypes[395]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40806,7 +41201,7 @@ func (x *ListQualificationsRpcRequest) String() string {
 func (*ListQualificationsRpcRequest) ProtoMessage() {}
 
 func (x *ListQualificationsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[389]
+	mi := &file_internal_proto_msgTypes[395]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40819,7 +41214,7 @@ func (x *ListQualificationsRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListQualificationsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListQualificationsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{389}
+	return file_internal_proto_rawDescGZIP(), []int{395}
 }
 
 func (x *ListQualificationsRpcRequest) GetContext() *CallContext {
@@ -40861,7 +41256,7 @@ type ListRuntimeVersionsRpcRequest struct {
 
 func (x *ListRuntimeVersionsRpcRequest) Reset() {
 	*x = ListRuntimeVersionsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[390]
+	mi := &file_internal_proto_msgTypes[396]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40873,7 +41268,7 @@ func (x *ListRuntimeVersionsRpcRequest) String() string {
 func (*ListRuntimeVersionsRpcRequest) ProtoMessage() {}
 
 func (x *ListRuntimeVersionsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[390]
+	mi := &file_internal_proto_msgTypes[396]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40886,7 +41281,7 @@ func (x *ListRuntimeVersionsRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRuntimeVersionsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListRuntimeVersionsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{390}
+	return file_internal_proto_rawDescGZIP(), []int{396}
 }
 
 func (x *ListRuntimeVersionsRpcRequest) GetContext() *CallContext {
@@ -40921,7 +41316,7 @@ type ListWebuiVersionsRpcRequest struct {
 
 func (x *ListWebuiVersionsRpcRequest) Reset() {
 	*x = ListWebuiVersionsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[391]
+	mi := &file_internal_proto_msgTypes[397]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40933,7 +41328,7 @@ func (x *ListWebuiVersionsRpcRequest) String() string {
 func (*ListWebuiVersionsRpcRequest) ProtoMessage() {}
 
 func (x *ListWebuiVersionsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[391]
+	mi := &file_internal_proto_msgTypes[397]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -40946,7 +41341,7 @@ func (x *ListWebuiVersionsRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWebuiVersionsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListWebuiVersionsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{391}
+	return file_internal_proto_rawDescGZIP(), []int{397}
 }
 
 func (x *ListWebuiVersionsRpcRequest) GetContext() *CallContext {
@@ -40982,7 +41377,7 @@ type ListComputePlansRpcRequest struct {
 
 func (x *ListComputePlansRpcRequest) Reset() {
 	*x = ListComputePlansRpcRequest{}
-	mi := &file_internal_proto_msgTypes[392]
+	mi := &file_internal_proto_msgTypes[398]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -40994,7 +41389,7 @@ func (x *ListComputePlansRpcRequest) String() string {
 func (*ListComputePlansRpcRequest) ProtoMessage() {}
 
 func (x *ListComputePlansRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[392]
+	mi := &file_internal_proto_msgTypes[398]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41007,7 +41402,7 @@ func (x *ListComputePlansRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListComputePlansRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListComputePlansRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{392}
+	return file_internal_proto_rawDescGZIP(), []int{398}
 }
 
 func (x *ListComputePlansRpcRequest) GetContext() *CallContext {
@@ -41050,7 +41445,7 @@ type ListStoragePlansRpcRequest struct {
 
 func (x *ListStoragePlansRpcRequest) Reset() {
 	*x = ListStoragePlansRpcRequest{}
-	mi := &file_internal_proto_msgTypes[393]
+	mi := &file_internal_proto_msgTypes[399]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41062,7 +41457,7 @@ func (x *ListStoragePlansRpcRequest) String() string {
 func (*ListStoragePlansRpcRequest) ProtoMessage() {}
 
 func (x *ListStoragePlansRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[393]
+	mi := &file_internal_proto_msgTypes[399]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41075,7 +41470,7 @@ func (x *ListStoragePlansRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStoragePlansRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListStoragePlansRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{393}
+	return file_internal_proto_rawDescGZIP(), []int{399}
 }
 
 func (x *ListStoragePlansRpcRequest) GetContext() *CallContext {
@@ -41117,7 +41512,7 @@ type ListModelsRpcRequest struct {
 
 func (x *ListModelsRpcRequest) Reset() {
 	*x = ListModelsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[394]
+	mi := &file_internal_proto_msgTypes[400]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41129,7 +41524,7 @@ func (x *ListModelsRpcRequest) String() string {
 func (*ListModelsRpcRequest) ProtoMessage() {}
 
 func (x *ListModelsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[394]
+	mi := &file_internal_proto_msgTypes[400]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41142,7 +41537,7 @@ func (x *ListModelsRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListModelsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListModelsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{394}
+	return file_internal_proto_rawDescGZIP(), []int{400}
 }
 
 func (x *ListModelsRpcRequest) GetContext() *CallContext {
@@ -41176,7 +41571,7 @@ type RegisterRuntimeVersionRpcRequest struct {
 
 func (x *RegisterRuntimeVersionRpcRequest) Reset() {
 	*x = RegisterRuntimeVersionRpcRequest{}
-	mi := &file_internal_proto_msgTypes[395]
+	mi := &file_internal_proto_msgTypes[401]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41188,7 +41583,7 @@ func (x *RegisterRuntimeVersionRpcRequest) String() string {
 func (*RegisterRuntimeVersionRpcRequest) ProtoMessage() {}
 
 func (x *RegisterRuntimeVersionRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[395]
+	mi := &file_internal_proto_msgTypes[401]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41201,7 +41596,7 @@ func (x *RegisterRuntimeVersionRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterRuntimeVersionRpcRequest.ProtoReflect.Descriptor instead.
 func (*RegisterRuntimeVersionRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{395}
+	return file_internal_proto_rawDescGZIP(), []int{401}
 }
 
 func (x *RegisterRuntimeVersionRpcRequest) GetContext() *CallContext {
@@ -41229,7 +41624,7 @@ type SetRuntimeVersionStatusRpcRequest struct {
 
 func (x *SetRuntimeVersionStatusRpcRequest) Reset() {
 	*x = SetRuntimeVersionStatusRpcRequest{}
-	mi := &file_internal_proto_msgTypes[396]
+	mi := &file_internal_proto_msgTypes[402]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41241,7 +41636,7 @@ func (x *SetRuntimeVersionStatusRpcRequest) String() string {
 func (*SetRuntimeVersionStatusRpcRequest) ProtoMessage() {}
 
 func (x *SetRuntimeVersionStatusRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[396]
+	mi := &file_internal_proto_msgTypes[402]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41254,7 +41649,7 @@ func (x *SetRuntimeVersionStatusRpcRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SetRuntimeVersionStatusRpcRequest.ProtoReflect.Descriptor instead.
 func (*SetRuntimeVersionStatusRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{396}
+	return file_internal_proto_rawDescGZIP(), []int{402}
 }
 
 func (x *SetRuntimeVersionStatusRpcRequest) GetContext() *CallContext {
@@ -41288,7 +41683,7 @@ type RegisterWebuiVersionRpcRequest struct {
 
 func (x *RegisterWebuiVersionRpcRequest) Reset() {
 	*x = RegisterWebuiVersionRpcRequest{}
-	mi := &file_internal_proto_msgTypes[397]
+	mi := &file_internal_proto_msgTypes[403]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41300,7 +41695,7 @@ func (x *RegisterWebuiVersionRpcRequest) String() string {
 func (*RegisterWebuiVersionRpcRequest) ProtoMessage() {}
 
 func (x *RegisterWebuiVersionRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[397]
+	mi := &file_internal_proto_msgTypes[403]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41313,7 +41708,7 @@ func (x *RegisterWebuiVersionRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterWebuiVersionRpcRequest.ProtoReflect.Descriptor instead.
 func (*RegisterWebuiVersionRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{397}
+	return file_internal_proto_rawDescGZIP(), []int{403}
 }
 
 func (x *RegisterWebuiVersionRpcRequest) GetContext() *CallContext {
@@ -41341,7 +41736,7 @@ type SetWebuiVersionStatusRpcRequest struct {
 
 func (x *SetWebuiVersionStatusRpcRequest) Reset() {
 	*x = SetWebuiVersionStatusRpcRequest{}
-	mi := &file_internal_proto_msgTypes[398]
+	mi := &file_internal_proto_msgTypes[404]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41353,7 +41748,7 @@ func (x *SetWebuiVersionStatusRpcRequest) String() string {
 func (*SetWebuiVersionStatusRpcRequest) ProtoMessage() {}
 
 func (x *SetWebuiVersionStatusRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[398]
+	mi := &file_internal_proto_msgTypes[404]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41366,7 +41761,7 @@ func (x *SetWebuiVersionStatusRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetWebuiVersionStatusRpcRequest.ProtoReflect.Descriptor instead.
 func (*SetWebuiVersionStatusRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{398}
+	return file_internal_proto_rawDescGZIP(), []int{404}
 }
 
 func (x *SetWebuiVersionStatusRpcRequest) GetContext() *CallContext {
@@ -41400,7 +41795,7 @@ type CreateComputePlanRpcRequest struct {
 
 func (x *CreateComputePlanRpcRequest) Reset() {
 	*x = CreateComputePlanRpcRequest{}
-	mi := &file_internal_proto_msgTypes[399]
+	mi := &file_internal_proto_msgTypes[405]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41412,7 +41807,7 @@ func (x *CreateComputePlanRpcRequest) String() string {
 func (*CreateComputePlanRpcRequest) ProtoMessage() {}
 
 func (x *CreateComputePlanRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[399]
+	mi := &file_internal_proto_msgTypes[405]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41425,7 +41820,7 @@ func (x *CreateComputePlanRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateComputePlanRpcRequest.ProtoReflect.Descriptor instead.
 func (*CreateComputePlanRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{399}
+	return file_internal_proto_rawDescGZIP(), []int{405}
 }
 
 func (x *CreateComputePlanRpcRequest) GetContext() *CallContext {
@@ -41453,7 +41848,7 @@ type SetComputePlanAvailabilityRpcRequest struct {
 
 func (x *SetComputePlanAvailabilityRpcRequest) Reset() {
 	*x = SetComputePlanAvailabilityRpcRequest{}
-	mi := &file_internal_proto_msgTypes[400]
+	mi := &file_internal_proto_msgTypes[406]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41465,7 +41860,7 @@ func (x *SetComputePlanAvailabilityRpcRequest) String() string {
 func (*SetComputePlanAvailabilityRpcRequest) ProtoMessage() {}
 
 func (x *SetComputePlanAvailabilityRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[400]
+	mi := &file_internal_proto_msgTypes[406]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41478,7 +41873,7 @@ func (x *SetComputePlanAvailabilityRpcRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use SetComputePlanAvailabilityRpcRequest.ProtoReflect.Descriptor instead.
 func (*SetComputePlanAvailabilityRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{400}
+	return file_internal_proto_rawDescGZIP(), []int{406}
 }
 
 func (x *SetComputePlanAvailabilityRpcRequest) GetContext() *CallContext {
@@ -41512,7 +41907,7 @@ type CreateStoragePlanRpcRequest struct {
 
 func (x *CreateStoragePlanRpcRequest) Reset() {
 	*x = CreateStoragePlanRpcRequest{}
-	mi := &file_internal_proto_msgTypes[401]
+	mi := &file_internal_proto_msgTypes[407]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41524,7 +41919,7 @@ func (x *CreateStoragePlanRpcRequest) String() string {
 func (*CreateStoragePlanRpcRequest) ProtoMessage() {}
 
 func (x *CreateStoragePlanRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[401]
+	mi := &file_internal_proto_msgTypes[407]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41537,7 +41932,7 @@ func (x *CreateStoragePlanRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateStoragePlanRpcRequest.ProtoReflect.Descriptor instead.
 func (*CreateStoragePlanRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{401}
+	return file_internal_proto_rawDescGZIP(), []int{407}
 }
 
 func (x *CreateStoragePlanRpcRequest) GetContext() *CallContext {
@@ -41565,7 +41960,7 @@ type SetStoragePlanAvailabilityRpcRequest struct {
 
 func (x *SetStoragePlanAvailabilityRpcRequest) Reset() {
 	*x = SetStoragePlanAvailabilityRpcRequest{}
-	mi := &file_internal_proto_msgTypes[402]
+	mi := &file_internal_proto_msgTypes[408]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41577,7 +41972,7 @@ func (x *SetStoragePlanAvailabilityRpcRequest) String() string {
 func (*SetStoragePlanAvailabilityRpcRequest) ProtoMessage() {}
 
 func (x *SetStoragePlanAvailabilityRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[402]
+	mi := &file_internal_proto_msgTypes[408]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41590,7 +41985,7 @@ func (x *SetStoragePlanAvailabilityRpcRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use SetStoragePlanAvailabilityRpcRequest.ProtoReflect.Descriptor instead.
 func (*SetStoragePlanAvailabilityRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{402}
+	return file_internal_proto_rawDescGZIP(), []int{408}
 }
 
 func (x *SetStoragePlanAvailabilityRpcRequest) GetContext() *CallContext {
@@ -41625,7 +42020,7 @@ type ListPricePolicyVersionsRpcRequest struct {
 
 func (x *ListPricePolicyVersionsRpcRequest) Reset() {
 	*x = ListPricePolicyVersionsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[403]
+	mi := &file_internal_proto_msgTypes[409]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41637,7 +42032,7 @@ func (x *ListPricePolicyVersionsRpcRequest) String() string {
 func (*ListPricePolicyVersionsRpcRequest) ProtoMessage() {}
 
 func (x *ListPricePolicyVersionsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[403]
+	mi := &file_internal_proto_msgTypes[409]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41650,7 +42045,7 @@ func (x *ListPricePolicyVersionsRpcRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ListPricePolicyVersionsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListPricePolicyVersionsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{403}
+	return file_internal_proto_rawDescGZIP(), []int{409}
 }
 
 func (x *ListPricePolicyVersionsRpcRequest) GetContext() *CallContext {
@@ -41684,7 +42079,7 @@ type CreatePricePolicyVersionRpcRequest struct {
 
 func (x *CreatePricePolicyVersionRpcRequest) Reset() {
 	*x = CreatePricePolicyVersionRpcRequest{}
-	mi := &file_internal_proto_msgTypes[404]
+	mi := &file_internal_proto_msgTypes[410]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41696,7 +42091,7 @@ func (x *CreatePricePolicyVersionRpcRequest) String() string {
 func (*CreatePricePolicyVersionRpcRequest) ProtoMessage() {}
 
 func (x *CreatePricePolicyVersionRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[404]
+	mi := &file_internal_proto_msgTypes[410]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41709,7 +42104,7 @@ func (x *CreatePricePolicyVersionRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CreatePricePolicyVersionRpcRequest.ProtoReflect.Descriptor instead.
 func (*CreatePricePolicyVersionRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{404}
+	return file_internal_proto_rawDescGZIP(), []int{410}
 }
 
 func (x *CreatePricePolicyVersionRpcRequest) GetContext() *CallContext {
@@ -41737,7 +42132,7 @@ type ListRefundPolicyVersionsRpcRequest struct {
 
 func (x *ListRefundPolicyVersionsRpcRequest) Reset() {
 	*x = ListRefundPolicyVersionsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[405]
+	mi := &file_internal_proto_msgTypes[411]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41749,7 +42144,7 @@ func (x *ListRefundPolicyVersionsRpcRequest) String() string {
 func (*ListRefundPolicyVersionsRpcRequest) ProtoMessage() {}
 
 func (x *ListRefundPolicyVersionsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[405]
+	mi := &file_internal_proto_msgTypes[411]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41762,7 +42157,7 @@ func (x *ListRefundPolicyVersionsRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ListRefundPolicyVersionsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListRefundPolicyVersionsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{405}
+	return file_internal_proto_rawDescGZIP(), []int{411}
 }
 
 func (x *ListRefundPolicyVersionsRpcRequest) GetContext() *CallContext {
@@ -41796,7 +42191,7 @@ type CreateRefundPolicyVersionRpcRequest struct {
 
 func (x *CreateRefundPolicyVersionRpcRequest) Reset() {
 	*x = CreateRefundPolicyVersionRpcRequest{}
-	mi := &file_internal_proto_msgTypes[406]
+	mi := &file_internal_proto_msgTypes[412]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41808,7 +42203,7 @@ func (x *CreateRefundPolicyVersionRpcRequest) String() string {
 func (*CreateRefundPolicyVersionRpcRequest) ProtoMessage() {}
 
 func (x *CreateRefundPolicyVersionRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[406]
+	mi := &file_internal_proto_msgTypes[412]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41821,7 +42216,7 @@ func (x *CreateRefundPolicyVersionRpcRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use CreateRefundPolicyVersionRpcRequest.ProtoReflect.Descriptor instead.
 func (*CreateRefundPolicyVersionRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{406}
+	return file_internal_proto_rawDescGZIP(), []int{412}
 }
 
 func (x *CreateRefundPolicyVersionRpcRequest) GetContext() *CallContext {
@@ -41849,7 +42244,7 @@ type ListRetentionPolicyVersionsRpcRequest struct {
 
 func (x *ListRetentionPolicyVersionsRpcRequest) Reset() {
 	*x = ListRetentionPolicyVersionsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[407]
+	mi := &file_internal_proto_msgTypes[413]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41861,7 +42256,7 @@ func (x *ListRetentionPolicyVersionsRpcRequest) String() string {
 func (*ListRetentionPolicyVersionsRpcRequest) ProtoMessage() {}
 
 func (x *ListRetentionPolicyVersionsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[407]
+	mi := &file_internal_proto_msgTypes[413]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41874,7 +42269,7 @@ func (x *ListRetentionPolicyVersionsRpcRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ListRetentionPolicyVersionsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListRetentionPolicyVersionsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{407}
+	return file_internal_proto_rawDescGZIP(), []int{413}
 }
 
 func (x *ListRetentionPolicyVersionsRpcRequest) GetContext() *CallContext {
@@ -41908,7 +42303,7 @@ type CreateRetentionPolicyVersionRpcRequest struct {
 
 func (x *CreateRetentionPolicyVersionRpcRequest) Reset() {
 	*x = CreateRetentionPolicyVersionRpcRequest{}
-	mi := &file_internal_proto_msgTypes[408]
+	mi := &file_internal_proto_msgTypes[414]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41920,7 +42315,7 @@ func (x *CreateRetentionPolicyVersionRpcRequest) String() string {
 func (*CreateRetentionPolicyVersionRpcRequest) ProtoMessage() {}
 
 func (x *CreateRetentionPolicyVersionRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[408]
+	mi := &file_internal_proto_msgTypes[414]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41933,7 +42328,7 @@ func (x *CreateRetentionPolicyVersionRpcRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use CreateRetentionPolicyVersionRpcRequest.ProtoReflect.Descriptor instead.
 func (*CreateRetentionPolicyVersionRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{408}
+	return file_internal_proto_rawDescGZIP(), []int{414}
 }
 
 func (x *CreateRetentionPolicyVersionRpcRequest) GetContext() *CallContext {
@@ -41961,7 +42356,7 @@ type AdoptWorkspaceRpcRequest struct {
 
 func (x *AdoptWorkspaceRpcRequest) Reset() {
 	*x = AdoptWorkspaceRpcRequest{}
-	mi := &file_internal_proto_msgTypes[409]
+	mi := &file_internal_proto_msgTypes[415]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -41973,7 +42368,7 @@ func (x *AdoptWorkspaceRpcRequest) String() string {
 func (*AdoptWorkspaceRpcRequest) ProtoMessage() {}
 
 func (x *AdoptWorkspaceRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[409]
+	mi := &file_internal_proto_msgTypes[415]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -41986,7 +42381,7 @@ func (x *AdoptWorkspaceRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdoptWorkspaceRpcRequest.ProtoReflect.Descriptor instead.
 func (*AdoptWorkspaceRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{409}
+	return file_internal_proto_rawDescGZIP(), []int{415}
 }
 
 func (x *AdoptWorkspaceRpcRequest) GetContext() *CallContext {
@@ -42019,7 +42414,7 @@ type GetBuildRuntimePolicyRpcRequest struct {
 
 func (x *GetBuildRuntimePolicyRpcRequest) Reset() {
 	*x = GetBuildRuntimePolicyRpcRequest{}
-	mi := &file_internal_proto_msgTypes[410]
+	mi := &file_internal_proto_msgTypes[416]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42031,7 +42426,7 @@ func (x *GetBuildRuntimePolicyRpcRequest) String() string {
 func (*GetBuildRuntimePolicyRpcRequest) ProtoMessage() {}
 
 func (x *GetBuildRuntimePolicyRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[410]
+	mi := &file_internal_proto_msgTypes[416]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42044,7 +42439,7 @@ func (x *GetBuildRuntimePolicyRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBuildRuntimePolicyRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetBuildRuntimePolicyRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{410}
+	return file_internal_proto_rawDescGZIP(), []int{416}
 }
 
 func (x *GetBuildRuntimePolicyRpcRequest) GetContext() *CallContext {
@@ -42064,7 +42459,7 @@ type SetBuildRuntimePolicyRpcRequest struct {
 
 func (x *SetBuildRuntimePolicyRpcRequest) Reset() {
 	*x = SetBuildRuntimePolicyRpcRequest{}
-	mi := &file_internal_proto_msgTypes[411]
+	mi := &file_internal_proto_msgTypes[417]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42076,7 +42471,7 @@ func (x *SetBuildRuntimePolicyRpcRequest) String() string {
 func (*SetBuildRuntimePolicyRpcRequest) ProtoMessage() {}
 
 func (x *SetBuildRuntimePolicyRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[411]
+	mi := &file_internal_proto_msgTypes[417]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42089,7 +42484,7 @@ func (x *SetBuildRuntimePolicyRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetBuildRuntimePolicyRpcRequest.ProtoReflect.Descriptor instead.
 func (*SetBuildRuntimePolicyRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{411}
+	return file_internal_proto_rawDescGZIP(), []int{417}
 }
 
 func (x *SetBuildRuntimePolicyRpcRequest) GetContext() *CallContext {
@@ -42117,7 +42512,7 @@ type ListPublisherNamespacesRpcRequest struct {
 
 func (x *ListPublisherNamespacesRpcRequest) Reset() {
 	*x = ListPublisherNamespacesRpcRequest{}
-	mi := &file_internal_proto_msgTypes[412]
+	mi := &file_internal_proto_msgTypes[418]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42129,7 +42524,7 @@ func (x *ListPublisherNamespacesRpcRequest) String() string {
 func (*ListPublisherNamespacesRpcRequest) ProtoMessage() {}
 
 func (x *ListPublisherNamespacesRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[412]
+	mi := &file_internal_proto_msgTypes[418]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42142,7 +42537,7 @@ func (x *ListPublisherNamespacesRpcRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ListPublisherNamespacesRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListPublisherNamespacesRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{412}
+	return file_internal_proto_rawDescGZIP(), []int{418}
 }
 
 func (x *ListPublisherNamespacesRpcRequest) GetContext() *CallContext {
@@ -42176,7 +42571,7 @@ type CreatePublisherNamespaceRpcRequest struct {
 
 func (x *CreatePublisherNamespaceRpcRequest) Reset() {
 	*x = CreatePublisherNamespaceRpcRequest{}
-	mi := &file_internal_proto_msgTypes[413]
+	mi := &file_internal_proto_msgTypes[419]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42188,7 +42583,7 @@ func (x *CreatePublisherNamespaceRpcRequest) String() string {
 func (*CreatePublisherNamespaceRpcRequest) ProtoMessage() {}
 
 func (x *CreatePublisherNamespaceRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[413]
+	mi := &file_internal_proto_msgTypes[419]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42201,7 +42596,7 @@ func (x *CreatePublisherNamespaceRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CreatePublisherNamespaceRpcRequest.ProtoReflect.Descriptor instead.
 func (*CreatePublisherNamespaceRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{413}
+	return file_internal_proto_rawDescGZIP(), []int{419}
 }
 
 func (x *CreatePublisherNamespaceRpcRequest) GetContext() *CallContext {
@@ -42229,7 +42624,7 @@ type RevokePublisherNamespaceRpcRequest struct {
 
 func (x *RevokePublisherNamespaceRpcRequest) Reset() {
 	*x = RevokePublisherNamespaceRpcRequest{}
-	mi := &file_internal_proto_msgTypes[414]
+	mi := &file_internal_proto_msgTypes[420]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42241,7 +42636,7 @@ func (x *RevokePublisherNamespaceRpcRequest) String() string {
 func (*RevokePublisherNamespaceRpcRequest) ProtoMessage() {}
 
 func (x *RevokePublisherNamespaceRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[414]
+	mi := &file_internal_proto_msgTypes[420]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42254,7 +42649,7 @@ func (x *RevokePublisherNamespaceRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RevokePublisherNamespaceRpcRequest.ProtoReflect.Descriptor instead.
 func (*RevokePublisherNamespaceRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{414}
+	return file_internal_proto_rawDescGZIP(), []int{420}
 }
 
 func (x *RevokePublisherNamespaceRpcRequest) GetContext() *CallContext {
@@ -42289,7 +42684,7 @@ type ReenableTenantRpcRequest struct {
 
 func (x *ReenableTenantRpcRequest) Reset() {
 	*x = ReenableTenantRpcRequest{}
-	mi := &file_internal_proto_msgTypes[415]
+	mi := &file_internal_proto_msgTypes[421]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42301,7 +42696,7 @@ func (x *ReenableTenantRpcRequest) String() string {
 func (*ReenableTenantRpcRequest) ProtoMessage() {}
 
 func (x *ReenableTenantRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[415]
+	mi := &file_internal_proto_msgTypes[421]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42314,7 +42709,7 @@ func (x *ReenableTenantRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReenableTenantRpcRequest.ProtoReflect.Descriptor instead.
 func (*ReenableTenantRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{415}
+	return file_internal_proto_rawDescGZIP(), []int{421}
 }
 
 func (x *ReenableTenantRpcRequest) GetContext() *CallContext {
@@ -42349,7 +42744,7 @@ type GetTenantLifecycleOperationRpcRequest struct {
 
 func (x *GetTenantLifecycleOperationRpcRequest) Reset() {
 	*x = GetTenantLifecycleOperationRpcRequest{}
-	mi := &file_internal_proto_msgTypes[416]
+	mi := &file_internal_proto_msgTypes[422]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42361,7 +42756,7 @@ func (x *GetTenantLifecycleOperationRpcRequest) String() string {
 func (*GetTenantLifecycleOperationRpcRequest) ProtoMessage() {}
 
 func (x *GetTenantLifecycleOperationRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[416]
+	mi := &file_internal_proto_msgTypes[422]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42374,7 +42769,7 @@ func (x *GetTenantLifecycleOperationRpcRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use GetTenantLifecycleOperationRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetTenantLifecycleOperationRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{416}
+	return file_internal_proto_rawDescGZIP(), []int{422}
 }
 
 func (x *GetTenantLifecycleOperationRpcRequest) GetContext() *CallContext {
@@ -42409,7 +42804,7 @@ type UpdateRenewalSettingsRpcRequest struct {
 
 func (x *UpdateRenewalSettingsRpcRequest) Reset() {
 	*x = UpdateRenewalSettingsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[417]
+	mi := &file_internal_proto_msgTypes[423]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42421,7 +42816,7 @@ func (x *UpdateRenewalSettingsRpcRequest) String() string {
 func (*UpdateRenewalSettingsRpcRequest) ProtoMessage() {}
 
 func (x *UpdateRenewalSettingsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[417]
+	mi := &file_internal_proto_msgTypes[423]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42434,7 +42829,7 @@ func (x *UpdateRenewalSettingsRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateRenewalSettingsRpcRequest.ProtoReflect.Descriptor instead.
 func (*UpdateRenewalSettingsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{417}
+	return file_internal_proto_rawDescGZIP(), []int{423}
 }
 
 func (x *UpdateRenewalSettingsRpcRequest) GetContext() *CallContext {
@@ -42468,7 +42863,7 @@ type RevealWorkspaceApplicationCredentialsRpcRequest struct {
 
 func (x *RevealWorkspaceApplicationCredentialsRpcRequest) Reset() {
 	*x = RevealWorkspaceApplicationCredentialsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[418]
+	mi := &file_internal_proto_msgTypes[424]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42480,7 +42875,7 @@ func (x *RevealWorkspaceApplicationCredentialsRpcRequest) String() string {
 func (*RevealWorkspaceApplicationCredentialsRpcRequest) ProtoMessage() {}
 
 func (x *RevealWorkspaceApplicationCredentialsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[418]
+	mi := &file_internal_proto_msgTypes[424]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42493,7 +42888,7 @@ func (x *RevealWorkspaceApplicationCredentialsRpcRequest) ProtoReflect() protore
 
 // Deprecated: Use RevealWorkspaceApplicationCredentialsRpcRequest.ProtoReflect.Descriptor instead.
 func (*RevealWorkspaceApplicationCredentialsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{418}
+	return file_internal_proto_rawDescGZIP(), []int{424}
 }
 
 func (x *RevealWorkspaceApplicationCredentialsRpcRequest) GetContext() *CallContext {
@@ -42522,7 +42917,7 @@ type ListPlanChangesRpcRequest struct {
 
 func (x *ListPlanChangesRpcRequest) Reset() {
 	*x = ListPlanChangesRpcRequest{}
-	mi := &file_internal_proto_msgTypes[419]
+	mi := &file_internal_proto_msgTypes[425]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42534,7 +42929,7 @@ func (x *ListPlanChangesRpcRequest) String() string {
 func (*ListPlanChangesRpcRequest) ProtoMessage() {}
 
 func (x *ListPlanChangesRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[419]
+	mi := &file_internal_proto_msgTypes[425]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42547,7 +42942,7 @@ func (x *ListPlanChangesRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPlanChangesRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListPlanChangesRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{419}
+	return file_internal_proto_rawDescGZIP(), []int{425}
 }
 
 func (x *ListPlanChangesRpcRequest) GetContext() *CallContext {
@@ -42589,7 +42984,7 @@ type GetPlanChangeRpcRequest struct {
 
 func (x *GetPlanChangeRpcRequest) Reset() {
 	*x = GetPlanChangeRpcRequest{}
-	mi := &file_internal_proto_msgTypes[420]
+	mi := &file_internal_proto_msgTypes[426]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42601,7 +42996,7 @@ func (x *GetPlanChangeRpcRequest) String() string {
 func (*GetPlanChangeRpcRequest) ProtoMessage() {}
 
 func (x *GetPlanChangeRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[420]
+	mi := &file_internal_proto_msgTypes[426]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42614,7 +43009,7 @@ func (x *GetPlanChangeRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPlanChangeRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetPlanChangeRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{420}
+	return file_internal_proto_rawDescGZIP(), []int{426}
 }
 
 func (x *GetPlanChangeRpcRequest) GetContext() *CallContext {
@@ -42650,7 +43045,7 @@ type CancelPlanChangeRpcRequest struct {
 
 func (x *CancelPlanChangeRpcRequest) Reset() {
 	*x = CancelPlanChangeRpcRequest{}
-	mi := &file_internal_proto_msgTypes[421]
+	mi := &file_internal_proto_msgTypes[427]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42662,7 +43057,7 @@ func (x *CancelPlanChangeRpcRequest) String() string {
 func (*CancelPlanChangeRpcRequest) ProtoMessage() {}
 
 func (x *CancelPlanChangeRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[421]
+	mi := &file_internal_proto_msgTypes[427]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42675,7 +43070,7 @@ func (x *CancelPlanChangeRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelPlanChangeRpcRequest.ProtoReflect.Descriptor instead.
 func (*CancelPlanChangeRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{421}
+	return file_internal_proto_rawDescGZIP(), []int{427}
 }
 
 func (x *CancelPlanChangeRpcRequest) GetContext() *CallContext {
@@ -42716,7 +43111,7 @@ type OwnerOperationRequest struct {
 
 func (x *OwnerOperationRequest) Reset() {
 	*x = OwnerOperationRequest{}
-	mi := &file_internal_proto_msgTypes[422]
+	mi := &file_internal_proto_msgTypes[428]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42728,7 +43123,7 @@ func (x *OwnerOperationRequest) String() string {
 func (*OwnerOperationRequest) ProtoMessage() {}
 
 func (x *OwnerOperationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[422]
+	mi := &file_internal_proto_msgTypes[428]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42741,7 +43136,7 @@ func (x *OwnerOperationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OwnerOperationRequest.ProtoReflect.Descriptor instead.
 func (*OwnerOperationRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{422}
+	return file_internal_proto_rawDescGZIP(), []int{428}
 }
 
 func (x *OwnerOperationRequest) GetContext() *CallContext {
@@ -42770,7 +43165,7 @@ type SourceObjectReference struct {
 
 func (x *SourceObjectReference) Reset() {
 	*x = SourceObjectReference{}
-	mi := &file_internal_proto_msgTypes[423]
+	mi := &file_internal_proto_msgTypes[429]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42782,7 +43177,7 @@ func (x *SourceObjectReference) String() string {
 func (*SourceObjectReference) ProtoMessage() {}
 
 func (x *SourceObjectReference) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[423]
+	mi := &file_internal_proto_msgTypes[429]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42795,7 +43190,7 @@ func (x *SourceObjectReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceObjectReference.ProtoReflect.Descriptor instead.
 func (*SourceObjectReference) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{423}
+	return file_internal_proto_rawDescGZIP(), []int{429}
 }
 
 func (x *SourceObjectReference) GetStorageObjectId() string {
@@ -42838,7 +43233,7 @@ type BuildInputRequest struct {
 
 func (x *BuildInputRequest) Reset() {
 	*x = BuildInputRequest{}
-	mi := &file_internal_proto_msgTypes[424]
+	mi := &file_internal_proto_msgTypes[430]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42850,7 +43245,7 @@ func (x *BuildInputRequest) String() string {
 func (*BuildInputRequest) ProtoMessage() {}
 
 func (x *BuildInputRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[424]
+	mi := &file_internal_proto_msgTypes[430]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42863,7 +43258,7 @@ func (x *BuildInputRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BuildInputRequest.ProtoReflect.Descriptor instead.
 func (*BuildInputRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{424}
+	return file_internal_proto_rawDescGZIP(), []int{430}
 }
 
 func (x *BuildInputRequest) GetContext() *CallContext {
@@ -42917,7 +43312,7 @@ type BuildInputSnapshot struct {
 
 func (x *BuildInputSnapshot) Reset() {
 	*x = BuildInputSnapshot{}
-	mi := &file_internal_proto_msgTypes[425]
+	mi := &file_internal_proto_msgTypes[431]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42929,7 +43324,7 @@ func (x *BuildInputSnapshot) String() string {
 func (*BuildInputSnapshot) ProtoMessage() {}
 
 func (x *BuildInputSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[425]
+	mi := &file_internal_proto_msgTypes[431]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -42942,7 +43337,7 @@ func (x *BuildInputSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BuildInputSnapshot.ProtoReflect.Descriptor instead.
 func (*BuildInputSnapshot) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{425}
+	return file_internal_proto_rawDescGZIP(), []int{431}
 }
 
 func (x *BuildInputSnapshot) GetPackageId() string {
@@ -43068,7 +43463,7 @@ type ReferenceTarget struct {
 
 func (x *ReferenceTarget) Reset() {
 	*x = ReferenceTarget{}
-	mi := &file_internal_proto_msgTypes[426]
+	mi := &file_internal_proto_msgTypes[432]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43080,7 +43475,7 @@ func (x *ReferenceTarget) String() string {
 func (*ReferenceTarget) ProtoMessage() {}
 
 func (x *ReferenceTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[426]
+	mi := &file_internal_proto_msgTypes[432]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -43093,7 +43488,7 @@ func (x *ReferenceTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReferenceTarget.ProtoReflect.Descriptor instead.
 func (*ReferenceTarget) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{426}
+	return file_internal_proto_rawDescGZIP(), []int{432}
 }
 
 func (x *ReferenceTarget) GetTarget() isReferenceTarget_Target {
@@ -43179,7 +43574,7 @@ type ReferenceClaimRequest struct {
 
 func (x *ReferenceClaimRequest) Reset() {
 	*x = ReferenceClaimRequest{}
-	mi := &file_internal_proto_msgTypes[427]
+	mi := &file_internal_proto_msgTypes[433]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43191,7 +43586,7 @@ func (x *ReferenceClaimRequest) String() string {
 func (*ReferenceClaimRequest) ProtoMessage() {}
 
 func (x *ReferenceClaimRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[427]
+	mi := &file_internal_proto_msgTypes[433]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -43204,7 +43599,7 @@ func (x *ReferenceClaimRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReferenceClaimRequest.ProtoReflect.Descriptor instead.
 func (*ReferenceClaimRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{427}
+	return file_internal_proto_rawDescGZIP(), []int{433}
 }
 
 func (x *ReferenceClaimRequest) GetContext() *CallContext {
@@ -43255,7 +43650,7 @@ type OwnerCommitEvidence struct {
 
 func (x *OwnerCommitEvidence) Reset() {
 	*x = OwnerCommitEvidence{}
-	mi := &file_internal_proto_msgTypes[428]
+	mi := &file_internal_proto_msgTypes[434]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43267,7 +43662,7 @@ func (x *OwnerCommitEvidence) String() string {
 func (*OwnerCommitEvidence) ProtoMessage() {}
 
 func (x *OwnerCommitEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[428]
+	mi := &file_internal_proto_msgTypes[434]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -43280,7 +43675,7 @@ func (x *OwnerCommitEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OwnerCommitEvidence.ProtoReflect.Descriptor instead.
 func (*OwnerCommitEvidence) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{428}
+	return file_internal_proto_rawDescGZIP(), []int{434}
 }
 
 func (x *OwnerCommitEvidence) GetOwner() OwnerEnum {
@@ -43378,7 +43773,7 @@ type BindReferenceRequest struct {
 
 func (x *BindReferenceRequest) Reset() {
 	*x = BindReferenceRequest{}
-	mi := &file_internal_proto_msgTypes[429]
+	mi := &file_internal_proto_msgTypes[435]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43390,7 +43785,7 @@ func (x *BindReferenceRequest) String() string {
 func (*BindReferenceRequest) ProtoMessage() {}
 
 func (x *BindReferenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[429]
+	mi := &file_internal_proto_msgTypes[435]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -43403,7 +43798,7 @@ func (x *BindReferenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BindReferenceRequest.ProtoReflect.Descriptor instead.
 func (*BindReferenceRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{429}
+	return file_internal_proto_rawDescGZIP(), []int{435}
 }
 
 func (x *BindReferenceRequest) GetContext() *CallContext {
@@ -43441,7 +43836,7 @@ type ReleaseEvidence struct {
 
 func (x *ReleaseEvidence) Reset() {
 	*x = ReleaseEvidence{}
-	mi := &file_internal_proto_msgTypes[430]
+	mi := &file_internal_proto_msgTypes[436]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43453,7 +43848,7 @@ func (x *ReleaseEvidence) String() string {
 func (*ReleaseEvidence) ProtoMessage() {}
 
 func (x *ReleaseEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[430]
+	mi := &file_internal_proto_msgTypes[436]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -43466,7 +43861,7 @@ func (x *ReleaseEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseEvidence.ProtoReflect.Descriptor instead.
 func (*ReleaseEvidence) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{430}
+	return file_internal_proto_rawDescGZIP(), []int{436}
 }
 
 func (x *ReleaseEvidence) GetOwner() OwnerEnum {
@@ -43522,7 +43917,7 @@ type ReleaseReferenceRequest struct {
 
 func (x *ReleaseReferenceRequest) Reset() {
 	*x = ReleaseReferenceRequest{}
-	mi := &file_internal_proto_msgTypes[431]
+	mi := &file_internal_proto_msgTypes[437]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43534,7 +43929,7 @@ func (x *ReleaseReferenceRequest) String() string {
 func (*ReleaseReferenceRequest) ProtoMessage() {}
 
 func (x *ReleaseReferenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[431]
+	mi := &file_internal_proto_msgTypes[437]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -43547,7 +43942,7 @@ func (x *ReleaseReferenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseReferenceRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseReferenceRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{431}
+	return file_internal_proto_rawDescGZIP(), []int{437}
 }
 
 func (x *ReleaseReferenceRequest) GetContext() *CallContext {
@@ -43588,7 +43983,7 @@ type ReferenceClaim struct {
 
 func (x *ReferenceClaim) Reset() {
 	*x = ReferenceClaim{}
-	mi := &file_internal_proto_msgTypes[432]
+	mi := &file_internal_proto_msgTypes[438]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43600,7 +43995,7 @@ func (x *ReferenceClaim) String() string {
 func (*ReferenceClaim) ProtoMessage() {}
 
 func (x *ReferenceClaim) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[432]
+	mi := &file_internal_proto_msgTypes[438]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -43613,7 +44008,7 @@ func (x *ReferenceClaim) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReferenceClaim.ProtoReflect.Descriptor instead.
 func (*ReferenceClaim) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{432}
+	return file_internal_proto_rawDescGZIP(), []int{438}
 }
 
 func (x *ReferenceClaim) GetId() string {
@@ -43691,7 +44086,7 @@ type ReadClaimUsageRequest struct {
 
 func (x *ReadClaimUsageRequest) Reset() {
 	*x = ReadClaimUsageRequest{}
-	mi := &file_internal_proto_msgTypes[433]
+	mi := &file_internal_proto_msgTypes[439]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43703,7 +44098,7 @@ func (x *ReadClaimUsageRequest) String() string {
 func (*ReadClaimUsageRequest) ProtoMessage() {}
 
 func (x *ReadClaimUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[433]
+	mi := &file_internal_proto_msgTypes[439]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -43716,7 +44111,7 @@ func (x *ReadClaimUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadClaimUsageRequest.ProtoReflect.Descriptor instead.
 func (*ReadClaimUsageRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{433}
+	return file_internal_proto_rawDescGZIP(), []int{439}
 }
 
 func (x *ReadClaimUsageRequest) GetContext() *CallContext {
@@ -43770,7 +44165,7 @@ type ClaimUsageEvidence struct {
 
 func (x *ClaimUsageEvidence) Reset() {
 	*x = ClaimUsageEvidence{}
-	mi := &file_internal_proto_msgTypes[434]
+	mi := &file_internal_proto_msgTypes[440]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43782,7 +44177,7 @@ func (x *ClaimUsageEvidence) String() string {
 func (*ClaimUsageEvidence) ProtoMessage() {}
 
 func (x *ClaimUsageEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[434]
+	mi := &file_internal_proto_msgTypes[440]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -43795,7 +44190,7 @@ func (x *ClaimUsageEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimUsageEvidence.ProtoReflect.Descriptor instead.
 func (*ClaimUsageEvidence) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{434}
+	return file_internal_proto_rawDescGZIP(), []int{440}
 }
 
 func (x *ClaimUsageEvidence) GetClaimId() string {
@@ -43913,7 +44308,7 @@ type ResolvePublisherContractRequest struct {
 
 func (x *ResolvePublisherContractRequest) Reset() {
 	*x = ResolvePublisherContractRequest{}
-	mi := &file_internal_proto_msgTypes[435]
+	mi := &file_internal_proto_msgTypes[441]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43925,7 +44320,7 @@ func (x *ResolvePublisherContractRequest) String() string {
 func (*ResolvePublisherContractRequest) ProtoMessage() {}
 
 func (x *ResolvePublisherContractRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[435]
+	mi := &file_internal_proto_msgTypes[441]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -43938,7 +44333,7 @@ func (x *ResolvePublisherContractRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolvePublisherContractRequest.ProtoReflect.Descriptor instead.
 func (*ResolvePublisherContractRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{435}
+	return file_internal_proto_rawDescGZIP(), []int{441}
 }
 
 func (x *ResolvePublisherContractRequest) GetContext() *CallContext {
@@ -43967,7 +44362,7 @@ type ResolvedPublisherContract struct {
 
 func (x *ResolvedPublisherContract) Reset() {
 	*x = ResolvedPublisherContract{}
-	mi := &file_internal_proto_msgTypes[436]
+	mi := &file_internal_proto_msgTypes[442]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43979,7 +44374,7 @@ func (x *ResolvedPublisherContract) String() string {
 func (*ResolvedPublisherContract) ProtoMessage() {}
 
 func (x *ResolvedPublisherContract) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[436]
+	mi := &file_internal_proto_msgTypes[442]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -43992,7 +44387,7 @@ func (x *ResolvedPublisherContract) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolvedPublisherContract.ProtoReflect.Descriptor instead.
 func (*ResolvedPublisherContract) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{436}
+	return file_internal_proto_rawDescGZIP(), []int{442}
 }
 
 func (x *ResolvedPublisherContract) GetReference() *PublisherContractReference {
@@ -44033,7 +44428,7 @@ type ReadBuildArtifactRequest struct {
 
 func (x *ReadBuildArtifactRequest) Reset() {
 	*x = ReadBuildArtifactRequest{}
-	mi := &file_internal_proto_msgTypes[437]
+	mi := &file_internal_proto_msgTypes[443]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -44045,7 +44440,7 @@ func (x *ReadBuildArtifactRequest) String() string {
 func (*ReadBuildArtifactRequest) ProtoMessage() {}
 
 func (x *ReadBuildArtifactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[437]
+	mi := &file_internal_proto_msgTypes[443]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -44058,7 +44453,7 @@ func (x *ReadBuildArtifactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadBuildArtifactRequest.ProtoReflect.Descriptor instead.
 func (*ReadBuildArtifactRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{437}
+	return file_internal_proto_rawDescGZIP(), []int{443}
 }
 
 func (x *ReadBuildArtifactRequest) GetContext() *CallContext {
@@ -44098,7 +44493,7 @@ type BuildArtifactReadback struct {
 
 func (x *BuildArtifactReadback) Reset() {
 	*x = BuildArtifactReadback{}
-	mi := &file_internal_proto_msgTypes[438]
+	mi := &file_internal_proto_msgTypes[444]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -44110,7 +44505,7 @@ func (x *BuildArtifactReadback) String() string {
 func (*BuildArtifactReadback) ProtoMessage() {}
 
 func (x *BuildArtifactReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[438]
+	mi := &file_internal_proto_msgTypes[444]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -44123,7 +44518,7 @@ func (x *BuildArtifactReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BuildArtifactReadback.ProtoReflect.Descriptor instead.
 func (*BuildArtifactReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{438}
+	return file_internal_proto_rawDescGZIP(), []int{444}
 }
 
 func (x *BuildArtifactReadback) GetBuildJobId() string {
@@ -44218,7 +44613,7 @@ type PlatformScope struct {
 
 func (x *PlatformScope) Reset() {
 	*x = PlatformScope{}
-	mi := &file_internal_proto_msgTypes[439]
+	mi := &file_internal_proto_msgTypes[445]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -44230,7 +44625,7 @@ func (x *PlatformScope) String() string {
 func (*PlatformScope) ProtoMessage() {}
 
 func (x *PlatformScope) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[439]
+	mi := &file_internal_proto_msgTypes[445]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -44243,7 +44638,7 @@ func (x *PlatformScope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlatformScope.ProtoReflect.Descriptor instead.
 func (*PlatformScope) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{439}
+	return file_internal_proto_rawDescGZIP(), []int{445}
 }
 
 type TenantScope struct {
@@ -44255,7 +44650,7 @@ type TenantScope struct {
 
 func (x *TenantScope) Reset() {
 	*x = TenantScope{}
-	mi := &file_internal_proto_msgTypes[440]
+	mi := &file_internal_proto_msgTypes[446]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -44267,7 +44662,7 @@ func (x *TenantScope) String() string {
 func (*TenantScope) ProtoMessage() {}
 
 func (x *TenantScope) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[440]
+	mi := &file_internal_proto_msgTypes[446]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -44280,7 +44675,7 @@ func (x *TenantScope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TenantScope.ProtoReflect.Descriptor instead.
 func (*TenantScope) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{440}
+	return file_internal_proto_rawDescGZIP(), []int{446}
 }
 
 func (x *TenantScope) GetTenantId() string {
@@ -44303,7 +44698,7 @@ type AuthorizationScope struct {
 
 func (x *AuthorizationScope) Reset() {
 	*x = AuthorizationScope{}
-	mi := &file_internal_proto_msgTypes[441]
+	mi := &file_internal_proto_msgTypes[447]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -44315,7 +44710,7 @@ func (x *AuthorizationScope) String() string {
 func (*AuthorizationScope) ProtoMessage() {}
 
 func (x *AuthorizationScope) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[441]
+	mi := &file_internal_proto_msgTypes[447]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -44328,7 +44723,7 @@ func (x *AuthorizationScope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizationScope.ProtoReflect.Descriptor instead.
 func (*AuthorizationScope) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{441}
+	return file_internal_proto_rawDescGZIP(), []int{447}
 }
 
 func (x *AuthorizationScope) GetScope() isAuthorizationScope_Scope {
@@ -44382,7 +44777,7 @@ type AuthorizationResource struct {
 
 func (x *AuthorizationResource) Reset() {
 	*x = AuthorizationResource{}
-	mi := &file_internal_proto_msgTypes[442]
+	mi := &file_internal_proto_msgTypes[448]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -44394,7 +44789,7 @@ func (x *AuthorizationResource) String() string {
 func (*AuthorizationResource) ProtoMessage() {}
 
 func (x *AuthorizationResource) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[442]
+	mi := &file_internal_proto_msgTypes[448]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -44407,7 +44802,7 @@ func (x *AuthorizationResource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizationResource.ProtoReflect.Descriptor instead.
 func (*AuthorizationResource) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{442}
+	return file_internal_proto_rawDescGZIP(), []int{448}
 }
 
 func (x *AuthorizationResource) GetKind() AuthorizationResourceKind {
@@ -44442,7 +44837,7 @@ type AuthorizationRequest struct {
 
 func (x *AuthorizationRequest) Reset() {
 	*x = AuthorizationRequest{}
-	mi := &file_internal_proto_msgTypes[443]
+	mi := &file_internal_proto_msgTypes[449]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -44454,7 +44849,7 @@ func (x *AuthorizationRequest) String() string {
 func (*AuthorizationRequest) ProtoMessage() {}
 
 func (x *AuthorizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[443]
+	mi := &file_internal_proto_msgTypes[449]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -44467,7 +44862,7 @@ func (x *AuthorizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizationRequest.ProtoReflect.Descriptor instead.
 func (*AuthorizationRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{443}
+	return file_internal_proto_rawDescGZIP(), []int{449}
 }
 
 func (x *AuthorizationRequest) GetScope() *AuthorizationScope {
@@ -44562,7 +44957,7 @@ type AuthorizationDecision struct {
 
 func (x *AuthorizationDecision) Reset() {
 	*x = AuthorizationDecision{}
-	mi := &file_internal_proto_msgTypes[444]
+	mi := &file_internal_proto_msgTypes[450]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -44574,7 +44969,7 @@ func (x *AuthorizationDecision) String() string {
 func (*AuthorizationDecision) ProtoMessage() {}
 
 func (x *AuthorizationDecision) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[444]
+	mi := &file_internal_proto_msgTypes[450]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -44587,7 +44982,7 @@ func (x *AuthorizationDecision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizationDecision.ProtoReflect.Descriptor instead.
 func (*AuthorizationDecision) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{444}
+	return file_internal_proto_rawDescGZIP(), []int{450}
 }
 
 func (x *AuthorizationDecision) GetResult() AuthorizationResult {
@@ -44701,7 +45096,7 @@ type GetAuthorizationContextRequest struct {
 
 func (x *GetAuthorizationContextRequest) Reset() {
 	*x = GetAuthorizationContextRequest{}
-	mi := &file_internal_proto_msgTypes[445]
+	mi := &file_internal_proto_msgTypes[451]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -44713,7 +45108,7 @@ func (x *GetAuthorizationContextRequest) String() string {
 func (*GetAuthorizationContextRequest) ProtoMessage() {}
 
 func (x *GetAuthorizationContextRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[445]
+	mi := &file_internal_proto_msgTypes[451]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -44726,7 +45121,7 @@ func (x *GetAuthorizationContextRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAuthorizationContextRequest.ProtoReflect.Descriptor instead.
 func (*GetAuthorizationContextRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{445}
+	return file_internal_proto_rawDescGZIP(), []int{451}
 }
 
 func (x *GetAuthorizationContextRequest) GetAuthorizationContextId() string {
@@ -44777,7 +45172,7 @@ type AcceptedOperationGrantRequest struct {
 
 func (x *AcceptedOperationGrantRequest) Reset() {
 	*x = AcceptedOperationGrantRequest{}
-	mi := &file_internal_proto_msgTypes[446]
+	mi := &file_internal_proto_msgTypes[452]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -44789,7 +45184,7 @@ func (x *AcceptedOperationGrantRequest) String() string {
 func (*AcceptedOperationGrantRequest) ProtoMessage() {}
 
 func (x *AcceptedOperationGrantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[446]
+	mi := &file_internal_proto_msgTypes[452]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -44802,7 +45197,7 @@ func (x *AcceptedOperationGrantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcceptedOperationGrantRequest.ProtoReflect.Descriptor instead.
 func (*AcceptedOperationGrantRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{446}
+	return file_internal_proto_rawDescGZIP(), []int{452}
 }
 
 func (x *AcceptedOperationGrantRequest) GetAuthorizationContextId() string {
@@ -44862,7 +45257,7 @@ type AcceptedOperationGrant struct {
 
 func (x *AcceptedOperationGrant) Reset() {
 	*x = AcceptedOperationGrant{}
-	mi := &file_internal_proto_msgTypes[447]
+	mi := &file_internal_proto_msgTypes[453]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -44874,7 +45269,7 @@ func (x *AcceptedOperationGrant) String() string {
 func (*AcceptedOperationGrant) ProtoMessage() {}
 
 func (x *AcceptedOperationGrant) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[447]
+	mi := &file_internal_proto_msgTypes[453]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -44887,7 +45282,7 @@ func (x *AcceptedOperationGrant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcceptedOperationGrant.ProtoReflect.Descriptor instead.
 func (*AcceptedOperationGrant) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{447}
+	return file_internal_proto_rawDescGZIP(), []int{453}
 }
 
 func (x *AcceptedOperationGrant) GetId() string {
@@ -45013,7 +45408,7 @@ type ReadOwnerCommitRequest struct {
 
 func (x *ReadOwnerCommitRequest) Reset() {
 	*x = ReadOwnerCommitRequest{}
-	mi := &file_internal_proto_msgTypes[448]
+	mi := &file_internal_proto_msgTypes[454]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45025,7 +45420,7 @@ func (x *ReadOwnerCommitRequest) String() string {
 func (*ReadOwnerCommitRequest) ProtoMessage() {}
 
 func (x *ReadOwnerCommitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[448]
+	mi := &file_internal_proto_msgTypes[454]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -45038,7 +45433,7 @@ func (x *ReadOwnerCommitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadOwnerCommitRequest.ProtoReflect.Descriptor instead.
 func (*ReadOwnerCommitRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{448}
+	return file_internal_proto_rawDescGZIP(), []int{454}
 }
 
 func (x *ReadOwnerCommitRequest) GetOwner() OwnerEnum {
@@ -45074,7 +45469,7 @@ type ReadRenewalConsentRequest struct {
 
 func (x *ReadRenewalConsentRequest) Reset() {
 	*x = ReadRenewalConsentRequest{}
-	mi := &file_internal_proto_msgTypes[449]
+	mi := &file_internal_proto_msgTypes[455]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45086,7 +45481,7 @@ func (x *ReadRenewalConsentRequest) String() string {
 func (*ReadRenewalConsentRequest) ProtoMessage() {}
 
 func (x *ReadRenewalConsentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[449]
+	mi := &file_internal_proto_msgTypes[455]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -45099,7 +45494,7 @@ func (x *ReadRenewalConsentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadRenewalConsentRequest.ProtoReflect.Descriptor instead.
 func (*ReadRenewalConsentRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{449}
+	return file_internal_proto_rawDescGZIP(), []int{455}
 }
 
 func (x *ReadRenewalConsentRequest) GetContext() *CallContext {
@@ -45147,7 +45542,7 @@ type RenewalConsentReadback struct {
 
 func (x *RenewalConsentReadback) Reset() {
 	*x = RenewalConsentReadback{}
-	mi := &file_internal_proto_msgTypes[450]
+	mi := &file_internal_proto_msgTypes[456]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45159,7 +45554,7 @@ func (x *RenewalConsentReadback) String() string {
 func (*RenewalConsentReadback) ProtoMessage() {}
 
 func (x *RenewalConsentReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[450]
+	mi := &file_internal_proto_msgTypes[456]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -45172,7 +45567,7 @@ func (x *RenewalConsentReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewalConsentReadback.ProtoReflect.Descriptor instead.
 func (*RenewalConsentReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{450}
+	return file_internal_proto_rawDescGZIP(), []int{456}
 }
 
 func (x *RenewalConsentReadback) GetSubscriptionId() string {
@@ -45253,7 +45648,7 @@ type AdmissionRequest struct {
 
 func (x *AdmissionRequest) Reset() {
 	*x = AdmissionRequest{}
-	mi := &file_internal_proto_msgTypes[451]
+	mi := &file_internal_proto_msgTypes[457]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45265,7 +45660,7 @@ func (x *AdmissionRequest) String() string {
 func (*AdmissionRequest) ProtoMessage() {}
 
 func (x *AdmissionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[451]
+	mi := &file_internal_proto_msgTypes[457]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -45278,7 +45673,7 @@ func (x *AdmissionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdmissionRequest.ProtoReflect.Descriptor instead.
 func (*AdmissionRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{451}
+	return file_internal_proto_rawDescGZIP(), []int{457}
 }
 
 func (x *AdmissionRequest) GetContext() *CallContext {
@@ -45346,7 +45741,7 @@ type AdmissionResult struct {
 
 func (x *AdmissionResult) Reset() {
 	*x = AdmissionResult{}
-	mi := &file_internal_proto_msgTypes[452]
+	mi := &file_internal_proto_msgTypes[458]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45358,7 +45753,7 @@ func (x *AdmissionResult) String() string {
 func (*AdmissionResult) ProtoMessage() {}
 
 func (x *AdmissionResult) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[452]
+	mi := &file_internal_proto_msgTypes[458]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -45371,7 +45766,7 @@ func (x *AdmissionResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdmissionResult.ProtoReflect.Descriptor instead.
 func (*AdmissionResult) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{452}
+	return file_internal_proto_rawDescGZIP(), []int{458}
 }
 
 func (x *AdmissionResult) GetOutcome() Observation {
@@ -45446,7 +45841,7 @@ type AcceptQuoteRequest struct {
 
 func (x *AcceptQuoteRequest) Reset() {
 	*x = AcceptQuoteRequest{}
-	mi := &file_internal_proto_msgTypes[453]
+	mi := &file_internal_proto_msgTypes[459]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45458,7 +45853,7 @@ func (x *AcceptQuoteRequest) String() string {
 func (*AcceptQuoteRequest) ProtoMessage() {}
 
 func (x *AcceptQuoteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[453]
+	mi := &file_internal_proto_msgTypes[459]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -45471,7 +45866,7 @@ func (x *AcceptQuoteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcceptQuoteRequest.ProtoReflect.Descriptor instead.
 func (*AcceptQuoteRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{453}
+	return file_internal_proto_rawDescGZIP(), []int{459}
 }
 
 func (x *AcceptQuoteRequest) GetContext() *CallContext {
@@ -45546,7 +45941,7 @@ type QuoteAcceptance struct {
 
 func (x *QuoteAcceptance) Reset() {
 	*x = QuoteAcceptance{}
-	mi := &file_internal_proto_msgTypes[454]
+	mi := &file_internal_proto_msgTypes[460]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45558,7 +45953,7 @@ func (x *QuoteAcceptance) String() string {
 func (*QuoteAcceptance) ProtoMessage() {}
 
 func (x *QuoteAcceptance) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[454]
+	mi := &file_internal_proto_msgTypes[460]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -45571,7 +45966,7 @@ func (x *QuoteAcceptance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuoteAcceptance.ProtoReflect.Descriptor instead.
 func (*QuoteAcceptance) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{454}
+	return file_internal_proto_rawDescGZIP(), []int{460}
 }
 
 func (x *QuoteAcceptance) GetQuote() *Quote {
@@ -45640,7 +46035,7 @@ type QuoteResourcePlanRequest struct {
 
 func (x *QuoteResourcePlanRequest) Reset() {
 	*x = QuoteResourcePlanRequest{}
-	mi := &file_internal_proto_msgTypes[455]
+	mi := &file_internal_proto_msgTypes[461]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45652,7 +46047,7 @@ func (x *QuoteResourcePlanRequest) String() string {
 func (*QuoteResourcePlanRequest) ProtoMessage() {}
 
 func (x *QuoteResourcePlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[455]
+	mi := &file_internal_proto_msgTypes[461]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -45665,7 +46060,7 @@ func (x *QuoteResourcePlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuoteResourcePlanRequest.ProtoReflect.Descriptor instead.
 func (*QuoteResourcePlanRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{455}
+	return file_internal_proto_rawDescGZIP(), []int{461}
 }
 
 func (x *QuoteResourcePlanRequest) GetContext() *CallContext {
@@ -45696,7 +46091,7 @@ type UserExternalBindingCommand struct {
 
 func (x *UserExternalBindingCommand) Reset() {
 	*x = UserExternalBindingCommand{}
-	mi := &file_internal_proto_msgTypes[456]
+	mi := &file_internal_proto_msgTypes[462]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45708,7 +46103,7 @@ func (x *UserExternalBindingCommand) String() string {
 func (*UserExternalBindingCommand) ProtoMessage() {}
 
 func (x *UserExternalBindingCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[456]
+	mi := &file_internal_proto_msgTypes[462]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -45721,7 +46116,7 @@ func (x *UserExternalBindingCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserExternalBindingCommand.ProtoReflect.Descriptor instead.
 func (*UserExternalBindingCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{456}
+	return file_internal_proto_rawDescGZIP(), []int{462}
 }
 
 func (x *UserExternalBindingCommand) GetContext() *CallContext {
@@ -45776,7 +46171,7 @@ type UserExternalBindingReadRequest struct {
 
 func (x *UserExternalBindingReadRequest) Reset() {
 	*x = UserExternalBindingReadRequest{}
-	mi := &file_internal_proto_msgTypes[457]
+	mi := &file_internal_proto_msgTypes[463]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45788,7 +46183,7 @@ func (x *UserExternalBindingReadRequest) String() string {
 func (*UserExternalBindingReadRequest) ProtoMessage() {}
 
 func (x *UserExternalBindingReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[457]
+	mi := &file_internal_proto_msgTypes[463]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -45801,7 +46196,7 @@ func (x *UserExternalBindingReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserExternalBindingReadRequest.ProtoReflect.Descriptor instead.
 func (*UserExternalBindingReadRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{457}
+	return file_internal_proto_rawDescGZIP(), []int{463}
 }
 
 func (x *UserExternalBindingReadRequest) GetContext() *CallContext {
@@ -45828,7 +46223,7 @@ type GetSelfUserExternalBindingRequest struct {
 
 func (x *GetSelfUserExternalBindingRequest) Reset() {
 	*x = GetSelfUserExternalBindingRequest{}
-	mi := &file_internal_proto_msgTypes[458]
+	mi := &file_internal_proto_msgTypes[464]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45840,7 +46235,7 @@ func (x *GetSelfUserExternalBindingRequest) String() string {
 func (*GetSelfUserExternalBindingRequest) ProtoMessage() {}
 
 func (x *GetSelfUserExternalBindingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[458]
+	mi := &file_internal_proto_msgTypes[464]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -45853,7 +46248,7 @@ func (x *GetSelfUserExternalBindingRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetSelfUserExternalBindingRequest.ProtoReflect.Descriptor instead.
 func (*GetSelfUserExternalBindingRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{458}
+	return file_internal_proto_rawDescGZIP(), []int{464}
 }
 
 func (x *GetSelfUserExternalBindingRequest) GetContext() *CallContext {
@@ -45874,7 +46269,7 @@ type GetSelfUserIdentityRequest struct {
 
 func (x *GetSelfUserIdentityRequest) Reset() {
 	*x = GetSelfUserIdentityRequest{}
-	mi := &file_internal_proto_msgTypes[459]
+	mi := &file_internal_proto_msgTypes[465]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45886,7 +46281,7 @@ func (x *GetSelfUserIdentityRequest) String() string {
 func (*GetSelfUserIdentityRequest) ProtoMessage() {}
 
 func (x *GetSelfUserIdentityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[459]
+	mi := &file_internal_proto_msgTypes[465]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -45899,7 +46294,7 @@ func (x *GetSelfUserIdentityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSelfUserIdentityRequest.ProtoReflect.Descriptor instead.
 func (*GetSelfUserIdentityRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{459}
+	return file_internal_proto_rawDescGZIP(), []int{465}
 }
 
 func (x *GetSelfUserIdentityRequest) GetContext() *CallContext {
@@ -45923,7 +46318,7 @@ type UserIdentityReadback struct {
 
 func (x *UserIdentityReadback) Reset() {
 	*x = UserIdentityReadback{}
-	mi := &file_internal_proto_msgTypes[460]
+	mi := &file_internal_proto_msgTypes[466]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45935,7 +46330,7 @@ func (x *UserIdentityReadback) String() string {
 func (*UserIdentityReadback) ProtoMessage() {}
 
 func (x *UserIdentityReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[460]
+	mi := &file_internal_proto_msgTypes[466]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -45948,7 +46343,7 @@ func (x *UserIdentityReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserIdentityReadback.ProtoReflect.Descriptor instead.
 func (*UserIdentityReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{460}
+	return file_internal_proto_rawDescGZIP(), []int{466}
 }
 
 func (x *UserIdentityReadback) GetActorId() string {
@@ -46013,7 +46408,7 @@ type UserExternalBindingReadback struct {
 
 func (x *UserExternalBindingReadback) Reset() {
 	*x = UserExternalBindingReadback{}
-	mi := &file_internal_proto_msgTypes[461]
+	mi := &file_internal_proto_msgTypes[467]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46025,7 +46420,7 @@ func (x *UserExternalBindingReadback) String() string {
 func (*UserExternalBindingReadback) ProtoMessage() {}
 
 func (x *UserExternalBindingReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[461]
+	mi := &file_internal_proto_msgTypes[467]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -46038,7 +46433,7 @@ func (x *UserExternalBindingReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserExternalBindingReadback.ProtoReflect.Descriptor instead.
 func (*UserExternalBindingReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{461}
+	return file_internal_proto_rawDescGZIP(), []int{467}
 }
 
 func (x *UserExternalBindingReadback) GetActorId() string {
@@ -46138,7 +46533,7 @@ type WalletBindingCommand struct {
 
 func (x *WalletBindingCommand) Reset() {
 	*x = WalletBindingCommand{}
-	mi := &file_internal_proto_msgTypes[462]
+	mi := &file_internal_proto_msgTypes[468]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46150,7 +46545,7 @@ func (x *WalletBindingCommand) String() string {
 func (*WalletBindingCommand) ProtoMessage() {}
 
 func (x *WalletBindingCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[462]
+	mi := &file_internal_proto_msgTypes[468]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -46163,7 +46558,7 @@ func (x *WalletBindingCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WalletBindingCommand.ProtoReflect.Descriptor instead.
 func (*WalletBindingCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{462}
+	return file_internal_proto_rawDescGZIP(), []int{468}
 }
 
 func (x *WalletBindingCommand) GetContext() *CallContext {
@@ -46214,7 +46609,7 @@ type WalletBindingReadback struct {
 
 func (x *WalletBindingReadback) Reset() {
 	*x = WalletBindingReadback{}
-	mi := &file_internal_proto_msgTypes[463]
+	mi := &file_internal_proto_msgTypes[469]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46226,7 +46621,7 @@ func (x *WalletBindingReadback) String() string {
 func (*WalletBindingReadback) ProtoMessage() {}
 
 func (x *WalletBindingReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[463]
+	mi := &file_internal_proto_msgTypes[469]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -46239,7 +46634,7 @@ func (x *WalletBindingReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WalletBindingReadback.ProtoReflect.Descriptor instead.
 func (*WalletBindingReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{463}
+	return file_internal_proto_rawDescGZIP(), []int{469}
 }
 
 func (x *WalletBindingReadback) GetTenantId() string {
@@ -46297,7 +46692,7 @@ type WalletDebitCommand struct {
 
 func (x *WalletDebitCommand) Reset() {
 	*x = WalletDebitCommand{}
-	mi := &file_internal_proto_msgTypes[464]
+	mi := &file_internal_proto_msgTypes[470]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46309,7 +46704,7 @@ func (x *WalletDebitCommand) String() string {
 func (*WalletDebitCommand) ProtoMessage() {}
 
 func (x *WalletDebitCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[464]
+	mi := &file_internal_proto_msgTypes[470]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -46322,7 +46717,7 @@ func (x *WalletDebitCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WalletDebitCommand.ProtoReflect.Descriptor instead.
 func (*WalletDebitCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{464}
+	return file_internal_proto_rawDescGZIP(), []int{470}
 }
 
 func (x *WalletDebitCommand) GetContext() *CallContext {
@@ -46427,7 +46822,7 @@ type WalletRefundCommand struct {
 
 func (x *WalletRefundCommand) Reset() {
 	*x = WalletRefundCommand{}
-	mi := &file_internal_proto_msgTypes[465]
+	mi := &file_internal_proto_msgTypes[471]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46439,7 +46834,7 @@ func (x *WalletRefundCommand) String() string {
 func (*WalletRefundCommand) ProtoMessage() {}
 
 func (x *WalletRefundCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[465]
+	mi := &file_internal_proto_msgTypes[471]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -46452,7 +46847,7 @@ func (x *WalletRefundCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WalletRefundCommand.ProtoReflect.Descriptor instead.
 func (*WalletRefundCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{465}
+	return file_internal_proto_rawDescGZIP(), []int{471}
 }
 
 func (x *WalletRefundCommand) GetContext() *CallContext {
@@ -46540,7 +46935,7 @@ type WalletReadbackRequest struct {
 
 func (x *WalletReadbackRequest) Reset() {
 	*x = WalletReadbackRequest{}
-	mi := &file_internal_proto_msgTypes[466]
+	mi := &file_internal_proto_msgTypes[472]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46552,7 +46947,7 @@ func (x *WalletReadbackRequest) String() string {
 func (*WalletReadbackRequest) ProtoMessage() {}
 
 func (x *WalletReadbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[466]
+	mi := &file_internal_proto_msgTypes[472]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -46565,7 +46960,7 @@ func (x *WalletReadbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WalletReadbackRequest.ProtoReflect.Descriptor instead.
 func (*WalletReadbackRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{466}
+	return file_internal_proto_rawDescGZIP(), []int{472}
 }
 
 func (x *WalletReadbackRequest) GetContext() *CallContext {
@@ -46615,7 +47010,7 @@ type ManagedKeyCommand struct {
 
 func (x *ManagedKeyCommand) Reset() {
 	*x = ManagedKeyCommand{}
-	mi := &file_internal_proto_msgTypes[467]
+	mi := &file_internal_proto_msgTypes[473]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46627,7 +47022,7 @@ func (x *ManagedKeyCommand) String() string {
 func (*ManagedKeyCommand) ProtoMessage() {}
 
 func (x *ManagedKeyCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[467]
+	mi := &file_internal_proto_msgTypes[473]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -46640,7 +47035,7 @@ func (x *ManagedKeyCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedKeyCommand.ProtoReflect.Descriptor instead.
 func (*ManagedKeyCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{467}
+	return file_internal_proto_rawDescGZIP(), []int{473}
 }
 
 func (x *ManagedKeyCommand) GetContext() *CallContext {
@@ -46686,7 +47081,7 @@ type ManagedKeyBinding struct {
 
 func (x *ManagedKeyBinding) Reset() {
 	*x = ManagedKeyBinding{}
-	mi := &file_internal_proto_msgTypes[468]
+	mi := &file_internal_proto_msgTypes[474]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46698,7 +47093,7 @@ func (x *ManagedKeyBinding) String() string {
 func (*ManagedKeyBinding) ProtoMessage() {}
 
 func (x *ManagedKeyBinding) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[468]
+	mi := &file_internal_proto_msgTypes[474]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -46711,7 +47106,7 @@ func (x *ManagedKeyBinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedKeyBinding.ProtoReflect.Descriptor instead.
 func (*ManagedKeyBinding) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{468}
+	return file_internal_proto_rawDescGZIP(), []int{474}
 }
 
 func (x *ManagedKeyBinding) GetKeyBindingId() string {
@@ -46774,7 +47169,7 @@ type ManagedKeyRevoke struct {
 
 func (x *ManagedKeyRevoke) Reset() {
 	*x = ManagedKeyRevoke{}
-	mi := &file_internal_proto_msgTypes[469]
+	mi := &file_internal_proto_msgTypes[475]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46786,7 +47181,7 @@ func (x *ManagedKeyRevoke) String() string {
 func (*ManagedKeyRevoke) ProtoMessage() {}
 
 func (x *ManagedKeyRevoke) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[469]
+	mi := &file_internal_proto_msgTypes[475]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -46799,7 +47194,7 @@ func (x *ManagedKeyRevoke) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedKeyRevoke.ProtoReflect.Descriptor instead.
 func (*ManagedKeyRevoke) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{469}
+	return file_internal_proto_rawDescGZIP(), []int{475}
 }
 
 func (x *ManagedKeyRevoke) GetContext() *CallContext {
@@ -46838,7 +47233,7 @@ type ManagedKeyReadCommand struct {
 
 func (x *ManagedKeyReadCommand) Reset() {
 	*x = ManagedKeyReadCommand{}
-	mi := &file_internal_proto_msgTypes[470]
+	mi := &file_internal_proto_msgTypes[476]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46850,7 +47245,7 @@ func (x *ManagedKeyReadCommand) String() string {
 func (*ManagedKeyReadCommand) ProtoMessage() {}
 
 func (x *ManagedKeyReadCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[470]
+	mi := &file_internal_proto_msgTypes[476]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -46863,7 +47258,7 @@ func (x *ManagedKeyReadCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedKeyReadCommand.ProtoReflect.Descriptor instead.
 func (*ManagedKeyReadCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{470}
+	return file_internal_proto_rawDescGZIP(), []int{476}
 }
 
 func (x *ManagedKeyReadCommand) GetContext() *CallContext {
@@ -46906,7 +47301,7 @@ type ManagedKeyLifecycleCommand struct {
 
 func (x *ManagedKeyLifecycleCommand) Reset() {
 	*x = ManagedKeyLifecycleCommand{}
-	mi := &file_internal_proto_msgTypes[471]
+	mi := &file_internal_proto_msgTypes[477]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46918,7 +47313,7 @@ func (x *ManagedKeyLifecycleCommand) String() string {
 func (*ManagedKeyLifecycleCommand) ProtoMessage() {}
 
 func (x *ManagedKeyLifecycleCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[471]
+	mi := &file_internal_proto_msgTypes[477]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -46931,7 +47326,7 @@ func (x *ManagedKeyLifecycleCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedKeyLifecycleCommand.ProtoReflect.Descriptor instead.
 func (*ManagedKeyLifecycleCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{471}
+	return file_internal_proto_rawDescGZIP(), []int{477}
 }
 
 func (x *ManagedKeyLifecycleCommand) GetContext() *CallContext {
@@ -46982,7 +47377,7 @@ type ManagedKeyLifecycleReadback struct {
 
 func (x *ManagedKeyLifecycleReadback) Reset() {
 	*x = ManagedKeyLifecycleReadback{}
-	mi := &file_internal_proto_msgTypes[472]
+	mi := &file_internal_proto_msgTypes[478]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46994,7 +47389,7 @@ func (x *ManagedKeyLifecycleReadback) String() string {
 func (*ManagedKeyLifecycleReadback) ProtoMessage() {}
 
 func (x *ManagedKeyLifecycleReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[472]
+	mi := &file_internal_proto_msgTypes[478]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -47007,7 +47402,7 @@ func (x *ManagedKeyLifecycleReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedKeyLifecycleReadback.ProtoReflect.Descriptor instead.
 func (*ManagedKeyLifecycleReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{472}
+	return file_internal_proto_rawDescGZIP(), []int{478}
 }
 
 func (x *ManagedKeyLifecycleReadback) GetKeyBindingId() string {
@@ -47090,7 +47485,7 @@ type ResourcePlanSnapshot struct {
 
 func (x *ResourcePlanSnapshot) Reset() {
 	*x = ResourcePlanSnapshot{}
-	mi := &file_internal_proto_msgTypes[473]
+	mi := &file_internal_proto_msgTypes[479]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -47102,7 +47497,7 @@ func (x *ResourcePlanSnapshot) String() string {
 func (*ResourcePlanSnapshot) ProtoMessage() {}
 
 func (x *ResourcePlanSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[473]
+	mi := &file_internal_proto_msgTypes[479]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -47115,7 +47510,7 @@ func (x *ResourcePlanSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourcePlanSnapshot.ProtoReflect.Descriptor instead.
 func (*ResourcePlanSnapshot) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{473}
+	return file_internal_proto_rawDescGZIP(), []int{479}
 }
 
 func (x *ResourcePlanSnapshot) GetComputePlanId() string {
@@ -47292,7 +47687,7 @@ type ResourceAdmissionRequest struct {
 
 func (x *ResourceAdmissionRequest) Reset() {
 	*x = ResourceAdmissionRequest{}
-	mi := &file_internal_proto_msgTypes[474]
+	mi := &file_internal_proto_msgTypes[480]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -47304,7 +47699,7 @@ func (x *ResourceAdmissionRequest) String() string {
 func (*ResourceAdmissionRequest) ProtoMessage() {}
 
 func (x *ResourceAdmissionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[474]
+	mi := &file_internal_proto_msgTypes[480]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -47317,7 +47712,7 @@ func (x *ResourceAdmissionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceAdmissionRequest.ProtoReflect.Descriptor instead.
 func (*ResourceAdmissionRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{474}
+	return file_internal_proto_rawDescGZIP(), []int{480}
 }
 
 func (x *ResourceAdmissionRequest) GetContext() *CallContext {
@@ -47370,7 +47765,7 @@ type EnsureResourcesCommand struct {
 
 func (x *EnsureResourcesCommand) Reset() {
 	*x = EnsureResourcesCommand{}
-	mi := &file_internal_proto_msgTypes[475]
+	mi := &file_internal_proto_msgTypes[481]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -47382,7 +47777,7 @@ func (x *EnsureResourcesCommand) String() string {
 func (*EnsureResourcesCommand) ProtoMessage() {}
 
 func (x *EnsureResourcesCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[475]
+	mi := &file_internal_proto_msgTypes[481]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -47395,7 +47790,7 @@ func (x *EnsureResourcesCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureResourcesCommand.ProtoReflect.Descriptor instead.
 func (*EnsureResourcesCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{475}
+	return file_internal_proto_rawDescGZIP(), []int{481}
 }
 
 func (x *EnsureResourcesCommand) GetContext() *CallContext {
@@ -47462,7 +47857,7 @@ type MutateResourcesCommand struct {
 
 func (x *MutateResourcesCommand) Reset() {
 	*x = MutateResourcesCommand{}
-	mi := &file_internal_proto_msgTypes[476]
+	mi := &file_internal_proto_msgTypes[482]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -47474,7 +47869,7 @@ func (x *MutateResourcesCommand) String() string {
 func (*MutateResourcesCommand) ProtoMessage() {}
 
 func (x *MutateResourcesCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[476]
+	mi := &file_internal_proto_msgTypes[482]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -47487,7 +47882,7 @@ func (x *MutateResourcesCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MutateResourcesCommand.ProtoReflect.Descriptor instead.
 func (*MutateResourcesCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{476}
+	return file_internal_proto_rawDescGZIP(), []int{482}
 }
 
 func (x *MutateResourcesCommand) GetContext() *CallContext {
@@ -47552,7 +47947,7 @@ type ResizeResourcesCommand struct {
 
 func (x *ResizeResourcesCommand) Reset() {
 	*x = ResizeResourcesCommand{}
-	mi := &file_internal_proto_msgTypes[477]
+	mi := &file_internal_proto_msgTypes[483]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -47564,7 +47959,7 @@ func (x *ResizeResourcesCommand) String() string {
 func (*ResizeResourcesCommand) ProtoMessage() {}
 
 func (x *ResizeResourcesCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[477]
+	mi := &file_internal_proto_msgTypes[483]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -47577,7 +47972,7 @@ func (x *ResizeResourcesCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResizeResourcesCommand.ProtoReflect.Descriptor instead.
 func (*ResizeResourcesCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{477}
+	return file_internal_proto_rawDescGZIP(), []int{483}
 }
 
 func (x *ResizeResourcesCommand) GetContext() *CallContext {
@@ -47684,7 +48079,7 @@ type RenewResourcesCommand struct {
 
 func (x *RenewResourcesCommand) Reset() {
 	*x = RenewResourcesCommand{}
-	mi := &file_internal_proto_msgTypes[478]
+	mi := &file_internal_proto_msgTypes[484]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -47696,7 +48091,7 @@ func (x *RenewResourcesCommand) String() string {
 func (*RenewResourcesCommand) ProtoMessage() {}
 
 func (x *RenewResourcesCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[478]
+	mi := &file_internal_proto_msgTypes[484]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -47709,7 +48104,7 @@ func (x *RenewResourcesCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewResourcesCommand.ProtoReflect.Descriptor instead.
 func (*RenewResourcesCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{478}
+	return file_internal_proto_rawDescGZIP(), []int{484}
 }
 
 func (x *RenewResourcesCommand) GetContext() *CallContext {
@@ -47781,7 +48176,7 @@ type ResourceReadbackRequest struct {
 
 func (x *ResourceReadbackRequest) Reset() {
 	*x = ResourceReadbackRequest{}
-	mi := &file_internal_proto_msgTypes[479]
+	mi := &file_internal_proto_msgTypes[485]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -47793,7 +48188,7 @@ func (x *ResourceReadbackRequest) String() string {
 func (*ResourceReadbackRequest) ProtoMessage() {}
 
 func (x *ResourceReadbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[479]
+	mi := &file_internal_proto_msgTypes[485]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -47806,7 +48201,7 @@ func (x *ResourceReadbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceReadbackRequest.ProtoReflect.Descriptor instead.
 func (*ResourceReadbackRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{479}
+	return file_internal_proto_rawDescGZIP(), []int{485}
 }
 
 func (x *ResourceReadbackRequest) GetContext() *CallContext {
@@ -47857,7 +48252,7 @@ type ResourceFact struct {
 
 func (x *ResourceFact) Reset() {
 	*x = ResourceFact{}
-	mi := &file_internal_proto_msgTypes[480]
+	mi := &file_internal_proto_msgTypes[486]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -47869,7 +48264,7 @@ func (x *ResourceFact) String() string {
 func (*ResourceFact) ProtoMessage() {}
 
 func (x *ResourceFact) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[480]
+	mi := &file_internal_proto_msgTypes[486]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -47882,7 +48277,7 @@ func (x *ResourceFact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceFact.ProtoReflect.Descriptor instead.
 func (*ResourceFact) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{480}
+	return file_internal_proto_rawDescGZIP(), []int{486}
 }
 
 func (x *ResourceFact) GetId() string {
@@ -47934,7 +48329,7 @@ type ResourceExecutionBinding struct {
 
 func (x *ResourceExecutionBinding) Reset() {
 	*x = ResourceExecutionBinding{}
-	mi := &file_internal_proto_msgTypes[481]
+	mi := &file_internal_proto_msgTypes[487]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -47946,7 +48341,7 @@ func (x *ResourceExecutionBinding) String() string {
 func (*ResourceExecutionBinding) ProtoMessage() {}
 
 func (x *ResourceExecutionBinding) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[481]
+	mi := &file_internal_proto_msgTypes[487]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -47959,7 +48354,7 @@ func (x *ResourceExecutionBinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceExecutionBinding.ProtoReflect.Descriptor instead.
 func (*ResourceExecutionBinding) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{481}
+	return file_internal_proto_rawDescGZIP(), []int{487}
 }
 
 func (x *ResourceExecutionBinding) GetComputeAllocationId() string {
@@ -48020,7 +48415,7 @@ type ResourceReadback struct {
 
 func (x *ResourceReadback) Reset() {
 	*x = ResourceReadback{}
-	mi := &file_internal_proto_msgTypes[482]
+	mi := &file_internal_proto_msgTypes[488]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48032,7 +48427,7 @@ func (x *ResourceReadback) String() string {
 func (*ResourceReadback) ProtoMessage() {}
 
 func (x *ResourceReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[482]
+	mi := &file_internal_proto_msgTypes[488]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -48045,7 +48440,7 @@ func (x *ResourceReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceReadback.ProtoReflect.Descriptor instead.
 func (*ResourceReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{482}
+	return file_internal_proto_rawDescGZIP(), []int{488}
 }
 
 func (x *ResourceReadback) GetResourceSetId() string {
@@ -48186,7 +48581,7 @@ type ApplicationExecutionPlacement struct {
 
 func (x *ApplicationExecutionPlacement) Reset() {
 	*x = ApplicationExecutionPlacement{}
-	mi := &file_internal_proto_msgTypes[483]
+	mi := &file_internal_proto_msgTypes[489]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48198,7 +48593,7 @@ func (x *ApplicationExecutionPlacement) String() string {
 func (*ApplicationExecutionPlacement) ProtoMessage() {}
 
 func (x *ApplicationExecutionPlacement) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[483]
+	mi := &file_internal_proto_msgTypes[489]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -48211,7 +48606,7 @@ func (x *ApplicationExecutionPlacement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplicationExecutionPlacement.ProtoReflect.Descriptor instead.
 func (*ApplicationExecutionPlacement) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{483}
+	return file_internal_proto_rawDescGZIP(), []int{489}
 }
 
 func (x *ApplicationExecutionPlacement) GetComputeNodeName() string {
@@ -48355,7 +48750,7 @@ type SecretBindingCommand struct {
 
 func (x *SecretBindingCommand) Reset() {
 	*x = SecretBindingCommand{}
-	mi := &file_internal_proto_msgTypes[484]
+	mi := &file_internal_proto_msgTypes[490]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48367,7 +48762,7 @@ func (x *SecretBindingCommand) String() string {
 func (*SecretBindingCommand) ProtoMessage() {}
 
 func (x *SecretBindingCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[484]
+	mi := &file_internal_proto_msgTypes[490]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -48380,7 +48775,7 @@ func (x *SecretBindingCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretBindingCommand.ProtoReflect.Descriptor instead.
 func (*SecretBindingCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{484}
+	return file_internal_proto_rawDescGZIP(), []int{490}
 }
 
 func (x *SecretBindingCommand) GetContext() *CallContext {
@@ -48446,7 +48841,7 @@ type SecretBindingReadback struct {
 
 func (x *SecretBindingReadback) Reset() {
 	*x = SecretBindingReadback{}
-	mi := &file_internal_proto_msgTypes[485]
+	mi := &file_internal_proto_msgTypes[491]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48458,7 +48853,7 @@ func (x *SecretBindingReadback) String() string {
 func (*SecretBindingReadback) ProtoMessage() {}
 
 func (x *SecretBindingReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[485]
+	mi := &file_internal_proto_msgTypes[491]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -48471,7 +48866,7 @@ func (x *SecretBindingReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretBindingReadback.ProtoReflect.Descriptor instead.
 func (*SecretBindingReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{485}
+	return file_internal_proto_rawDescGZIP(), []int{491}
 }
 
 func (x *SecretBindingReadback) GetSecretBindingId() string {
@@ -48537,7 +48932,7 @@ type SecretBindingRebindCommand struct {
 
 func (x *SecretBindingRebindCommand) Reset() {
 	*x = SecretBindingRebindCommand{}
-	mi := &file_internal_proto_msgTypes[486]
+	mi := &file_internal_proto_msgTypes[492]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48549,7 +48944,7 @@ func (x *SecretBindingRebindCommand) String() string {
 func (*SecretBindingRebindCommand) ProtoMessage() {}
 
 func (x *SecretBindingRebindCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[486]
+	mi := &file_internal_proto_msgTypes[492]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -48562,7 +48957,7 @@ func (x *SecretBindingRebindCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretBindingRebindCommand.ProtoReflect.Descriptor instead.
 func (*SecretBindingRebindCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{486}
+	return file_internal_proto_rawDescGZIP(), []int{492}
 }
 
 func (x *SecretBindingRebindCommand) GetContext() *CallContext {
@@ -48636,7 +49031,7 @@ type SecretBindingRebindReadback struct {
 
 func (x *SecretBindingRebindReadback) Reset() {
 	*x = SecretBindingRebindReadback{}
-	mi := &file_internal_proto_msgTypes[487]
+	mi := &file_internal_proto_msgTypes[493]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48648,7 +49043,7 @@ func (x *SecretBindingRebindReadback) String() string {
 func (*SecretBindingRebindReadback) ProtoMessage() {}
 
 func (x *SecretBindingRebindReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[487]
+	mi := &file_internal_proto_msgTypes[493]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -48661,7 +49056,7 @@ func (x *SecretBindingRebindReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretBindingRebindReadback.ProtoReflect.Descriptor instead.
 func (*SecretBindingRebindReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{487}
+	return file_internal_proto_rawDescGZIP(), []int{493}
 }
 
 func (x *SecretBindingRebindReadback) GetPreviousSecretBindingId() string {
@@ -48736,7 +49131,7 @@ type ManagedSecretCommand struct {
 
 func (x *ManagedSecretCommand) Reset() {
 	*x = ManagedSecretCommand{}
-	mi := &file_internal_proto_msgTypes[488]
+	mi := &file_internal_proto_msgTypes[494]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48748,7 +49143,7 @@ func (x *ManagedSecretCommand) String() string {
 func (*ManagedSecretCommand) ProtoMessage() {}
 
 func (x *ManagedSecretCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[488]
+	mi := &file_internal_proto_msgTypes[494]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -48761,7 +49156,7 @@ func (x *ManagedSecretCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedSecretCommand.ProtoReflect.Descriptor instead.
 func (*ManagedSecretCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{488}
+	return file_internal_proto_rawDescGZIP(), []int{494}
 }
 
 func (x *ManagedSecretCommand) GetContext() *CallContext {
@@ -48817,7 +49212,7 @@ type ManagedSecretReadback struct {
 
 func (x *ManagedSecretReadback) Reset() {
 	*x = ManagedSecretReadback{}
-	mi := &file_internal_proto_msgTypes[489]
+	mi := &file_internal_proto_msgTypes[495]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48829,7 +49224,7 @@ func (x *ManagedSecretReadback) String() string {
 func (*ManagedSecretReadback) ProtoMessage() {}
 
 func (x *ManagedSecretReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[489]
+	mi := &file_internal_proto_msgTypes[495]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -48842,7 +49237,7 @@ func (x *ManagedSecretReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedSecretReadback.ProtoReflect.Descriptor instead.
 func (*ManagedSecretReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{489}
+	return file_internal_proto_rawDescGZIP(), []int{495}
 }
 
 func (x *ManagedSecretReadback) GetSecretRef() string {
@@ -48879,7 +49274,7 @@ type PreflightCapacityRequest struct {
 
 func (x *PreflightCapacityRequest) Reset() {
 	*x = PreflightCapacityRequest{}
-	mi := &file_internal_proto_msgTypes[490]
+	mi := &file_internal_proto_msgTypes[496]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48891,7 +49286,7 @@ func (x *PreflightCapacityRequest) String() string {
 func (*PreflightCapacityRequest) ProtoMessage() {}
 
 func (x *PreflightCapacityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[490]
+	mi := &file_internal_proto_msgTypes[496]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -48904,7 +49299,7 @@ func (x *PreflightCapacityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreflightCapacityRequest.ProtoReflect.Descriptor instead.
 func (*PreflightCapacityRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{490}
+	return file_internal_proto_rawDescGZIP(), []int{496}
 }
 
 func (x *PreflightCapacityRequest) GetContext() *CallContext {
@@ -48959,7 +49354,7 @@ type PreflightCapacityResponse struct {
 
 func (x *PreflightCapacityResponse) Reset() {
 	*x = PreflightCapacityResponse{}
-	mi := &file_internal_proto_msgTypes[491]
+	mi := &file_internal_proto_msgTypes[497]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48971,7 +49366,7 @@ func (x *PreflightCapacityResponse) String() string {
 func (*PreflightCapacityResponse) ProtoMessage() {}
 
 func (x *PreflightCapacityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[491]
+	mi := &file_internal_proto_msgTypes[497]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -48984,7 +49379,7 @@ func (x *PreflightCapacityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreflightCapacityResponse.ProtoReflect.Descriptor instead.
 func (*PreflightCapacityResponse) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{491}
+	return file_internal_proto_rawDescGZIP(), []int{497}
 }
 
 func (x *PreflightCapacityResponse) GetOutcome() Observation {
@@ -49064,7 +49459,7 @@ type StopResourcesCommand struct {
 
 func (x *StopResourcesCommand) Reset() {
 	*x = StopResourcesCommand{}
-	mi := &file_internal_proto_msgTypes[492]
+	mi := &file_internal_proto_msgTypes[498]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -49076,7 +49471,7 @@ func (x *StopResourcesCommand) String() string {
 func (*StopResourcesCommand) ProtoMessage() {}
 
 func (x *StopResourcesCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[492]
+	mi := &file_internal_proto_msgTypes[498]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -49089,7 +49484,7 @@ func (x *StopResourcesCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopResourcesCommand.ProtoReflect.Descriptor instead.
 func (*StopResourcesCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{492}
+	return file_internal_proto_rawDescGZIP(), []int{498}
 }
 
 func (x *StopResourcesCommand) GetContext() *CallContext {
@@ -49150,7 +49545,7 @@ type StartResourcesCommand struct {
 
 func (x *StartResourcesCommand) Reset() {
 	*x = StartResourcesCommand{}
-	mi := &file_internal_proto_msgTypes[493]
+	mi := &file_internal_proto_msgTypes[499]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -49162,7 +49557,7 @@ func (x *StartResourcesCommand) String() string {
 func (*StartResourcesCommand) ProtoMessage() {}
 
 func (x *StartResourcesCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[493]
+	mi := &file_internal_proto_msgTypes[499]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -49175,7 +49570,7 @@ func (x *StartResourcesCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartResourcesCommand.ProtoReflect.Descriptor instead.
 func (*StartResourcesCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{493}
+	return file_internal_proto_rawDescGZIP(), []int{499}
 }
 
 func (x *StartResourcesCommand) GetContext() *CallContext {
@@ -49248,7 +49643,7 @@ type ArchiveResourcesCommand struct {
 
 func (x *ArchiveResourcesCommand) Reset() {
 	*x = ArchiveResourcesCommand{}
-	mi := &file_internal_proto_msgTypes[494]
+	mi := &file_internal_proto_msgTypes[500]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -49260,7 +49655,7 @@ func (x *ArchiveResourcesCommand) String() string {
 func (*ArchiveResourcesCommand) ProtoMessage() {}
 
 func (x *ArchiveResourcesCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[494]
+	mi := &file_internal_proto_msgTypes[500]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -49273,7 +49668,7 @@ func (x *ArchiveResourcesCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArchiveResourcesCommand.ProtoReflect.Descriptor instead.
 func (*ArchiveResourcesCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{494}
+	return file_internal_proto_rawDescGZIP(), []int{500}
 }
 
 func (x *ArchiveResourcesCommand) GetContext() *CallContext {
@@ -49336,7 +49731,7 @@ type RestoreResourcesCommand struct {
 
 func (x *RestoreResourcesCommand) Reset() {
 	*x = RestoreResourcesCommand{}
-	mi := &file_internal_proto_msgTypes[495]
+	mi := &file_internal_proto_msgTypes[501]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -49348,7 +49743,7 @@ func (x *RestoreResourcesCommand) String() string {
 func (*RestoreResourcesCommand) ProtoMessage() {}
 
 func (x *RestoreResourcesCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[495]
+	mi := &file_internal_proto_msgTypes[501]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -49361,7 +49756,7 @@ func (x *RestoreResourcesCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreResourcesCommand.ProtoReflect.Descriptor instead.
 func (*RestoreResourcesCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{495}
+	return file_internal_proto_rawDescGZIP(), []int{501}
 }
 
 func (x *RestoreResourcesCommand) GetContext() *CallContext {
@@ -49446,7 +49841,7 @@ type GetArchiveDownloadUrlRequest struct {
 
 func (x *GetArchiveDownloadUrlRequest) Reset() {
 	*x = GetArchiveDownloadUrlRequest{}
-	mi := &file_internal_proto_msgTypes[496]
+	mi := &file_internal_proto_msgTypes[502]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -49458,7 +49853,7 @@ func (x *GetArchiveDownloadUrlRequest) String() string {
 func (*GetArchiveDownloadUrlRequest) ProtoMessage() {}
 
 func (x *GetArchiveDownloadUrlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[496]
+	mi := &file_internal_proto_msgTypes[502]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -49471,7 +49866,7 @@ func (x *GetArchiveDownloadUrlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetArchiveDownloadUrlRequest.ProtoReflect.Descriptor instead.
 func (*GetArchiveDownloadUrlRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{496}
+	return file_internal_proto_rawDescGZIP(), []int{502}
 }
 
 func (x *GetArchiveDownloadUrlRequest) GetContext() *CallContext {
@@ -49516,7 +49911,7 @@ type ArchiveDownloadUrlReadback struct {
 
 func (x *ArchiveDownloadUrlReadback) Reset() {
 	*x = ArchiveDownloadUrlReadback{}
-	mi := &file_internal_proto_msgTypes[497]
+	mi := &file_internal_proto_msgTypes[503]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -49528,7 +49923,7 @@ func (x *ArchiveDownloadUrlReadback) String() string {
 func (*ArchiveDownloadUrlReadback) ProtoMessage() {}
 
 func (x *ArchiveDownloadUrlReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[497]
+	mi := &file_internal_proto_msgTypes[503]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -49541,7 +49936,7 @@ func (x *ArchiveDownloadUrlReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArchiveDownloadUrlReadback.ProtoReflect.Descriptor instead.
 func (*ArchiveDownloadUrlReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{497}
+	return file_internal_proto_rawDescGZIP(), []int{503}
 }
 
 func (x *ArchiveDownloadUrlReadback) GetArchiveObjectKey() string {
@@ -49605,7 +50000,7 @@ type RuntimeReservationCommand struct {
 
 func (x *RuntimeReservationCommand) Reset() {
 	*x = RuntimeReservationCommand{}
-	mi := &file_internal_proto_msgTypes[498]
+	mi := &file_internal_proto_msgTypes[504]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -49617,7 +50012,7 @@ func (x *RuntimeReservationCommand) String() string {
 func (*RuntimeReservationCommand) ProtoMessage() {}
 
 func (x *RuntimeReservationCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[498]
+	mi := &file_internal_proto_msgTypes[504]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -49630,7 +50025,7 @@ func (x *RuntimeReservationCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeReservationCommand.ProtoReflect.Descriptor instead.
 func (*RuntimeReservationCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{498}
+	return file_internal_proto_rawDescGZIP(), []int{504}
 }
 
 func (x *RuntimeReservationCommand) GetContext() *CallContext {
@@ -49726,7 +50121,7 @@ type RuntimeReservation struct {
 
 func (x *RuntimeReservation) Reset() {
 	*x = RuntimeReservation{}
-	mi := &file_internal_proto_msgTypes[499]
+	mi := &file_internal_proto_msgTypes[505]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -49738,7 +50133,7 @@ func (x *RuntimeReservation) String() string {
 func (*RuntimeReservation) ProtoMessage() {}
 
 func (x *RuntimeReservation) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[499]
+	mi := &file_internal_proto_msgTypes[505]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -49751,7 +50146,7 @@ func (x *RuntimeReservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeReservation.ProtoReflect.Descriptor instead.
 func (*RuntimeReservation) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{499}
+	return file_internal_proto_rawDescGZIP(), []int{505}
 }
 
 func (x *RuntimeReservation) GetRuntimeInstanceId() string {
@@ -49824,7 +50219,7 @@ type RuntimeManagedKeyBinding struct {
 
 func (x *RuntimeManagedKeyBinding) Reset() {
 	*x = RuntimeManagedKeyBinding{}
-	mi := &file_internal_proto_msgTypes[500]
+	mi := &file_internal_proto_msgTypes[506]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -49836,7 +50231,7 @@ func (x *RuntimeManagedKeyBinding) String() string {
 func (*RuntimeManagedKeyBinding) ProtoMessage() {}
 
 func (x *RuntimeManagedKeyBinding) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[500]
+	mi := &file_internal_proto_msgTypes[506]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -49849,7 +50244,7 @@ func (x *RuntimeManagedKeyBinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeManagedKeyBinding.ProtoReflect.Descriptor instead.
 func (*RuntimeManagedKeyBinding) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{500}
+	return file_internal_proto_rawDescGZIP(), []int{506}
 }
 
 func (x *RuntimeManagedKeyBinding) GetKeyBindingId() string {
@@ -49919,7 +50314,7 @@ type RuntimeDeployCommand struct {
 
 func (x *RuntimeDeployCommand) Reset() {
 	*x = RuntimeDeployCommand{}
-	mi := &file_internal_proto_msgTypes[501]
+	mi := &file_internal_proto_msgTypes[507]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -49931,7 +50326,7 @@ func (x *RuntimeDeployCommand) String() string {
 func (*RuntimeDeployCommand) ProtoMessage() {}
 
 func (x *RuntimeDeployCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[501]
+	mi := &file_internal_proto_msgTypes[507]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -49944,7 +50339,7 @@ func (x *RuntimeDeployCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeDeployCommand.ProtoReflect.Descriptor instead.
 func (*RuntimeDeployCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{501}
+	return file_internal_proto_rawDescGZIP(), []int{507}
 }
 
 func (x *RuntimeDeployCommand) GetContext() *CallContext {
@@ -50079,7 +50474,7 @@ type RuntimeReadbackRequest struct {
 
 func (x *RuntimeReadbackRequest) Reset() {
 	*x = RuntimeReadbackRequest{}
-	mi := &file_internal_proto_msgTypes[502]
+	mi := &file_internal_proto_msgTypes[508]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50091,7 +50486,7 @@ func (x *RuntimeReadbackRequest) String() string {
 func (*RuntimeReadbackRequest) ProtoMessage() {}
 
 func (x *RuntimeReadbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[502]
+	mi := &file_internal_proto_msgTypes[508]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -50104,7 +50499,7 @@ func (x *RuntimeReadbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeReadbackRequest.ProtoReflect.Descriptor instead.
 func (*RuntimeReadbackRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{502}
+	return file_internal_proto_rawDescGZIP(), []int{508}
 }
 
 func (x *RuntimeReadbackRequest) GetContext() *CallContext {
@@ -50171,7 +50566,7 @@ type RuntimeReadback struct {
 
 func (x *RuntimeReadback) Reset() {
 	*x = RuntimeReadback{}
-	mi := &file_internal_proto_msgTypes[503]
+	mi := &file_internal_proto_msgTypes[509]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50183,7 +50578,7 @@ func (x *RuntimeReadback) String() string {
 func (*RuntimeReadback) ProtoMessage() {}
 
 func (x *RuntimeReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[503]
+	mi := &file_internal_proto_msgTypes[509]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -50196,7 +50591,7 @@ func (x *RuntimeReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeReadback.ProtoReflect.Descriptor instead.
 func (*RuntimeReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{503}
+	return file_internal_proto_rawDescGZIP(), []int{509}
 }
 
 func (x *RuntimeReadback) GetRuntimeInstanceId() string {
@@ -50350,7 +50745,7 @@ type RuntimeReloadCommand struct {
 
 func (x *RuntimeReloadCommand) Reset() {
 	*x = RuntimeReloadCommand{}
-	mi := &file_internal_proto_msgTypes[504]
+	mi := &file_internal_proto_msgTypes[510]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50362,7 +50757,7 @@ func (x *RuntimeReloadCommand) String() string {
 func (*RuntimeReloadCommand) ProtoMessage() {}
 
 func (x *RuntimeReloadCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[504]
+	mi := &file_internal_proto_msgTypes[510]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -50375,7 +50770,7 @@ func (x *RuntimeReloadCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeReloadCommand.ProtoReflect.Descriptor instead.
 func (*RuntimeReloadCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{504}
+	return file_internal_proto_rawDescGZIP(), []int{510}
 }
 
 func (x *RuntimeReloadCommand) GetContext() *CallContext {
@@ -50434,7 +50829,7 @@ type RuntimeStopCommand struct {
 
 func (x *RuntimeStopCommand) Reset() {
 	*x = RuntimeStopCommand{}
-	mi := &file_internal_proto_msgTypes[505]
+	mi := &file_internal_proto_msgTypes[511]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50446,7 +50841,7 @@ func (x *RuntimeStopCommand) String() string {
 func (*RuntimeStopCommand) ProtoMessage() {}
 
 func (x *RuntimeStopCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[505]
+	mi := &file_internal_proto_msgTypes[511]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -50459,7 +50854,7 @@ func (x *RuntimeStopCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeStopCommand.ProtoReflect.Descriptor instead.
 func (*RuntimeStopCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{505}
+	return file_internal_proto_rawDescGZIP(), []int{511}
 }
 
 func (x *RuntimeStopCommand) GetContext() *CallContext {
@@ -50515,7 +50910,7 @@ type DrainDeliveryCommand struct {
 
 func (x *DrainDeliveryCommand) Reset() {
 	*x = DrainDeliveryCommand{}
-	mi := &file_internal_proto_msgTypes[506]
+	mi := &file_internal_proto_msgTypes[512]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50527,7 +50922,7 @@ func (x *DrainDeliveryCommand) String() string {
 func (*DrainDeliveryCommand) ProtoMessage() {}
 
 func (x *DrainDeliveryCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[506]
+	mi := &file_internal_proto_msgTypes[512]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -50540,7 +50935,7 @@ func (x *DrainDeliveryCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DrainDeliveryCommand.ProtoReflect.Descriptor instead.
 func (*DrainDeliveryCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{506}
+	return file_internal_proto_rawDescGZIP(), []int{512}
 }
 
 func (x *DrainDeliveryCommand) GetContext() *CallContext {
@@ -50577,7 +50972,7 @@ type DeliveryDrainReadback struct {
 
 func (x *DeliveryDrainReadback) Reset() {
 	*x = DeliveryDrainReadback{}
-	mi := &file_internal_proto_msgTypes[507]
+	mi := &file_internal_proto_msgTypes[513]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50589,7 +50984,7 @@ func (x *DeliveryDrainReadback) String() string {
 func (*DeliveryDrainReadback) ProtoMessage() {}
 
 func (x *DeliveryDrainReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[507]
+	mi := &file_internal_proto_msgTypes[513]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -50602,7 +50997,7 @@ func (x *DeliveryDrainReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeliveryDrainReadback.ProtoReflect.Descriptor instead.
 func (*DeliveryDrainReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{507}
+	return file_internal_proto_rawDescGZIP(), []int{513}
 }
 
 func (x *DeliveryDrainReadback) GetWorkspaceId() string {
@@ -50652,7 +51047,7 @@ type RestoreDeliveryCommand struct {
 
 func (x *RestoreDeliveryCommand) Reset() {
 	*x = RestoreDeliveryCommand{}
-	mi := &file_internal_proto_msgTypes[508]
+	mi := &file_internal_proto_msgTypes[514]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50664,7 +51059,7 @@ func (x *RestoreDeliveryCommand) String() string {
 func (*RestoreDeliveryCommand) ProtoMessage() {}
 
 func (x *RestoreDeliveryCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[508]
+	mi := &file_internal_proto_msgTypes[514]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -50677,7 +51072,7 @@ func (x *RestoreDeliveryCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreDeliveryCommand.ProtoReflect.Descriptor instead.
 func (*RestoreDeliveryCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{508}
+	return file_internal_proto_rawDescGZIP(), []int{514}
 }
 
 func (x *RestoreDeliveryCommand) GetContext() *CallContext {
@@ -50722,7 +51117,7 @@ type DeliveryRestoreReadback struct {
 
 func (x *DeliveryRestoreReadback) Reset() {
 	*x = DeliveryRestoreReadback{}
-	mi := &file_internal_proto_msgTypes[509]
+	mi := &file_internal_proto_msgTypes[515]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50734,7 +51129,7 @@ func (x *DeliveryRestoreReadback) String() string {
 func (*DeliveryRestoreReadback) ProtoMessage() {}
 
 func (x *DeliveryRestoreReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[509]
+	mi := &file_internal_proto_msgTypes[515]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -50747,7 +51142,7 @@ func (x *DeliveryRestoreReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeliveryRestoreReadback.ProtoReflect.Descriptor instead.
 func (*DeliveryRestoreReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{509}
+	return file_internal_proto_rawDescGZIP(), []int{515}
 }
 
 func (x *DeliveryRestoreReadback) GetWorkspaceId() string {
@@ -50805,7 +51200,7 @@ type ReadApplicationCredentialsRequest struct {
 
 func (x *ReadApplicationCredentialsRequest) Reset() {
 	*x = ReadApplicationCredentialsRequest{}
-	mi := &file_internal_proto_msgTypes[510]
+	mi := &file_internal_proto_msgTypes[516]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50817,7 +51212,7 @@ func (x *ReadApplicationCredentialsRequest) String() string {
 func (*ReadApplicationCredentialsRequest) ProtoMessage() {}
 
 func (x *ReadApplicationCredentialsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[510]
+	mi := &file_internal_proto_msgTypes[516]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -50830,7 +51225,7 @@ func (x *ReadApplicationCredentialsRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ReadApplicationCredentialsRequest.ProtoReflect.Descriptor instead.
 func (*ReadApplicationCredentialsRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{510}
+	return file_internal_proto_rawDescGZIP(), []int{516}
 }
 
 func (x *ReadApplicationCredentialsRequest) GetContext() *CallContext {
@@ -50871,7 +51266,7 @@ type RouteAbsence struct {
 
 func (x *RouteAbsence) Reset() {
 	*x = RouteAbsence{}
-	mi := &file_internal_proto_msgTypes[511]
+	mi := &file_internal_proto_msgTypes[517]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50883,7 +51278,7 @@ func (x *RouteAbsence) String() string {
 func (*RouteAbsence) ProtoMessage() {}
 
 func (x *RouteAbsence) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[511]
+	mi := &file_internal_proto_msgTypes[517]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -50896,7 +51291,7 @@ func (x *RouteAbsence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteAbsence.ProtoReflect.Descriptor instead.
 func (*RouteAbsence) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{511}
+	return file_internal_proto_rawDescGZIP(), []int{517}
 }
 
 // RouteRevisionPrecondition is the route revision the caller read from the
@@ -50919,7 +51314,7 @@ type RouteRevisionPrecondition struct {
 
 func (x *RouteRevisionPrecondition) Reset() {
 	*x = RouteRevisionPrecondition{}
-	mi := &file_internal_proto_msgTypes[512]
+	mi := &file_internal_proto_msgTypes[518]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50931,7 +51326,7 @@ func (x *RouteRevisionPrecondition) String() string {
 func (*RouteRevisionPrecondition) ProtoMessage() {}
 
 func (x *RouteRevisionPrecondition) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[512]
+	mi := &file_internal_proto_msgTypes[518]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -50944,7 +51339,7 @@ func (x *RouteRevisionPrecondition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteRevisionPrecondition.ProtoReflect.Descriptor instead.
 func (*RouteRevisionPrecondition) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{512}
+	return file_internal_proto_rawDescGZIP(), []int{518}
 }
 
 func (x *RouteRevisionPrecondition) GetCondition() isRouteRevisionPrecondition_Condition {
@@ -51002,7 +51397,7 @@ type FenceRouteEpochCommand struct {
 
 func (x *FenceRouteEpochCommand) Reset() {
 	*x = FenceRouteEpochCommand{}
-	mi := &file_internal_proto_msgTypes[513]
+	mi := &file_internal_proto_msgTypes[519]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51014,7 +51409,7 @@ func (x *FenceRouteEpochCommand) String() string {
 func (*FenceRouteEpochCommand) ProtoMessage() {}
 
 func (x *FenceRouteEpochCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[513]
+	mi := &file_internal_proto_msgTypes[519]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -51027,7 +51422,7 @@ func (x *FenceRouteEpochCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FenceRouteEpochCommand.ProtoReflect.Descriptor instead.
 func (*FenceRouteEpochCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{513}
+	return file_internal_proto_rawDescGZIP(), []int{519}
 }
 
 func (x *FenceRouteEpochCommand) GetContext() *CallContext {
@@ -51090,7 +51485,7 @@ type RouteActivateCommand struct {
 
 func (x *RouteActivateCommand) Reset() {
 	*x = RouteActivateCommand{}
-	mi := &file_internal_proto_msgTypes[514]
+	mi := &file_internal_proto_msgTypes[520]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51102,7 +51497,7 @@ func (x *RouteActivateCommand) String() string {
 func (*RouteActivateCommand) ProtoMessage() {}
 
 func (x *RouteActivateCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[514]
+	mi := &file_internal_proto_msgTypes[520]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -51115,7 +51510,7 @@ func (x *RouteActivateCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteActivateCommand.ProtoReflect.Descriptor instead.
 func (*RouteActivateCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{514}
+	return file_internal_proto_rawDescGZIP(), []int{520}
 }
 
 func (x *RouteActivateCommand) GetContext() *CallContext {
@@ -51199,7 +51594,7 @@ type RouteObserveRequest struct {
 
 func (x *RouteObserveRequest) Reset() {
 	*x = RouteObserveRequest{}
-	mi := &file_internal_proto_msgTypes[515]
+	mi := &file_internal_proto_msgTypes[521]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51211,7 +51606,7 @@ func (x *RouteObserveRequest) String() string {
 func (*RouteObserveRequest) ProtoMessage() {}
 
 func (x *RouteObserveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[515]
+	mi := &file_internal_proto_msgTypes[521]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -51224,7 +51619,7 @@ func (x *RouteObserveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteObserveRequest.ProtoReflect.Descriptor instead.
 func (*RouteObserveRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{515}
+	return file_internal_proto_rawDescGZIP(), []int{521}
 }
 
 func (x *RouteObserveRequest) GetContext() *CallContext {
@@ -51267,7 +51662,7 @@ type RouteRollbackCommand struct {
 
 func (x *RouteRollbackCommand) Reset() {
 	*x = RouteRollbackCommand{}
-	mi := &file_internal_proto_msgTypes[516]
+	mi := &file_internal_proto_msgTypes[522]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51279,7 +51674,7 @@ func (x *RouteRollbackCommand) String() string {
 func (*RouteRollbackCommand) ProtoMessage() {}
 
 func (x *RouteRollbackCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[516]
+	mi := &file_internal_proto_msgTypes[522]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -51292,7 +51687,7 @@ func (x *RouteRollbackCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteRollbackCommand.ProtoReflect.Descriptor instead.
 func (*RouteRollbackCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{516}
+	return file_internal_proto_rawDescGZIP(), []int{522}
 }
 
 func (x *RouteRollbackCommand) GetContext() *CallContext {
@@ -51395,7 +51790,7 @@ type RouteReadback struct {
 
 func (x *RouteReadback) Reset() {
 	*x = RouteReadback{}
-	mi := &file_internal_proto_msgTypes[517]
+	mi := &file_internal_proto_msgTypes[523]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51407,7 +51802,7 @@ func (x *RouteReadback) String() string {
 func (*RouteReadback) ProtoMessage() {}
 
 func (x *RouteReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[517]
+	mi := &file_internal_proto_msgTypes[523]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -51420,7 +51815,7 @@ func (x *RouteReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteReadback.ProtoReflect.Descriptor instead.
 func (*RouteReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{517}
+	return file_internal_proto_rawDescGZIP(), []int{523}
 }
 
 func (x *RouteReadback) GetWorkspaceId() string {
@@ -51519,7 +51914,7 @@ type TenantWorkspaceLifecycleCommand struct {
 
 func (x *TenantWorkspaceLifecycleCommand) Reset() {
 	*x = TenantWorkspaceLifecycleCommand{}
-	mi := &file_internal_proto_msgTypes[518]
+	mi := &file_internal_proto_msgTypes[524]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51531,7 +51926,7 @@ func (x *TenantWorkspaceLifecycleCommand) String() string {
 func (*TenantWorkspaceLifecycleCommand) ProtoMessage() {}
 
 func (x *TenantWorkspaceLifecycleCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[518]
+	mi := &file_internal_proto_msgTypes[524]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -51544,7 +51939,7 @@ func (x *TenantWorkspaceLifecycleCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TenantWorkspaceLifecycleCommand.ProtoReflect.Descriptor instead.
 func (*TenantWorkspaceLifecycleCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{518}
+	return file_internal_proto_rawDescGZIP(), []int{524}
 }
 
 func (x *TenantWorkspaceLifecycleCommand) GetContext() *CallContext {
@@ -51587,7 +51982,7 @@ type TenantWorkspaceLifecycleReadback struct {
 
 func (x *TenantWorkspaceLifecycleReadback) Reset() {
 	*x = TenantWorkspaceLifecycleReadback{}
-	mi := &file_internal_proto_msgTypes[519]
+	mi := &file_internal_proto_msgTypes[525]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51599,7 +51994,7 @@ func (x *TenantWorkspaceLifecycleReadback) String() string {
 func (*TenantWorkspaceLifecycleReadback) ProtoMessage() {}
 
 func (x *TenantWorkspaceLifecycleReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[519]
+	mi := &file_internal_proto_msgTypes[525]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -51612,7 +52007,7 @@ func (x *TenantWorkspaceLifecycleReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TenantWorkspaceLifecycleReadback.ProtoReflect.Descriptor instead.
 func (*TenantWorkspaceLifecycleReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{519}
+	return file_internal_proto_rawDescGZIP(), []int{525}
 }
 
 func (x *TenantWorkspaceLifecycleReadback) GetTargetTenantId() string {
@@ -51655,7 +52050,7 @@ type ResumeTenantWorkspacesRequest struct {
 
 func (x *ResumeTenantWorkspacesRequest) Reset() {
 	*x = ResumeTenantWorkspacesRequest{}
-	mi := &file_internal_proto_msgTypes[520]
+	mi := &file_internal_proto_msgTypes[526]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51667,7 +52062,7 @@ func (x *ResumeTenantWorkspacesRequest) String() string {
 func (*ResumeTenantWorkspacesRequest) ProtoMessage() {}
 
 func (x *ResumeTenantWorkspacesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[520]
+	mi := &file_internal_proto_msgTypes[526]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -51680,7 +52075,7 @@ func (x *ResumeTenantWorkspacesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeTenantWorkspacesRequest.ProtoReflect.Descriptor instead.
 func (*ResumeTenantWorkspacesRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{520}
+	return file_internal_proto_rawDescGZIP(), []int{526}
 }
 
 func (x *ResumeTenantWorkspacesRequest) GetContext() *CallContext {
@@ -51727,7 +52122,7 @@ type AppendReceiptRequest struct {
 
 func (x *AppendReceiptRequest) Reset() {
 	*x = AppendReceiptRequest{}
-	mi := &file_internal_proto_msgTypes[521]
+	mi := &file_internal_proto_msgTypes[527]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51739,7 +52134,7 @@ func (x *AppendReceiptRequest) String() string {
 func (*AppendReceiptRequest) ProtoMessage() {}
 
 func (x *AppendReceiptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[521]
+	mi := &file_internal_proto_msgTypes[527]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -51752,7 +52147,7 @@ func (x *AppendReceiptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendReceiptRequest.ProtoReflect.Descriptor instead.
 func (*AppendReceiptRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{521}
+	return file_internal_proto_rawDescGZIP(), []int{527}
 }
 
 func (x *AppendReceiptRequest) GetContext() *CallContext {
@@ -51822,7 +52217,7 @@ type GetReceiptByReferenceRequest struct {
 
 func (x *GetReceiptByReferenceRequest) Reset() {
 	*x = GetReceiptByReferenceRequest{}
-	mi := &file_internal_proto_msgTypes[522]
+	mi := &file_internal_proto_msgTypes[528]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51834,7 +52229,7 @@ func (x *GetReceiptByReferenceRequest) String() string {
 func (*GetReceiptByReferenceRequest) ProtoMessage() {}
 
 func (x *GetReceiptByReferenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[522]
+	mi := &file_internal_proto_msgTypes[528]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -51847,7 +52242,7 @@ func (x *GetReceiptByReferenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReceiptByReferenceRequest.ProtoReflect.Descriptor instead.
 func (*GetReceiptByReferenceRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{522}
+	return file_internal_proto_rawDescGZIP(), []int{528}
 }
 
 func (x *GetReceiptByReferenceRequest) GetContext() *CallContext {
@@ -51883,7 +52278,7 @@ type LocalNoChargeReceiptEvidence struct {
 
 func (x *LocalNoChargeReceiptEvidence) Reset() {
 	*x = LocalNoChargeReceiptEvidence{}
-	mi := &file_internal_proto_msgTypes[523]
+	mi := &file_internal_proto_msgTypes[529]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51895,7 +52290,7 @@ func (x *LocalNoChargeReceiptEvidence) String() string {
 func (*LocalNoChargeReceiptEvidence) ProtoMessage() {}
 
 func (x *LocalNoChargeReceiptEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[523]
+	mi := &file_internal_proto_msgTypes[529]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -51908,7 +52303,7 @@ func (x *LocalNoChargeReceiptEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalNoChargeReceiptEvidence.ProtoReflect.Descriptor instead.
 func (*LocalNoChargeReceiptEvidence) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{523}
+	return file_internal_proto_rawDescGZIP(), []int{529}
 }
 
 func (x *LocalNoChargeReceiptEvidence) GetReceipt() *Receipt {
@@ -51956,7 +52351,7 @@ type WalletActionReceiptEvidence struct {
 
 func (x *WalletActionReceiptEvidence) Reset() {
 	*x = WalletActionReceiptEvidence{}
-	mi := &file_internal_proto_msgTypes[524]
+	mi := &file_internal_proto_msgTypes[530]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51968,7 +52363,7 @@ func (x *WalletActionReceiptEvidence) String() string {
 func (*WalletActionReceiptEvidence) ProtoMessage() {}
 
 func (x *WalletActionReceiptEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[524]
+	mi := &file_internal_proto_msgTypes[530]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -51981,7 +52376,7 @@ func (x *WalletActionReceiptEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WalletActionReceiptEvidence.ProtoReflect.Descriptor instead.
 func (*WalletActionReceiptEvidence) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{524}
+	return file_internal_proto_rawDescGZIP(), []int{530}
 }
 
 func (x *WalletActionReceiptEvidence) GetReceipt() *Receipt {
@@ -52039,7 +52434,7 @@ type ProviderActionReceiptEvidence struct {
 
 func (x *ProviderActionReceiptEvidence) Reset() {
 	*x = ProviderActionReceiptEvidence{}
-	mi := &file_internal_proto_msgTypes[525]
+	mi := &file_internal_proto_msgTypes[531]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -52051,7 +52446,7 @@ func (x *ProviderActionReceiptEvidence) String() string {
 func (*ProviderActionReceiptEvidence) ProtoMessage() {}
 
 func (x *ProviderActionReceiptEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[525]
+	mi := &file_internal_proto_msgTypes[531]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -52064,7 +52459,7 @@ func (x *ProviderActionReceiptEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderActionReceiptEvidence.ProtoReflect.Descriptor instead.
 func (*ProviderActionReceiptEvidence) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{525}
+	return file_internal_proto_rawDescGZIP(), []int{531}
 }
 
 func (x *ProviderActionReceiptEvidence) GetReceipt() *Receipt {
@@ -52105,7 +52500,7 @@ type GatewayWalletAdjustmentReceiptEvidence struct {
 
 func (x *GatewayWalletAdjustmentReceiptEvidence) Reset() {
 	*x = GatewayWalletAdjustmentReceiptEvidence{}
-	mi := &file_internal_proto_msgTypes[526]
+	mi := &file_internal_proto_msgTypes[532]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -52117,7 +52512,7 @@ func (x *GatewayWalletAdjustmentReceiptEvidence) String() string {
 func (*GatewayWalletAdjustmentReceiptEvidence) ProtoMessage() {}
 
 func (x *GatewayWalletAdjustmentReceiptEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[526]
+	mi := &file_internal_proto_msgTypes[532]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -52130,7 +52525,7 @@ func (x *GatewayWalletAdjustmentReceiptEvidence) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use GatewayWalletAdjustmentReceiptEvidence.ProtoReflect.Descriptor instead.
 func (*GatewayWalletAdjustmentReceiptEvidence) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{526}
+	return file_internal_proto_rawDescGZIP(), []int{532}
 }
 
 func (x *GatewayWalletAdjustmentReceiptEvidence) GetReceipt() *Receipt {
@@ -52167,7 +52562,7 @@ type ReadSubscriptionPlanStateRequest struct {
 
 func (x *ReadSubscriptionPlanStateRequest) Reset() {
 	*x = ReadSubscriptionPlanStateRequest{}
-	mi := &file_internal_proto_msgTypes[527]
+	mi := &file_internal_proto_msgTypes[533]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -52179,7 +52574,7 @@ func (x *ReadSubscriptionPlanStateRequest) String() string {
 func (*ReadSubscriptionPlanStateRequest) ProtoMessage() {}
 
 func (x *ReadSubscriptionPlanStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[527]
+	mi := &file_internal_proto_msgTypes[533]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -52192,7 +52587,7 @@ func (x *ReadSubscriptionPlanStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadSubscriptionPlanStateRequest.ProtoReflect.Descriptor instead.
 func (*ReadSubscriptionPlanStateRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{527}
+	return file_internal_proto_rawDescGZIP(), []int{533}
 }
 
 func (x *ReadSubscriptionPlanStateRequest) GetContext() *CallContext {
@@ -52243,7 +52638,7 @@ type SubscriptionPlanState struct {
 
 func (x *SubscriptionPlanState) Reset() {
 	*x = SubscriptionPlanState{}
-	mi := &file_internal_proto_msgTypes[528]
+	mi := &file_internal_proto_msgTypes[534]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -52255,7 +52650,7 @@ func (x *SubscriptionPlanState) String() string {
 func (*SubscriptionPlanState) ProtoMessage() {}
 
 func (x *SubscriptionPlanState) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[528]
+	mi := &file_internal_proto_msgTypes[534]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -52268,7 +52663,7 @@ func (x *SubscriptionPlanState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscriptionPlanState.ProtoReflect.Descriptor instead.
 func (*SubscriptionPlanState) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{528}
+	return file_internal_proto_rawDescGZIP(), []int{534}
 }
 
 func (x *SubscriptionPlanState) GetSubscriptionId() string {
@@ -52464,7 +52859,7 @@ type ReadPlanChangeRequest struct {
 
 func (x *ReadPlanChangeRequest) Reset() {
 	*x = ReadPlanChangeRequest{}
-	mi := &file_internal_proto_msgTypes[529]
+	mi := &file_internal_proto_msgTypes[535]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -52476,7 +52871,7 @@ func (x *ReadPlanChangeRequest) String() string {
 func (*ReadPlanChangeRequest) ProtoMessage() {}
 
 func (x *ReadPlanChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[529]
+	mi := &file_internal_proto_msgTypes[535]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -52489,7 +52884,7 @@ func (x *ReadPlanChangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadPlanChangeRequest.ProtoReflect.Descriptor instead.
 func (*ReadPlanChangeRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{529}
+	return file_internal_proto_rawDescGZIP(), []int{535}
 }
 
 func (x *ReadPlanChangeRequest) GetContext() *CallContext {
@@ -52525,7 +52920,7 @@ type ReadNextPeriodObligationRequest struct {
 
 func (x *ReadNextPeriodObligationRequest) Reset() {
 	*x = ReadNextPeriodObligationRequest{}
-	mi := &file_internal_proto_msgTypes[530]
+	mi := &file_internal_proto_msgTypes[536]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -52537,7 +52932,7 @@ func (x *ReadNextPeriodObligationRequest) String() string {
 func (*ReadNextPeriodObligationRequest) ProtoMessage() {}
 
 func (x *ReadNextPeriodObligationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[530]
+	mi := &file_internal_proto_msgTypes[536]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -52550,7 +52945,7 @@ func (x *ReadNextPeriodObligationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadNextPeriodObligationRequest.ProtoReflect.Descriptor instead.
 func (*ReadNextPeriodObligationRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{530}
+	return file_internal_proto_rawDescGZIP(), []int{536}
 }
 
 func (x *ReadNextPeriodObligationRequest) GetContext() *CallContext {
@@ -52610,7 +53005,7 @@ type NextPeriodObligation struct {
 
 func (x *NextPeriodObligation) Reset() {
 	*x = NextPeriodObligation{}
-	mi := &file_internal_proto_msgTypes[531]
+	mi := &file_internal_proto_msgTypes[537]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -52622,7 +53017,7 @@ func (x *NextPeriodObligation) String() string {
 func (*NextPeriodObligation) ProtoMessage() {}
 
 func (x *NextPeriodObligation) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[531]
+	mi := &file_internal_proto_msgTypes[537]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -52635,7 +53030,7 @@ func (x *NextPeriodObligation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NextPeriodObligation.ProtoReflect.Descriptor instead.
 func (*NextPeriodObligation) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{531}
+	return file_internal_proto_rawDescGZIP(), []int{537}
 }
 
 func (x *NextPeriodObligation) GetId() string {
@@ -52797,7 +53192,7 @@ type ReadPlanChangeFailureRequest struct {
 
 func (x *ReadPlanChangeFailureRequest) Reset() {
 	*x = ReadPlanChangeFailureRequest{}
-	mi := &file_internal_proto_msgTypes[532]
+	mi := &file_internal_proto_msgTypes[538]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -52809,7 +53204,7 @@ func (x *ReadPlanChangeFailureRequest) String() string {
 func (*ReadPlanChangeFailureRequest) ProtoMessage() {}
 
 func (x *ReadPlanChangeFailureRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[532]
+	mi := &file_internal_proto_msgTypes[538]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -52822,7 +53217,7 @@ func (x *ReadPlanChangeFailureRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadPlanChangeFailureRequest.ProtoReflect.Descriptor instead.
 func (*ReadPlanChangeFailureRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{532}
+	return file_internal_proto_rawDescGZIP(), []int{538}
 }
 
 func (x *ReadPlanChangeFailureRequest) GetContext() *CallContext {
@@ -52869,7 +53264,7 @@ type PlanTransitionRequest struct {
 
 func (x *PlanTransitionRequest) Reset() {
 	*x = PlanTransitionRequest{}
-	mi := &file_internal_proto_msgTypes[533]
+	mi := &file_internal_proto_msgTypes[539]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -52881,7 +53276,7 @@ func (x *PlanTransitionRequest) String() string {
 func (*PlanTransitionRequest) ProtoMessage() {}
 
 func (x *PlanTransitionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[533]
+	mi := &file_internal_proto_msgTypes[539]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -52894,7 +53289,7 @@ func (x *PlanTransitionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanTransitionRequest.ProtoReflect.Descriptor instead.
 func (*PlanTransitionRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{533}
+	return file_internal_proto_rawDescGZIP(), []int{539}
 }
 
 func (x *PlanTransitionRequest) GetContext() *CallContext {
@@ -52977,7 +53372,7 @@ type ApprovedPlanTransition struct {
 
 func (x *ApprovedPlanTransition) Reset() {
 	*x = ApprovedPlanTransition{}
-	mi := &file_internal_proto_msgTypes[534]
+	mi := &file_internal_proto_msgTypes[540]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -52989,7 +53384,7 @@ func (x *ApprovedPlanTransition) String() string {
 func (*ApprovedPlanTransition) ProtoMessage() {}
 
 func (x *ApprovedPlanTransition) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[534]
+	mi := &file_internal_proto_msgTypes[540]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53002,7 +53397,7 @@ func (x *ApprovedPlanTransition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApprovedPlanTransition.ProtoReflect.Descriptor instead.
 func (*ApprovedPlanTransition) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{534}
+	return file_internal_proto_rawDescGZIP(), []int{540}
 }
 
 func (x *ApprovedPlanTransition) GetId() string {
@@ -53128,7 +53523,7 @@ type ConfirmedPlanChangeCharge struct {
 
 func (x *ConfirmedPlanChangeCharge) Reset() {
 	*x = ConfirmedPlanChangeCharge{}
-	mi := &file_internal_proto_msgTypes[535]
+	mi := &file_internal_proto_msgTypes[541]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53140,7 +53535,7 @@ func (x *ConfirmedPlanChangeCharge) String() string {
 func (*ConfirmedPlanChangeCharge) ProtoMessage() {}
 
 func (x *ConfirmedPlanChangeCharge) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[535]
+	mi := &file_internal_proto_msgTypes[541]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53153,7 +53548,7 @@ func (x *ConfirmedPlanChangeCharge) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmedPlanChangeCharge.ProtoReflect.Descriptor instead.
 func (*ConfirmedPlanChangeCharge) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{535}
+	return file_internal_proto_rawDescGZIP(), []int{541}
 }
 
 func (x *ConfirmedPlanChangeCharge) GetWalletOperationId() string {
@@ -53186,7 +53581,7 @@ type ZeroAmountPlanChangeEvidence struct {
 
 func (x *ZeroAmountPlanChangeEvidence) Reset() {
 	*x = ZeroAmountPlanChangeEvidence{}
-	mi := &file_internal_proto_msgTypes[536]
+	mi := &file_internal_proto_msgTypes[542]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53198,7 +53593,7 @@ func (x *ZeroAmountPlanChangeEvidence) String() string {
 func (*ZeroAmountPlanChangeEvidence) ProtoMessage() {}
 
 func (x *ZeroAmountPlanChangeEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[536]
+	mi := &file_internal_proto_msgTypes[542]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53211,7 +53606,7 @@ func (x *ZeroAmountPlanChangeEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ZeroAmountPlanChangeEvidence.ProtoReflect.Descriptor instead.
 func (*ZeroAmountPlanChangeEvidence) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{536}
+	return file_internal_proto_rawDescGZIP(), []int{542}
 }
 
 func (x *ZeroAmountPlanChangeEvidence) GetZeroAmountReceiptId() string {
@@ -53234,7 +53629,7 @@ type PlanChangeFundingEvidence struct {
 
 func (x *PlanChangeFundingEvidence) Reset() {
 	*x = PlanChangeFundingEvidence{}
-	mi := &file_internal_proto_msgTypes[537]
+	mi := &file_internal_proto_msgTypes[543]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53246,7 +53641,7 @@ func (x *PlanChangeFundingEvidence) String() string {
 func (*PlanChangeFundingEvidence) ProtoMessage() {}
 
 func (x *PlanChangeFundingEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[537]
+	mi := &file_internal_proto_msgTypes[543]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53259,7 +53654,7 @@ func (x *PlanChangeFundingEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanChangeFundingEvidence.ProtoReflect.Descriptor instead.
 func (*PlanChangeFundingEvidence) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{537}
+	return file_internal_proto_rawDescGZIP(), []int{543}
 }
 
 func (x *PlanChangeFundingEvidence) GetFunding() isPlanChangeFundingEvidence_Funding {
@@ -53325,7 +53720,7 @@ type PlanChangeSupplementChargeCommand struct {
 
 func (x *PlanChangeSupplementChargeCommand) Reset() {
 	*x = PlanChangeSupplementChargeCommand{}
-	mi := &file_internal_proto_msgTypes[538]
+	mi := &file_internal_proto_msgTypes[544]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53337,7 +53732,7 @@ func (x *PlanChangeSupplementChargeCommand) String() string {
 func (*PlanChangeSupplementChargeCommand) ProtoMessage() {}
 
 func (x *PlanChangeSupplementChargeCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[538]
+	mi := &file_internal_proto_msgTypes[544]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53350,7 +53745,7 @@ func (x *PlanChangeSupplementChargeCommand) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use PlanChangeSupplementChargeCommand.ProtoReflect.Descriptor instead.
 func (*PlanChangeSupplementChargeCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{538}
+	return file_internal_proto_rawDescGZIP(), []int{544}
 }
 
 func (x *PlanChangeSupplementChargeCommand) GetContext() *CallContext {
@@ -53470,7 +53865,7 @@ type ScheduledPeriodChargeCommand struct {
 
 func (x *ScheduledPeriodChargeCommand) Reset() {
 	*x = ScheduledPeriodChargeCommand{}
-	mi := &file_internal_proto_msgTypes[539]
+	mi := &file_internal_proto_msgTypes[545]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53482,7 +53877,7 @@ func (x *ScheduledPeriodChargeCommand) String() string {
 func (*ScheduledPeriodChargeCommand) ProtoMessage() {}
 
 func (x *ScheduledPeriodChargeCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[539]
+	mi := &file_internal_proto_msgTypes[545]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53495,7 +53890,7 @@ func (x *ScheduledPeriodChargeCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduledPeriodChargeCommand.ProtoReflect.Descriptor instead.
 func (*ScheduledPeriodChargeCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{539}
+	return file_internal_proto_rawDescGZIP(), []int{545}
 }
 
 func (x *ScheduledPeriodChargeCommand) GetContext() *CallContext {
@@ -53587,7 +53982,7 @@ type PlanChangeFailureRefundCommand struct {
 
 func (x *PlanChangeFailureRefundCommand) Reset() {
 	*x = PlanChangeFailureRefundCommand{}
-	mi := &file_internal_proto_msgTypes[540]
+	mi := &file_internal_proto_msgTypes[546]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53599,7 +53994,7 @@ func (x *PlanChangeFailureRefundCommand) String() string {
 func (*PlanChangeFailureRefundCommand) ProtoMessage() {}
 
 func (x *PlanChangeFailureRefundCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[540]
+	mi := &file_internal_proto_msgTypes[546]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53612,7 +54007,7 @@ func (x *PlanChangeFailureRefundCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanChangeFailureRefundCommand.ProtoReflect.Descriptor instead.
 func (*PlanChangeFailureRefundCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{540}
+	return file_internal_proto_rawDescGZIP(), []int{546}
 }
 
 func (x *PlanChangeFailureRefundCommand) GetContext() *CallContext {
@@ -53655,7 +54050,7 @@ type SupplementDeletionRefundCommand struct {
 
 func (x *SupplementDeletionRefundCommand) Reset() {
 	*x = SupplementDeletionRefundCommand{}
-	mi := &file_internal_proto_msgTypes[541]
+	mi := &file_internal_proto_msgTypes[547]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53667,7 +54062,7 @@ func (x *SupplementDeletionRefundCommand) String() string {
 func (*SupplementDeletionRefundCommand) ProtoMessage() {}
 
 func (x *SupplementDeletionRefundCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[541]
+	mi := &file_internal_proto_msgTypes[547]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53680,7 +54075,7 @@ func (x *SupplementDeletionRefundCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SupplementDeletionRefundCommand.ProtoReflect.Descriptor instead.
 func (*SupplementDeletionRefundCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{541}
+	return file_internal_proto_rawDescGZIP(), []int{547}
 }
 
 func (x *SupplementDeletionRefundCommand) GetContext() *CallContext {
@@ -53729,7 +54124,7 @@ type RestorePlanChangeRuntimeCommand struct {
 
 func (x *RestorePlanChangeRuntimeCommand) Reset() {
 	*x = RestorePlanChangeRuntimeCommand{}
-	mi := &file_internal_proto_msgTypes[542]
+	mi := &file_internal_proto_msgTypes[548]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53741,7 +54136,7 @@ func (x *RestorePlanChangeRuntimeCommand) String() string {
 func (*RestorePlanChangeRuntimeCommand) ProtoMessage() {}
 
 func (x *RestorePlanChangeRuntimeCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[542]
+	mi := &file_internal_proto_msgTypes[548]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53754,7 +54149,7 @@ func (x *RestorePlanChangeRuntimeCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestorePlanChangeRuntimeCommand.ProtoReflect.Descriptor instead.
 func (*RestorePlanChangeRuntimeCommand) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{542}
+	return file_internal_proto_rawDescGZIP(), []int{548}
 }
 
 func (x *RestorePlanChangeRuntimeCommand) GetContext() *CallContext {
@@ -53842,7 +54237,7 @@ type PlanChangeRuntimeReadback struct {
 
 func (x *PlanChangeRuntimeReadback) Reset() {
 	*x = PlanChangeRuntimeReadback{}
-	mi := &file_internal_proto_msgTypes[543]
+	mi := &file_internal_proto_msgTypes[549]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53854,7 +54249,7 @@ func (x *PlanChangeRuntimeReadback) String() string {
 func (*PlanChangeRuntimeReadback) ProtoMessage() {}
 
 func (x *PlanChangeRuntimeReadback) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[543]
+	mi := &file_internal_proto_msgTypes[549]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53867,7 +54262,7 @@ func (x *PlanChangeRuntimeReadback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanChangeRuntimeReadback.ProtoReflect.Descriptor instead.
 func (*PlanChangeRuntimeReadback) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{543}
+	return file_internal_proto_rawDescGZIP(), []int{549}
 }
 
 func (x *PlanChangeRuntimeReadback) GetWorkspaceId() string {
@@ -53932,7 +54327,7 @@ type AppendPlanChangeReceiptRequest struct {
 
 func (x *AppendPlanChangeReceiptRequest) Reset() {
 	*x = AppendPlanChangeReceiptRequest{}
-	mi := &file_internal_proto_msgTypes[544]
+	mi := &file_internal_proto_msgTypes[550]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53944,7 +54339,7 @@ func (x *AppendPlanChangeReceiptRequest) String() string {
 func (*AppendPlanChangeReceiptRequest) ProtoMessage() {}
 
 func (x *AppendPlanChangeReceiptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[544]
+	mi := &file_internal_proto_msgTypes[550]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -53957,7 +54352,7 @@ func (x *AppendPlanChangeReceiptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendPlanChangeReceiptRequest.ProtoReflect.Descriptor instead.
 func (*AppendPlanChangeReceiptRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{544}
+	return file_internal_proto_rawDescGZIP(), []int{550}
 }
 
 func (x *AppendPlanChangeReceiptRequest) GetContext() *CallContext {
@@ -54008,7 +54403,7 @@ type AppendPlanChangeRefundReceiptRequest struct {
 
 func (x *AppendPlanChangeRefundReceiptRequest) Reset() {
 	*x = AppendPlanChangeRefundReceiptRequest{}
-	mi := &file_internal_proto_msgTypes[545]
+	mi := &file_internal_proto_msgTypes[551]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54020,7 +54415,7 @@ func (x *AppendPlanChangeRefundReceiptRequest) String() string {
 func (*AppendPlanChangeRefundReceiptRequest) ProtoMessage() {}
 
 func (x *AppendPlanChangeRefundReceiptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[545]
+	mi := &file_internal_proto_msgTypes[551]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54033,7 +54428,7 @@ func (x *AppendPlanChangeRefundReceiptRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use AppendPlanChangeRefundReceiptRequest.ProtoReflect.Descriptor instead.
 func (*AppendPlanChangeRefundReceiptRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{545}
+	return file_internal_proto_rawDescGZIP(), []int{551}
 }
 
 func (x *AppendPlanChangeRefundReceiptRequest) GetContext() *CallContext {
@@ -54083,7 +54478,7 @@ type ProviderPlanChangeExecutionPlanReference struct {
 
 func (x *ProviderPlanChangeExecutionPlanReference) Reset() {
 	*x = ProviderPlanChangeExecutionPlanReference{}
-	mi := &file_internal_proto_msgTypes[546]
+	mi := &file_internal_proto_msgTypes[552]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54095,7 +54490,7 @@ func (x *ProviderPlanChangeExecutionPlanReference) String() string {
 func (*ProviderPlanChangeExecutionPlanReference) ProtoMessage() {}
 
 func (x *ProviderPlanChangeExecutionPlanReference) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[546]
+	mi := &file_internal_proto_msgTypes[552]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54108,7 +54503,7 @@ func (x *ProviderPlanChangeExecutionPlanReference) ProtoReflect() protoreflect.M
 
 // Deprecated: Use ProviderPlanChangeExecutionPlanReference.ProtoReflect.Descriptor instead.
 func (*ProviderPlanChangeExecutionPlanReference) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{546}
+	return file_internal_proto_rawDescGZIP(), []int{552}
 }
 
 func (x *ProviderPlanChangeExecutionPlanReference) GetId() string {
@@ -54150,7 +54545,7 @@ type ReadProviderExecutionPlanRequest struct {
 
 func (x *ReadProviderExecutionPlanRequest) Reset() {
 	*x = ReadProviderExecutionPlanRequest{}
-	mi := &file_internal_proto_msgTypes[547]
+	mi := &file_internal_proto_msgTypes[553]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54162,7 +54557,7 @@ func (x *ReadProviderExecutionPlanRequest) String() string {
 func (*ReadProviderExecutionPlanRequest) ProtoMessage() {}
 
 func (x *ReadProviderExecutionPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[547]
+	mi := &file_internal_proto_msgTypes[553]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54175,7 +54570,7 @@ func (x *ReadProviderExecutionPlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadProviderExecutionPlanRequest.ProtoReflect.Descriptor instead.
 func (*ReadProviderExecutionPlanRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{547}
+	return file_internal_proto_rawDescGZIP(), []int{553}
 }
 
 func (x *ReadProviderExecutionPlanRequest) GetContext() *CallContext {
@@ -54223,7 +54618,7 @@ type ProviderPlanChangeExecutionPlan struct {
 
 func (x *ProviderPlanChangeExecutionPlan) Reset() {
 	*x = ProviderPlanChangeExecutionPlan{}
-	mi := &file_internal_proto_msgTypes[548]
+	mi := &file_internal_proto_msgTypes[554]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54235,7 +54630,7 @@ func (x *ProviderPlanChangeExecutionPlan) String() string {
 func (*ProviderPlanChangeExecutionPlan) ProtoMessage() {}
 
 func (x *ProviderPlanChangeExecutionPlan) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[548]
+	mi := &file_internal_proto_msgTypes[554]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54248,7 +54643,7 @@ func (x *ProviderPlanChangeExecutionPlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderPlanChangeExecutionPlan.ProtoReflect.Descriptor instead.
 func (*ProviderPlanChangeExecutionPlan) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{548}
+	return file_internal_proto_rawDescGZIP(), []int{554}
 }
 
 func (x *ProviderPlanChangeExecutionPlan) GetReference() *ProviderPlanChangeExecutionPlanReference {
@@ -54385,7 +54780,7 @@ type SourceFinancialSnapshot struct {
 
 func (x *SourceFinancialSnapshot) Reset() {
 	*x = SourceFinancialSnapshot{}
-	mi := &file_internal_proto_msgTypes[549]
+	mi := &file_internal_proto_msgTypes[555]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54397,7 +54792,7 @@ func (x *SourceFinancialSnapshot) String() string {
 func (*SourceFinancialSnapshot) ProtoMessage() {}
 
 func (x *SourceFinancialSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[549]
+	mi := &file_internal_proto_msgTypes[555]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54410,7 +54805,7 @@ func (x *SourceFinancialSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceFinancialSnapshot.ProtoReflect.Descriptor instead.
 func (*SourceFinancialSnapshot) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{549}
+	return file_internal_proto_rawDescGZIP(), []int{555}
 }
 
 func (x *SourceFinancialSnapshot) GetSchemaVersion() int32 {
@@ -54523,7 +54918,7 @@ type PackageUploadedEvent struct {
 
 func (x *PackageUploadedEvent) Reset() {
 	*x = PackageUploadedEvent{}
-	mi := &file_internal_proto_msgTypes[550]
+	mi := &file_internal_proto_msgTypes[556]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54535,7 +54930,7 @@ func (x *PackageUploadedEvent) String() string {
 func (*PackageUploadedEvent) ProtoMessage() {}
 
 func (x *PackageUploadedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[550]
+	mi := &file_internal_proto_msgTypes[556]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54548,7 +54943,7 @@ func (x *PackageUploadedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackageUploadedEvent.ProtoReflect.Descriptor instead.
 func (*PackageUploadedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{550}
+	return file_internal_proto_rawDescGZIP(), []int{556}
 }
 
 func (x *PackageUploadedEvent) GetPackageVersionId() string {
@@ -54594,7 +54989,7 @@ type BuildArtifactConfirmedEvent struct {
 
 func (x *BuildArtifactConfirmedEvent) Reset() {
 	*x = BuildArtifactConfirmedEvent{}
-	mi := &file_internal_proto_msgTypes[551]
+	mi := &file_internal_proto_msgTypes[557]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54606,7 +55001,7 @@ func (x *BuildArtifactConfirmedEvent) String() string {
 func (*BuildArtifactConfirmedEvent) ProtoMessage() {}
 
 func (x *BuildArtifactConfirmedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[551]
+	mi := &file_internal_proto_msgTypes[557]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54619,7 +55014,7 @@ func (x *BuildArtifactConfirmedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BuildArtifactConfirmedEvent.ProtoReflect.Descriptor instead.
 func (*BuildArtifactConfirmedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{551}
+	return file_internal_proto_rawDescGZIP(), []int{557}
 }
 
 func (x *BuildArtifactConfirmedEvent) GetBuildJobId() string {
@@ -54682,7 +55077,7 @@ type CapabilityVersionRegisteredEvent struct {
 
 func (x *CapabilityVersionRegisteredEvent) Reset() {
 	*x = CapabilityVersionRegisteredEvent{}
-	mi := &file_internal_proto_msgTypes[552]
+	mi := &file_internal_proto_msgTypes[558]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54694,7 +55089,7 @@ func (x *CapabilityVersionRegisteredEvent) String() string {
 func (*CapabilityVersionRegisteredEvent) ProtoMessage() {}
 
 func (x *CapabilityVersionRegisteredEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[552]
+	mi := &file_internal_proto_msgTypes[558]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54707,7 +55102,7 @@ func (x *CapabilityVersionRegisteredEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CapabilityVersionRegisteredEvent.ProtoReflect.Descriptor instead.
 func (*CapabilityVersionRegisteredEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{552}
+	return file_internal_proto_rawDescGZIP(), []int{558}
 }
 
 func (x *CapabilityVersionRegisteredEvent) GetCapabilityVersionId() string {
@@ -54741,7 +55136,7 @@ type BuildFailedEvent struct {
 
 func (x *BuildFailedEvent) Reset() {
 	*x = BuildFailedEvent{}
-	mi := &file_internal_proto_msgTypes[553]
+	mi := &file_internal_proto_msgTypes[559]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54753,7 +55148,7 @@ func (x *BuildFailedEvent) String() string {
 func (*BuildFailedEvent) ProtoMessage() {}
 
 func (x *BuildFailedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[553]
+	mi := &file_internal_proto_msgTypes[559]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54766,7 +55161,7 @@ func (x *BuildFailedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BuildFailedEvent.ProtoReflect.Descriptor instead.
 func (*BuildFailedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{553}
+	return file_internal_proto_rawDescGZIP(), []int{559}
 }
 
 func (x *BuildFailedEvent) GetBuildJobId() string {
@@ -54803,7 +55198,7 @@ type WalletOperationObservedEvent struct {
 
 func (x *WalletOperationObservedEvent) Reset() {
 	*x = WalletOperationObservedEvent{}
-	mi := &file_internal_proto_msgTypes[554]
+	mi := &file_internal_proto_msgTypes[560]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54815,7 +55210,7 @@ func (x *WalletOperationObservedEvent) String() string {
 func (*WalletOperationObservedEvent) ProtoMessage() {}
 
 func (x *WalletOperationObservedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[554]
+	mi := &file_internal_proto_msgTypes[560]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54828,7 +55223,7 @@ func (x *WalletOperationObservedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WalletOperationObservedEvent.ProtoReflect.Descriptor instead.
 func (*WalletOperationObservedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{554}
+	return file_internal_proto_rawDescGZIP(), []int{560}
 }
 
 func (x *WalletOperationObservedEvent) GetWalletOperationId() string {
@@ -54929,7 +55324,7 @@ type ResourcesObservedEvent struct {
 
 func (x *ResourcesObservedEvent) Reset() {
 	*x = ResourcesObservedEvent{}
-	mi := &file_internal_proto_msgTypes[555]
+	mi := &file_internal_proto_msgTypes[561]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -54941,7 +55336,7 @@ func (x *ResourcesObservedEvent) String() string {
 func (*ResourcesObservedEvent) ProtoMessage() {}
 
 func (x *ResourcesObservedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[555]
+	mi := &file_internal_proto_msgTypes[561]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -54954,7 +55349,7 @@ func (x *ResourcesObservedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourcesObservedEvent.ProtoReflect.Descriptor instead.
 func (*ResourcesObservedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{555}
+	return file_internal_proto_rawDescGZIP(), []int{561}
 }
 
 func (x *ResourcesObservedEvent) GetResourceSetId() string {
@@ -55015,7 +55410,7 @@ type RuntimeReadinessObservedEvent struct {
 
 func (x *RuntimeReadinessObservedEvent) Reset() {
 	*x = RuntimeReadinessObservedEvent{}
-	mi := &file_internal_proto_msgTypes[556]
+	mi := &file_internal_proto_msgTypes[562]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -55027,7 +55422,7 @@ func (x *RuntimeReadinessObservedEvent) String() string {
 func (*RuntimeReadinessObservedEvent) ProtoMessage() {}
 
 func (x *RuntimeReadinessObservedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[556]
+	mi := &file_internal_proto_msgTypes[562]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55040,7 +55435,7 @@ func (x *RuntimeReadinessObservedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeReadinessObservedEvent.ProtoReflect.Descriptor instead.
 func (*RuntimeReadinessObservedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{556}
+	return file_internal_proto_rawDescGZIP(), []int{562}
 }
 
 func (x *RuntimeReadinessObservedEvent) GetRuntimeInstanceId() string {
@@ -55110,7 +55505,7 @@ type WorkspaceStateChangedEvent struct {
 
 func (x *WorkspaceStateChangedEvent) Reset() {
 	*x = WorkspaceStateChangedEvent{}
-	mi := &file_internal_proto_msgTypes[557]
+	mi := &file_internal_proto_msgTypes[563]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -55122,7 +55517,7 @@ func (x *WorkspaceStateChangedEvent) String() string {
 func (*WorkspaceStateChangedEvent) ProtoMessage() {}
 
 func (x *WorkspaceStateChangedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[557]
+	mi := &file_internal_proto_msgTypes[563]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55135,7 +55530,7 @@ func (x *WorkspaceStateChangedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceStateChangedEvent.ProtoReflect.Descriptor instead.
 func (*WorkspaceStateChangedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{557}
+	return file_internal_proto_rawDescGZIP(), []int{563}
 }
 
 func (x *WorkspaceStateChangedEvent) GetWorkspaceId() string {
@@ -55172,7 +55567,7 @@ type WorkspaceDeletionConfirmedEvent struct {
 
 func (x *WorkspaceDeletionConfirmedEvent) Reset() {
 	*x = WorkspaceDeletionConfirmedEvent{}
-	mi := &file_internal_proto_msgTypes[558]
+	mi := &file_internal_proto_msgTypes[564]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -55184,7 +55579,7 @@ func (x *WorkspaceDeletionConfirmedEvent) String() string {
 func (*WorkspaceDeletionConfirmedEvent) ProtoMessage() {}
 
 func (x *WorkspaceDeletionConfirmedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[558]
+	mi := &file_internal_proto_msgTypes[564]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55197,7 +55592,7 @@ func (x *WorkspaceDeletionConfirmedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceDeletionConfirmedEvent.ProtoReflect.Descriptor instead.
 func (*WorkspaceDeletionConfirmedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{558}
+	return file_internal_proto_rawDescGZIP(), []int{564}
 }
 
 func (x *WorkspaceDeletionConfirmedEvent) GetWorkspaceId() string {
@@ -55247,7 +55642,7 @@ type TenantAccessRevokedEvent struct {
 
 func (x *TenantAccessRevokedEvent) Reset() {
 	*x = TenantAccessRevokedEvent{}
-	mi := &file_internal_proto_msgTypes[559]
+	mi := &file_internal_proto_msgTypes[565]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -55259,7 +55654,7 @@ func (x *TenantAccessRevokedEvent) String() string {
 func (*TenantAccessRevokedEvent) ProtoMessage() {}
 
 func (x *TenantAccessRevokedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[559]
+	mi := &file_internal_proto_msgTypes[565]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55272,7 +55667,7 @@ func (x *TenantAccessRevokedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TenantAccessRevokedEvent.ProtoReflect.Descriptor instead.
 func (*TenantAccessRevokedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{559}
+	return file_internal_proto_rawDescGZIP(), []int{565}
 }
 
 func (x *TenantAccessRevokedEvent) GetTargetTenantId() string {
@@ -55314,7 +55709,7 @@ type TenantRestoredEvent struct {
 
 func (x *TenantRestoredEvent) Reset() {
 	*x = TenantRestoredEvent{}
-	mi := &file_internal_proto_msgTypes[560]
+	mi := &file_internal_proto_msgTypes[566]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -55326,7 +55721,7 @@ func (x *TenantRestoredEvent) String() string {
 func (*TenantRestoredEvent) ProtoMessage() {}
 
 func (x *TenantRestoredEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[560]
+	mi := &file_internal_proto_msgTypes[566]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55339,7 +55734,7 @@ func (x *TenantRestoredEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TenantRestoredEvent.ProtoReflect.Descriptor instead.
 func (*TenantRestoredEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{560}
+	return file_internal_proto_rawDescGZIP(), []int{566}
 }
 
 func (x *TenantRestoredEvent) GetTargetTenantId() string {
@@ -55375,7 +55770,7 @@ type ReceiptRecordedEvent struct {
 
 func (x *ReceiptRecordedEvent) Reset() {
 	*x = ReceiptRecordedEvent{}
-	mi := &file_internal_proto_msgTypes[561]
+	mi := &file_internal_proto_msgTypes[567]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -55387,7 +55782,7 @@ func (x *ReceiptRecordedEvent) String() string {
 func (*ReceiptRecordedEvent) ProtoMessage() {}
 
 func (x *ReceiptRecordedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[561]
+	mi := &file_internal_proto_msgTypes[567]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55400,7 +55795,7 @@ func (x *ReceiptRecordedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiptRecordedEvent.ProtoReflect.Descriptor instead.
 func (*ReceiptRecordedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{561}
+	return file_internal_proto_rawDescGZIP(), []int{567}
 }
 
 func (x *ReceiptRecordedEvent) GetReceiptId() string {
@@ -55442,7 +55837,7 @@ type CatalogPolicyChangedEvent struct {
 
 func (x *CatalogPolicyChangedEvent) Reset() {
 	*x = CatalogPolicyChangedEvent{}
-	mi := &file_internal_proto_msgTypes[562]
+	mi := &file_internal_proto_msgTypes[568]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -55454,7 +55849,7 @@ func (x *CatalogPolicyChangedEvent) String() string {
 func (*CatalogPolicyChangedEvent) ProtoMessage() {}
 
 func (x *CatalogPolicyChangedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[562]
+	mi := &file_internal_proto_msgTypes[568]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55467,7 +55862,7 @@ func (x *CatalogPolicyChangedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CatalogPolicyChangedEvent.ProtoReflect.Descriptor instead.
 func (*CatalogPolicyChangedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{562}
+	return file_internal_proto_rawDescGZIP(), []int{568}
 }
 
 func (x *CatalogPolicyChangedEvent) GetPolicyVersionId() string {
@@ -55503,7 +55898,7 @@ type TenantReenabledEvent struct {
 
 func (x *TenantReenabledEvent) Reset() {
 	*x = TenantReenabledEvent{}
-	mi := &file_internal_proto_msgTypes[563]
+	mi := &file_internal_proto_msgTypes[569]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -55515,7 +55910,7 @@ func (x *TenantReenabledEvent) String() string {
 func (*TenantReenabledEvent) ProtoMessage() {}
 
 func (x *TenantReenabledEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[563]
+	mi := &file_internal_proto_msgTypes[569]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55528,7 +55923,7 @@ func (x *TenantReenabledEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TenantReenabledEvent.ProtoReflect.Descriptor instead.
 func (*TenantReenabledEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{563}
+	return file_internal_proto_rawDescGZIP(), []int{569}
 }
 
 func (x *TenantReenabledEvent) GetTargetTenantId() string {
@@ -55572,7 +55967,7 @@ type RenewalSettingsChangedEvent struct {
 
 func (x *RenewalSettingsChangedEvent) Reset() {
 	*x = RenewalSettingsChangedEvent{}
-	mi := &file_internal_proto_msgTypes[564]
+	mi := &file_internal_proto_msgTypes[570]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -55584,7 +55979,7 @@ func (x *RenewalSettingsChangedEvent) String() string {
 func (*RenewalSettingsChangedEvent) ProtoMessage() {}
 
 func (x *RenewalSettingsChangedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[564]
+	mi := &file_internal_proto_msgTypes[570]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55597,7 +55992,7 @@ func (x *RenewalSettingsChangedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewalSettingsChangedEvent.ProtoReflect.Descriptor instead.
 func (*RenewalSettingsChangedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{564}
+	return file_internal_proto_rawDescGZIP(), []int{570}
 }
 
 func (x *RenewalSettingsChangedEvent) GetWorkspaceId() string {
@@ -55652,7 +56047,7 @@ type RouteObservedEvent struct {
 
 func (x *RouteObservedEvent) Reset() {
 	*x = RouteObservedEvent{}
-	mi := &file_internal_proto_msgTypes[565]
+	mi := &file_internal_proto_msgTypes[571]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -55664,7 +56059,7 @@ func (x *RouteObservedEvent) String() string {
 func (*RouteObservedEvent) ProtoMessage() {}
 
 func (x *RouteObservedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[565]
+	mi := &file_internal_proto_msgTypes[571]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55677,7 +56072,7 @@ func (x *RouteObservedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteObservedEvent.ProtoReflect.Descriptor instead.
 func (*RouteObservedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{565}
+	return file_internal_proto_rawDescGZIP(), []int{571}
 }
 
 func (x *RouteObservedEvent) GetWorkspaceId() string {
@@ -55762,7 +56157,7 @@ type PlanChangeStateChangedEvent struct {
 
 func (x *PlanChangeStateChangedEvent) Reset() {
 	*x = PlanChangeStateChangedEvent{}
-	mi := &file_internal_proto_msgTypes[566]
+	mi := &file_internal_proto_msgTypes[572]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -55774,7 +56169,7 @@ func (x *PlanChangeStateChangedEvent) String() string {
 func (*PlanChangeStateChangedEvent) ProtoMessage() {}
 
 func (x *PlanChangeStateChangedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[566]
+	mi := &file_internal_proto_msgTypes[572]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55787,7 +56182,7 @@ func (x *PlanChangeStateChangedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanChangeStateChangedEvent.ProtoReflect.Descriptor instead.
 func (*PlanChangeStateChangedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{566}
+	return file_internal_proto_rawDescGZIP(), []int{572}
 }
 
 func (x *PlanChangeStateChangedEvent) GetPlanChangeId() string {
@@ -55886,7 +56281,7 @@ type PeriodObligationChangedEvent struct {
 
 func (x *PeriodObligationChangedEvent) Reset() {
 	*x = PeriodObligationChangedEvent{}
-	mi := &file_internal_proto_msgTypes[567]
+	mi := &file_internal_proto_msgTypes[573]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -55898,7 +56293,7 @@ func (x *PeriodObligationChangedEvent) String() string {
 func (*PeriodObligationChangedEvent) ProtoMessage() {}
 
 func (x *PeriodObligationChangedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[567]
+	mi := &file_internal_proto_msgTypes[573]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55911,7 +56306,7 @@ func (x *PeriodObligationChangedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PeriodObligationChangedEvent.ProtoReflect.Descriptor instead.
 func (*PeriodObligationChangedEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{567}
+	return file_internal_proto_rawDescGZIP(), []int{573}
 }
 
 func (x *PeriodObligationChangedEvent) GetObligationId() string {
@@ -56040,7 +56435,7 @@ type EventEnvelope struct {
 
 func (x *EventEnvelope) Reset() {
 	*x = EventEnvelope{}
-	mi := &file_internal_proto_msgTypes[568]
+	mi := &file_internal_proto_msgTypes[574]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -56052,7 +56447,7 @@ func (x *EventEnvelope) String() string {
 func (*EventEnvelope) ProtoMessage() {}
 
 func (x *EventEnvelope) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[568]
+	mi := &file_internal_proto_msgTypes[574]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56065,7 +56460,7 @@ func (x *EventEnvelope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventEnvelope.ProtoReflect.Descriptor instead.
 func (*EventEnvelope) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{568}
+	return file_internal_proto_rawDescGZIP(), []int{574}
 }
 
 func (x *EventEnvelope) GetEventId() string {
@@ -56429,7 +56824,7 @@ type DeliverEventRequest struct {
 
 func (x *DeliverEventRequest) Reset() {
 	*x = DeliverEventRequest{}
-	mi := &file_internal_proto_msgTypes[569]
+	mi := &file_internal_proto_msgTypes[575]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -56441,7 +56836,7 @@ func (x *DeliverEventRequest) String() string {
 func (*DeliverEventRequest) ProtoMessage() {}
 
 func (x *DeliverEventRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[569]
+	mi := &file_internal_proto_msgTypes[575]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56454,7 +56849,7 @@ func (x *DeliverEventRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeliverEventRequest.ProtoReflect.Descriptor instead.
 func (*DeliverEventRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{569}
+	return file_internal_proto_rawDescGZIP(), []int{575}
 }
 
 func (x *DeliverEventRequest) GetEvent() *EventEnvelope {
@@ -56485,7 +56880,7 @@ type InboxAck struct {
 
 func (x *InboxAck) Reset() {
 	*x = InboxAck{}
-	mi := &file_internal_proto_msgTypes[570]
+	mi := &file_internal_proto_msgTypes[576]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -56497,7 +56892,7 @@ func (x *InboxAck) String() string {
 func (*InboxAck) ProtoMessage() {}
 
 func (x *InboxAck) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[570]
+	mi := &file_internal_proto_msgTypes[576]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56510,7 +56905,7 @@ func (x *InboxAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxAck.ProtoReflect.Descriptor instead.
 func (*InboxAck) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{570}
+	return file_internal_proto_rawDescGZIP(), []int{576}
 }
 
 func (x *InboxAck) GetEventId() string {
@@ -56564,7 +56959,7 @@ type ReadWorkspaceAccessRequest struct {
 
 func (x *ReadWorkspaceAccessRequest) Reset() {
 	*x = ReadWorkspaceAccessRequest{}
-	mi := &file_internal_proto_msgTypes[571]
+	mi := &file_internal_proto_msgTypes[577]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -56576,7 +56971,7 @@ func (x *ReadWorkspaceAccessRequest) String() string {
 func (*ReadWorkspaceAccessRequest) ProtoMessage() {}
 
 func (x *ReadWorkspaceAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[571]
+	mi := &file_internal_proto_msgTypes[577]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56589,7 +56984,7 @@ func (x *ReadWorkspaceAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadWorkspaceAccessRequest.ProtoReflect.Descriptor instead.
 func (*ReadWorkspaceAccessRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{571}
+	return file_internal_proto_rawDescGZIP(), []int{577}
 }
 
 func (x *ReadWorkspaceAccessRequest) GetWorkspaceId() string {
@@ -56609,7 +57004,7 @@ type WorkspaceAccessDecision struct {
 
 func (x *WorkspaceAccessDecision) Reset() {
 	*x = WorkspaceAccessDecision{}
-	mi := &file_internal_proto_msgTypes[572]
+	mi := &file_internal_proto_msgTypes[578]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -56621,7 +57016,7 @@ func (x *WorkspaceAccessDecision) String() string {
 func (*WorkspaceAccessDecision) ProtoMessage() {}
 
 func (x *WorkspaceAccessDecision) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[572]
+	mi := &file_internal_proto_msgTypes[578]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56634,7 +57029,7 @@ func (x *WorkspaceAccessDecision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceAccessDecision.ProtoReflect.Descriptor instead.
 func (*WorkspaceAccessDecision) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{572}
+	return file_internal_proto_rawDescGZIP(), []int{578}
 }
 
 func (x *WorkspaceAccessDecision) GetWorkspaceId() string {
@@ -56662,7 +57057,7 @@ type WorkspaceTransactionTrendDay struct {
 
 func (x *WorkspaceTransactionTrendDay) Reset() {
 	*x = WorkspaceTransactionTrendDay{}
-	mi := &file_internal_proto_msgTypes[573]
+	mi := &file_internal_proto_msgTypes[579]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -56674,7 +57069,7 @@ func (x *WorkspaceTransactionTrendDay) String() string {
 func (*WorkspaceTransactionTrendDay) ProtoMessage() {}
 
 func (x *WorkspaceTransactionTrendDay) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[573]
+	mi := &file_internal_proto_msgTypes[579]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56687,7 +57082,7 @@ func (x *WorkspaceTransactionTrendDay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceTransactionTrendDay.ProtoReflect.Descriptor instead.
 func (*WorkspaceTransactionTrendDay) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{573}
+	return file_internal_proto_rawDescGZIP(), []int{579}
 }
 
 func (x *WorkspaceTransactionTrendDay) GetDate() string {
@@ -56727,7 +57122,7 @@ type WorkspaceTransactionTrend struct {
 
 func (x *WorkspaceTransactionTrend) Reset() {
 	*x = WorkspaceTransactionTrend{}
-	mi := &file_internal_proto_msgTypes[574]
+	mi := &file_internal_proto_msgTypes[580]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -56739,7 +57134,7 @@ func (x *WorkspaceTransactionTrend) String() string {
 func (*WorkspaceTransactionTrend) ProtoMessage() {}
 
 func (x *WorkspaceTransactionTrend) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[574]
+	mi := &file_internal_proto_msgTypes[580]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56752,7 +57147,7 @@ func (x *WorkspaceTransactionTrend) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceTransactionTrend.ProtoReflect.Descriptor instead.
 func (*WorkspaceTransactionTrend) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{574}
+	return file_internal_proto_rawDescGZIP(), []int{580}
 }
 
 func (x *WorkspaceTransactionTrend) GetWorkspaceId() string {
@@ -56821,7 +57216,7 @@ type GetWorkspaceTransactionTrendRpcRequest struct {
 
 func (x *GetWorkspaceTransactionTrendRpcRequest) Reset() {
 	*x = GetWorkspaceTransactionTrendRpcRequest{}
-	mi := &file_internal_proto_msgTypes[575]
+	mi := &file_internal_proto_msgTypes[581]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -56833,7 +57228,7 @@ func (x *GetWorkspaceTransactionTrendRpcRequest) String() string {
 func (*GetWorkspaceTransactionTrendRpcRequest) ProtoMessage() {}
 
 func (x *GetWorkspaceTransactionTrendRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[575]
+	mi := &file_internal_proto_msgTypes[581]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56846,7 +57241,7 @@ func (x *GetWorkspaceTransactionTrendRpcRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use GetWorkspaceTransactionTrendRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetWorkspaceTransactionTrendRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{575}
+	return file_internal_proto_rawDescGZIP(), []int{581}
 }
 
 func (x *GetWorkspaceTransactionTrendRpcRequest) GetContext() *CallContext {
@@ -56879,7 +57274,7 @@ type TenantTransactionTrend struct {
 
 func (x *TenantTransactionTrend) Reset() {
 	*x = TenantTransactionTrend{}
-	mi := &file_internal_proto_msgTypes[576]
+	mi := &file_internal_proto_msgTypes[582]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -56891,7 +57286,7 @@ func (x *TenantTransactionTrend) String() string {
 func (*TenantTransactionTrend) ProtoMessage() {}
 
 func (x *TenantTransactionTrend) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[576]
+	mi := &file_internal_proto_msgTypes[582]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56904,7 +57299,7 @@ func (x *TenantTransactionTrend) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TenantTransactionTrend.ProtoReflect.Descriptor instead.
 func (*TenantTransactionTrend) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{576}
+	return file_internal_proto_rawDescGZIP(), []int{582}
 }
 
 func (x *TenantTransactionTrend) GetTenantId() string {
@@ -56972,7 +57367,7 @@ type GetTenantTransactionTrendRpcRequest struct {
 
 func (x *GetTenantTransactionTrendRpcRequest) Reset() {
 	*x = GetTenantTransactionTrendRpcRequest{}
-	mi := &file_internal_proto_msgTypes[577]
+	mi := &file_internal_proto_msgTypes[583]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -56984,7 +57379,7 @@ func (x *GetTenantTransactionTrendRpcRequest) String() string {
 func (*GetTenantTransactionTrendRpcRequest) ProtoMessage() {}
 
 func (x *GetTenantTransactionTrendRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[577]
+	mi := &file_internal_proto_msgTypes[583]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56997,7 +57392,7 @@ func (x *GetTenantTransactionTrendRpcRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use GetTenantTransactionTrendRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetTenantTransactionTrendRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{577}
+	return file_internal_proto_rawDescGZIP(), []int{583}
 }
 
 func (x *GetTenantTransactionTrendRpcRequest) GetContext() *CallContext {
@@ -57018,7 +57413,7 @@ type GetWorkspaceFinancialReceiptRpcRequest struct {
 
 func (x *GetWorkspaceFinancialReceiptRpcRequest) Reset() {
 	*x = GetWorkspaceFinancialReceiptRpcRequest{}
-	mi := &file_internal_proto_msgTypes[578]
+	mi := &file_internal_proto_msgTypes[584]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -57030,7 +57425,7 @@ func (x *GetWorkspaceFinancialReceiptRpcRequest) String() string {
 func (*GetWorkspaceFinancialReceiptRpcRequest) ProtoMessage() {}
 
 func (x *GetWorkspaceFinancialReceiptRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[578]
+	mi := &file_internal_proto_msgTypes[584]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -57043,7 +57438,7 @@ func (x *GetWorkspaceFinancialReceiptRpcRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use GetWorkspaceFinancialReceiptRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetWorkspaceFinancialReceiptRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{578}
+	return file_internal_proto_rawDescGZIP(), []int{584}
 }
 
 func (x *GetWorkspaceFinancialReceiptRpcRequest) GetContext() *CallContext {
@@ -57080,7 +57475,7 @@ type WorkspaceFinancialReceipt struct {
 
 func (x *WorkspaceFinancialReceipt) Reset() {
 	*x = WorkspaceFinancialReceipt{}
-	mi := &file_internal_proto_msgTypes[579]
+	mi := &file_internal_proto_msgTypes[585]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -57092,7 +57487,7 @@ func (x *WorkspaceFinancialReceipt) String() string {
 func (*WorkspaceFinancialReceipt) ProtoMessage() {}
 
 func (x *WorkspaceFinancialReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[579]
+	mi := &file_internal_proto_msgTypes[585]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -57105,7 +57500,7 @@ func (x *WorkspaceFinancialReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceFinancialReceipt.ProtoReflect.Descriptor instead.
 func (*WorkspaceFinancialReceipt) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{579}
+	return file_internal_proto_rawDescGZIP(), []int{585}
 }
 
 func (x *WorkspaceFinancialReceipt) GetWorkspaceId() string {
@@ -57178,7 +57573,7 @@ type PersonalGatewayKey struct {
 
 func (x *PersonalGatewayKey) Reset() {
 	*x = PersonalGatewayKey{}
-	mi := &file_internal_proto_msgTypes[580]
+	mi := &file_internal_proto_msgTypes[586]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -57190,7 +57585,7 @@ func (x *PersonalGatewayKey) String() string {
 func (*PersonalGatewayKey) ProtoMessage() {}
 
 func (x *PersonalGatewayKey) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[580]
+	mi := &file_internal_proto_msgTypes[586]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -57203,7 +57598,7 @@ func (x *PersonalGatewayKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonalGatewayKey.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayKey) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{580}
+	return file_internal_proto_rawDescGZIP(), []int{586}
 }
 
 func (x *PersonalGatewayKey) GetId() string {
@@ -57394,7 +57789,7 @@ type PersonalGatewayKeyPage struct {
 
 func (x *PersonalGatewayKeyPage) Reset() {
 	*x = PersonalGatewayKeyPage{}
-	mi := &file_internal_proto_msgTypes[581]
+	mi := &file_internal_proto_msgTypes[587]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -57406,7 +57801,7 @@ func (x *PersonalGatewayKeyPage) String() string {
 func (*PersonalGatewayKeyPage) ProtoMessage() {}
 
 func (x *PersonalGatewayKeyPage) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[581]
+	mi := &file_internal_proto_msgTypes[587]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -57419,7 +57814,7 @@ func (x *PersonalGatewayKeyPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonalGatewayKeyPage.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayKeyPage) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{581}
+	return file_internal_proto_rawDescGZIP(), []int{587}
 }
 
 func (x *PersonalGatewayKeyPage) GetItems() []*PersonalGatewayKey {
@@ -57472,7 +57867,7 @@ type PersonalGatewayGroup struct {
 
 func (x *PersonalGatewayGroup) Reset() {
 	*x = PersonalGatewayGroup{}
-	mi := &file_internal_proto_msgTypes[582]
+	mi := &file_internal_proto_msgTypes[588]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -57484,7 +57879,7 @@ func (x *PersonalGatewayGroup) String() string {
 func (*PersonalGatewayGroup) ProtoMessage() {}
 
 func (x *PersonalGatewayGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[582]
+	mi := &file_internal_proto_msgTypes[588]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -57497,7 +57892,7 @@ func (x *PersonalGatewayGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonalGatewayGroup.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayGroup) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{582}
+	return file_internal_proto_rawDescGZIP(), []int{588}
 }
 
 func (x *PersonalGatewayGroup) GetId() string {
@@ -57559,7 +57954,7 @@ type PersonalGatewayGroupPage struct {
 
 func (x *PersonalGatewayGroupPage) Reset() {
 	*x = PersonalGatewayGroupPage{}
-	mi := &file_internal_proto_msgTypes[583]
+	mi := &file_internal_proto_msgTypes[589]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -57571,7 +57966,7 @@ func (x *PersonalGatewayGroupPage) String() string {
 func (*PersonalGatewayGroupPage) ProtoMessage() {}
 
 func (x *PersonalGatewayGroupPage) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[583]
+	mi := &file_internal_proto_msgTypes[589]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -57584,7 +57979,7 @@ func (x *PersonalGatewayGroupPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonalGatewayGroupPage.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayGroupPage) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{583}
+	return file_internal_proto_rawDescGZIP(), []int{589}
 }
 
 func (x *PersonalGatewayGroupPage) GetItems() []*PersonalGatewayGroup {
@@ -57623,7 +58018,7 @@ type PersonalGatewayKeyUsage struct {
 
 func (x *PersonalGatewayKeyUsage) Reset() {
 	*x = PersonalGatewayKeyUsage{}
-	mi := &file_internal_proto_msgTypes[584]
+	mi := &file_internal_proto_msgTypes[590]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -57635,7 +58030,7 @@ func (x *PersonalGatewayKeyUsage) String() string {
 func (*PersonalGatewayKeyUsage) ProtoMessage() {}
 
 func (x *PersonalGatewayKeyUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[584]
+	mi := &file_internal_proto_msgTypes[590]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -57648,7 +58043,7 @@ func (x *PersonalGatewayKeyUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonalGatewayKeyUsage.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayKeyUsage) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{584}
+	return file_internal_proto_rawDescGZIP(), []int{590}
 }
 
 func (x *PersonalGatewayKeyUsage) GetApiKeyId() string {
@@ -57762,7 +58157,7 @@ type PersonalGatewayKeyUsagePage struct {
 
 func (x *PersonalGatewayKeyUsagePage) Reset() {
 	*x = PersonalGatewayKeyUsagePage{}
-	mi := &file_internal_proto_msgTypes[585]
+	mi := &file_internal_proto_msgTypes[591]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -57774,7 +58169,7 @@ func (x *PersonalGatewayKeyUsagePage) String() string {
 func (*PersonalGatewayKeyUsagePage) ProtoMessage() {}
 
 func (x *PersonalGatewayKeyUsagePage) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[585]
+	mi := &file_internal_proto_msgTypes[591]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -57787,7 +58182,7 @@ func (x *PersonalGatewayKeyUsagePage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonalGatewayKeyUsagePage.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayKeyUsagePage) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{585}
+	return file_internal_proto_rawDescGZIP(), []int{591}
 }
 
 func (x *PersonalGatewayKeyUsagePage) GetItems() []*PersonalGatewayKeyUsage {
@@ -57841,7 +58236,7 @@ type ListPersonalGatewayKeysRpcRequest struct {
 
 func (x *ListPersonalGatewayKeysRpcRequest) Reset() {
 	*x = ListPersonalGatewayKeysRpcRequest{}
-	mi := &file_internal_proto_msgTypes[586]
+	mi := &file_internal_proto_msgTypes[592]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -57853,7 +58248,7 @@ func (x *ListPersonalGatewayKeysRpcRequest) String() string {
 func (*ListPersonalGatewayKeysRpcRequest) ProtoMessage() {}
 
 func (x *ListPersonalGatewayKeysRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[586]
+	mi := &file_internal_proto_msgTypes[592]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -57866,7 +58261,7 @@ func (x *ListPersonalGatewayKeysRpcRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ListPersonalGatewayKeysRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListPersonalGatewayKeysRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{586}
+	return file_internal_proto_rawDescGZIP(), []int{592}
 }
 
 func (x *ListPersonalGatewayKeysRpcRequest) GetContext() *CallContext {
@@ -57935,7 +58330,7 @@ type GetPersonalGatewayKeyRpcRequest struct {
 
 func (x *GetPersonalGatewayKeyRpcRequest) Reset() {
 	*x = GetPersonalGatewayKeyRpcRequest{}
-	mi := &file_internal_proto_msgTypes[587]
+	mi := &file_internal_proto_msgTypes[593]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -57947,7 +58342,7 @@ func (x *GetPersonalGatewayKeyRpcRequest) String() string {
 func (*GetPersonalGatewayKeyRpcRequest) ProtoMessage() {}
 
 func (x *GetPersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[587]
+	mi := &file_internal_proto_msgTypes[593]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -57960,7 +58355,7 @@ func (x *GetPersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPersonalGatewayKeyRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetPersonalGatewayKeyRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{587}
+	return file_internal_proto_rawDescGZIP(), []int{593}
 }
 
 func (x *GetPersonalGatewayKeyRpcRequest) GetContext() *CallContext {
@@ -57986,7 +58381,7 @@ type ListPersonalGatewayGroupsRpcRequest struct {
 
 func (x *ListPersonalGatewayGroupsRpcRequest) Reset() {
 	*x = ListPersonalGatewayGroupsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[588]
+	mi := &file_internal_proto_msgTypes[594]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -57998,7 +58393,7 @@ func (x *ListPersonalGatewayGroupsRpcRequest) String() string {
 func (*ListPersonalGatewayGroupsRpcRequest) ProtoMessage() {}
 
 func (x *ListPersonalGatewayGroupsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[588]
+	mi := &file_internal_proto_msgTypes[594]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58011,7 +58406,7 @@ func (x *ListPersonalGatewayGroupsRpcRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ListPersonalGatewayGroupsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListPersonalGatewayGroupsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{588}
+	return file_internal_proto_rawDescGZIP(), []int{594}
 }
 
 func (x *ListPersonalGatewayGroupsRpcRequest) GetContext() *CallContext {
@@ -58034,7 +58429,7 @@ type ListPersonalGatewayKeyUsageRpcRequest struct {
 
 func (x *ListPersonalGatewayKeyUsageRpcRequest) Reset() {
 	*x = ListPersonalGatewayKeyUsageRpcRequest{}
-	mi := &file_internal_proto_msgTypes[589]
+	mi := &file_internal_proto_msgTypes[595]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -58046,7 +58441,7 @@ func (x *ListPersonalGatewayKeyUsageRpcRequest) String() string {
 func (*ListPersonalGatewayKeyUsageRpcRequest) ProtoMessage() {}
 
 func (x *ListPersonalGatewayKeyUsageRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[589]
+	mi := &file_internal_proto_msgTypes[595]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58059,7 +58454,7 @@ func (x *ListPersonalGatewayKeyUsageRpcRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ListPersonalGatewayKeyUsageRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListPersonalGatewayKeyUsageRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{589}
+	return file_internal_proto_rawDescGZIP(), []int{595}
 }
 
 func (x *ListPersonalGatewayKeyUsageRpcRequest) GetContext() *CallContext {
@@ -58108,7 +58503,7 @@ type GetPersonalGatewayKeyUsageSummaryRpcRequest struct {
 
 func (x *GetPersonalGatewayKeyUsageSummaryRpcRequest) Reset() {
 	*x = GetPersonalGatewayKeyUsageSummaryRpcRequest{}
-	mi := &file_internal_proto_msgTypes[590]
+	mi := &file_internal_proto_msgTypes[596]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -58120,7 +58515,7 @@ func (x *GetPersonalGatewayKeyUsageSummaryRpcRequest) String() string {
 func (*GetPersonalGatewayKeyUsageSummaryRpcRequest) ProtoMessage() {}
 
 func (x *GetPersonalGatewayKeyUsageSummaryRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[590]
+	mi := &file_internal_proto_msgTypes[596]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58133,7 +58528,7 @@ func (x *GetPersonalGatewayKeyUsageSummaryRpcRequest) ProtoReflect() protoreflec
 
 // Deprecated: Use GetPersonalGatewayKeyUsageSummaryRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetPersonalGatewayKeyUsageSummaryRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{590}
+	return file_internal_proto_rawDescGZIP(), []int{596}
 }
 
 func (x *GetPersonalGatewayKeyUsageSummaryRpcRequest) GetContext() *CallContext {
@@ -58170,7 +58565,7 @@ type ListPersonalGatewayUsageRpcRequest struct {
 
 func (x *ListPersonalGatewayUsageRpcRequest) Reset() {
 	*x = ListPersonalGatewayUsageRpcRequest{}
-	mi := &file_internal_proto_msgTypes[591]
+	mi := &file_internal_proto_msgTypes[597]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -58182,7 +58577,7 @@ func (x *ListPersonalGatewayUsageRpcRequest) String() string {
 func (*ListPersonalGatewayUsageRpcRequest) ProtoMessage() {}
 
 func (x *ListPersonalGatewayUsageRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[591]
+	mi := &file_internal_proto_msgTypes[597]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58195,7 +58590,7 @@ func (x *ListPersonalGatewayUsageRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ListPersonalGatewayUsageRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListPersonalGatewayUsageRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{591}
+	return file_internal_proto_rawDescGZIP(), []int{597}
 }
 
 func (x *ListPersonalGatewayUsageRpcRequest) GetContext() *CallContext {
@@ -58244,7 +58639,7 @@ type GetPersonalGatewayUsageSummaryRpcRequest struct {
 
 func (x *GetPersonalGatewayUsageSummaryRpcRequest) Reset() {
 	*x = GetPersonalGatewayUsageSummaryRpcRequest{}
-	mi := &file_internal_proto_msgTypes[592]
+	mi := &file_internal_proto_msgTypes[598]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -58256,7 +58651,7 @@ func (x *GetPersonalGatewayUsageSummaryRpcRequest) String() string {
 func (*GetPersonalGatewayUsageSummaryRpcRequest) ProtoMessage() {}
 
 func (x *GetPersonalGatewayUsageSummaryRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[592]
+	mi := &file_internal_proto_msgTypes[598]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58269,7 +58664,7 @@ func (x *GetPersonalGatewayUsageSummaryRpcRequest) ProtoReflect() protoreflect.M
 
 // Deprecated: Use GetPersonalGatewayUsageSummaryRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetPersonalGatewayUsageSummaryRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{592}
+	return file_internal_proto_rawDescGZIP(), []int{598}
 }
 
 func (x *GetPersonalGatewayUsageSummaryRpcRequest) GetContext() *CallContext {
@@ -58309,7 +58704,7 @@ type RuntimeFeature struct {
 
 func (x *RuntimeFeature) Reset() {
 	*x = RuntimeFeature{}
-	mi := &file_internal_proto_msgTypes[593]
+	mi := &file_internal_proto_msgTypes[599]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -58321,7 +58716,7 @@ func (x *RuntimeFeature) String() string {
 func (*RuntimeFeature) ProtoMessage() {}
 
 func (x *RuntimeFeature) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[593]
+	mi := &file_internal_proto_msgTypes[599]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58334,7 +58729,7 @@ func (x *RuntimeFeature) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeFeature.ProtoReflect.Descriptor instead.
 func (*RuntimeFeature) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{593}
+	return file_internal_proto_rawDescGZIP(), []int{599}
 }
 
 func (x *RuntimeFeature) GetFeatureKey() string {
@@ -58403,7 +58798,7 @@ type RuntimeFeaturesResponse struct {
 
 func (x *RuntimeFeaturesResponse) Reset() {
 	*x = RuntimeFeaturesResponse{}
-	mi := &file_internal_proto_msgTypes[594]
+	mi := &file_internal_proto_msgTypes[600]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -58415,7 +58810,7 @@ func (x *RuntimeFeaturesResponse) String() string {
 func (*RuntimeFeaturesResponse) ProtoMessage() {}
 
 func (x *RuntimeFeaturesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[594]
+	mi := &file_internal_proto_msgTypes[600]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58428,7 +58823,7 @@ func (x *RuntimeFeaturesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeFeaturesResponse.ProtoReflect.Descriptor instead.
 func (*RuntimeFeaturesResponse) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{594}
+	return file_internal_proto_rawDescGZIP(), []int{600}
 }
 
 func (x *RuntimeFeaturesResponse) GetFeatures() map[string]bool {
@@ -58454,7 +58849,7 @@ type GetRuntimeFeaturesRpcRequest struct {
 
 func (x *GetRuntimeFeaturesRpcRequest) Reset() {
 	*x = GetRuntimeFeaturesRpcRequest{}
-	mi := &file_internal_proto_msgTypes[595]
+	mi := &file_internal_proto_msgTypes[601]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -58466,7 +58861,7 @@ func (x *GetRuntimeFeaturesRpcRequest) String() string {
 func (*GetRuntimeFeaturesRpcRequest) ProtoMessage() {}
 
 func (x *GetRuntimeFeaturesRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[595]
+	mi := &file_internal_proto_msgTypes[601]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58479,7 +58874,7 @@ func (x *GetRuntimeFeaturesRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRuntimeFeaturesRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetRuntimeFeaturesRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{595}
+	return file_internal_proto_rawDescGZIP(), []int{601}
 }
 
 func (x *GetRuntimeFeaturesRpcRequest) GetContext() *CallContext {
@@ -58517,7 +58912,7 @@ type OperatorFeatureEntry struct {
 
 func (x *OperatorFeatureEntry) Reset() {
 	*x = OperatorFeatureEntry{}
-	mi := &file_internal_proto_msgTypes[596]
+	mi := &file_internal_proto_msgTypes[602]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -58529,7 +58924,7 @@ func (x *OperatorFeatureEntry) String() string {
 func (*OperatorFeatureEntry) ProtoMessage() {}
 
 func (x *OperatorFeatureEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[596]
+	mi := &file_internal_proto_msgTypes[602]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58542,7 +58937,7 @@ func (x *OperatorFeatureEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperatorFeatureEntry.ProtoReflect.Descriptor instead.
 func (*OperatorFeatureEntry) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{596}
+	return file_internal_proto_rawDescGZIP(), []int{602}
 }
 
 func (x *OperatorFeatureEntry) GetFeatureKey() string {
@@ -58694,7 +59089,7 @@ type OperatorFeatureListResponse struct {
 
 func (x *OperatorFeatureListResponse) Reset() {
 	*x = OperatorFeatureListResponse{}
-	mi := &file_internal_proto_msgTypes[597]
+	mi := &file_internal_proto_msgTypes[603]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -58706,7 +59101,7 @@ func (x *OperatorFeatureListResponse) String() string {
 func (*OperatorFeatureListResponse) ProtoMessage() {}
 
 func (x *OperatorFeatureListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[597]
+	mi := &file_internal_proto_msgTypes[603]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58719,7 +59114,7 @@ func (x *OperatorFeatureListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperatorFeatureListResponse.ProtoReflect.Descriptor instead.
 func (*OperatorFeatureListResponse) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{597}
+	return file_internal_proto_rawDescGZIP(), []int{603}
 }
 
 func (x *OperatorFeatureListResponse) GetItems() []*OperatorFeatureEntry {
@@ -58738,7 +59133,7 @@ type ListOperatorFeaturesRpcRequest struct {
 
 func (x *ListOperatorFeaturesRpcRequest) Reset() {
 	*x = ListOperatorFeaturesRpcRequest{}
-	mi := &file_internal_proto_msgTypes[598]
+	mi := &file_internal_proto_msgTypes[604]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -58750,7 +59145,7 @@ func (x *ListOperatorFeaturesRpcRequest) String() string {
 func (*ListOperatorFeaturesRpcRequest) ProtoMessage() {}
 
 func (x *ListOperatorFeaturesRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[598]
+	mi := &file_internal_proto_msgTypes[604]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58763,7 +59158,7 @@ func (x *ListOperatorFeaturesRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOperatorFeaturesRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListOperatorFeaturesRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{598}
+	return file_internal_proto_rawDescGZIP(), []int{604}
 }
 
 func (x *ListOperatorFeaturesRpcRequest) GetContext() *CallContext {
@@ -58783,7 +59178,7 @@ type OperatorFeatureUpsertRequest struct {
 
 func (x *OperatorFeatureUpsertRequest) Reset() {
 	*x = OperatorFeatureUpsertRequest{}
-	mi := &file_internal_proto_msgTypes[599]
+	mi := &file_internal_proto_msgTypes[605]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -58795,7 +59190,7 @@ func (x *OperatorFeatureUpsertRequest) String() string {
 func (*OperatorFeatureUpsertRequest) ProtoMessage() {}
 
 func (x *OperatorFeatureUpsertRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[599]
+	mi := &file_internal_proto_msgTypes[605]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58808,7 +59203,7 @@ func (x *OperatorFeatureUpsertRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperatorFeatureUpsertRequest.ProtoReflect.Descriptor instead.
 func (*OperatorFeatureUpsertRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{599}
+	return file_internal_proto_rawDescGZIP(), []int{605}
 }
 
 func (x *OperatorFeatureUpsertRequest) GetEnabled() bool {
@@ -58836,7 +59231,7 @@ type UpsertOperatorFeatureRpcRequest struct {
 
 func (x *UpsertOperatorFeatureRpcRequest) Reset() {
 	*x = UpsertOperatorFeatureRpcRequest{}
-	mi := &file_internal_proto_msgTypes[600]
+	mi := &file_internal_proto_msgTypes[606]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -58848,7 +59243,7 @@ func (x *UpsertOperatorFeatureRpcRequest) String() string {
 func (*UpsertOperatorFeatureRpcRequest) ProtoMessage() {}
 
 func (x *UpsertOperatorFeatureRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[600]
+	mi := &file_internal_proto_msgTypes[606]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58861,7 +59256,7 @@ func (x *UpsertOperatorFeatureRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertOperatorFeatureRpcRequest.ProtoReflect.Descriptor instead.
 func (*UpsertOperatorFeatureRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{600}
+	return file_internal_proto_rawDescGZIP(), []int{606}
 }
 
 func (x *UpsertOperatorFeatureRpcRequest) GetContext() *CallContext {
@@ -58896,7 +59291,7 @@ type DeleteOperatorFeatureOverrideRpcRequest struct {
 
 func (x *DeleteOperatorFeatureOverrideRpcRequest) Reset() {
 	*x = DeleteOperatorFeatureOverrideRpcRequest{}
-	mi := &file_internal_proto_msgTypes[601]
+	mi := &file_internal_proto_msgTypes[607]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -58908,7 +59303,7 @@ func (x *DeleteOperatorFeatureOverrideRpcRequest) String() string {
 func (*DeleteOperatorFeatureOverrideRpcRequest) ProtoMessage() {}
 
 func (x *DeleteOperatorFeatureOverrideRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[601]
+	mi := &file_internal_proto_msgTypes[607]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58921,7 +59316,7 @@ func (x *DeleteOperatorFeatureOverrideRpcRequest) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use DeleteOperatorFeatureOverrideRpcRequest.ProtoReflect.Descriptor instead.
 func (*DeleteOperatorFeatureOverrideRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{601}
+	return file_internal_proto_rawDescGZIP(), []int{607}
 }
 
 func (x *DeleteOperatorFeatureOverrideRpcRequest) GetContext() *CallContext {
@@ -58956,7 +59351,7 @@ type FeatureUsageEvent struct {
 
 func (x *FeatureUsageEvent) Reset() {
 	*x = FeatureUsageEvent{}
-	mi := &file_internal_proto_msgTypes[602]
+	mi := &file_internal_proto_msgTypes[608]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -58968,7 +59363,7 @@ func (x *FeatureUsageEvent) String() string {
 func (*FeatureUsageEvent) ProtoMessage() {}
 
 func (x *FeatureUsageEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[602]
+	mi := &file_internal_proto_msgTypes[608]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58981,7 +59376,7 @@ func (x *FeatureUsageEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeatureUsageEvent.ProtoReflect.Descriptor instead.
 func (*FeatureUsageEvent) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{602}
+	return file_internal_proto_rawDescGZIP(), []int{608}
 }
 
 func (x *FeatureUsageEvent) GetFeatureKey() string {
@@ -59016,7 +59411,7 @@ type RecordFeatureUsageBatchRpcRequest struct {
 
 func (x *RecordFeatureUsageBatchRpcRequest) Reset() {
 	*x = RecordFeatureUsageBatchRpcRequest{}
-	mi := &file_internal_proto_msgTypes[603]
+	mi := &file_internal_proto_msgTypes[609]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59028,7 +59423,7 @@ func (x *RecordFeatureUsageBatchRpcRequest) String() string {
 func (*RecordFeatureUsageBatchRpcRequest) ProtoMessage() {}
 
 func (x *RecordFeatureUsageBatchRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[603]
+	mi := &file_internal_proto_msgTypes[609]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59041,7 +59436,7 @@ func (x *RecordFeatureUsageBatchRpcRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use RecordFeatureUsageBatchRpcRequest.ProtoReflect.Descriptor instead.
 func (*RecordFeatureUsageBatchRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{603}
+	return file_internal_proto_rawDescGZIP(), []int{609}
 }
 
 func (x *RecordFeatureUsageBatchRpcRequest) GetContext() *CallContext {
@@ -59074,7 +59469,7 @@ type ListPersonalGatewayUsageMonthsRpcRequest struct {
 
 func (x *ListPersonalGatewayUsageMonthsRpcRequest) Reset() {
 	*x = ListPersonalGatewayUsageMonthsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[604]
+	mi := &file_internal_proto_msgTypes[610]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59086,7 +59481,7 @@ func (x *ListPersonalGatewayUsageMonthsRpcRequest) String() string {
 func (*ListPersonalGatewayUsageMonthsRpcRequest) ProtoMessage() {}
 
 func (x *ListPersonalGatewayUsageMonthsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[604]
+	mi := &file_internal_proto_msgTypes[610]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59099,7 +59494,7 @@ func (x *ListPersonalGatewayUsageMonthsRpcRequest) ProtoReflect() protoreflect.M
 
 // Deprecated: Use ListPersonalGatewayUsageMonthsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListPersonalGatewayUsageMonthsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{604}
+	return file_internal_proto_rawDescGZIP(), []int{610}
 }
 
 func (x *ListPersonalGatewayUsageMonthsRpcRequest) GetContext() *CallContext {
@@ -59119,7 +59514,7 @@ type PersonalGatewayUsageMonthsResponse struct {
 
 func (x *PersonalGatewayUsageMonthsResponse) Reset() {
 	*x = PersonalGatewayUsageMonthsResponse{}
-	mi := &file_internal_proto_msgTypes[605]
+	mi := &file_internal_proto_msgTypes[611]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59131,7 +59526,7 @@ func (x *PersonalGatewayUsageMonthsResponse) String() string {
 func (*PersonalGatewayUsageMonthsResponse) ProtoMessage() {}
 
 func (x *PersonalGatewayUsageMonthsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[605]
+	mi := &file_internal_proto_msgTypes[611]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59144,7 +59539,7 @@ func (x *PersonalGatewayUsageMonthsResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use PersonalGatewayUsageMonthsResponse.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayUsageMonthsResponse) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{605}
+	return file_internal_proto_rawDescGZIP(), []int{611}
 }
 
 func (x *PersonalGatewayUsageMonthsResponse) GetCurrentMonth() string {
@@ -59172,7 +59567,7 @@ type ExportPersonalGatewayUsageRpcRequest struct {
 
 func (x *ExportPersonalGatewayUsageRpcRequest) Reset() {
 	*x = ExportPersonalGatewayUsageRpcRequest{}
-	mi := &file_internal_proto_msgTypes[606]
+	mi := &file_internal_proto_msgTypes[612]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59184,7 +59579,7 @@ func (x *ExportPersonalGatewayUsageRpcRequest) String() string {
 func (*ExportPersonalGatewayUsageRpcRequest) ProtoMessage() {}
 
 func (x *ExportPersonalGatewayUsageRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[606]
+	mi := &file_internal_proto_msgTypes[612]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59197,7 +59592,7 @@ func (x *ExportPersonalGatewayUsageRpcRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ExportPersonalGatewayUsageRpcRequest.ProtoReflect.Descriptor instead.
 func (*ExportPersonalGatewayUsageRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{606}
+	return file_internal_proto_rawDescGZIP(), []int{612}
 }
 
 func (x *ExportPersonalGatewayUsageRpcRequest) GetContext() *CallContext {
@@ -59231,7 +59626,7 @@ type GatewayUsageExportChunk struct {
 
 func (x *GatewayUsageExportChunk) Reset() {
 	*x = GatewayUsageExportChunk{}
-	mi := &file_internal_proto_msgTypes[607]
+	mi := &file_internal_proto_msgTypes[613]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59243,7 +59638,7 @@ func (x *GatewayUsageExportChunk) String() string {
 func (*GatewayUsageExportChunk) ProtoMessage() {}
 
 func (x *GatewayUsageExportChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[607]
+	mi := &file_internal_proto_msgTypes[613]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59256,7 +59651,7 @@ func (x *GatewayUsageExportChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GatewayUsageExportChunk.ProtoReflect.Descriptor instead.
 func (*GatewayUsageExportChunk) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{607}
+	return file_internal_proto_rawDescGZIP(), []int{613}
 }
 
 func (x *GatewayUsageExportChunk) GetFilename() string {
@@ -59283,7 +59678,7 @@ type ListOperatorUserUsageMonthsRpcRequest struct {
 
 func (x *ListOperatorUserUsageMonthsRpcRequest) Reset() {
 	*x = ListOperatorUserUsageMonthsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[608]
+	mi := &file_internal_proto_msgTypes[614]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59295,7 +59690,7 @@ func (x *ListOperatorUserUsageMonthsRpcRequest) String() string {
 func (*ListOperatorUserUsageMonthsRpcRequest) ProtoMessage() {}
 
 func (x *ListOperatorUserUsageMonthsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[608]
+	mi := &file_internal_proto_msgTypes[614]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59308,7 +59703,7 @@ func (x *ListOperatorUserUsageMonthsRpcRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ListOperatorUserUsageMonthsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListOperatorUserUsageMonthsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{608}
+	return file_internal_proto_rawDescGZIP(), []int{614}
 }
 
 func (x *ListOperatorUserUsageMonthsRpcRequest) GetContext() *CallContext {
@@ -59337,7 +59732,7 @@ type ExportOperatorUserUsageRpcRequest struct {
 
 func (x *ExportOperatorUserUsageRpcRequest) Reset() {
 	*x = ExportOperatorUserUsageRpcRequest{}
-	mi := &file_internal_proto_msgTypes[609]
+	mi := &file_internal_proto_msgTypes[615]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59349,7 +59744,7 @@ func (x *ExportOperatorUserUsageRpcRequest) String() string {
 func (*ExportOperatorUserUsageRpcRequest) ProtoMessage() {}
 
 func (x *ExportOperatorUserUsageRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[609]
+	mi := &file_internal_proto_msgTypes[615]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59362,7 +59757,7 @@ func (x *ExportOperatorUserUsageRpcRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ExportOperatorUserUsageRpcRequest.ProtoReflect.Descriptor instead.
 func (*ExportOperatorUserUsageRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{609}
+	return file_internal_proto_rawDescGZIP(), []int{615}
 }
 
 func (x *ExportOperatorUserUsageRpcRequest) GetContext() *CallContext {
@@ -59409,7 +59804,7 @@ type PersonalGatewayBalanceHistoryEntry struct {
 
 func (x *PersonalGatewayBalanceHistoryEntry) Reset() {
 	*x = PersonalGatewayBalanceHistoryEntry{}
-	mi := &file_internal_proto_msgTypes[610]
+	mi := &file_internal_proto_msgTypes[616]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59421,7 +59816,7 @@ func (x *PersonalGatewayBalanceHistoryEntry) String() string {
 func (*PersonalGatewayBalanceHistoryEntry) ProtoMessage() {}
 
 func (x *PersonalGatewayBalanceHistoryEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[610]
+	mi := &file_internal_proto_msgTypes[616]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59434,7 +59829,7 @@ func (x *PersonalGatewayBalanceHistoryEntry) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use PersonalGatewayBalanceHistoryEntry.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayBalanceHistoryEntry) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{610}
+	return file_internal_proto_rawDescGZIP(), []int{616}
 }
 
 func (x *PersonalGatewayBalanceHistoryEntry) GetType() string {
@@ -59485,7 +59880,7 @@ type PersonalGatewayBalanceHistoryPage struct {
 
 func (x *PersonalGatewayBalanceHistoryPage) Reset() {
 	*x = PersonalGatewayBalanceHistoryPage{}
-	mi := &file_internal_proto_msgTypes[611]
+	mi := &file_internal_proto_msgTypes[617]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59497,7 +59892,7 @@ func (x *PersonalGatewayBalanceHistoryPage) String() string {
 func (*PersonalGatewayBalanceHistoryPage) ProtoMessage() {}
 
 func (x *PersonalGatewayBalanceHistoryPage) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[611]
+	mi := &file_internal_proto_msgTypes[617]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59510,7 +59905,7 @@ func (x *PersonalGatewayBalanceHistoryPage) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use PersonalGatewayBalanceHistoryPage.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayBalanceHistoryPage) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{611}
+	return file_internal_proto_rawDescGZIP(), []int{617}
 }
 
 func (x *PersonalGatewayBalanceHistoryPage) GetItems() []*PersonalGatewayBalanceHistoryEntry {
@@ -59559,7 +59954,7 @@ type ListPersonalGatewayBalanceHistoryRpcRequest struct {
 
 func (x *ListPersonalGatewayBalanceHistoryRpcRequest) Reset() {
 	*x = ListPersonalGatewayBalanceHistoryRpcRequest{}
-	mi := &file_internal_proto_msgTypes[612]
+	mi := &file_internal_proto_msgTypes[618]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59571,7 +59966,7 @@ func (x *ListPersonalGatewayBalanceHistoryRpcRequest) String() string {
 func (*ListPersonalGatewayBalanceHistoryRpcRequest) ProtoMessage() {}
 
 func (x *ListPersonalGatewayBalanceHistoryRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[612]
+	mi := &file_internal_proto_msgTypes[618]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59584,7 +59979,7 @@ func (x *ListPersonalGatewayBalanceHistoryRpcRequest) ProtoReflect() protoreflec
 
 // Deprecated: Use ListPersonalGatewayBalanceHistoryRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListPersonalGatewayBalanceHistoryRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{612}
+	return file_internal_proto_rawDescGZIP(), []int{618}
 }
 
 func (x *ListPersonalGatewayBalanceHistoryRpcRequest) GetContext() *CallContext {
@@ -59617,7 +60012,7 @@ type GetPersonalGatewayEndpointRpcRequest struct {
 
 func (x *GetPersonalGatewayEndpointRpcRequest) Reset() {
 	*x = GetPersonalGatewayEndpointRpcRequest{}
-	mi := &file_internal_proto_msgTypes[613]
+	mi := &file_internal_proto_msgTypes[619]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59629,7 +60024,7 @@ func (x *GetPersonalGatewayEndpointRpcRequest) String() string {
 func (*GetPersonalGatewayEndpointRpcRequest) ProtoMessage() {}
 
 func (x *GetPersonalGatewayEndpointRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[613]
+	mi := &file_internal_proto_msgTypes[619]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59642,7 +60037,7 @@ func (x *GetPersonalGatewayEndpointRpcRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use GetPersonalGatewayEndpointRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetPersonalGatewayEndpointRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{613}
+	return file_internal_proto_rawDescGZIP(), []int{619}
 }
 
 func (x *GetPersonalGatewayEndpointRpcRequest) GetContext() *CallContext {
@@ -59663,7 +60058,7 @@ type PersonalGatewayEndpoint struct {
 
 func (x *PersonalGatewayEndpoint) Reset() {
 	*x = PersonalGatewayEndpoint{}
-	mi := &file_internal_proto_msgTypes[614]
+	mi := &file_internal_proto_msgTypes[620]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59675,7 +60070,7 @@ func (x *PersonalGatewayEndpoint) String() string {
 func (*PersonalGatewayEndpoint) ProtoMessage() {}
 
 func (x *PersonalGatewayEndpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[614]
+	mi := &file_internal_proto_msgTypes[620]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59688,7 +60083,7 @@ func (x *PersonalGatewayEndpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonalGatewayEndpoint.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayEndpoint) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{614}
+	return file_internal_proto_rawDescGZIP(), []int{620}
 }
 
 func (x *PersonalGatewayEndpoint) GetBaseUrl() string {
@@ -59713,7 +60108,7 @@ type PersonalGatewayKeySecret struct {
 
 func (x *PersonalGatewayKeySecret) Reset() {
 	*x = PersonalGatewayKeySecret{}
-	mi := &file_internal_proto_msgTypes[615]
+	mi := &file_internal_proto_msgTypes[621]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59725,7 +60120,7 @@ func (x *PersonalGatewayKeySecret) String() string {
 func (*PersonalGatewayKeySecret) ProtoMessage() {}
 
 func (x *PersonalGatewayKeySecret) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[615]
+	mi := &file_internal_proto_msgTypes[621]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59738,7 +60133,7 @@ func (x *PersonalGatewayKeySecret) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonalGatewayKeySecret.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayKeySecret) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{615}
+	return file_internal_proto_rawDescGZIP(), []int{621}
 }
 
 func (x *PersonalGatewayKeySecret) GetKey() *PersonalGatewayKey {
@@ -59767,7 +60162,7 @@ type PersonalGatewayKeyStringList struct {
 
 func (x *PersonalGatewayKeyStringList) Reset() {
 	*x = PersonalGatewayKeyStringList{}
-	mi := &file_internal_proto_msgTypes[616]
+	mi := &file_internal_proto_msgTypes[622]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59779,7 +60174,7 @@ func (x *PersonalGatewayKeyStringList) String() string {
 func (*PersonalGatewayKeyStringList) ProtoMessage() {}
 
 func (x *PersonalGatewayKeyStringList) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[616]
+	mi := &file_internal_proto_msgTypes[622]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59792,7 +60187,7 @@ func (x *PersonalGatewayKeyStringList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonalGatewayKeyStringList.ProtoReflect.Descriptor instead.
 func (*PersonalGatewayKeyStringList) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{616}
+	return file_internal_proto_rawDescGZIP(), []int{622}
 }
 
 func (x *PersonalGatewayKeyStringList) GetValues() []string {
@@ -59819,7 +60214,7 @@ type CreatePersonalGatewayKeyRequest struct {
 
 func (x *CreatePersonalGatewayKeyRequest) Reset() {
 	*x = CreatePersonalGatewayKeyRequest{}
-	mi := &file_internal_proto_msgTypes[617]
+	mi := &file_internal_proto_msgTypes[623]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59831,7 +60226,7 @@ func (x *CreatePersonalGatewayKeyRequest) String() string {
 func (*CreatePersonalGatewayKeyRequest) ProtoMessage() {}
 
 func (x *CreatePersonalGatewayKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[617]
+	mi := &file_internal_proto_msgTypes[623]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59844,7 +60239,7 @@ func (x *CreatePersonalGatewayKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePersonalGatewayKeyRequest.ProtoReflect.Descriptor instead.
 func (*CreatePersonalGatewayKeyRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{617}
+	return file_internal_proto_rawDescGZIP(), []int{623}
 }
 
 func (x *CreatePersonalGatewayKeyRequest) GetName() string {
@@ -59935,7 +60330,7 @@ type UpdatePersonalGatewayKeyRequest struct {
 
 func (x *UpdatePersonalGatewayKeyRequest) Reset() {
 	*x = UpdatePersonalGatewayKeyRequest{}
-	mi := &file_internal_proto_msgTypes[618]
+	mi := &file_internal_proto_msgTypes[624]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -59947,7 +60342,7 @@ func (x *UpdatePersonalGatewayKeyRequest) String() string {
 func (*UpdatePersonalGatewayKeyRequest) ProtoMessage() {}
 
 func (x *UpdatePersonalGatewayKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[618]
+	mi := &file_internal_proto_msgTypes[624]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59960,7 +60355,7 @@ func (x *UpdatePersonalGatewayKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePersonalGatewayKeyRequest.ProtoReflect.Descriptor instead.
 func (*UpdatePersonalGatewayKeyRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{618}
+	return file_internal_proto_rawDescGZIP(), []int{624}
 }
 
 func (x *UpdatePersonalGatewayKeyRequest) GetName() string {
@@ -60064,7 +60459,7 @@ type CreatePersonalGatewayKeyRpcRequest struct {
 
 func (x *CreatePersonalGatewayKeyRpcRequest) Reset() {
 	*x = CreatePersonalGatewayKeyRpcRequest{}
-	mi := &file_internal_proto_msgTypes[619]
+	mi := &file_internal_proto_msgTypes[625]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60076,7 +60471,7 @@ func (x *CreatePersonalGatewayKeyRpcRequest) String() string {
 func (*CreatePersonalGatewayKeyRpcRequest) ProtoMessage() {}
 
 func (x *CreatePersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[619]
+	mi := &file_internal_proto_msgTypes[625]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60089,7 +60484,7 @@ func (x *CreatePersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CreatePersonalGatewayKeyRpcRequest.ProtoReflect.Descriptor instead.
 func (*CreatePersonalGatewayKeyRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{619}
+	return file_internal_proto_rawDescGZIP(), []int{625}
 }
 
 func (x *CreatePersonalGatewayKeyRpcRequest) GetContext() *CallContext {
@@ -60117,7 +60512,7 @@ type UpdatePersonalGatewayKeyRpcRequest struct {
 
 func (x *UpdatePersonalGatewayKeyRpcRequest) Reset() {
 	*x = UpdatePersonalGatewayKeyRpcRequest{}
-	mi := &file_internal_proto_msgTypes[620]
+	mi := &file_internal_proto_msgTypes[626]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60129,7 +60524,7 @@ func (x *UpdatePersonalGatewayKeyRpcRequest) String() string {
 func (*UpdatePersonalGatewayKeyRpcRequest) ProtoMessage() {}
 
 func (x *UpdatePersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[620]
+	mi := &file_internal_proto_msgTypes[626]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60142,7 +60537,7 @@ func (x *UpdatePersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use UpdatePersonalGatewayKeyRpcRequest.ProtoReflect.Descriptor instead.
 func (*UpdatePersonalGatewayKeyRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{620}
+	return file_internal_proto_rawDescGZIP(), []int{626}
 }
 
 func (x *UpdatePersonalGatewayKeyRpcRequest) GetContext() *CallContext {
@@ -60176,7 +60571,7 @@ type RevealPersonalGatewayKeyRpcRequest struct {
 
 func (x *RevealPersonalGatewayKeyRpcRequest) Reset() {
 	*x = RevealPersonalGatewayKeyRpcRequest{}
-	mi := &file_internal_proto_msgTypes[621]
+	mi := &file_internal_proto_msgTypes[627]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60188,7 +60583,7 @@ func (x *RevealPersonalGatewayKeyRpcRequest) String() string {
 func (*RevealPersonalGatewayKeyRpcRequest) ProtoMessage() {}
 
 func (x *RevealPersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[621]
+	mi := &file_internal_proto_msgTypes[627]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60201,7 +60596,7 @@ func (x *RevealPersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RevealPersonalGatewayKeyRpcRequest.ProtoReflect.Descriptor instead.
 func (*RevealPersonalGatewayKeyRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{621}
+	return file_internal_proto_rawDescGZIP(), []int{627}
 }
 
 func (x *RevealPersonalGatewayKeyRpcRequest) GetContext() *CallContext {
@@ -60228,7 +60623,7 @@ type RevokePersonalGatewayKeyRpcRequest struct {
 
 func (x *RevokePersonalGatewayKeyRpcRequest) Reset() {
 	*x = RevokePersonalGatewayKeyRpcRequest{}
-	mi := &file_internal_proto_msgTypes[622]
+	mi := &file_internal_proto_msgTypes[628]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60240,7 +60635,7 @@ func (x *RevokePersonalGatewayKeyRpcRequest) String() string {
 func (*RevokePersonalGatewayKeyRpcRequest) ProtoMessage() {}
 
 func (x *RevokePersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[622]
+	mi := &file_internal_proto_msgTypes[628]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60253,7 +60648,7 @@ func (x *RevokePersonalGatewayKeyRpcRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RevokePersonalGatewayKeyRpcRequest.ProtoReflect.Descriptor instead.
 func (*RevokePersonalGatewayKeyRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{622}
+	return file_internal_proto_rawDescGZIP(), []int{628}
 }
 
 func (x *RevokePersonalGatewayKeyRpcRequest) GetContext() *CallContext {
@@ -60288,7 +60683,7 @@ type AgentCredential struct {
 
 func (x *AgentCredential) Reset() {
 	*x = AgentCredential{}
-	mi := &file_internal_proto_msgTypes[623]
+	mi := &file_internal_proto_msgTypes[629]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60300,7 +60695,7 @@ func (x *AgentCredential) String() string {
 func (*AgentCredential) ProtoMessage() {}
 
 func (x *AgentCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[623]
+	mi := &file_internal_proto_msgTypes[629]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60313,7 +60708,7 @@ func (x *AgentCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentCredential.ProtoReflect.Descriptor instead.
 func (*AgentCredential) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{623}
+	return file_internal_proto_rawDescGZIP(), []int{629}
 }
 
 func (x *AgentCredential) GetId() string {
@@ -60375,7 +60770,7 @@ type IssueAgentCredentialRpcRequest struct {
 
 func (x *IssueAgentCredentialRpcRequest) Reset() {
 	*x = IssueAgentCredentialRpcRequest{}
-	mi := &file_internal_proto_msgTypes[624]
+	mi := &file_internal_proto_msgTypes[630]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60387,7 +60782,7 @@ func (x *IssueAgentCredentialRpcRequest) String() string {
 func (*IssueAgentCredentialRpcRequest) ProtoMessage() {}
 
 func (x *IssueAgentCredentialRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[624]
+	mi := &file_internal_proto_msgTypes[630]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60400,7 +60795,7 @@ func (x *IssueAgentCredentialRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueAgentCredentialRpcRequest.ProtoReflect.Descriptor instead.
 func (*IssueAgentCredentialRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{624}
+	return file_internal_proto_rawDescGZIP(), []int{630}
 }
 
 func (x *IssueAgentCredentialRpcRequest) GetContext() *CallContext {
@@ -60427,7 +60822,7 @@ type IssuedAgentCredential struct {
 
 func (x *IssuedAgentCredential) Reset() {
 	*x = IssuedAgentCredential{}
-	mi := &file_internal_proto_msgTypes[625]
+	mi := &file_internal_proto_msgTypes[631]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60439,7 +60834,7 @@ func (x *IssuedAgentCredential) String() string {
 func (*IssuedAgentCredential) ProtoMessage() {}
 
 func (x *IssuedAgentCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[625]
+	mi := &file_internal_proto_msgTypes[631]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60452,7 +60847,7 @@ func (x *IssuedAgentCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssuedAgentCredential.ProtoReflect.Descriptor instead.
 func (*IssuedAgentCredential) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{625}
+	return file_internal_proto_rawDescGZIP(), []int{631}
 }
 
 func (x *IssuedAgentCredential) GetMetadata() *AgentCredential {
@@ -60479,7 +60874,7 @@ type ResolveAgentCredentialRequest struct {
 
 func (x *ResolveAgentCredentialRequest) Reset() {
 	*x = ResolveAgentCredentialRequest{}
-	mi := &file_internal_proto_msgTypes[626]
+	mi := &file_internal_proto_msgTypes[632]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60491,7 +60886,7 @@ func (x *ResolveAgentCredentialRequest) String() string {
 func (*ResolveAgentCredentialRequest) ProtoMessage() {}
 
 func (x *ResolveAgentCredentialRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[626]
+	mi := &file_internal_proto_msgTypes[632]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60504,7 +60899,7 @@ func (x *ResolveAgentCredentialRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveAgentCredentialRequest.ProtoReflect.Descriptor instead.
 func (*ResolveAgentCredentialRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{626}
+	return file_internal_proto_rawDescGZIP(), []int{632}
 }
 
 func (x *ResolveAgentCredentialRequest) GetCredential() string {
@@ -60534,7 +60929,7 @@ type ResolvedAgentCredential struct {
 
 func (x *ResolvedAgentCredential) Reset() {
 	*x = ResolvedAgentCredential{}
-	mi := &file_internal_proto_msgTypes[627]
+	mi := &file_internal_proto_msgTypes[633]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60546,7 +60941,7 @@ func (x *ResolvedAgentCredential) String() string {
 func (*ResolvedAgentCredential) ProtoMessage() {}
 
 func (x *ResolvedAgentCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[627]
+	mi := &file_internal_proto_msgTypes[633]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60559,7 +60954,7 @@ func (x *ResolvedAgentCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolvedAgentCredential.ProtoReflect.Descriptor instead.
 func (*ResolvedAgentCredential) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{627}
+	return file_internal_proto_rawDescGZIP(), []int{633}
 }
 
 func (x *ResolvedAgentCredential) GetSessionReference() string {
@@ -60592,7 +60987,7 @@ type ListAgentCredentialsRpcRequest struct {
 
 func (x *ListAgentCredentialsRpcRequest) Reset() {
 	*x = ListAgentCredentialsRpcRequest{}
-	mi := &file_internal_proto_msgTypes[628]
+	mi := &file_internal_proto_msgTypes[634]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60604,7 +60999,7 @@ func (x *ListAgentCredentialsRpcRequest) String() string {
 func (*ListAgentCredentialsRpcRequest) ProtoMessage() {}
 
 func (x *ListAgentCredentialsRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[628]
+	mi := &file_internal_proto_msgTypes[634]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60617,7 +61012,7 @@ func (x *ListAgentCredentialsRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentCredentialsRpcRequest.ProtoReflect.Descriptor instead.
 func (*ListAgentCredentialsRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{628}
+	return file_internal_proto_rawDescGZIP(), []int{634}
 }
 
 func (x *ListAgentCredentialsRpcRequest) GetContext() *CallContext {
@@ -60636,7 +61031,7 @@ type AgentCredentialPage struct {
 
 func (x *AgentCredentialPage) Reset() {
 	*x = AgentCredentialPage{}
-	mi := &file_internal_proto_msgTypes[629]
+	mi := &file_internal_proto_msgTypes[635]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60648,7 +61043,7 @@ func (x *AgentCredentialPage) String() string {
 func (*AgentCredentialPage) ProtoMessage() {}
 
 func (x *AgentCredentialPage) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[629]
+	mi := &file_internal_proto_msgTypes[635]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60661,7 +61056,7 @@ func (x *AgentCredentialPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentCredentialPage.ProtoReflect.Descriptor instead.
 func (*AgentCredentialPage) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{629}
+	return file_internal_proto_rawDescGZIP(), []int{635}
 }
 
 func (x *AgentCredentialPage) GetItems() []*AgentCredential {
@@ -60681,7 +61076,7 @@ type RevokeAgentCredentialRpcRequest struct {
 
 func (x *RevokeAgentCredentialRpcRequest) Reset() {
 	*x = RevokeAgentCredentialRpcRequest{}
-	mi := &file_internal_proto_msgTypes[630]
+	mi := &file_internal_proto_msgTypes[636]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60693,7 +61088,7 @@ func (x *RevokeAgentCredentialRpcRequest) String() string {
 func (*RevokeAgentCredentialRpcRequest) ProtoMessage() {}
 
 func (x *RevokeAgentCredentialRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[630]
+	mi := &file_internal_proto_msgTypes[636]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60706,7 +61101,7 @@ func (x *RevokeAgentCredentialRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeAgentCredentialRpcRequest.ProtoReflect.Descriptor instead.
 func (*RevokeAgentCredentialRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{630}
+	return file_internal_proto_rawDescGZIP(), []int{636}
 }
 
 func (x *RevokeAgentCredentialRpcRequest) GetContext() *CallContext {
@@ -60736,7 +61131,7 @@ type GetTenantWalletRpcRequest struct {
 
 func (x *GetTenantWalletRpcRequest) Reset() {
 	*x = GetTenantWalletRpcRequest{}
-	mi := &file_internal_proto_msgTypes[631]
+	mi := &file_internal_proto_msgTypes[637]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60748,7 +61143,7 @@ func (x *GetTenantWalletRpcRequest) String() string {
 func (*GetTenantWalletRpcRequest) ProtoMessage() {}
 
 func (x *GetTenantWalletRpcRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[631]
+	mi := &file_internal_proto_msgTypes[637]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60761,7 +61156,7 @@ func (x *GetTenantWalletRpcRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTenantWalletRpcRequest.ProtoReflect.Descriptor instead.
 func (*GetTenantWalletRpcRequest) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{631}
+	return file_internal_proto_rawDescGZIP(), []int{637}
 }
 
 func (x *GetTenantWalletRpcRequest) GetContext() *CallContext {
@@ -60781,7 +61176,7 @@ type ServerlessCapacityZone struct {
 
 func (x *ServerlessCapacityZone) Reset() {
 	*x = ServerlessCapacityZone{}
-	mi := &file_internal_proto_msgTypes[632]
+	mi := &file_internal_proto_msgTypes[638]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60793,7 +61188,7 @@ func (x *ServerlessCapacityZone) String() string {
 func (*ServerlessCapacityZone) ProtoMessage() {}
 
 func (x *ServerlessCapacityZone) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[632]
+	mi := &file_internal_proto_msgTypes[638]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60806,7 +61201,7 @@ func (x *ServerlessCapacityZone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerlessCapacityZone.ProtoReflect.Descriptor instead.
 func (*ServerlessCapacityZone) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{632}
+	return file_internal_proto_rawDescGZIP(), []int{638}
 }
 
 func (x *ServerlessCapacityZone) GetZone() string {
@@ -60838,7 +61233,7 @@ type ServerlessCapacityPreflight struct {
 
 func (x *ServerlessCapacityPreflight) Reset() {
 	*x = ServerlessCapacityPreflight{}
-	mi := &file_internal_proto_msgTypes[633]
+	mi := &file_internal_proto_msgTypes[639]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60850,7 +61245,7 @@ func (x *ServerlessCapacityPreflight) String() string {
 func (*ServerlessCapacityPreflight) ProtoMessage() {}
 
 func (x *ServerlessCapacityPreflight) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[633]
+	mi := &file_internal_proto_msgTypes[639]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60863,7 +61258,7 @@ func (x *ServerlessCapacityPreflight) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerlessCapacityPreflight.ProtoReflect.Descriptor instead.
 func (*ServerlessCapacityPreflight) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{633}
+	return file_internal_proto_rawDescGZIP(), []int{639}
 }
 
 func (x *ServerlessCapacityPreflight) GetStage() ServerlessCapacityPreflightStageEnum {
@@ -60932,7 +61327,7 @@ type ServerlessStopSettlement struct {
 
 func (x *ServerlessStopSettlement) Reset() {
 	*x = ServerlessStopSettlement{}
-	mi := &file_internal_proto_msgTypes[634]
+	mi := &file_internal_proto_msgTypes[640]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60944,7 +61339,7 @@ func (x *ServerlessStopSettlement) String() string {
 func (*ServerlessStopSettlement) ProtoMessage() {}
 
 func (x *ServerlessStopSettlement) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_proto_msgTypes[634]
+	mi := &file_internal_proto_msgTypes[640]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60957,7 +61352,7 @@ func (x *ServerlessStopSettlement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerlessStopSettlement.ProtoReflect.Descriptor instead.
 func (*ServerlessStopSettlement) Descriptor() ([]byte, []int) {
-	return file_internal_proto_rawDescGZIP(), []int{634}
+	return file_internal_proto_rawDescGZIP(), []int{640}
 }
 
 func (x *ServerlessStopSettlement) GetPeriodStart() *timestamppb.Timestamp {
@@ -63431,7 +63826,7 @@ const file_internal_proto_rawDesc = "" +
 	"\x1e_usage_30d_host_online_secondsB\x0f\n" +
 	"\r_last_used_at\"Y\n" +
 	"\x16ServiceEntitlementList\x12?\n" +
-	"\x05items\x18\x01 \x03(\v2).opl.cloud.api.ServiceEntitlementReadbackR\x05items\"\xb7\x05\n" +
+	"\x05items\x18\x01 \x03(\v2).opl.cloud.api.ServiceEntitlementReadbackR\x05items\"\xe7\x05\n" +
 	"\x1bServiceCatalogEntryReadback\x12\x1d\n" +
 	"\n" +
 	"service_id\x18\x01 \x01(\tR\tserviceId\x12!\n" +
@@ -63454,8 +63849,43 @@ const file_internal_proto_rawDesc = "" +
 	"\n" +
 	"updated_by\x18\x10 \x01(\tR\tupdatedBy\x12>\n" +
 	"\n" +
-	"updated_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\tupdatedAt\x88\x01\x01B\r\n" +
-	"\v_updated_at\"\x7f\n" +
+	"updated_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\tupdatedAt\x88\x01\x01\x12.\n" +
+	"\x13has_telemetry_token\x18\x12 \x01(\bR\x11hasTelemetryTokenB\r\n" +
+	"\v_updated_at\"<\n" +
+	"\"RotateServiceTelemetryTokenRequest\x12\x16\n" +
+	"\x06reason\x18\x01 \x01(\tR\x06reason\"\xc3\x01\n" +
+	"%RotateServiceTelemetryTokenRpcRequest\x124\n" +
+	"\acontext\x18\x01 \x01(\v2\x1a.opl.cloud.api.CallContextR\acontext\x12\x1d\n" +
+	"\n" +
+	"service_id\x18\x02 \x01(\tR\tserviceId\x12E\n" +
+	"\x04body\x18\x03 \x01(\v21.opl.cloud.api.RotateServiceTelemetryTokenRequestR\x04body\"\xf7\x01\n" +
+	"\"RotateServiceTelemetryTokenCommand\x12!\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12@\n" +
+	"\x05entry\x18\x03 \x01(\v2*.opl.cloud.api.ServiceCatalogEntryReadbackR\x05entry\x129\n" +
+	"\x16issued_telemetry_token\x18\x04 \x01(\tH\x00R\x14issuedTelemetryToken\x88\x01\x01B\x19\n" +
+	"\x17_issued_telemetry_token\"\x95\x02\n" +
+	"\x1bCompanionServiceUsageRecord\x12\x19\n" +
+	"\bactor_id\x18\x01 \x01(\tR\aactorId\x12#\n" +
+	"\rsession_count\x18\x02 \x01(\x03R\fsessionCount\x122\n" +
+	"\x15client_active_seconds\x18\x03 \x01(\x03R\x13clientActiveSeconds\x12.\n" +
+	"\x13host_online_seconds\x18\x04 \x01(\x03R\x11hostOnlineSeconds\x12A\n" +
+	"\flast_used_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\n" +
+	"lastUsedAt\x88\x01\x01B\x0f\n" +
+	"\r_last_used_at\"\xd0\x02\n" +
+	"+IngestCompanionServiceUsageReportRpcRequest\x12!\n" +
+	"\fbearer_token\x18\x01 \x01(\tR\vbearerToken\x12\x1d\n" +
+	"\n" +
+	"service_id\x18\x02 \x01(\tR\tserviceId\x12\x1f\n" +
+	"\vreporter_id\x18\x03 \x01(\tR\n" +
+	"reporterId\x12=\n" +
+	"\fwindow_start\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\vwindowStart\x129\n" +
+	"\n" +
+	"window_end\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\twindowEnd\x12D\n" +
+	"\arecords\x18\x06 \x03(\v2*.opl.cloud.api.CompanionServiceUsageRecordR\arecords\"e\n" +
+	"#CompanionServiceUsageReportResponse\x12\x1a\n" +
+	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\"\n" +
+	"\fdeduplicated\x18\x02 \x01(\bR\fdeduplicated\"\x7f\n" +
 	"\x1cListServiceCatalogRpcRequest\x124\n" +
 	"\acontext\x18\x01 \x01(\v2\x1a.opl.cloud.api.CallContextR\acontext\x12)\n" +
 	"\x10include_disabled\x18\x02 \x01(\bR\x0fincludeDisabled\"V\n" +
@@ -66318,7 +66748,7 @@ const file_internal_proto_rawDesc = "" +
 	"\x1bOPERATION_OWNER_ENUM_FABRIC\x10\x06\x12 \n" +
 	"\x1cOPERATION_OWNER_ENUM_GATEWAY\x10\a\x12)\n" +
 	"%OPERATION_OWNER_ENUM_RESOURCE_CATALOG\x10\b\x12\x1e\n" +
-	"\x1aOPERATION_OWNER_ENUM_SERVE\x10\t*\xbdg\n" +
+	"\x1aOPERATION_OWNER_ENUM_SERVE\x10\t*\x81h\n" +
 	"\x17AuthorizationActionEnum\x12)\n" +
 	"%AUTHORIZATION_ACTION_ENUM_UNSPECIFIED\x10\x00\x12.\n" +
 	"*AUTHORIZATION_ACTION_ENUM_ACCEPTINVITATION\x10\x01\x12.\n" +
@@ -66574,7 +67004,8 @@ const file_internal_proto_rawDesc = "" +
 	"0AUTHORIZATION_ACTION_ENUM_UPSERTCLIENTPUSHDEVICE\x10\xfb\x01\x125\n" +
 	"0AUTHORIZATION_ACTION_ENUM_DELETECLIENTPUSHDEVICE\x10\xfc\x01\x12>\n" +
 	"9AUTHORIZATION_ACTION_ENUM_GETOPERATORSERVICESUSAGESUMMARY\x10\xfd\x01\x12<\n" +
-	"7AUTHORIZATION_ACTION_ENUM_LISTOPERATORSERVICEUSAGEUSERS\x10\xfe\x01\"\x06\b\xec\x01\x10\xec\x01*\x99\x03\n" +
+	"7AUTHORIZATION_ACTION_ENUM_LISTOPERATORSERVICEUSAGEUSERS\x10\xfe\x01\x12B\n" +
+	"=AUTHORIZATION_ACTION_ENUM_ROTATEOPERATORSERVICETELEMETRYTOKEN\x10\xff\x01\"\x06\b\xec\x01\x10\xec\x01*\x99\x03\n" +
 	"\x13ServiceIdentityEnum\x12%\n" +
 	"!SERVICE_IDENTITY_ENUM_UNSPECIFIED\x10\x00\x12%\n" +
 	"!SERVICE_IDENTITY_ENUM_CONSOLE_BFF\x10\x01\x12$\n" +
@@ -67365,7 +67796,7 @@ const file_internal_proto_rawDesc = "" +
 	"(PERSONAL_GATEWAY_KEY_KIND_ENUM_WORKSPACE\x10\x02*\xa1\x01\n" +
 	"$ServerlessCapacityPreflightStageEnum\x128\n" +
 	"4SERVERLESS_CAPACITY_PREFLIGHT_STAGE_ENUM_UNSPECIFIED\x10\x00\x12?\n" +
-	";SERVERLESS_CAPACITY_PREFLIGHT_STAGE_ENUM_RESOURCE_PREFLIGHT\x10\x012\xc3D\n" +
+	";SERVERLESS_CAPACITY_PREFLIGHT_STAGE_ENUM_RESOURCE_PREFLIGHT\x10\x012\xe2F\n" +
 	"\x14TenantProductService\x12X\n" +
 	"\x0fGetLoginContext\x12(.opl.cloud.api.GetLoginContextRpcRequest\x1a\x1b.opl.cloud.api.LoginContext\x12?\n" +
 	"\x05Login\x12\x1e.opl.cloud.api.LoginRpcRequest\x1a\x16.opl.cloud.api.Session\x12I\n" +
@@ -67442,7 +67873,9 @@ const file_internal_proto_rawDesc = "" +
 	"\x1fGetOperatorServicesUsageSummary\x128.opl.cloud.api.GetOperatorServicesUsageSummaryRpcRequest\x1a3.opl.cloud.api.OperatorServicesUsageSummaryResponse\x12\x85\x01\n" +
 	"\x1dListOperatorServiceUsageUsers\x126.opl.cloud.api.ListOperatorServiceUsageUsersRpcRequest\x1a,.opl.cloud.api.OperatorServiceUsageUsersPage\x12Z\n" +
 	"\x0fListOIDCClients\x12(.opl.cloud.api.ListOIDCClientsRpcRequest\x1a\x1d.opl.cloud.api.OIDCClientList\x12e\n" +
-	"\x10UpsertOIDCClient\x12).opl.cloud.api.UpsertOIDCClientRpcRequest\x1a&.opl.cloud.api.UpsertOIDCClientCommand\x12q\n" +
+	"\x10UpsertOIDCClient\x12).opl.cloud.api.UpsertOIDCClientRpcRequest\x1a&.opl.cloud.api.UpsertOIDCClientCommand\x12\x86\x01\n" +
+	"\x1bRotateServiceTelemetryToken\x124.opl.cloud.api.RotateServiceTelemetryTokenRpcRequest\x1a1.opl.cloud.api.RotateServiceTelemetryTokenCommand\x12\x93\x01\n" +
+	"!IngestCompanionServiceUsageReport\x12:.opl.cloud.api.IngestCompanionServiceUsageReportRpcRequest\x1a2.opl.cloud.api.CompanionServiceUsageReportResponse\x12q\n" +
 	"\x16RotateOIDCClientSecret\x12/.opl.cloud.api.RotateOIDCClientSecretRpcRequest\x1a&.opl.cloud.api.UpsertOIDCClientCommand\x12e\n" +
 	"\x10DeleteOIDCClient\x12).opl.cloud.api.DeleteOIDCClientRpcRequest\x1a&.opl.cloud.api.DeleteOIDCClientCommand\x12l\n" +
 	"\x12RegisterOIDCClient\x12+.opl.cloud.api.RegisterOIDCClientRpcRequest\x1a).opl.cloud.api.RegisterOIDCClientResponse\x12i\n" +
@@ -67712,7 +68145,7 @@ func file_internal_proto_rawDescGZIP() []byte {
 }
 
 var file_internal_proto_enumTypes = make([]protoimpl.EnumInfo, 196)
-var file_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 637)
+var file_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 643)
 var file_internal_proto_goTypes = []any{
 	(ProvisionAccountRequestAdmissionEnum)(0), // 0: opl.cloud.api.ProvisionAccountRequestAdmissionEnum
 	(Observation)(0),                                         // 1: opl.cloud.api.Observation
@@ -68216,344 +68649,350 @@ var file_internal_proto_goTypes = []any{
 	(*ServiceEntitlementReadback)(nil),                       // 499: opl.cloud.api.ServiceEntitlementReadback
 	(*ServiceEntitlementList)(nil),                           // 500: opl.cloud.api.ServiceEntitlementList
 	(*ServiceCatalogEntryReadback)(nil),                      // 501: opl.cloud.api.ServiceCatalogEntryReadback
-	(*ListServiceCatalogRpcRequest)(nil),                     // 502: opl.cloud.api.ListServiceCatalogRpcRequest
-	(*ServiceCatalogList)(nil),                               // 503: opl.cloud.api.ServiceCatalogList
-	(*UpsertServiceCatalogEntryRequest)(nil),                 // 504: opl.cloud.api.UpsertServiceCatalogEntryRequest
-	(*UpsertServiceCatalogEntryRpcRequest)(nil),              // 505: opl.cloud.api.UpsertServiceCatalogEntryRpcRequest
-	(*ServiceCatalogEntryCommand)(nil),                       // 506: opl.cloud.api.ServiceCatalogEntryCommand
-	(*DeleteServiceCatalogEntryRequest)(nil),                 // 507: opl.cloud.api.DeleteServiceCatalogEntryRequest
-	(*GetOperatorServicesUsageSummaryRpcRequest)(nil),        // 508: opl.cloud.api.GetOperatorServicesUsageSummaryRpcRequest
-	(*OperatorServiceUsageSummaryItem)(nil),                  // 509: opl.cloud.api.OperatorServiceUsageSummaryItem
-	(*OperatorServicesUsageSummaryResponse)(nil),             // 510: opl.cloud.api.OperatorServicesUsageSummaryResponse
-	(*ListOperatorServiceUsageUsersRpcRequest)(nil),          // 511: opl.cloud.api.ListOperatorServiceUsageUsersRpcRequest
-	(*OperatorServiceUsageUserItem)(nil),                     // 512: opl.cloud.api.OperatorServiceUsageUserItem
-	(*OperatorServiceUsageUsersPage)(nil),                    // 513: opl.cloud.api.OperatorServiceUsageUsersPage
-	(*DeleteServiceCatalogEntryRpcRequest)(nil),              // 514: opl.cloud.api.DeleteServiceCatalogEntryRpcRequest
-	(*DeleteServiceCatalogEntryCommand)(nil),                 // 515: opl.cloud.api.DeleteServiceCatalogEntryCommand
-	(*OIDCClientReadback)(nil),                               // 516: opl.cloud.api.OIDCClientReadback
-	(*ListOIDCClientsRpcRequest)(nil),                        // 517: opl.cloud.api.ListOIDCClientsRpcRequest
-	(*OIDCClientList)(nil),                                   // 518: opl.cloud.api.OIDCClientList
-	(*UpsertOIDCClientRequest)(nil),                          // 519: opl.cloud.api.UpsertOIDCClientRequest
-	(*UpsertOIDCClientRpcRequest)(nil),                       // 520: opl.cloud.api.UpsertOIDCClientRpcRequest
-	(*UpsertOIDCClientCommand)(nil),                          // 521: opl.cloud.api.UpsertOIDCClientCommand
-	(*RotateOIDCClientSecretRequest)(nil),                    // 522: opl.cloud.api.RotateOIDCClientSecretRequest
-	(*RotateOIDCClientSecretRpcRequest)(nil),                 // 523: opl.cloud.api.RotateOIDCClientSecretRpcRequest
-	(*DeleteOIDCClientRequest)(nil),                          // 524: opl.cloud.api.DeleteOIDCClientRequest
-	(*DeleteOIDCClientRpcRequest)(nil),                       // 525: opl.cloud.api.DeleteOIDCClientRpcRequest
-	(*DeleteOIDCClientCommand)(nil),                          // 526: opl.cloud.api.DeleteOIDCClientCommand
-	(*RegisterOIDCClientRpcRequest)(nil),                     // 527: opl.cloud.api.RegisterOIDCClientRpcRequest
-	(*RegisterOIDCClientResponse)(nil),                       // 528: opl.cloud.api.RegisterOIDCClientResponse
-	(*SetPlatformAdminRequest)(nil),                          // 529: opl.cloud.api.SetPlatformAdminRequest
-	(*SetPlatformAdminRpcRequest)(nil),                       // 530: opl.cloud.api.SetPlatformAdminRpcRequest
-	(*PlatformAdminCommand)(nil),                             // 531: opl.cloud.api.PlatformAdminCommand
-	(*ListOperatorAccountsRpcRequest)(nil),                   // 532: opl.cloud.api.ListOperatorAccountsRpcRequest
-	(*OperatorGatewayPlatformUsage)(nil),                     // 533: opl.cloud.api.OperatorGatewayPlatformUsage
-	(*OperatorPackageEntitlement)(nil),                       // 534: opl.cloud.api.OperatorPackageEntitlement
-	(*OperatorGatewayAccount)(nil),                           // 535: opl.cloud.api.OperatorGatewayAccount
-	(*OperatorAccountSegmentSummary)(nil),                    // 536: opl.cloud.api.OperatorAccountSegmentSummary
-	(*OperatorGatewayAccountPage)(nil),                       // 537: opl.cloud.api.OperatorGatewayAccountPage
-	(*SetAccountClassificationRequest)(nil),                  // 538: opl.cloud.api.SetAccountClassificationRequest
-	(*SetAccountClassificationRpcRequest)(nil),               // 539: opl.cloud.api.SetAccountClassificationRpcRequest
-	(*AccountClassificationCommand)(nil),                     // 540: opl.cloud.api.AccountClassificationCommand
-	(*BatchSetAccountClassificationsRequest)(nil),            // 541: opl.cloud.api.BatchSetAccountClassificationsRequest
-	(*BatchSetAccountClassificationsRpcRequest)(nil),         // 542: opl.cloud.api.BatchSetAccountClassificationsRpcRequest
-	(*BatchAccountClassificationCommand)(nil),                // 543: opl.cloud.api.BatchAccountClassificationCommand
-	(*EnrollGatewayAccountRequest)(nil),                      // 544: opl.cloud.api.EnrollGatewayAccountRequest
-	(*EnrollGatewayAccountRpcRequest)(nil),                   // 545: opl.cloud.api.EnrollGatewayAccountRpcRequest
-	(*EnrollGatewayAccountCommand)(nil),                      // 546: opl.cloud.api.EnrollGatewayAccountCommand
-	(*Announcement)(nil),                                     // 547: opl.cloud.api.Announcement
-	(*AnnouncementPage)(nil),                                 // 548: opl.cloud.api.AnnouncementPage
-	(*SetLinkRelayEntitlementRequest)(nil),                   // 549: opl.cloud.api.SetLinkRelayEntitlementRequest
-	(*SetLinkRelayEntitlementRpcRequest)(nil),                // 550: opl.cloud.api.SetLinkRelayEntitlementRpcRequest
-	(*LinkRelayEntitlementCommand)(nil),                      // 551: opl.cloud.api.LinkRelayEntitlementCommand
-	(*SeedActiveGatewayLinkRelayEntitlementsRequest)(nil),    // 552: opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRequest
-	(*SeedActiveGatewayLinkRelayEntitlementsRpcRequest)(nil), // 553: opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest
-	(*SeedLinkRelayEntitlementsCommand)(nil),                 // 554: opl.cloud.api.SeedLinkRelayEntitlementsCommand
-	(*ReadCallerLinkRelayEntitlementRpcRequest)(nil),         // 555: opl.cloud.api.ReadCallerLinkRelayEntitlementRpcRequest
-	(*ReadLinkRelayEntitlementRequest)(nil),                  // 556: opl.cloud.api.ReadLinkRelayEntitlementRequest
-	(*LinkRelayEntitlementReadback)(nil),                     // 557: opl.cloud.api.LinkRelayEntitlementReadback
-	(*SetPackageEntitlementRequest)(nil),                     // 558: opl.cloud.api.SetPackageEntitlementRequest
-	(*SetPackageEntitlementRpcRequest)(nil),                  // 559: opl.cloud.api.SetPackageEntitlementRpcRequest
-	(*PackageEntitlementCommand)(nil),                        // 560: opl.cloud.api.PackageEntitlementCommand
-	(*ListCallerPackageEntitlementsRpcRequest)(nil),          // 561: opl.cloud.api.ListCallerPackageEntitlementsRpcRequest
-	(*CallerPackageEntitlementsReadback)(nil),                // 562: opl.cloud.api.CallerPackageEntitlementsReadback
-	(*ListCallerServiceEntitlementsRpcRequest)(nil),          // 563: opl.cloud.api.ListCallerServiceEntitlementsRpcRequest
-	(*AnnouncementRead)(nil),                                 // 564: opl.cloud.api.AnnouncementRead
-	(*ListAnnouncementsRpcRequest)(nil),                      // 565: opl.cloud.api.ListAnnouncementsRpcRequest
-	(*MarkAnnouncementReadRpcRequest)(nil),                   // 566: opl.cloud.api.MarkAnnouncementReadRpcRequest
-	(*PublishAnnouncementRequest)(nil),                       // 567: opl.cloud.api.PublishAnnouncementRequest
-	(*PublishAnnouncementRpcRequest)(nil),                    // 568: opl.cloud.api.PublishAnnouncementRpcRequest
-	(*WithdrawAnnouncementRpcRequest)(nil),                   // 569: opl.cloud.api.WithdrawAnnouncementRpcRequest
-	(*CreateTenantRpcRequest)(nil),                           // 570: opl.cloud.api.CreateTenantRpcRequest
-	(*ProvisionAccountRequest)(nil),                          // 571: opl.cloud.api.ProvisionAccountRequest
-	(*ProvisionOperatorAccountRpcRequest)(nil),               // 572: opl.cloud.api.ProvisionOperatorAccountRpcRequest
-	(*OperatorAccountCommand)(nil),                           // 573: opl.cloud.api.OperatorAccountCommand
-	(*GetAdminTenantRpcRequest)(nil),                         // 574: opl.cloud.api.GetAdminTenantRpcRequest
-	(*DeleteTenantRpcRequest)(nil),                           // 575: opl.cloud.api.DeleteTenantRpcRequest
-	(*BindTenantWalletRpcRequest)(nil),                       // 576: opl.cloud.api.BindTenantWalletRpcRequest
-	(*SuspendTenantRpcRequest)(nil),                          // 577: opl.cloud.api.SuspendTenantRpcRequest
-	(*RestoreTenantRpcRequest)(nil),                          // 578: opl.cloud.api.RestoreTenantRpcRequest
-	(*GetTenantAssetCustodyRpcRequest)(nil),                  // 579: opl.cloud.api.GetTenantAssetCustodyRpcRequest
-	(*ListAdminOperationsRpcRequest)(nil),                    // 580: opl.cloud.api.ListAdminOperationsRpcRequest
-	(*ReconcileOperationRpcRequest)(nil),                     // 581: opl.cloud.api.ReconcileOperationRpcRequest
-	(*ListAuditEventsRpcRequest)(nil),                        // 582: opl.cloud.api.ListAuditEventsRpcRequest
-	(*ListReceiptsRpcRequest)(nil),                           // 583: opl.cloud.api.ListReceiptsRpcRequest
-	(*GetReceiptRpcRequest)(nil),                             // 584: opl.cloud.api.GetReceiptRpcRequest
-	(*ListQualificationsRpcRequest)(nil),                     // 585: opl.cloud.api.ListQualificationsRpcRequest
-	(*ListRuntimeVersionsRpcRequest)(nil),                    // 586: opl.cloud.api.ListRuntimeVersionsRpcRequest
-	(*ListWebuiVersionsRpcRequest)(nil),                      // 587: opl.cloud.api.ListWebuiVersionsRpcRequest
-	(*ListComputePlansRpcRequest)(nil),                       // 588: opl.cloud.api.ListComputePlansRpcRequest
-	(*ListStoragePlansRpcRequest)(nil),                       // 589: opl.cloud.api.ListStoragePlansRpcRequest
-	(*ListModelsRpcRequest)(nil),                             // 590: opl.cloud.api.ListModelsRpcRequest
-	(*RegisterRuntimeVersionRpcRequest)(nil),                 // 591: opl.cloud.api.RegisterRuntimeVersionRpcRequest
-	(*SetRuntimeVersionStatusRpcRequest)(nil),                // 592: opl.cloud.api.SetRuntimeVersionStatusRpcRequest
-	(*RegisterWebuiVersionRpcRequest)(nil),                   // 593: opl.cloud.api.RegisterWebuiVersionRpcRequest
-	(*SetWebuiVersionStatusRpcRequest)(nil),                  // 594: opl.cloud.api.SetWebuiVersionStatusRpcRequest
-	(*CreateComputePlanRpcRequest)(nil),                      // 595: opl.cloud.api.CreateComputePlanRpcRequest
-	(*SetComputePlanAvailabilityRpcRequest)(nil),             // 596: opl.cloud.api.SetComputePlanAvailabilityRpcRequest
-	(*CreateStoragePlanRpcRequest)(nil),                      // 597: opl.cloud.api.CreateStoragePlanRpcRequest
-	(*SetStoragePlanAvailabilityRpcRequest)(nil),             // 598: opl.cloud.api.SetStoragePlanAvailabilityRpcRequest
-	(*ListPricePolicyVersionsRpcRequest)(nil),                // 599: opl.cloud.api.ListPricePolicyVersionsRpcRequest
-	(*CreatePricePolicyVersionRpcRequest)(nil),               // 600: opl.cloud.api.CreatePricePolicyVersionRpcRequest
-	(*ListRefundPolicyVersionsRpcRequest)(nil),               // 601: opl.cloud.api.ListRefundPolicyVersionsRpcRequest
-	(*CreateRefundPolicyVersionRpcRequest)(nil),              // 602: opl.cloud.api.CreateRefundPolicyVersionRpcRequest
-	(*ListRetentionPolicyVersionsRpcRequest)(nil),            // 603: opl.cloud.api.ListRetentionPolicyVersionsRpcRequest
-	(*CreateRetentionPolicyVersionRpcRequest)(nil),           // 604: opl.cloud.api.CreateRetentionPolicyVersionRpcRequest
-	(*AdoptWorkspaceRpcRequest)(nil),                         // 605: opl.cloud.api.AdoptWorkspaceRpcRequest
-	(*GetBuildRuntimePolicyRpcRequest)(nil),                  // 606: opl.cloud.api.GetBuildRuntimePolicyRpcRequest
-	(*SetBuildRuntimePolicyRpcRequest)(nil),                  // 607: opl.cloud.api.SetBuildRuntimePolicyRpcRequest
-	(*ListPublisherNamespacesRpcRequest)(nil),                // 608: opl.cloud.api.ListPublisherNamespacesRpcRequest
-	(*CreatePublisherNamespaceRpcRequest)(nil),               // 609: opl.cloud.api.CreatePublisherNamespaceRpcRequest
-	(*RevokePublisherNamespaceRpcRequest)(nil),               // 610: opl.cloud.api.RevokePublisherNamespaceRpcRequest
-	(*ReenableTenantRpcRequest)(nil),                         // 611: opl.cloud.api.ReenableTenantRpcRequest
-	(*GetTenantLifecycleOperationRpcRequest)(nil),            // 612: opl.cloud.api.GetTenantLifecycleOperationRpcRequest
-	(*UpdateRenewalSettingsRpcRequest)(nil),                  // 613: opl.cloud.api.UpdateRenewalSettingsRpcRequest
-	(*RevealWorkspaceApplicationCredentialsRpcRequest)(nil),  // 614: opl.cloud.api.RevealWorkspaceApplicationCredentialsRpcRequest
-	(*ListPlanChangesRpcRequest)(nil),                        // 615: opl.cloud.api.ListPlanChangesRpcRequest
-	(*GetPlanChangeRpcRequest)(nil),                          // 616: opl.cloud.api.GetPlanChangeRpcRequest
-	(*CancelPlanChangeRpcRequest)(nil),                       // 617: opl.cloud.api.CancelPlanChangeRpcRequest
-	(*OwnerOperationRequest)(nil),                            // 618: opl.cloud.api.OwnerOperationRequest
-	(*SourceObjectReference)(nil),                            // 619: opl.cloud.api.SourceObjectReference
-	(*BuildInputRequest)(nil),                                // 620: opl.cloud.api.BuildInputRequest
-	(*BuildInputSnapshot)(nil),                               // 621: opl.cloud.api.BuildInputSnapshot
-	(*ReferenceTarget)(nil),                                  // 622: opl.cloud.api.ReferenceTarget
-	(*ReferenceClaimRequest)(nil),                            // 623: opl.cloud.api.ReferenceClaimRequest
-	(*OwnerCommitEvidence)(nil),                              // 624: opl.cloud.api.OwnerCommitEvidence
-	(*BindReferenceRequest)(nil),                             // 625: opl.cloud.api.BindReferenceRequest
-	(*ReleaseEvidence)(nil),                                  // 626: opl.cloud.api.ReleaseEvidence
-	(*ReleaseReferenceRequest)(nil),                          // 627: opl.cloud.api.ReleaseReferenceRequest
-	(*ReferenceClaim)(nil),                                   // 628: opl.cloud.api.ReferenceClaim
-	(*ReadClaimUsageRequest)(nil),                            // 629: opl.cloud.api.ReadClaimUsageRequest
-	(*ClaimUsageEvidence)(nil),                               // 630: opl.cloud.api.ClaimUsageEvidence
-	(*ResolvePublisherContractRequest)(nil),                  // 631: opl.cloud.api.ResolvePublisherContractRequest
-	(*ResolvedPublisherContract)(nil),                        // 632: opl.cloud.api.ResolvedPublisherContract
-	(*ReadBuildArtifactRequest)(nil),                         // 633: opl.cloud.api.ReadBuildArtifactRequest
-	(*BuildArtifactReadback)(nil),                            // 634: opl.cloud.api.BuildArtifactReadback
-	(*PlatformScope)(nil),                                    // 635: opl.cloud.api.PlatformScope
-	(*TenantScope)(nil),                                      // 636: opl.cloud.api.TenantScope
-	(*AuthorizationScope)(nil),                               // 637: opl.cloud.api.AuthorizationScope
-	(*AuthorizationResource)(nil),                            // 638: opl.cloud.api.AuthorizationResource
-	(*AuthorizationRequest)(nil),                             // 639: opl.cloud.api.AuthorizationRequest
-	(*AuthorizationDecision)(nil),                            // 640: opl.cloud.api.AuthorizationDecision
-	(*GetAuthorizationContextRequest)(nil),                   // 641: opl.cloud.api.GetAuthorizationContextRequest
-	(*AcceptedOperationGrantRequest)(nil),                    // 642: opl.cloud.api.AcceptedOperationGrantRequest
-	(*AcceptedOperationGrant)(nil),                           // 643: opl.cloud.api.AcceptedOperationGrant
-	(*ReadOwnerCommitRequest)(nil),                           // 644: opl.cloud.api.ReadOwnerCommitRequest
-	(*ReadRenewalConsentRequest)(nil),                        // 645: opl.cloud.api.ReadRenewalConsentRequest
-	(*RenewalConsentReadback)(nil),                           // 646: opl.cloud.api.RenewalConsentReadback
-	(*AdmissionRequest)(nil),                                 // 647: opl.cloud.api.AdmissionRequest
-	(*AdmissionResult)(nil),                                  // 648: opl.cloud.api.AdmissionResult
-	(*AcceptQuoteRequest)(nil),                               // 649: opl.cloud.api.AcceptQuoteRequest
-	(*QuoteAcceptance)(nil),                                  // 650: opl.cloud.api.QuoteAcceptance
-	(*QuoteResourcePlanRequest)(nil),                         // 651: opl.cloud.api.QuoteResourcePlanRequest
-	(*UserExternalBindingCommand)(nil),                       // 652: opl.cloud.api.UserExternalBindingCommand
-	(*UserExternalBindingReadRequest)(nil),                   // 653: opl.cloud.api.UserExternalBindingReadRequest
-	(*GetSelfUserExternalBindingRequest)(nil),                // 654: opl.cloud.api.GetSelfUserExternalBindingRequest
-	(*GetSelfUserIdentityRequest)(nil),                       // 655: opl.cloud.api.GetSelfUserIdentityRequest
-	(*UserIdentityReadback)(nil),                             // 656: opl.cloud.api.UserIdentityReadback
-	(*UserExternalBindingReadback)(nil),                      // 657: opl.cloud.api.UserExternalBindingReadback
-	(*WalletBindingCommand)(nil),                             // 658: opl.cloud.api.WalletBindingCommand
-	(*WalletBindingReadback)(nil),                            // 659: opl.cloud.api.WalletBindingReadback
-	(*WalletDebitCommand)(nil),                               // 660: opl.cloud.api.WalletDebitCommand
-	(*WalletRefundCommand)(nil),                              // 661: opl.cloud.api.WalletRefundCommand
-	(*WalletReadbackRequest)(nil),                            // 662: opl.cloud.api.WalletReadbackRequest
-	(*ManagedKeyCommand)(nil),                                // 663: opl.cloud.api.ManagedKeyCommand
-	(*ManagedKeyBinding)(nil),                                // 664: opl.cloud.api.ManagedKeyBinding
-	(*ManagedKeyRevoke)(nil),                                 // 665: opl.cloud.api.ManagedKeyRevoke
-	(*ManagedKeyReadCommand)(nil),                            // 666: opl.cloud.api.ManagedKeyReadCommand
-	(*ManagedKeyLifecycleCommand)(nil),                       // 667: opl.cloud.api.ManagedKeyLifecycleCommand
-	(*ManagedKeyLifecycleReadback)(nil),                      // 668: opl.cloud.api.ManagedKeyLifecycleReadback
-	(*ResourcePlanSnapshot)(nil),                             // 669: opl.cloud.api.ResourcePlanSnapshot
-	(*ResourceAdmissionRequest)(nil),                         // 670: opl.cloud.api.ResourceAdmissionRequest
-	(*EnsureResourcesCommand)(nil),                           // 671: opl.cloud.api.EnsureResourcesCommand
-	(*MutateResourcesCommand)(nil),                           // 672: opl.cloud.api.MutateResourcesCommand
-	(*ResizeResourcesCommand)(nil),                           // 673: opl.cloud.api.ResizeResourcesCommand
-	(*RenewResourcesCommand)(nil),                            // 674: opl.cloud.api.RenewResourcesCommand
-	(*ResourceReadbackRequest)(nil),                          // 675: opl.cloud.api.ResourceReadbackRequest
-	(*ResourceFact)(nil),                                     // 676: opl.cloud.api.ResourceFact
-	(*ResourceExecutionBinding)(nil),                         // 677: opl.cloud.api.ResourceExecutionBinding
-	(*ResourceReadback)(nil),                                 // 678: opl.cloud.api.ResourceReadback
-	(*ApplicationExecutionPlacement)(nil),                    // 679: opl.cloud.api.ApplicationExecutionPlacement
-	(*SecretBindingCommand)(nil),                             // 680: opl.cloud.api.SecretBindingCommand
-	(*SecretBindingReadback)(nil),                            // 681: opl.cloud.api.SecretBindingReadback
-	(*SecretBindingRebindCommand)(nil),                       // 682: opl.cloud.api.SecretBindingRebindCommand
-	(*SecretBindingRebindReadback)(nil),                      // 683: opl.cloud.api.SecretBindingRebindReadback
-	(*ManagedSecretCommand)(nil),                             // 684: opl.cloud.api.ManagedSecretCommand
-	(*ManagedSecretReadback)(nil),                            // 685: opl.cloud.api.ManagedSecretReadback
-	(*PreflightCapacityRequest)(nil),                         // 686: opl.cloud.api.PreflightCapacityRequest
-	(*PreflightCapacityResponse)(nil),                        // 687: opl.cloud.api.PreflightCapacityResponse
-	(*StopResourcesCommand)(nil),                             // 688: opl.cloud.api.StopResourcesCommand
-	(*StartResourcesCommand)(nil),                            // 689: opl.cloud.api.StartResourcesCommand
-	(*ArchiveResourcesCommand)(nil),                          // 690: opl.cloud.api.ArchiveResourcesCommand
-	(*RestoreResourcesCommand)(nil),                          // 691: opl.cloud.api.RestoreResourcesCommand
-	(*GetArchiveDownloadUrlRequest)(nil),                     // 692: opl.cloud.api.GetArchiveDownloadUrlRequest
-	(*ArchiveDownloadUrlReadback)(nil),                       // 693: opl.cloud.api.ArchiveDownloadUrlReadback
-	(*RuntimeReservationCommand)(nil),                        // 694: opl.cloud.api.RuntimeReservationCommand
-	(*RuntimeReservation)(nil),                               // 695: opl.cloud.api.RuntimeReservation
-	(*RuntimeManagedKeyBinding)(nil),                         // 696: opl.cloud.api.RuntimeManagedKeyBinding
-	(*RuntimeDeployCommand)(nil),                             // 697: opl.cloud.api.RuntimeDeployCommand
-	(*RuntimeReadbackRequest)(nil),                           // 698: opl.cloud.api.RuntimeReadbackRequest
-	(*RuntimeReadback)(nil),                                  // 699: opl.cloud.api.RuntimeReadback
-	(*RuntimeReloadCommand)(nil),                             // 700: opl.cloud.api.RuntimeReloadCommand
-	(*RuntimeStopCommand)(nil),                               // 701: opl.cloud.api.RuntimeStopCommand
-	(*DrainDeliveryCommand)(nil),                             // 702: opl.cloud.api.DrainDeliveryCommand
-	(*DeliveryDrainReadback)(nil),                            // 703: opl.cloud.api.DeliveryDrainReadback
-	(*RestoreDeliveryCommand)(nil),                           // 704: opl.cloud.api.RestoreDeliveryCommand
-	(*DeliveryRestoreReadback)(nil),                          // 705: opl.cloud.api.DeliveryRestoreReadback
-	(*ReadApplicationCredentialsRequest)(nil),                // 706: opl.cloud.api.ReadApplicationCredentialsRequest
-	(*RouteAbsence)(nil),                                     // 707: opl.cloud.api.RouteAbsence
-	(*RouteRevisionPrecondition)(nil),                        // 708: opl.cloud.api.RouteRevisionPrecondition
-	(*FenceRouteEpochCommand)(nil),                           // 709: opl.cloud.api.FenceRouteEpochCommand
-	(*RouteActivateCommand)(nil),                             // 710: opl.cloud.api.RouteActivateCommand
-	(*RouteObserveRequest)(nil),                              // 711: opl.cloud.api.RouteObserveRequest
-	(*RouteRollbackCommand)(nil),                             // 712: opl.cloud.api.RouteRollbackCommand
-	(*RouteReadback)(nil),                                    // 713: opl.cloud.api.RouteReadback
-	(*TenantWorkspaceLifecycleCommand)(nil),                  // 714: opl.cloud.api.TenantWorkspaceLifecycleCommand
-	(*TenantWorkspaceLifecycleReadback)(nil),                 // 715: opl.cloud.api.TenantWorkspaceLifecycleReadback
-	(*ResumeTenantWorkspacesRequest)(nil),                    // 716: opl.cloud.api.ResumeTenantWorkspacesRequest
-	(*AppendReceiptRequest)(nil),                             // 717: opl.cloud.api.AppendReceiptRequest
-	(*GetReceiptByReferenceRequest)(nil),                     // 718: opl.cloud.api.GetReceiptByReferenceRequest
-	(*LocalNoChargeReceiptEvidence)(nil),                     // 719: opl.cloud.api.LocalNoChargeReceiptEvidence
-	(*WalletActionReceiptEvidence)(nil),                      // 720: opl.cloud.api.WalletActionReceiptEvidence
-	(*ProviderActionReceiptEvidence)(nil),                    // 721: opl.cloud.api.ProviderActionReceiptEvidence
-	(*GatewayWalletAdjustmentReceiptEvidence)(nil),           // 722: opl.cloud.api.GatewayWalletAdjustmentReceiptEvidence
-	(*ReadSubscriptionPlanStateRequest)(nil),                 // 723: opl.cloud.api.ReadSubscriptionPlanStateRequest
-	(*SubscriptionPlanState)(nil),                            // 724: opl.cloud.api.SubscriptionPlanState
-	(*ReadPlanChangeRequest)(nil),                            // 725: opl.cloud.api.ReadPlanChangeRequest
-	(*ReadNextPeriodObligationRequest)(nil),                  // 726: opl.cloud.api.ReadNextPeriodObligationRequest
-	(*NextPeriodObligation)(nil),                             // 727: opl.cloud.api.NextPeriodObligation
-	(*ReadPlanChangeFailureRequest)(nil),                     // 728: opl.cloud.api.ReadPlanChangeFailureRequest
-	(*PlanTransitionRequest)(nil),                            // 729: opl.cloud.api.PlanTransitionRequest
-	(*ApprovedPlanTransition)(nil),                           // 730: opl.cloud.api.ApprovedPlanTransition
-	(*ConfirmedPlanChangeCharge)(nil),                        // 731: opl.cloud.api.ConfirmedPlanChangeCharge
-	(*ZeroAmountPlanChangeEvidence)(nil),                     // 732: opl.cloud.api.ZeroAmountPlanChangeEvidence
-	(*PlanChangeFundingEvidence)(nil),                        // 733: opl.cloud.api.PlanChangeFundingEvidence
-	(*PlanChangeSupplementChargeCommand)(nil),                // 734: opl.cloud.api.PlanChangeSupplementChargeCommand
-	(*ScheduledPeriodChargeCommand)(nil),                     // 735: opl.cloud.api.ScheduledPeriodChargeCommand
-	(*PlanChangeFailureRefundCommand)(nil),                   // 736: opl.cloud.api.PlanChangeFailureRefundCommand
-	(*SupplementDeletionRefundCommand)(nil),                  // 737: opl.cloud.api.SupplementDeletionRefundCommand
-	(*RestorePlanChangeRuntimeCommand)(nil),                  // 738: opl.cloud.api.RestorePlanChangeRuntimeCommand
-	(*PlanChangeRuntimeReadback)(nil),                        // 739: opl.cloud.api.PlanChangeRuntimeReadback
-	(*AppendPlanChangeReceiptRequest)(nil),                   // 740: opl.cloud.api.AppendPlanChangeReceiptRequest
-	(*AppendPlanChangeRefundReceiptRequest)(nil),             // 741: opl.cloud.api.AppendPlanChangeRefundReceiptRequest
-	(*ProviderPlanChangeExecutionPlanReference)(nil),         // 742: opl.cloud.api.ProviderPlanChangeExecutionPlanReference
-	(*ReadProviderExecutionPlanRequest)(nil),                 // 743: opl.cloud.api.ReadProviderExecutionPlanRequest
-	(*ProviderPlanChangeExecutionPlan)(nil),                  // 744: opl.cloud.api.ProviderPlanChangeExecutionPlan
-	(*SourceFinancialSnapshot)(nil),                          // 745: opl.cloud.api.SourceFinancialSnapshot
-	(*PackageUploadedEvent)(nil),                             // 746: opl.cloud.api.PackageUploadedEvent
-	(*BuildArtifactConfirmedEvent)(nil),                      // 747: opl.cloud.api.BuildArtifactConfirmedEvent
-	(*CapabilityVersionRegisteredEvent)(nil),                 // 748: opl.cloud.api.CapabilityVersionRegisteredEvent
-	(*BuildFailedEvent)(nil),                                 // 749: opl.cloud.api.BuildFailedEvent
-	(*WalletOperationObservedEvent)(nil),                     // 750: opl.cloud.api.WalletOperationObservedEvent
-	(*ResourcesObservedEvent)(nil),                           // 751: opl.cloud.api.ResourcesObservedEvent
-	(*RuntimeReadinessObservedEvent)(nil),                    // 752: opl.cloud.api.RuntimeReadinessObservedEvent
-	(*WorkspaceStateChangedEvent)(nil),                       // 753: opl.cloud.api.WorkspaceStateChangedEvent
-	(*WorkspaceDeletionConfirmedEvent)(nil),                  // 754: opl.cloud.api.WorkspaceDeletionConfirmedEvent
-	(*TenantAccessRevokedEvent)(nil),                         // 755: opl.cloud.api.TenantAccessRevokedEvent
-	(*TenantRestoredEvent)(nil),                              // 756: opl.cloud.api.TenantRestoredEvent
-	(*ReceiptRecordedEvent)(nil),                             // 757: opl.cloud.api.ReceiptRecordedEvent
-	(*CatalogPolicyChangedEvent)(nil),                        // 758: opl.cloud.api.CatalogPolicyChangedEvent
-	(*TenantReenabledEvent)(nil),                             // 759: opl.cloud.api.TenantReenabledEvent
-	(*RenewalSettingsChangedEvent)(nil),                      // 760: opl.cloud.api.RenewalSettingsChangedEvent
-	(*RouteObservedEvent)(nil),                               // 761: opl.cloud.api.RouteObservedEvent
-	(*PlanChangeStateChangedEvent)(nil),                      // 762: opl.cloud.api.PlanChangeStateChangedEvent
-	(*PeriodObligationChangedEvent)(nil),                     // 763: opl.cloud.api.PeriodObligationChangedEvent
-	(*EventEnvelope)(nil),                                    // 764: opl.cloud.api.EventEnvelope
-	(*DeliverEventRequest)(nil),                              // 765: opl.cloud.api.DeliverEventRequest
-	(*InboxAck)(nil),                                         // 766: opl.cloud.api.InboxAck
-	(*ReadWorkspaceAccessRequest)(nil),                       // 767: opl.cloud.api.ReadWorkspaceAccessRequest
-	(*WorkspaceAccessDecision)(nil),                          // 768: opl.cloud.api.WorkspaceAccessDecision
-	(*WorkspaceTransactionTrendDay)(nil),                     // 769: opl.cloud.api.WorkspaceTransactionTrendDay
-	(*WorkspaceTransactionTrend)(nil),                        // 770: opl.cloud.api.WorkspaceTransactionTrend
-	(*GetWorkspaceTransactionTrendRpcRequest)(nil),           // 771: opl.cloud.api.GetWorkspaceTransactionTrendRpcRequest
-	(*TenantTransactionTrend)(nil),                           // 772: opl.cloud.api.TenantTransactionTrend
-	(*GetTenantTransactionTrendRpcRequest)(nil),              // 773: opl.cloud.api.GetTenantTransactionTrendRpcRequest
-	(*GetWorkspaceFinancialReceiptRpcRequest)(nil),           // 774: opl.cloud.api.GetWorkspaceFinancialReceiptRpcRequest
-	(*WorkspaceFinancialReceipt)(nil),                        // 775: opl.cloud.api.WorkspaceFinancialReceipt
-	(*PersonalGatewayKey)(nil),                               // 776: opl.cloud.api.PersonalGatewayKey
-	(*PersonalGatewayKeyPage)(nil),                           // 777: opl.cloud.api.PersonalGatewayKeyPage
-	(*PersonalGatewayGroup)(nil),                             // 778: opl.cloud.api.PersonalGatewayGroup
-	(*PersonalGatewayGroupPage)(nil),                         // 779: opl.cloud.api.PersonalGatewayGroupPage
-	(*PersonalGatewayKeyUsage)(nil),                          // 780: opl.cloud.api.PersonalGatewayKeyUsage
-	(*PersonalGatewayKeyUsagePage)(nil),                      // 781: opl.cloud.api.PersonalGatewayKeyUsagePage
-	(*ListPersonalGatewayKeysRpcRequest)(nil),                // 782: opl.cloud.api.ListPersonalGatewayKeysRpcRequest
-	(*GetPersonalGatewayKeyRpcRequest)(nil),                  // 783: opl.cloud.api.GetPersonalGatewayKeyRpcRequest
-	(*ListPersonalGatewayGroupsRpcRequest)(nil),              // 784: opl.cloud.api.ListPersonalGatewayGroupsRpcRequest
-	(*ListPersonalGatewayKeyUsageRpcRequest)(nil),            // 785: opl.cloud.api.ListPersonalGatewayKeyUsageRpcRequest
-	(*GetPersonalGatewayKeyUsageSummaryRpcRequest)(nil),      // 786: opl.cloud.api.GetPersonalGatewayKeyUsageSummaryRpcRequest
-	(*ListPersonalGatewayUsageRpcRequest)(nil),               // 787: opl.cloud.api.ListPersonalGatewayUsageRpcRequest
-	(*GetPersonalGatewayUsageSummaryRpcRequest)(nil),         // 788: opl.cloud.api.GetPersonalGatewayUsageSummaryRpcRequest
-	(*RuntimeFeature)(nil),                                   // 789: opl.cloud.api.RuntimeFeature
-	(*RuntimeFeaturesResponse)(nil),                          // 790: opl.cloud.api.RuntimeFeaturesResponse
-	(*GetRuntimeFeaturesRpcRequest)(nil),                     // 791: opl.cloud.api.GetRuntimeFeaturesRpcRequest
-	(*OperatorFeatureEntry)(nil),                             // 792: opl.cloud.api.OperatorFeatureEntry
-	(*OperatorFeatureListResponse)(nil),                      // 793: opl.cloud.api.OperatorFeatureListResponse
-	(*ListOperatorFeaturesRpcRequest)(nil),                   // 794: opl.cloud.api.ListOperatorFeaturesRpcRequest
-	(*OperatorFeatureUpsertRequest)(nil),                     // 795: opl.cloud.api.OperatorFeatureUpsertRequest
-	(*UpsertOperatorFeatureRpcRequest)(nil),                  // 796: opl.cloud.api.UpsertOperatorFeatureRpcRequest
-	(*DeleteOperatorFeatureOverrideRpcRequest)(nil),          // 797: opl.cloud.api.DeleteOperatorFeatureOverrideRpcRequest
-	(*FeatureUsageEvent)(nil),                                // 798: opl.cloud.api.FeatureUsageEvent
-	(*RecordFeatureUsageBatchRpcRequest)(nil),                // 799: opl.cloud.api.RecordFeatureUsageBatchRpcRequest
-	(*ListPersonalGatewayUsageMonthsRpcRequest)(nil),         // 800: opl.cloud.api.ListPersonalGatewayUsageMonthsRpcRequest
-	(*PersonalGatewayUsageMonthsResponse)(nil),               // 801: opl.cloud.api.PersonalGatewayUsageMonthsResponse
-	(*ExportPersonalGatewayUsageRpcRequest)(nil),             // 802: opl.cloud.api.ExportPersonalGatewayUsageRpcRequest
-	(*GatewayUsageExportChunk)(nil),                          // 803: opl.cloud.api.GatewayUsageExportChunk
-	(*ListOperatorUserUsageMonthsRpcRequest)(nil),            // 804: opl.cloud.api.ListOperatorUserUsageMonthsRpcRequest
-	(*ExportOperatorUserUsageRpcRequest)(nil),                // 805: opl.cloud.api.ExportOperatorUserUsageRpcRequest
-	(*PersonalGatewayBalanceHistoryEntry)(nil),               // 806: opl.cloud.api.PersonalGatewayBalanceHistoryEntry
-	(*PersonalGatewayBalanceHistoryPage)(nil),                // 807: opl.cloud.api.PersonalGatewayBalanceHistoryPage
-	(*ListPersonalGatewayBalanceHistoryRpcRequest)(nil),      // 808: opl.cloud.api.ListPersonalGatewayBalanceHistoryRpcRequest
-	(*GetPersonalGatewayEndpointRpcRequest)(nil),             // 809: opl.cloud.api.GetPersonalGatewayEndpointRpcRequest
-	(*PersonalGatewayEndpoint)(nil),                          // 810: opl.cloud.api.PersonalGatewayEndpoint
-	(*PersonalGatewayKeySecret)(nil),                         // 811: opl.cloud.api.PersonalGatewayKeySecret
-	(*PersonalGatewayKeyStringList)(nil),                     // 812: opl.cloud.api.PersonalGatewayKeyStringList
-	(*CreatePersonalGatewayKeyRequest)(nil),                  // 813: opl.cloud.api.CreatePersonalGatewayKeyRequest
-	(*UpdatePersonalGatewayKeyRequest)(nil),                  // 814: opl.cloud.api.UpdatePersonalGatewayKeyRequest
-	(*CreatePersonalGatewayKeyRpcRequest)(nil),               // 815: opl.cloud.api.CreatePersonalGatewayKeyRpcRequest
-	(*UpdatePersonalGatewayKeyRpcRequest)(nil),               // 816: opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest
-	(*RevealPersonalGatewayKeyRpcRequest)(nil),               // 817: opl.cloud.api.RevealPersonalGatewayKeyRpcRequest
-	(*RevokePersonalGatewayKeyRpcRequest)(nil),               // 818: opl.cloud.api.RevokePersonalGatewayKeyRpcRequest
-	(*AgentCredential)(nil),                                  // 819: opl.cloud.api.AgentCredential
-	(*IssueAgentCredentialRpcRequest)(nil),                   // 820: opl.cloud.api.IssueAgentCredentialRpcRequest
-	(*IssuedAgentCredential)(nil),                            // 821: opl.cloud.api.IssuedAgentCredential
-	(*ResolveAgentCredentialRequest)(nil),                    // 822: opl.cloud.api.ResolveAgentCredentialRequest
-	(*ResolvedAgentCredential)(nil),                          // 823: opl.cloud.api.ResolvedAgentCredential
-	(*ListAgentCredentialsRpcRequest)(nil),                   // 824: opl.cloud.api.ListAgentCredentialsRpcRequest
-	(*AgentCredentialPage)(nil),                              // 825: opl.cloud.api.AgentCredentialPage
-	(*RevokeAgentCredentialRpcRequest)(nil),                  // 826: opl.cloud.api.RevokeAgentCredentialRpcRequest
-	(*GetTenantWalletRpcRequest)(nil),                        // 827: opl.cloud.api.GetTenantWalletRpcRequest
-	(*ServerlessCapacityZone)(nil),                           // 828: opl.cloud.api.ServerlessCapacityZone
-	(*ServerlessCapacityPreflight)(nil),                      // 829: opl.cloud.api.ServerlessCapacityPreflight
-	(*ServerlessStopSettlement)(nil),                         // 830: opl.cloud.api.ServerlessStopSettlement
-	nil,                                                      // 831: opl.cloud.api.WorkspaceApplicationDependencyCommand.EnvEntry
-	nil,                                                      // 832: opl.cloud.api.RuntimeFeaturesResponse.FeaturesEntry
-	(*timestamppb.Timestamp)(nil),                            // 833: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),                                  // 834: google.protobuf.Struct
-	(*emptypb.Empty)(nil),                                    // 835: google.protobuf.Empty
+	(*RotateServiceTelemetryTokenRequest)(nil),               // 502: opl.cloud.api.RotateServiceTelemetryTokenRequest
+	(*RotateServiceTelemetryTokenRpcRequest)(nil),            // 503: opl.cloud.api.RotateServiceTelemetryTokenRpcRequest
+	(*RotateServiceTelemetryTokenCommand)(nil),               // 504: opl.cloud.api.RotateServiceTelemetryTokenCommand
+	(*CompanionServiceUsageRecord)(nil),                      // 505: opl.cloud.api.CompanionServiceUsageRecord
+	(*IngestCompanionServiceUsageReportRpcRequest)(nil),      // 506: opl.cloud.api.IngestCompanionServiceUsageReportRpcRequest
+	(*CompanionServiceUsageReportResponse)(nil),              // 507: opl.cloud.api.CompanionServiceUsageReportResponse
+	(*ListServiceCatalogRpcRequest)(nil),                     // 508: opl.cloud.api.ListServiceCatalogRpcRequest
+	(*ServiceCatalogList)(nil),                               // 509: opl.cloud.api.ServiceCatalogList
+	(*UpsertServiceCatalogEntryRequest)(nil),                 // 510: opl.cloud.api.UpsertServiceCatalogEntryRequest
+	(*UpsertServiceCatalogEntryRpcRequest)(nil),              // 511: opl.cloud.api.UpsertServiceCatalogEntryRpcRequest
+	(*ServiceCatalogEntryCommand)(nil),                       // 512: opl.cloud.api.ServiceCatalogEntryCommand
+	(*DeleteServiceCatalogEntryRequest)(nil),                 // 513: opl.cloud.api.DeleteServiceCatalogEntryRequest
+	(*GetOperatorServicesUsageSummaryRpcRequest)(nil),        // 514: opl.cloud.api.GetOperatorServicesUsageSummaryRpcRequest
+	(*OperatorServiceUsageSummaryItem)(nil),                  // 515: opl.cloud.api.OperatorServiceUsageSummaryItem
+	(*OperatorServicesUsageSummaryResponse)(nil),             // 516: opl.cloud.api.OperatorServicesUsageSummaryResponse
+	(*ListOperatorServiceUsageUsersRpcRequest)(nil),          // 517: opl.cloud.api.ListOperatorServiceUsageUsersRpcRequest
+	(*OperatorServiceUsageUserItem)(nil),                     // 518: opl.cloud.api.OperatorServiceUsageUserItem
+	(*OperatorServiceUsageUsersPage)(nil),                    // 519: opl.cloud.api.OperatorServiceUsageUsersPage
+	(*DeleteServiceCatalogEntryRpcRequest)(nil),              // 520: opl.cloud.api.DeleteServiceCatalogEntryRpcRequest
+	(*DeleteServiceCatalogEntryCommand)(nil),                 // 521: opl.cloud.api.DeleteServiceCatalogEntryCommand
+	(*OIDCClientReadback)(nil),                               // 522: opl.cloud.api.OIDCClientReadback
+	(*ListOIDCClientsRpcRequest)(nil),                        // 523: opl.cloud.api.ListOIDCClientsRpcRequest
+	(*OIDCClientList)(nil),                                   // 524: opl.cloud.api.OIDCClientList
+	(*UpsertOIDCClientRequest)(nil),                          // 525: opl.cloud.api.UpsertOIDCClientRequest
+	(*UpsertOIDCClientRpcRequest)(nil),                       // 526: opl.cloud.api.UpsertOIDCClientRpcRequest
+	(*UpsertOIDCClientCommand)(nil),                          // 527: opl.cloud.api.UpsertOIDCClientCommand
+	(*RotateOIDCClientSecretRequest)(nil),                    // 528: opl.cloud.api.RotateOIDCClientSecretRequest
+	(*RotateOIDCClientSecretRpcRequest)(nil),                 // 529: opl.cloud.api.RotateOIDCClientSecretRpcRequest
+	(*DeleteOIDCClientRequest)(nil),                          // 530: opl.cloud.api.DeleteOIDCClientRequest
+	(*DeleteOIDCClientRpcRequest)(nil),                       // 531: opl.cloud.api.DeleteOIDCClientRpcRequest
+	(*DeleteOIDCClientCommand)(nil),                          // 532: opl.cloud.api.DeleteOIDCClientCommand
+	(*RegisterOIDCClientRpcRequest)(nil),                     // 533: opl.cloud.api.RegisterOIDCClientRpcRequest
+	(*RegisterOIDCClientResponse)(nil),                       // 534: opl.cloud.api.RegisterOIDCClientResponse
+	(*SetPlatformAdminRequest)(nil),                          // 535: opl.cloud.api.SetPlatformAdminRequest
+	(*SetPlatformAdminRpcRequest)(nil),                       // 536: opl.cloud.api.SetPlatformAdminRpcRequest
+	(*PlatformAdminCommand)(nil),                             // 537: opl.cloud.api.PlatformAdminCommand
+	(*ListOperatorAccountsRpcRequest)(nil),                   // 538: opl.cloud.api.ListOperatorAccountsRpcRequest
+	(*OperatorGatewayPlatformUsage)(nil),                     // 539: opl.cloud.api.OperatorGatewayPlatformUsage
+	(*OperatorPackageEntitlement)(nil),                       // 540: opl.cloud.api.OperatorPackageEntitlement
+	(*OperatorGatewayAccount)(nil),                           // 541: opl.cloud.api.OperatorGatewayAccount
+	(*OperatorAccountSegmentSummary)(nil),                    // 542: opl.cloud.api.OperatorAccountSegmentSummary
+	(*OperatorGatewayAccountPage)(nil),                       // 543: opl.cloud.api.OperatorGatewayAccountPage
+	(*SetAccountClassificationRequest)(nil),                  // 544: opl.cloud.api.SetAccountClassificationRequest
+	(*SetAccountClassificationRpcRequest)(nil),               // 545: opl.cloud.api.SetAccountClassificationRpcRequest
+	(*AccountClassificationCommand)(nil),                     // 546: opl.cloud.api.AccountClassificationCommand
+	(*BatchSetAccountClassificationsRequest)(nil),            // 547: opl.cloud.api.BatchSetAccountClassificationsRequest
+	(*BatchSetAccountClassificationsRpcRequest)(nil),         // 548: opl.cloud.api.BatchSetAccountClassificationsRpcRequest
+	(*BatchAccountClassificationCommand)(nil),                // 549: opl.cloud.api.BatchAccountClassificationCommand
+	(*EnrollGatewayAccountRequest)(nil),                      // 550: opl.cloud.api.EnrollGatewayAccountRequest
+	(*EnrollGatewayAccountRpcRequest)(nil),                   // 551: opl.cloud.api.EnrollGatewayAccountRpcRequest
+	(*EnrollGatewayAccountCommand)(nil),                      // 552: opl.cloud.api.EnrollGatewayAccountCommand
+	(*Announcement)(nil),                                     // 553: opl.cloud.api.Announcement
+	(*AnnouncementPage)(nil),                                 // 554: opl.cloud.api.AnnouncementPage
+	(*SetLinkRelayEntitlementRequest)(nil),                   // 555: opl.cloud.api.SetLinkRelayEntitlementRequest
+	(*SetLinkRelayEntitlementRpcRequest)(nil),                // 556: opl.cloud.api.SetLinkRelayEntitlementRpcRequest
+	(*LinkRelayEntitlementCommand)(nil),                      // 557: opl.cloud.api.LinkRelayEntitlementCommand
+	(*SeedActiveGatewayLinkRelayEntitlementsRequest)(nil),    // 558: opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRequest
+	(*SeedActiveGatewayLinkRelayEntitlementsRpcRequest)(nil), // 559: opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest
+	(*SeedLinkRelayEntitlementsCommand)(nil),                 // 560: opl.cloud.api.SeedLinkRelayEntitlementsCommand
+	(*ReadCallerLinkRelayEntitlementRpcRequest)(nil),         // 561: opl.cloud.api.ReadCallerLinkRelayEntitlementRpcRequest
+	(*ReadLinkRelayEntitlementRequest)(nil),                  // 562: opl.cloud.api.ReadLinkRelayEntitlementRequest
+	(*LinkRelayEntitlementReadback)(nil),                     // 563: opl.cloud.api.LinkRelayEntitlementReadback
+	(*SetPackageEntitlementRequest)(nil),                     // 564: opl.cloud.api.SetPackageEntitlementRequest
+	(*SetPackageEntitlementRpcRequest)(nil),                  // 565: opl.cloud.api.SetPackageEntitlementRpcRequest
+	(*PackageEntitlementCommand)(nil),                        // 566: opl.cloud.api.PackageEntitlementCommand
+	(*ListCallerPackageEntitlementsRpcRequest)(nil),          // 567: opl.cloud.api.ListCallerPackageEntitlementsRpcRequest
+	(*CallerPackageEntitlementsReadback)(nil),                // 568: opl.cloud.api.CallerPackageEntitlementsReadback
+	(*ListCallerServiceEntitlementsRpcRequest)(nil),          // 569: opl.cloud.api.ListCallerServiceEntitlementsRpcRequest
+	(*AnnouncementRead)(nil),                                 // 570: opl.cloud.api.AnnouncementRead
+	(*ListAnnouncementsRpcRequest)(nil),                      // 571: opl.cloud.api.ListAnnouncementsRpcRequest
+	(*MarkAnnouncementReadRpcRequest)(nil),                   // 572: opl.cloud.api.MarkAnnouncementReadRpcRequest
+	(*PublishAnnouncementRequest)(nil),                       // 573: opl.cloud.api.PublishAnnouncementRequest
+	(*PublishAnnouncementRpcRequest)(nil),                    // 574: opl.cloud.api.PublishAnnouncementRpcRequest
+	(*WithdrawAnnouncementRpcRequest)(nil),                   // 575: opl.cloud.api.WithdrawAnnouncementRpcRequest
+	(*CreateTenantRpcRequest)(nil),                           // 576: opl.cloud.api.CreateTenantRpcRequest
+	(*ProvisionAccountRequest)(nil),                          // 577: opl.cloud.api.ProvisionAccountRequest
+	(*ProvisionOperatorAccountRpcRequest)(nil),               // 578: opl.cloud.api.ProvisionOperatorAccountRpcRequest
+	(*OperatorAccountCommand)(nil),                           // 579: opl.cloud.api.OperatorAccountCommand
+	(*GetAdminTenantRpcRequest)(nil),                         // 580: opl.cloud.api.GetAdminTenantRpcRequest
+	(*DeleteTenantRpcRequest)(nil),                           // 581: opl.cloud.api.DeleteTenantRpcRequest
+	(*BindTenantWalletRpcRequest)(nil),                       // 582: opl.cloud.api.BindTenantWalletRpcRequest
+	(*SuspendTenantRpcRequest)(nil),                          // 583: opl.cloud.api.SuspendTenantRpcRequest
+	(*RestoreTenantRpcRequest)(nil),                          // 584: opl.cloud.api.RestoreTenantRpcRequest
+	(*GetTenantAssetCustodyRpcRequest)(nil),                  // 585: opl.cloud.api.GetTenantAssetCustodyRpcRequest
+	(*ListAdminOperationsRpcRequest)(nil),                    // 586: opl.cloud.api.ListAdminOperationsRpcRequest
+	(*ReconcileOperationRpcRequest)(nil),                     // 587: opl.cloud.api.ReconcileOperationRpcRequest
+	(*ListAuditEventsRpcRequest)(nil),                        // 588: opl.cloud.api.ListAuditEventsRpcRequest
+	(*ListReceiptsRpcRequest)(nil),                           // 589: opl.cloud.api.ListReceiptsRpcRequest
+	(*GetReceiptRpcRequest)(nil),                             // 590: opl.cloud.api.GetReceiptRpcRequest
+	(*ListQualificationsRpcRequest)(nil),                     // 591: opl.cloud.api.ListQualificationsRpcRequest
+	(*ListRuntimeVersionsRpcRequest)(nil),                    // 592: opl.cloud.api.ListRuntimeVersionsRpcRequest
+	(*ListWebuiVersionsRpcRequest)(nil),                      // 593: opl.cloud.api.ListWebuiVersionsRpcRequest
+	(*ListComputePlansRpcRequest)(nil),                       // 594: opl.cloud.api.ListComputePlansRpcRequest
+	(*ListStoragePlansRpcRequest)(nil),                       // 595: opl.cloud.api.ListStoragePlansRpcRequest
+	(*ListModelsRpcRequest)(nil),                             // 596: opl.cloud.api.ListModelsRpcRequest
+	(*RegisterRuntimeVersionRpcRequest)(nil),                 // 597: opl.cloud.api.RegisterRuntimeVersionRpcRequest
+	(*SetRuntimeVersionStatusRpcRequest)(nil),                // 598: opl.cloud.api.SetRuntimeVersionStatusRpcRequest
+	(*RegisterWebuiVersionRpcRequest)(nil),                   // 599: opl.cloud.api.RegisterWebuiVersionRpcRequest
+	(*SetWebuiVersionStatusRpcRequest)(nil),                  // 600: opl.cloud.api.SetWebuiVersionStatusRpcRequest
+	(*CreateComputePlanRpcRequest)(nil),                      // 601: opl.cloud.api.CreateComputePlanRpcRequest
+	(*SetComputePlanAvailabilityRpcRequest)(nil),             // 602: opl.cloud.api.SetComputePlanAvailabilityRpcRequest
+	(*CreateStoragePlanRpcRequest)(nil),                      // 603: opl.cloud.api.CreateStoragePlanRpcRequest
+	(*SetStoragePlanAvailabilityRpcRequest)(nil),             // 604: opl.cloud.api.SetStoragePlanAvailabilityRpcRequest
+	(*ListPricePolicyVersionsRpcRequest)(nil),                // 605: opl.cloud.api.ListPricePolicyVersionsRpcRequest
+	(*CreatePricePolicyVersionRpcRequest)(nil),               // 606: opl.cloud.api.CreatePricePolicyVersionRpcRequest
+	(*ListRefundPolicyVersionsRpcRequest)(nil),               // 607: opl.cloud.api.ListRefundPolicyVersionsRpcRequest
+	(*CreateRefundPolicyVersionRpcRequest)(nil),              // 608: opl.cloud.api.CreateRefundPolicyVersionRpcRequest
+	(*ListRetentionPolicyVersionsRpcRequest)(nil),            // 609: opl.cloud.api.ListRetentionPolicyVersionsRpcRequest
+	(*CreateRetentionPolicyVersionRpcRequest)(nil),           // 610: opl.cloud.api.CreateRetentionPolicyVersionRpcRequest
+	(*AdoptWorkspaceRpcRequest)(nil),                         // 611: opl.cloud.api.AdoptWorkspaceRpcRequest
+	(*GetBuildRuntimePolicyRpcRequest)(nil),                  // 612: opl.cloud.api.GetBuildRuntimePolicyRpcRequest
+	(*SetBuildRuntimePolicyRpcRequest)(nil),                  // 613: opl.cloud.api.SetBuildRuntimePolicyRpcRequest
+	(*ListPublisherNamespacesRpcRequest)(nil),                // 614: opl.cloud.api.ListPublisherNamespacesRpcRequest
+	(*CreatePublisherNamespaceRpcRequest)(nil),               // 615: opl.cloud.api.CreatePublisherNamespaceRpcRequest
+	(*RevokePublisherNamespaceRpcRequest)(nil),               // 616: opl.cloud.api.RevokePublisherNamespaceRpcRequest
+	(*ReenableTenantRpcRequest)(nil),                         // 617: opl.cloud.api.ReenableTenantRpcRequest
+	(*GetTenantLifecycleOperationRpcRequest)(nil),            // 618: opl.cloud.api.GetTenantLifecycleOperationRpcRequest
+	(*UpdateRenewalSettingsRpcRequest)(nil),                  // 619: opl.cloud.api.UpdateRenewalSettingsRpcRequest
+	(*RevealWorkspaceApplicationCredentialsRpcRequest)(nil),  // 620: opl.cloud.api.RevealWorkspaceApplicationCredentialsRpcRequest
+	(*ListPlanChangesRpcRequest)(nil),                        // 621: opl.cloud.api.ListPlanChangesRpcRequest
+	(*GetPlanChangeRpcRequest)(nil),                          // 622: opl.cloud.api.GetPlanChangeRpcRequest
+	(*CancelPlanChangeRpcRequest)(nil),                       // 623: opl.cloud.api.CancelPlanChangeRpcRequest
+	(*OwnerOperationRequest)(nil),                            // 624: opl.cloud.api.OwnerOperationRequest
+	(*SourceObjectReference)(nil),                            // 625: opl.cloud.api.SourceObjectReference
+	(*BuildInputRequest)(nil),                                // 626: opl.cloud.api.BuildInputRequest
+	(*BuildInputSnapshot)(nil),                               // 627: opl.cloud.api.BuildInputSnapshot
+	(*ReferenceTarget)(nil),                                  // 628: opl.cloud.api.ReferenceTarget
+	(*ReferenceClaimRequest)(nil),                            // 629: opl.cloud.api.ReferenceClaimRequest
+	(*OwnerCommitEvidence)(nil),                              // 630: opl.cloud.api.OwnerCommitEvidence
+	(*BindReferenceRequest)(nil),                             // 631: opl.cloud.api.BindReferenceRequest
+	(*ReleaseEvidence)(nil),                                  // 632: opl.cloud.api.ReleaseEvidence
+	(*ReleaseReferenceRequest)(nil),                          // 633: opl.cloud.api.ReleaseReferenceRequest
+	(*ReferenceClaim)(nil),                                   // 634: opl.cloud.api.ReferenceClaim
+	(*ReadClaimUsageRequest)(nil),                            // 635: opl.cloud.api.ReadClaimUsageRequest
+	(*ClaimUsageEvidence)(nil),                               // 636: opl.cloud.api.ClaimUsageEvidence
+	(*ResolvePublisherContractRequest)(nil),                  // 637: opl.cloud.api.ResolvePublisherContractRequest
+	(*ResolvedPublisherContract)(nil),                        // 638: opl.cloud.api.ResolvedPublisherContract
+	(*ReadBuildArtifactRequest)(nil),                         // 639: opl.cloud.api.ReadBuildArtifactRequest
+	(*BuildArtifactReadback)(nil),                            // 640: opl.cloud.api.BuildArtifactReadback
+	(*PlatformScope)(nil),                                    // 641: opl.cloud.api.PlatformScope
+	(*TenantScope)(nil),                                      // 642: opl.cloud.api.TenantScope
+	(*AuthorizationScope)(nil),                               // 643: opl.cloud.api.AuthorizationScope
+	(*AuthorizationResource)(nil),                            // 644: opl.cloud.api.AuthorizationResource
+	(*AuthorizationRequest)(nil),                             // 645: opl.cloud.api.AuthorizationRequest
+	(*AuthorizationDecision)(nil),                            // 646: opl.cloud.api.AuthorizationDecision
+	(*GetAuthorizationContextRequest)(nil),                   // 647: opl.cloud.api.GetAuthorizationContextRequest
+	(*AcceptedOperationGrantRequest)(nil),                    // 648: opl.cloud.api.AcceptedOperationGrantRequest
+	(*AcceptedOperationGrant)(nil),                           // 649: opl.cloud.api.AcceptedOperationGrant
+	(*ReadOwnerCommitRequest)(nil),                           // 650: opl.cloud.api.ReadOwnerCommitRequest
+	(*ReadRenewalConsentRequest)(nil),                        // 651: opl.cloud.api.ReadRenewalConsentRequest
+	(*RenewalConsentReadback)(nil),                           // 652: opl.cloud.api.RenewalConsentReadback
+	(*AdmissionRequest)(nil),                                 // 653: opl.cloud.api.AdmissionRequest
+	(*AdmissionResult)(nil),                                  // 654: opl.cloud.api.AdmissionResult
+	(*AcceptQuoteRequest)(nil),                               // 655: opl.cloud.api.AcceptQuoteRequest
+	(*QuoteAcceptance)(nil),                                  // 656: opl.cloud.api.QuoteAcceptance
+	(*QuoteResourcePlanRequest)(nil),                         // 657: opl.cloud.api.QuoteResourcePlanRequest
+	(*UserExternalBindingCommand)(nil),                       // 658: opl.cloud.api.UserExternalBindingCommand
+	(*UserExternalBindingReadRequest)(nil),                   // 659: opl.cloud.api.UserExternalBindingReadRequest
+	(*GetSelfUserExternalBindingRequest)(nil),                // 660: opl.cloud.api.GetSelfUserExternalBindingRequest
+	(*GetSelfUserIdentityRequest)(nil),                       // 661: opl.cloud.api.GetSelfUserIdentityRequest
+	(*UserIdentityReadback)(nil),                             // 662: opl.cloud.api.UserIdentityReadback
+	(*UserExternalBindingReadback)(nil),                      // 663: opl.cloud.api.UserExternalBindingReadback
+	(*WalletBindingCommand)(nil),                             // 664: opl.cloud.api.WalletBindingCommand
+	(*WalletBindingReadback)(nil),                            // 665: opl.cloud.api.WalletBindingReadback
+	(*WalletDebitCommand)(nil),                               // 666: opl.cloud.api.WalletDebitCommand
+	(*WalletRefundCommand)(nil),                              // 667: opl.cloud.api.WalletRefundCommand
+	(*WalletReadbackRequest)(nil),                            // 668: opl.cloud.api.WalletReadbackRequest
+	(*ManagedKeyCommand)(nil),                                // 669: opl.cloud.api.ManagedKeyCommand
+	(*ManagedKeyBinding)(nil),                                // 670: opl.cloud.api.ManagedKeyBinding
+	(*ManagedKeyRevoke)(nil),                                 // 671: opl.cloud.api.ManagedKeyRevoke
+	(*ManagedKeyReadCommand)(nil),                            // 672: opl.cloud.api.ManagedKeyReadCommand
+	(*ManagedKeyLifecycleCommand)(nil),                       // 673: opl.cloud.api.ManagedKeyLifecycleCommand
+	(*ManagedKeyLifecycleReadback)(nil),                      // 674: opl.cloud.api.ManagedKeyLifecycleReadback
+	(*ResourcePlanSnapshot)(nil),                             // 675: opl.cloud.api.ResourcePlanSnapshot
+	(*ResourceAdmissionRequest)(nil),                         // 676: opl.cloud.api.ResourceAdmissionRequest
+	(*EnsureResourcesCommand)(nil),                           // 677: opl.cloud.api.EnsureResourcesCommand
+	(*MutateResourcesCommand)(nil),                           // 678: opl.cloud.api.MutateResourcesCommand
+	(*ResizeResourcesCommand)(nil),                           // 679: opl.cloud.api.ResizeResourcesCommand
+	(*RenewResourcesCommand)(nil),                            // 680: opl.cloud.api.RenewResourcesCommand
+	(*ResourceReadbackRequest)(nil),                          // 681: opl.cloud.api.ResourceReadbackRequest
+	(*ResourceFact)(nil),                                     // 682: opl.cloud.api.ResourceFact
+	(*ResourceExecutionBinding)(nil),                         // 683: opl.cloud.api.ResourceExecutionBinding
+	(*ResourceReadback)(nil),                                 // 684: opl.cloud.api.ResourceReadback
+	(*ApplicationExecutionPlacement)(nil),                    // 685: opl.cloud.api.ApplicationExecutionPlacement
+	(*SecretBindingCommand)(nil),                             // 686: opl.cloud.api.SecretBindingCommand
+	(*SecretBindingReadback)(nil),                            // 687: opl.cloud.api.SecretBindingReadback
+	(*SecretBindingRebindCommand)(nil),                       // 688: opl.cloud.api.SecretBindingRebindCommand
+	(*SecretBindingRebindReadback)(nil),                      // 689: opl.cloud.api.SecretBindingRebindReadback
+	(*ManagedSecretCommand)(nil),                             // 690: opl.cloud.api.ManagedSecretCommand
+	(*ManagedSecretReadback)(nil),                            // 691: opl.cloud.api.ManagedSecretReadback
+	(*PreflightCapacityRequest)(nil),                         // 692: opl.cloud.api.PreflightCapacityRequest
+	(*PreflightCapacityResponse)(nil),                        // 693: opl.cloud.api.PreflightCapacityResponse
+	(*StopResourcesCommand)(nil),                             // 694: opl.cloud.api.StopResourcesCommand
+	(*StartResourcesCommand)(nil),                            // 695: opl.cloud.api.StartResourcesCommand
+	(*ArchiveResourcesCommand)(nil),                          // 696: opl.cloud.api.ArchiveResourcesCommand
+	(*RestoreResourcesCommand)(nil),                          // 697: opl.cloud.api.RestoreResourcesCommand
+	(*GetArchiveDownloadUrlRequest)(nil),                     // 698: opl.cloud.api.GetArchiveDownloadUrlRequest
+	(*ArchiveDownloadUrlReadback)(nil),                       // 699: opl.cloud.api.ArchiveDownloadUrlReadback
+	(*RuntimeReservationCommand)(nil),                        // 700: opl.cloud.api.RuntimeReservationCommand
+	(*RuntimeReservation)(nil),                               // 701: opl.cloud.api.RuntimeReservation
+	(*RuntimeManagedKeyBinding)(nil),                         // 702: opl.cloud.api.RuntimeManagedKeyBinding
+	(*RuntimeDeployCommand)(nil),                             // 703: opl.cloud.api.RuntimeDeployCommand
+	(*RuntimeReadbackRequest)(nil),                           // 704: opl.cloud.api.RuntimeReadbackRequest
+	(*RuntimeReadback)(nil),                                  // 705: opl.cloud.api.RuntimeReadback
+	(*RuntimeReloadCommand)(nil),                             // 706: opl.cloud.api.RuntimeReloadCommand
+	(*RuntimeStopCommand)(nil),                               // 707: opl.cloud.api.RuntimeStopCommand
+	(*DrainDeliveryCommand)(nil),                             // 708: opl.cloud.api.DrainDeliveryCommand
+	(*DeliveryDrainReadback)(nil),                            // 709: opl.cloud.api.DeliveryDrainReadback
+	(*RestoreDeliveryCommand)(nil),                           // 710: opl.cloud.api.RestoreDeliveryCommand
+	(*DeliveryRestoreReadback)(nil),                          // 711: opl.cloud.api.DeliveryRestoreReadback
+	(*ReadApplicationCredentialsRequest)(nil),                // 712: opl.cloud.api.ReadApplicationCredentialsRequest
+	(*RouteAbsence)(nil),                                     // 713: opl.cloud.api.RouteAbsence
+	(*RouteRevisionPrecondition)(nil),                        // 714: opl.cloud.api.RouteRevisionPrecondition
+	(*FenceRouteEpochCommand)(nil),                           // 715: opl.cloud.api.FenceRouteEpochCommand
+	(*RouteActivateCommand)(nil),                             // 716: opl.cloud.api.RouteActivateCommand
+	(*RouteObserveRequest)(nil),                              // 717: opl.cloud.api.RouteObserveRequest
+	(*RouteRollbackCommand)(nil),                             // 718: opl.cloud.api.RouteRollbackCommand
+	(*RouteReadback)(nil),                                    // 719: opl.cloud.api.RouteReadback
+	(*TenantWorkspaceLifecycleCommand)(nil),                  // 720: opl.cloud.api.TenantWorkspaceLifecycleCommand
+	(*TenantWorkspaceLifecycleReadback)(nil),                 // 721: opl.cloud.api.TenantWorkspaceLifecycleReadback
+	(*ResumeTenantWorkspacesRequest)(nil),                    // 722: opl.cloud.api.ResumeTenantWorkspacesRequest
+	(*AppendReceiptRequest)(nil),                             // 723: opl.cloud.api.AppendReceiptRequest
+	(*GetReceiptByReferenceRequest)(nil),                     // 724: opl.cloud.api.GetReceiptByReferenceRequest
+	(*LocalNoChargeReceiptEvidence)(nil),                     // 725: opl.cloud.api.LocalNoChargeReceiptEvidence
+	(*WalletActionReceiptEvidence)(nil),                      // 726: opl.cloud.api.WalletActionReceiptEvidence
+	(*ProviderActionReceiptEvidence)(nil),                    // 727: opl.cloud.api.ProviderActionReceiptEvidence
+	(*GatewayWalletAdjustmentReceiptEvidence)(nil),           // 728: opl.cloud.api.GatewayWalletAdjustmentReceiptEvidence
+	(*ReadSubscriptionPlanStateRequest)(nil),                 // 729: opl.cloud.api.ReadSubscriptionPlanStateRequest
+	(*SubscriptionPlanState)(nil),                            // 730: opl.cloud.api.SubscriptionPlanState
+	(*ReadPlanChangeRequest)(nil),                            // 731: opl.cloud.api.ReadPlanChangeRequest
+	(*ReadNextPeriodObligationRequest)(nil),                  // 732: opl.cloud.api.ReadNextPeriodObligationRequest
+	(*NextPeriodObligation)(nil),                             // 733: opl.cloud.api.NextPeriodObligation
+	(*ReadPlanChangeFailureRequest)(nil),                     // 734: opl.cloud.api.ReadPlanChangeFailureRequest
+	(*PlanTransitionRequest)(nil),                            // 735: opl.cloud.api.PlanTransitionRequest
+	(*ApprovedPlanTransition)(nil),                           // 736: opl.cloud.api.ApprovedPlanTransition
+	(*ConfirmedPlanChangeCharge)(nil),                        // 737: opl.cloud.api.ConfirmedPlanChangeCharge
+	(*ZeroAmountPlanChangeEvidence)(nil),                     // 738: opl.cloud.api.ZeroAmountPlanChangeEvidence
+	(*PlanChangeFundingEvidence)(nil),                        // 739: opl.cloud.api.PlanChangeFundingEvidence
+	(*PlanChangeSupplementChargeCommand)(nil),                // 740: opl.cloud.api.PlanChangeSupplementChargeCommand
+	(*ScheduledPeriodChargeCommand)(nil),                     // 741: opl.cloud.api.ScheduledPeriodChargeCommand
+	(*PlanChangeFailureRefundCommand)(nil),                   // 742: opl.cloud.api.PlanChangeFailureRefundCommand
+	(*SupplementDeletionRefundCommand)(nil),                  // 743: opl.cloud.api.SupplementDeletionRefundCommand
+	(*RestorePlanChangeRuntimeCommand)(nil),                  // 744: opl.cloud.api.RestorePlanChangeRuntimeCommand
+	(*PlanChangeRuntimeReadback)(nil),                        // 745: opl.cloud.api.PlanChangeRuntimeReadback
+	(*AppendPlanChangeReceiptRequest)(nil),                   // 746: opl.cloud.api.AppendPlanChangeReceiptRequest
+	(*AppendPlanChangeRefundReceiptRequest)(nil),             // 747: opl.cloud.api.AppendPlanChangeRefundReceiptRequest
+	(*ProviderPlanChangeExecutionPlanReference)(nil),         // 748: opl.cloud.api.ProviderPlanChangeExecutionPlanReference
+	(*ReadProviderExecutionPlanRequest)(nil),                 // 749: opl.cloud.api.ReadProviderExecutionPlanRequest
+	(*ProviderPlanChangeExecutionPlan)(nil),                  // 750: opl.cloud.api.ProviderPlanChangeExecutionPlan
+	(*SourceFinancialSnapshot)(nil),                          // 751: opl.cloud.api.SourceFinancialSnapshot
+	(*PackageUploadedEvent)(nil),                             // 752: opl.cloud.api.PackageUploadedEvent
+	(*BuildArtifactConfirmedEvent)(nil),                      // 753: opl.cloud.api.BuildArtifactConfirmedEvent
+	(*CapabilityVersionRegisteredEvent)(nil),                 // 754: opl.cloud.api.CapabilityVersionRegisteredEvent
+	(*BuildFailedEvent)(nil),                                 // 755: opl.cloud.api.BuildFailedEvent
+	(*WalletOperationObservedEvent)(nil),                     // 756: opl.cloud.api.WalletOperationObservedEvent
+	(*ResourcesObservedEvent)(nil),                           // 757: opl.cloud.api.ResourcesObservedEvent
+	(*RuntimeReadinessObservedEvent)(nil),                    // 758: opl.cloud.api.RuntimeReadinessObservedEvent
+	(*WorkspaceStateChangedEvent)(nil),                       // 759: opl.cloud.api.WorkspaceStateChangedEvent
+	(*WorkspaceDeletionConfirmedEvent)(nil),                  // 760: opl.cloud.api.WorkspaceDeletionConfirmedEvent
+	(*TenantAccessRevokedEvent)(nil),                         // 761: opl.cloud.api.TenantAccessRevokedEvent
+	(*TenantRestoredEvent)(nil),                              // 762: opl.cloud.api.TenantRestoredEvent
+	(*ReceiptRecordedEvent)(nil),                             // 763: opl.cloud.api.ReceiptRecordedEvent
+	(*CatalogPolicyChangedEvent)(nil),                        // 764: opl.cloud.api.CatalogPolicyChangedEvent
+	(*TenantReenabledEvent)(nil),                             // 765: opl.cloud.api.TenantReenabledEvent
+	(*RenewalSettingsChangedEvent)(nil),                      // 766: opl.cloud.api.RenewalSettingsChangedEvent
+	(*RouteObservedEvent)(nil),                               // 767: opl.cloud.api.RouteObservedEvent
+	(*PlanChangeStateChangedEvent)(nil),                      // 768: opl.cloud.api.PlanChangeStateChangedEvent
+	(*PeriodObligationChangedEvent)(nil),                     // 769: opl.cloud.api.PeriodObligationChangedEvent
+	(*EventEnvelope)(nil),                                    // 770: opl.cloud.api.EventEnvelope
+	(*DeliverEventRequest)(nil),                              // 771: opl.cloud.api.DeliverEventRequest
+	(*InboxAck)(nil),                                         // 772: opl.cloud.api.InboxAck
+	(*ReadWorkspaceAccessRequest)(nil),                       // 773: opl.cloud.api.ReadWorkspaceAccessRequest
+	(*WorkspaceAccessDecision)(nil),                          // 774: opl.cloud.api.WorkspaceAccessDecision
+	(*WorkspaceTransactionTrendDay)(nil),                     // 775: opl.cloud.api.WorkspaceTransactionTrendDay
+	(*WorkspaceTransactionTrend)(nil),                        // 776: opl.cloud.api.WorkspaceTransactionTrend
+	(*GetWorkspaceTransactionTrendRpcRequest)(nil),           // 777: opl.cloud.api.GetWorkspaceTransactionTrendRpcRequest
+	(*TenantTransactionTrend)(nil),                           // 778: opl.cloud.api.TenantTransactionTrend
+	(*GetTenantTransactionTrendRpcRequest)(nil),              // 779: opl.cloud.api.GetTenantTransactionTrendRpcRequest
+	(*GetWorkspaceFinancialReceiptRpcRequest)(nil),           // 780: opl.cloud.api.GetWorkspaceFinancialReceiptRpcRequest
+	(*WorkspaceFinancialReceipt)(nil),                        // 781: opl.cloud.api.WorkspaceFinancialReceipt
+	(*PersonalGatewayKey)(nil),                               // 782: opl.cloud.api.PersonalGatewayKey
+	(*PersonalGatewayKeyPage)(nil),                           // 783: opl.cloud.api.PersonalGatewayKeyPage
+	(*PersonalGatewayGroup)(nil),                             // 784: opl.cloud.api.PersonalGatewayGroup
+	(*PersonalGatewayGroupPage)(nil),                         // 785: opl.cloud.api.PersonalGatewayGroupPage
+	(*PersonalGatewayKeyUsage)(nil),                          // 786: opl.cloud.api.PersonalGatewayKeyUsage
+	(*PersonalGatewayKeyUsagePage)(nil),                      // 787: opl.cloud.api.PersonalGatewayKeyUsagePage
+	(*ListPersonalGatewayKeysRpcRequest)(nil),                // 788: opl.cloud.api.ListPersonalGatewayKeysRpcRequest
+	(*GetPersonalGatewayKeyRpcRequest)(nil),                  // 789: opl.cloud.api.GetPersonalGatewayKeyRpcRequest
+	(*ListPersonalGatewayGroupsRpcRequest)(nil),              // 790: opl.cloud.api.ListPersonalGatewayGroupsRpcRequest
+	(*ListPersonalGatewayKeyUsageRpcRequest)(nil),            // 791: opl.cloud.api.ListPersonalGatewayKeyUsageRpcRequest
+	(*GetPersonalGatewayKeyUsageSummaryRpcRequest)(nil),      // 792: opl.cloud.api.GetPersonalGatewayKeyUsageSummaryRpcRequest
+	(*ListPersonalGatewayUsageRpcRequest)(nil),               // 793: opl.cloud.api.ListPersonalGatewayUsageRpcRequest
+	(*GetPersonalGatewayUsageSummaryRpcRequest)(nil),         // 794: opl.cloud.api.GetPersonalGatewayUsageSummaryRpcRequest
+	(*RuntimeFeature)(nil),                                   // 795: opl.cloud.api.RuntimeFeature
+	(*RuntimeFeaturesResponse)(nil),                          // 796: opl.cloud.api.RuntimeFeaturesResponse
+	(*GetRuntimeFeaturesRpcRequest)(nil),                     // 797: opl.cloud.api.GetRuntimeFeaturesRpcRequest
+	(*OperatorFeatureEntry)(nil),                             // 798: opl.cloud.api.OperatorFeatureEntry
+	(*OperatorFeatureListResponse)(nil),                      // 799: opl.cloud.api.OperatorFeatureListResponse
+	(*ListOperatorFeaturesRpcRequest)(nil),                   // 800: opl.cloud.api.ListOperatorFeaturesRpcRequest
+	(*OperatorFeatureUpsertRequest)(nil),                     // 801: opl.cloud.api.OperatorFeatureUpsertRequest
+	(*UpsertOperatorFeatureRpcRequest)(nil),                  // 802: opl.cloud.api.UpsertOperatorFeatureRpcRequest
+	(*DeleteOperatorFeatureOverrideRpcRequest)(nil),          // 803: opl.cloud.api.DeleteOperatorFeatureOverrideRpcRequest
+	(*FeatureUsageEvent)(nil),                                // 804: opl.cloud.api.FeatureUsageEvent
+	(*RecordFeatureUsageBatchRpcRequest)(nil),                // 805: opl.cloud.api.RecordFeatureUsageBatchRpcRequest
+	(*ListPersonalGatewayUsageMonthsRpcRequest)(nil),         // 806: opl.cloud.api.ListPersonalGatewayUsageMonthsRpcRequest
+	(*PersonalGatewayUsageMonthsResponse)(nil),               // 807: opl.cloud.api.PersonalGatewayUsageMonthsResponse
+	(*ExportPersonalGatewayUsageRpcRequest)(nil),             // 808: opl.cloud.api.ExportPersonalGatewayUsageRpcRequest
+	(*GatewayUsageExportChunk)(nil),                          // 809: opl.cloud.api.GatewayUsageExportChunk
+	(*ListOperatorUserUsageMonthsRpcRequest)(nil),            // 810: opl.cloud.api.ListOperatorUserUsageMonthsRpcRequest
+	(*ExportOperatorUserUsageRpcRequest)(nil),                // 811: opl.cloud.api.ExportOperatorUserUsageRpcRequest
+	(*PersonalGatewayBalanceHistoryEntry)(nil),               // 812: opl.cloud.api.PersonalGatewayBalanceHistoryEntry
+	(*PersonalGatewayBalanceHistoryPage)(nil),                // 813: opl.cloud.api.PersonalGatewayBalanceHistoryPage
+	(*ListPersonalGatewayBalanceHistoryRpcRequest)(nil),      // 814: opl.cloud.api.ListPersonalGatewayBalanceHistoryRpcRequest
+	(*GetPersonalGatewayEndpointRpcRequest)(nil),             // 815: opl.cloud.api.GetPersonalGatewayEndpointRpcRequest
+	(*PersonalGatewayEndpoint)(nil),                          // 816: opl.cloud.api.PersonalGatewayEndpoint
+	(*PersonalGatewayKeySecret)(nil),                         // 817: opl.cloud.api.PersonalGatewayKeySecret
+	(*PersonalGatewayKeyStringList)(nil),                     // 818: opl.cloud.api.PersonalGatewayKeyStringList
+	(*CreatePersonalGatewayKeyRequest)(nil),                  // 819: opl.cloud.api.CreatePersonalGatewayKeyRequest
+	(*UpdatePersonalGatewayKeyRequest)(nil),                  // 820: opl.cloud.api.UpdatePersonalGatewayKeyRequest
+	(*CreatePersonalGatewayKeyRpcRequest)(nil),               // 821: opl.cloud.api.CreatePersonalGatewayKeyRpcRequest
+	(*UpdatePersonalGatewayKeyRpcRequest)(nil),               // 822: opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest
+	(*RevealPersonalGatewayKeyRpcRequest)(nil),               // 823: opl.cloud.api.RevealPersonalGatewayKeyRpcRequest
+	(*RevokePersonalGatewayKeyRpcRequest)(nil),               // 824: opl.cloud.api.RevokePersonalGatewayKeyRpcRequest
+	(*AgentCredential)(nil),                                  // 825: opl.cloud.api.AgentCredential
+	(*IssueAgentCredentialRpcRequest)(nil),                   // 826: opl.cloud.api.IssueAgentCredentialRpcRequest
+	(*IssuedAgentCredential)(nil),                            // 827: opl.cloud.api.IssuedAgentCredential
+	(*ResolveAgentCredentialRequest)(nil),                    // 828: opl.cloud.api.ResolveAgentCredentialRequest
+	(*ResolvedAgentCredential)(nil),                          // 829: opl.cloud.api.ResolvedAgentCredential
+	(*ListAgentCredentialsRpcRequest)(nil),                   // 830: opl.cloud.api.ListAgentCredentialsRpcRequest
+	(*AgentCredentialPage)(nil),                              // 831: opl.cloud.api.AgentCredentialPage
+	(*RevokeAgentCredentialRpcRequest)(nil),                  // 832: opl.cloud.api.RevokeAgentCredentialRpcRequest
+	(*GetTenantWalletRpcRequest)(nil),                        // 833: opl.cloud.api.GetTenantWalletRpcRequest
+	(*ServerlessCapacityZone)(nil),                           // 834: opl.cloud.api.ServerlessCapacityZone
+	(*ServerlessCapacityPreflight)(nil),                      // 835: opl.cloud.api.ServerlessCapacityPreflight
+	(*ServerlessStopSettlement)(nil),                         // 836: opl.cloud.api.ServerlessStopSettlement
+	nil,                                                      // 837: opl.cloud.api.WorkspaceApplicationDependencyCommand.EnvEntry
+	nil,                                                      // 838: opl.cloud.api.RuntimeFeaturesResponse.FeaturesEntry
+	(*timestamppb.Timestamp)(nil),                            // 839: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),                                  // 840: google.protobuf.Struct
+	(*emptypb.Empty)(nil),                                    // 841: google.protobuf.Empty
 }
 var file_internal_proto_depIdxs = []int32{
-	637,  // 0: opl.cloud.api.CallContext.scope:type_name -> opl.cloud.api.AuthorizationScope
-	833,  // 1: opl.cloud.api.CallContext.deadline_at:type_name -> google.protobuf.Timestamp
+	643,  // 0: opl.cloud.api.CallContext.scope:type_name -> opl.cloud.api.AuthorizationScope
+	839,  // 1: opl.cloud.api.CallContext.deadline_at:type_name -> google.protobuf.Timestamp
 	16,   // 2: opl.cloud.api.FieldError.code:type_name -> opl.cloud.api.ErrorCodeEnum
 	16,   // 3: opl.cloud.api.Error.code:type_name -> opl.cloud.api.ErrorCodeEnum
 	197,  // 4: opl.cloud.api.Error.field_errors:type_name -> opl.cloud.api.FieldError
@@ -68563,111 +69002,111 @@ var file_internal_proto_depIdxs = []int32{
 	20,   // 8: opl.cloud.api.Operation.stage:type_name -> opl.cloud.api.OperationStageEnum
 	25,   // 9: opl.cloud.api.Operation.observation_result:type_name -> opl.cloud.api.OperationObservationResultEnum
 	16,   // 10: opl.cloud.api.Operation.error_code:type_name -> opl.cloud.api.ErrorCodeEnum
-	833,  // 11: opl.cloud.api.Operation.created_at:type_name -> google.protobuf.Timestamp
-	833,  // 12: opl.cloud.api.Operation.updated_at:type_name -> google.protobuf.Timestamp
-	829,  // 13: opl.cloud.api.Operation.serverless_capacity_preflight:type_name -> opl.cloud.api.ServerlessCapacityPreflight
-	830,  // 14: opl.cloud.api.Operation.serverless_stop_settlement:type_name -> opl.cloud.api.ServerlessStopSettlement
-	833,  // 15: opl.cloud.api.LoginContext.expires_at:type_name -> google.protobuf.Timestamp
-	833,  // 16: opl.cloud.api.PasskeyCredential.created_at:type_name -> google.protobuf.Timestamp
-	833,  // 17: opl.cloud.api.PasskeyCredential.last_used_at:type_name -> google.protobuf.Timestamp
+	839,  // 11: opl.cloud.api.Operation.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 12: opl.cloud.api.Operation.updated_at:type_name -> google.protobuf.Timestamp
+	835,  // 13: opl.cloud.api.Operation.serverless_capacity_preflight:type_name -> opl.cloud.api.ServerlessCapacityPreflight
+	836,  // 14: opl.cloud.api.Operation.serverless_stop_settlement:type_name -> opl.cloud.api.ServerlessStopSettlement
+	839,  // 15: opl.cloud.api.LoginContext.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 16: opl.cloud.api.PasskeyCredential.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 17: opl.cloud.api.PasskeyCredential.last_used_at:type_name -> google.protobuf.Timestamp
 	202,  // 18: opl.cloud.api.PasskeyListResponse.items:type_name -> opl.cloud.api.PasskeyCredential
-	833,  // 19: opl.cloud.api.NotificationEmailState.verified_at:type_name -> google.protobuf.Timestamp
-	833,  // 20: opl.cloud.api.NotificationEmailState.pending_expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 19: opl.cloud.api.NotificationEmailState.verified_at:type_name -> google.protobuf.Timestamp
+	839,  // 20: opl.cloud.api.NotificationEmailState.pending_expires_at:type_name -> google.protobuf.Timestamp
 	18,   // 21: opl.cloud.api.Session.role:type_name -> opl.cloud.api.TenantRoleEnum
 	22,   // 22: opl.cloud.api.Session.permissions:type_name -> opl.cloud.api.AuthorizationActionEnum
-	833,  // 23: opl.cloud.api.Session.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 23: opl.cloud.api.Session.expires_at:type_name -> google.protobuf.Timestamp
 	26,   // 24: opl.cloud.api.Tenant.status:type_name -> opl.cloud.api.TenantStatusEnum
-	833,  // 25: opl.cloud.api.Tenant.restore_until:type_name -> google.protobuf.Timestamp
+	839,  // 25: opl.cloud.api.Tenant.restore_until:type_name -> google.protobuf.Timestamp
 	27,   // 26: opl.cloud.api.Tenant.asset_custody_status:type_name -> opl.cloud.api.TenantAssetCustodyStatusEnum
-	833,  // 27: opl.cloud.api.Tenant.created_at:type_name -> google.protobuf.Timestamp
-	833,  // 28: opl.cloud.api.Tenant.updated_at:type_name -> google.protobuf.Timestamp
+	839,  // 27: opl.cloud.api.Tenant.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 28: opl.cloud.api.Tenant.updated_at:type_name -> google.protobuf.Timestamp
 	18,   // 29: opl.cloud.api.Member.role:type_name -> opl.cloud.api.TenantRoleEnum
 	28,   // 30: opl.cloud.api.Member.status:type_name -> opl.cloud.api.MemberStatusEnum
-	833,  // 31: opl.cloud.api.Member.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 31: opl.cloud.api.Member.created_at:type_name -> google.protobuf.Timestamp
 	29,   // 32: opl.cloud.api.Invitation.role:type_name -> opl.cloud.api.InvitationRoleEnum
 	30,   // 33: opl.cloud.api.Invitation.status:type_name -> opl.cloud.api.InvitationStatusEnum
-	833,  // 34: opl.cloud.api.Invitation.expires_at:type_name -> google.protobuf.Timestamp
-	833,  // 35: opl.cloud.api.Invitation.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 34: opl.cloud.api.Invitation.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 35: opl.cloud.api.Invitation.created_at:type_name -> google.protobuf.Timestamp
 	31,   // 36: opl.cloud.api.InviteMemberRequest.role:type_name -> opl.cloud.api.InviteMemberRequestRoleEnum
 	18,   // 37: opl.cloud.api.UpdateMemberRoleRequest.role:type_name -> opl.cloud.api.TenantRoleEnum
 	32,   // 38: opl.cloud.api.AssetCustody.status:type_name -> opl.cloud.api.AssetCustodyStatusEnum
-	833,  // 39: opl.cloud.api.AssetCustody.restore_until:type_name -> google.protobuf.Timestamp
+	839,  // 39: opl.cloud.api.AssetCustody.restore_until:type_name -> google.protobuf.Timestamp
 	33,   // 40: opl.cloud.api.Namespace.status:type_name -> opl.cloud.api.NamespaceStatusEnum
-	833,  // 41: opl.cloud.api.Namespace.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 41: opl.cloud.api.Namespace.created_at:type_name -> google.protobuf.Timestamp
 	34,   // 42: opl.cloud.api.Package.visibility:type_name -> opl.cloud.api.PackageVisibilityEnum
 	35,   // 43: opl.cloud.api.Package.status:type_name -> opl.cloud.api.PackageStatusEnum
-	833,  // 44: opl.cloud.api.Package.created_at:type_name -> google.protobuf.Timestamp
-	833,  // 45: opl.cloud.api.Package.updated_at:type_name -> google.protobuf.Timestamp
+	839,  // 44: opl.cloud.api.Package.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 45: opl.cloud.api.Package.updated_at:type_name -> google.protobuf.Timestamp
 	36,   // 46: opl.cloud.api.PackageVersion.status:type_name -> opl.cloud.api.PackageVersionStatusEnum
-	833,  // 47: opl.cloud.api.PackageVersion.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 47: opl.cloud.api.PackageVersion.created_at:type_name -> google.protobuf.Timestamp
 	37,   // 48: opl.cloud.api.UploadSession.status:type_name -> opl.cloud.api.UploadSessionStatusEnum
 	230,  // 49: opl.cloud.api.UploadSession.completed_parts:type_name -> opl.cloud.api.UploadPart
-	833,  // 50: opl.cloud.api.UploadSession.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 50: opl.cloud.api.UploadSession.expires_at:type_name -> google.protobuf.Timestamp
 	38,   // 51: opl.cloud.api.UploadPartAuthorization.method:type_name -> opl.cloud.api.UploadPartAuthorizationMethodEnum
-	833,  // 52: opl.cloud.api.UploadPartAuthorization.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 52: opl.cloud.api.UploadPartAuthorization.expires_at:type_name -> google.protobuf.Timestamp
 	230,  // 53: opl.cloud.api.CompleteUploadRequest.parts:type_name -> opl.cloud.api.UploadPart
 	39,   // 54: opl.cloud.api.ModelRequirement.capability:type_name -> opl.cloud.api.ModelRequirementCapabilityEnum
 	40,   // 55: opl.cloud.api.CapabilityVersion.status:type_name -> opl.cloud.api.CapabilityVersionStatusEnum
 	235,  // 56: opl.cloud.api.CapabilityVersion.model_requirements:type_name -> opl.cloud.api.ModelRequirement
 	236,  // 57: opl.cloud.api.CapabilityVersion.data_compatibility:type_name -> opl.cloud.api.DataCompatibility
-	833,  // 58: opl.cloud.api.CapabilityVersion.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 58: opl.cloud.api.CapabilityVersion.created_at:type_name -> google.protobuf.Timestamp
 	41,   // 59: opl.cloud.api.CapabilityVersion.provenance:type_name -> opl.cloud.api.CapabilityVersionProvenanceEnum
 	320,  // 60: opl.cloud.api.CapabilityVersion.artifact:type_name -> opl.cloud.api.ArtifactReference
 	334,  // 61: opl.cloud.api.CapabilityVersion.deployment_descriptor:type_name -> opl.cloud.api.DeploymentDescriptor
 	42,   // 62: opl.cloud.api.BuildJob.status:type_name -> opl.cloud.api.BuildJobStatusEnum
 	16,   // 63: opl.cloud.api.BuildJob.error_code:type_name -> opl.cloud.api.ErrorCodeEnum
-	833,  // 64: opl.cloud.api.BuildJob.created_at:type_name -> google.protobuf.Timestamp
-	833,  // 65: opl.cloud.api.BuildJob.updated_at:type_name -> google.protobuf.Timestamp
+	839,  // 64: opl.cloud.api.BuildJob.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 65: opl.cloud.api.BuildJob.updated_at:type_name -> google.protobuf.Timestamp
 	43,   // 66: opl.cloud.api.BuildLog.level:type_name -> opl.cloud.api.BuildLogLevelEnum
-	833,  // 67: opl.cloud.api.BuildLog.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 67: opl.cloud.api.BuildLog.created_at:type_name -> google.protobuf.Timestamp
 	44,   // 68: opl.cloud.api.RuntimeVersion.status:type_name -> opl.cloud.api.RuntimeVersionStatusEnum
-	833,  // 69: opl.cloud.api.RuntimeVersion.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 69: opl.cloud.api.RuntimeVersion.created_at:type_name -> google.protobuf.Timestamp
 	330,  // 70: opl.cloud.api.RuntimeVersion.publisher_contract:type_name -> opl.cloud.api.RuntimePublisherContract
 	45,   // 71: opl.cloud.api.WebuiVersion.status:type_name -> opl.cloud.api.WebuiVersionStatusEnum
-	833,  // 72: opl.cloud.api.WebuiVersion.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 72: opl.cloud.api.WebuiVersion.created_at:type_name -> google.protobuf.Timestamp
 	331,  // 73: opl.cloud.api.WebuiVersion.publisher_contract:type_name -> opl.cloud.api.WebuiPublisherContract
 	330,  // 74: opl.cloud.api.RegisterRuntimeVersionRequest.publisher_contract:type_name -> opl.cloud.api.RuntimePublisherContract
 	331,  // 75: opl.cloud.api.RegisterWebuiVersionRequest.publisher_contract:type_name -> opl.cloud.api.WebuiPublisherContract
 	46,   // 76: opl.cloud.api.CatalogStatusRequest.status:type_name -> opl.cloud.api.CatalogStatusRequestStatusEnum
 	47,   // 77: opl.cloud.api.ComputePlan.availability:type_name -> opl.cloud.api.ComputePlanAvailabilityEnum
 	48,   // 78: opl.cloud.api.ComputePlan.billing_mode:type_name -> opl.cloud.api.ComputePlanBillingModeEnum
-	833,  // 79: opl.cloud.api.ComputePlan.valid_from:type_name -> google.protobuf.Timestamp
-	833,  // 80: opl.cloud.api.ComputePlan.valid_until:type_name -> google.protobuf.Timestamp
-	833,  // 81: opl.cloud.api.ComputePlan.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 79: opl.cloud.api.ComputePlan.valid_from:type_name -> google.protobuf.Timestamp
+	839,  // 80: opl.cloud.api.ComputePlan.valid_until:type_name -> google.protobuf.Timestamp
+	839,  // 81: opl.cloud.api.ComputePlan.created_at:type_name -> google.protobuf.Timestamp
 	247,  // 82: opl.cloud.api.ComputePlan.workspace_offers:type_name -> opl.cloud.api.WorkspacePlanOffer
 	49,   // 83: opl.cloud.api.StoragePlan.availability:type_name -> opl.cloud.api.StoragePlanAvailabilityEnum
 	50,   // 84: opl.cloud.api.StoragePlan.billing_mode:type_name -> opl.cloud.api.StoragePlanBillingModeEnum
-	833,  // 85: opl.cloud.api.StoragePlan.valid_from:type_name -> google.protobuf.Timestamp
-	833,  // 86: opl.cloud.api.StoragePlan.valid_until:type_name -> google.protobuf.Timestamp
-	833,  // 87: opl.cloud.api.StoragePlan.created_at:type_name -> google.protobuf.Timestamp
-	833,  // 88: opl.cloud.api.CreateComputePlanRequest.valid_from:type_name -> google.protobuf.Timestamp
-	833,  // 89: opl.cloud.api.CreateComputePlanRequest.valid_until:type_name -> google.protobuf.Timestamp
-	833,  // 90: opl.cloud.api.CreateStoragePlanRequest.valid_from:type_name -> google.protobuf.Timestamp
-	833,  // 91: opl.cloud.api.CreateStoragePlanRequest.valid_until:type_name -> google.protobuf.Timestamp
+	839,  // 85: opl.cloud.api.StoragePlan.valid_from:type_name -> google.protobuf.Timestamp
+	839,  // 86: opl.cloud.api.StoragePlan.valid_until:type_name -> google.protobuf.Timestamp
+	839,  // 87: opl.cloud.api.StoragePlan.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 88: opl.cloud.api.CreateComputePlanRequest.valid_from:type_name -> google.protobuf.Timestamp
+	839,  // 89: opl.cloud.api.CreateComputePlanRequest.valid_until:type_name -> google.protobuf.Timestamp
+	839,  // 90: opl.cloud.api.CreateStoragePlanRequest.valid_from:type_name -> google.protobuf.Timestamp
+	839,  // 91: opl.cloud.api.CreateStoragePlanRequest.valid_until:type_name -> google.protobuf.Timestamp
 	51,   // 92: opl.cloud.api.PlanAvailabilityRequest.availability:type_name -> opl.cloud.api.PlanAvailabilityRequestAvailabilityEnum
 	52,   // 93: opl.cloud.api.PricePolicyVersion.currency:type_name -> opl.cloud.api.PricePolicyVersionCurrencyEnum
-	833,  // 94: opl.cloud.api.PricePolicyVersion.valid_from:type_name -> google.protobuf.Timestamp
-	833,  // 95: opl.cloud.api.PricePolicyVersion.valid_until:type_name -> google.protobuf.Timestamp
-	833,  // 96: opl.cloud.api.PricePolicyVersion.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 94: opl.cloud.api.PricePolicyVersion.valid_from:type_name -> google.protobuf.Timestamp
+	839,  // 95: opl.cloud.api.PricePolicyVersion.valid_until:type_name -> google.protobuf.Timestamp
+	839,  // 96: opl.cloud.api.PricePolicyVersion.created_at:type_name -> google.protobuf.Timestamp
 	340,  // 97: opl.cloud.api.PricePolicyVersion.renewal_policy:type_name -> opl.cloud.api.RenewalPolicy
 	53,   // 98: opl.cloud.api.PricePolicyVersion.plan_change_policy_version:type_name -> opl.cloud.api.PricePolicyVersionPlanChangePolicyVersionEnum
 	368,  // 99: opl.cloud.api.PricePolicyVersion.plan_change_policy:type_name -> opl.cloud.api.PlanChangePolicy
-	833,  // 100: opl.cloud.api.CreatePricePolicyRequest.valid_from:type_name -> google.protobuf.Timestamp
-	833,  // 101: opl.cloud.api.CreatePricePolicyRequest.valid_until:type_name -> google.protobuf.Timestamp
+	839,  // 100: opl.cloud.api.CreatePricePolicyRequest.valid_from:type_name -> google.protobuf.Timestamp
+	839,  // 101: opl.cloud.api.CreatePricePolicyRequest.valid_until:type_name -> google.protobuf.Timestamp
 	340,  // 102: opl.cloud.api.CreatePricePolicyRequest.renewal_policy:type_name -> opl.cloud.api.RenewalPolicy
 	54,   // 103: opl.cloud.api.CreatePricePolicyRequest.plan_change_policy_version:type_name -> opl.cloud.api.CreatePricePolicyRequestPlanChangePolicyVersionEnum
 	55,   // 104: opl.cloud.api.RefundPolicyVersion.algorithm:type_name -> opl.cloud.api.RefundPolicyVersionAlgorithmEnum
-	833,  // 105: opl.cloud.api.RefundPolicyVersion.valid_from:type_name -> google.protobuf.Timestamp
-	833,  // 106: opl.cloud.api.RefundPolicyVersion.valid_until:type_name -> google.protobuf.Timestamp
-	833,  // 107: opl.cloud.api.RefundPolicyVersion.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 105: opl.cloud.api.RefundPolicyVersion.valid_from:type_name -> google.protobuf.Timestamp
+	839,  // 106: opl.cloud.api.RefundPolicyVersion.valid_until:type_name -> google.protobuf.Timestamp
+	839,  // 107: opl.cloud.api.RefundPolicyVersion.created_at:type_name -> google.protobuf.Timestamp
 	56,   // 108: opl.cloud.api.CreateRefundPolicyRequest.algorithm:type_name -> opl.cloud.api.CreateRefundPolicyRequestAlgorithmEnum
-	833,  // 109: opl.cloud.api.CreateRefundPolicyRequest.valid_from:type_name -> google.protobuf.Timestamp
-	833,  // 110: opl.cloud.api.CreateRefundPolicyRequest.valid_until:type_name -> google.protobuf.Timestamp
+	839,  // 109: opl.cloud.api.CreateRefundPolicyRequest.valid_from:type_name -> google.protobuf.Timestamp
+	839,  // 110: opl.cloud.api.CreateRefundPolicyRequest.valid_until:type_name -> google.protobuf.Timestamp
 	57,   // 111: opl.cloud.api.RetentionPolicyVersion.workspace_data_disposition:type_name -> opl.cloud.api.RetentionPolicyVersionWorkspaceDataDispositionEnum
 	58,   // 112: opl.cloud.api.RetentionPolicyVersion.package_history_disposition:type_name -> opl.cloud.api.RetentionPolicyVersionPackageHistoryDispositionEnum
 	59,   // 113: opl.cloud.api.RetentionPolicyVersion.build_history_disposition:type_name -> opl.cloud.api.RetentionPolicyVersionBuildHistoryDispositionEnum
-	833,  // 114: opl.cloud.api.RetentionPolicyVersion.created_at:type_name -> google.protobuf.Timestamp
-	833,  // 115: opl.cloud.api.Model.fetched_at:type_name -> google.protobuf.Timestamp
+	839,  // 114: opl.cloud.api.RetentionPolicyVersion.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 115: opl.cloud.api.Model.fetched_at:type_name -> google.protobuf.Timestamp
 	62,   // 116: opl.cloud.api.WorkspaceApplicationSelection.kind:type_name -> opl.cloud.api.WorkspaceApplicationSelectionKindEnum
 	60,   // 117: opl.cloud.api.QuoteRequest.purpose:type_name -> opl.cloud.api.QuoteRequestPurposeEnum
 	259,  // 118: opl.cloud.api.QuoteRequest.model_selections:type_name -> opl.cloud.api.ModelSelection
@@ -68676,82 +69115,82 @@ var file_internal_proto_depIdxs = []int32{
 	357,  // 121: opl.cloud.api.QuoteLine.credit_source:type_name -> opl.cloud.api.CreditSource
 	63,   // 122: opl.cloud.api.Quote.purpose:type_name -> opl.cloud.api.QuotePurposeEnum
 	259,  // 123: opl.cloud.api.Quote.model_selections:type_name -> opl.cloud.api.ModelSelection
-	833,  // 124: opl.cloud.api.Quote.period_start:type_name -> google.protobuf.Timestamp
-	833,  // 125: opl.cloud.api.Quote.period_end:type_name -> google.protobuf.Timestamp
+	839,  // 124: opl.cloud.api.Quote.period_start:type_name -> google.protobuf.Timestamp
+	839,  // 125: opl.cloud.api.Quote.period_end:type_name -> google.protobuf.Timestamp
 	262,  // 126: opl.cloud.api.Quote.line_items:type_name -> opl.cloud.api.QuoteLine
 	64,   // 127: opl.cloud.api.Quote.status:type_name -> opl.cloud.api.QuoteStatusEnum
-	833,  // 128: opl.cloud.api.Quote.expires_at:type_name -> google.protobuf.Timestamp
-	833,  // 129: opl.cloud.api.Quote.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 128: opl.cloud.api.Quote.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 129: opl.cloud.api.Quote.created_at:type_name -> google.protobuf.Timestamp
 	371,  // 130: opl.cloud.api.Quote.plan_change_calculation:type_name -> opl.cloud.api.PlanChangeCalculation
 	65,   // 131: opl.cloud.api.Quote.runtime_readback_requirement:type_name -> opl.cloud.api.QuoteRuntimeReadbackRequirementEnum
 	67,   // 132: opl.cloud.api.Workspace.status:type_name -> opl.cloud.api.WorkspaceStatusEnum
 	68,   // 133: opl.cloud.api.Workspace.resource_readiness:type_name -> opl.cloud.api.WorkspaceResourceReadinessEnum
 	69,   // 134: opl.cloud.api.Workspace.application_availability:type_name -> opl.cloud.api.WorkspaceApplicationAvailabilityEnum
-	833,  // 135: opl.cloud.api.Workspace.current_period_end:type_name -> google.protobuf.Timestamp
-	833,  // 136: opl.cloud.api.Workspace.created_at:type_name -> google.protobuf.Timestamp
-	833,  // 137: opl.cloud.api.Workspace.updated_at:type_name -> google.protobuf.Timestamp
+	839,  // 135: opl.cloud.api.Workspace.current_period_end:type_name -> google.protobuf.Timestamp
+	839,  // 136: opl.cloud.api.Workspace.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 137: opl.cloud.api.Workspace.updated_at:type_name -> google.protobuf.Timestamp
 	70,   // 138: opl.cloud.api.Workspace.delivery_model:type_name -> opl.cloud.api.WorkspaceDeliveryModelEnum
 	66,   // 139: opl.cloud.api.Workspace.billing_mode:type_name -> opl.cloud.api.WorkspaceBillingModeEnum
-	833,  // 140: opl.cloud.api.Workspace.stopped_at:type_name -> google.protobuf.Timestamp
-	833,  // 141: opl.cloud.api.Workspace.hot_retention_until:type_name -> google.protobuf.Timestamp
-	833,  // 142: opl.cloud.api.Workspace.archived_at:type_name -> google.protobuf.Timestamp
-	833,  // 143: opl.cloud.api.Workspace.cold_retention_until:type_name -> google.protobuf.Timestamp
+	839,  // 140: opl.cloud.api.Workspace.stopped_at:type_name -> google.protobuf.Timestamp
+	839,  // 141: opl.cloud.api.Workspace.hot_retention_until:type_name -> google.protobuf.Timestamp
+	839,  // 142: opl.cloud.api.Workspace.archived_at:type_name -> google.protobuf.Timestamp
+	839,  // 143: opl.cloud.api.Workspace.cold_retention_until:type_name -> google.protobuf.Timestamp
 	264,  // 144: opl.cloud.api.OperatorWorkspace.workspace:type_name -> opl.cloud.api.Workspace
 	71,   // 145: opl.cloud.api.CreateWorkspaceRequest.renewal_mode:type_name -> opl.cloud.api.CreateWorkspaceRequestRenewalModeEnum
 	72,   // 146: opl.cloud.api.WorkspaceAccess.authentication_mode:type_name -> opl.cloud.api.WorkspaceAccessAuthenticationModeEnum
-	833,  // 147: opl.cloud.api.WorkspaceAccess.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 147: opl.cloud.api.WorkspaceAccess.expires_at:type_name -> google.protobuf.Timestamp
 	259,  // 148: opl.cloud.api.ModelConfiguration.selections:type_name -> opl.cloud.api.ModelSelection
 	73,   // 149: opl.cloud.api.ModelConfiguration.status:type_name -> opl.cloud.api.ModelConfigurationStatusEnum
-	833,  // 150: opl.cloud.api.ModelConfiguration.updated_at:type_name -> google.protobuf.Timestamp
+	839,  // 150: opl.cloud.api.ModelConfiguration.updated_at:type_name -> google.protobuf.Timestamp
 	259,  // 151: opl.cloud.api.UpdateWorkspaceModelsRequest.selections:type_name -> opl.cloud.api.ModelSelection
 	74,   // 152: opl.cloud.api.Deployment.status:type_name -> opl.cloud.api.DeploymentStatusEnum
 	236,  // 153: opl.cloud.api.Deployment.data_compatibility:type_name -> opl.cloud.api.DataCompatibility
-	833,  // 154: opl.cloud.api.Deployment.created_at:type_name -> google.protobuf.Timestamp
-	833,  // 155: opl.cloud.api.Deployment.updated_at:type_name -> google.protobuf.Timestamp
+	839,  // 154: opl.cloud.api.Deployment.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 155: opl.cloud.api.Deployment.updated_at:type_name -> google.protobuf.Timestamp
 	260,  // 156: opl.cloud.api.UpdateWorkspaceVersionRequest.application_selection:type_name -> opl.cloud.api.WorkspaceApplicationSelection
 	75,   // 157: opl.cloud.api.WorkspaceDeletion.resource_deletion_status:type_name -> opl.cloud.api.WorkspaceDeletionResourceDeletionStatusEnum
 	76,   // 158: opl.cloud.api.WorkspaceDeletion.data_deletion_status:type_name -> opl.cloud.api.WorkspaceDeletionDataDeletionStatusEnum
 	77,   // 159: opl.cloud.api.WorkspaceDeletion.refund_status:type_name -> opl.cloud.api.WorkspaceDeletionRefundStatusEnum
-	833,  // 160: opl.cloud.api.WorkspaceDeletion.updated_at:type_name -> google.protobuf.Timestamp
+	839,  // 160: opl.cloud.api.WorkspaceDeletion.updated_at:type_name -> google.protobuf.Timestamp
 	284,  // 161: opl.cloud.api.WorkspaceDeletion.deletion_receipt:type_name -> opl.cloud.api.Receipt
-	833,  // 162: opl.cloud.api.Subscription.current_period_start:type_name -> google.protobuf.Timestamp
-	833,  // 163: opl.cloud.api.Subscription.current_period_end:type_name -> google.protobuf.Timestamp
+	839,  // 162: opl.cloud.api.Subscription.current_period_start:type_name -> google.protobuf.Timestamp
+	839,  // 163: opl.cloud.api.Subscription.current_period_end:type_name -> google.protobuf.Timestamp
 	79,   // 164: opl.cloud.api.Subscription.status:type_name -> opl.cloud.api.SubscriptionStatusEnum
-	833,  // 165: opl.cloud.api.Subscription.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 165: opl.cloud.api.Subscription.created_at:type_name -> google.protobuf.Timestamp
 	80,   // 166: opl.cloud.api.Subscription.provenance:type_name -> opl.cloud.api.SubscriptionProvenanceEnum
 	81,   // 167: opl.cloud.api.Subscription.renewal_mode:type_name -> opl.cloud.api.SubscriptionRenewalModeEnum
 	78,   // 168: opl.cloud.api.Subscription.billing_mode:type_name -> opl.cloud.api.SubscriptionBillingModeEnum
 	83,   // 169: opl.cloud.api.WalletOperation.kind:type_name -> opl.cloud.api.WalletOperationKindEnum
 	84,   // 170: opl.cloud.api.WalletOperation.status:type_name -> opl.cloud.api.WalletOperationStatusEnum
 	16,   // 171: opl.cloud.api.WalletOperation.error_code:type_name -> opl.cloud.api.ErrorCodeEnum
-	833,  // 172: opl.cloud.api.WalletOperation.created_at:type_name -> google.protobuf.Timestamp
-	833,  // 173: opl.cloud.api.WalletOperation.updated_at:type_name -> google.protobuf.Timestamp
+	839,  // 172: opl.cloud.api.WalletOperation.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 173: opl.cloud.api.WalletOperation.updated_at:type_name -> google.protobuf.Timestamp
 	85,   // 174: opl.cloud.api.WalletOperation.purpose:type_name -> opl.cloud.api.WalletOperationPurposeEnum
-	833,  // 175: opl.cloud.api.WalletOperation.coverage_start:type_name -> google.protobuf.Timestamp
-	833,  // 176: opl.cloud.api.WalletOperation.coverage_end:type_name -> google.protobuf.Timestamp
+	839,  // 175: opl.cloud.api.WalletOperation.coverage_start:type_name -> google.protobuf.Timestamp
+	839,  // 176: opl.cloud.api.WalletOperation.coverage_end:type_name -> google.protobuf.Timestamp
 	86,   // 177: opl.cloud.api.Wallet.source:type_name -> opl.cloud.api.WalletSourceEnum
 	87,   // 178: opl.cloud.api.Wallet.status:type_name -> opl.cloud.api.WalletStatusEnum
 	88,   // 179: opl.cloud.api.Wallet.currency:type_name -> opl.cloud.api.WalletCurrencyEnum
-	833,  // 180: opl.cloud.api.Wallet.fetched_at:type_name -> google.protobuf.Timestamp
-	833,  // 181: opl.cloud.api.Usage.period_start:type_name -> google.protobuf.Timestamp
-	833,  // 182: opl.cloud.api.Usage.period_end:type_name -> google.protobuf.Timestamp
+	839,  // 180: opl.cloud.api.Wallet.fetched_at:type_name -> google.protobuf.Timestamp
+	839,  // 181: opl.cloud.api.Usage.period_start:type_name -> google.protobuf.Timestamp
+	839,  // 182: opl.cloud.api.Usage.period_end:type_name -> google.protobuf.Timestamp
 	89,   // 183: opl.cloud.api.Usage.source:type_name -> opl.cloud.api.UsageSourceEnum
-	833,  // 184: opl.cloud.api.Usage.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 184: opl.cloud.api.Usage.created_at:type_name -> google.protobuf.Timestamp
 	90,   // 185: opl.cloud.api.GatewayKey.purpose:type_name -> opl.cloud.api.GatewayKeyPurposeEnum
 	91,   // 186: opl.cloud.api.GatewayKey.status:type_name -> opl.cloud.api.GatewayKeyStatusEnum
-	833,  // 187: opl.cloud.api.GatewayKey.created_at:type_name -> google.protobuf.Timestamp
-	833,  // 188: opl.cloud.api.GatewayKey.expires_at:type_name -> google.protobuf.Timestamp
-	833,  // 189: opl.cloud.api.CreateGatewayKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 187: opl.cloud.api.GatewayKey.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 188: opl.cloud.api.GatewayKey.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 189: opl.cloud.api.CreateGatewayKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
 	280,  // 190: opl.cloud.api.GatewayKeySecret.key:type_name -> opl.cloud.api.GatewayKey
 	92,   // 191: opl.cloud.api.AuditEvent.outcome:type_name -> opl.cloud.api.AuditEventOutcomeEnum
-	833,  // 192: opl.cloud.api.AuditEvent.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 192: opl.cloud.api.AuditEvent.created_at:type_name -> google.protobuf.Timestamp
 	93,   // 193: opl.cloud.api.Receipt.kind:type_name -> opl.cloud.api.ReceiptKindEnum
 	17,   // 194: opl.cloud.api.Receipt.owner:type_name -> opl.cloud.api.OwnerEnum
 	94,   // 195: opl.cloud.api.Receipt.outcome:type_name -> opl.cloud.api.ReceiptOutcomeEnum
-	833,  // 196: opl.cloud.api.Receipt.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 196: opl.cloud.api.Receipt.created_at:type_name -> google.protobuf.Timestamp
 	199,  // 197: opl.cloud.api.AdminOperation.operation:type_name -> opl.cloud.api.Operation
 	95,   // 198: opl.cloud.api.Qualification.status:type_name -> opl.cloud.api.QualificationStatusEnum
-	833,  // 199: opl.cloud.api.Qualification.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 199: opl.cloud.api.Qualification.created_at:type_name -> google.protobuf.Timestamp
 	215,  // 200: opl.cloud.api.MemberPage.items:type_name -> opl.cloud.api.Member
 	216,  // 201: opl.cloud.api.InvitationPage.items:type_name -> opl.cloud.api.Invitation
 	222,  // 202: opl.cloud.api.NamespacePage.items:type_name -> opl.cloud.api.Namespace
@@ -68782,8 +69221,8 @@ var file_internal_proto_depIdxs = []int32{
 	286,  // 227: opl.cloud.api.AdminOperationPage.items:type_name -> opl.cloud.api.AdminOperation
 	287,  // 228: opl.cloud.api.QualificationPage.items:type_name -> opl.cloud.api.Qualification
 	259,  // 229: opl.cloud.api.AdoptWorkspaceRequest.model_selections:type_name -> opl.cloud.api.ModelSelection
-	833,  // 230: opl.cloud.api.BuildRuntimePolicy.effective_at:type_name -> google.protobuf.Timestamp
-	833,  // 231: opl.cloud.api.BuildRuntimePolicy.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 230: opl.cloud.api.BuildRuntimePolicy.effective_at:type_name -> google.protobuf.Timestamp
+	839,  // 231: opl.cloud.api.BuildRuntimePolicy.created_at:type_name -> google.protobuf.Timestamp
 	96,   // 232: opl.cloud.api.ImagePlatform.os:type_name -> opl.cloud.api.ImagePlatformOsEnum
 	97,   // 233: opl.cloud.api.ImagePlatform.architecture:type_name -> opl.cloud.api.ImagePlatformArchitectureEnum
 	319,  // 234: opl.cloud.api.ArtifactReference.platform:type_name -> opl.cloud.api.ImagePlatform
@@ -68839,7 +69278,7 @@ var file_internal_proto_depIdxs = []int32{
 	260,  // 284: opl.cloud.api.DeploymentDescriptor.application_selection:type_name -> opl.cloud.api.WorkspaceApplicationSelection
 	118,  // 285: opl.cloud.api.PublisherNamespace.kind:type_name -> opl.cloud.api.PublisherNamespaceKindEnum
 	119,  // 286: opl.cloud.api.PublisherNamespace.status:type_name -> opl.cloud.api.PublisherNamespaceStatusEnum
-	833,  // 287: opl.cloud.api.PublisherNamespace.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 287: opl.cloud.api.PublisherNamespace.created_at:type_name -> google.protobuf.Timestamp
 	120,  // 288: opl.cloud.api.CreatePublisherNamespaceRequest.kind:type_name -> opl.cloud.api.CreatePublisherNamespaceRequestKindEnum
 	335,  // 289: opl.cloud.api.PublisherNamespacePage.items:type_name -> opl.cloud.api.PublisherNamespace
 	121,  // 290: opl.cloud.api.RenewalPolicy.version:type_name -> opl.cloud.api.RenewalPolicyVersionEnum
@@ -68847,7 +69286,7 @@ var file_internal_proto_depIdxs = []int32{
 	123,  // 292: opl.cloud.api.RenewalPolicy.effective_start:type_name -> opl.cloud.api.RenewalPolicyEffectiveStartEnum
 	124,  // 293: opl.cloud.api.WorkspaceApplicationCredential.kind:type_name -> opl.cloud.api.WorkspaceApplicationCredentialKindEnum
 	125,  // 294: opl.cloud.api.WorkspaceApplicationPort.protocol:type_name -> opl.cloud.api.WorkspaceApplicationPortProtocolEnum
-	831,  // 295: opl.cloud.api.WorkspaceApplicationDependencyCommand.env:type_name -> opl.cloud.api.WorkspaceApplicationDependencyCommand.EnvEntry
+	837,  // 295: opl.cloud.api.WorkspaceApplicationDependencyCommand.env:type_name -> opl.cloud.api.WorkspaceApplicationDependencyCommand.EnvEntry
 	126,  // 296: opl.cloud.api.WorkspaceApplicationDependencyHealthCheck.type:type_name -> opl.cloud.api.WorkspaceApplicationDependencyHealthCheckTypeEnum
 	341,  // 297: opl.cloud.api.WorkspaceApplicationDependency.execution:type_name -> opl.cloud.api.WorkspaceApplicationExecution
 	344,  // 298: opl.cloud.api.WorkspaceApplicationDependency.ports:type_name -> opl.cloud.api.WorkspaceApplicationPort
@@ -68917,54 +69356,54 @@ var file_internal_proto_depIdxs = []int32{
 	167,  // 362: opl.cloud.api.PlanChangePolicy.base_refund_policy:type_name -> opl.cloud.api.PlanChangePolicyBaseRefundPolicyEnum
 	168,  // 363: opl.cloud.api.PlanChangePolicy.provider_execution_plan:type_name -> opl.cloud.api.PlanChangePolicyProviderExecutionPlanEnum
 	169,  // 364: opl.cloud.api.UpgradeProration.rounding:type_name -> opl.cloud.api.UpgradeProrationRoundingEnum
-	833,  // 365: opl.cloud.api.NextPeriodPlanQuote.period_start:type_name -> google.protobuf.Timestamp
-	833,  // 366: opl.cloud.api.NextPeriodPlanQuote.period_end:type_name -> google.protobuf.Timestamp
+	839,  // 365: opl.cloud.api.NextPeriodPlanQuote.period_start:type_name -> google.protobuf.Timestamp
+	839,  // 366: opl.cloud.api.NextPeriodPlanQuote.period_end:type_name -> google.protobuf.Timestamp
 	170,  // 367: opl.cloud.api.PlanChangeCalculation.policy_version:type_name -> opl.cloud.api.PlanChangeCalculationPolicyVersionEnum
 	171,  // 368: opl.cloud.api.PlanChangeCalculation.kind:type_name -> opl.cloud.api.PlanChangeCalculationKindEnum
-	833,  // 369: opl.cloud.api.PlanChangeCalculation.quote_at:type_name -> google.protobuf.Timestamp
-	833,  // 370: opl.cloud.api.PlanChangeCalculation.period_start:type_name -> google.protobuf.Timestamp
-	833,  // 371: opl.cloud.api.PlanChangeCalculation.period_end:type_name -> google.protobuf.Timestamp
-	833,  // 372: opl.cloud.api.PlanChangeCalculation.planned_effective_at:type_name -> google.protobuf.Timestamp
+	839,  // 369: opl.cloud.api.PlanChangeCalculation.quote_at:type_name -> google.protobuf.Timestamp
+	839,  // 370: opl.cloud.api.PlanChangeCalculation.period_start:type_name -> google.protobuf.Timestamp
+	839,  // 371: opl.cloud.api.PlanChangeCalculation.period_end:type_name -> google.protobuf.Timestamp
+	839,  // 372: opl.cloud.api.PlanChangeCalculation.planned_effective_at:type_name -> google.protobuf.Timestamp
 	369,  // 373: opl.cloud.api.PlanChangeCalculation.upgrade_proration:type_name -> opl.cloud.api.UpgradeProration
 	370,  // 374: opl.cloud.api.PlanChangeCalculation.next_period:type_name -> opl.cloud.api.NextPeriodPlanQuote
 	172,  // 375: opl.cloud.api.PlanChange.kind:type_name -> opl.cloud.api.PlanChangeKindEnum
 	173,  // 376: opl.cloud.api.PlanChange.status:type_name -> opl.cloud.api.PlanChangeStatusEnum
 	159,  // 377: opl.cloud.api.PlanChange.policy_version:type_name -> opl.cloud.api.PlanChangePolicyVersionEnum
-	833,  // 378: opl.cloud.api.PlanChange.quote_at:type_name -> google.protobuf.Timestamp
-	833,  // 379: opl.cloud.api.PlanChange.period_start:type_name -> google.protobuf.Timestamp
-	833,  // 380: opl.cloud.api.PlanChange.period_end:type_name -> google.protobuf.Timestamp
-	833,  // 381: opl.cloud.api.PlanChange.planned_effective_at:type_name -> google.protobuf.Timestamp
-	833,  // 382: opl.cloud.api.PlanChange.applied_at:type_name -> google.protobuf.Timestamp
+	839,  // 378: opl.cloud.api.PlanChange.quote_at:type_name -> google.protobuf.Timestamp
+	839,  // 379: opl.cloud.api.PlanChange.period_start:type_name -> google.protobuf.Timestamp
+	839,  // 380: opl.cloud.api.PlanChange.period_end:type_name -> google.protobuf.Timestamp
+	839,  // 381: opl.cloud.api.PlanChange.planned_effective_at:type_name -> google.protobuf.Timestamp
+	839,  // 382: opl.cloud.api.PlanChange.applied_at:type_name -> google.protobuf.Timestamp
 	174,  // 383: opl.cloud.api.PlanChange.charge_status:type_name -> opl.cloud.api.PlanChangeChargeStatusEnum
-	833,  // 384: opl.cloud.api.PlanChange.next_period_start:type_name -> google.protobuf.Timestamp
-	833,  // 385: opl.cloud.api.PlanChange.next_period_end:type_name -> google.protobuf.Timestamp
+	839,  // 384: opl.cloud.api.PlanChange.next_period_start:type_name -> google.protobuf.Timestamp
+	839,  // 385: opl.cloud.api.PlanChange.next_period_end:type_name -> google.protobuf.Timestamp
 	175,  // 386: opl.cloud.api.PlanChange.next_period_charge_status:type_name -> opl.cloud.api.PlanChangeNextPeriodChargeStatusEnum
 	176,  // 387: opl.cloud.api.PlanChange.observation_result:type_name -> opl.cloud.api.PlanChangeObservationResultEnum
 	16,   // 388: opl.cloud.api.PlanChange.error_code:type_name -> opl.cloud.api.ErrorCodeEnum
-	833,  // 389: opl.cloud.api.PlanChange.created_at:type_name -> google.protobuf.Timestamp
-	833,  // 390: opl.cloud.api.PlanChange.updated_at:type_name -> google.protobuf.Timestamp
+	839,  // 389: opl.cloud.api.PlanChange.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 390: opl.cloud.api.PlanChange.updated_at:type_name -> google.protobuf.Timestamp
 	177,  // 391: opl.cloud.api.PlanChange.delivery_outcome:type_name -> opl.cloud.api.PlanChangeDeliveryOutcomeEnum
 	178,  // 392: opl.cloud.api.PlanChange.resource_outcome:type_name -> opl.cloud.api.PlanChangeResourceOutcomeEnum
 	179,  // 393: opl.cloud.api.PlanChange.runtime_readback_requirement:type_name -> opl.cloud.api.PlanChangeRuntimeReadbackRequirementEnum
 	180,  // 394: opl.cloud.api.PlanChange.current_requirement_validation:type_name -> opl.cloud.api.PlanChangeCurrentRequirementValidationEnum
 	16,   // 395: opl.cloud.api.PlanChange.risk_code:type_name -> opl.cloud.api.ErrorCodeEnum
-	833,  // 396: opl.cloud.api.PlanChange.last_validated_at:type_name -> google.protobuf.Timestamp
+	839,  // 396: opl.cloud.api.PlanChange.last_validated_at:type_name -> google.protobuf.Timestamp
 	372,  // 397: opl.cloud.api.PlanChangePage.items:type_name -> opl.cloud.api.PlanChange
 	181,  // 398: opl.cloud.api.PlanChangeEvidence.kind:type_name -> opl.cloud.api.PlanChangeEvidenceKindEnum
 	182,  // 399: opl.cloud.api.PlanChangeEvidence.policy_version:type_name -> opl.cloud.api.PlanChangeEvidencePolicyVersionEnum
-	833,  // 400: opl.cloud.api.PlanChangeEvidence.quote_at:type_name -> google.protobuf.Timestamp
-	833,  // 401: opl.cloud.api.PlanChangeEvidence.period_start:type_name -> google.protobuf.Timestamp
-	833,  // 402: opl.cloud.api.PlanChangeEvidence.period_end:type_name -> google.protobuf.Timestamp
-	833,  // 403: opl.cloud.api.PlanChangeEvidence.applied_at:type_name -> google.protobuf.Timestamp
+	839,  // 400: opl.cloud.api.PlanChangeEvidence.quote_at:type_name -> google.protobuf.Timestamp
+	839,  // 401: opl.cloud.api.PlanChangeEvidence.period_start:type_name -> google.protobuf.Timestamp
+	839,  // 402: opl.cloud.api.PlanChangeEvidence.period_end:type_name -> google.protobuf.Timestamp
+	839,  // 403: opl.cloud.api.PlanChangeEvidence.applied_at:type_name -> google.protobuf.Timestamp
 	183,  // 404: opl.cloud.api.PlanChangeEvidence.outcome:type_name -> opl.cloud.api.PlanChangeEvidenceOutcomeEnum
 	184,  // 405: opl.cloud.api.PlanChangeEvidence.delivery_outcome:type_name -> opl.cloud.api.PlanChangeEvidenceDeliveryOutcomeEnum
 	185,  // 406: opl.cloud.api.PlanChangeEvidence.resource_outcome:type_name -> opl.cloud.api.PlanChangeEvidenceResourceOutcomeEnum
 	186,  // 407: opl.cloud.api.PlanChangeEvidence.runtime_readback_requirement:type_name -> opl.cloud.api.PlanChangeEvidenceRuntimeReadbackRequirementEnum
 	187,  // 408: opl.cloud.api.SupplementalRefundEvidence.purpose:type_name -> opl.cloud.api.SupplementalRefundEvidencePurposeEnum
 	188,  // 409: opl.cloud.api.SupplementalRefundEvidence.policy_version:type_name -> opl.cloud.api.SupplementalRefundEvidencePolicyVersionEnum
-	833,  // 410: opl.cloud.api.SupplementalRefundEvidence.coverage_start:type_name -> google.protobuf.Timestamp
-	833,  // 411: opl.cloud.api.SupplementalRefundEvidence.coverage_end:type_name -> google.protobuf.Timestamp
-	833,  // 412: opl.cloud.api.SupplementalRefundEvidence.delete_confirmed_at:type_name -> google.protobuf.Timestamp
+	839,  // 410: opl.cloud.api.SupplementalRefundEvidence.coverage_start:type_name -> google.protobuf.Timestamp
+	839,  // 411: opl.cloud.api.SupplementalRefundEvidence.coverage_end:type_name -> google.protobuf.Timestamp
+	839,  // 412: opl.cloud.api.SupplementalRefundEvidence.delete_confirmed_at:type_name -> google.protobuf.Timestamp
 	196,  // 413: opl.cloud.api.GetLoginContextRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 414: opl.cloud.api.LoginRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	201,  // 415: opl.cloud.api.LoginRpcRequest.body:type_name -> opl.cloud.api.LoginRequest
@@ -69065,7 +69504,7 @@ var file_internal_proto_depIdxs = []int32{
 	196,  // 510: opl.cloud.api.RestoreWorkspaceRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	273,  // 511: opl.cloud.api.RestoreWorkspaceRpcRequest.body:type_name -> opl.cloud.api.ApplyQuoteRequest
 	196,  // 512: opl.cloud.api.GetArchiveDownloadLinkRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	833,  // 513: opl.cloud.api.WorkspaceArchiveDownloadLink.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 513: opl.cloud.api.WorkspaceArchiveDownloadLink.expires_at:type_name -> google.protobuf.Timestamp
 	196,  // 514: opl.cloud.api.ReviveWorkspaceRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	273,  // 515: opl.cloud.api.ReviveWorkspaceRpcRequest.body:type_name -> opl.cloud.api.ApplyQuoteRequest
 	196,  // 516: opl.cloud.api.GetSubscriptionRpcRequest.context:type_name -> opl.cloud.api.CallContext
@@ -69076,8 +69515,8 @@ var file_internal_proto_depIdxs = []int32{
 	21,   // 521: opl.cloud.api.GetOperationRpcRequest.owner:type_name -> opl.cloud.api.OperationOwnerEnum
 	196,  // 522: opl.cloud.api.GetWalletRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 523: opl.cloud.api.ListUsageRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	833,  // 524: opl.cloud.api.ListUsageRpcRequest.query_from:type_name -> google.protobuf.Timestamp
-	833,  // 525: opl.cloud.api.ListUsageRpcRequest.query_until:type_name -> google.protobuf.Timestamp
+	839,  // 524: opl.cloud.api.ListUsageRpcRequest.query_from:type_name -> google.protobuf.Timestamp
+	839,  // 525: opl.cloud.api.ListUsageRpcRequest.query_until:type_name -> google.protobuf.Timestamp
 	196,  // 526: opl.cloud.api.GetUsageSummaryRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 527: opl.cloud.api.ListGatewayKeysRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	196,  // 528: opl.cloud.api.CreateGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
@@ -69095,1133 +69534,1144 @@ var file_internal_proto_depIdxs = []int32{
 	196,  // 540: opl.cloud.api.ListWorkspacePurchaseEligibilityRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	469,  // 541: opl.cloud.api.WorkspacePurchaseEligibilityList.items:type_name -> opl.cloud.api.WorkspacePurchaseEligibilityReadback
 	472,  // 542: opl.cloud.api.IssueServiceGrantRpcRequest.body:type_name -> opl.cloud.api.ServiceGrantRequest
-	833,  // 543: opl.cloud.api.ServiceGrantResponse.expires_at:type_name -> google.protobuf.Timestamp
-	834,  // 544: opl.cloud.api.ServiceGrantResponse.limits:type_name -> google.protobuf.Struct
+	839,  // 543: opl.cloud.api.ServiceGrantResponse.expires_at:type_name -> google.protobuf.Timestamp
+	840,  // 544: opl.cloud.api.ServiceGrantResponse.limits:type_name -> google.protobuf.Struct
 	476,  // 545: opl.cloud.api.ServiceGrantJWKSResponse.keys:type_name -> opl.cloud.api.ServiceGrantJWK
 	481,  // 546: opl.cloud.api.OIDCJWKSResponse.keys:type_name -> opl.cloud.api.OIDCJWK
-	834,  // 547: opl.cloud.api.OIDCUserInfoResponse.opl_limits:type_name -> google.protobuf.Struct
-	833,  // 548: opl.cloud.api.ClientPushDevice.updated_at:type_name -> google.protobuf.Timestamp
+	840,  // 547: opl.cloud.api.OIDCUserInfoResponse.opl_limits:type_name -> google.protobuf.Struct
+	839,  // 548: opl.cloud.api.ClientPushDevice.updated_at:type_name -> google.protobuf.Timestamp
 	490,  // 549: opl.cloud.api.UpsertClientPushDeviceRpcRequest.body:type_name -> opl.cloud.api.UpsertClientPushDeviceRequest
 	489,  // 550: opl.cloud.api.OIDCPushDevicesResponse.devices:type_name -> opl.cloud.api.ClientPushDevice
-	834,  // 551: opl.cloud.api.SetServiceEntitlementRequest.limits:type_name -> google.protobuf.Struct
-	833,  // 552: opl.cloud.api.SetServiceEntitlementRequest.expires_at:type_name -> google.protobuf.Timestamp
+	840,  // 551: opl.cloud.api.SetServiceEntitlementRequest.limits:type_name -> google.protobuf.Struct
+	839,  // 552: opl.cloud.api.SetServiceEntitlementRequest.expires_at:type_name -> google.protobuf.Timestamp
 	196,  // 553: opl.cloud.api.SetServiceEntitlementRpcRequest.context:type_name -> opl.cloud.api.CallContext
 	495,  // 554: opl.cloud.api.SetServiceEntitlementRpcRequest.body:type_name -> opl.cloud.api.SetServiceEntitlementRequest
-	834,  // 555: opl.cloud.api.ServiceEntitlementCommand.limits:type_name -> google.protobuf.Struct
-	833,  // 556: opl.cloud.api.ServiceEntitlementCommand.expires_at:type_name -> google.protobuf.Timestamp
+	840,  // 555: opl.cloud.api.ServiceEntitlementCommand.limits:type_name -> google.protobuf.Struct
+	839,  // 556: opl.cloud.api.ServiceEntitlementCommand.expires_at:type_name -> google.protobuf.Timestamp
 	196,  // 557: opl.cloud.api.ListServiceEntitlementsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	834,  // 558: opl.cloud.api.ServiceEntitlementReadback.limits:type_name -> google.protobuf.Struct
-	833,  // 559: opl.cloud.api.ServiceEntitlementReadback.expires_at:type_name -> google.protobuf.Timestamp
-	833,  // 560: opl.cloud.api.ServiceEntitlementReadback.updated_at:type_name -> google.protobuf.Timestamp
-	833,  // 561: opl.cloud.api.ServiceEntitlementReadback.last_used_at:type_name -> google.protobuf.Timestamp
+	840,  // 558: opl.cloud.api.ServiceEntitlementReadback.limits:type_name -> google.protobuf.Struct
+	839,  // 559: opl.cloud.api.ServiceEntitlementReadback.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 560: opl.cloud.api.ServiceEntitlementReadback.updated_at:type_name -> google.protobuf.Timestamp
+	839,  // 561: opl.cloud.api.ServiceEntitlementReadback.last_used_at:type_name -> google.protobuf.Timestamp
 	499,  // 562: opl.cloud.api.ServiceEntitlementList.items:type_name -> opl.cloud.api.ServiceEntitlementReadback
-	834,  // 563: opl.cloud.api.ServiceCatalogEntryReadback.default_limits:type_name -> google.protobuf.Struct
-	833,  // 564: opl.cloud.api.ServiceCatalogEntryReadback.updated_at:type_name -> google.protobuf.Timestamp
-	196,  // 565: opl.cloud.api.ListServiceCatalogRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	501,  // 566: opl.cloud.api.ServiceCatalogList.items:type_name -> opl.cloud.api.ServiceCatalogEntryReadback
-	834,  // 567: opl.cloud.api.UpsertServiceCatalogEntryRequest.default_limits:type_name -> google.protobuf.Struct
-	196,  // 568: opl.cloud.api.UpsertServiceCatalogEntryRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	504,  // 569: opl.cloud.api.UpsertServiceCatalogEntryRpcRequest.body:type_name -> opl.cloud.api.UpsertServiceCatalogEntryRequest
-	501,  // 570: opl.cloud.api.ServiceCatalogEntryCommand.entry:type_name -> opl.cloud.api.ServiceCatalogEntryReadback
-	196,  // 571: opl.cloud.api.GetOperatorServicesUsageSummaryRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	833,  // 572: opl.cloud.api.OperatorServiceUsageSummaryItem.last_used_at:type_name -> google.protobuf.Timestamp
-	509,  // 573: opl.cloud.api.OperatorServicesUsageSummaryResponse.items:type_name -> opl.cloud.api.OperatorServiceUsageSummaryItem
-	196,  // 574: opl.cloud.api.ListOperatorServiceUsageUsersRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	833,  // 575: opl.cloud.api.OperatorServiceUsageUserItem.first_used_at:type_name -> google.protobuf.Timestamp
-	833,  // 576: opl.cloud.api.OperatorServiceUsageUserItem.last_used_at:type_name -> google.protobuf.Timestamp
-	512,  // 577: opl.cloud.api.OperatorServiceUsageUsersPage.items:type_name -> opl.cloud.api.OperatorServiceUsageUserItem
-	196,  // 578: opl.cloud.api.DeleteServiceCatalogEntryRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	507,  // 579: opl.cloud.api.DeleteServiceCatalogEntryRpcRequest.body:type_name -> opl.cloud.api.DeleteServiceCatalogEntryRequest
-	833,  // 580: opl.cloud.api.OIDCClientReadback.expires_at:type_name -> google.protobuf.Timestamp
-	833,  // 581: opl.cloud.api.OIDCClientReadback.last_used_at:type_name -> google.protobuf.Timestamp
-	833,  // 582: opl.cloud.api.OIDCClientReadback.updated_at:type_name -> google.protobuf.Timestamp
-	196,  // 583: opl.cloud.api.ListOIDCClientsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	516,  // 584: opl.cloud.api.OIDCClientList.items:type_name -> opl.cloud.api.OIDCClientReadback
-	833,  // 585: opl.cloud.api.UpsertOIDCClientRequest.expires_at:type_name -> google.protobuf.Timestamp
-	196,  // 586: opl.cloud.api.UpsertOIDCClientRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	519,  // 587: opl.cloud.api.UpsertOIDCClientRpcRequest.body:type_name -> opl.cloud.api.UpsertOIDCClientRequest
-	516,  // 588: opl.cloud.api.UpsertOIDCClientCommand.client:type_name -> opl.cloud.api.OIDCClientReadback
-	196,  // 589: opl.cloud.api.RotateOIDCClientSecretRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	522,  // 590: opl.cloud.api.RotateOIDCClientSecretRpcRequest.body:type_name -> opl.cloud.api.RotateOIDCClientSecretRequest
-	196,  // 591: opl.cloud.api.DeleteOIDCClientRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	524,  // 592: opl.cloud.api.DeleteOIDCClientRpcRequest.body:type_name -> opl.cloud.api.DeleteOIDCClientRequest
-	196,  // 593: opl.cloud.api.SetPlatformAdminRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	529,  // 594: opl.cloud.api.SetPlatformAdminRpcRequest.body:type_name -> opl.cloud.api.SetPlatformAdminRequest
-	196,  // 595: opl.cloud.api.ListOperatorAccountsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	833,  // 596: opl.cloud.api.OperatorPackageEntitlement.expires_at:type_name -> google.protobuf.Timestamp
-	833,  // 597: opl.cloud.api.OperatorPackageEntitlement.updated_at:type_name -> google.protobuf.Timestamp
-	533,  // 598: opl.cloud.api.OperatorGatewayAccount.usage_by_platform:type_name -> opl.cloud.api.OperatorGatewayPlatformUsage
-	833,  // 599: opl.cloud.api.OperatorGatewayAccount.gateway_updated_at:type_name -> google.protobuf.Timestamp
-	534,  // 600: opl.cloud.api.OperatorGatewayAccount.package_entitlements:type_name -> opl.cloud.api.OperatorPackageEntitlement
-	535,  // 601: opl.cloud.api.OperatorGatewayAccountPage.items:type_name -> opl.cloud.api.OperatorGatewayAccount
-	536,  // 602: opl.cloud.api.OperatorGatewayAccountPage.summary:type_name -> opl.cloud.api.OperatorAccountSegmentSummary
-	501,  // 603: opl.cloud.api.OperatorGatewayAccountPage.service_catalog:type_name -> opl.cloud.api.ServiceCatalogEntryReadback
-	196,  // 604: opl.cloud.api.SetAccountClassificationRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	538,  // 605: opl.cloud.api.SetAccountClassificationRpcRequest.body:type_name -> opl.cloud.api.SetAccountClassificationRequest
-	196,  // 606: opl.cloud.api.BatchSetAccountClassificationsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	541,  // 607: opl.cloud.api.BatchSetAccountClassificationsRpcRequest.body:type_name -> opl.cloud.api.BatchSetAccountClassificationsRequest
-	196,  // 608: opl.cloud.api.EnrollGatewayAccountRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	544,  // 609: opl.cloud.api.EnrollGatewayAccountRpcRequest.body:type_name -> opl.cloud.api.EnrollGatewayAccountRequest
-	547,  // 610: opl.cloud.api.AnnouncementPage.items:type_name -> opl.cloud.api.Announcement
-	196,  // 611: opl.cloud.api.SetLinkRelayEntitlementRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	549,  // 612: opl.cloud.api.SetLinkRelayEntitlementRpcRequest.body:type_name -> opl.cloud.api.SetLinkRelayEntitlementRequest
-	196,  // 613: opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	552,  // 614: opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest.body:type_name -> opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRequest
-	196,  // 615: opl.cloud.api.ReadCallerLinkRelayEntitlementRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	833,  // 616: opl.cloud.api.LinkRelayEntitlementReadback.updated_at:type_name -> google.protobuf.Timestamp
-	833,  // 617: opl.cloud.api.SetPackageEntitlementRequest.expires_at:type_name -> google.protobuf.Timestamp
-	196,  // 618: opl.cloud.api.SetPackageEntitlementRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	558,  // 619: opl.cloud.api.SetPackageEntitlementRpcRequest.body:type_name -> opl.cloud.api.SetPackageEntitlementRequest
-	833,  // 620: opl.cloud.api.PackageEntitlementCommand.expires_at:type_name -> google.protobuf.Timestamp
-	196,  // 621: opl.cloud.api.ListCallerPackageEntitlementsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	534,  // 622: opl.cloud.api.CallerPackageEntitlementsReadback.items:type_name -> opl.cloud.api.OperatorPackageEntitlement
-	196,  // 623: opl.cloud.api.ListCallerServiceEntitlementsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 624: opl.cloud.api.ListAnnouncementsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 625: opl.cloud.api.MarkAnnouncementReadRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 626: opl.cloud.api.PublishAnnouncementRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	567,  // 627: opl.cloud.api.PublishAnnouncementRpcRequest.body:type_name -> opl.cloud.api.PublishAnnouncementRequest
-	196,  // 628: opl.cloud.api.WithdrawAnnouncementRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 629: opl.cloud.api.CreateTenantRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	213,  // 630: opl.cloud.api.CreateTenantRpcRequest.body:type_name -> opl.cloud.api.CreateTenantRequest
-	0,    // 631: opl.cloud.api.ProvisionAccountRequest.admission:type_name -> opl.cloud.api.ProvisionAccountRequestAdmissionEnum
-	196,  // 632: opl.cloud.api.ProvisionOperatorAccountRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	571,  // 633: opl.cloud.api.ProvisionOperatorAccountRpcRequest.body:type_name -> opl.cloud.api.ProvisionAccountRequest
-	196,  // 634: opl.cloud.api.GetAdminTenantRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 635: opl.cloud.api.DeleteTenantRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	220,  // 636: opl.cloud.api.DeleteTenantRpcRequest.body:type_name -> opl.cloud.api.DeleteTenantRequest
-	196,  // 637: opl.cloud.api.BindTenantWalletRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	214,  // 638: opl.cloud.api.BindTenantWalletRpcRequest.body:type_name -> opl.cloud.api.BindTenantWalletRequest
-	196,  // 639: opl.cloud.api.SuspendTenantRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	219,  // 640: opl.cloud.api.SuspendTenantRpcRequest.body:type_name -> opl.cloud.api.TenantActionRequest
-	196,  // 641: opl.cloud.api.RestoreTenantRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	219,  // 642: opl.cloud.api.RestoreTenantRpcRequest.body:type_name -> opl.cloud.api.TenantActionRequest
-	196,  // 643: opl.cloud.api.GetTenantAssetCustodyRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 644: opl.cloud.api.ListAdminOperationsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	21,   // 645: opl.cloud.api.ListAdminOperationsRpcRequest.query_owner:type_name -> opl.cloud.api.OperationOwnerEnum
-	196,  // 646: opl.cloud.api.ReconcileOperationRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	285,  // 647: opl.cloud.api.ReconcileOperationRpcRequest.body:type_name -> opl.cloud.api.ReconcileOperationRequest
-	21,   // 648: opl.cloud.api.ReconcileOperationRpcRequest.owner:type_name -> opl.cloud.api.OperationOwnerEnum
-	196,  // 649: opl.cloud.api.ListAuditEventsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 650: opl.cloud.api.ListReceiptsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 651: opl.cloud.api.GetReceiptRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 652: opl.cloud.api.ListQualificationsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 653: opl.cloud.api.ListRuntimeVersionsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 654: opl.cloud.api.ListWebuiVersionsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 655: opl.cloud.api.ListComputePlansRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 656: opl.cloud.api.ListStoragePlansRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 657: opl.cloud.api.ListModelsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 658: opl.cloud.api.RegisterRuntimeVersionRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	243,  // 659: opl.cloud.api.RegisterRuntimeVersionRpcRequest.body:type_name -> opl.cloud.api.RegisterRuntimeVersionRequest
-	196,  // 660: opl.cloud.api.SetRuntimeVersionStatusRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	245,  // 661: opl.cloud.api.SetRuntimeVersionStatusRpcRequest.body:type_name -> opl.cloud.api.CatalogStatusRequest
-	196,  // 662: opl.cloud.api.RegisterWebuiVersionRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	244,  // 663: opl.cloud.api.RegisterWebuiVersionRpcRequest.body:type_name -> opl.cloud.api.RegisterWebuiVersionRequest
-	196,  // 664: opl.cloud.api.SetWebuiVersionStatusRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	245,  // 665: opl.cloud.api.SetWebuiVersionStatusRpcRequest.body:type_name -> opl.cloud.api.CatalogStatusRequest
-	196,  // 666: opl.cloud.api.CreateComputePlanRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	249,  // 667: opl.cloud.api.CreateComputePlanRpcRequest.body:type_name -> opl.cloud.api.CreateComputePlanRequest
-	196,  // 668: opl.cloud.api.SetComputePlanAvailabilityRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	251,  // 669: opl.cloud.api.SetComputePlanAvailabilityRpcRequest.body:type_name -> opl.cloud.api.PlanAvailabilityRequest
-	196,  // 670: opl.cloud.api.CreateStoragePlanRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	250,  // 671: opl.cloud.api.CreateStoragePlanRpcRequest.body:type_name -> opl.cloud.api.CreateStoragePlanRequest
-	196,  // 672: opl.cloud.api.SetStoragePlanAvailabilityRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	251,  // 673: opl.cloud.api.SetStoragePlanAvailabilityRpcRequest.body:type_name -> opl.cloud.api.PlanAvailabilityRequest
-	196,  // 674: opl.cloud.api.ListPricePolicyVersionsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 675: opl.cloud.api.CreatePricePolicyVersionRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	253,  // 676: opl.cloud.api.CreatePricePolicyVersionRpcRequest.body:type_name -> opl.cloud.api.CreatePricePolicyRequest
-	196,  // 677: opl.cloud.api.ListRefundPolicyVersionsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 678: opl.cloud.api.CreateRefundPolicyVersionRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	255,  // 679: opl.cloud.api.CreateRefundPolicyVersionRpcRequest.body:type_name -> opl.cloud.api.CreateRefundPolicyRequest
-	196,  // 680: opl.cloud.api.ListRetentionPolicyVersionsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 681: opl.cloud.api.CreateRetentionPolicyVersionRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	257,  // 682: opl.cloud.api.CreateRetentionPolicyVersionRpcRequest.body:type_name -> opl.cloud.api.CreateRetentionPolicyRequest
-	196,  // 683: opl.cloud.api.AdoptWorkspaceRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	316,  // 684: opl.cloud.api.AdoptWorkspaceRpcRequest.body:type_name -> opl.cloud.api.AdoptWorkspaceRequest
-	196,  // 685: opl.cloud.api.GetBuildRuntimePolicyRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 686: opl.cloud.api.SetBuildRuntimePolicyRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	318,  // 687: opl.cloud.api.SetBuildRuntimePolicyRpcRequest.body:type_name -> opl.cloud.api.SetBuildRuntimePolicyRequest
-	196,  // 688: opl.cloud.api.ListPublisherNamespacesRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 689: opl.cloud.api.CreatePublisherNamespaceRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	336,  // 690: opl.cloud.api.CreatePublisherNamespaceRpcRequest.body:type_name -> opl.cloud.api.CreatePublisherNamespaceRequest
-	196,  // 691: opl.cloud.api.RevokePublisherNamespaceRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	337,  // 692: opl.cloud.api.RevokePublisherNamespaceRpcRequest.body:type_name -> opl.cloud.api.RevokePublisherNamespaceRequest
-	196,  // 693: opl.cloud.api.ReenableTenantRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	339,  // 694: opl.cloud.api.ReenableTenantRpcRequest.body:type_name -> opl.cloud.api.ReenableTenantRequest
-	196,  // 695: opl.cloud.api.GetTenantLifecycleOperationRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 696: opl.cloud.api.UpdateRenewalSettingsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	362,  // 697: opl.cloud.api.UpdateRenewalSettingsRpcRequest.body:type_name -> opl.cloud.api.UpdateRenewalSettingsRequest
-	196,  // 698: opl.cloud.api.RevealWorkspaceApplicationCredentialsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 699: opl.cloud.api.ListPlanChangesRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 700: opl.cloud.api.GetPlanChangeRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 701: opl.cloud.api.CancelPlanChangeRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	374,  // 702: opl.cloud.api.CancelPlanChangeRpcRequest.body:type_name -> opl.cloud.api.CancelPlanChangeRequest
-	196,  // 703: opl.cloud.api.OwnerOperationRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 704: opl.cloud.api.BuildInputRequest.context:type_name -> opl.cloud.api.CallContext
-	619,  // 705: opl.cloud.api.BuildInputSnapshot.package_object:type_name -> opl.cloud.api.SourceObjectReference
-	320,  // 706: opl.cloud.api.BuildInputSnapshot.runtime_artifact:type_name -> opl.cloud.api.ArtifactReference
-	320,  // 707: opl.cloud.api.BuildInputSnapshot.webui_artifact:type_name -> opl.cloud.api.ArtifactReference
-	330,  // 708: opl.cloud.api.BuildInputSnapshot.runtime_contract:type_name -> opl.cloud.api.RuntimePublisherContract
-	331,  // 709: opl.cloud.api.BuildInputSnapshot.webui_contract:type_name -> opl.cloud.api.WebuiPublisherContract
-	333,  // 710: opl.cloud.api.BuildInputSnapshot.runtime_contract_reference:type_name -> opl.cloud.api.PublisherContractReference
-	333,  // 711: opl.cloud.api.BuildInputSnapshot.webui_contract_reference:type_name -> opl.cloud.api.PublisherContractReference
-	196,  // 712: opl.cloud.api.ReferenceClaimRequest.context:type_name -> opl.cloud.api.CallContext
-	622,  // 713: opl.cloud.api.ReferenceClaimRequest.target:type_name -> opl.cloud.api.ReferenceTarget
-	17,   // 714: opl.cloud.api.ReferenceClaimRequest.claimant_owner:type_name -> opl.cloud.api.OwnerEnum
-	17,   // 715: opl.cloud.api.OwnerCommitEvidence.owner:type_name -> opl.cloud.api.OwnerEnum
-	833,  // 716: opl.cloud.api.OwnerCommitEvidence.accepted_at:type_name -> google.protobuf.Timestamp
-	637,  // 717: opl.cloud.api.OwnerCommitEvidence.scope:type_name -> opl.cloud.api.AuthorizationScope
-	22,   // 718: opl.cloud.api.OwnerCommitEvidence.accepted_action:type_name -> opl.cloud.api.AuthorizationActionEnum
-	638,  // 719: opl.cloud.api.OwnerCommitEvidence.authorization_resource:type_name -> opl.cloud.api.AuthorizationResource
-	638,  // 720: opl.cloud.api.OwnerCommitEvidence.continuation_resources:type_name -> opl.cloud.api.AuthorizationResource
-	196,  // 721: opl.cloud.api.BindReferenceRequest.context:type_name -> opl.cloud.api.CallContext
-	624,  // 722: opl.cloud.api.BindReferenceRequest.owner_commit_evidence:type_name -> opl.cloud.api.OwnerCommitEvidence
-	17,   // 723: opl.cloud.api.ReleaseEvidence.owner:type_name -> opl.cloud.api.OwnerEnum
-	3,    // 724: opl.cloud.api.ReleaseEvidence.terminal_status:type_name -> opl.cloud.api.TerminalOperationStatus
-	196,  // 725: opl.cloud.api.ReleaseReferenceRequest.context:type_name -> opl.cloud.api.CallContext
-	626,  // 726: opl.cloud.api.ReleaseReferenceRequest.release_evidence:type_name -> opl.cloud.api.ReleaseEvidence
-	622,  // 727: opl.cloud.api.ReferenceClaim.target:type_name -> opl.cloud.api.ReferenceTarget
-	17,   // 728: opl.cloud.api.ReferenceClaim.claimant_owner:type_name -> opl.cloud.api.OwnerEnum
-	2,    // 729: opl.cloud.api.ReferenceClaim.state:type_name -> opl.cloud.api.ReferenceClaimState
-	833,  // 730: opl.cloud.api.ReferenceClaim.acquired_at:type_name -> google.protobuf.Timestamp
-	833,  // 731: opl.cloud.api.ReferenceClaim.released_at:type_name -> google.protobuf.Timestamp
-	196,  // 732: opl.cloud.api.ReadClaimUsageRequest.context:type_name -> opl.cloud.api.CallContext
-	17,   // 733: opl.cloud.api.ClaimUsageEvidence.owner:type_name -> opl.cloud.api.OwnerEnum
-	24,   // 734: opl.cloud.api.ClaimUsageEvidence.operation_status:type_name -> opl.cloud.api.OperationStatusEnum
-	1,    // 735: opl.cloud.api.ClaimUsageEvidence.outcome:type_name -> opl.cloud.api.Observation
-	833,  // 736: opl.cloud.api.ClaimUsageEvidence.observed_at:type_name -> google.protobuf.Timestamp
-	196,  // 737: opl.cloud.api.ResolvePublisherContractRequest.context:type_name -> opl.cloud.api.CallContext
-	333,  // 738: opl.cloud.api.ResolvePublisherContractRequest.reference:type_name -> opl.cloud.api.PublisherContractReference
-	333,  // 739: opl.cloud.api.ResolvedPublisherContract.reference:type_name -> opl.cloud.api.PublisherContractReference
-	332,  // 740: opl.cloud.api.ResolvedPublisherContract.contract:type_name -> opl.cloud.api.PublisherContract
-	320,  // 741: opl.cloud.api.ResolvedPublisherContract.image:type_name -> opl.cloud.api.ArtifactReference
-	1,    // 742: opl.cloud.api.ResolvedPublisherContract.outcome:type_name -> opl.cloud.api.Observation
-	196,  // 743: opl.cloud.api.ReadBuildArtifactRequest.context:type_name -> opl.cloud.api.CallContext
-	621,  // 744: opl.cloud.api.BuildArtifactReadback.input:type_name -> opl.cloud.api.BuildInputSnapshot
-	320,  // 745: opl.cloud.api.BuildArtifactReadback.artifact:type_name -> opl.cloud.api.ArtifactReference
-	235,  // 746: opl.cloud.api.BuildArtifactReadback.model_requirements:type_name -> opl.cloud.api.ModelRequirement
-	236,  // 747: opl.cloud.api.BuildArtifactReadback.data_compatibility:type_name -> opl.cloud.api.DataCompatibility
-	1,    // 748: opl.cloud.api.BuildArtifactReadback.outcome:type_name -> opl.cloud.api.Observation
-	334,  // 749: opl.cloud.api.BuildArtifactReadback.deployment_descriptor:type_name -> opl.cloud.api.DeploymentDescriptor
-	196,  // 750: opl.cloud.api.BuildArtifactReadback.registration_context:type_name -> opl.cloud.api.CallContext
-	635,  // 751: opl.cloud.api.AuthorizationScope.platform:type_name -> opl.cloud.api.PlatformScope
-	636,  // 752: opl.cloud.api.AuthorizationScope.tenant:type_name -> opl.cloud.api.TenantScope
-	4,    // 753: opl.cloud.api.AuthorizationResource.kind:type_name -> opl.cloud.api.AuthorizationResourceKind
-	637,  // 754: opl.cloud.api.AuthorizationRequest.scope:type_name -> opl.cloud.api.AuthorizationScope
-	17,   // 755: opl.cloud.api.AuthorizationRequest.audience_owner:type_name -> opl.cloud.api.OwnerEnum
-	22,   // 756: opl.cloud.api.AuthorizationRequest.action:type_name -> opl.cloud.api.AuthorizationActionEnum
-	638,  // 757: opl.cloud.api.AuthorizationRequest.resource:type_name -> opl.cloud.api.AuthorizationResource
-	5,    // 758: opl.cloud.api.AuthorizationDecision.result:type_name -> opl.cloud.api.AuthorizationResult
-	6,    // 759: opl.cloud.api.AuthorizationDecision.issuer:type_name -> opl.cloud.api.AuthorizationIssuer
-	637,  // 760: opl.cloud.api.AuthorizationDecision.scope:type_name -> opl.cloud.api.AuthorizationScope
-	17,   // 761: opl.cloud.api.AuthorizationDecision.audience_owner:type_name -> opl.cloud.api.OwnerEnum
-	22,   // 762: opl.cloud.api.AuthorizationDecision.action:type_name -> opl.cloud.api.AuthorizationActionEnum
-	638,  // 763: opl.cloud.api.AuthorizationDecision.resource:type_name -> opl.cloud.api.AuthorizationResource
-	833,  // 764: opl.cloud.api.AuthorizationDecision.issued_at:type_name -> google.protobuf.Timestamp
-	833,  // 765: opl.cloud.api.AuthorizationDecision.expires_at:type_name -> google.protobuf.Timestamp
-	16,   // 766: opl.cloud.api.AuthorizationDecision.denial_code:type_name -> opl.cloud.api.ErrorCodeEnum
-	17,   // 767: opl.cloud.api.GetAuthorizationContextRequest.expected_audience_owner:type_name -> opl.cloud.api.OwnerEnum
-	22,   // 768: opl.cloud.api.GetAuthorizationContextRequest.expected_action:type_name -> opl.cloud.api.AuthorizationActionEnum
-	638,  // 769: opl.cloud.api.GetAuthorizationContextRequest.expected_resource:type_name -> opl.cloud.api.AuthorizationResource
-	624,  // 770: opl.cloud.api.AcceptedOperationGrantRequest.owner_commit_evidence:type_name -> opl.cloud.api.OwnerCommitEvidence
-	22,   // 771: opl.cloud.api.AcceptedOperationGrantRequest.allowed_actions:type_name -> opl.cloud.api.AuthorizationActionEnum
-	637,  // 772: opl.cloud.api.AcceptedOperationGrant.scope:type_name -> opl.cloud.api.AuthorizationScope
-	17,   // 773: opl.cloud.api.AcceptedOperationGrant.accepted_operation_owner:type_name -> opl.cloud.api.OwnerEnum
-	22,   // 774: opl.cloud.api.AcceptedOperationGrant.accepted_action:type_name -> opl.cloud.api.AuthorizationActionEnum
-	22,   // 775: opl.cloud.api.AcceptedOperationGrant.allowed_actions:type_name -> opl.cloud.api.AuthorizationActionEnum
-	7,    // 776: opl.cloud.api.AcceptedOperationGrant.mode:type_name -> opl.cloud.api.AcceptedGrantMode
-	833,  // 777: opl.cloud.api.AcceptedOperationGrant.issued_at:type_name -> google.protobuf.Timestamp
-	833,  // 778: opl.cloud.api.AcceptedOperationGrant.expires_at:type_name -> google.protobuf.Timestamp
-	833,  // 779: opl.cloud.api.AcceptedOperationGrant.revoked_at:type_name -> google.protobuf.Timestamp
-	833,  // 780: opl.cloud.api.AcceptedOperationGrant.obligation_completed_at:type_name -> google.protobuf.Timestamp
-	17,   // 781: opl.cloud.api.ReadOwnerCommitRequest.owner:type_name -> opl.cloud.api.OwnerEnum
-	196,  // 782: opl.cloud.api.ReadRenewalConsentRequest.context:type_name -> opl.cloud.api.CallContext
-	833,  // 783: opl.cloud.api.RenewalConsentReadback.accepted_at:type_name -> google.protobuf.Timestamp
-	1,    // 784: opl.cloud.api.RenewalConsentReadback.outcome:type_name -> opl.cloud.api.Observation
-	196,  // 785: opl.cloud.api.AdmissionRequest.context:type_name -> opl.cloud.api.CallContext
-	259,  // 786: opl.cloud.api.AdmissionRequest.model_selections:type_name -> opl.cloud.api.ModelSelection
-	1,    // 787: opl.cloud.api.AdmissionResult.outcome:type_name -> opl.cloud.api.Observation
-	833,  // 788: opl.cloud.api.AdmissionResult.expires_at:type_name -> google.protobuf.Timestamp
-	196,  // 789: opl.cloud.api.AcceptQuoteRequest.context:type_name -> opl.cloud.api.CallContext
-	263,  // 790: opl.cloud.api.QuoteAcceptance.quote:type_name -> opl.cloud.api.Quote
-	669,  // 791: opl.cloud.api.QuoteAcceptance.resource_plan:type_name -> opl.cloud.api.ResourcePlanSnapshot
-	196,  // 792: opl.cloud.api.QuoteResourcePlanRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 793: opl.cloud.api.UserExternalBindingCommand.context:type_name -> opl.cloud.api.CallContext
-	196,  // 794: opl.cloud.api.UserExternalBindingReadRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 795: opl.cloud.api.GetSelfUserExternalBindingRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 796: opl.cloud.api.GetSelfUserIdentityRequest.context:type_name -> opl.cloud.api.CallContext
-	8,    // 797: opl.cloud.api.UserIdentityReadback.status:type_name -> opl.cloud.api.UserExternalBindingReadbackStatusEnum
-	9,    // 798: opl.cloud.api.UserIdentityReadback.verification:type_name -> opl.cloud.api.UserExternalBindingReadbackVerificationEnum
-	833,  // 799: opl.cloud.api.UserIdentityReadback.verified_at:type_name -> google.protobuf.Timestamp
-	8,    // 800: opl.cloud.api.UserExternalBindingReadback.status:type_name -> opl.cloud.api.UserExternalBindingReadbackStatusEnum
-	9,    // 801: opl.cloud.api.UserExternalBindingReadback.verification:type_name -> opl.cloud.api.UserExternalBindingReadbackVerificationEnum
-	833,  // 802: opl.cloud.api.UserExternalBindingReadback.verified_at:type_name -> google.protobuf.Timestamp
-	833,  // 803: opl.cloud.api.UserExternalBindingReadback.created_at:type_name -> google.protobuf.Timestamp
-	833,  // 804: opl.cloud.api.UserExternalBindingReadback.updated_at:type_name -> google.protobuf.Timestamp
-	833,  // 805: opl.cloud.api.UserExternalBindingReadback.destination_verified_at:type_name -> google.protobuf.Timestamp
-	196,  // 806: opl.cloud.api.WalletBindingCommand.context:type_name -> opl.cloud.api.CallContext
-	1,    // 807: opl.cloud.api.WalletBindingReadback.outcome:type_name -> opl.cloud.api.Observation
-	196,  // 808: opl.cloud.api.WalletDebitCommand.context:type_name -> opl.cloud.api.CallContext
-	85,   // 809: opl.cloud.api.WalletDebitCommand.purpose:type_name -> opl.cloud.api.WalletOperationPurposeEnum
-	833,  // 810: opl.cloud.api.WalletDebitCommand.coverage_start:type_name -> google.protobuf.Timestamp
-	833,  // 811: opl.cloud.api.WalletDebitCommand.coverage_end:type_name -> google.protobuf.Timestamp
-	196,  // 812: opl.cloud.api.WalletRefundCommand.context:type_name -> opl.cloud.api.CallContext
-	196,  // 813: opl.cloud.api.WalletReadbackRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 814: opl.cloud.api.ManagedKeyCommand.context:type_name -> opl.cloud.api.CallContext
-	833,  // 815: opl.cloud.api.ManagedKeyBinding.expires_at:type_name -> google.protobuf.Timestamp
-	196,  // 816: opl.cloud.api.ManagedKeyRevoke.context:type_name -> opl.cloud.api.CallContext
-	196,  // 817: opl.cloud.api.ManagedKeyReadCommand.context:type_name -> opl.cloud.api.CallContext
-	196,  // 818: opl.cloud.api.ManagedKeyLifecycleCommand.context:type_name -> opl.cloud.api.CallContext
-	10,   // 819: opl.cloud.api.ManagedKeyLifecycleReadback.state:type_name -> opl.cloud.api.ManagedKeyLifecycleState
-	1,    // 820: opl.cloud.api.ManagedKeyLifecycleReadback.outcome:type_name -> opl.cloud.api.Observation
-	833,  // 821: opl.cloud.api.ManagedKeyLifecycleReadback.updated_at:type_name -> google.protobuf.Timestamp
-	196,  // 822: opl.cloud.api.ResourceAdmissionRequest.context:type_name -> opl.cloud.api.CallContext
-	669,  // 823: opl.cloud.api.ResourceAdmissionRequest.plan:type_name -> opl.cloud.api.ResourcePlanSnapshot
-	196,  // 824: opl.cloud.api.EnsureResourcesCommand.context:type_name -> opl.cloud.api.CallContext
-	669,  // 825: opl.cloud.api.EnsureResourcesCommand.plan:type_name -> opl.cloud.api.ResourcePlanSnapshot
-	650,  // 826: opl.cloud.api.EnsureResourcesCommand.quote_acceptance:type_name -> opl.cloud.api.QuoteAcceptance
-	196,  // 827: opl.cloud.api.MutateResourcesCommand.context:type_name -> opl.cloud.api.CallContext
-	196,  // 828: opl.cloud.api.ResizeResourcesCommand.context:type_name -> opl.cloud.api.CallContext
-	669,  // 829: opl.cloud.api.ResizeResourcesCommand.target:type_name -> opl.cloud.api.ResourcePlanSnapshot
-	733,  // 830: opl.cloud.api.ResizeResourcesCommand.funding_evidence:type_name -> opl.cloud.api.PlanChangeFundingEvidence
-	742,  // 831: opl.cloud.api.ResizeResourcesCommand.execution_plan:type_name -> opl.cloud.api.ProviderPlanChangeExecutionPlanReference
-	196,  // 832: opl.cloud.api.RenewResourcesCommand.context:type_name -> opl.cloud.api.CallContext
-	196,  // 833: opl.cloud.api.ResourceReadbackRequest.context:type_name -> opl.cloud.api.CallContext
-	1,    // 834: opl.cloud.api.ResourceReadback.outcome:type_name -> opl.cloud.api.Observation
-	676,  // 835: opl.cloud.api.ResourceReadback.resources:type_name -> opl.cloud.api.ResourceFact
-	833,  // 836: opl.cloud.api.ResourceReadback.observed_at:type_name -> google.protobuf.Timestamp
-	677,  // 837: opl.cloud.api.ResourceReadback.execution_resources:type_name -> opl.cloud.api.ResourceExecutionBinding
-	679,  // 838: opl.cloud.api.ResourceReadback.application_placement:type_name -> opl.cloud.api.ApplicationExecutionPlacement
-	196,  // 839: opl.cloud.api.SecretBindingCommand.context:type_name -> opl.cloud.api.CallContext
-	1,    // 840: opl.cloud.api.SecretBindingReadback.outcome:type_name -> opl.cloud.api.Observation
-	196,  // 841: opl.cloud.api.SecretBindingRebindCommand.context:type_name -> opl.cloud.api.CallContext
-	1,    // 842: opl.cloud.api.SecretBindingRebindReadback.outcome:type_name -> opl.cloud.api.Observation
-	196,  // 843: opl.cloud.api.ManagedSecretCommand.context:type_name -> opl.cloud.api.CallContext
-	196,  // 844: opl.cloud.api.PreflightCapacityRequest.context:type_name -> opl.cloud.api.CallContext
-	669,  // 845: opl.cloud.api.PreflightCapacityRequest.plan:type_name -> opl.cloud.api.ResourcePlanSnapshot
-	1,    // 846: opl.cloud.api.PreflightCapacityResponse.outcome:type_name -> opl.cloud.api.Observation
-	833,  // 847: opl.cloud.api.PreflightCapacityResponse.observed_at:type_name -> google.protobuf.Timestamp
-	828,  // 848: opl.cloud.api.PreflightCapacityResponse.zone_availability:type_name -> opl.cloud.api.ServerlessCapacityZone
-	196,  // 849: opl.cloud.api.StopResourcesCommand.context:type_name -> opl.cloud.api.CallContext
-	196,  // 850: opl.cloud.api.StartResourcesCommand.context:type_name -> opl.cloud.api.CallContext
-	196,  // 851: opl.cloud.api.ArchiveResourcesCommand.context:type_name -> opl.cloud.api.CallContext
-	196,  // 852: opl.cloud.api.RestoreResourcesCommand.context:type_name -> opl.cloud.api.CallContext
-	196,  // 853: opl.cloud.api.GetArchiveDownloadUrlRequest.context:type_name -> opl.cloud.api.CallContext
-	833,  // 854: opl.cloud.api.ArchiveDownloadUrlReadback.expires_at:type_name -> google.protobuf.Timestamp
-	1,    // 855: opl.cloud.api.ArchiveDownloadUrlReadback.outcome:type_name -> opl.cloud.api.Observation
-	196,  // 856: opl.cloud.api.RuntimeReservationCommand.context:type_name -> opl.cloud.api.CallContext
-	320,  // 857: opl.cloud.api.RuntimeReservationCommand.artifact:type_name -> opl.cloud.api.ArtifactReference
-	334,  // 858: opl.cloud.api.RuntimeReservationCommand.deployment_descriptor:type_name -> opl.cloud.api.DeploymentDescriptor
-	260,  // 859: opl.cloud.api.RuntimeReservationCommand.application_selection:type_name -> opl.cloud.api.WorkspaceApplicationSelection
-	320,  // 860: opl.cloud.api.RuntimeReservation.artifact:type_name -> opl.cloud.api.ArtifactReference
-	196,  // 861: opl.cloud.api.RuntimeDeployCommand.context:type_name -> opl.cloud.api.CallContext
-	334,  // 862: opl.cloud.api.RuntimeDeployCommand.deployment_descriptor:type_name -> opl.cloud.api.DeploymentDescriptor
-	259,  // 863: opl.cloud.api.RuntimeDeployCommand.model_selections:type_name -> opl.cloud.api.ModelSelection
-	236,  // 864: opl.cloud.api.RuntimeDeployCommand.data_compatibility:type_name -> opl.cloud.api.DataCompatibility
-	260,  // 865: opl.cloud.api.RuntimeDeployCommand.application_selection:type_name -> opl.cloud.api.WorkspaceApplicationSelection
-	696,  // 866: opl.cloud.api.RuntimeDeployCommand.managed_key_binding:type_name -> opl.cloud.api.RuntimeManagedKeyBinding
-	196,  // 867: opl.cloud.api.RuntimeReadbackRequest.context:type_name -> opl.cloud.api.CallContext
-	11,   // 868: opl.cloud.api.RuntimeReadback.state:type_name -> opl.cloud.api.AgentRuntimeObservationState
-	320,  // 869: opl.cloud.api.RuntimeReadback.artifact:type_name -> opl.cloud.api.ArtifactReference
-	1,    // 870: opl.cloud.api.RuntimeReadback.outcome:type_name -> opl.cloud.api.Observation
-	833,  // 871: opl.cloud.api.RuntimeReadback.observed_at:type_name -> google.protobuf.Timestamp
-	363,  // 872: opl.cloud.api.RuntimeReadback.application_entry:type_name -> opl.cloud.api.WorkspaceApplicationEntry
-	833,  // 873: opl.cloud.api.RuntimeReadback.first_fulfilled_at:type_name -> google.protobuf.Timestamp
-	196,  // 874: opl.cloud.api.RuntimeReloadCommand.context:type_name -> opl.cloud.api.CallContext
-	259,  // 875: opl.cloud.api.RuntimeReloadCommand.selections:type_name -> opl.cloud.api.ModelSelection
-	696,  // 876: opl.cloud.api.RuntimeReloadCommand.managed_key_binding:type_name -> opl.cloud.api.RuntimeManagedKeyBinding
-	196,  // 877: opl.cloud.api.RuntimeStopCommand.context:type_name -> opl.cloud.api.CallContext
-	196,  // 878: opl.cloud.api.DrainDeliveryCommand.context:type_name -> opl.cloud.api.CallContext
-	1,    // 879: opl.cloud.api.DeliveryDrainReadback.outcome:type_name -> opl.cloud.api.Observation
-	833,  // 880: opl.cloud.api.DeliveryDrainReadback.observed_at:type_name -> google.protobuf.Timestamp
-	196,  // 881: opl.cloud.api.RestoreDeliveryCommand.context:type_name -> opl.cloud.api.CallContext
-	1,    // 882: opl.cloud.api.DeliveryRestoreReadback.outcome:type_name -> opl.cloud.api.Observation
-	833,  // 883: opl.cloud.api.DeliveryRestoreReadback.observed_at:type_name -> google.protobuf.Timestamp
-	196,  // 884: opl.cloud.api.ReadApplicationCredentialsRequest.context:type_name -> opl.cloud.api.CallContext
-	707,  // 885: opl.cloud.api.RouteRevisionPrecondition.require_absent:type_name -> opl.cloud.api.RouteAbsence
-	196,  // 886: opl.cloud.api.FenceRouteEpochCommand.context:type_name -> opl.cloud.api.CallContext
-	708,  // 887: opl.cloud.api.FenceRouteEpochCommand.revision_precondition:type_name -> opl.cloud.api.RouteRevisionPrecondition
-	196,  // 888: opl.cloud.api.RouteActivateCommand.context:type_name -> opl.cloud.api.CallContext
-	708,  // 889: opl.cloud.api.RouteActivateCommand.revision_precondition:type_name -> opl.cloud.api.RouteRevisionPrecondition
-	196,  // 890: opl.cloud.api.RouteObserveRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 891: opl.cloud.api.RouteRollbackCommand.context:type_name -> opl.cloud.api.CallContext
-	708,  // 892: opl.cloud.api.RouteRollbackCommand.revision_precondition:type_name -> opl.cloud.api.RouteRevisionPrecondition
-	1,    // 893: opl.cloud.api.RouteReadback.observation:type_name -> opl.cloud.api.Observation
-	833,  // 894: opl.cloud.api.RouteReadback.observed_at:type_name -> google.protobuf.Timestamp
-	16,   // 895: opl.cloud.api.RouteReadback.error_code:type_name -> opl.cloud.api.ErrorCodeEnum
-	196,  // 896: opl.cloud.api.TenantWorkspaceLifecycleCommand.context:type_name -> opl.cloud.api.CallContext
-	358,  // 897: opl.cloud.api.TenantWorkspaceLifecycleReadback.workspace_actions:type_name -> opl.cloud.api.TenantWorkspaceAction
-	1,    // 898: opl.cloud.api.TenantWorkspaceLifecycleReadback.outcome:type_name -> opl.cloud.api.Observation
-	359,  // 899: opl.cloud.api.TenantWorkspaceLifecycleReadback.skipped:type_name -> opl.cloud.api.TenantWorkspaceSkip
-	196,  // 900: opl.cloud.api.ResumeTenantWorkspacesRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 901: opl.cloud.api.AppendReceiptRequest.context:type_name -> opl.cloud.api.CallContext
-	284,  // 902: opl.cloud.api.AppendReceiptRequest.receipt:type_name -> opl.cloud.api.Receipt
-	650,  // 903: opl.cloud.api.AppendReceiptRequest.quote_acceptance:type_name -> opl.cloud.api.QuoteAcceptance
-	624,  // 904: opl.cloud.api.AppendReceiptRequest.owner_commit_evidence:type_name -> opl.cloud.api.OwnerCommitEvidence
-	277,  // 905: opl.cloud.api.AppendReceiptRequest.wallet_operation:type_name -> opl.cloud.api.WalletOperation
-	722,  // 906: opl.cloud.api.AppendReceiptRequest.gateway_wallet_adjustment_evidence:type_name -> opl.cloud.api.GatewayWalletAdjustmentReceiptEvidence
-	196,  // 907: opl.cloud.api.GetReceiptByReferenceRequest.context:type_name -> opl.cloud.api.CallContext
-	284,  // 908: opl.cloud.api.LocalNoChargeReceiptEvidence.receipt:type_name -> opl.cloud.api.Receipt
-	650,  // 909: opl.cloud.api.LocalNoChargeReceiptEvidence.quote_acceptance:type_name -> opl.cloud.api.QuoteAcceptance
-	624,  // 910: opl.cloud.api.LocalNoChargeReceiptEvidence.owner_commit_evidence:type_name -> opl.cloud.api.OwnerCommitEvidence
-	284,  // 911: opl.cloud.api.WalletActionReceiptEvidence.receipt:type_name -> opl.cloud.api.Receipt
-	650,  // 912: opl.cloud.api.WalletActionReceiptEvidence.quote_acceptance:type_name -> opl.cloud.api.QuoteAcceptance
-	277,  // 913: opl.cloud.api.WalletActionReceiptEvidence.wallet_operation:type_name -> opl.cloud.api.WalletOperation
-	624,  // 914: opl.cloud.api.WalletActionReceiptEvidence.owner_commit_evidence:type_name -> opl.cloud.api.OwnerCommitEvidence
-	284,  // 915: opl.cloud.api.ProviderActionReceiptEvidence.receipt:type_name -> opl.cloud.api.Receipt
-	624,  // 916: opl.cloud.api.ProviderActionReceiptEvidence.owner_commit_evidence:type_name -> opl.cloud.api.OwnerCommitEvidence
-	284,  // 917: opl.cloud.api.GatewayWalletAdjustmentReceiptEvidence.receipt:type_name -> opl.cloud.api.Receipt
-	277,  // 918: opl.cloud.api.GatewayWalletAdjustmentReceiptEvidence.wallet_operation:type_name -> opl.cloud.api.WalletOperation
-	196,  // 919: opl.cloud.api.ReadSubscriptionPlanStateRequest.context:type_name -> opl.cloud.api.CallContext
-	833,  // 920: opl.cloud.api.SubscriptionPlanState.period_start:type_name -> google.protobuf.Timestamp
-	833,  // 921: opl.cloud.api.SubscriptionPlanState.period_end:type_name -> google.protobuf.Timestamp
-	833,  // 922: opl.cloud.api.SubscriptionPlanState.next_period_start:type_name -> google.protobuf.Timestamp
-	833,  // 923: opl.cloud.api.SubscriptionPlanState.next_period_end:type_name -> google.protobuf.Timestamp
-	81,   // 924: opl.cloud.api.SubscriptionPlanState.renewal_mode:type_name -> opl.cloud.api.SubscriptionRenewalModeEnum
-	1,    // 925: opl.cloud.api.SubscriptionPlanState.outcome:type_name -> opl.cloud.api.Observation
-	745,  // 926: opl.cloud.api.SubscriptionPlanState.source_financial_snapshot:type_name -> opl.cloud.api.SourceFinancialSnapshot
-	196,  // 927: opl.cloud.api.ReadPlanChangeRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 928: opl.cloud.api.ReadNextPeriodObligationRequest.context:type_name -> opl.cloud.api.CallContext
-	833,  // 929: opl.cloud.api.ReadNextPeriodObligationRequest.period_start:type_name -> google.protobuf.Timestamp
-	833,  // 930: opl.cloud.api.NextPeriodObligation.period_start:type_name -> google.protobuf.Timestamp
-	833,  // 931: opl.cloud.api.NextPeriodObligation.period_end:type_name -> google.protobuf.Timestamp
-	12,   // 932: opl.cloud.api.NextPeriodObligation.status:type_name -> opl.cloud.api.PeriodObligationStatus
-	1,    // 933: opl.cloud.api.NextPeriodObligation.outcome:type_name -> opl.cloud.api.Observation
-	196,  // 934: opl.cloud.api.ReadPlanChangeFailureRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 935: opl.cloud.api.PlanTransitionRequest.context:type_name -> opl.cloud.api.CallContext
-	172,  // 936: opl.cloud.api.ApprovedPlanTransition.kind:type_name -> opl.cloud.api.PlanChangeKindEnum
-	669,  // 937: opl.cloud.api.ApprovedPlanTransition.source:type_name -> opl.cloud.api.ResourcePlanSnapshot
-	669,  // 938: opl.cloud.api.ApprovedPlanTransition.target:type_name -> opl.cloud.api.ResourcePlanSnapshot
-	13,   // 939: opl.cloud.api.ApprovedPlanTransition.reversibility:type_name -> opl.cloud.api.TransitionReversibility
-	833,  // 940: opl.cloud.api.ApprovedPlanTransition.observed_at:type_name -> google.protobuf.Timestamp
-	833,  // 941: opl.cloud.api.ApprovedPlanTransition.expires_at:type_name -> google.protobuf.Timestamp
-	1,    // 942: opl.cloud.api.ApprovedPlanTransition.outcome:type_name -> opl.cloud.api.Observation
-	742,  // 943: opl.cloud.api.ApprovedPlanTransition.execution_plan:type_name -> opl.cloud.api.ProviderPlanChangeExecutionPlanReference
-	731,  // 944: opl.cloud.api.PlanChangeFundingEvidence.confirmed_charge:type_name -> opl.cloud.api.ConfirmedPlanChangeCharge
-	732,  // 945: opl.cloud.api.PlanChangeFundingEvidence.zero_amount:type_name -> opl.cloud.api.ZeroAmountPlanChangeEvidence
-	196,  // 946: opl.cloud.api.PlanChangeSupplementChargeCommand.context:type_name -> opl.cloud.api.CallContext
-	833,  // 947: opl.cloud.api.PlanChangeSupplementChargeCommand.coverage_start:type_name -> google.protobuf.Timestamp
-	833,  // 948: opl.cloud.api.PlanChangeSupplementChargeCommand.coverage_end:type_name -> google.protobuf.Timestamp
-	196,  // 949: opl.cloud.api.ScheduledPeriodChargeCommand.context:type_name -> opl.cloud.api.CallContext
-	833,  // 950: opl.cloud.api.ScheduledPeriodChargeCommand.period_start:type_name -> google.protobuf.Timestamp
-	833,  // 951: opl.cloud.api.ScheduledPeriodChargeCommand.period_end:type_name -> google.protobuf.Timestamp
-	196,  // 952: opl.cloud.api.PlanChangeFailureRefundCommand.context:type_name -> opl.cloud.api.CallContext
-	376,  // 953: opl.cloud.api.PlanChangeFailureRefundCommand.evidence:type_name -> opl.cloud.api.SupplementalRefundEvidence
-	196,  // 954: opl.cloud.api.SupplementDeletionRefundCommand.context:type_name -> opl.cloud.api.CallContext
-	376,  // 955: opl.cloud.api.SupplementDeletionRefundCommand.evidence:type_name -> opl.cloud.api.SupplementalRefundEvidence
-	196,  // 956: opl.cloud.api.RestorePlanChangeRuntimeCommand.context:type_name -> opl.cloud.api.CallContext
-	669,  // 957: opl.cloud.api.RestorePlanChangeRuntimeCommand.target:type_name -> opl.cloud.api.ResourcePlanSnapshot
-	699,  // 958: opl.cloud.api.PlanChangeRuntimeReadback.runtime:type_name -> opl.cloud.api.RuntimeReadback
-	678,  // 959: opl.cloud.api.PlanChangeRuntimeReadback.resources:type_name -> opl.cloud.api.ResourceReadback
-	1,    // 960: opl.cloud.api.PlanChangeRuntimeReadback.outcome:type_name -> opl.cloud.api.Observation
-	196,  // 961: opl.cloud.api.AppendPlanChangeReceiptRequest.context:type_name -> opl.cloud.api.CallContext
-	93,   // 962: opl.cloud.api.AppendPlanChangeReceiptRequest.kind:type_name -> opl.cloud.api.ReceiptKindEnum
-	375,  // 963: opl.cloud.api.AppendPlanChangeReceiptRequest.evidence:type_name -> opl.cloud.api.PlanChangeEvidence
-	371,  // 964: opl.cloud.api.AppendPlanChangeReceiptRequest.accepted_calculation:type_name -> opl.cloud.api.PlanChangeCalculation
-	196,  // 965: opl.cloud.api.AppendPlanChangeRefundReceiptRequest.context:type_name -> opl.cloud.api.CallContext
-	93,   // 966: opl.cloud.api.AppendPlanChangeRefundReceiptRequest.kind:type_name -> opl.cloud.api.ReceiptKindEnum
-	376,  // 967: opl.cloud.api.AppendPlanChangeRefundReceiptRequest.evidence:type_name -> opl.cloud.api.SupplementalRefundEvidence
-	277,  // 968: opl.cloud.api.AppendPlanChangeRefundReceiptRequest.wallet_readback:type_name -> opl.cloud.api.WalletOperation
-	14,   // 969: opl.cloud.api.ProviderPlanChangeExecutionPlanReference.strategy:type_name -> opl.cloud.api.PlanChangeExecutionStrategy
-	196,  // 970: opl.cloud.api.ReadProviderExecutionPlanRequest.context:type_name -> opl.cloud.api.CallContext
-	742,  // 971: opl.cloud.api.ReadProviderExecutionPlanRequest.reference:type_name -> opl.cloud.api.ProviderPlanChangeExecutionPlanReference
-	742,  // 972: opl.cloud.api.ProviderPlanChangeExecutionPlan.reference:type_name -> opl.cloud.api.ProviderPlanChangeExecutionPlanReference
-	669,  // 973: opl.cloud.api.ProviderPlanChangeExecutionPlan.source:type_name -> opl.cloud.api.ResourcePlanSnapshot
-	669,  // 974: opl.cloud.api.ProviderPlanChangeExecutionPlan.target:type_name -> opl.cloud.api.ResourcePlanSnapshot
-	15,   // 975: opl.cloud.api.ProviderPlanChangeExecutionPlan.storage_action:type_name -> opl.cloud.api.PlanChangeStorageAction
-	833,  // 976: opl.cloud.api.ProviderPlanChangeExecutionPlan.approved_at:type_name -> google.protobuf.Timestamp
-	833,  // 977: opl.cloud.api.WalletOperationObservedEvent.coverage_start:type_name -> google.protobuf.Timestamp
-	833,  // 978: opl.cloud.api.WalletOperationObservedEvent.coverage_end:type_name -> google.protobuf.Timestamp
-	833,  // 979: opl.cloud.api.WorkspaceDeletionConfirmedEvent.deleted_at:type_name -> google.protobuf.Timestamp
-	833,  // 980: opl.cloud.api.TenantAccessRevokedEvent.restore_until:type_name -> google.protobuf.Timestamp
-	833,  // 981: opl.cloud.api.TenantRestoredEvent.restored_at:type_name -> google.protobuf.Timestamp
-	833,  // 982: opl.cloud.api.CatalogPolicyChangedEvent.valid_from:type_name -> google.protobuf.Timestamp
-	833,  // 983: opl.cloud.api.TenantReenabledEvent.enabled_at:type_name -> google.protobuf.Timestamp
-	833,  // 984: opl.cloud.api.PlanChangeStateChangedEvent.applied_at:type_name -> google.protobuf.Timestamp
-	833,  // 985: opl.cloud.api.PeriodObligationChangedEvent.period_start:type_name -> google.protobuf.Timestamp
-	833,  // 986: opl.cloud.api.PeriodObligationChangedEvent.period_end:type_name -> google.protobuf.Timestamp
-	833,  // 987: opl.cloud.api.EventEnvelope.occurred_at:type_name -> google.protobuf.Timestamp
-	746,  // 988: opl.cloud.api.EventEnvelope.package_uploaded:type_name -> opl.cloud.api.PackageUploadedEvent
-	747,  // 989: opl.cloud.api.EventEnvelope.build_artifact_confirmed:type_name -> opl.cloud.api.BuildArtifactConfirmedEvent
-	748,  // 990: opl.cloud.api.EventEnvelope.capability_version_registered:type_name -> opl.cloud.api.CapabilityVersionRegisteredEvent
-	749,  // 991: opl.cloud.api.EventEnvelope.build_failed:type_name -> opl.cloud.api.BuildFailedEvent
-	750,  // 992: opl.cloud.api.EventEnvelope.wallet_operation_observed:type_name -> opl.cloud.api.WalletOperationObservedEvent
-	751,  // 993: opl.cloud.api.EventEnvelope.resources_observed:type_name -> opl.cloud.api.ResourcesObservedEvent
-	752,  // 994: opl.cloud.api.EventEnvelope.runtime_readiness_observed:type_name -> opl.cloud.api.RuntimeReadinessObservedEvent
-	753,  // 995: opl.cloud.api.EventEnvelope.workspace_state_changed:type_name -> opl.cloud.api.WorkspaceStateChangedEvent
-	754,  // 996: opl.cloud.api.EventEnvelope.workspace_deletion_confirmed:type_name -> opl.cloud.api.WorkspaceDeletionConfirmedEvent
-	755,  // 997: opl.cloud.api.EventEnvelope.tenant_access_revoked:type_name -> opl.cloud.api.TenantAccessRevokedEvent
-	756,  // 998: opl.cloud.api.EventEnvelope.tenant_restored:type_name -> opl.cloud.api.TenantRestoredEvent
-	757,  // 999: opl.cloud.api.EventEnvelope.receipt_recorded:type_name -> opl.cloud.api.ReceiptRecordedEvent
-	758,  // 1000: opl.cloud.api.EventEnvelope.catalog_policy_changed:type_name -> opl.cloud.api.CatalogPolicyChangedEvent
-	759,  // 1001: opl.cloud.api.EventEnvelope.tenant_reenabled:type_name -> opl.cloud.api.TenantReenabledEvent
-	760,  // 1002: opl.cloud.api.EventEnvelope.renewal_settings_changed:type_name -> opl.cloud.api.RenewalSettingsChangedEvent
-	761,  // 1003: opl.cloud.api.EventEnvelope.route_observed:type_name -> opl.cloud.api.RouteObservedEvent
-	762,  // 1004: opl.cloud.api.EventEnvelope.plan_change_state_changed:type_name -> opl.cloud.api.PlanChangeStateChangedEvent
-	763,  // 1005: opl.cloud.api.EventEnvelope.period_obligation_changed:type_name -> opl.cloud.api.PeriodObligationChangedEvent
-	764,  // 1006: opl.cloud.api.DeliverEventRequest.event:type_name -> opl.cloud.api.EventEnvelope
-	192,  // 1007: opl.cloud.api.WorkspaceAccessDecision.verdict:type_name -> opl.cloud.api.WorkspaceAccessVerdict
-	833,  // 1008: opl.cloud.api.WorkspaceTransactionTrend.period_start:type_name -> google.protobuf.Timestamp
-	833,  // 1009: opl.cloud.api.WorkspaceTransactionTrend.period_end:type_name -> google.protobuf.Timestamp
-	769,  // 1010: opl.cloud.api.WorkspaceTransactionTrend.days:type_name -> opl.cloud.api.WorkspaceTransactionTrendDay
-	196,  // 1011: opl.cloud.api.GetWorkspaceTransactionTrendRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	833,  // 1012: opl.cloud.api.TenantTransactionTrend.period_start:type_name -> google.protobuf.Timestamp
-	833,  // 1013: opl.cloud.api.TenantTransactionTrend.period_end:type_name -> google.protobuf.Timestamp
-	769,  // 1014: opl.cloud.api.TenantTransactionTrend.days:type_name -> opl.cloud.api.WorkspaceTransactionTrendDay
-	196,  // 1015: opl.cloud.api.GetTenantTransactionTrendRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1016: opl.cloud.api.GetWorkspaceFinancialReceiptRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	284,  // 1017: opl.cloud.api.WorkspaceFinancialReceipt.receipt:type_name -> opl.cloud.api.Receipt
-	277,  // 1018: opl.cloud.api.WorkspaceFinancialReceipt.wallet_operation:type_name -> opl.cloud.api.WalletOperation
-	263,  // 1019: opl.cloud.api.WorkspaceFinancialReceipt.quote:type_name -> opl.cloud.api.Quote
-	193,  // 1020: opl.cloud.api.PersonalGatewayKey.status:type_name -> opl.cloud.api.PersonalGatewayKeyStatusEnum
-	194,  // 1021: opl.cloud.api.PersonalGatewayKey.kind:type_name -> opl.cloud.api.PersonalGatewayKeyKindEnum
-	833,  // 1022: opl.cloud.api.PersonalGatewayKey.last_used_at:type_name -> google.protobuf.Timestamp
-	833,  // 1023: opl.cloud.api.PersonalGatewayKey.expires_at:type_name -> google.protobuf.Timestamp
-	833,  // 1024: opl.cloud.api.PersonalGatewayKey.created_at:type_name -> google.protobuf.Timestamp
-	833,  // 1025: opl.cloud.api.PersonalGatewayKey.updated_at:type_name -> google.protobuf.Timestamp
-	776,  // 1026: opl.cloud.api.PersonalGatewayKeyPage.items:type_name -> opl.cloud.api.PersonalGatewayKey
-	778,  // 1027: opl.cloud.api.PersonalGatewayGroupPage.items:type_name -> opl.cloud.api.PersonalGatewayGroup
-	833,  // 1028: opl.cloud.api.PersonalGatewayKeyUsage.created_at:type_name -> google.protobuf.Timestamp
-	780,  // 1029: opl.cloud.api.PersonalGatewayKeyUsagePage.items:type_name -> opl.cloud.api.PersonalGatewayKeyUsage
-	196,  // 1030: opl.cloud.api.ListPersonalGatewayKeysRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1031: opl.cloud.api.GetPersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1032: opl.cloud.api.ListPersonalGatewayGroupsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1033: opl.cloud.api.ListPersonalGatewayKeyUsageRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1034: opl.cloud.api.GetPersonalGatewayKeyUsageSummaryRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1035: opl.cloud.api.ListPersonalGatewayUsageRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1036: opl.cloud.api.GetPersonalGatewayUsageSummaryRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	832,  // 1037: opl.cloud.api.RuntimeFeaturesResponse.features:type_name -> opl.cloud.api.RuntimeFeaturesResponse.FeaturesEntry
-	789,  // 1038: opl.cloud.api.RuntimeFeaturesResponse.entries:type_name -> opl.cloud.api.RuntimeFeature
-	196,  // 1039: opl.cloud.api.GetRuntimeFeaturesRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	833,  // 1040: opl.cloud.api.OperatorFeatureEntry.last_used_at:type_name -> google.protobuf.Timestamp
-	833,  // 1041: opl.cloud.api.OperatorFeatureEntry.updated_at:type_name -> google.protobuf.Timestamp
-	792,  // 1042: opl.cloud.api.OperatorFeatureListResponse.items:type_name -> opl.cloud.api.OperatorFeatureEntry
-	196,  // 1043: opl.cloud.api.ListOperatorFeaturesRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1044: opl.cloud.api.UpsertOperatorFeatureRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	795,  // 1045: opl.cloud.api.UpsertOperatorFeatureRpcRequest.body:type_name -> opl.cloud.api.OperatorFeatureUpsertRequest
-	196,  // 1046: opl.cloud.api.DeleteOperatorFeatureOverrideRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	833,  // 1047: opl.cloud.api.FeatureUsageEvent.last_used_at:type_name -> google.protobuf.Timestamp
-	196,  // 1048: opl.cloud.api.RecordFeatureUsageBatchRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	798,  // 1049: opl.cloud.api.RecordFeatureUsageBatchRpcRequest.events:type_name -> opl.cloud.api.FeatureUsageEvent
-	196,  // 1050: opl.cloud.api.ListPersonalGatewayUsageMonthsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1051: opl.cloud.api.ExportPersonalGatewayUsageRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1052: opl.cloud.api.ListOperatorUserUsageMonthsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1053: opl.cloud.api.ExportOperatorUserUsageRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	806,  // 1054: opl.cloud.api.PersonalGatewayBalanceHistoryPage.items:type_name -> opl.cloud.api.PersonalGatewayBalanceHistoryEntry
-	196,  // 1055: opl.cloud.api.ListPersonalGatewayBalanceHistoryRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1056: opl.cloud.api.GetPersonalGatewayEndpointRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	776,  // 1057: opl.cloud.api.PersonalGatewayKeySecret.key:type_name -> opl.cloud.api.PersonalGatewayKey
-	812,  // 1058: opl.cloud.api.UpdatePersonalGatewayKeyRequest.ip_whitelist:type_name -> opl.cloud.api.PersonalGatewayKeyStringList
-	812,  // 1059: opl.cloud.api.UpdatePersonalGatewayKeyRequest.ip_blacklist:type_name -> opl.cloud.api.PersonalGatewayKeyStringList
-	833,  // 1060: opl.cloud.api.UpdatePersonalGatewayKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
-	196,  // 1061: opl.cloud.api.CreatePersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	813,  // 1062: opl.cloud.api.CreatePersonalGatewayKeyRpcRequest.body:type_name -> opl.cloud.api.CreatePersonalGatewayKeyRequest
-	196,  // 1063: opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	814,  // 1064: opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest.body:type_name -> opl.cloud.api.UpdatePersonalGatewayKeyRequest
-	196,  // 1065: opl.cloud.api.RevealPersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1066: opl.cloud.api.RevokePersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	833,  // 1067: opl.cloud.api.AgentCredential.issued_at:type_name -> google.protobuf.Timestamp
-	833,  // 1068: opl.cloud.api.AgentCredential.expires_at:type_name -> google.protobuf.Timestamp
-	833,  // 1069: opl.cloud.api.AgentCredential.revoked_at:type_name -> google.protobuf.Timestamp
-	196,  // 1070: opl.cloud.api.IssueAgentCredentialRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	819,  // 1071: opl.cloud.api.IssuedAgentCredential.metadata:type_name -> opl.cloud.api.AgentCredential
-	211,  // 1072: opl.cloud.api.ResolvedAgentCredential.session:type_name -> opl.cloud.api.Session
-	819,  // 1073: opl.cloud.api.ResolvedAgentCredential.metadata:type_name -> opl.cloud.api.AgentCredential
-	196,  // 1074: opl.cloud.api.ListAgentCredentialsRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	819,  // 1075: opl.cloud.api.AgentCredentialPage.items:type_name -> opl.cloud.api.AgentCredential
-	196,  // 1076: opl.cloud.api.RevokeAgentCredentialRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	196,  // 1077: opl.cloud.api.GetTenantWalletRpcRequest.context:type_name -> opl.cloud.api.CallContext
-	195,  // 1078: opl.cloud.api.ServerlessCapacityPreflight.stage:type_name -> opl.cloud.api.ServerlessCapacityPreflightStageEnum
-	833,  // 1079: opl.cloud.api.ServerlessCapacityPreflight.observed_at:type_name -> google.protobuf.Timestamp
-	828,  // 1080: opl.cloud.api.ServerlessCapacityPreflight.zones:type_name -> opl.cloud.api.ServerlessCapacityZone
-	833,  // 1081: opl.cloud.api.ServerlessStopSettlement.period_start:type_name -> google.protobuf.Timestamp
-	833,  // 1082: opl.cloud.api.ServerlessStopSettlement.stopped_at:type_name -> google.protobuf.Timestamp
-	377,  // 1083: opl.cloud.api.TenantProductService.GetLoginContext:input_type -> opl.cloud.api.GetLoginContextRpcRequest
-	378,  // 1084: opl.cloud.api.TenantProductService.Login:input_type -> opl.cloud.api.LoginRpcRequest
-	379,  // 1085: opl.cloud.api.TenantProductService.GetSession:input_type -> opl.cloud.api.GetSessionRpcRequest
-	380,  // 1086: opl.cloud.api.TenantProductService.Logout:input_type -> opl.cloud.api.LogoutRpcRequest
-	381,  // 1087: opl.cloud.api.TenantProductService.BeginPasskeyLogin:input_type -> opl.cloud.api.BeginPasskeyLoginRpcRequest
-	382,  // 1088: opl.cloud.api.TenantProductService.FinishPasskeyLogin:input_type -> opl.cloud.api.FinishPasskeyLoginRpcRequest
-	383,  // 1089: opl.cloud.api.TenantProductService.ListPasskeys:input_type -> opl.cloud.api.ListPasskeysRpcRequest
-	384,  // 1090: opl.cloud.api.TenantProductService.BeginPasskeyRegistration:input_type -> opl.cloud.api.BeginPasskeyRegistrationRpcRequest
-	385,  // 1091: opl.cloud.api.TenantProductService.FinishPasskeyRegistration:input_type -> opl.cloud.api.FinishPasskeyRegistrationRpcRequest
-	386,  // 1092: opl.cloud.api.TenantProductService.DeletePasskey:input_type -> opl.cloud.api.DeletePasskeyRpcRequest
-	387,  // 1093: opl.cloud.api.TenantProductService.GetNotificationEmail:input_type -> opl.cloud.api.GetNotificationEmailRpcRequest
-	388,  // 1094: opl.cloud.api.TenantProductService.StartNotificationEmailVerification:input_type -> opl.cloud.api.StartNotificationEmailVerificationRpcRequest
-	389,  // 1095: opl.cloud.api.TenantProductService.ConfirmNotificationEmailVerification:input_type -> opl.cloud.api.ConfirmNotificationEmailVerificationRpcRequest
-	390,  // 1096: opl.cloud.api.TenantProductService.DeleteNotificationEmail:input_type -> opl.cloud.api.DeleteNotificationEmailRpcRequest
-	820,  // 1097: opl.cloud.api.TenantProductService.IssueAgentCredential:input_type -> opl.cloud.api.IssueAgentCredentialRpcRequest
-	822,  // 1098: opl.cloud.api.TenantProductService.ResolveAgentCredential:input_type -> opl.cloud.api.ResolveAgentCredentialRequest
-	824,  // 1099: opl.cloud.api.TenantProductService.ListAgentCredentials:input_type -> opl.cloud.api.ListAgentCredentialsRpcRequest
-	826,  // 1100: opl.cloud.api.TenantProductService.RevokeAgentCredential:input_type -> opl.cloud.api.RevokeAgentCredentialRpcRequest
-	391,  // 1101: opl.cloud.api.TenantProductService.GetTenant:input_type -> opl.cloud.api.GetTenantRpcRequest
-	392,  // 1102: opl.cloud.api.TenantProductService.ListMembers:input_type -> opl.cloud.api.ListMembersRpcRequest
-	393,  // 1103: opl.cloud.api.TenantProductService.ListInvitations:input_type -> opl.cloud.api.ListInvitationsRpcRequest
-	394,  // 1104: opl.cloud.api.TenantProductService.InviteMember:input_type -> opl.cloud.api.InviteMemberRpcRequest
-	395,  // 1105: opl.cloud.api.TenantProductService.AcceptInvitation:input_type -> opl.cloud.api.AcceptInvitationRpcRequest
-	396,  // 1106: opl.cloud.api.TenantProductService.RevokeInvitation:input_type -> opl.cloud.api.RevokeInvitationRpcRequest
-	397,  // 1107: opl.cloud.api.TenantProductService.UpdateMemberRole:input_type -> opl.cloud.api.UpdateMemberRoleRpcRequest
-	398,  // 1108: opl.cloud.api.TenantProductService.RemoveMember:input_type -> opl.cloud.api.RemoveMemberRpcRequest
-	464,  // 1109: opl.cloud.api.TenantProductService.ListTenants:input_type -> opl.cloud.api.ListTenantsRpcRequest
-	570,  // 1110: opl.cloud.api.TenantProductService.CreateTenant:input_type -> opl.cloud.api.CreateTenantRpcRequest
-	574,  // 1111: opl.cloud.api.TenantProductService.GetAdminTenant:input_type -> opl.cloud.api.GetAdminTenantRpcRequest
-	575,  // 1112: opl.cloud.api.TenantProductService.DeleteTenant:input_type -> opl.cloud.api.DeleteTenantRpcRequest
-	576,  // 1113: opl.cloud.api.TenantProductService.BindTenantWallet:input_type -> opl.cloud.api.BindTenantWalletRpcRequest
-	577,  // 1114: opl.cloud.api.TenantProductService.SuspendTenant:input_type -> opl.cloud.api.SuspendTenantRpcRequest
-	578,  // 1115: opl.cloud.api.TenantProductService.RestoreTenant:input_type -> opl.cloud.api.RestoreTenantRpcRequest
-	579,  // 1116: opl.cloud.api.TenantProductService.GetTenantAssetCustody:input_type -> opl.cloud.api.GetTenantAssetCustodyRpcRequest
-	582,  // 1117: opl.cloud.api.TenantProductService.ListAuditEvents:input_type -> opl.cloud.api.ListAuditEventsRpcRequest
-	611,  // 1118: opl.cloud.api.TenantProductService.ReenableTenant:input_type -> opl.cloud.api.ReenableTenantRpcRequest
-	612,  // 1119: opl.cloud.api.TenantProductService.GetTenantLifecycleOperation:input_type -> opl.cloud.api.GetTenantLifecycleOperationRpcRequest
-	466,  // 1120: opl.cloud.api.TenantProductService.SetWorkspacePurchaseEligibility:input_type -> opl.cloud.api.SetWorkspacePurchaseEligibilityRpcRequest
-	470,  // 1121: opl.cloud.api.TenantProductService.ListWorkspacePurchaseEligibility:input_type -> opl.cloud.api.ListWorkspacePurchaseEligibilityRpcRequest
-	473,  // 1122: opl.cloud.api.TenantProductService.IssueServiceGrant:input_type -> opl.cloud.api.IssueServiceGrantRpcRequest
-	475,  // 1123: opl.cloud.api.TenantProductService.GetServiceGrantJWKS:input_type -> opl.cloud.api.GetServiceGrantJWKSRpcRequest
-	478,  // 1124: opl.cloud.api.TenantProductService.GetOIDCMetadata:input_type -> opl.cloud.api.GetOIDCMetadataRpcRequest
-	480,  // 1125: opl.cloud.api.TenantProductService.GetOIDCJWKS:input_type -> opl.cloud.api.GetOIDCJWKSRpcRequest
-	483,  // 1126: opl.cloud.api.TenantProductService.AuthorizeOIDCRequest:input_type -> opl.cloud.api.AuthorizeOIDCRequestRpcRequest
-	485,  // 1127: opl.cloud.api.TenantProductService.ExchangeOIDCCode:input_type -> opl.cloud.api.ExchangeOIDCCodeRpcRequest
-	487,  // 1128: opl.cloud.api.TenantProductService.GetOIDCUserInfo:input_type -> opl.cloud.api.GetOIDCUserInfoRpcRequest
-	491,  // 1129: opl.cloud.api.TenantProductService.UpsertClientPushDevice:input_type -> opl.cloud.api.UpsertClientPushDeviceRpcRequest
-	492,  // 1130: opl.cloud.api.TenantProductService.DeleteClientPushDevice:input_type -> opl.cloud.api.DeleteClientPushDeviceRpcRequest
-	493,  // 1131: opl.cloud.api.TenantProductService.ListOIDCPushDevices:input_type -> opl.cloud.api.ListOIDCPushDevicesRpcRequest
-	496,  // 1132: opl.cloud.api.TenantProductService.SetServiceEntitlement:input_type -> opl.cloud.api.SetServiceEntitlementRpcRequest
-	498,  // 1133: opl.cloud.api.TenantProductService.ListServiceEntitlements:input_type -> opl.cloud.api.ListServiceEntitlementsRpcRequest
-	532,  // 1134: opl.cloud.api.TenantProductService.ListOperatorAccounts:input_type -> opl.cloud.api.ListOperatorAccountsRpcRequest
-	539,  // 1135: opl.cloud.api.TenantProductService.SetAccountClassification:input_type -> opl.cloud.api.SetAccountClassificationRpcRequest
-	542,  // 1136: opl.cloud.api.TenantProductService.BatchSetAccountClassifications:input_type -> opl.cloud.api.BatchSetAccountClassificationsRpcRequest
-	545,  // 1137: opl.cloud.api.TenantProductService.EnrollGatewayAccount:input_type -> opl.cloud.api.EnrollGatewayAccountRpcRequest
-	530,  // 1138: opl.cloud.api.TenantProductService.SetPlatformAdmin:input_type -> opl.cloud.api.SetPlatformAdminRpcRequest
-	550,  // 1139: opl.cloud.api.TenantProductService.SetLinkRelayEntitlement:input_type -> opl.cloud.api.SetLinkRelayEntitlementRpcRequest
-	553,  // 1140: opl.cloud.api.TenantProductService.SeedActiveGatewayLinkRelayEntitlements:input_type -> opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest
-	555,  // 1141: opl.cloud.api.TenantProductService.ReadCallerLinkRelayEntitlement:input_type -> opl.cloud.api.ReadCallerLinkRelayEntitlementRpcRequest
-	559,  // 1142: opl.cloud.api.TenantProductService.SetPackageEntitlement:input_type -> opl.cloud.api.SetPackageEntitlementRpcRequest
-	561,  // 1143: opl.cloud.api.TenantProductService.ListCallerPackageEntitlements:input_type -> opl.cloud.api.ListCallerPackageEntitlementsRpcRequest
-	563,  // 1144: opl.cloud.api.TenantProductService.ListCallerServiceEntitlements:input_type -> opl.cloud.api.ListCallerServiceEntitlementsRpcRequest
-	565,  // 1145: opl.cloud.api.TenantProductService.ListAnnouncements:input_type -> opl.cloud.api.ListAnnouncementsRpcRequest
-	566,  // 1146: opl.cloud.api.TenantProductService.MarkAnnouncementRead:input_type -> opl.cloud.api.MarkAnnouncementReadRpcRequest
-	565,  // 1147: opl.cloud.api.TenantProductService.ListOperatorAnnouncements:input_type -> opl.cloud.api.ListAnnouncementsRpcRequest
-	568,  // 1148: opl.cloud.api.TenantProductService.PublishAnnouncement:input_type -> opl.cloud.api.PublishAnnouncementRpcRequest
-	569,  // 1149: opl.cloud.api.TenantProductService.WithdrawAnnouncement:input_type -> opl.cloud.api.WithdrawAnnouncementRpcRequest
-	572,  // 1150: opl.cloud.api.TenantProductService.ProvisionOperatorAccount:input_type -> opl.cloud.api.ProvisionOperatorAccountRpcRequest
-	502,  // 1151: opl.cloud.api.TenantProductService.ListServiceCatalog:input_type -> opl.cloud.api.ListServiceCatalogRpcRequest
-	505,  // 1152: opl.cloud.api.TenantProductService.UpsertServiceCatalogEntry:input_type -> opl.cloud.api.UpsertServiceCatalogEntryRpcRequest
-	514,  // 1153: opl.cloud.api.TenantProductService.DeleteServiceCatalogEntry:input_type -> opl.cloud.api.DeleteServiceCatalogEntryRpcRequest
-	508,  // 1154: opl.cloud.api.TenantProductService.GetOperatorServicesUsageSummary:input_type -> opl.cloud.api.GetOperatorServicesUsageSummaryRpcRequest
-	511,  // 1155: opl.cloud.api.TenantProductService.ListOperatorServiceUsageUsers:input_type -> opl.cloud.api.ListOperatorServiceUsageUsersRpcRequest
-	517,  // 1156: opl.cloud.api.TenantProductService.ListOIDCClients:input_type -> opl.cloud.api.ListOIDCClientsRpcRequest
-	520,  // 1157: opl.cloud.api.TenantProductService.UpsertOIDCClient:input_type -> opl.cloud.api.UpsertOIDCClientRpcRequest
-	523,  // 1158: opl.cloud.api.TenantProductService.RotateOIDCClientSecret:input_type -> opl.cloud.api.RotateOIDCClientSecretRpcRequest
-	525,  // 1159: opl.cloud.api.TenantProductService.DeleteOIDCClient:input_type -> opl.cloud.api.DeleteOIDCClientRpcRequest
-	527,  // 1160: opl.cloud.api.TenantProductService.RegisterOIDCClient:input_type -> opl.cloud.api.RegisterOIDCClientRpcRequest
-	791,  // 1161: opl.cloud.api.TenantProductService.GetRuntimeFeatures:input_type -> opl.cloud.api.GetRuntimeFeaturesRpcRequest
-	794,  // 1162: opl.cloud.api.TenantProductService.ListOperatorFeatures:input_type -> opl.cloud.api.ListOperatorFeaturesRpcRequest
-	796,  // 1163: opl.cloud.api.TenantProductService.UpsertOperatorFeature:input_type -> opl.cloud.api.UpsertOperatorFeatureRpcRequest
-	797,  // 1164: opl.cloud.api.TenantProductService.DeleteOperatorFeatureOverride:input_type -> opl.cloud.api.DeleteOperatorFeatureOverrideRpcRequest
-	799,  // 1165: opl.cloud.api.TenantProductService.RecordFeatureUsageBatch:input_type -> opl.cloud.api.RecordFeatureUsageBatchRpcRequest
-	399,  // 1166: opl.cloud.api.CapabilityProductService.ListNamespaces:input_type -> opl.cloud.api.ListNamespacesRpcRequest
-	400,  // 1167: opl.cloud.api.CapabilityProductService.CreateNamespace:input_type -> opl.cloud.api.CreateNamespaceRpcRequest
-	401,  // 1168: opl.cloud.api.CapabilityProductService.UpdateNamespace:input_type -> opl.cloud.api.UpdateNamespaceRpcRequest
-	402,  // 1169: opl.cloud.api.CapabilityProductService.ArchiveNamespace:input_type -> opl.cloud.api.ArchiveNamespaceRpcRequest
-	403,  // 1170: opl.cloud.api.CapabilityProductService.ListPackages:input_type -> opl.cloud.api.ListPackagesRpcRequest
-	404,  // 1171: opl.cloud.api.CapabilityProductService.CreatePackage:input_type -> opl.cloud.api.CreatePackageRpcRequest
-	405,  // 1172: opl.cloud.api.CapabilityProductService.GetPackage:input_type -> opl.cloud.api.GetPackageRpcRequest
-	406,  // 1173: opl.cloud.api.CapabilityProductService.UpdatePackage:input_type -> opl.cloud.api.UpdatePackageRpcRequest
-	407,  // 1174: opl.cloud.api.CapabilityProductService.ArchivePackage:input_type -> opl.cloud.api.ArchivePackageRpcRequest
-	408,  // 1175: opl.cloud.api.CapabilityProductService.CreateUpload:input_type -> opl.cloud.api.CreateUploadRpcRequest
-	409,  // 1176: opl.cloud.api.CapabilityProductService.GetUpload:input_type -> opl.cloud.api.GetUploadRpcRequest
-	410,  // 1177: opl.cloud.api.CapabilityProductService.CreateUploadPart:input_type -> opl.cloud.api.CreateUploadPartRpcRequest
-	411,  // 1178: opl.cloud.api.CapabilityProductService.CompleteUpload:input_type -> opl.cloud.api.CompleteUploadRpcRequest
-	412,  // 1179: opl.cloud.api.CapabilityProductService.ListPackageVersions:input_type -> opl.cloud.api.ListPackageVersionsRpcRequest
-	413,  // 1180: opl.cloud.api.CapabilityProductService.GetPackageVersion:input_type -> opl.cloud.api.GetPackageVersionRpcRequest
-	419,  // 1181: opl.cloud.api.CapabilityProductService.ListCapabilityVersions:input_type -> opl.cloud.api.ListCapabilityVersionsRpcRequest
-	420,  // 1182: opl.cloud.api.CapabilityProductService.GetCapabilityVersion:input_type -> opl.cloud.api.GetCapabilityVersionRpcRequest
-	421,  // 1183: opl.cloud.api.CapabilityProductService.DeleteCapabilityVersion:input_type -> opl.cloud.api.DeleteCapabilityVersionRpcRequest
-	422,  // 1184: opl.cloud.api.CapabilityProductService.PublishOfficialPackage:input_type -> opl.cloud.api.PublishOfficialPackageRpcRequest
-	587,  // 1185: opl.cloud.api.CapabilityProductService.ListWebuiVersions:input_type -> opl.cloud.api.ListWebuiVersionsRpcRequest
-	593,  // 1186: opl.cloud.api.CapabilityProductService.RegisterWebuiVersion:input_type -> opl.cloud.api.RegisterWebuiVersionRpcRequest
-	594,  // 1187: opl.cloud.api.CapabilityProductService.SetWebuiVersionStatus:input_type -> opl.cloud.api.SetWebuiVersionStatusRpcRequest
-	608,  // 1188: opl.cloud.api.CapabilityProductService.ListPublisherNamespaces:input_type -> opl.cloud.api.ListPublisherNamespacesRpcRequest
-	609,  // 1189: opl.cloud.api.CapabilityProductService.CreatePublisherNamespace:input_type -> opl.cloud.api.CreatePublisherNamespaceRpcRequest
-	610,  // 1190: opl.cloud.api.CapabilityProductService.RevokePublisherNamespace:input_type -> opl.cloud.api.RevokePublisherNamespaceRpcRequest
-	586,  // 1191: opl.cloud.api.RuntimeControlProductService.ListRuntimeVersions:input_type -> opl.cloud.api.ListRuntimeVersionsRpcRequest
-	606,  // 1192: opl.cloud.api.RuntimeControlProductService.GetBuildRuntimePolicy:input_type -> opl.cloud.api.GetBuildRuntimePolicyRpcRequest
-	607,  // 1193: opl.cloud.api.RuntimeControlProductService.SetBuildRuntimePolicy:input_type -> opl.cloud.api.SetBuildRuntimePolicyRpcRequest
-	591,  // 1194: opl.cloud.api.RuntimeControlProductService.RegisterRuntimeVersion:input_type -> opl.cloud.api.RegisterRuntimeVersionRpcRequest
-	592,  // 1195: opl.cloud.api.RuntimeControlProductService.SetRuntimeVersionStatus:input_type -> opl.cloud.api.SetRuntimeVersionStatusRpcRequest
-	414,  // 1196: opl.cloud.api.BuildProductService.CreateBuild:input_type -> opl.cloud.api.CreateBuildRpcRequest
-	415,  // 1197: opl.cloud.api.BuildProductService.ListBuilds:input_type -> opl.cloud.api.ListBuildsRpcRequest
-	416,  // 1198: opl.cloud.api.BuildProductService.GetBuild:input_type -> opl.cloud.api.GetBuildRpcRequest
-	417,  // 1199: opl.cloud.api.BuildProductService.ListBuildLogs:input_type -> opl.cloud.api.ListBuildLogsRpcRequest
-	418,  // 1200: opl.cloud.api.BuildProductService.RetryBuild:input_type -> opl.cloud.api.RetryBuildRpcRequest
-	423,  // 1201: opl.cloud.api.ResourceCatalogProductService.CreateQuote:input_type -> opl.cloud.api.CreateQuoteRpcRequest
-	424,  // 1202: opl.cloud.api.ResourceCatalogProductService.GetQuote:input_type -> opl.cloud.api.GetQuoteRpcRequest
-	588,  // 1203: opl.cloud.api.ResourceCatalogProductService.ListComputePlans:input_type -> opl.cloud.api.ListComputePlansRpcRequest
-	589,  // 1204: opl.cloud.api.ResourceCatalogProductService.ListStoragePlans:input_type -> opl.cloud.api.ListStoragePlansRpcRequest
-	595,  // 1205: opl.cloud.api.ResourceCatalogProductService.CreateComputePlan:input_type -> opl.cloud.api.CreateComputePlanRpcRequest
-	596,  // 1206: opl.cloud.api.ResourceCatalogProductService.SetComputePlanAvailability:input_type -> opl.cloud.api.SetComputePlanAvailabilityRpcRequest
-	597,  // 1207: opl.cloud.api.ResourceCatalogProductService.CreateStoragePlan:input_type -> opl.cloud.api.CreateStoragePlanRpcRequest
-	598,  // 1208: opl.cloud.api.ResourceCatalogProductService.SetStoragePlanAvailability:input_type -> opl.cloud.api.SetStoragePlanAvailabilityRpcRequest
-	599,  // 1209: opl.cloud.api.ResourceCatalogProductService.ListPricePolicyVersions:input_type -> opl.cloud.api.ListPricePolicyVersionsRpcRequest
-	600,  // 1210: opl.cloud.api.ResourceCatalogProductService.CreatePricePolicyVersion:input_type -> opl.cloud.api.CreatePricePolicyVersionRpcRequest
-	601,  // 1211: opl.cloud.api.ResourceCatalogProductService.ListRefundPolicyVersions:input_type -> opl.cloud.api.ListRefundPolicyVersionsRpcRequest
-	602,  // 1212: opl.cloud.api.ResourceCatalogProductService.CreateRefundPolicyVersion:input_type -> opl.cloud.api.CreateRefundPolicyVersionRpcRequest
-	603,  // 1213: opl.cloud.api.ResourceCatalogProductService.ListRetentionPolicyVersions:input_type -> opl.cloud.api.ListRetentionPolicyVersionsRpcRequest
-	604,  // 1214: opl.cloud.api.ResourceCatalogProductService.CreateRetentionPolicyVersion:input_type -> opl.cloud.api.CreateRetentionPolicyVersionRpcRequest
-	425,  // 1215: opl.cloud.api.WorkspaceProductService.CreateWorkspace:input_type -> opl.cloud.api.CreateWorkspaceRpcRequest
-	426,  // 1216: opl.cloud.api.WorkspaceProductService.ListWorkspaces:input_type -> opl.cloud.api.ListWorkspacesRpcRequest
-	427,  // 1217: opl.cloud.api.WorkspaceProductService.ListOperatorWorkspaces:input_type -> opl.cloud.api.ListOperatorWorkspacesRpcRequest
-	428,  // 1218: opl.cloud.api.WorkspaceProductService.GetWorkspace:input_type -> opl.cloud.api.GetWorkspaceRpcRequest
-	429,  // 1219: opl.cloud.api.WorkspaceProductService.GetOperatorWorkspace:input_type -> opl.cloud.api.GetOperatorWorkspaceRpcRequest
-	430,  // 1220: opl.cloud.api.WorkspaceProductService.DeleteWorkspace:input_type -> opl.cloud.api.DeleteWorkspaceRpcRequest
-	432,  // 1221: opl.cloud.api.WorkspaceProductService.GetWorkspaceModels:input_type -> opl.cloud.api.GetWorkspaceModelsRpcRequest
-	433,  // 1222: opl.cloud.api.WorkspaceProductService.UpdateWorkspaceModels:input_type -> opl.cloud.api.UpdateWorkspaceModelsRpcRequest
-	438,  // 1223: opl.cloud.api.WorkspaceProductService.ResizeWorkspace:input_type -> opl.cloud.api.ResizeWorkspaceRpcRequest
-	439,  // 1224: opl.cloud.api.WorkspaceProductService.RenewWorkspace:input_type -> opl.cloud.api.RenewWorkspaceRpcRequest
-	448,  // 1225: opl.cloud.api.WorkspaceProductService.ReviveWorkspace:input_type -> opl.cloud.api.ReviveWorkspaceRpcRequest
-	449,  // 1226: opl.cloud.api.WorkspaceProductService.GetSubscription:input_type -> opl.cloud.api.GetSubscriptionRpcRequest
-	450,  // 1227: opl.cloud.api.WorkspaceProductService.GetWorkspaceDeletion:input_type -> opl.cloud.api.GetWorkspaceDeletionRpcRequest
-	453,  // 1228: opl.cloud.api.WorkspaceProductService.GetOperation:input_type -> opl.cloud.api.GetOperationRpcRequest
-	580,  // 1229: opl.cloud.api.WorkspaceProductService.ListAdminOperations:input_type -> opl.cloud.api.ListAdminOperationsRpcRequest
-	581,  // 1230: opl.cloud.api.WorkspaceProductService.ReconcileOperation:input_type -> opl.cloud.api.ReconcileOperationRpcRequest
-	605,  // 1231: opl.cloud.api.WorkspaceProductService.AdoptWorkspace:input_type -> opl.cloud.api.AdoptWorkspaceRpcRequest
-	613,  // 1232: opl.cloud.api.WorkspaceProductService.UpdateRenewalSettings:input_type -> opl.cloud.api.UpdateRenewalSettingsRpcRequest
-	614,  // 1233: opl.cloud.api.WorkspaceProductService.RevealWorkspaceApplicationCredentials:input_type -> opl.cloud.api.RevealWorkspaceApplicationCredentialsRpcRequest
-	615,  // 1234: opl.cloud.api.WorkspaceProductService.ListPlanChanges:input_type -> opl.cloud.api.ListPlanChangesRpcRequest
-	616,  // 1235: opl.cloud.api.WorkspaceProductService.GetPlanChange:input_type -> opl.cloud.api.GetPlanChangeRpcRequest
-	617,  // 1236: opl.cloud.api.WorkspaceProductService.CancelPlanChange:input_type -> opl.cloud.api.CancelPlanChangeRpcRequest
-	441,  // 1237: opl.cloud.api.WorkspaceProductService.StopWorkspace:input_type -> opl.cloud.api.StopWorkspaceRpcRequest
-	442,  // 1238: opl.cloud.api.WorkspaceProductService.StartWorkspace:input_type -> opl.cloud.api.StartWorkspaceRpcRequest
-	444,  // 1239: opl.cloud.api.WorkspaceProductService.ArchiveWorkspace:input_type -> opl.cloud.api.ArchiveWorkspaceRpcRequest
-	445,  // 1240: opl.cloud.api.WorkspaceProductService.RestoreWorkspace:input_type -> opl.cloud.api.RestoreWorkspaceRpcRequest
-	446,  // 1241: opl.cloud.api.WorkspaceProductService.GetArchiveDownloadLink:input_type -> opl.cloud.api.GetArchiveDownloadLinkRpcRequest
-	434,  // 1242: opl.cloud.api.ServeProductService.ListDeployments:input_type -> opl.cloud.api.ListDeploymentsRpcRequest
-	434,  // 1243: opl.cloud.api.ServeProductService.ListOperatorDeployments:input_type -> opl.cloud.api.ListDeploymentsRpcRequest
-	435,  // 1244: opl.cloud.api.ServeProductService.GetDeployment:input_type -> opl.cloud.api.GetDeploymentRpcRequest
-	436,  // 1245: opl.cloud.api.ServeProductService.UpdateWorkspaceVersion:input_type -> opl.cloud.api.UpdateWorkspaceVersionRpcRequest
-	437,  // 1246: opl.cloud.api.ServeProductService.RollbackWorkspace:input_type -> opl.cloud.api.RollbackWorkspaceRpcRequest
-	431,  // 1247: opl.cloud.api.ServeProductService.GetWorkspaceAccess:input_type -> opl.cloud.api.GetWorkspaceAccessRpcRequest
-	431,  // 1248: opl.cloud.api.ServeProductService.GetOperatorWorkspaceAccess:input_type -> opl.cloud.api.GetWorkspaceAccessRpcRequest
-	782,  // 1249: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeys:input_type -> opl.cloud.api.ListPersonalGatewayKeysRpcRequest
-	783,  // 1250: opl.cloud.api.GatewayProductService.GetPersonalGatewayKey:input_type -> opl.cloud.api.GetPersonalGatewayKeyRpcRequest
-	784,  // 1251: opl.cloud.api.GatewayProductService.ListPersonalGatewayGroups:input_type -> opl.cloud.api.ListPersonalGatewayGroupsRpcRequest
-	785,  // 1252: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeyUsage:input_type -> opl.cloud.api.ListPersonalGatewayKeyUsageRpcRequest
-	786,  // 1253: opl.cloud.api.GatewayProductService.GetPersonalGatewayKeyUsageSummary:input_type -> opl.cloud.api.GetPersonalGatewayKeyUsageSummaryRpcRequest
-	787,  // 1254: opl.cloud.api.GatewayProductService.ListPersonalGatewayUsage:input_type -> opl.cloud.api.ListPersonalGatewayUsageRpcRequest
-	788,  // 1255: opl.cloud.api.GatewayProductService.GetPersonalGatewayUsageSummary:input_type -> opl.cloud.api.GetPersonalGatewayUsageSummaryRpcRequest
-	808,  // 1256: opl.cloud.api.GatewayProductService.ListPersonalGatewayBalanceHistory:input_type -> opl.cloud.api.ListPersonalGatewayBalanceHistoryRpcRequest
-	809,  // 1257: opl.cloud.api.GatewayProductService.GetPersonalGatewayEndpoint:input_type -> opl.cloud.api.GetPersonalGatewayEndpointRpcRequest
-	815,  // 1258: opl.cloud.api.GatewayProductService.CreatePersonalGatewayKey:input_type -> opl.cloud.api.CreatePersonalGatewayKeyRpcRequest
-	816,  // 1259: opl.cloud.api.GatewayProductService.UpdatePersonalGatewayKey:input_type -> opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest
-	817,  // 1260: opl.cloud.api.GatewayProductService.RevealPersonalGatewayKey:input_type -> opl.cloud.api.RevealPersonalGatewayKeyRpcRequest
-	818,  // 1261: opl.cloud.api.GatewayProductService.RevokePersonalGatewayKey:input_type -> opl.cloud.api.RevokePersonalGatewayKeyRpcRequest
-	800,  // 1262: opl.cloud.api.GatewayProductService.ListPersonalGatewayUsageMonths:input_type -> opl.cloud.api.ListPersonalGatewayUsageMonthsRpcRequest
-	802,  // 1263: opl.cloud.api.GatewayProductService.ExportPersonalGatewayUsage:input_type -> opl.cloud.api.ExportPersonalGatewayUsageRpcRequest
-	804,  // 1264: opl.cloud.api.GatewayProductService.ListOperatorUserUsageMonths:input_type -> opl.cloud.api.ListOperatorUserUsageMonthsRpcRequest
-	805,  // 1265: opl.cloud.api.GatewayProductService.ExportOperatorUserUsage:input_type -> opl.cloud.api.ExportOperatorUserUsageRpcRequest
-	451,  // 1266: opl.cloud.api.GatewayProductService.ListWorkspaceTransactions:input_type -> opl.cloud.api.ListWorkspaceTransactionsRpcRequest
-	771,  // 1267: opl.cloud.api.GatewayProductService.GetWorkspaceTransactionTrend:input_type -> opl.cloud.api.GetWorkspaceTransactionTrendRpcRequest
-	452,  // 1268: opl.cloud.api.GatewayProductService.ListTenantTransactions:input_type -> opl.cloud.api.ListTenantTransactionsRpcRequest
-	773,  // 1269: opl.cloud.api.GatewayProductService.GetTenantTransactionTrend:input_type -> opl.cloud.api.GetTenantTransactionTrendRpcRequest
-	454,  // 1270: opl.cloud.api.GatewayProductService.GetWallet:input_type -> opl.cloud.api.GetWalletRpcRequest
-	827,  // 1271: opl.cloud.api.GatewayProductService.GetTenantWallet:input_type -> opl.cloud.api.GetTenantWalletRpcRequest
-	455,  // 1272: opl.cloud.api.GatewayProductService.ListUsage:input_type -> opl.cloud.api.ListUsageRpcRequest
-	456,  // 1273: opl.cloud.api.GatewayProductService.GetUsageSummary:input_type -> opl.cloud.api.GetUsageSummaryRpcRequest
-	457,  // 1274: opl.cloud.api.GatewayProductService.ListGatewayKeys:input_type -> opl.cloud.api.ListGatewayKeysRpcRequest
-	458,  // 1275: opl.cloud.api.GatewayProductService.CreateGatewayKey:input_type -> opl.cloud.api.CreateGatewayKeyRpcRequest
-	459,  // 1276: opl.cloud.api.GatewayProductService.RevealGatewayKey:input_type -> opl.cloud.api.RevealGatewayKeyRpcRequest
-	460,  // 1277: opl.cloud.api.GatewayProductService.RevokeGatewayKey:input_type -> opl.cloud.api.RevokeGatewayKeyRpcRequest
-	461,  // 1278: opl.cloud.api.GatewayProductService.ListRechargeRecords:input_type -> opl.cloud.api.ListRechargeRecordsRpcRequest
-	463,  // 1279: opl.cloud.api.GatewayProductService.AdjustTenantWallet:input_type -> opl.cloud.api.AdjustTenantWalletRpcRequest
-	590,  // 1280: opl.cloud.api.GatewayProductService.ListModels:input_type -> opl.cloud.api.ListModelsRpcRequest
-	774,  // 1281: opl.cloud.api.LedgerProductService.GetWorkspaceFinancialReceipt:input_type -> opl.cloud.api.GetWorkspaceFinancialReceiptRpcRequest
-	583,  // 1282: opl.cloud.api.LedgerProductService.ListReceipts:input_type -> opl.cloud.api.ListReceiptsRpcRequest
-	584,  // 1283: opl.cloud.api.LedgerProductService.GetReceipt:input_type -> opl.cloud.api.GetReceiptRpcRequest
-	585,  // 1284: opl.cloud.api.LedgerProductService.ListQualifications:input_type -> opl.cloud.api.ListQualificationsRpcRequest
-	629,  // 1285: opl.cloud.api.ClaimUsageReadback.ReadClaimUsage:input_type -> opl.cloud.api.ReadClaimUsageRequest
-	620,  // 1286: opl.cloud.api.CapabilityCoordination.ResolveBuildInput:input_type -> opl.cloud.api.BuildInputRequest
-	631,  // 1287: opl.cloud.api.CapabilityCoordination.ResolvePublisherContract:input_type -> opl.cloud.api.ResolvePublisherContractRequest
-	623,  // 1288: opl.cloud.api.CapabilityCoordination.AcquireReference:input_type -> opl.cloud.api.ReferenceClaimRequest
-	625,  // 1289: opl.cloud.api.CapabilityCoordination.BindReference:input_type -> opl.cloud.api.BindReferenceRequest
-	627,  // 1290: opl.cloud.api.CapabilityCoordination.ReleaseReference:input_type -> opl.cloud.api.ReleaseReferenceRequest
-	633,  // 1291: opl.cloud.api.BuildCoordination.ReadArtifact:input_type -> opl.cloud.api.ReadBuildArtifactRequest
-	618,  // 1292: opl.cloud.api.OwnerOperations.Read:input_type -> opl.cloud.api.OwnerOperationRequest
-	581,  // 1293: opl.cloud.api.OwnerOperations.Reconcile:input_type -> opl.cloud.api.ReconcileOperationRpcRequest
-	644,  // 1294: opl.cloud.api.OwnerCommitReadback.ReadOwnerCommit:input_type -> opl.cloud.api.ReadOwnerCommitRequest
-	645,  // 1295: opl.cloud.api.WorkspaceAuthorizationReadback.ReadRenewalConsent:input_type -> opl.cloud.api.ReadRenewalConsentRequest
-	639,  // 1296: opl.cloud.api.CloudIdentityAuthorization.AuthorizeAction:input_type -> opl.cloud.api.AuthorizationRequest
-	641,  // 1297: opl.cloud.api.CloudIdentityAuthorization.GetAuthorizationContext:input_type -> opl.cloud.api.GetAuthorizationContextRequest
-	642,  // 1298: opl.cloud.api.CloudIdentityAuthorization.IssueAcceptedOperationGrant:input_type -> opl.cloud.api.AcceptedOperationGrantRequest
-	468,  // 1299: opl.cloud.api.CloudIdentityAuthorization.ReadWorkspacePurchaseEligibility:input_type -> opl.cloud.api.ReadWorkspacePurchaseEligibilityRequest
-	556,  // 1300: opl.cloud.api.CloudIdentityAuthorization.ReadLinkRelayEntitlement:input_type -> opl.cloud.api.ReadLinkRelayEntitlementRequest
-	649,  // 1301: opl.cloud.api.CatalogCoordination.AcceptQuote:input_type -> opl.cloud.api.AcceptQuoteRequest
-	651,  // 1302: opl.cloud.api.CatalogCoordination.ReadQuoteResourcePlan:input_type -> opl.cloud.api.QuoteResourcePlanRequest
-	647,  // 1303: opl.cloud.api.WorkspaceAdmission.CheckAdmission:input_type -> opl.cloud.api.AdmissionRequest
-	655,  // 1304: opl.cloud.api.GatewayCoordination.GetSelfUserIdentity:input_type -> opl.cloud.api.GetSelfUserIdentityRequest
-	654,  // 1305: opl.cloud.api.GatewayCoordination.GetSelfUserExternalBinding:input_type -> opl.cloud.api.GetSelfUserExternalBindingRequest
-	652,  // 1306: opl.cloud.api.GatewayCoordination.BindUserExternalIdentity:input_type -> opl.cloud.api.UserExternalBindingCommand
-	653,  // 1307: opl.cloud.api.GatewayCoordination.ReadUserExternalIdentity:input_type -> opl.cloud.api.UserExternalBindingReadRequest
-	658,  // 1308: opl.cloud.api.GatewayCoordination.BindWallet:input_type -> opl.cloud.api.WalletBindingCommand
-	660,  // 1309: opl.cloud.api.GatewayCoordination.Debit:input_type -> opl.cloud.api.WalletDebitCommand
-	661,  // 1310: opl.cloud.api.GatewayCoordination.Refund:input_type -> opl.cloud.api.WalletRefundCommand
-	662,  // 1311: opl.cloud.api.GatewayCoordination.ReadWalletAction:input_type -> opl.cloud.api.WalletReadbackRequest
-	663,  // 1312: opl.cloud.api.GatewayCoordination.CreateManagedKey:input_type -> opl.cloud.api.ManagedKeyCommand
-	666,  // 1313: opl.cloud.api.GatewayCoordination.ReadManagedKey:input_type -> opl.cloud.api.ManagedKeyReadCommand
-	665,  // 1314: opl.cloud.api.GatewayCoordination.RevokeManagedKey:input_type -> opl.cloud.api.ManagedKeyRevoke
-	667,  // 1315: opl.cloud.api.GatewayCoordination.DisableManagedKey:input_type -> opl.cloud.api.ManagedKeyLifecycleCommand
-	667,  // 1316: opl.cloud.api.GatewayCoordination.EnableManagedKey:input_type -> opl.cloud.api.ManagedKeyLifecycleCommand
-	667,  // 1317: opl.cloud.api.GatewayCoordination.ReadManagedKeyLifecycle:input_type -> opl.cloud.api.ManagedKeyLifecycleCommand
-	670,  // 1318: opl.cloud.api.FabricCoordination.AdmitResources:input_type -> opl.cloud.api.ResourceAdmissionRequest
-	671,  // 1319: opl.cloud.api.FabricCoordination.EnsureResources:input_type -> opl.cloud.api.EnsureResourcesCommand
-	673,  // 1320: opl.cloud.api.FabricCoordination.ResizeResources:input_type -> opl.cloud.api.ResizeResourcesCommand
-	674,  // 1321: opl.cloud.api.FabricCoordination.RenewResources:input_type -> opl.cloud.api.RenewResourcesCommand
-	672,  // 1322: opl.cloud.api.FabricCoordination.SuspendResources:input_type -> opl.cloud.api.MutateResourcesCommand
-	672,  // 1323: opl.cloud.api.FabricCoordination.ResumeResources:input_type -> opl.cloud.api.MutateResourcesCommand
-	672,  // 1324: opl.cloud.api.FabricCoordination.DeleteResources:input_type -> opl.cloud.api.MutateResourcesCommand
-	675,  // 1325: opl.cloud.api.FabricCoordination.ReadResources:input_type -> opl.cloud.api.ResourceReadbackRequest
-	680,  // 1326: opl.cloud.api.FabricCoordination.BindSecret:input_type -> opl.cloud.api.SecretBindingCommand
-	682,  // 1327: opl.cloud.api.FabricCoordination.RebindSecret:input_type -> opl.cloud.api.SecretBindingRebindCommand
-	684,  // 1328: opl.cloud.api.FabricCoordination.PutManagedSecret:input_type -> opl.cloud.api.ManagedSecretCommand
-	686,  // 1329: opl.cloud.api.FabricCoordination.PreflightCapacity:input_type -> opl.cloud.api.PreflightCapacityRequest
-	688,  // 1330: opl.cloud.api.FabricCoordination.StopResources:input_type -> opl.cloud.api.StopResourcesCommand
-	689,  // 1331: opl.cloud.api.FabricCoordination.StartResources:input_type -> opl.cloud.api.StartResourcesCommand
-	690,  // 1332: opl.cloud.api.FabricCoordination.ArchiveResources:input_type -> opl.cloud.api.ArchiveResourcesCommand
-	691,  // 1333: opl.cloud.api.FabricCoordination.RestoreResources:input_type -> opl.cloud.api.RestoreResourcesCommand
-	692,  // 1334: opl.cloud.api.FabricCoordination.GetArchiveDownloadUrl:input_type -> opl.cloud.api.GetArchiveDownloadUrlRequest
-	694,  // 1335: opl.cloud.api.ServeAgentCoordination.Reserve:input_type -> opl.cloud.api.RuntimeReservationCommand
-	697,  // 1336: opl.cloud.api.ServeAgentCoordination.Deploy:input_type -> opl.cloud.api.RuntimeDeployCommand
-	700,  // 1337: opl.cloud.api.ServeAgentCoordination.ReloadModels:input_type -> opl.cloud.api.RuntimeReloadCommand
-	698,  // 1338: opl.cloud.api.ServeAgentCoordination.ReadRuntime:input_type -> opl.cloud.api.RuntimeReadbackRequest
-	701,  // 1339: opl.cloud.api.ServeAgentCoordination.Retire:input_type -> opl.cloud.api.RuntimeStopCommand
-	702,  // 1340: opl.cloud.api.ServeAgentCoordination.DrainDelivery:input_type -> opl.cloud.api.DrainDeliveryCommand
-	704,  // 1341: opl.cloud.api.ServeAgentCoordination.RestoreDelivery:input_type -> opl.cloud.api.RestoreDeliveryCommand
-	706,  // 1342: opl.cloud.api.ServeRuntimeAdapter.ReadApplicationCredentials:input_type -> opl.cloud.api.ReadApplicationCredentialsRequest
-	697,  // 1343: opl.cloud.api.ServeRuntimeAdapter.StartRuntime:input_type -> opl.cloud.api.RuntimeDeployCommand
-	701,  // 1344: opl.cloud.api.ServeRuntimeAdapter.StopRuntime:input_type -> opl.cloud.api.RuntimeStopCommand
-	700,  // 1345: opl.cloud.api.ServeRuntimeAdapter.ReloadRuntime:input_type -> opl.cloud.api.RuntimeReloadCommand
-	698,  // 1346: opl.cloud.api.ServeRuntimeAdapter.ObserveRuntime:input_type -> opl.cloud.api.RuntimeReadbackRequest
-	709,  // 1347: opl.cloud.api.ServeAccessControl.FenceRouteEpoch:input_type -> opl.cloud.api.FenceRouteEpochCommand
-	710,  // 1348: opl.cloud.api.ServeAccessControl.ActivateRoute:input_type -> opl.cloud.api.RouteActivateCommand
-	711,  // 1349: opl.cloud.api.ServeAccessControl.ObserveRoute:input_type -> opl.cloud.api.RouteObserveRequest
-	712,  // 1350: opl.cloud.api.ServeAccessControl.RollbackRoute:input_type -> opl.cloud.api.RouteRollbackCommand
-	714,  // 1351: opl.cloud.api.TenantWorkspaceCoordination.SuspendTenantWorkspaces:input_type -> opl.cloud.api.TenantWorkspaceLifecycleCommand
-	714,  // 1352: opl.cloud.api.TenantWorkspaceCoordination.DeleteTenantWorkspaces:input_type -> opl.cloud.api.TenantWorkspaceLifecycleCommand
-	716,  // 1353: opl.cloud.api.TenantWorkspaceCoordination.ResumeTenantWorkspaces:input_type -> opl.cloud.api.ResumeTenantWorkspacesRequest
-	717,  // 1354: opl.cloud.api.LedgerCoordination.AppendReceipt:input_type -> opl.cloud.api.AppendReceiptRequest
-	718,  // 1355: opl.cloud.api.LedgerCoordination.ReadReceiptByReference:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
-	718,  // 1356: opl.cloud.api.LedgerCoordination.ReadLocalNoChargeReceipt:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
-	718,  // 1357: opl.cloud.api.LedgerCoordination.ReadWalletActionReceipt:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
-	718,  // 1358: opl.cloud.api.LedgerCoordination.ReadGatewayWalletAdjustmentReceipt:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
-	723,  // 1359: opl.cloud.api.WorkspacePlanChangeReadback.ReadSubscriptionPlanState:input_type -> opl.cloud.api.ReadSubscriptionPlanStateRequest
-	725,  // 1360: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChange:input_type -> opl.cloud.api.ReadPlanChangeRequest
-	726,  // 1361: opl.cloud.api.WorkspacePlanChangeReadback.ReadNextPeriodObligation:input_type -> opl.cloud.api.ReadNextPeriodObligationRequest
-	728,  // 1362: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChangeFailure:input_type -> opl.cloud.api.ReadPlanChangeFailureRequest
-	729,  // 1363: opl.cloud.api.FabricPlanTransitionReadback.ReadApprovedPlanTransition:input_type -> opl.cloud.api.PlanTransitionRequest
-	743,  // 1364: opl.cloud.api.FabricPlanTransitionReadback.ReadExecutionPlan:input_type -> opl.cloud.api.ReadProviderExecutionPlanRequest
-	734,  // 1365: opl.cloud.api.GatewayPlanChangeSettlement.DebitSupplement:input_type -> opl.cloud.api.PlanChangeSupplementChargeCommand
-	735,  // 1366: opl.cloud.api.GatewayPlanChangeSettlement.DebitScheduledPeriod:input_type -> opl.cloud.api.ScheduledPeriodChargeCommand
-	736,  // 1367: opl.cloud.api.GatewayPlanChangeSettlement.RefundFailure:input_type -> opl.cloud.api.PlanChangeFailureRefundCommand
-	737,  // 1368: opl.cloud.api.GatewayPlanChangeSettlement.RefundSupplementOnDeletion:input_type -> opl.cloud.api.SupplementDeletionRefundCommand
-	738,  // 1369: opl.cloud.api.ServePlanChangeControl.RestoreAfterResourceChange:input_type -> opl.cloud.api.RestorePlanChangeRuntimeCommand
-	740,  // 1370: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeReceipt:input_type -> opl.cloud.api.AppendPlanChangeReceiptRequest
-	741,  // 1371: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeRefundReceipt:input_type -> opl.cloud.api.AppendPlanChangeRefundReceiptRequest
-	765,  // 1372: opl.cloud.api.DomainInbox.Deliver:input_type -> opl.cloud.api.DeliverEventRequest
-	767,  // 1373: opl.cloud.api.WorkspaceAccessReadback.ReadWorkspaceAccess:input_type -> opl.cloud.api.ReadWorkspaceAccessRequest
-	200,  // 1374: opl.cloud.api.TenantProductService.GetLoginContext:output_type -> opl.cloud.api.LoginContext
-	211,  // 1375: opl.cloud.api.TenantProductService.Login:output_type -> opl.cloud.api.Session
-	211,  // 1376: opl.cloud.api.TenantProductService.GetSession:output_type -> opl.cloud.api.Session
-	835,  // 1377: opl.cloud.api.TenantProductService.Logout:output_type -> google.protobuf.Empty
-	205,  // 1378: opl.cloud.api.TenantProductService.BeginPasskeyLogin:output_type -> opl.cloud.api.PasskeyOptionsResponse
-	211,  // 1379: opl.cloud.api.TenantProductService.FinishPasskeyLogin:output_type -> opl.cloud.api.Session
-	203,  // 1380: opl.cloud.api.TenantProductService.ListPasskeys:output_type -> opl.cloud.api.PasskeyListResponse
-	205,  // 1381: opl.cloud.api.TenantProductService.BeginPasskeyRegistration:output_type -> opl.cloud.api.PasskeyOptionsResponse
-	202,  // 1382: opl.cloud.api.TenantProductService.FinishPasskeyRegistration:output_type -> opl.cloud.api.PasskeyCredential
-	835,  // 1383: opl.cloud.api.TenantProductService.DeletePasskey:output_type -> google.protobuf.Empty
-	208,  // 1384: opl.cloud.api.TenantProductService.GetNotificationEmail:output_type -> opl.cloud.api.NotificationEmailState
-	208,  // 1385: opl.cloud.api.TenantProductService.StartNotificationEmailVerification:output_type -> opl.cloud.api.NotificationEmailState
-	208,  // 1386: opl.cloud.api.TenantProductService.ConfirmNotificationEmailVerification:output_type -> opl.cloud.api.NotificationEmailState
-	835,  // 1387: opl.cloud.api.TenantProductService.DeleteNotificationEmail:output_type -> google.protobuf.Empty
-	821,  // 1388: opl.cloud.api.TenantProductService.IssueAgentCredential:output_type -> opl.cloud.api.IssuedAgentCredential
-	823,  // 1389: opl.cloud.api.TenantProductService.ResolveAgentCredential:output_type -> opl.cloud.api.ResolvedAgentCredential
-	825,  // 1390: opl.cloud.api.TenantProductService.ListAgentCredentials:output_type -> opl.cloud.api.AgentCredentialPage
-	835,  // 1391: opl.cloud.api.TenantProductService.RevokeAgentCredential:output_type -> google.protobuf.Empty
-	212,  // 1392: opl.cloud.api.TenantProductService.GetTenant:output_type -> opl.cloud.api.Tenant
-	288,  // 1393: opl.cloud.api.TenantProductService.ListMembers:output_type -> opl.cloud.api.MemberPage
-	289,  // 1394: opl.cloud.api.TenantProductService.ListInvitations:output_type -> opl.cloud.api.InvitationPage
-	216,  // 1395: opl.cloud.api.TenantProductService.InviteMember:output_type -> opl.cloud.api.Invitation
-	215,  // 1396: opl.cloud.api.TenantProductService.AcceptInvitation:output_type -> opl.cloud.api.Member
-	216,  // 1397: opl.cloud.api.TenantProductService.RevokeInvitation:output_type -> opl.cloud.api.Invitation
-	215,  // 1398: opl.cloud.api.TenantProductService.UpdateMemberRole:output_type -> opl.cloud.api.Member
-	835,  // 1399: opl.cloud.api.TenantProductService.RemoveMember:output_type -> google.protobuf.Empty
-	311,  // 1400: opl.cloud.api.TenantProductService.ListTenants:output_type -> opl.cloud.api.TenantPage
-	199,  // 1401: opl.cloud.api.TenantProductService.CreateTenant:output_type -> opl.cloud.api.Operation
-	212,  // 1402: opl.cloud.api.TenantProductService.GetAdminTenant:output_type -> opl.cloud.api.Tenant
-	199,  // 1403: opl.cloud.api.TenantProductService.DeleteTenant:output_type -> opl.cloud.api.Operation
-	199,  // 1404: opl.cloud.api.TenantProductService.BindTenantWallet:output_type -> opl.cloud.api.Operation
-	199,  // 1405: opl.cloud.api.TenantProductService.SuspendTenant:output_type -> opl.cloud.api.Operation
-	199,  // 1406: opl.cloud.api.TenantProductService.RestoreTenant:output_type -> opl.cloud.api.Operation
-	221,  // 1407: opl.cloud.api.TenantProductService.GetTenantAssetCustody:output_type -> opl.cloud.api.AssetCustody
-	312,  // 1408: opl.cloud.api.TenantProductService.ListAuditEvents:output_type -> opl.cloud.api.AuditEventPage
-	199,  // 1409: opl.cloud.api.TenantProductService.ReenableTenant:output_type -> opl.cloud.api.Operation
-	360,  // 1410: opl.cloud.api.TenantProductService.GetTenantLifecycleOperation:output_type -> opl.cloud.api.TenantLifecycleProgress
-	467,  // 1411: opl.cloud.api.TenantProductService.SetWorkspacePurchaseEligibility:output_type -> opl.cloud.api.WorkspacePurchaseEligibilityCommand
-	471,  // 1412: opl.cloud.api.TenantProductService.ListWorkspacePurchaseEligibility:output_type -> opl.cloud.api.WorkspacePurchaseEligibilityList
-	474,  // 1413: opl.cloud.api.TenantProductService.IssueServiceGrant:output_type -> opl.cloud.api.ServiceGrantResponse
-	477,  // 1414: opl.cloud.api.TenantProductService.GetServiceGrantJWKS:output_type -> opl.cloud.api.ServiceGrantJWKSResponse
-	479,  // 1415: opl.cloud.api.TenantProductService.GetOIDCMetadata:output_type -> opl.cloud.api.OIDCMetadataResponse
-	482,  // 1416: opl.cloud.api.TenantProductService.GetOIDCJWKS:output_type -> opl.cloud.api.OIDCJWKSResponse
-	484,  // 1417: opl.cloud.api.TenantProductService.AuthorizeOIDCRequest:output_type -> opl.cloud.api.AuthorizeOIDCResponse
-	486,  // 1418: opl.cloud.api.TenantProductService.ExchangeOIDCCode:output_type -> opl.cloud.api.ExchangeOIDCCodeResponse
-	488,  // 1419: opl.cloud.api.TenantProductService.GetOIDCUserInfo:output_type -> opl.cloud.api.OIDCUserInfoResponse
-	489,  // 1420: opl.cloud.api.TenantProductService.UpsertClientPushDevice:output_type -> opl.cloud.api.ClientPushDevice
-	835,  // 1421: opl.cloud.api.TenantProductService.DeleteClientPushDevice:output_type -> google.protobuf.Empty
-	494,  // 1422: opl.cloud.api.TenantProductService.ListOIDCPushDevices:output_type -> opl.cloud.api.OIDCPushDevicesResponse
-	497,  // 1423: opl.cloud.api.TenantProductService.SetServiceEntitlement:output_type -> opl.cloud.api.ServiceEntitlementCommand
-	500,  // 1424: opl.cloud.api.TenantProductService.ListServiceEntitlements:output_type -> opl.cloud.api.ServiceEntitlementList
-	537,  // 1425: opl.cloud.api.TenantProductService.ListOperatorAccounts:output_type -> opl.cloud.api.OperatorGatewayAccountPage
-	540,  // 1426: opl.cloud.api.TenantProductService.SetAccountClassification:output_type -> opl.cloud.api.AccountClassificationCommand
-	543,  // 1427: opl.cloud.api.TenantProductService.BatchSetAccountClassifications:output_type -> opl.cloud.api.BatchAccountClassificationCommand
-	546,  // 1428: opl.cloud.api.TenantProductService.EnrollGatewayAccount:output_type -> opl.cloud.api.EnrollGatewayAccountCommand
-	531,  // 1429: opl.cloud.api.TenantProductService.SetPlatformAdmin:output_type -> opl.cloud.api.PlatformAdminCommand
-	551,  // 1430: opl.cloud.api.TenantProductService.SetLinkRelayEntitlement:output_type -> opl.cloud.api.LinkRelayEntitlementCommand
-	554,  // 1431: opl.cloud.api.TenantProductService.SeedActiveGatewayLinkRelayEntitlements:output_type -> opl.cloud.api.SeedLinkRelayEntitlementsCommand
-	557,  // 1432: opl.cloud.api.TenantProductService.ReadCallerLinkRelayEntitlement:output_type -> opl.cloud.api.LinkRelayEntitlementReadback
-	560,  // 1433: opl.cloud.api.TenantProductService.SetPackageEntitlement:output_type -> opl.cloud.api.PackageEntitlementCommand
-	562,  // 1434: opl.cloud.api.TenantProductService.ListCallerPackageEntitlements:output_type -> opl.cloud.api.CallerPackageEntitlementsReadback
-	500,  // 1435: opl.cloud.api.TenantProductService.ListCallerServiceEntitlements:output_type -> opl.cloud.api.ServiceEntitlementList
-	548,  // 1436: opl.cloud.api.TenantProductService.ListAnnouncements:output_type -> opl.cloud.api.AnnouncementPage
-	564,  // 1437: opl.cloud.api.TenantProductService.MarkAnnouncementRead:output_type -> opl.cloud.api.AnnouncementRead
-	548,  // 1438: opl.cloud.api.TenantProductService.ListOperatorAnnouncements:output_type -> opl.cloud.api.AnnouncementPage
-	547,  // 1439: opl.cloud.api.TenantProductService.PublishAnnouncement:output_type -> opl.cloud.api.Announcement
-	547,  // 1440: opl.cloud.api.TenantProductService.WithdrawAnnouncement:output_type -> opl.cloud.api.Announcement
-	573,  // 1441: opl.cloud.api.TenantProductService.ProvisionOperatorAccount:output_type -> opl.cloud.api.OperatorAccountCommand
-	503,  // 1442: opl.cloud.api.TenantProductService.ListServiceCatalog:output_type -> opl.cloud.api.ServiceCatalogList
-	506,  // 1443: opl.cloud.api.TenantProductService.UpsertServiceCatalogEntry:output_type -> opl.cloud.api.ServiceCatalogEntryCommand
-	515,  // 1444: opl.cloud.api.TenantProductService.DeleteServiceCatalogEntry:output_type -> opl.cloud.api.DeleteServiceCatalogEntryCommand
-	510,  // 1445: opl.cloud.api.TenantProductService.GetOperatorServicesUsageSummary:output_type -> opl.cloud.api.OperatorServicesUsageSummaryResponse
-	513,  // 1446: opl.cloud.api.TenantProductService.ListOperatorServiceUsageUsers:output_type -> opl.cloud.api.OperatorServiceUsageUsersPage
-	518,  // 1447: opl.cloud.api.TenantProductService.ListOIDCClients:output_type -> opl.cloud.api.OIDCClientList
-	521,  // 1448: opl.cloud.api.TenantProductService.UpsertOIDCClient:output_type -> opl.cloud.api.UpsertOIDCClientCommand
-	521,  // 1449: opl.cloud.api.TenantProductService.RotateOIDCClientSecret:output_type -> opl.cloud.api.UpsertOIDCClientCommand
-	526,  // 1450: opl.cloud.api.TenantProductService.DeleteOIDCClient:output_type -> opl.cloud.api.DeleteOIDCClientCommand
-	528,  // 1451: opl.cloud.api.TenantProductService.RegisterOIDCClient:output_type -> opl.cloud.api.RegisterOIDCClientResponse
-	790,  // 1452: opl.cloud.api.TenantProductService.GetRuntimeFeatures:output_type -> opl.cloud.api.RuntimeFeaturesResponse
-	793,  // 1453: opl.cloud.api.TenantProductService.ListOperatorFeatures:output_type -> opl.cloud.api.OperatorFeatureListResponse
-	792,  // 1454: opl.cloud.api.TenantProductService.UpsertOperatorFeature:output_type -> opl.cloud.api.OperatorFeatureEntry
-	792,  // 1455: opl.cloud.api.TenantProductService.DeleteOperatorFeatureOverride:output_type -> opl.cloud.api.OperatorFeatureEntry
-	835,  // 1456: opl.cloud.api.TenantProductService.RecordFeatureUsageBatch:output_type -> google.protobuf.Empty
-	290,  // 1457: opl.cloud.api.CapabilityProductService.ListNamespaces:output_type -> opl.cloud.api.NamespacePage
-	222,  // 1458: opl.cloud.api.CapabilityProductService.CreateNamespace:output_type -> opl.cloud.api.Namespace
-	222,  // 1459: opl.cloud.api.CapabilityProductService.UpdateNamespace:output_type -> opl.cloud.api.Namespace
-	222,  // 1460: opl.cloud.api.CapabilityProductService.ArchiveNamespace:output_type -> opl.cloud.api.Namespace
-	291,  // 1461: opl.cloud.api.CapabilityProductService.ListPackages:output_type -> opl.cloud.api.PackagePage
-	224,  // 1462: opl.cloud.api.CapabilityProductService.CreatePackage:output_type -> opl.cloud.api.Package
-	224,  // 1463: opl.cloud.api.CapabilityProductService.GetPackage:output_type -> opl.cloud.api.Package
-	224,  // 1464: opl.cloud.api.CapabilityProductService.UpdatePackage:output_type -> opl.cloud.api.Package
-	224,  // 1465: opl.cloud.api.CapabilityProductService.ArchivePackage:output_type -> opl.cloud.api.Package
-	231,  // 1466: opl.cloud.api.CapabilityProductService.CreateUpload:output_type -> opl.cloud.api.UploadSession
-	231,  // 1467: opl.cloud.api.CapabilityProductService.GetUpload:output_type -> opl.cloud.api.UploadSession
-	233,  // 1468: opl.cloud.api.CapabilityProductService.CreateUploadPart:output_type -> opl.cloud.api.UploadPartAuthorization
-	199,  // 1469: opl.cloud.api.CapabilityProductService.CompleteUpload:output_type -> opl.cloud.api.Operation
-	292,  // 1470: opl.cloud.api.CapabilityProductService.ListPackageVersions:output_type -> opl.cloud.api.PackageVersionPage
-	228,  // 1471: opl.cloud.api.CapabilityProductService.GetPackageVersion:output_type -> opl.cloud.api.PackageVersion
-	293,  // 1472: opl.cloud.api.CapabilityProductService.ListCapabilityVersions:output_type -> opl.cloud.api.CapabilityVersionPage
-	237,  // 1473: opl.cloud.api.CapabilityProductService.GetCapabilityVersion:output_type -> opl.cloud.api.CapabilityVersion
-	199,  // 1474: opl.cloud.api.CapabilityProductService.DeleteCapabilityVersion:output_type -> opl.cloud.api.Operation
-	224,  // 1475: opl.cloud.api.CapabilityProductService.PublishOfficialPackage:output_type -> opl.cloud.api.Package
-	297,  // 1476: opl.cloud.api.CapabilityProductService.ListWebuiVersions:output_type -> opl.cloud.api.WebuiVersionPage
-	242,  // 1477: opl.cloud.api.CapabilityProductService.RegisterWebuiVersion:output_type -> opl.cloud.api.WebuiVersion
-	242,  // 1478: opl.cloud.api.CapabilityProductService.SetWebuiVersionStatus:output_type -> opl.cloud.api.WebuiVersion
-	338,  // 1479: opl.cloud.api.CapabilityProductService.ListPublisherNamespaces:output_type -> opl.cloud.api.PublisherNamespacePage
-	335,  // 1480: opl.cloud.api.CapabilityProductService.CreatePublisherNamespace:output_type -> opl.cloud.api.PublisherNamespace
-	335,  // 1481: opl.cloud.api.CapabilityProductService.RevokePublisherNamespace:output_type -> opl.cloud.api.PublisherNamespace
-	296,  // 1482: opl.cloud.api.RuntimeControlProductService.ListRuntimeVersions:output_type -> opl.cloud.api.RuntimeVersionPage
-	317,  // 1483: opl.cloud.api.RuntimeControlProductService.GetBuildRuntimePolicy:output_type -> opl.cloud.api.BuildRuntimePolicy
-	317,  // 1484: opl.cloud.api.RuntimeControlProductService.SetBuildRuntimePolicy:output_type -> opl.cloud.api.BuildRuntimePolicy
-	241,  // 1485: opl.cloud.api.RuntimeControlProductService.RegisterRuntimeVersion:output_type -> opl.cloud.api.RuntimeVersion
-	241,  // 1486: opl.cloud.api.RuntimeControlProductService.SetRuntimeVersionStatus:output_type -> opl.cloud.api.RuntimeVersion
-	238,  // 1487: opl.cloud.api.BuildProductService.CreateBuild:output_type -> opl.cloud.api.BuildJob
-	294,  // 1488: opl.cloud.api.BuildProductService.ListBuilds:output_type -> opl.cloud.api.BuildJobPage
-	238,  // 1489: opl.cloud.api.BuildProductService.GetBuild:output_type -> opl.cloud.api.BuildJob
-	295,  // 1490: opl.cloud.api.BuildProductService.ListBuildLogs:output_type -> opl.cloud.api.BuildLogPage
-	238,  // 1491: opl.cloud.api.BuildProductService.RetryBuild:output_type -> opl.cloud.api.BuildJob
-	263,  // 1492: opl.cloud.api.ResourceCatalogProductService.CreateQuote:output_type -> opl.cloud.api.Quote
-	263,  // 1493: opl.cloud.api.ResourceCatalogProductService.GetQuote:output_type -> opl.cloud.api.Quote
-	298,  // 1494: opl.cloud.api.ResourceCatalogProductService.ListComputePlans:output_type -> opl.cloud.api.ComputePlanPage
-	299,  // 1495: opl.cloud.api.ResourceCatalogProductService.ListStoragePlans:output_type -> opl.cloud.api.StoragePlanPage
-	246,  // 1496: opl.cloud.api.ResourceCatalogProductService.CreateComputePlan:output_type -> opl.cloud.api.ComputePlan
-	246,  // 1497: opl.cloud.api.ResourceCatalogProductService.SetComputePlanAvailability:output_type -> opl.cloud.api.ComputePlan
-	248,  // 1498: opl.cloud.api.ResourceCatalogProductService.CreateStoragePlan:output_type -> opl.cloud.api.StoragePlan
-	248,  // 1499: opl.cloud.api.ResourceCatalogProductService.SetStoragePlanAvailability:output_type -> opl.cloud.api.StoragePlan
-	300,  // 1500: opl.cloud.api.ResourceCatalogProductService.ListPricePolicyVersions:output_type -> opl.cloud.api.PricePolicyVersionPage
-	252,  // 1501: opl.cloud.api.ResourceCatalogProductService.CreatePricePolicyVersion:output_type -> opl.cloud.api.PricePolicyVersion
-	301,  // 1502: opl.cloud.api.ResourceCatalogProductService.ListRefundPolicyVersions:output_type -> opl.cloud.api.RefundPolicyVersionPage
-	254,  // 1503: opl.cloud.api.ResourceCatalogProductService.CreateRefundPolicyVersion:output_type -> opl.cloud.api.RefundPolicyVersion
-	302,  // 1504: opl.cloud.api.ResourceCatalogProductService.ListRetentionPolicyVersions:output_type -> opl.cloud.api.RetentionPolicyVersionPage
-	256,  // 1505: opl.cloud.api.ResourceCatalogProductService.CreateRetentionPolicyVersion:output_type -> opl.cloud.api.RetentionPolicyVersion
-	199,  // 1506: opl.cloud.api.WorkspaceProductService.CreateWorkspace:output_type -> opl.cloud.api.Operation
-	304,  // 1507: opl.cloud.api.WorkspaceProductService.ListWorkspaces:output_type -> opl.cloud.api.WorkspacePage
-	305,  // 1508: opl.cloud.api.WorkspaceProductService.ListOperatorWorkspaces:output_type -> opl.cloud.api.OperatorWorkspacePage
-	264,  // 1509: opl.cloud.api.WorkspaceProductService.GetWorkspace:output_type -> opl.cloud.api.Workspace
-	265,  // 1510: opl.cloud.api.WorkspaceProductService.GetOperatorWorkspace:output_type -> opl.cloud.api.OperatorWorkspace
-	199,  // 1511: opl.cloud.api.WorkspaceProductService.DeleteWorkspace:output_type -> opl.cloud.api.Operation
-	268,  // 1512: opl.cloud.api.WorkspaceProductService.GetWorkspaceModels:output_type -> opl.cloud.api.ModelConfiguration
-	199,  // 1513: opl.cloud.api.WorkspaceProductService.UpdateWorkspaceModels:output_type -> opl.cloud.api.Operation
-	199,  // 1514: opl.cloud.api.WorkspaceProductService.ResizeWorkspace:output_type -> opl.cloud.api.Operation
-	199,  // 1515: opl.cloud.api.WorkspaceProductService.RenewWorkspace:output_type -> opl.cloud.api.Operation
-	199,  // 1516: opl.cloud.api.WorkspaceProductService.ReviveWorkspace:output_type -> opl.cloud.api.Operation
-	276,  // 1517: opl.cloud.api.WorkspaceProductService.GetSubscription:output_type -> opl.cloud.api.Subscription
-	275,  // 1518: opl.cloud.api.WorkspaceProductService.GetWorkspaceDeletion:output_type -> opl.cloud.api.WorkspaceDeletion
-	199,  // 1519: opl.cloud.api.WorkspaceProductService.GetOperation:output_type -> opl.cloud.api.Operation
-	314,  // 1520: opl.cloud.api.WorkspaceProductService.ListAdminOperations:output_type -> opl.cloud.api.AdminOperationPage
-	199,  // 1521: opl.cloud.api.WorkspaceProductService.ReconcileOperation:output_type -> opl.cloud.api.Operation
-	199,  // 1522: opl.cloud.api.WorkspaceProductService.AdoptWorkspace:output_type -> opl.cloud.api.Operation
-	199,  // 1523: opl.cloud.api.WorkspaceProductService.UpdateRenewalSettings:output_type -> opl.cloud.api.Operation
-	365,  // 1524: opl.cloud.api.WorkspaceProductService.RevealWorkspaceApplicationCredentials:output_type -> opl.cloud.api.WorkspaceApplicationCredentials
-	373,  // 1525: opl.cloud.api.WorkspaceProductService.ListPlanChanges:output_type -> opl.cloud.api.PlanChangePage
-	372,  // 1526: opl.cloud.api.WorkspaceProductService.GetPlanChange:output_type -> opl.cloud.api.PlanChange
-	199,  // 1527: opl.cloud.api.WorkspaceProductService.CancelPlanChange:output_type -> opl.cloud.api.Operation
-	199,  // 1528: opl.cloud.api.WorkspaceProductService.StopWorkspace:output_type -> opl.cloud.api.Operation
-	199,  // 1529: opl.cloud.api.WorkspaceProductService.StartWorkspace:output_type -> opl.cloud.api.Operation
-	199,  // 1530: opl.cloud.api.WorkspaceProductService.ArchiveWorkspace:output_type -> opl.cloud.api.Operation
-	199,  // 1531: opl.cloud.api.WorkspaceProductService.RestoreWorkspace:output_type -> opl.cloud.api.Operation
-	447,  // 1532: opl.cloud.api.WorkspaceProductService.GetArchiveDownloadLink:output_type -> opl.cloud.api.WorkspaceArchiveDownloadLink
-	306,  // 1533: opl.cloud.api.ServeProductService.ListDeployments:output_type -> opl.cloud.api.DeploymentPage
-	306,  // 1534: opl.cloud.api.ServeProductService.ListOperatorDeployments:output_type -> opl.cloud.api.DeploymentPage
-	270,  // 1535: opl.cloud.api.ServeProductService.GetDeployment:output_type -> opl.cloud.api.Deployment
-	199,  // 1536: opl.cloud.api.ServeProductService.UpdateWorkspaceVersion:output_type -> opl.cloud.api.Operation
-	199,  // 1537: opl.cloud.api.ServeProductService.RollbackWorkspace:output_type -> opl.cloud.api.Operation
-	267,  // 1538: opl.cloud.api.ServeProductService.GetWorkspaceAccess:output_type -> opl.cloud.api.WorkspaceAccess
-	267,  // 1539: opl.cloud.api.ServeProductService.GetOperatorWorkspaceAccess:output_type -> opl.cloud.api.WorkspaceAccess
-	777,  // 1540: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeys:output_type -> opl.cloud.api.PersonalGatewayKeyPage
-	776,  // 1541: opl.cloud.api.GatewayProductService.GetPersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKey
-	779,  // 1542: opl.cloud.api.GatewayProductService.ListPersonalGatewayGroups:output_type -> opl.cloud.api.PersonalGatewayGroupPage
-	781,  // 1543: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeyUsage:output_type -> opl.cloud.api.PersonalGatewayKeyUsagePage
-	309,  // 1544: opl.cloud.api.GatewayProductService.GetPersonalGatewayKeyUsageSummary:output_type -> opl.cloud.api.UsageSummary
-	781,  // 1545: opl.cloud.api.GatewayProductService.ListPersonalGatewayUsage:output_type -> opl.cloud.api.PersonalGatewayKeyUsagePage
-	309,  // 1546: opl.cloud.api.GatewayProductService.GetPersonalGatewayUsageSummary:output_type -> opl.cloud.api.UsageSummary
-	807,  // 1547: opl.cloud.api.GatewayProductService.ListPersonalGatewayBalanceHistory:output_type -> opl.cloud.api.PersonalGatewayBalanceHistoryPage
-	810,  // 1548: opl.cloud.api.GatewayProductService.GetPersonalGatewayEndpoint:output_type -> opl.cloud.api.PersonalGatewayEndpoint
-	776,  // 1549: opl.cloud.api.GatewayProductService.CreatePersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKey
-	776,  // 1550: opl.cloud.api.GatewayProductService.UpdatePersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKey
-	811,  // 1551: opl.cloud.api.GatewayProductService.RevealPersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKeySecret
-	199,  // 1552: opl.cloud.api.GatewayProductService.RevokePersonalGatewayKey:output_type -> opl.cloud.api.Operation
-	801,  // 1553: opl.cloud.api.GatewayProductService.ListPersonalGatewayUsageMonths:output_type -> opl.cloud.api.PersonalGatewayUsageMonthsResponse
-	803,  // 1554: opl.cloud.api.GatewayProductService.ExportPersonalGatewayUsage:output_type -> opl.cloud.api.GatewayUsageExportChunk
-	801,  // 1555: opl.cloud.api.GatewayProductService.ListOperatorUserUsageMonths:output_type -> opl.cloud.api.PersonalGatewayUsageMonthsResponse
-	803,  // 1556: opl.cloud.api.GatewayProductService.ExportOperatorUserUsage:output_type -> opl.cloud.api.GatewayUsageExportChunk
-	307,  // 1557: opl.cloud.api.GatewayProductService.ListWorkspaceTransactions:output_type -> opl.cloud.api.WalletOperationPage
-	770,  // 1558: opl.cloud.api.GatewayProductService.GetWorkspaceTransactionTrend:output_type -> opl.cloud.api.WorkspaceTransactionTrend
-	307,  // 1559: opl.cloud.api.GatewayProductService.ListTenantTransactions:output_type -> opl.cloud.api.WalletOperationPage
-	772,  // 1560: opl.cloud.api.GatewayProductService.GetTenantTransactionTrend:output_type -> opl.cloud.api.TenantTransactionTrend
-	278,  // 1561: opl.cloud.api.GatewayProductService.GetWallet:output_type -> opl.cloud.api.Wallet
-	278,  // 1562: opl.cloud.api.GatewayProductService.GetTenantWallet:output_type -> opl.cloud.api.Wallet
-	308,  // 1563: opl.cloud.api.GatewayProductService.ListUsage:output_type -> opl.cloud.api.UsagePage
-	309,  // 1564: opl.cloud.api.GatewayProductService.GetUsageSummary:output_type -> opl.cloud.api.UsageSummary
-	310,  // 1565: opl.cloud.api.GatewayProductService.ListGatewayKeys:output_type -> opl.cloud.api.GatewayKeyPage
-	282,  // 1566: opl.cloud.api.GatewayProductService.CreateGatewayKey:output_type -> opl.cloud.api.GatewayKeySecret
-	282,  // 1567: opl.cloud.api.GatewayProductService.RevealGatewayKey:output_type -> opl.cloud.api.GatewayKeySecret
-	199,  // 1568: opl.cloud.api.GatewayProductService.RevokeGatewayKey:output_type -> opl.cloud.api.Operation
-	307,  // 1569: opl.cloud.api.GatewayProductService.ListRechargeRecords:output_type -> opl.cloud.api.WalletOperationPage
-	199,  // 1570: opl.cloud.api.GatewayProductService.AdjustTenantWallet:output_type -> opl.cloud.api.Operation
-	303,  // 1571: opl.cloud.api.GatewayProductService.ListModels:output_type -> opl.cloud.api.ModelPage
-	775,  // 1572: opl.cloud.api.LedgerProductService.GetWorkspaceFinancialReceipt:output_type -> opl.cloud.api.WorkspaceFinancialReceipt
-	313,  // 1573: opl.cloud.api.LedgerProductService.ListReceipts:output_type -> opl.cloud.api.ReceiptPage
-	284,  // 1574: opl.cloud.api.LedgerProductService.GetReceipt:output_type -> opl.cloud.api.Receipt
-	315,  // 1575: opl.cloud.api.LedgerProductService.ListQualifications:output_type -> opl.cloud.api.QualificationPage
-	630,  // 1576: opl.cloud.api.ClaimUsageReadback.ReadClaimUsage:output_type -> opl.cloud.api.ClaimUsageEvidence
-	621,  // 1577: opl.cloud.api.CapabilityCoordination.ResolveBuildInput:output_type -> opl.cloud.api.BuildInputSnapshot
-	632,  // 1578: opl.cloud.api.CapabilityCoordination.ResolvePublisherContract:output_type -> opl.cloud.api.ResolvedPublisherContract
-	628,  // 1579: opl.cloud.api.CapabilityCoordination.AcquireReference:output_type -> opl.cloud.api.ReferenceClaim
-	628,  // 1580: opl.cloud.api.CapabilityCoordination.BindReference:output_type -> opl.cloud.api.ReferenceClaim
-	628,  // 1581: opl.cloud.api.CapabilityCoordination.ReleaseReference:output_type -> opl.cloud.api.ReferenceClaim
-	634,  // 1582: opl.cloud.api.BuildCoordination.ReadArtifact:output_type -> opl.cloud.api.BuildArtifactReadback
-	199,  // 1583: opl.cloud.api.OwnerOperations.Read:output_type -> opl.cloud.api.Operation
-	199,  // 1584: opl.cloud.api.OwnerOperations.Reconcile:output_type -> opl.cloud.api.Operation
-	624,  // 1585: opl.cloud.api.OwnerCommitReadback.ReadOwnerCommit:output_type -> opl.cloud.api.OwnerCommitEvidence
-	646,  // 1586: opl.cloud.api.WorkspaceAuthorizationReadback.ReadRenewalConsent:output_type -> opl.cloud.api.RenewalConsentReadback
-	640,  // 1587: opl.cloud.api.CloudIdentityAuthorization.AuthorizeAction:output_type -> opl.cloud.api.AuthorizationDecision
-	640,  // 1588: opl.cloud.api.CloudIdentityAuthorization.GetAuthorizationContext:output_type -> opl.cloud.api.AuthorizationDecision
-	643,  // 1589: opl.cloud.api.CloudIdentityAuthorization.IssueAcceptedOperationGrant:output_type -> opl.cloud.api.AcceptedOperationGrant
-	469,  // 1590: opl.cloud.api.CloudIdentityAuthorization.ReadWorkspacePurchaseEligibility:output_type -> opl.cloud.api.WorkspacePurchaseEligibilityReadback
-	557,  // 1591: opl.cloud.api.CloudIdentityAuthorization.ReadLinkRelayEntitlement:output_type -> opl.cloud.api.LinkRelayEntitlementReadback
-	650,  // 1592: opl.cloud.api.CatalogCoordination.AcceptQuote:output_type -> opl.cloud.api.QuoteAcceptance
-	650,  // 1593: opl.cloud.api.CatalogCoordination.ReadQuoteResourcePlan:output_type -> opl.cloud.api.QuoteAcceptance
-	648,  // 1594: opl.cloud.api.WorkspaceAdmission.CheckAdmission:output_type -> opl.cloud.api.AdmissionResult
-	656,  // 1595: opl.cloud.api.GatewayCoordination.GetSelfUserIdentity:output_type -> opl.cloud.api.UserIdentityReadback
-	657,  // 1596: opl.cloud.api.GatewayCoordination.GetSelfUserExternalBinding:output_type -> opl.cloud.api.UserExternalBindingReadback
-	657,  // 1597: opl.cloud.api.GatewayCoordination.BindUserExternalIdentity:output_type -> opl.cloud.api.UserExternalBindingReadback
-	657,  // 1598: opl.cloud.api.GatewayCoordination.ReadUserExternalIdentity:output_type -> opl.cloud.api.UserExternalBindingReadback
-	659,  // 1599: opl.cloud.api.GatewayCoordination.BindWallet:output_type -> opl.cloud.api.WalletBindingReadback
-	277,  // 1600: opl.cloud.api.GatewayCoordination.Debit:output_type -> opl.cloud.api.WalletOperation
-	277,  // 1601: opl.cloud.api.GatewayCoordination.Refund:output_type -> opl.cloud.api.WalletOperation
-	277,  // 1602: opl.cloud.api.GatewayCoordination.ReadWalletAction:output_type -> opl.cloud.api.WalletOperation
-	664,  // 1603: opl.cloud.api.GatewayCoordination.CreateManagedKey:output_type -> opl.cloud.api.ManagedKeyBinding
-	664,  // 1604: opl.cloud.api.GatewayCoordination.ReadManagedKey:output_type -> opl.cloud.api.ManagedKeyBinding
-	199,  // 1605: opl.cloud.api.GatewayCoordination.RevokeManagedKey:output_type -> opl.cloud.api.Operation
-	668,  // 1606: opl.cloud.api.GatewayCoordination.DisableManagedKey:output_type -> opl.cloud.api.ManagedKeyLifecycleReadback
-	668,  // 1607: opl.cloud.api.GatewayCoordination.EnableManagedKey:output_type -> opl.cloud.api.ManagedKeyLifecycleReadback
-	668,  // 1608: opl.cloud.api.GatewayCoordination.ReadManagedKeyLifecycle:output_type -> opl.cloud.api.ManagedKeyLifecycleReadback
-	648,  // 1609: opl.cloud.api.FabricCoordination.AdmitResources:output_type -> opl.cloud.api.AdmissionResult
-	199,  // 1610: opl.cloud.api.FabricCoordination.EnsureResources:output_type -> opl.cloud.api.Operation
-	199,  // 1611: opl.cloud.api.FabricCoordination.ResizeResources:output_type -> opl.cloud.api.Operation
-	199,  // 1612: opl.cloud.api.FabricCoordination.RenewResources:output_type -> opl.cloud.api.Operation
-	199,  // 1613: opl.cloud.api.FabricCoordination.SuspendResources:output_type -> opl.cloud.api.Operation
-	199,  // 1614: opl.cloud.api.FabricCoordination.ResumeResources:output_type -> opl.cloud.api.Operation
-	199,  // 1615: opl.cloud.api.FabricCoordination.DeleteResources:output_type -> opl.cloud.api.Operation
-	678,  // 1616: opl.cloud.api.FabricCoordination.ReadResources:output_type -> opl.cloud.api.ResourceReadback
-	681,  // 1617: opl.cloud.api.FabricCoordination.BindSecret:output_type -> opl.cloud.api.SecretBindingReadback
-	683,  // 1618: opl.cloud.api.FabricCoordination.RebindSecret:output_type -> opl.cloud.api.SecretBindingRebindReadback
-	685,  // 1619: opl.cloud.api.FabricCoordination.PutManagedSecret:output_type -> opl.cloud.api.ManagedSecretReadback
-	687,  // 1620: opl.cloud.api.FabricCoordination.PreflightCapacity:output_type -> opl.cloud.api.PreflightCapacityResponse
-	678,  // 1621: opl.cloud.api.FabricCoordination.StopResources:output_type -> opl.cloud.api.ResourceReadback
-	678,  // 1622: opl.cloud.api.FabricCoordination.StartResources:output_type -> opl.cloud.api.ResourceReadback
-	678,  // 1623: opl.cloud.api.FabricCoordination.ArchiveResources:output_type -> opl.cloud.api.ResourceReadback
-	678,  // 1624: opl.cloud.api.FabricCoordination.RestoreResources:output_type -> opl.cloud.api.ResourceReadback
-	693,  // 1625: opl.cloud.api.FabricCoordination.GetArchiveDownloadUrl:output_type -> opl.cloud.api.ArchiveDownloadUrlReadback
-	695,  // 1626: opl.cloud.api.ServeAgentCoordination.Reserve:output_type -> opl.cloud.api.RuntimeReservation
-	699,  // 1627: opl.cloud.api.ServeAgentCoordination.Deploy:output_type -> opl.cloud.api.RuntimeReadback
-	199,  // 1628: opl.cloud.api.ServeAgentCoordination.ReloadModels:output_type -> opl.cloud.api.Operation
-	699,  // 1629: opl.cloud.api.ServeAgentCoordination.ReadRuntime:output_type -> opl.cloud.api.RuntimeReadback
-	199,  // 1630: opl.cloud.api.ServeAgentCoordination.Retire:output_type -> opl.cloud.api.Operation
-	703,  // 1631: opl.cloud.api.ServeAgentCoordination.DrainDelivery:output_type -> opl.cloud.api.DeliveryDrainReadback
-	705,  // 1632: opl.cloud.api.ServeAgentCoordination.RestoreDelivery:output_type -> opl.cloud.api.DeliveryRestoreReadback
-	365,  // 1633: opl.cloud.api.ServeRuntimeAdapter.ReadApplicationCredentials:output_type -> opl.cloud.api.WorkspaceApplicationCredentials
-	699,  // 1634: opl.cloud.api.ServeRuntimeAdapter.StartRuntime:output_type -> opl.cloud.api.RuntimeReadback
-	199,  // 1635: opl.cloud.api.ServeRuntimeAdapter.StopRuntime:output_type -> opl.cloud.api.Operation
-	199,  // 1636: opl.cloud.api.ServeRuntimeAdapter.ReloadRuntime:output_type -> opl.cloud.api.Operation
-	699,  // 1637: opl.cloud.api.ServeRuntimeAdapter.ObserveRuntime:output_type -> opl.cloud.api.RuntimeReadback
-	713,  // 1638: opl.cloud.api.ServeAccessControl.FenceRouteEpoch:output_type -> opl.cloud.api.RouteReadback
-	713,  // 1639: opl.cloud.api.ServeAccessControl.ActivateRoute:output_type -> opl.cloud.api.RouteReadback
-	713,  // 1640: opl.cloud.api.ServeAccessControl.ObserveRoute:output_type -> opl.cloud.api.RouteReadback
-	713,  // 1641: opl.cloud.api.ServeAccessControl.RollbackRoute:output_type -> opl.cloud.api.RouteReadback
-	715,  // 1642: opl.cloud.api.TenantWorkspaceCoordination.SuspendTenantWorkspaces:output_type -> opl.cloud.api.TenantWorkspaceLifecycleReadback
-	715,  // 1643: opl.cloud.api.TenantWorkspaceCoordination.DeleteTenantWorkspaces:output_type -> opl.cloud.api.TenantWorkspaceLifecycleReadback
-	715,  // 1644: opl.cloud.api.TenantWorkspaceCoordination.ResumeTenantWorkspaces:output_type -> opl.cloud.api.TenantWorkspaceLifecycleReadback
-	284,  // 1645: opl.cloud.api.LedgerCoordination.AppendReceipt:output_type -> opl.cloud.api.Receipt
-	284,  // 1646: opl.cloud.api.LedgerCoordination.ReadReceiptByReference:output_type -> opl.cloud.api.Receipt
-	719,  // 1647: opl.cloud.api.LedgerCoordination.ReadLocalNoChargeReceipt:output_type -> opl.cloud.api.LocalNoChargeReceiptEvidence
-	720,  // 1648: opl.cloud.api.LedgerCoordination.ReadWalletActionReceipt:output_type -> opl.cloud.api.WalletActionReceiptEvidence
-	722,  // 1649: opl.cloud.api.LedgerCoordination.ReadGatewayWalletAdjustmentReceipt:output_type -> opl.cloud.api.GatewayWalletAdjustmentReceiptEvidence
-	724,  // 1650: opl.cloud.api.WorkspacePlanChangeReadback.ReadSubscriptionPlanState:output_type -> opl.cloud.api.SubscriptionPlanState
-	372,  // 1651: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChange:output_type -> opl.cloud.api.PlanChange
-	727,  // 1652: opl.cloud.api.WorkspacePlanChangeReadback.ReadNextPeriodObligation:output_type -> opl.cloud.api.NextPeriodObligation
-	375,  // 1653: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChangeFailure:output_type -> opl.cloud.api.PlanChangeEvidence
-	730,  // 1654: opl.cloud.api.FabricPlanTransitionReadback.ReadApprovedPlanTransition:output_type -> opl.cloud.api.ApprovedPlanTransition
-	744,  // 1655: opl.cloud.api.FabricPlanTransitionReadback.ReadExecutionPlan:output_type -> opl.cloud.api.ProviderPlanChangeExecutionPlan
-	277,  // 1656: opl.cloud.api.GatewayPlanChangeSettlement.DebitSupplement:output_type -> opl.cloud.api.WalletOperation
-	277,  // 1657: opl.cloud.api.GatewayPlanChangeSettlement.DebitScheduledPeriod:output_type -> opl.cloud.api.WalletOperation
-	277,  // 1658: opl.cloud.api.GatewayPlanChangeSettlement.RefundFailure:output_type -> opl.cloud.api.WalletOperation
-	277,  // 1659: opl.cloud.api.GatewayPlanChangeSettlement.RefundSupplementOnDeletion:output_type -> opl.cloud.api.WalletOperation
-	739,  // 1660: opl.cloud.api.ServePlanChangeControl.RestoreAfterResourceChange:output_type -> opl.cloud.api.PlanChangeRuntimeReadback
-	284,  // 1661: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeReceipt:output_type -> opl.cloud.api.Receipt
-	284,  // 1662: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeRefundReceipt:output_type -> opl.cloud.api.Receipt
-	766,  // 1663: opl.cloud.api.DomainInbox.Deliver:output_type -> opl.cloud.api.InboxAck
-	768,  // 1664: opl.cloud.api.WorkspaceAccessReadback.ReadWorkspaceAccess:output_type -> opl.cloud.api.WorkspaceAccessDecision
-	1374, // [1374:1665] is the sub-list for method output_type
-	1083, // [1083:1374] is the sub-list for method input_type
-	1083, // [1083:1083] is the sub-list for extension type_name
-	1083, // [1083:1083] is the sub-list for extension extendee
-	0,    // [0:1083] is the sub-list for field type_name
+	840,  // 563: opl.cloud.api.ServiceCatalogEntryReadback.default_limits:type_name -> google.protobuf.Struct
+	839,  // 564: opl.cloud.api.ServiceCatalogEntryReadback.updated_at:type_name -> google.protobuf.Timestamp
+	196,  // 565: opl.cloud.api.RotateServiceTelemetryTokenRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	502,  // 566: opl.cloud.api.RotateServiceTelemetryTokenRpcRequest.body:type_name -> opl.cloud.api.RotateServiceTelemetryTokenRequest
+	501,  // 567: opl.cloud.api.RotateServiceTelemetryTokenCommand.entry:type_name -> opl.cloud.api.ServiceCatalogEntryReadback
+	839,  // 568: opl.cloud.api.CompanionServiceUsageRecord.last_used_at:type_name -> google.protobuf.Timestamp
+	839,  // 569: opl.cloud.api.IngestCompanionServiceUsageReportRpcRequest.window_start:type_name -> google.protobuf.Timestamp
+	839,  // 570: opl.cloud.api.IngestCompanionServiceUsageReportRpcRequest.window_end:type_name -> google.protobuf.Timestamp
+	505,  // 571: opl.cloud.api.IngestCompanionServiceUsageReportRpcRequest.records:type_name -> opl.cloud.api.CompanionServiceUsageRecord
+	196,  // 572: opl.cloud.api.ListServiceCatalogRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	501,  // 573: opl.cloud.api.ServiceCatalogList.items:type_name -> opl.cloud.api.ServiceCatalogEntryReadback
+	840,  // 574: opl.cloud.api.UpsertServiceCatalogEntryRequest.default_limits:type_name -> google.protobuf.Struct
+	196,  // 575: opl.cloud.api.UpsertServiceCatalogEntryRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	510,  // 576: opl.cloud.api.UpsertServiceCatalogEntryRpcRequest.body:type_name -> opl.cloud.api.UpsertServiceCatalogEntryRequest
+	501,  // 577: opl.cloud.api.ServiceCatalogEntryCommand.entry:type_name -> opl.cloud.api.ServiceCatalogEntryReadback
+	196,  // 578: opl.cloud.api.GetOperatorServicesUsageSummaryRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	839,  // 579: opl.cloud.api.OperatorServiceUsageSummaryItem.last_used_at:type_name -> google.protobuf.Timestamp
+	515,  // 580: opl.cloud.api.OperatorServicesUsageSummaryResponse.items:type_name -> opl.cloud.api.OperatorServiceUsageSummaryItem
+	196,  // 581: opl.cloud.api.ListOperatorServiceUsageUsersRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	839,  // 582: opl.cloud.api.OperatorServiceUsageUserItem.first_used_at:type_name -> google.protobuf.Timestamp
+	839,  // 583: opl.cloud.api.OperatorServiceUsageUserItem.last_used_at:type_name -> google.protobuf.Timestamp
+	518,  // 584: opl.cloud.api.OperatorServiceUsageUsersPage.items:type_name -> opl.cloud.api.OperatorServiceUsageUserItem
+	196,  // 585: opl.cloud.api.DeleteServiceCatalogEntryRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	513,  // 586: opl.cloud.api.DeleteServiceCatalogEntryRpcRequest.body:type_name -> opl.cloud.api.DeleteServiceCatalogEntryRequest
+	839,  // 587: opl.cloud.api.OIDCClientReadback.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 588: opl.cloud.api.OIDCClientReadback.last_used_at:type_name -> google.protobuf.Timestamp
+	839,  // 589: opl.cloud.api.OIDCClientReadback.updated_at:type_name -> google.protobuf.Timestamp
+	196,  // 590: opl.cloud.api.ListOIDCClientsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	522,  // 591: opl.cloud.api.OIDCClientList.items:type_name -> opl.cloud.api.OIDCClientReadback
+	839,  // 592: opl.cloud.api.UpsertOIDCClientRequest.expires_at:type_name -> google.protobuf.Timestamp
+	196,  // 593: opl.cloud.api.UpsertOIDCClientRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	525,  // 594: opl.cloud.api.UpsertOIDCClientRpcRequest.body:type_name -> opl.cloud.api.UpsertOIDCClientRequest
+	522,  // 595: opl.cloud.api.UpsertOIDCClientCommand.client:type_name -> opl.cloud.api.OIDCClientReadback
+	196,  // 596: opl.cloud.api.RotateOIDCClientSecretRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	528,  // 597: opl.cloud.api.RotateOIDCClientSecretRpcRequest.body:type_name -> opl.cloud.api.RotateOIDCClientSecretRequest
+	196,  // 598: opl.cloud.api.DeleteOIDCClientRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	530,  // 599: opl.cloud.api.DeleteOIDCClientRpcRequest.body:type_name -> opl.cloud.api.DeleteOIDCClientRequest
+	196,  // 600: opl.cloud.api.SetPlatformAdminRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	535,  // 601: opl.cloud.api.SetPlatformAdminRpcRequest.body:type_name -> opl.cloud.api.SetPlatformAdminRequest
+	196,  // 602: opl.cloud.api.ListOperatorAccountsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	839,  // 603: opl.cloud.api.OperatorPackageEntitlement.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 604: opl.cloud.api.OperatorPackageEntitlement.updated_at:type_name -> google.protobuf.Timestamp
+	539,  // 605: opl.cloud.api.OperatorGatewayAccount.usage_by_platform:type_name -> opl.cloud.api.OperatorGatewayPlatformUsage
+	839,  // 606: opl.cloud.api.OperatorGatewayAccount.gateway_updated_at:type_name -> google.protobuf.Timestamp
+	540,  // 607: opl.cloud.api.OperatorGatewayAccount.package_entitlements:type_name -> opl.cloud.api.OperatorPackageEntitlement
+	541,  // 608: opl.cloud.api.OperatorGatewayAccountPage.items:type_name -> opl.cloud.api.OperatorGatewayAccount
+	542,  // 609: opl.cloud.api.OperatorGatewayAccountPage.summary:type_name -> opl.cloud.api.OperatorAccountSegmentSummary
+	501,  // 610: opl.cloud.api.OperatorGatewayAccountPage.service_catalog:type_name -> opl.cloud.api.ServiceCatalogEntryReadback
+	196,  // 611: opl.cloud.api.SetAccountClassificationRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	544,  // 612: opl.cloud.api.SetAccountClassificationRpcRequest.body:type_name -> opl.cloud.api.SetAccountClassificationRequest
+	196,  // 613: opl.cloud.api.BatchSetAccountClassificationsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	547,  // 614: opl.cloud.api.BatchSetAccountClassificationsRpcRequest.body:type_name -> opl.cloud.api.BatchSetAccountClassificationsRequest
+	196,  // 615: opl.cloud.api.EnrollGatewayAccountRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	550,  // 616: opl.cloud.api.EnrollGatewayAccountRpcRequest.body:type_name -> opl.cloud.api.EnrollGatewayAccountRequest
+	553,  // 617: opl.cloud.api.AnnouncementPage.items:type_name -> opl.cloud.api.Announcement
+	196,  // 618: opl.cloud.api.SetLinkRelayEntitlementRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	555,  // 619: opl.cloud.api.SetLinkRelayEntitlementRpcRequest.body:type_name -> opl.cloud.api.SetLinkRelayEntitlementRequest
+	196,  // 620: opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	558,  // 621: opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest.body:type_name -> opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRequest
+	196,  // 622: opl.cloud.api.ReadCallerLinkRelayEntitlementRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	839,  // 623: opl.cloud.api.LinkRelayEntitlementReadback.updated_at:type_name -> google.protobuf.Timestamp
+	839,  // 624: opl.cloud.api.SetPackageEntitlementRequest.expires_at:type_name -> google.protobuf.Timestamp
+	196,  // 625: opl.cloud.api.SetPackageEntitlementRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	564,  // 626: opl.cloud.api.SetPackageEntitlementRpcRequest.body:type_name -> opl.cloud.api.SetPackageEntitlementRequest
+	839,  // 627: opl.cloud.api.PackageEntitlementCommand.expires_at:type_name -> google.protobuf.Timestamp
+	196,  // 628: opl.cloud.api.ListCallerPackageEntitlementsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	540,  // 629: opl.cloud.api.CallerPackageEntitlementsReadback.items:type_name -> opl.cloud.api.OperatorPackageEntitlement
+	196,  // 630: opl.cloud.api.ListCallerServiceEntitlementsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 631: opl.cloud.api.ListAnnouncementsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 632: opl.cloud.api.MarkAnnouncementReadRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 633: opl.cloud.api.PublishAnnouncementRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	573,  // 634: opl.cloud.api.PublishAnnouncementRpcRequest.body:type_name -> opl.cloud.api.PublishAnnouncementRequest
+	196,  // 635: opl.cloud.api.WithdrawAnnouncementRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 636: opl.cloud.api.CreateTenantRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	213,  // 637: opl.cloud.api.CreateTenantRpcRequest.body:type_name -> opl.cloud.api.CreateTenantRequest
+	0,    // 638: opl.cloud.api.ProvisionAccountRequest.admission:type_name -> opl.cloud.api.ProvisionAccountRequestAdmissionEnum
+	196,  // 639: opl.cloud.api.ProvisionOperatorAccountRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	577,  // 640: opl.cloud.api.ProvisionOperatorAccountRpcRequest.body:type_name -> opl.cloud.api.ProvisionAccountRequest
+	196,  // 641: opl.cloud.api.GetAdminTenantRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 642: opl.cloud.api.DeleteTenantRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	220,  // 643: opl.cloud.api.DeleteTenantRpcRequest.body:type_name -> opl.cloud.api.DeleteTenantRequest
+	196,  // 644: opl.cloud.api.BindTenantWalletRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	214,  // 645: opl.cloud.api.BindTenantWalletRpcRequest.body:type_name -> opl.cloud.api.BindTenantWalletRequest
+	196,  // 646: opl.cloud.api.SuspendTenantRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	219,  // 647: opl.cloud.api.SuspendTenantRpcRequest.body:type_name -> opl.cloud.api.TenantActionRequest
+	196,  // 648: opl.cloud.api.RestoreTenantRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	219,  // 649: opl.cloud.api.RestoreTenantRpcRequest.body:type_name -> opl.cloud.api.TenantActionRequest
+	196,  // 650: opl.cloud.api.GetTenantAssetCustodyRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 651: opl.cloud.api.ListAdminOperationsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	21,   // 652: opl.cloud.api.ListAdminOperationsRpcRequest.query_owner:type_name -> opl.cloud.api.OperationOwnerEnum
+	196,  // 653: opl.cloud.api.ReconcileOperationRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	285,  // 654: opl.cloud.api.ReconcileOperationRpcRequest.body:type_name -> opl.cloud.api.ReconcileOperationRequest
+	21,   // 655: opl.cloud.api.ReconcileOperationRpcRequest.owner:type_name -> opl.cloud.api.OperationOwnerEnum
+	196,  // 656: opl.cloud.api.ListAuditEventsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 657: opl.cloud.api.ListReceiptsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 658: opl.cloud.api.GetReceiptRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 659: opl.cloud.api.ListQualificationsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 660: opl.cloud.api.ListRuntimeVersionsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 661: opl.cloud.api.ListWebuiVersionsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 662: opl.cloud.api.ListComputePlansRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 663: opl.cloud.api.ListStoragePlansRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 664: opl.cloud.api.ListModelsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 665: opl.cloud.api.RegisterRuntimeVersionRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	243,  // 666: opl.cloud.api.RegisterRuntimeVersionRpcRequest.body:type_name -> opl.cloud.api.RegisterRuntimeVersionRequest
+	196,  // 667: opl.cloud.api.SetRuntimeVersionStatusRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	245,  // 668: opl.cloud.api.SetRuntimeVersionStatusRpcRequest.body:type_name -> opl.cloud.api.CatalogStatusRequest
+	196,  // 669: opl.cloud.api.RegisterWebuiVersionRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	244,  // 670: opl.cloud.api.RegisterWebuiVersionRpcRequest.body:type_name -> opl.cloud.api.RegisterWebuiVersionRequest
+	196,  // 671: opl.cloud.api.SetWebuiVersionStatusRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	245,  // 672: opl.cloud.api.SetWebuiVersionStatusRpcRequest.body:type_name -> opl.cloud.api.CatalogStatusRequest
+	196,  // 673: opl.cloud.api.CreateComputePlanRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	249,  // 674: opl.cloud.api.CreateComputePlanRpcRequest.body:type_name -> opl.cloud.api.CreateComputePlanRequest
+	196,  // 675: opl.cloud.api.SetComputePlanAvailabilityRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	251,  // 676: opl.cloud.api.SetComputePlanAvailabilityRpcRequest.body:type_name -> opl.cloud.api.PlanAvailabilityRequest
+	196,  // 677: opl.cloud.api.CreateStoragePlanRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	250,  // 678: opl.cloud.api.CreateStoragePlanRpcRequest.body:type_name -> opl.cloud.api.CreateStoragePlanRequest
+	196,  // 679: opl.cloud.api.SetStoragePlanAvailabilityRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	251,  // 680: opl.cloud.api.SetStoragePlanAvailabilityRpcRequest.body:type_name -> opl.cloud.api.PlanAvailabilityRequest
+	196,  // 681: opl.cloud.api.ListPricePolicyVersionsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 682: opl.cloud.api.CreatePricePolicyVersionRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	253,  // 683: opl.cloud.api.CreatePricePolicyVersionRpcRequest.body:type_name -> opl.cloud.api.CreatePricePolicyRequest
+	196,  // 684: opl.cloud.api.ListRefundPolicyVersionsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 685: opl.cloud.api.CreateRefundPolicyVersionRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	255,  // 686: opl.cloud.api.CreateRefundPolicyVersionRpcRequest.body:type_name -> opl.cloud.api.CreateRefundPolicyRequest
+	196,  // 687: opl.cloud.api.ListRetentionPolicyVersionsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 688: opl.cloud.api.CreateRetentionPolicyVersionRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	257,  // 689: opl.cloud.api.CreateRetentionPolicyVersionRpcRequest.body:type_name -> opl.cloud.api.CreateRetentionPolicyRequest
+	196,  // 690: opl.cloud.api.AdoptWorkspaceRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	316,  // 691: opl.cloud.api.AdoptWorkspaceRpcRequest.body:type_name -> opl.cloud.api.AdoptWorkspaceRequest
+	196,  // 692: opl.cloud.api.GetBuildRuntimePolicyRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 693: opl.cloud.api.SetBuildRuntimePolicyRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	318,  // 694: opl.cloud.api.SetBuildRuntimePolicyRpcRequest.body:type_name -> opl.cloud.api.SetBuildRuntimePolicyRequest
+	196,  // 695: opl.cloud.api.ListPublisherNamespacesRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 696: opl.cloud.api.CreatePublisherNamespaceRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	336,  // 697: opl.cloud.api.CreatePublisherNamespaceRpcRequest.body:type_name -> opl.cloud.api.CreatePublisherNamespaceRequest
+	196,  // 698: opl.cloud.api.RevokePublisherNamespaceRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	337,  // 699: opl.cloud.api.RevokePublisherNamespaceRpcRequest.body:type_name -> opl.cloud.api.RevokePublisherNamespaceRequest
+	196,  // 700: opl.cloud.api.ReenableTenantRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	339,  // 701: opl.cloud.api.ReenableTenantRpcRequest.body:type_name -> opl.cloud.api.ReenableTenantRequest
+	196,  // 702: opl.cloud.api.GetTenantLifecycleOperationRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 703: opl.cloud.api.UpdateRenewalSettingsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	362,  // 704: opl.cloud.api.UpdateRenewalSettingsRpcRequest.body:type_name -> opl.cloud.api.UpdateRenewalSettingsRequest
+	196,  // 705: opl.cloud.api.RevealWorkspaceApplicationCredentialsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 706: opl.cloud.api.ListPlanChangesRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 707: opl.cloud.api.GetPlanChangeRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 708: opl.cloud.api.CancelPlanChangeRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	374,  // 709: opl.cloud.api.CancelPlanChangeRpcRequest.body:type_name -> opl.cloud.api.CancelPlanChangeRequest
+	196,  // 710: opl.cloud.api.OwnerOperationRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 711: opl.cloud.api.BuildInputRequest.context:type_name -> opl.cloud.api.CallContext
+	625,  // 712: opl.cloud.api.BuildInputSnapshot.package_object:type_name -> opl.cloud.api.SourceObjectReference
+	320,  // 713: opl.cloud.api.BuildInputSnapshot.runtime_artifact:type_name -> opl.cloud.api.ArtifactReference
+	320,  // 714: opl.cloud.api.BuildInputSnapshot.webui_artifact:type_name -> opl.cloud.api.ArtifactReference
+	330,  // 715: opl.cloud.api.BuildInputSnapshot.runtime_contract:type_name -> opl.cloud.api.RuntimePublisherContract
+	331,  // 716: opl.cloud.api.BuildInputSnapshot.webui_contract:type_name -> opl.cloud.api.WebuiPublisherContract
+	333,  // 717: opl.cloud.api.BuildInputSnapshot.runtime_contract_reference:type_name -> opl.cloud.api.PublisherContractReference
+	333,  // 718: opl.cloud.api.BuildInputSnapshot.webui_contract_reference:type_name -> opl.cloud.api.PublisherContractReference
+	196,  // 719: opl.cloud.api.ReferenceClaimRequest.context:type_name -> opl.cloud.api.CallContext
+	628,  // 720: opl.cloud.api.ReferenceClaimRequest.target:type_name -> opl.cloud.api.ReferenceTarget
+	17,   // 721: opl.cloud.api.ReferenceClaimRequest.claimant_owner:type_name -> opl.cloud.api.OwnerEnum
+	17,   // 722: opl.cloud.api.OwnerCommitEvidence.owner:type_name -> opl.cloud.api.OwnerEnum
+	839,  // 723: opl.cloud.api.OwnerCommitEvidence.accepted_at:type_name -> google.protobuf.Timestamp
+	643,  // 724: opl.cloud.api.OwnerCommitEvidence.scope:type_name -> opl.cloud.api.AuthorizationScope
+	22,   // 725: opl.cloud.api.OwnerCommitEvidence.accepted_action:type_name -> opl.cloud.api.AuthorizationActionEnum
+	644,  // 726: opl.cloud.api.OwnerCommitEvidence.authorization_resource:type_name -> opl.cloud.api.AuthorizationResource
+	644,  // 727: opl.cloud.api.OwnerCommitEvidence.continuation_resources:type_name -> opl.cloud.api.AuthorizationResource
+	196,  // 728: opl.cloud.api.BindReferenceRequest.context:type_name -> opl.cloud.api.CallContext
+	630,  // 729: opl.cloud.api.BindReferenceRequest.owner_commit_evidence:type_name -> opl.cloud.api.OwnerCommitEvidence
+	17,   // 730: opl.cloud.api.ReleaseEvidence.owner:type_name -> opl.cloud.api.OwnerEnum
+	3,    // 731: opl.cloud.api.ReleaseEvidence.terminal_status:type_name -> opl.cloud.api.TerminalOperationStatus
+	196,  // 732: opl.cloud.api.ReleaseReferenceRequest.context:type_name -> opl.cloud.api.CallContext
+	632,  // 733: opl.cloud.api.ReleaseReferenceRequest.release_evidence:type_name -> opl.cloud.api.ReleaseEvidence
+	628,  // 734: opl.cloud.api.ReferenceClaim.target:type_name -> opl.cloud.api.ReferenceTarget
+	17,   // 735: opl.cloud.api.ReferenceClaim.claimant_owner:type_name -> opl.cloud.api.OwnerEnum
+	2,    // 736: opl.cloud.api.ReferenceClaim.state:type_name -> opl.cloud.api.ReferenceClaimState
+	839,  // 737: opl.cloud.api.ReferenceClaim.acquired_at:type_name -> google.protobuf.Timestamp
+	839,  // 738: opl.cloud.api.ReferenceClaim.released_at:type_name -> google.protobuf.Timestamp
+	196,  // 739: opl.cloud.api.ReadClaimUsageRequest.context:type_name -> opl.cloud.api.CallContext
+	17,   // 740: opl.cloud.api.ClaimUsageEvidence.owner:type_name -> opl.cloud.api.OwnerEnum
+	24,   // 741: opl.cloud.api.ClaimUsageEvidence.operation_status:type_name -> opl.cloud.api.OperationStatusEnum
+	1,    // 742: opl.cloud.api.ClaimUsageEvidence.outcome:type_name -> opl.cloud.api.Observation
+	839,  // 743: opl.cloud.api.ClaimUsageEvidence.observed_at:type_name -> google.protobuf.Timestamp
+	196,  // 744: opl.cloud.api.ResolvePublisherContractRequest.context:type_name -> opl.cloud.api.CallContext
+	333,  // 745: opl.cloud.api.ResolvePublisherContractRequest.reference:type_name -> opl.cloud.api.PublisherContractReference
+	333,  // 746: opl.cloud.api.ResolvedPublisherContract.reference:type_name -> opl.cloud.api.PublisherContractReference
+	332,  // 747: opl.cloud.api.ResolvedPublisherContract.contract:type_name -> opl.cloud.api.PublisherContract
+	320,  // 748: opl.cloud.api.ResolvedPublisherContract.image:type_name -> opl.cloud.api.ArtifactReference
+	1,    // 749: opl.cloud.api.ResolvedPublisherContract.outcome:type_name -> opl.cloud.api.Observation
+	196,  // 750: opl.cloud.api.ReadBuildArtifactRequest.context:type_name -> opl.cloud.api.CallContext
+	627,  // 751: opl.cloud.api.BuildArtifactReadback.input:type_name -> opl.cloud.api.BuildInputSnapshot
+	320,  // 752: opl.cloud.api.BuildArtifactReadback.artifact:type_name -> opl.cloud.api.ArtifactReference
+	235,  // 753: opl.cloud.api.BuildArtifactReadback.model_requirements:type_name -> opl.cloud.api.ModelRequirement
+	236,  // 754: opl.cloud.api.BuildArtifactReadback.data_compatibility:type_name -> opl.cloud.api.DataCompatibility
+	1,    // 755: opl.cloud.api.BuildArtifactReadback.outcome:type_name -> opl.cloud.api.Observation
+	334,  // 756: opl.cloud.api.BuildArtifactReadback.deployment_descriptor:type_name -> opl.cloud.api.DeploymentDescriptor
+	196,  // 757: opl.cloud.api.BuildArtifactReadback.registration_context:type_name -> opl.cloud.api.CallContext
+	641,  // 758: opl.cloud.api.AuthorizationScope.platform:type_name -> opl.cloud.api.PlatformScope
+	642,  // 759: opl.cloud.api.AuthorizationScope.tenant:type_name -> opl.cloud.api.TenantScope
+	4,    // 760: opl.cloud.api.AuthorizationResource.kind:type_name -> opl.cloud.api.AuthorizationResourceKind
+	643,  // 761: opl.cloud.api.AuthorizationRequest.scope:type_name -> opl.cloud.api.AuthorizationScope
+	17,   // 762: opl.cloud.api.AuthorizationRequest.audience_owner:type_name -> opl.cloud.api.OwnerEnum
+	22,   // 763: opl.cloud.api.AuthorizationRequest.action:type_name -> opl.cloud.api.AuthorizationActionEnum
+	644,  // 764: opl.cloud.api.AuthorizationRequest.resource:type_name -> opl.cloud.api.AuthorizationResource
+	5,    // 765: opl.cloud.api.AuthorizationDecision.result:type_name -> opl.cloud.api.AuthorizationResult
+	6,    // 766: opl.cloud.api.AuthorizationDecision.issuer:type_name -> opl.cloud.api.AuthorizationIssuer
+	643,  // 767: opl.cloud.api.AuthorizationDecision.scope:type_name -> opl.cloud.api.AuthorizationScope
+	17,   // 768: opl.cloud.api.AuthorizationDecision.audience_owner:type_name -> opl.cloud.api.OwnerEnum
+	22,   // 769: opl.cloud.api.AuthorizationDecision.action:type_name -> opl.cloud.api.AuthorizationActionEnum
+	644,  // 770: opl.cloud.api.AuthorizationDecision.resource:type_name -> opl.cloud.api.AuthorizationResource
+	839,  // 771: opl.cloud.api.AuthorizationDecision.issued_at:type_name -> google.protobuf.Timestamp
+	839,  // 772: opl.cloud.api.AuthorizationDecision.expires_at:type_name -> google.protobuf.Timestamp
+	16,   // 773: opl.cloud.api.AuthorizationDecision.denial_code:type_name -> opl.cloud.api.ErrorCodeEnum
+	17,   // 774: opl.cloud.api.GetAuthorizationContextRequest.expected_audience_owner:type_name -> opl.cloud.api.OwnerEnum
+	22,   // 775: opl.cloud.api.GetAuthorizationContextRequest.expected_action:type_name -> opl.cloud.api.AuthorizationActionEnum
+	644,  // 776: opl.cloud.api.GetAuthorizationContextRequest.expected_resource:type_name -> opl.cloud.api.AuthorizationResource
+	630,  // 777: opl.cloud.api.AcceptedOperationGrantRequest.owner_commit_evidence:type_name -> opl.cloud.api.OwnerCommitEvidence
+	22,   // 778: opl.cloud.api.AcceptedOperationGrantRequest.allowed_actions:type_name -> opl.cloud.api.AuthorizationActionEnum
+	643,  // 779: opl.cloud.api.AcceptedOperationGrant.scope:type_name -> opl.cloud.api.AuthorizationScope
+	17,   // 780: opl.cloud.api.AcceptedOperationGrant.accepted_operation_owner:type_name -> opl.cloud.api.OwnerEnum
+	22,   // 781: opl.cloud.api.AcceptedOperationGrant.accepted_action:type_name -> opl.cloud.api.AuthorizationActionEnum
+	22,   // 782: opl.cloud.api.AcceptedOperationGrant.allowed_actions:type_name -> opl.cloud.api.AuthorizationActionEnum
+	7,    // 783: opl.cloud.api.AcceptedOperationGrant.mode:type_name -> opl.cloud.api.AcceptedGrantMode
+	839,  // 784: opl.cloud.api.AcceptedOperationGrant.issued_at:type_name -> google.protobuf.Timestamp
+	839,  // 785: opl.cloud.api.AcceptedOperationGrant.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 786: opl.cloud.api.AcceptedOperationGrant.revoked_at:type_name -> google.protobuf.Timestamp
+	839,  // 787: opl.cloud.api.AcceptedOperationGrant.obligation_completed_at:type_name -> google.protobuf.Timestamp
+	17,   // 788: opl.cloud.api.ReadOwnerCommitRequest.owner:type_name -> opl.cloud.api.OwnerEnum
+	196,  // 789: opl.cloud.api.ReadRenewalConsentRequest.context:type_name -> opl.cloud.api.CallContext
+	839,  // 790: opl.cloud.api.RenewalConsentReadback.accepted_at:type_name -> google.protobuf.Timestamp
+	1,    // 791: opl.cloud.api.RenewalConsentReadback.outcome:type_name -> opl.cloud.api.Observation
+	196,  // 792: opl.cloud.api.AdmissionRequest.context:type_name -> opl.cloud.api.CallContext
+	259,  // 793: opl.cloud.api.AdmissionRequest.model_selections:type_name -> opl.cloud.api.ModelSelection
+	1,    // 794: opl.cloud.api.AdmissionResult.outcome:type_name -> opl.cloud.api.Observation
+	839,  // 795: opl.cloud.api.AdmissionResult.expires_at:type_name -> google.protobuf.Timestamp
+	196,  // 796: opl.cloud.api.AcceptQuoteRequest.context:type_name -> opl.cloud.api.CallContext
+	263,  // 797: opl.cloud.api.QuoteAcceptance.quote:type_name -> opl.cloud.api.Quote
+	675,  // 798: opl.cloud.api.QuoteAcceptance.resource_plan:type_name -> opl.cloud.api.ResourcePlanSnapshot
+	196,  // 799: opl.cloud.api.QuoteResourcePlanRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 800: opl.cloud.api.UserExternalBindingCommand.context:type_name -> opl.cloud.api.CallContext
+	196,  // 801: opl.cloud.api.UserExternalBindingReadRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 802: opl.cloud.api.GetSelfUserExternalBindingRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 803: opl.cloud.api.GetSelfUserIdentityRequest.context:type_name -> opl.cloud.api.CallContext
+	8,    // 804: opl.cloud.api.UserIdentityReadback.status:type_name -> opl.cloud.api.UserExternalBindingReadbackStatusEnum
+	9,    // 805: opl.cloud.api.UserIdentityReadback.verification:type_name -> opl.cloud.api.UserExternalBindingReadbackVerificationEnum
+	839,  // 806: opl.cloud.api.UserIdentityReadback.verified_at:type_name -> google.protobuf.Timestamp
+	8,    // 807: opl.cloud.api.UserExternalBindingReadback.status:type_name -> opl.cloud.api.UserExternalBindingReadbackStatusEnum
+	9,    // 808: opl.cloud.api.UserExternalBindingReadback.verification:type_name -> opl.cloud.api.UserExternalBindingReadbackVerificationEnum
+	839,  // 809: opl.cloud.api.UserExternalBindingReadback.verified_at:type_name -> google.protobuf.Timestamp
+	839,  // 810: opl.cloud.api.UserExternalBindingReadback.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 811: opl.cloud.api.UserExternalBindingReadback.updated_at:type_name -> google.protobuf.Timestamp
+	839,  // 812: opl.cloud.api.UserExternalBindingReadback.destination_verified_at:type_name -> google.protobuf.Timestamp
+	196,  // 813: opl.cloud.api.WalletBindingCommand.context:type_name -> opl.cloud.api.CallContext
+	1,    // 814: opl.cloud.api.WalletBindingReadback.outcome:type_name -> opl.cloud.api.Observation
+	196,  // 815: opl.cloud.api.WalletDebitCommand.context:type_name -> opl.cloud.api.CallContext
+	85,   // 816: opl.cloud.api.WalletDebitCommand.purpose:type_name -> opl.cloud.api.WalletOperationPurposeEnum
+	839,  // 817: opl.cloud.api.WalletDebitCommand.coverage_start:type_name -> google.protobuf.Timestamp
+	839,  // 818: opl.cloud.api.WalletDebitCommand.coverage_end:type_name -> google.protobuf.Timestamp
+	196,  // 819: opl.cloud.api.WalletRefundCommand.context:type_name -> opl.cloud.api.CallContext
+	196,  // 820: opl.cloud.api.WalletReadbackRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 821: opl.cloud.api.ManagedKeyCommand.context:type_name -> opl.cloud.api.CallContext
+	839,  // 822: opl.cloud.api.ManagedKeyBinding.expires_at:type_name -> google.protobuf.Timestamp
+	196,  // 823: opl.cloud.api.ManagedKeyRevoke.context:type_name -> opl.cloud.api.CallContext
+	196,  // 824: opl.cloud.api.ManagedKeyReadCommand.context:type_name -> opl.cloud.api.CallContext
+	196,  // 825: opl.cloud.api.ManagedKeyLifecycleCommand.context:type_name -> opl.cloud.api.CallContext
+	10,   // 826: opl.cloud.api.ManagedKeyLifecycleReadback.state:type_name -> opl.cloud.api.ManagedKeyLifecycleState
+	1,    // 827: opl.cloud.api.ManagedKeyLifecycleReadback.outcome:type_name -> opl.cloud.api.Observation
+	839,  // 828: opl.cloud.api.ManagedKeyLifecycleReadback.updated_at:type_name -> google.protobuf.Timestamp
+	196,  // 829: opl.cloud.api.ResourceAdmissionRequest.context:type_name -> opl.cloud.api.CallContext
+	675,  // 830: opl.cloud.api.ResourceAdmissionRequest.plan:type_name -> opl.cloud.api.ResourcePlanSnapshot
+	196,  // 831: opl.cloud.api.EnsureResourcesCommand.context:type_name -> opl.cloud.api.CallContext
+	675,  // 832: opl.cloud.api.EnsureResourcesCommand.plan:type_name -> opl.cloud.api.ResourcePlanSnapshot
+	656,  // 833: opl.cloud.api.EnsureResourcesCommand.quote_acceptance:type_name -> opl.cloud.api.QuoteAcceptance
+	196,  // 834: opl.cloud.api.MutateResourcesCommand.context:type_name -> opl.cloud.api.CallContext
+	196,  // 835: opl.cloud.api.ResizeResourcesCommand.context:type_name -> opl.cloud.api.CallContext
+	675,  // 836: opl.cloud.api.ResizeResourcesCommand.target:type_name -> opl.cloud.api.ResourcePlanSnapshot
+	739,  // 837: opl.cloud.api.ResizeResourcesCommand.funding_evidence:type_name -> opl.cloud.api.PlanChangeFundingEvidence
+	748,  // 838: opl.cloud.api.ResizeResourcesCommand.execution_plan:type_name -> opl.cloud.api.ProviderPlanChangeExecutionPlanReference
+	196,  // 839: opl.cloud.api.RenewResourcesCommand.context:type_name -> opl.cloud.api.CallContext
+	196,  // 840: opl.cloud.api.ResourceReadbackRequest.context:type_name -> opl.cloud.api.CallContext
+	1,    // 841: opl.cloud.api.ResourceReadback.outcome:type_name -> opl.cloud.api.Observation
+	682,  // 842: opl.cloud.api.ResourceReadback.resources:type_name -> opl.cloud.api.ResourceFact
+	839,  // 843: opl.cloud.api.ResourceReadback.observed_at:type_name -> google.protobuf.Timestamp
+	683,  // 844: opl.cloud.api.ResourceReadback.execution_resources:type_name -> opl.cloud.api.ResourceExecutionBinding
+	685,  // 845: opl.cloud.api.ResourceReadback.application_placement:type_name -> opl.cloud.api.ApplicationExecutionPlacement
+	196,  // 846: opl.cloud.api.SecretBindingCommand.context:type_name -> opl.cloud.api.CallContext
+	1,    // 847: opl.cloud.api.SecretBindingReadback.outcome:type_name -> opl.cloud.api.Observation
+	196,  // 848: opl.cloud.api.SecretBindingRebindCommand.context:type_name -> opl.cloud.api.CallContext
+	1,    // 849: opl.cloud.api.SecretBindingRebindReadback.outcome:type_name -> opl.cloud.api.Observation
+	196,  // 850: opl.cloud.api.ManagedSecretCommand.context:type_name -> opl.cloud.api.CallContext
+	196,  // 851: opl.cloud.api.PreflightCapacityRequest.context:type_name -> opl.cloud.api.CallContext
+	675,  // 852: opl.cloud.api.PreflightCapacityRequest.plan:type_name -> opl.cloud.api.ResourcePlanSnapshot
+	1,    // 853: opl.cloud.api.PreflightCapacityResponse.outcome:type_name -> opl.cloud.api.Observation
+	839,  // 854: opl.cloud.api.PreflightCapacityResponse.observed_at:type_name -> google.protobuf.Timestamp
+	834,  // 855: opl.cloud.api.PreflightCapacityResponse.zone_availability:type_name -> opl.cloud.api.ServerlessCapacityZone
+	196,  // 856: opl.cloud.api.StopResourcesCommand.context:type_name -> opl.cloud.api.CallContext
+	196,  // 857: opl.cloud.api.StartResourcesCommand.context:type_name -> opl.cloud.api.CallContext
+	196,  // 858: opl.cloud.api.ArchiveResourcesCommand.context:type_name -> opl.cloud.api.CallContext
+	196,  // 859: opl.cloud.api.RestoreResourcesCommand.context:type_name -> opl.cloud.api.CallContext
+	196,  // 860: opl.cloud.api.GetArchiveDownloadUrlRequest.context:type_name -> opl.cloud.api.CallContext
+	839,  // 861: opl.cloud.api.ArchiveDownloadUrlReadback.expires_at:type_name -> google.protobuf.Timestamp
+	1,    // 862: opl.cloud.api.ArchiveDownloadUrlReadback.outcome:type_name -> opl.cloud.api.Observation
+	196,  // 863: opl.cloud.api.RuntimeReservationCommand.context:type_name -> opl.cloud.api.CallContext
+	320,  // 864: opl.cloud.api.RuntimeReservationCommand.artifact:type_name -> opl.cloud.api.ArtifactReference
+	334,  // 865: opl.cloud.api.RuntimeReservationCommand.deployment_descriptor:type_name -> opl.cloud.api.DeploymentDescriptor
+	260,  // 866: opl.cloud.api.RuntimeReservationCommand.application_selection:type_name -> opl.cloud.api.WorkspaceApplicationSelection
+	320,  // 867: opl.cloud.api.RuntimeReservation.artifact:type_name -> opl.cloud.api.ArtifactReference
+	196,  // 868: opl.cloud.api.RuntimeDeployCommand.context:type_name -> opl.cloud.api.CallContext
+	334,  // 869: opl.cloud.api.RuntimeDeployCommand.deployment_descriptor:type_name -> opl.cloud.api.DeploymentDescriptor
+	259,  // 870: opl.cloud.api.RuntimeDeployCommand.model_selections:type_name -> opl.cloud.api.ModelSelection
+	236,  // 871: opl.cloud.api.RuntimeDeployCommand.data_compatibility:type_name -> opl.cloud.api.DataCompatibility
+	260,  // 872: opl.cloud.api.RuntimeDeployCommand.application_selection:type_name -> opl.cloud.api.WorkspaceApplicationSelection
+	702,  // 873: opl.cloud.api.RuntimeDeployCommand.managed_key_binding:type_name -> opl.cloud.api.RuntimeManagedKeyBinding
+	196,  // 874: opl.cloud.api.RuntimeReadbackRequest.context:type_name -> opl.cloud.api.CallContext
+	11,   // 875: opl.cloud.api.RuntimeReadback.state:type_name -> opl.cloud.api.AgentRuntimeObservationState
+	320,  // 876: opl.cloud.api.RuntimeReadback.artifact:type_name -> opl.cloud.api.ArtifactReference
+	1,    // 877: opl.cloud.api.RuntimeReadback.outcome:type_name -> opl.cloud.api.Observation
+	839,  // 878: opl.cloud.api.RuntimeReadback.observed_at:type_name -> google.protobuf.Timestamp
+	363,  // 879: opl.cloud.api.RuntimeReadback.application_entry:type_name -> opl.cloud.api.WorkspaceApplicationEntry
+	839,  // 880: opl.cloud.api.RuntimeReadback.first_fulfilled_at:type_name -> google.protobuf.Timestamp
+	196,  // 881: opl.cloud.api.RuntimeReloadCommand.context:type_name -> opl.cloud.api.CallContext
+	259,  // 882: opl.cloud.api.RuntimeReloadCommand.selections:type_name -> opl.cloud.api.ModelSelection
+	702,  // 883: opl.cloud.api.RuntimeReloadCommand.managed_key_binding:type_name -> opl.cloud.api.RuntimeManagedKeyBinding
+	196,  // 884: opl.cloud.api.RuntimeStopCommand.context:type_name -> opl.cloud.api.CallContext
+	196,  // 885: opl.cloud.api.DrainDeliveryCommand.context:type_name -> opl.cloud.api.CallContext
+	1,    // 886: opl.cloud.api.DeliveryDrainReadback.outcome:type_name -> opl.cloud.api.Observation
+	839,  // 887: opl.cloud.api.DeliveryDrainReadback.observed_at:type_name -> google.protobuf.Timestamp
+	196,  // 888: opl.cloud.api.RestoreDeliveryCommand.context:type_name -> opl.cloud.api.CallContext
+	1,    // 889: opl.cloud.api.DeliveryRestoreReadback.outcome:type_name -> opl.cloud.api.Observation
+	839,  // 890: opl.cloud.api.DeliveryRestoreReadback.observed_at:type_name -> google.protobuf.Timestamp
+	196,  // 891: opl.cloud.api.ReadApplicationCredentialsRequest.context:type_name -> opl.cloud.api.CallContext
+	713,  // 892: opl.cloud.api.RouteRevisionPrecondition.require_absent:type_name -> opl.cloud.api.RouteAbsence
+	196,  // 893: opl.cloud.api.FenceRouteEpochCommand.context:type_name -> opl.cloud.api.CallContext
+	714,  // 894: opl.cloud.api.FenceRouteEpochCommand.revision_precondition:type_name -> opl.cloud.api.RouteRevisionPrecondition
+	196,  // 895: opl.cloud.api.RouteActivateCommand.context:type_name -> opl.cloud.api.CallContext
+	714,  // 896: opl.cloud.api.RouteActivateCommand.revision_precondition:type_name -> opl.cloud.api.RouteRevisionPrecondition
+	196,  // 897: opl.cloud.api.RouteObserveRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 898: opl.cloud.api.RouteRollbackCommand.context:type_name -> opl.cloud.api.CallContext
+	714,  // 899: opl.cloud.api.RouteRollbackCommand.revision_precondition:type_name -> opl.cloud.api.RouteRevisionPrecondition
+	1,    // 900: opl.cloud.api.RouteReadback.observation:type_name -> opl.cloud.api.Observation
+	839,  // 901: opl.cloud.api.RouteReadback.observed_at:type_name -> google.protobuf.Timestamp
+	16,   // 902: opl.cloud.api.RouteReadback.error_code:type_name -> opl.cloud.api.ErrorCodeEnum
+	196,  // 903: opl.cloud.api.TenantWorkspaceLifecycleCommand.context:type_name -> opl.cloud.api.CallContext
+	358,  // 904: opl.cloud.api.TenantWorkspaceLifecycleReadback.workspace_actions:type_name -> opl.cloud.api.TenantWorkspaceAction
+	1,    // 905: opl.cloud.api.TenantWorkspaceLifecycleReadback.outcome:type_name -> opl.cloud.api.Observation
+	359,  // 906: opl.cloud.api.TenantWorkspaceLifecycleReadback.skipped:type_name -> opl.cloud.api.TenantWorkspaceSkip
+	196,  // 907: opl.cloud.api.ResumeTenantWorkspacesRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 908: opl.cloud.api.AppendReceiptRequest.context:type_name -> opl.cloud.api.CallContext
+	284,  // 909: opl.cloud.api.AppendReceiptRequest.receipt:type_name -> opl.cloud.api.Receipt
+	656,  // 910: opl.cloud.api.AppendReceiptRequest.quote_acceptance:type_name -> opl.cloud.api.QuoteAcceptance
+	630,  // 911: opl.cloud.api.AppendReceiptRequest.owner_commit_evidence:type_name -> opl.cloud.api.OwnerCommitEvidence
+	277,  // 912: opl.cloud.api.AppendReceiptRequest.wallet_operation:type_name -> opl.cloud.api.WalletOperation
+	728,  // 913: opl.cloud.api.AppendReceiptRequest.gateway_wallet_adjustment_evidence:type_name -> opl.cloud.api.GatewayWalletAdjustmentReceiptEvidence
+	196,  // 914: opl.cloud.api.GetReceiptByReferenceRequest.context:type_name -> opl.cloud.api.CallContext
+	284,  // 915: opl.cloud.api.LocalNoChargeReceiptEvidence.receipt:type_name -> opl.cloud.api.Receipt
+	656,  // 916: opl.cloud.api.LocalNoChargeReceiptEvidence.quote_acceptance:type_name -> opl.cloud.api.QuoteAcceptance
+	630,  // 917: opl.cloud.api.LocalNoChargeReceiptEvidence.owner_commit_evidence:type_name -> opl.cloud.api.OwnerCommitEvidence
+	284,  // 918: opl.cloud.api.WalletActionReceiptEvidence.receipt:type_name -> opl.cloud.api.Receipt
+	656,  // 919: opl.cloud.api.WalletActionReceiptEvidence.quote_acceptance:type_name -> opl.cloud.api.QuoteAcceptance
+	277,  // 920: opl.cloud.api.WalletActionReceiptEvidence.wallet_operation:type_name -> opl.cloud.api.WalletOperation
+	630,  // 921: opl.cloud.api.WalletActionReceiptEvidence.owner_commit_evidence:type_name -> opl.cloud.api.OwnerCommitEvidence
+	284,  // 922: opl.cloud.api.ProviderActionReceiptEvidence.receipt:type_name -> opl.cloud.api.Receipt
+	630,  // 923: opl.cloud.api.ProviderActionReceiptEvidence.owner_commit_evidence:type_name -> opl.cloud.api.OwnerCommitEvidence
+	284,  // 924: opl.cloud.api.GatewayWalletAdjustmentReceiptEvidence.receipt:type_name -> opl.cloud.api.Receipt
+	277,  // 925: opl.cloud.api.GatewayWalletAdjustmentReceiptEvidence.wallet_operation:type_name -> opl.cloud.api.WalletOperation
+	196,  // 926: opl.cloud.api.ReadSubscriptionPlanStateRequest.context:type_name -> opl.cloud.api.CallContext
+	839,  // 927: opl.cloud.api.SubscriptionPlanState.period_start:type_name -> google.protobuf.Timestamp
+	839,  // 928: opl.cloud.api.SubscriptionPlanState.period_end:type_name -> google.protobuf.Timestamp
+	839,  // 929: opl.cloud.api.SubscriptionPlanState.next_period_start:type_name -> google.protobuf.Timestamp
+	839,  // 930: opl.cloud.api.SubscriptionPlanState.next_period_end:type_name -> google.protobuf.Timestamp
+	81,   // 931: opl.cloud.api.SubscriptionPlanState.renewal_mode:type_name -> opl.cloud.api.SubscriptionRenewalModeEnum
+	1,    // 932: opl.cloud.api.SubscriptionPlanState.outcome:type_name -> opl.cloud.api.Observation
+	751,  // 933: opl.cloud.api.SubscriptionPlanState.source_financial_snapshot:type_name -> opl.cloud.api.SourceFinancialSnapshot
+	196,  // 934: opl.cloud.api.ReadPlanChangeRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 935: opl.cloud.api.ReadNextPeriodObligationRequest.context:type_name -> opl.cloud.api.CallContext
+	839,  // 936: opl.cloud.api.ReadNextPeriodObligationRequest.period_start:type_name -> google.protobuf.Timestamp
+	839,  // 937: opl.cloud.api.NextPeriodObligation.period_start:type_name -> google.protobuf.Timestamp
+	839,  // 938: opl.cloud.api.NextPeriodObligation.period_end:type_name -> google.protobuf.Timestamp
+	12,   // 939: opl.cloud.api.NextPeriodObligation.status:type_name -> opl.cloud.api.PeriodObligationStatus
+	1,    // 940: opl.cloud.api.NextPeriodObligation.outcome:type_name -> opl.cloud.api.Observation
+	196,  // 941: opl.cloud.api.ReadPlanChangeFailureRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 942: opl.cloud.api.PlanTransitionRequest.context:type_name -> opl.cloud.api.CallContext
+	172,  // 943: opl.cloud.api.ApprovedPlanTransition.kind:type_name -> opl.cloud.api.PlanChangeKindEnum
+	675,  // 944: opl.cloud.api.ApprovedPlanTransition.source:type_name -> opl.cloud.api.ResourcePlanSnapshot
+	675,  // 945: opl.cloud.api.ApprovedPlanTransition.target:type_name -> opl.cloud.api.ResourcePlanSnapshot
+	13,   // 946: opl.cloud.api.ApprovedPlanTransition.reversibility:type_name -> opl.cloud.api.TransitionReversibility
+	839,  // 947: opl.cloud.api.ApprovedPlanTransition.observed_at:type_name -> google.protobuf.Timestamp
+	839,  // 948: opl.cloud.api.ApprovedPlanTransition.expires_at:type_name -> google.protobuf.Timestamp
+	1,    // 949: opl.cloud.api.ApprovedPlanTransition.outcome:type_name -> opl.cloud.api.Observation
+	748,  // 950: opl.cloud.api.ApprovedPlanTransition.execution_plan:type_name -> opl.cloud.api.ProviderPlanChangeExecutionPlanReference
+	737,  // 951: opl.cloud.api.PlanChangeFundingEvidence.confirmed_charge:type_name -> opl.cloud.api.ConfirmedPlanChangeCharge
+	738,  // 952: opl.cloud.api.PlanChangeFundingEvidence.zero_amount:type_name -> opl.cloud.api.ZeroAmountPlanChangeEvidence
+	196,  // 953: opl.cloud.api.PlanChangeSupplementChargeCommand.context:type_name -> opl.cloud.api.CallContext
+	839,  // 954: opl.cloud.api.PlanChangeSupplementChargeCommand.coverage_start:type_name -> google.protobuf.Timestamp
+	839,  // 955: opl.cloud.api.PlanChangeSupplementChargeCommand.coverage_end:type_name -> google.protobuf.Timestamp
+	196,  // 956: opl.cloud.api.ScheduledPeriodChargeCommand.context:type_name -> opl.cloud.api.CallContext
+	839,  // 957: opl.cloud.api.ScheduledPeriodChargeCommand.period_start:type_name -> google.protobuf.Timestamp
+	839,  // 958: opl.cloud.api.ScheduledPeriodChargeCommand.period_end:type_name -> google.protobuf.Timestamp
+	196,  // 959: opl.cloud.api.PlanChangeFailureRefundCommand.context:type_name -> opl.cloud.api.CallContext
+	376,  // 960: opl.cloud.api.PlanChangeFailureRefundCommand.evidence:type_name -> opl.cloud.api.SupplementalRefundEvidence
+	196,  // 961: opl.cloud.api.SupplementDeletionRefundCommand.context:type_name -> opl.cloud.api.CallContext
+	376,  // 962: opl.cloud.api.SupplementDeletionRefundCommand.evidence:type_name -> opl.cloud.api.SupplementalRefundEvidence
+	196,  // 963: opl.cloud.api.RestorePlanChangeRuntimeCommand.context:type_name -> opl.cloud.api.CallContext
+	675,  // 964: opl.cloud.api.RestorePlanChangeRuntimeCommand.target:type_name -> opl.cloud.api.ResourcePlanSnapshot
+	705,  // 965: opl.cloud.api.PlanChangeRuntimeReadback.runtime:type_name -> opl.cloud.api.RuntimeReadback
+	684,  // 966: opl.cloud.api.PlanChangeRuntimeReadback.resources:type_name -> opl.cloud.api.ResourceReadback
+	1,    // 967: opl.cloud.api.PlanChangeRuntimeReadback.outcome:type_name -> opl.cloud.api.Observation
+	196,  // 968: opl.cloud.api.AppendPlanChangeReceiptRequest.context:type_name -> opl.cloud.api.CallContext
+	93,   // 969: opl.cloud.api.AppendPlanChangeReceiptRequest.kind:type_name -> opl.cloud.api.ReceiptKindEnum
+	375,  // 970: opl.cloud.api.AppendPlanChangeReceiptRequest.evidence:type_name -> opl.cloud.api.PlanChangeEvidence
+	371,  // 971: opl.cloud.api.AppendPlanChangeReceiptRequest.accepted_calculation:type_name -> opl.cloud.api.PlanChangeCalculation
+	196,  // 972: opl.cloud.api.AppendPlanChangeRefundReceiptRequest.context:type_name -> opl.cloud.api.CallContext
+	93,   // 973: opl.cloud.api.AppendPlanChangeRefundReceiptRequest.kind:type_name -> opl.cloud.api.ReceiptKindEnum
+	376,  // 974: opl.cloud.api.AppendPlanChangeRefundReceiptRequest.evidence:type_name -> opl.cloud.api.SupplementalRefundEvidence
+	277,  // 975: opl.cloud.api.AppendPlanChangeRefundReceiptRequest.wallet_readback:type_name -> opl.cloud.api.WalletOperation
+	14,   // 976: opl.cloud.api.ProviderPlanChangeExecutionPlanReference.strategy:type_name -> opl.cloud.api.PlanChangeExecutionStrategy
+	196,  // 977: opl.cloud.api.ReadProviderExecutionPlanRequest.context:type_name -> opl.cloud.api.CallContext
+	748,  // 978: opl.cloud.api.ReadProviderExecutionPlanRequest.reference:type_name -> opl.cloud.api.ProviderPlanChangeExecutionPlanReference
+	748,  // 979: opl.cloud.api.ProviderPlanChangeExecutionPlan.reference:type_name -> opl.cloud.api.ProviderPlanChangeExecutionPlanReference
+	675,  // 980: opl.cloud.api.ProviderPlanChangeExecutionPlan.source:type_name -> opl.cloud.api.ResourcePlanSnapshot
+	675,  // 981: opl.cloud.api.ProviderPlanChangeExecutionPlan.target:type_name -> opl.cloud.api.ResourcePlanSnapshot
+	15,   // 982: opl.cloud.api.ProviderPlanChangeExecutionPlan.storage_action:type_name -> opl.cloud.api.PlanChangeStorageAction
+	839,  // 983: opl.cloud.api.ProviderPlanChangeExecutionPlan.approved_at:type_name -> google.protobuf.Timestamp
+	839,  // 984: opl.cloud.api.WalletOperationObservedEvent.coverage_start:type_name -> google.protobuf.Timestamp
+	839,  // 985: opl.cloud.api.WalletOperationObservedEvent.coverage_end:type_name -> google.protobuf.Timestamp
+	839,  // 986: opl.cloud.api.WorkspaceDeletionConfirmedEvent.deleted_at:type_name -> google.protobuf.Timestamp
+	839,  // 987: opl.cloud.api.TenantAccessRevokedEvent.restore_until:type_name -> google.protobuf.Timestamp
+	839,  // 988: opl.cloud.api.TenantRestoredEvent.restored_at:type_name -> google.protobuf.Timestamp
+	839,  // 989: opl.cloud.api.CatalogPolicyChangedEvent.valid_from:type_name -> google.protobuf.Timestamp
+	839,  // 990: opl.cloud.api.TenantReenabledEvent.enabled_at:type_name -> google.protobuf.Timestamp
+	839,  // 991: opl.cloud.api.PlanChangeStateChangedEvent.applied_at:type_name -> google.protobuf.Timestamp
+	839,  // 992: opl.cloud.api.PeriodObligationChangedEvent.period_start:type_name -> google.protobuf.Timestamp
+	839,  // 993: opl.cloud.api.PeriodObligationChangedEvent.period_end:type_name -> google.protobuf.Timestamp
+	839,  // 994: opl.cloud.api.EventEnvelope.occurred_at:type_name -> google.protobuf.Timestamp
+	752,  // 995: opl.cloud.api.EventEnvelope.package_uploaded:type_name -> opl.cloud.api.PackageUploadedEvent
+	753,  // 996: opl.cloud.api.EventEnvelope.build_artifact_confirmed:type_name -> opl.cloud.api.BuildArtifactConfirmedEvent
+	754,  // 997: opl.cloud.api.EventEnvelope.capability_version_registered:type_name -> opl.cloud.api.CapabilityVersionRegisteredEvent
+	755,  // 998: opl.cloud.api.EventEnvelope.build_failed:type_name -> opl.cloud.api.BuildFailedEvent
+	756,  // 999: opl.cloud.api.EventEnvelope.wallet_operation_observed:type_name -> opl.cloud.api.WalletOperationObservedEvent
+	757,  // 1000: opl.cloud.api.EventEnvelope.resources_observed:type_name -> opl.cloud.api.ResourcesObservedEvent
+	758,  // 1001: opl.cloud.api.EventEnvelope.runtime_readiness_observed:type_name -> opl.cloud.api.RuntimeReadinessObservedEvent
+	759,  // 1002: opl.cloud.api.EventEnvelope.workspace_state_changed:type_name -> opl.cloud.api.WorkspaceStateChangedEvent
+	760,  // 1003: opl.cloud.api.EventEnvelope.workspace_deletion_confirmed:type_name -> opl.cloud.api.WorkspaceDeletionConfirmedEvent
+	761,  // 1004: opl.cloud.api.EventEnvelope.tenant_access_revoked:type_name -> opl.cloud.api.TenantAccessRevokedEvent
+	762,  // 1005: opl.cloud.api.EventEnvelope.tenant_restored:type_name -> opl.cloud.api.TenantRestoredEvent
+	763,  // 1006: opl.cloud.api.EventEnvelope.receipt_recorded:type_name -> opl.cloud.api.ReceiptRecordedEvent
+	764,  // 1007: opl.cloud.api.EventEnvelope.catalog_policy_changed:type_name -> opl.cloud.api.CatalogPolicyChangedEvent
+	765,  // 1008: opl.cloud.api.EventEnvelope.tenant_reenabled:type_name -> opl.cloud.api.TenantReenabledEvent
+	766,  // 1009: opl.cloud.api.EventEnvelope.renewal_settings_changed:type_name -> opl.cloud.api.RenewalSettingsChangedEvent
+	767,  // 1010: opl.cloud.api.EventEnvelope.route_observed:type_name -> opl.cloud.api.RouteObservedEvent
+	768,  // 1011: opl.cloud.api.EventEnvelope.plan_change_state_changed:type_name -> opl.cloud.api.PlanChangeStateChangedEvent
+	769,  // 1012: opl.cloud.api.EventEnvelope.period_obligation_changed:type_name -> opl.cloud.api.PeriodObligationChangedEvent
+	770,  // 1013: opl.cloud.api.DeliverEventRequest.event:type_name -> opl.cloud.api.EventEnvelope
+	192,  // 1014: opl.cloud.api.WorkspaceAccessDecision.verdict:type_name -> opl.cloud.api.WorkspaceAccessVerdict
+	839,  // 1015: opl.cloud.api.WorkspaceTransactionTrend.period_start:type_name -> google.protobuf.Timestamp
+	839,  // 1016: opl.cloud.api.WorkspaceTransactionTrend.period_end:type_name -> google.protobuf.Timestamp
+	775,  // 1017: opl.cloud.api.WorkspaceTransactionTrend.days:type_name -> opl.cloud.api.WorkspaceTransactionTrendDay
+	196,  // 1018: opl.cloud.api.GetWorkspaceTransactionTrendRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	839,  // 1019: opl.cloud.api.TenantTransactionTrend.period_start:type_name -> google.protobuf.Timestamp
+	839,  // 1020: opl.cloud.api.TenantTransactionTrend.period_end:type_name -> google.protobuf.Timestamp
+	775,  // 1021: opl.cloud.api.TenantTransactionTrend.days:type_name -> opl.cloud.api.WorkspaceTransactionTrendDay
+	196,  // 1022: opl.cloud.api.GetTenantTransactionTrendRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1023: opl.cloud.api.GetWorkspaceFinancialReceiptRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	284,  // 1024: opl.cloud.api.WorkspaceFinancialReceipt.receipt:type_name -> opl.cloud.api.Receipt
+	277,  // 1025: opl.cloud.api.WorkspaceFinancialReceipt.wallet_operation:type_name -> opl.cloud.api.WalletOperation
+	263,  // 1026: opl.cloud.api.WorkspaceFinancialReceipt.quote:type_name -> opl.cloud.api.Quote
+	193,  // 1027: opl.cloud.api.PersonalGatewayKey.status:type_name -> opl.cloud.api.PersonalGatewayKeyStatusEnum
+	194,  // 1028: opl.cloud.api.PersonalGatewayKey.kind:type_name -> opl.cloud.api.PersonalGatewayKeyKindEnum
+	839,  // 1029: opl.cloud.api.PersonalGatewayKey.last_used_at:type_name -> google.protobuf.Timestamp
+	839,  // 1030: opl.cloud.api.PersonalGatewayKey.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 1031: opl.cloud.api.PersonalGatewayKey.created_at:type_name -> google.protobuf.Timestamp
+	839,  // 1032: opl.cloud.api.PersonalGatewayKey.updated_at:type_name -> google.protobuf.Timestamp
+	782,  // 1033: opl.cloud.api.PersonalGatewayKeyPage.items:type_name -> opl.cloud.api.PersonalGatewayKey
+	784,  // 1034: opl.cloud.api.PersonalGatewayGroupPage.items:type_name -> opl.cloud.api.PersonalGatewayGroup
+	839,  // 1035: opl.cloud.api.PersonalGatewayKeyUsage.created_at:type_name -> google.protobuf.Timestamp
+	786,  // 1036: opl.cloud.api.PersonalGatewayKeyUsagePage.items:type_name -> opl.cloud.api.PersonalGatewayKeyUsage
+	196,  // 1037: opl.cloud.api.ListPersonalGatewayKeysRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1038: opl.cloud.api.GetPersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1039: opl.cloud.api.ListPersonalGatewayGroupsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1040: opl.cloud.api.ListPersonalGatewayKeyUsageRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1041: opl.cloud.api.GetPersonalGatewayKeyUsageSummaryRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1042: opl.cloud.api.ListPersonalGatewayUsageRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1043: opl.cloud.api.GetPersonalGatewayUsageSummaryRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	838,  // 1044: opl.cloud.api.RuntimeFeaturesResponse.features:type_name -> opl.cloud.api.RuntimeFeaturesResponse.FeaturesEntry
+	795,  // 1045: opl.cloud.api.RuntimeFeaturesResponse.entries:type_name -> opl.cloud.api.RuntimeFeature
+	196,  // 1046: opl.cloud.api.GetRuntimeFeaturesRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	839,  // 1047: opl.cloud.api.OperatorFeatureEntry.last_used_at:type_name -> google.protobuf.Timestamp
+	839,  // 1048: opl.cloud.api.OperatorFeatureEntry.updated_at:type_name -> google.protobuf.Timestamp
+	798,  // 1049: opl.cloud.api.OperatorFeatureListResponse.items:type_name -> opl.cloud.api.OperatorFeatureEntry
+	196,  // 1050: opl.cloud.api.ListOperatorFeaturesRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1051: opl.cloud.api.UpsertOperatorFeatureRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	801,  // 1052: opl.cloud.api.UpsertOperatorFeatureRpcRequest.body:type_name -> opl.cloud.api.OperatorFeatureUpsertRequest
+	196,  // 1053: opl.cloud.api.DeleteOperatorFeatureOverrideRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	839,  // 1054: opl.cloud.api.FeatureUsageEvent.last_used_at:type_name -> google.protobuf.Timestamp
+	196,  // 1055: opl.cloud.api.RecordFeatureUsageBatchRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	804,  // 1056: opl.cloud.api.RecordFeatureUsageBatchRpcRequest.events:type_name -> opl.cloud.api.FeatureUsageEvent
+	196,  // 1057: opl.cloud.api.ListPersonalGatewayUsageMonthsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1058: opl.cloud.api.ExportPersonalGatewayUsageRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1059: opl.cloud.api.ListOperatorUserUsageMonthsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1060: opl.cloud.api.ExportOperatorUserUsageRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	812,  // 1061: opl.cloud.api.PersonalGatewayBalanceHistoryPage.items:type_name -> opl.cloud.api.PersonalGatewayBalanceHistoryEntry
+	196,  // 1062: opl.cloud.api.ListPersonalGatewayBalanceHistoryRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1063: opl.cloud.api.GetPersonalGatewayEndpointRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	782,  // 1064: opl.cloud.api.PersonalGatewayKeySecret.key:type_name -> opl.cloud.api.PersonalGatewayKey
+	818,  // 1065: opl.cloud.api.UpdatePersonalGatewayKeyRequest.ip_whitelist:type_name -> opl.cloud.api.PersonalGatewayKeyStringList
+	818,  // 1066: opl.cloud.api.UpdatePersonalGatewayKeyRequest.ip_blacklist:type_name -> opl.cloud.api.PersonalGatewayKeyStringList
+	839,  // 1067: opl.cloud.api.UpdatePersonalGatewayKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	196,  // 1068: opl.cloud.api.CreatePersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	819,  // 1069: opl.cloud.api.CreatePersonalGatewayKeyRpcRequest.body:type_name -> opl.cloud.api.CreatePersonalGatewayKeyRequest
+	196,  // 1070: opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	820,  // 1071: opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest.body:type_name -> opl.cloud.api.UpdatePersonalGatewayKeyRequest
+	196,  // 1072: opl.cloud.api.RevealPersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1073: opl.cloud.api.RevokePersonalGatewayKeyRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	839,  // 1074: opl.cloud.api.AgentCredential.issued_at:type_name -> google.protobuf.Timestamp
+	839,  // 1075: opl.cloud.api.AgentCredential.expires_at:type_name -> google.protobuf.Timestamp
+	839,  // 1076: opl.cloud.api.AgentCredential.revoked_at:type_name -> google.protobuf.Timestamp
+	196,  // 1077: opl.cloud.api.IssueAgentCredentialRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	825,  // 1078: opl.cloud.api.IssuedAgentCredential.metadata:type_name -> opl.cloud.api.AgentCredential
+	211,  // 1079: opl.cloud.api.ResolvedAgentCredential.session:type_name -> opl.cloud.api.Session
+	825,  // 1080: opl.cloud.api.ResolvedAgentCredential.metadata:type_name -> opl.cloud.api.AgentCredential
+	196,  // 1081: opl.cloud.api.ListAgentCredentialsRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	825,  // 1082: opl.cloud.api.AgentCredentialPage.items:type_name -> opl.cloud.api.AgentCredential
+	196,  // 1083: opl.cloud.api.RevokeAgentCredentialRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	196,  // 1084: opl.cloud.api.GetTenantWalletRpcRequest.context:type_name -> opl.cloud.api.CallContext
+	195,  // 1085: opl.cloud.api.ServerlessCapacityPreflight.stage:type_name -> opl.cloud.api.ServerlessCapacityPreflightStageEnum
+	839,  // 1086: opl.cloud.api.ServerlessCapacityPreflight.observed_at:type_name -> google.protobuf.Timestamp
+	834,  // 1087: opl.cloud.api.ServerlessCapacityPreflight.zones:type_name -> opl.cloud.api.ServerlessCapacityZone
+	839,  // 1088: opl.cloud.api.ServerlessStopSettlement.period_start:type_name -> google.protobuf.Timestamp
+	839,  // 1089: opl.cloud.api.ServerlessStopSettlement.stopped_at:type_name -> google.protobuf.Timestamp
+	377,  // 1090: opl.cloud.api.TenantProductService.GetLoginContext:input_type -> opl.cloud.api.GetLoginContextRpcRequest
+	378,  // 1091: opl.cloud.api.TenantProductService.Login:input_type -> opl.cloud.api.LoginRpcRequest
+	379,  // 1092: opl.cloud.api.TenantProductService.GetSession:input_type -> opl.cloud.api.GetSessionRpcRequest
+	380,  // 1093: opl.cloud.api.TenantProductService.Logout:input_type -> opl.cloud.api.LogoutRpcRequest
+	381,  // 1094: opl.cloud.api.TenantProductService.BeginPasskeyLogin:input_type -> opl.cloud.api.BeginPasskeyLoginRpcRequest
+	382,  // 1095: opl.cloud.api.TenantProductService.FinishPasskeyLogin:input_type -> opl.cloud.api.FinishPasskeyLoginRpcRequest
+	383,  // 1096: opl.cloud.api.TenantProductService.ListPasskeys:input_type -> opl.cloud.api.ListPasskeysRpcRequest
+	384,  // 1097: opl.cloud.api.TenantProductService.BeginPasskeyRegistration:input_type -> opl.cloud.api.BeginPasskeyRegistrationRpcRequest
+	385,  // 1098: opl.cloud.api.TenantProductService.FinishPasskeyRegistration:input_type -> opl.cloud.api.FinishPasskeyRegistrationRpcRequest
+	386,  // 1099: opl.cloud.api.TenantProductService.DeletePasskey:input_type -> opl.cloud.api.DeletePasskeyRpcRequest
+	387,  // 1100: opl.cloud.api.TenantProductService.GetNotificationEmail:input_type -> opl.cloud.api.GetNotificationEmailRpcRequest
+	388,  // 1101: opl.cloud.api.TenantProductService.StartNotificationEmailVerification:input_type -> opl.cloud.api.StartNotificationEmailVerificationRpcRequest
+	389,  // 1102: opl.cloud.api.TenantProductService.ConfirmNotificationEmailVerification:input_type -> opl.cloud.api.ConfirmNotificationEmailVerificationRpcRequest
+	390,  // 1103: opl.cloud.api.TenantProductService.DeleteNotificationEmail:input_type -> opl.cloud.api.DeleteNotificationEmailRpcRequest
+	826,  // 1104: opl.cloud.api.TenantProductService.IssueAgentCredential:input_type -> opl.cloud.api.IssueAgentCredentialRpcRequest
+	828,  // 1105: opl.cloud.api.TenantProductService.ResolveAgentCredential:input_type -> opl.cloud.api.ResolveAgentCredentialRequest
+	830,  // 1106: opl.cloud.api.TenantProductService.ListAgentCredentials:input_type -> opl.cloud.api.ListAgentCredentialsRpcRequest
+	832,  // 1107: opl.cloud.api.TenantProductService.RevokeAgentCredential:input_type -> opl.cloud.api.RevokeAgentCredentialRpcRequest
+	391,  // 1108: opl.cloud.api.TenantProductService.GetTenant:input_type -> opl.cloud.api.GetTenantRpcRequest
+	392,  // 1109: opl.cloud.api.TenantProductService.ListMembers:input_type -> opl.cloud.api.ListMembersRpcRequest
+	393,  // 1110: opl.cloud.api.TenantProductService.ListInvitations:input_type -> opl.cloud.api.ListInvitationsRpcRequest
+	394,  // 1111: opl.cloud.api.TenantProductService.InviteMember:input_type -> opl.cloud.api.InviteMemberRpcRequest
+	395,  // 1112: opl.cloud.api.TenantProductService.AcceptInvitation:input_type -> opl.cloud.api.AcceptInvitationRpcRequest
+	396,  // 1113: opl.cloud.api.TenantProductService.RevokeInvitation:input_type -> opl.cloud.api.RevokeInvitationRpcRequest
+	397,  // 1114: opl.cloud.api.TenantProductService.UpdateMemberRole:input_type -> opl.cloud.api.UpdateMemberRoleRpcRequest
+	398,  // 1115: opl.cloud.api.TenantProductService.RemoveMember:input_type -> opl.cloud.api.RemoveMemberRpcRequest
+	464,  // 1116: opl.cloud.api.TenantProductService.ListTenants:input_type -> opl.cloud.api.ListTenantsRpcRequest
+	576,  // 1117: opl.cloud.api.TenantProductService.CreateTenant:input_type -> opl.cloud.api.CreateTenantRpcRequest
+	580,  // 1118: opl.cloud.api.TenantProductService.GetAdminTenant:input_type -> opl.cloud.api.GetAdminTenantRpcRequest
+	581,  // 1119: opl.cloud.api.TenantProductService.DeleteTenant:input_type -> opl.cloud.api.DeleteTenantRpcRequest
+	582,  // 1120: opl.cloud.api.TenantProductService.BindTenantWallet:input_type -> opl.cloud.api.BindTenantWalletRpcRequest
+	583,  // 1121: opl.cloud.api.TenantProductService.SuspendTenant:input_type -> opl.cloud.api.SuspendTenantRpcRequest
+	584,  // 1122: opl.cloud.api.TenantProductService.RestoreTenant:input_type -> opl.cloud.api.RestoreTenantRpcRequest
+	585,  // 1123: opl.cloud.api.TenantProductService.GetTenantAssetCustody:input_type -> opl.cloud.api.GetTenantAssetCustodyRpcRequest
+	588,  // 1124: opl.cloud.api.TenantProductService.ListAuditEvents:input_type -> opl.cloud.api.ListAuditEventsRpcRequest
+	617,  // 1125: opl.cloud.api.TenantProductService.ReenableTenant:input_type -> opl.cloud.api.ReenableTenantRpcRequest
+	618,  // 1126: opl.cloud.api.TenantProductService.GetTenantLifecycleOperation:input_type -> opl.cloud.api.GetTenantLifecycleOperationRpcRequest
+	466,  // 1127: opl.cloud.api.TenantProductService.SetWorkspacePurchaseEligibility:input_type -> opl.cloud.api.SetWorkspacePurchaseEligibilityRpcRequest
+	470,  // 1128: opl.cloud.api.TenantProductService.ListWorkspacePurchaseEligibility:input_type -> opl.cloud.api.ListWorkspacePurchaseEligibilityRpcRequest
+	473,  // 1129: opl.cloud.api.TenantProductService.IssueServiceGrant:input_type -> opl.cloud.api.IssueServiceGrantRpcRequest
+	475,  // 1130: opl.cloud.api.TenantProductService.GetServiceGrantJWKS:input_type -> opl.cloud.api.GetServiceGrantJWKSRpcRequest
+	478,  // 1131: opl.cloud.api.TenantProductService.GetOIDCMetadata:input_type -> opl.cloud.api.GetOIDCMetadataRpcRequest
+	480,  // 1132: opl.cloud.api.TenantProductService.GetOIDCJWKS:input_type -> opl.cloud.api.GetOIDCJWKSRpcRequest
+	483,  // 1133: opl.cloud.api.TenantProductService.AuthorizeOIDCRequest:input_type -> opl.cloud.api.AuthorizeOIDCRequestRpcRequest
+	485,  // 1134: opl.cloud.api.TenantProductService.ExchangeOIDCCode:input_type -> opl.cloud.api.ExchangeOIDCCodeRpcRequest
+	487,  // 1135: opl.cloud.api.TenantProductService.GetOIDCUserInfo:input_type -> opl.cloud.api.GetOIDCUserInfoRpcRequest
+	491,  // 1136: opl.cloud.api.TenantProductService.UpsertClientPushDevice:input_type -> opl.cloud.api.UpsertClientPushDeviceRpcRequest
+	492,  // 1137: opl.cloud.api.TenantProductService.DeleteClientPushDevice:input_type -> opl.cloud.api.DeleteClientPushDeviceRpcRequest
+	493,  // 1138: opl.cloud.api.TenantProductService.ListOIDCPushDevices:input_type -> opl.cloud.api.ListOIDCPushDevicesRpcRequest
+	496,  // 1139: opl.cloud.api.TenantProductService.SetServiceEntitlement:input_type -> opl.cloud.api.SetServiceEntitlementRpcRequest
+	498,  // 1140: opl.cloud.api.TenantProductService.ListServiceEntitlements:input_type -> opl.cloud.api.ListServiceEntitlementsRpcRequest
+	538,  // 1141: opl.cloud.api.TenantProductService.ListOperatorAccounts:input_type -> opl.cloud.api.ListOperatorAccountsRpcRequest
+	545,  // 1142: opl.cloud.api.TenantProductService.SetAccountClassification:input_type -> opl.cloud.api.SetAccountClassificationRpcRequest
+	548,  // 1143: opl.cloud.api.TenantProductService.BatchSetAccountClassifications:input_type -> opl.cloud.api.BatchSetAccountClassificationsRpcRequest
+	551,  // 1144: opl.cloud.api.TenantProductService.EnrollGatewayAccount:input_type -> opl.cloud.api.EnrollGatewayAccountRpcRequest
+	536,  // 1145: opl.cloud.api.TenantProductService.SetPlatformAdmin:input_type -> opl.cloud.api.SetPlatformAdminRpcRequest
+	556,  // 1146: opl.cloud.api.TenantProductService.SetLinkRelayEntitlement:input_type -> opl.cloud.api.SetLinkRelayEntitlementRpcRequest
+	559,  // 1147: opl.cloud.api.TenantProductService.SeedActiveGatewayLinkRelayEntitlements:input_type -> opl.cloud.api.SeedActiveGatewayLinkRelayEntitlementsRpcRequest
+	561,  // 1148: opl.cloud.api.TenantProductService.ReadCallerLinkRelayEntitlement:input_type -> opl.cloud.api.ReadCallerLinkRelayEntitlementRpcRequest
+	565,  // 1149: opl.cloud.api.TenantProductService.SetPackageEntitlement:input_type -> opl.cloud.api.SetPackageEntitlementRpcRequest
+	567,  // 1150: opl.cloud.api.TenantProductService.ListCallerPackageEntitlements:input_type -> opl.cloud.api.ListCallerPackageEntitlementsRpcRequest
+	569,  // 1151: opl.cloud.api.TenantProductService.ListCallerServiceEntitlements:input_type -> opl.cloud.api.ListCallerServiceEntitlementsRpcRequest
+	571,  // 1152: opl.cloud.api.TenantProductService.ListAnnouncements:input_type -> opl.cloud.api.ListAnnouncementsRpcRequest
+	572,  // 1153: opl.cloud.api.TenantProductService.MarkAnnouncementRead:input_type -> opl.cloud.api.MarkAnnouncementReadRpcRequest
+	571,  // 1154: opl.cloud.api.TenantProductService.ListOperatorAnnouncements:input_type -> opl.cloud.api.ListAnnouncementsRpcRequest
+	574,  // 1155: opl.cloud.api.TenantProductService.PublishAnnouncement:input_type -> opl.cloud.api.PublishAnnouncementRpcRequest
+	575,  // 1156: opl.cloud.api.TenantProductService.WithdrawAnnouncement:input_type -> opl.cloud.api.WithdrawAnnouncementRpcRequest
+	578,  // 1157: opl.cloud.api.TenantProductService.ProvisionOperatorAccount:input_type -> opl.cloud.api.ProvisionOperatorAccountRpcRequest
+	508,  // 1158: opl.cloud.api.TenantProductService.ListServiceCatalog:input_type -> opl.cloud.api.ListServiceCatalogRpcRequest
+	511,  // 1159: opl.cloud.api.TenantProductService.UpsertServiceCatalogEntry:input_type -> opl.cloud.api.UpsertServiceCatalogEntryRpcRequest
+	520,  // 1160: opl.cloud.api.TenantProductService.DeleteServiceCatalogEntry:input_type -> opl.cloud.api.DeleteServiceCatalogEntryRpcRequest
+	514,  // 1161: opl.cloud.api.TenantProductService.GetOperatorServicesUsageSummary:input_type -> opl.cloud.api.GetOperatorServicesUsageSummaryRpcRequest
+	517,  // 1162: opl.cloud.api.TenantProductService.ListOperatorServiceUsageUsers:input_type -> opl.cloud.api.ListOperatorServiceUsageUsersRpcRequest
+	523,  // 1163: opl.cloud.api.TenantProductService.ListOIDCClients:input_type -> opl.cloud.api.ListOIDCClientsRpcRequest
+	526,  // 1164: opl.cloud.api.TenantProductService.UpsertOIDCClient:input_type -> opl.cloud.api.UpsertOIDCClientRpcRequest
+	503,  // 1165: opl.cloud.api.TenantProductService.RotateServiceTelemetryToken:input_type -> opl.cloud.api.RotateServiceTelemetryTokenRpcRequest
+	506,  // 1166: opl.cloud.api.TenantProductService.IngestCompanionServiceUsageReport:input_type -> opl.cloud.api.IngestCompanionServiceUsageReportRpcRequest
+	529,  // 1167: opl.cloud.api.TenantProductService.RotateOIDCClientSecret:input_type -> opl.cloud.api.RotateOIDCClientSecretRpcRequest
+	531,  // 1168: opl.cloud.api.TenantProductService.DeleteOIDCClient:input_type -> opl.cloud.api.DeleteOIDCClientRpcRequest
+	533,  // 1169: opl.cloud.api.TenantProductService.RegisterOIDCClient:input_type -> opl.cloud.api.RegisterOIDCClientRpcRequest
+	797,  // 1170: opl.cloud.api.TenantProductService.GetRuntimeFeatures:input_type -> opl.cloud.api.GetRuntimeFeaturesRpcRequest
+	800,  // 1171: opl.cloud.api.TenantProductService.ListOperatorFeatures:input_type -> opl.cloud.api.ListOperatorFeaturesRpcRequest
+	802,  // 1172: opl.cloud.api.TenantProductService.UpsertOperatorFeature:input_type -> opl.cloud.api.UpsertOperatorFeatureRpcRequest
+	803,  // 1173: opl.cloud.api.TenantProductService.DeleteOperatorFeatureOverride:input_type -> opl.cloud.api.DeleteOperatorFeatureOverrideRpcRequest
+	805,  // 1174: opl.cloud.api.TenantProductService.RecordFeatureUsageBatch:input_type -> opl.cloud.api.RecordFeatureUsageBatchRpcRequest
+	399,  // 1175: opl.cloud.api.CapabilityProductService.ListNamespaces:input_type -> opl.cloud.api.ListNamespacesRpcRequest
+	400,  // 1176: opl.cloud.api.CapabilityProductService.CreateNamespace:input_type -> opl.cloud.api.CreateNamespaceRpcRequest
+	401,  // 1177: opl.cloud.api.CapabilityProductService.UpdateNamespace:input_type -> opl.cloud.api.UpdateNamespaceRpcRequest
+	402,  // 1178: opl.cloud.api.CapabilityProductService.ArchiveNamespace:input_type -> opl.cloud.api.ArchiveNamespaceRpcRequest
+	403,  // 1179: opl.cloud.api.CapabilityProductService.ListPackages:input_type -> opl.cloud.api.ListPackagesRpcRequest
+	404,  // 1180: opl.cloud.api.CapabilityProductService.CreatePackage:input_type -> opl.cloud.api.CreatePackageRpcRequest
+	405,  // 1181: opl.cloud.api.CapabilityProductService.GetPackage:input_type -> opl.cloud.api.GetPackageRpcRequest
+	406,  // 1182: opl.cloud.api.CapabilityProductService.UpdatePackage:input_type -> opl.cloud.api.UpdatePackageRpcRequest
+	407,  // 1183: opl.cloud.api.CapabilityProductService.ArchivePackage:input_type -> opl.cloud.api.ArchivePackageRpcRequest
+	408,  // 1184: opl.cloud.api.CapabilityProductService.CreateUpload:input_type -> opl.cloud.api.CreateUploadRpcRequest
+	409,  // 1185: opl.cloud.api.CapabilityProductService.GetUpload:input_type -> opl.cloud.api.GetUploadRpcRequest
+	410,  // 1186: opl.cloud.api.CapabilityProductService.CreateUploadPart:input_type -> opl.cloud.api.CreateUploadPartRpcRequest
+	411,  // 1187: opl.cloud.api.CapabilityProductService.CompleteUpload:input_type -> opl.cloud.api.CompleteUploadRpcRequest
+	412,  // 1188: opl.cloud.api.CapabilityProductService.ListPackageVersions:input_type -> opl.cloud.api.ListPackageVersionsRpcRequest
+	413,  // 1189: opl.cloud.api.CapabilityProductService.GetPackageVersion:input_type -> opl.cloud.api.GetPackageVersionRpcRequest
+	419,  // 1190: opl.cloud.api.CapabilityProductService.ListCapabilityVersions:input_type -> opl.cloud.api.ListCapabilityVersionsRpcRequest
+	420,  // 1191: opl.cloud.api.CapabilityProductService.GetCapabilityVersion:input_type -> opl.cloud.api.GetCapabilityVersionRpcRequest
+	421,  // 1192: opl.cloud.api.CapabilityProductService.DeleteCapabilityVersion:input_type -> opl.cloud.api.DeleteCapabilityVersionRpcRequest
+	422,  // 1193: opl.cloud.api.CapabilityProductService.PublishOfficialPackage:input_type -> opl.cloud.api.PublishOfficialPackageRpcRequest
+	593,  // 1194: opl.cloud.api.CapabilityProductService.ListWebuiVersions:input_type -> opl.cloud.api.ListWebuiVersionsRpcRequest
+	599,  // 1195: opl.cloud.api.CapabilityProductService.RegisterWebuiVersion:input_type -> opl.cloud.api.RegisterWebuiVersionRpcRequest
+	600,  // 1196: opl.cloud.api.CapabilityProductService.SetWebuiVersionStatus:input_type -> opl.cloud.api.SetWebuiVersionStatusRpcRequest
+	614,  // 1197: opl.cloud.api.CapabilityProductService.ListPublisherNamespaces:input_type -> opl.cloud.api.ListPublisherNamespacesRpcRequest
+	615,  // 1198: opl.cloud.api.CapabilityProductService.CreatePublisherNamespace:input_type -> opl.cloud.api.CreatePublisherNamespaceRpcRequest
+	616,  // 1199: opl.cloud.api.CapabilityProductService.RevokePublisherNamespace:input_type -> opl.cloud.api.RevokePublisherNamespaceRpcRequest
+	592,  // 1200: opl.cloud.api.RuntimeControlProductService.ListRuntimeVersions:input_type -> opl.cloud.api.ListRuntimeVersionsRpcRequest
+	612,  // 1201: opl.cloud.api.RuntimeControlProductService.GetBuildRuntimePolicy:input_type -> opl.cloud.api.GetBuildRuntimePolicyRpcRequest
+	613,  // 1202: opl.cloud.api.RuntimeControlProductService.SetBuildRuntimePolicy:input_type -> opl.cloud.api.SetBuildRuntimePolicyRpcRequest
+	597,  // 1203: opl.cloud.api.RuntimeControlProductService.RegisterRuntimeVersion:input_type -> opl.cloud.api.RegisterRuntimeVersionRpcRequest
+	598,  // 1204: opl.cloud.api.RuntimeControlProductService.SetRuntimeVersionStatus:input_type -> opl.cloud.api.SetRuntimeVersionStatusRpcRequest
+	414,  // 1205: opl.cloud.api.BuildProductService.CreateBuild:input_type -> opl.cloud.api.CreateBuildRpcRequest
+	415,  // 1206: opl.cloud.api.BuildProductService.ListBuilds:input_type -> opl.cloud.api.ListBuildsRpcRequest
+	416,  // 1207: opl.cloud.api.BuildProductService.GetBuild:input_type -> opl.cloud.api.GetBuildRpcRequest
+	417,  // 1208: opl.cloud.api.BuildProductService.ListBuildLogs:input_type -> opl.cloud.api.ListBuildLogsRpcRequest
+	418,  // 1209: opl.cloud.api.BuildProductService.RetryBuild:input_type -> opl.cloud.api.RetryBuildRpcRequest
+	423,  // 1210: opl.cloud.api.ResourceCatalogProductService.CreateQuote:input_type -> opl.cloud.api.CreateQuoteRpcRequest
+	424,  // 1211: opl.cloud.api.ResourceCatalogProductService.GetQuote:input_type -> opl.cloud.api.GetQuoteRpcRequest
+	594,  // 1212: opl.cloud.api.ResourceCatalogProductService.ListComputePlans:input_type -> opl.cloud.api.ListComputePlansRpcRequest
+	595,  // 1213: opl.cloud.api.ResourceCatalogProductService.ListStoragePlans:input_type -> opl.cloud.api.ListStoragePlansRpcRequest
+	601,  // 1214: opl.cloud.api.ResourceCatalogProductService.CreateComputePlan:input_type -> opl.cloud.api.CreateComputePlanRpcRequest
+	602,  // 1215: opl.cloud.api.ResourceCatalogProductService.SetComputePlanAvailability:input_type -> opl.cloud.api.SetComputePlanAvailabilityRpcRequest
+	603,  // 1216: opl.cloud.api.ResourceCatalogProductService.CreateStoragePlan:input_type -> opl.cloud.api.CreateStoragePlanRpcRequest
+	604,  // 1217: opl.cloud.api.ResourceCatalogProductService.SetStoragePlanAvailability:input_type -> opl.cloud.api.SetStoragePlanAvailabilityRpcRequest
+	605,  // 1218: opl.cloud.api.ResourceCatalogProductService.ListPricePolicyVersions:input_type -> opl.cloud.api.ListPricePolicyVersionsRpcRequest
+	606,  // 1219: opl.cloud.api.ResourceCatalogProductService.CreatePricePolicyVersion:input_type -> opl.cloud.api.CreatePricePolicyVersionRpcRequest
+	607,  // 1220: opl.cloud.api.ResourceCatalogProductService.ListRefundPolicyVersions:input_type -> opl.cloud.api.ListRefundPolicyVersionsRpcRequest
+	608,  // 1221: opl.cloud.api.ResourceCatalogProductService.CreateRefundPolicyVersion:input_type -> opl.cloud.api.CreateRefundPolicyVersionRpcRequest
+	609,  // 1222: opl.cloud.api.ResourceCatalogProductService.ListRetentionPolicyVersions:input_type -> opl.cloud.api.ListRetentionPolicyVersionsRpcRequest
+	610,  // 1223: opl.cloud.api.ResourceCatalogProductService.CreateRetentionPolicyVersion:input_type -> opl.cloud.api.CreateRetentionPolicyVersionRpcRequest
+	425,  // 1224: opl.cloud.api.WorkspaceProductService.CreateWorkspace:input_type -> opl.cloud.api.CreateWorkspaceRpcRequest
+	426,  // 1225: opl.cloud.api.WorkspaceProductService.ListWorkspaces:input_type -> opl.cloud.api.ListWorkspacesRpcRequest
+	427,  // 1226: opl.cloud.api.WorkspaceProductService.ListOperatorWorkspaces:input_type -> opl.cloud.api.ListOperatorWorkspacesRpcRequest
+	428,  // 1227: opl.cloud.api.WorkspaceProductService.GetWorkspace:input_type -> opl.cloud.api.GetWorkspaceRpcRequest
+	429,  // 1228: opl.cloud.api.WorkspaceProductService.GetOperatorWorkspace:input_type -> opl.cloud.api.GetOperatorWorkspaceRpcRequest
+	430,  // 1229: opl.cloud.api.WorkspaceProductService.DeleteWorkspace:input_type -> opl.cloud.api.DeleteWorkspaceRpcRequest
+	432,  // 1230: opl.cloud.api.WorkspaceProductService.GetWorkspaceModels:input_type -> opl.cloud.api.GetWorkspaceModelsRpcRequest
+	433,  // 1231: opl.cloud.api.WorkspaceProductService.UpdateWorkspaceModels:input_type -> opl.cloud.api.UpdateWorkspaceModelsRpcRequest
+	438,  // 1232: opl.cloud.api.WorkspaceProductService.ResizeWorkspace:input_type -> opl.cloud.api.ResizeWorkspaceRpcRequest
+	439,  // 1233: opl.cloud.api.WorkspaceProductService.RenewWorkspace:input_type -> opl.cloud.api.RenewWorkspaceRpcRequest
+	448,  // 1234: opl.cloud.api.WorkspaceProductService.ReviveWorkspace:input_type -> opl.cloud.api.ReviveWorkspaceRpcRequest
+	449,  // 1235: opl.cloud.api.WorkspaceProductService.GetSubscription:input_type -> opl.cloud.api.GetSubscriptionRpcRequest
+	450,  // 1236: opl.cloud.api.WorkspaceProductService.GetWorkspaceDeletion:input_type -> opl.cloud.api.GetWorkspaceDeletionRpcRequest
+	453,  // 1237: opl.cloud.api.WorkspaceProductService.GetOperation:input_type -> opl.cloud.api.GetOperationRpcRequest
+	586,  // 1238: opl.cloud.api.WorkspaceProductService.ListAdminOperations:input_type -> opl.cloud.api.ListAdminOperationsRpcRequest
+	587,  // 1239: opl.cloud.api.WorkspaceProductService.ReconcileOperation:input_type -> opl.cloud.api.ReconcileOperationRpcRequest
+	611,  // 1240: opl.cloud.api.WorkspaceProductService.AdoptWorkspace:input_type -> opl.cloud.api.AdoptWorkspaceRpcRequest
+	619,  // 1241: opl.cloud.api.WorkspaceProductService.UpdateRenewalSettings:input_type -> opl.cloud.api.UpdateRenewalSettingsRpcRequest
+	620,  // 1242: opl.cloud.api.WorkspaceProductService.RevealWorkspaceApplicationCredentials:input_type -> opl.cloud.api.RevealWorkspaceApplicationCredentialsRpcRequest
+	621,  // 1243: opl.cloud.api.WorkspaceProductService.ListPlanChanges:input_type -> opl.cloud.api.ListPlanChangesRpcRequest
+	622,  // 1244: opl.cloud.api.WorkspaceProductService.GetPlanChange:input_type -> opl.cloud.api.GetPlanChangeRpcRequest
+	623,  // 1245: opl.cloud.api.WorkspaceProductService.CancelPlanChange:input_type -> opl.cloud.api.CancelPlanChangeRpcRequest
+	441,  // 1246: opl.cloud.api.WorkspaceProductService.StopWorkspace:input_type -> opl.cloud.api.StopWorkspaceRpcRequest
+	442,  // 1247: opl.cloud.api.WorkspaceProductService.StartWorkspace:input_type -> opl.cloud.api.StartWorkspaceRpcRequest
+	444,  // 1248: opl.cloud.api.WorkspaceProductService.ArchiveWorkspace:input_type -> opl.cloud.api.ArchiveWorkspaceRpcRequest
+	445,  // 1249: opl.cloud.api.WorkspaceProductService.RestoreWorkspace:input_type -> opl.cloud.api.RestoreWorkspaceRpcRequest
+	446,  // 1250: opl.cloud.api.WorkspaceProductService.GetArchiveDownloadLink:input_type -> opl.cloud.api.GetArchiveDownloadLinkRpcRequest
+	434,  // 1251: opl.cloud.api.ServeProductService.ListDeployments:input_type -> opl.cloud.api.ListDeploymentsRpcRequest
+	434,  // 1252: opl.cloud.api.ServeProductService.ListOperatorDeployments:input_type -> opl.cloud.api.ListDeploymentsRpcRequest
+	435,  // 1253: opl.cloud.api.ServeProductService.GetDeployment:input_type -> opl.cloud.api.GetDeploymentRpcRequest
+	436,  // 1254: opl.cloud.api.ServeProductService.UpdateWorkspaceVersion:input_type -> opl.cloud.api.UpdateWorkspaceVersionRpcRequest
+	437,  // 1255: opl.cloud.api.ServeProductService.RollbackWorkspace:input_type -> opl.cloud.api.RollbackWorkspaceRpcRequest
+	431,  // 1256: opl.cloud.api.ServeProductService.GetWorkspaceAccess:input_type -> opl.cloud.api.GetWorkspaceAccessRpcRequest
+	431,  // 1257: opl.cloud.api.ServeProductService.GetOperatorWorkspaceAccess:input_type -> opl.cloud.api.GetWorkspaceAccessRpcRequest
+	788,  // 1258: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeys:input_type -> opl.cloud.api.ListPersonalGatewayKeysRpcRequest
+	789,  // 1259: opl.cloud.api.GatewayProductService.GetPersonalGatewayKey:input_type -> opl.cloud.api.GetPersonalGatewayKeyRpcRequest
+	790,  // 1260: opl.cloud.api.GatewayProductService.ListPersonalGatewayGroups:input_type -> opl.cloud.api.ListPersonalGatewayGroupsRpcRequest
+	791,  // 1261: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeyUsage:input_type -> opl.cloud.api.ListPersonalGatewayKeyUsageRpcRequest
+	792,  // 1262: opl.cloud.api.GatewayProductService.GetPersonalGatewayKeyUsageSummary:input_type -> opl.cloud.api.GetPersonalGatewayKeyUsageSummaryRpcRequest
+	793,  // 1263: opl.cloud.api.GatewayProductService.ListPersonalGatewayUsage:input_type -> opl.cloud.api.ListPersonalGatewayUsageRpcRequest
+	794,  // 1264: opl.cloud.api.GatewayProductService.GetPersonalGatewayUsageSummary:input_type -> opl.cloud.api.GetPersonalGatewayUsageSummaryRpcRequest
+	814,  // 1265: opl.cloud.api.GatewayProductService.ListPersonalGatewayBalanceHistory:input_type -> opl.cloud.api.ListPersonalGatewayBalanceHistoryRpcRequest
+	815,  // 1266: opl.cloud.api.GatewayProductService.GetPersonalGatewayEndpoint:input_type -> opl.cloud.api.GetPersonalGatewayEndpointRpcRequest
+	821,  // 1267: opl.cloud.api.GatewayProductService.CreatePersonalGatewayKey:input_type -> opl.cloud.api.CreatePersonalGatewayKeyRpcRequest
+	822,  // 1268: opl.cloud.api.GatewayProductService.UpdatePersonalGatewayKey:input_type -> opl.cloud.api.UpdatePersonalGatewayKeyRpcRequest
+	823,  // 1269: opl.cloud.api.GatewayProductService.RevealPersonalGatewayKey:input_type -> opl.cloud.api.RevealPersonalGatewayKeyRpcRequest
+	824,  // 1270: opl.cloud.api.GatewayProductService.RevokePersonalGatewayKey:input_type -> opl.cloud.api.RevokePersonalGatewayKeyRpcRequest
+	806,  // 1271: opl.cloud.api.GatewayProductService.ListPersonalGatewayUsageMonths:input_type -> opl.cloud.api.ListPersonalGatewayUsageMonthsRpcRequest
+	808,  // 1272: opl.cloud.api.GatewayProductService.ExportPersonalGatewayUsage:input_type -> opl.cloud.api.ExportPersonalGatewayUsageRpcRequest
+	810,  // 1273: opl.cloud.api.GatewayProductService.ListOperatorUserUsageMonths:input_type -> opl.cloud.api.ListOperatorUserUsageMonthsRpcRequest
+	811,  // 1274: opl.cloud.api.GatewayProductService.ExportOperatorUserUsage:input_type -> opl.cloud.api.ExportOperatorUserUsageRpcRequest
+	451,  // 1275: opl.cloud.api.GatewayProductService.ListWorkspaceTransactions:input_type -> opl.cloud.api.ListWorkspaceTransactionsRpcRequest
+	777,  // 1276: opl.cloud.api.GatewayProductService.GetWorkspaceTransactionTrend:input_type -> opl.cloud.api.GetWorkspaceTransactionTrendRpcRequest
+	452,  // 1277: opl.cloud.api.GatewayProductService.ListTenantTransactions:input_type -> opl.cloud.api.ListTenantTransactionsRpcRequest
+	779,  // 1278: opl.cloud.api.GatewayProductService.GetTenantTransactionTrend:input_type -> opl.cloud.api.GetTenantTransactionTrendRpcRequest
+	454,  // 1279: opl.cloud.api.GatewayProductService.GetWallet:input_type -> opl.cloud.api.GetWalletRpcRequest
+	833,  // 1280: opl.cloud.api.GatewayProductService.GetTenantWallet:input_type -> opl.cloud.api.GetTenantWalletRpcRequest
+	455,  // 1281: opl.cloud.api.GatewayProductService.ListUsage:input_type -> opl.cloud.api.ListUsageRpcRequest
+	456,  // 1282: opl.cloud.api.GatewayProductService.GetUsageSummary:input_type -> opl.cloud.api.GetUsageSummaryRpcRequest
+	457,  // 1283: opl.cloud.api.GatewayProductService.ListGatewayKeys:input_type -> opl.cloud.api.ListGatewayKeysRpcRequest
+	458,  // 1284: opl.cloud.api.GatewayProductService.CreateGatewayKey:input_type -> opl.cloud.api.CreateGatewayKeyRpcRequest
+	459,  // 1285: opl.cloud.api.GatewayProductService.RevealGatewayKey:input_type -> opl.cloud.api.RevealGatewayKeyRpcRequest
+	460,  // 1286: opl.cloud.api.GatewayProductService.RevokeGatewayKey:input_type -> opl.cloud.api.RevokeGatewayKeyRpcRequest
+	461,  // 1287: opl.cloud.api.GatewayProductService.ListRechargeRecords:input_type -> opl.cloud.api.ListRechargeRecordsRpcRequest
+	463,  // 1288: opl.cloud.api.GatewayProductService.AdjustTenantWallet:input_type -> opl.cloud.api.AdjustTenantWalletRpcRequest
+	596,  // 1289: opl.cloud.api.GatewayProductService.ListModels:input_type -> opl.cloud.api.ListModelsRpcRequest
+	780,  // 1290: opl.cloud.api.LedgerProductService.GetWorkspaceFinancialReceipt:input_type -> opl.cloud.api.GetWorkspaceFinancialReceiptRpcRequest
+	589,  // 1291: opl.cloud.api.LedgerProductService.ListReceipts:input_type -> opl.cloud.api.ListReceiptsRpcRequest
+	590,  // 1292: opl.cloud.api.LedgerProductService.GetReceipt:input_type -> opl.cloud.api.GetReceiptRpcRequest
+	591,  // 1293: opl.cloud.api.LedgerProductService.ListQualifications:input_type -> opl.cloud.api.ListQualificationsRpcRequest
+	635,  // 1294: opl.cloud.api.ClaimUsageReadback.ReadClaimUsage:input_type -> opl.cloud.api.ReadClaimUsageRequest
+	626,  // 1295: opl.cloud.api.CapabilityCoordination.ResolveBuildInput:input_type -> opl.cloud.api.BuildInputRequest
+	637,  // 1296: opl.cloud.api.CapabilityCoordination.ResolvePublisherContract:input_type -> opl.cloud.api.ResolvePublisherContractRequest
+	629,  // 1297: opl.cloud.api.CapabilityCoordination.AcquireReference:input_type -> opl.cloud.api.ReferenceClaimRequest
+	631,  // 1298: opl.cloud.api.CapabilityCoordination.BindReference:input_type -> opl.cloud.api.BindReferenceRequest
+	633,  // 1299: opl.cloud.api.CapabilityCoordination.ReleaseReference:input_type -> opl.cloud.api.ReleaseReferenceRequest
+	639,  // 1300: opl.cloud.api.BuildCoordination.ReadArtifact:input_type -> opl.cloud.api.ReadBuildArtifactRequest
+	624,  // 1301: opl.cloud.api.OwnerOperations.Read:input_type -> opl.cloud.api.OwnerOperationRequest
+	587,  // 1302: opl.cloud.api.OwnerOperations.Reconcile:input_type -> opl.cloud.api.ReconcileOperationRpcRequest
+	650,  // 1303: opl.cloud.api.OwnerCommitReadback.ReadOwnerCommit:input_type -> opl.cloud.api.ReadOwnerCommitRequest
+	651,  // 1304: opl.cloud.api.WorkspaceAuthorizationReadback.ReadRenewalConsent:input_type -> opl.cloud.api.ReadRenewalConsentRequest
+	645,  // 1305: opl.cloud.api.CloudIdentityAuthorization.AuthorizeAction:input_type -> opl.cloud.api.AuthorizationRequest
+	647,  // 1306: opl.cloud.api.CloudIdentityAuthorization.GetAuthorizationContext:input_type -> opl.cloud.api.GetAuthorizationContextRequest
+	648,  // 1307: opl.cloud.api.CloudIdentityAuthorization.IssueAcceptedOperationGrant:input_type -> opl.cloud.api.AcceptedOperationGrantRequest
+	468,  // 1308: opl.cloud.api.CloudIdentityAuthorization.ReadWorkspacePurchaseEligibility:input_type -> opl.cloud.api.ReadWorkspacePurchaseEligibilityRequest
+	562,  // 1309: opl.cloud.api.CloudIdentityAuthorization.ReadLinkRelayEntitlement:input_type -> opl.cloud.api.ReadLinkRelayEntitlementRequest
+	655,  // 1310: opl.cloud.api.CatalogCoordination.AcceptQuote:input_type -> opl.cloud.api.AcceptQuoteRequest
+	657,  // 1311: opl.cloud.api.CatalogCoordination.ReadQuoteResourcePlan:input_type -> opl.cloud.api.QuoteResourcePlanRequest
+	653,  // 1312: opl.cloud.api.WorkspaceAdmission.CheckAdmission:input_type -> opl.cloud.api.AdmissionRequest
+	661,  // 1313: opl.cloud.api.GatewayCoordination.GetSelfUserIdentity:input_type -> opl.cloud.api.GetSelfUserIdentityRequest
+	660,  // 1314: opl.cloud.api.GatewayCoordination.GetSelfUserExternalBinding:input_type -> opl.cloud.api.GetSelfUserExternalBindingRequest
+	658,  // 1315: opl.cloud.api.GatewayCoordination.BindUserExternalIdentity:input_type -> opl.cloud.api.UserExternalBindingCommand
+	659,  // 1316: opl.cloud.api.GatewayCoordination.ReadUserExternalIdentity:input_type -> opl.cloud.api.UserExternalBindingReadRequest
+	664,  // 1317: opl.cloud.api.GatewayCoordination.BindWallet:input_type -> opl.cloud.api.WalletBindingCommand
+	666,  // 1318: opl.cloud.api.GatewayCoordination.Debit:input_type -> opl.cloud.api.WalletDebitCommand
+	667,  // 1319: opl.cloud.api.GatewayCoordination.Refund:input_type -> opl.cloud.api.WalletRefundCommand
+	668,  // 1320: opl.cloud.api.GatewayCoordination.ReadWalletAction:input_type -> opl.cloud.api.WalletReadbackRequest
+	669,  // 1321: opl.cloud.api.GatewayCoordination.CreateManagedKey:input_type -> opl.cloud.api.ManagedKeyCommand
+	672,  // 1322: opl.cloud.api.GatewayCoordination.ReadManagedKey:input_type -> opl.cloud.api.ManagedKeyReadCommand
+	671,  // 1323: opl.cloud.api.GatewayCoordination.RevokeManagedKey:input_type -> opl.cloud.api.ManagedKeyRevoke
+	673,  // 1324: opl.cloud.api.GatewayCoordination.DisableManagedKey:input_type -> opl.cloud.api.ManagedKeyLifecycleCommand
+	673,  // 1325: opl.cloud.api.GatewayCoordination.EnableManagedKey:input_type -> opl.cloud.api.ManagedKeyLifecycleCommand
+	673,  // 1326: opl.cloud.api.GatewayCoordination.ReadManagedKeyLifecycle:input_type -> opl.cloud.api.ManagedKeyLifecycleCommand
+	676,  // 1327: opl.cloud.api.FabricCoordination.AdmitResources:input_type -> opl.cloud.api.ResourceAdmissionRequest
+	677,  // 1328: opl.cloud.api.FabricCoordination.EnsureResources:input_type -> opl.cloud.api.EnsureResourcesCommand
+	679,  // 1329: opl.cloud.api.FabricCoordination.ResizeResources:input_type -> opl.cloud.api.ResizeResourcesCommand
+	680,  // 1330: opl.cloud.api.FabricCoordination.RenewResources:input_type -> opl.cloud.api.RenewResourcesCommand
+	678,  // 1331: opl.cloud.api.FabricCoordination.SuspendResources:input_type -> opl.cloud.api.MutateResourcesCommand
+	678,  // 1332: opl.cloud.api.FabricCoordination.ResumeResources:input_type -> opl.cloud.api.MutateResourcesCommand
+	678,  // 1333: opl.cloud.api.FabricCoordination.DeleteResources:input_type -> opl.cloud.api.MutateResourcesCommand
+	681,  // 1334: opl.cloud.api.FabricCoordination.ReadResources:input_type -> opl.cloud.api.ResourceReadbackRequest
+	686,  // 1335: opl.cloud.api.FabricCoordination.BindSecret:input_type -> opl.cloud.api.SecretBindingCommand
+	688,  // 1336: opl.cloud.api.FabricCoordination.RebindSecret:input_type -> opl.cloud.api.SecretBindingRebindCommand
+	690,  // 1337: opl.cloud.api.FabricCoordination.PutManagedSecret:input_type -> opl.cloud.api.ManagedSecretCommand
+	692,  // 1338: opl.cloud.api.FabricCoordination.PreflightCapacity:input_type -> opl.cloud.api.PreflightCapacityRequest
+	694,  // 1339: opl.cloud.api.FabricCoordination.StopResources:input_type -> opl.cloud.api.StopResourcesCommand
+	695,  // 1340: opl.cloud.api.FabricCoordination.StartResources:input_type -> opl.cloud.api.StartResourcesCommand
+	696,  // 1341: opl.cloud.api.FabricCoordination.ArchiveResources:input_type -> opl.cloud.api.ArchiveResourcesCommand
+	697,  // 1342: opl.cloud.api.FabricCoordination.RestoreResources:input_type -> opl.cloud.api.RestoreResourcesCommand
+	698,  // 1343: opl.cloud.api.FabricCoordination.GetArchiveDownloadUrl:input_type -> opl.cloud.api.GetArchiveDownloadUrlRequest
+	700,  // 1344: opl.cloud.api.ServeAgentCoordination.Reserve:input_type -> opl.cloud.api.RuntimeReservationCommand
+	703,  // 1345: opl.cloud.api.ServeAgentCoordination.Deploy:input_type -> opl.cloud.api.RuntimeDeployCommand
+	706,  // 1346: opl.cloud.api.ServeAgentCoordination.ReloadModels:input_type -> opl.cloud.api.RuntimeReloadCommand
+	704,  // 1347: opl.cloud.api.ServeAgentCoordination.ReadRuntime:input_type -> opl.cloud.api.RuntimeReadbackRequest
+	707,  // 1348: opl.cloud.api.ServeAgentCoordination.Retire:input_type -> opl.cloud.api.RuntimeStopCommand
+	708,  // 1349: opl.cloud.api.ServeAgentCoordination.DrainDelivery:input_type -> opl.cloud.api.DrainDeliveryCommand
+	710,  // 1350: opl.cloud.api.ServeAgentCoordination.RestoreDelivery:input_type -> opl.cloud.api.RestoreDeliveryCommand
+	712,  // 1351: opl.cloud.api.ServeRuntimeAdapter.ReadApplicationCredentials:input_type -> opl.cloud.api.ReadApplicationCredentialsRequest
+	703,  // 1352: opl.cloud.api.ServeRuntimeAdapter.StartRuntime:input_type -> opl.cloud.api.RuntimeDeployCommand
+	707,  // 1353: opl.cloud.api.ServeRuntimeAdapter.StopRuntime:input_type -> opl.cloud.api.RuntimeStopCommand
+	706,  // 1354: opl.cloud.api.ServeRuntimeAdapter.ReloadRuntime:input_type -> opl.cloud.api.RuntimeReloadCommand
+	704,  // 1355: opl.cloud.api.ServeRuntimeAdapter.ObserveRuntime:input_type -> opl.cloud.api.RuntimeReadbackRequest
+	715,  // 1356: opl.cloud.api.ServeAccessControl.FenceRouteEpoch:input_type -> opl.cloud.api.FenceRouteEpochCommand
+	716,  // 1357: opl.cloud.api.ServeAccessControl.ActivateRoute:input_type -> opl.cloud.api.RouteActivateCommand
+	717,  // 1358: opl.cloud.api.ServeAccessControl.ObserveRoute:input_type -> opl.cloud.api.RouteObserveRequest
+	718,  // 1359: opl.cloud.api.ServeAccessControl.RollbackRoute:input_type -> opl.cloud.api.RouteRollbackCommand
+	720,  // 1360: opl.cloud.api.TenantWorkspaceCoordination.SuspendTenantWorkspaces:input_type -> opl.cloud.api.TenantWorkspaceLifecycleCommand
+	720,  // 1361: opl.cloud.api.TenantWorkspaceCoordination.DeleteTenantWorkspaces:input_type -> opl.cloud.api.TenantWorkspaceLifecycleCommand
+	722,  // 1362: opl.cloud.api.TenantWorkspaceCoordination.ResumeTenantWorkspaces:input_type -> opl.cloud.api.ResumeTenantWorkspacesRequest
+	723,  // 1363: opl.cloud.api.LedgerCoordination.AppendReceipt:input_type -> opl.cloud.api.AppendReceiptRequest
+	724,  // 1364: opl.cloud.api.LedgerCoordination.ReadReceiptByReference:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
+	724,  // 1365: opl.cloud.api.LedgerCoordination.ReadLocalNoChargeReceipt:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
+	724,  // 1366: opl.cloud.api.LedgerCoordination.ReadWalletActionReceipt:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
+	724,  // 1367: opl.cloud.api.LedgerCoordination.ReadGatewayWalletAdjustmentReceipt:input_type -> opl.cloud.api.GetReceiptByReferenceRequest
+	729,  // 1368: opl.cloud.api.WorkspacePlanChangeReadback.ReadSubscriptionPlanState:input_type -> opl.cloud.api.ReadSubscriptionPlanStateRequest
+	731,  // 1369: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChange:input_type -> opl.cloud.api.ReadPlanChangeRequest
+	732,  // 1370: opl.cloud.api.WorkspacePlanChangeReadback.ReadNextPeriodObligation:input_type -> opl.cloud.api.ReadNextPeriodObligationRequest
+	734,  // 1371: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChangeFailure:input_type -> opl.cloud.api.ReadPlanChangeFailureRequest
+	735,  // 1372: opl.cloud.api.FabricPlanTransitionReadback.ReadApprovedPlanTransition:input_type -> opl.cloud.api.PlanTransitionRequest
+	749,  // 1373: opl.cloud.api.FabricPlanTransitionReadback.ReadExecutionPlan:input_type -> opl.cloud.api.ReadProviderExecutionPlanRequest
+	740,  // 1374: opl.cloud.api.GatewayPlanChangeSettlement.DebitSupplement:input_type -> opl.cloud.api.PlanChangeSupplementChargeCommand
+	741,  // 1375: opl.cloud.api.GatewayPlanChangeSettlement.DebitScheduledPeriod:input_type -> opl.cloud.api.ScheduledPeriodChargeCommand
+	742,  // 1376: opl.cloud.api.GatewayPlanChangeSettlement.RefundFailure:input_type -> opl.cloud.api.PlanChangeFailureRefundCommand
+	743,  // 1377: opl.cloud.api.GatewayPlanChangeSettlement.RefundSupplementOnDeletion:input_type -> opl.cloud.api.SupplementDeletionRefundCommand
+	744,  // 1378: opl.cloud.api.ServePlanChangeControl.RestoreAfterResourceChange:input_type -> opl.cloud.api.RestorePlanChangeRuntimeCommand
+	746,  // 1379: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeReceipt:input_type -> opl.cloud.api.AppendPlanChangeReceiptRequest
+	747,  // 1380: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeRefundReceipt:input_type -> opl.cloud.api.AppendPlanChangeRefundReceiptRequest
+	771,  // 1381: opl.cloud.api.DomainInbox.Deliver:input_type -> opl.cloud.api.DeliverEventRequest
+	773,  // 1382: opl.cloud.api.WorkspaceAccessReadback.ReadWorkspaceAccess:input_type -> opl.cloud.api.ReadWorkspaceAccessRequest
+	200,  // 1383: opl.cloud.api.TenantProductService.GetLoginContext:output_type -> opl.cloud.api.LoginContext
+	211,  // 1384: opl.cloud.api.TenantProductService.Login:output_type -> opl.cloud.api.Session
+	211,  // 1385: opl.cloud.api.TenantProductService.GetSession:output_type -> opl.cloud.api.Session
+	841,  // 1386: opl.cloud.api.TenantProductService.Logout:output_type -> google.protobuf.Empty
+	205,  // 1387: opl.cloud.api.TenantProductService.BeginPasskeyLogin:output_type -> opl.cloud.api.PasskeyOptionsResponse
+	211,  // 1388: opl.cloud.api.TenantProductService.FinishPasskeyLogin:output_type -> opl.cloud.api.Session
+	203,  // 1389: opl.cloud.api.TenantProductService.ListPasskeys:output_type -> opl.cloud.api.PasskeyListResponse
+	205,  // 1390: opl.cloud.api.TenantProductService.BeginPasskeyRegistration:output_type -> opl.cloud.api.PasskeyOptionsResponse
+	202,  // 1391: opl.cloud.api.TenantProductService.FinishPasskeyRegistration:output_type -> opl.cloud.api.PasskeyCredential
+	841,  // 1392: opl.cloud.api.TenantProductService.DeletePasskey:output_type -> google.protobuf.Empty
+	208,  // 1393: opl.cloud.api.TenantProductService.GetNotificationEmail:output_type -> opl.cloud.api.NotificationEmailState
+	208,  // 1394: opl.cloud.api.TenantProductService.StartNotificationEmailVerification:output_type -> opl.cloud.api.NotificationEmailState
+	208,  // 1395: opl.cloud.api.TenantProductService.ConfirmNotificationEmailVerification:output_type -> opl.cloud.api.NotificationEmailState
+	841,  // 1396: opl.cloud.api.TenantProductService.DeleteNotificationEmail:output_type -> google.protobuf.Empty
+	827,  // 1397: opl.cloud.api.TenantProductService.IssueAgentCredential:output_type -> opl.cloud.api.IssuedAgentCredential
+	829,  // 1398: opl.cloud.api.TenantProductService.ResolveAgentCredential:output_type -> opl.cloud.api.ResolvedAgentCredential
+	831,  // 1399: opl.cloud.api.TenantProductService.ListAgentCredentials:output_type -> opl.cloud.api.AgentCredentialPage
+	841,  // 1400: opl.cloud.api.TenantProductService.RevokeAgentCredential:output_type -> google.protobuf.Empty
+	212,  // 1401: opl.cloud.api.TenantProductService.GetTenant:output_type -> opl.cloud.api.Tenant
+	288,  // 1402: opl.cloud.api.TenantProductService.ListMembers:output_type -> opl.cloud.api.MemberPage
+	289,  // 1403: opl.cloud.api.TenantProductService.ListInvitations:output_type -> opl.cloud.api.InvitationPage
+	216,  // 1404: opl.cloud.api.TenantProductService.InviteMember:output_type -> opl.cloud.api.Invitation
+	215,  // 1405: opl.cloud.api.TenantProductService.AcceptInvitation:output_type -> opl.cloud.api.Member
+	216,  // 1406: opl.cloud.api.TenantProductService.RevokeInvitation:output_type -> opl.cloud.api.Invitation
+	215,  // 1407: opl.cloud.api.TenantProductService.UpdateMemberRole:output_type -> opl.cloud.api.Member
+	841,  // 1408: opl.cloud.api.TenantProductService.RemoveMember:output_type -> google.protobuf.Empty
+	311,  // 1409: opl.cloud.api.TenantProductService.ListTenants:output_type -> opl.cloud.api.TenantPage
+	199,  // 1410: opl.cloud.api.TenantProductService.CreateTenant:output_type -> opl.cloud.api.Operation
+	212,  // 1411: opl.cloud.api.TenantProductService.GetAdminTenant:output_type -> opl.cloud.api.Tenant
+	199,  // 1412: opl.cloud.api.TenantProductService.DeleteTenant:output_type -> opl.cloud.api.Operation
+	199,  // 1413: opl.cloud.api.TenantProductService.BindTenantWallet:output_type -> opl.cloud.api.Operation
+	199,  // 1414: opl.cloud.api.TenantProductService.SuspendTenant:output_type -> opl.cloud.api.Operation
+	199,  // 1415: opl.cloud.api.TenantProductService.RestoreTenant:output_type -> opl.cloud.api.Operation
+	221,  // 1416: opl.cloud.api.TenantProductService.GetTenantAssetCustody:output_type -> opl.cloud.api.AssetCustody
+	312,  // 1417: opl.cloud.api.TenantProductService.ListAuditEvents:output_type -> opl.cloud.api.AuditEventPage
+	199,  // 1418: opl.cloud.api.TenantProductService.ReenableTenant:output_type -> opl.cloud.api.Operation
+	360,  // 1419: opl.cloud.api.TenantProductService.GetTenantLifecycleOperation:output_type -> opl.cloud.api.TenantLifecycleProgress
+	467,  // 1420: opl.cloud.api.TenantProductService.SetWorkspacePurchaseEligibility:output_type -> opl.cloud.api.WorkspacePurchaseEligibilityCommand
+	471,  // 1421: opl.cloud.api.TenantProductService.ListWorkspacePurchaseEligibility:output_type -> opl.cloud.api.WorkspacePurchaseEligibilityList
+	474,  // 1422: opl.cloud.api.TenantProductService.IssueServiceGrant:output_type -> opl.cloud.api.ServiceGrantResponse
+	477,  // 1423: opl.cloud.api.TenantProductService.GetServiceGrantJWKS:output_type -> opl.cloud.api.ServiceGrantJWKSResponse
+	479,  // 1424: opl.cloud.api.TenantProductService.GetOIDCMetadata:output_type -> opl.cloud.api.OIDCMetadataResponse
+	482,  // 1425: opl.cloud.api.TenantProductService.GetOIDCJWKS:output_type -> opl.cloud.api.OIDCJWKSResponse
+	484,  // 1426: opl.cloud.api.TenantProductService.AuthorizeOIDCRequest:output_type -> opl.cloud.api.AuthorizeOIDCResponse
+	486,  // 1427: opl.cloud.api.TenantProductService.ExchangeOIDCCode:output_type -> opl.cloud.api.ExchangeOIDCCodeResponse
+	488,  // 1428: opl.cloud.api.TenantProductService.GetOIDCUserInfo:output_type -> opl.cloud.api.OIDCUserInfoResponse
+	489,  // 1429: opl.cloud.api.TenantProductService.UpsertClientPushDevice:output_type -> opl.cloud.api.ClientPushDevice
+	841,  // 1430: opl.cloud.api.TenantProductService.DeleteClientPushDevice:output_type -> google.protobuf.Empty
+	494,  // 1431: opl.cloud.api.TenantProductService.ListOIDCPushDevices:output_type -> opl.cloud.api.OIDCPushDevicesResponse
+	497,  // 1432: opl.cloud.api.TenantProductService.SetServiceEntitlement:output_type -> opl.cloud.api.ServiceEntitlementCommand
+	500,  // 1433: opl.cloud.api.TenantProductService.ListServiceEntitlements:output_type -> opl.cloud.api.ServiceEntitlementList
+	543,  // 1434: opl.cloud.api.TenantProductService.ListOperatorAccounts:output_type -> opl.cloud.api.OperatorGatewayAccountPage
+	546,  // 1435: opl.cloud.api.TenantProductService.SetAccountClassification:output_type -> opl.cloud.api.AccountClassificationCommand
+	549,  // 1436: opl.cloud.api.TenantProductService.BatchSetAccountClassifications:output_type -> opl.cloud.api.BatchAccountClassificationCommand
+	552,  // 1437: opl.cloud.api.TenantProductService.EnrollGatewayAccount:output_type -> opl.cloud.api.EnrollGatewayAccountCommand
+	537,  // 1438: opl.cloud.api.TenantProductService.SetPlatformAdmin:output_type -> opl.cloud.api.PlatformAdminCommand
+	557,  // 1439: opl.cloud.api.TenantProductService.SetLinkRelayEntitlement:output_type -> opl.cloud.api.LinkRelayEntitlementCommand
+	560,  // 1440: opl.cloud.api.TenantProductService.SeedActiveGatewayLinkRelayEntitlements:output_type -> opl.cloud.api.SeedLinkRelayEntitlementsCommand
+	563,  // 1441: opl.cloud.api.TenantProductService.ReadCallerLinkRelayEntitlement:output_type -> opl.cloud.api.LinkRelayEntitlementReadback
+	566,  // 1442: opl.cloud.api.TenantProductService.SetPackageEntitlement:output_type -> opl.cloud.api.PackageEntitlementCommand
+	568,  // 1443: opl.cloud.api.TenantProductService.ListCallerPackageEntitlements:output_type -> opl.cloud.api.CallerPackageEntitlementsReadback
+	500,  // 1444: opl.cloud.api.TenantProductService.ListCallerServiceEntitlements:output_type -> opl.cloud.api.ServiceEntitlementList
+	554,  // 1445: opl.cloud.api.TenantProductService.ListAnnouncements:output_type -> opl.cloud.api.AnnouncementPage
+	570,  // 1446: opl.cloud.api.TenantProductService.MarkAnnouncementRead:output_type -> opl.cloud.api.AnnouncementRead
+	554,  // 1447: opl.cloud.api.TenantProductService.ListOperatorAnnouncements:output_type -> opl.cloud.api.AnnouncementPage
+	553,  // 1448: opl.cloud.api.TenantProductService.PublishAnnouncement:output_type -> opl.cloud.api.Announcement
+	553,  // 1449: opl.cloud.api.TenantProductService.WithdrawAnnouncement:output_type -> opl.cloud.api.Announcement
+	579,  // 1450: opl.cloud.api.TenantProductService.ProvisionOperatorAccount:output_type -> opl.cloud.api.OperatorAccountCommand
+	509,  // 1451: opl.cloud.api.TenantProductService.ListServiceCatalog:output_type -> opl.cloud.api.ServiceCatalogList
+	512,  // 1452: opl.cloud.api.TenantProductService.UpsertServiceCatalogEntry:output_type -> opl.cloud.api.ServiceCatalogEntryCommand
+	521,  // 1453: opl.cloud.api.TenantProductService.DeleteServiceCatalogEntry:output_type -> opl.cloud.api.DeleteServiceCatalogEntryCommand
+	516,  // 1454: opl.cloud.api.TenantProductService.GetOperatorServicesUsageSummary:output_type -> opl.cloud.api.OperatorServicesUsageSummaryResponse
+	519,  // 1455: opl.cloud.api.TenantProductService.ListOperatorServiceUsageUsers:output_type -> opl.cloud.api.OperatorServiceUsageUsersPage
+	524,  // 1456: opl.cloud.api.TenantProductService.ListOIDCClients:output_type -> opl.cloud.api.OIDCClientList
+	527,  // 1457: opl.cloud.api.TenantProductService.UpsertOIDCClient:output_type -> opl.cloud.api.UpsertOIDCClientCommand
+	504,  // 1458: opl.cloud.api.TenantProductService.RotateServiceTelemetryToken:output_type -> opl.cloud.api.RotateServiceTelemetryTokenCommand
+	507,  // 1459: opl.cloud.api.TenantProductService.IngestCompanionServiceUsageReport:output_type -> opl.cloud.api.CompanionServiceUsageReportResponse
+	527,  // 1460: opl.cloud.api.TenantProductService.RotateOIDCClientSecret:output_type -> opl.cloud.api.UpsertOIDCClientCommand
+	532,  // 1461: opl.cloud.api.TenantProductService.DeleteOIDCClient:output_type -> opl.cloud.api.DeleteOIDCClientCommand
+	534,  // 1462: opl.cloud.api.TenantProductService.RegisterOIDCClient:output_type -> opl.cloud.api.RegisterOIDCClientResponse
+	796,  // 1463: opl.cloud.api.TenantProductService.GetRuntimeFeatures:output_type -> opl.cloud.api.RuntimeFeaturesResponse
+	799,  // 1464: opl.cloud.api.TenantProductService.ListOperatorFeatures:output_type -> opl.cloud.api.OperatorFeatureListResponse
+	798,  // 1465: opl.cloud.api.TenantProductService.UpsertOperatorFeature:output_type -> opl.cloud.api.OperatorFeatureEntry
+	798,  // 1466: opl.cloud.api.TenantProductService.DeleteOperatorFeatureOverride:output_type -> opl.cloud.api.OperatorFeatureEntry
+	841,  // 1467: opl.cloud.api.TenantProductService.RecordFeatureUsageBatch:output_type -> google.protobuf.Empty
+	290,  // 1468: opl.cloud.api.CapabilityProductService.ListNamespaces:output_type -> opl.cloud.api.NamespacePage
+	222,  // 1469: opl.cloud.api.CapabilityProductService.CreateNamespace:output_type -> opl.cloud.api.Namespace
+	222,  // 1470: opl.cloud.api.CapabilityProductService.UpdateNamespace:output_type -> opl.cloud.api.Namespace
+	222,  // 1471: opl.cloud.api.CapabilityProductService.ArchiveNamespace:output_type -> opl.cloud.api.Namespace
+	291,  // 1472: opl.cloud.api.CapabilityProductService.ListPackages:output_type -> opl.cloud.api.PackagePage
+	224,  // 1473: opl.cloud.api.CapabilityProductService.CreatePackage:output_type -> opl.cloud.api.Package
+	224,  // 1474: opl.cloud.api.CapabilityProductService.GetPackage:output_type -> opl.cloud.api.Package
+	224,  // 1475: opl.cloud.api.CapabilityProductService.UpdatePackage:output_type -> opl.cloud.api.Package
+	224,  // 1476: opl.cloud.api.CapabilityProductService.ArchivePackage:output_type -> opl.cloud.api.Package
+	231,  // 1477: opl.cloud.api.CapabilityProductService.CreateUpload:output_type -> opl.cloud.api.UploadSession
+	231,  // 1478: opl.cloud.api.CapabilityProductService.GetUpload:output_type -> opl.cloud.api.UploadSession
+	233,  // 1479: opl.cloud.api.CapabilityProductService.CreateUploadPart:output_type -> opl.cloud.api.UploadPartAuthorization
+	199,  // 1480: opl.cloud.api.CapabilityProductService.CompleteUpload:output_type -> opl.cloud.api.Operation
+	292,  // 1481: opl.cloud.api.CapabilityProductService.ListPackageVersions:output_type -> opl.cloud.api.PackageVersionPage
+	228,  // 1482: opl.cloud.api.CapabilityProductService.GetPackageVersion:output_type -> opl.cloud.api.PackageVersion
+	293,  // 1483: opl.cloud.api.CapabilityProductService.ListCapabilityVersions:output_type -> opl.cloud.api.CapabilityVersionPage
+	237,  // 1484: opl.cloud.api.CapabilityProductService.GetCapabilityVersion:output_type -> opl.cloud.api.CapabilityVersion
+	199,  // 1485: opl.cloud.api.CapabilityProductService.DeleteCapabilityVersion:output_type -> opl.cloud.api.Operation
+	224,  // 1486: opl.cloud.api.CapabilityProductService.PublishOfficialPackage:output_type -> opl.cloud.api.Package
+	297,  // 1487: opl.cloud.api.CapabilityProductService.ListWebuiVersions:output_type -> opl.cloud.api.WebuiVersionPage
+	242,  // 1488: opl.cloud.api.CapabilityProductService.RegisterWebuiVersion:output_type -> opl.cloud.api.WebuiVersion
+	242,  // 1489: opl.cloud.api.CapabilityProductService.SetWebuiVersionStatus:output_type -> opl.cloud.api.WebuiVersion
+	338,  // 1490: opl.cloud.api.CapabilityProductService.ListPublisherNamespaces:output_type -> opl.cloud.api.PublisherNamespacePage
+	335,  // 1491: opl.cloud.api.CapabilityProductService.CreatePublisherNamespace:output_type -> opl.cloud.api.PublisherNamespace
+	335,  // 1492: opl.cloud.api.CapabilityProductService.RevokePublisherNamespace:output_type -> opl.cloud.api.PublisherNamespace
+	296,  // 1493: opl.cloud.api.RuntimeControlProductService.ListRuntimeVersions:output_type -> opl.cloud.api.RuntimeVersionPage
+	317,  // 1494: opl.cloud.api.RuntimeControlProductService.GetBuildRuntimePolicy:output_type -> opl.cloud.api.BuildRuntimePolicy
+	317,  // 1495: opl.cloud.api.RuntimeControlProductService.SetBuildRuntimePolicy:output_type -> opl.cloud.api.BuildRuntimePolicy
+	241,  // 1496: opl.cloud.api.RuntimeControlProductService.RegisterRuntimeVersion:output_type -> opl.cloud.api.RuntimeVersion
+	241,  // 1497: opl.cloud.api.RuntimeControlProductService.SetRuntimeVersionStatus:output_type -> opl.cloud.api.RuntimeVersion
+	238,  // 1498: opl.cloud.api.BuildProductService.CreateBuild:output_type -> opl.cloud.api.BuildJob
+	294,  // 1499: opl.cloud.api.BuildProductService.ListBuilds:output_type -> opl.cloud.api.BuildJobPage
+	238,  // 1500: opl.cloud.api.BuildProductService.GetBuild:output_type -> opl.cloud.api.BuildJob
+	295,  // 1501: opl.cloud.api.BuildProductService.ListBuildLogs:output_type -> opl.cloud.api.BuildLogPage
+	238,  // 1502: opl.cloud.api.BuildProductService.RetryBuild:output_type -> opl.cloud.api.BuildJob
+	263,  // 1503: opl.cloud.api.ResourceCatalogProductService.CreateQuote:output_type -> opl.cloud.api.Quote
+	263,  // 1504: opl.cloud.api.ResourceCatalogProductService.GetQuote:output_type -> opl.cloud.api.Quote
+	298,  // 1505: opl.cloud.api.ResourceCatalogProductService.ListComputePlans:output_type -> opl.cloud.api.ComputePlanPage
+	299,  // 1506: opl.cloud.api.ResourceCatalogProductService.ListStoragePlans:output_type -> opl.cloud.api.StoragePlanPage
+	246,  // 1507: opl.cloud.api.ResourceCatalogProductService.CreateComputePlan:output_type -> opl.cloud.api.ComputePlan
+	246,  // 1508: opl.cloud.api.ResourceCatalogProductService.SetComputePlanAvailability:output_type -> opl.cloud.api.ComputePlan
+	248,  // 1509: opl.cloud.api.ResourceCatalogProductService.CreateStoragePlan:output_type -> opl.cloud.api.StoragePlan
+	248,  // 1510: opl.cloud.api.ResourceCatalogProductService.SetStoragePlanAvailability:output_type -> opl.cloud.api.StoragePlan
+	300,  // 1511: opl.cloud.api.ResourceCatalogProductService.ListPricePolicyVersions:output_type -> opl.cloud.api.PricePolicyVersionPage
+	252,  // 1512: opl.cloud.api.ResourceCatalogProductService.CreatePricePolicyVersion:output_type -> opl.cloud.api.PricePolicyVersion
+	301,  // 1513: opl.cloud.api.ResourceCatalogProductService.ListRefundPolicyVersions:output_type -> opl.cloud.api.RefundPolicyVersionPage
+	254,  // 1514: opl.cloud.api.ResourceCatalogProductService.CreateRefundPolicyVersion:output_type -> opl.cloud.api.RefundPolicyVersion
+	302,  // 1515: opl.cloud.api.ResourceCatalogProductService.ListRetentionPolicyVersions:output_type -> opl.cloud.api.RetentionPolicyVersionPage
+	256,  // 1516: opl.cloud.api.ResourceCatalogProductService.CreateRetentionPolicyVersion:output_type -> opl.cloud.api.RetentionPolicyVersion
+	199,  // 1517: opl.cloud.api.WorkspaceProductService.CreateWorkspace:output_type -> opl.cloud.api.Operation
+	304,  // 1518: opl.cloud.api.WorkspaceProductService.ListWorkspaces:output_type -> opl.cloud.api.WorkspacePage
+	305,  // 1519: opl.cloud.api.WorkspaceProductService.ListOperatorWorkspaces:output_type -> opl.cloud.api.OperatorWorkspacePage
+	264,  // 1520: opl.cloud.api.WorkspaceProductService.GetWorkspace:output_type -> opl.cloud.api.Workspace
+	265,  // 1521: opl.cloud.api.WorkspaceProductService.GetOperatorWorkspace:output_type -> opl.cloud.api.OperatorWorkspace
+	199,  // 1522: opl.cloud.api.WorkspaceProductService.DeleteWorkspace:output_type -> opl.cloud.api.Operation
+	268,  // 1523: opl.cloud.api.WorkspaceProductService.GetWorkspaceModels:output_type -> opl.cloud.api.ModelConfiguration
+	199,  // 1524: opl.cloud.api.WorkspaceProductService.UpdateWorkspaceModels:output_type -> opl.cloud.api.Operation
+	199,  // 1525: opl.cloud.api.WorkspaceProductService.ResizeWorkspace:output_type -> opl.cloud.api.Operation
+	199,  // 1526: opl.cloud.api.WorkspaceProductService.RenewWorkspace:output_type -> opl.cloud.api.Operation
+	199,  // 1527: opl.cloud.api.WorkspaceProductService.ReviveWorkspace:output_type -> opl.cloud.api.Operation
+	276,  // 1528: opl.cloud.api.WorkspaceProductService.GetSubscription:output_type -> opl.cloud.api.Subscription
+	275,  // 1529: opl.cloud.api.WorkspaceProductService.GetWorkspaceDeletion:output_type -> opl.cloud.api.WorkspaceDeletion
+	199,  // 1530: opl.cloud.api.WorkspaceProductService.GetOperation:output_type -> opl.cloud.api.Operation
+	314,  // 1531: opl.cloud.api.WorkspaceProductService.ListAdminOperations:output_type -> opl.cloud.api.AdminOperationPage
+	199,  // 1532: opl.cloud.api.WorkspaceProductService.ReconcileOperation:output_type -> opl.cloud.api.Operation
+	199,  // 1533: opl.cloud.api.WorkspaceProductService.AdoptWorkspace:output_type -> opl.cloud.api.Operation
+	199,  // 1534: opl.cloud.api.WorkspaceProductService.UpdateRenewalSettings:output_type -> opl.cloud.api.Operation
+	365,  // 1535: opl.cloud.api.WorkspaceProductService.RevealWorkspaceApplicationCredentials:output_type -> opl.cloud.api.WorkspaceApplicationCredentials
+	373,  // 1536: opl.cloud.api.WorkspaceProductService.ListPlanChanges:output_type -> opl.cloud.api.PlanChangePage
+	372,  // 1537: opl.cloud.api.WorkspaceProductService.GetPlanChange:output_type -> opl.cloud.api.PlanChange
+	199,  // 1538: opl.cloud.api.WorkspaceProductService.CancelPlanChange:output_type -> opl.cloud.api.Operation
+	199,  // 1539: opl.cloud.api.WorkspaceProductService.StopWorkspace:output_type -> opl.cloud.api.Operation
+	199,  // 1540: opl.cloud.api.WorkspaceProductService.StartWorkspace:output_type -> opl.cloud.api.Operation
+	199,  // 1541: opl.cloud.api.WorkspaceProductService.ArchiveWorkspace:output_type -> opl.cloud.api.Operation
+	199,  // 1542: opl.cloud.api.WorkspaceProductService.RestoreWorkspace:output_type -> opl.cloud.api.Operation
+	447,  // 1543: opl.cloud.api.WorkspaceProductService.GetArchiveDownloadLink:output_type -> opl.cloud.api.WorkspaceArchiveDownloadLink
+	306,  // 1544: opl.cloud.api.ServeProductService.ListDeployments:output_type -> opl.cloud.api.DeploymentPage
+	306,  // 1545: opl.cloud.api.ServeProductService.ListOperatorDeployments:output_type -> opl.cloud.api.DeploymentPage
+	270,  // 1546: opl.cloud.api.ServeProductService.GetDeployment:output_type -> opl.cloud.api.Deployment
+	199,  // 1547: opl.cloud.api.ServeProductService.UpdateWorkspaceVersion:output_type -> opl.cloud.api.Operation
+	199,  // 1548: opl.cloud.api.ServeProductService.RollbackWorkspace:output_type -> opl.cloud.api.Operation
+	267,  // 1549: opl.cloud.api.ServeProductService.GetWorkspaceAccess:output_type -> opl.cloud.api.WorkspaceAccess
+	267,  // 1550: opl.cloud.api.ServeProductService.GetOperatorWorkspaceAccess:output_type -> opl.cloud.api.WorkspaceAccess
+	783,  // 1551: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeys:output_type -> opl.cloud.api.PersonalGatewayKeyPage
+	782,  // 1552: opl.cloud.api.GatewayProductService.GetPersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKey
+	785,  // 1553: opl.cloud.api.GatewayProductService.ListPersonalGatewayGroups:output_type -> opl.cloud.api.PersonalGatewayGroupPage
+	787,  // 1554: opl.cloud.api.GatewayProductService.ListPersonalGatewayKeyUsage:output_type -> opl.cloud.api.PersonalGatewayKeyUsagePage
+	309,  // 1555: opl.cloud.api.GatewayProductService.GetPersonalGatewayKeyUsageSummary:output_type -> opl.cloud.api.UsageSummary
+	787,  // 1556: opl.cloud.api.GatewayProductService.ListPersonalGatewayUsage:output_type -> opl.cloud.api.PersonalGatewayKeyUsagePage
+	309,  // 1557: opl.cloud.api.GatewayProductService.GetPersonalGatewayUsageSummary:output_type -> opl.cloud.api.UsageSummary
+	813,  // 1558: opl.cloud.api.GatewayProductService.ListPersonalGatewayBalanceHistory:output_type -> opl.cloud.api.PersonalGatewayBalanceHistoryPage
+	816,  // 1559: opl.cloud.api.GatewayProductService.GetPersonalGatewayEndpoint:output_type -> opl.cloud.api.PersonalGatewayEndpoint
+	782,  // 1560: opl.cloud.api.GatewayProductService.CreatePersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKey
+	782,  // 1561: opl.cloud.api.GatewayProductService.UpdatePersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKey
+	817,  // 1562: opl.cloud.api.GatewayProductService.RevealPersonalGatewayKey:output_type -> opl.cloud.api.PersonalGatewayKeySecret
+	199,  // 1563: opl.cloud.api.GatewayProductService.RevokePersonalGatewayKey:output_type -> opl.cloud.api.Operation
+	807,  // 1564: opl.cloud.api.GatewayProductService.ListPersonalGatewayUsageMonths:output_type -> opl.cloud.api.PersonalGatewayUsageMonthsResponse
+	809,  // 1565: opl.cloud.api.GatewayProductService.ExportPersonalGatewayUsage:output_type -> opl.cloud.api.GatewayUsageExportChunk
+	807,  // 1566: opl.cloud.api.GatewayProductService.ListOperatorUserUsageMonths:output_type -> opl.cloud.api.PersonalGatewayUsageMonthsResponse
+	809,  // 1567: opl.cloud.api.GatewayProductService.ExportOperatorUserUsage:output_type -> opl.cloud.api.GatewayUsageExportChunk
+	307,  // 1568: opl.cloud.api.GatewayProductService.ListWorkspaceTransactions:output_type -> opl.cloud.api.WalletOperationPage
+	776,  // 1569: opl.cloud.api.GatewayProductService.GetWorkspaceTransactionTrend:output_type -> opl.cloud.api.WorkspaceTransactionTrend
+	307,  // 1570: opl.cloud.api.GatewayProductService.ListTenantTransactions:output_type -> opl.cloud.api.WalletOperationPage
+	778,  // 1571: opl.cloud.api.GatewayProductService.GetTenantTransactionTrend:output_type -> opl.cloud.api.TenantTransactionTrend
+	278,  // 1572: opl.cloud.api.GatewayProductService.GetWallet:output_type -> opl.cloud.api.Wallet
+	278,  // 1573: opl.cloud.api.GatewayProductService.GetTenantWallet:output_type -> opl.cloud.api.Wallet
+	308,  // 1574: opl.cloud.api.GatewayProductService.ListUsage:output_type -> opl.cloud.api.UsagePage
+	309,  // 1575: opl.cloud.api.GatewayProductService.GetUsageSummary:output_type -> opl.cloud.api.UsageSummary
+	310,  // 1576: opl.cloud.api.GatewayProductService.ListGatewayKeys:output_type -> opl.cloud.api.GatewayKeyPage
+	282,  // 1577: opl.cloud.api.GatewayProductService.CreateGatewayKey:output_type -> opl.cloud.api.GatewayKeySecret
+	282,  // 1578: opl.cloud.api.GatewayProductService.RevealGatewayKey:output_type -> opl.cloud.api.GatewayKeySecret
+	199,  // 1579: opl.cloud.api.GatewayProductService.RevokeGatewayKey:output_type -> opl.cloud.api.Operation
+	307,  // 1580: opl.cloud.api.GatewayProductService.ListRechargeRecords:output_type -> opl.cloud.api.WalletOperationPage
+	199,  // 1581: opl.cloud.api.GatewayProductService.AdjustTenantWallet:output_type -> opl.cloud.api.Operation
+	303,  // 1582: opl.cloud.api.GatewayProductService.ListModels:output_type -> opl.cloud.api.ModelPage
+	781,  // 1583: opl.cloud.api.LedgerProductService.GetWorkspaceFinancialReceipt:output_type -> opl.cloud.api.WorkspaceFinancialReceipt
+	313,  // 1584: opl.cloud.api.LedgerProductService.ListReceipts:output_type -> opl.cloud.api.ReceiptPage
+	284,  // 1585: opl.cloud.api.LedgerProductService.GetReceipt:output_type -> opl.cloud.api.Receipt
+	315,  // 1586: opl.cloud.api.LedgerProductService.ListQualifications:output_type -> opl.cloud.api.QualificationPage
+	636,  // 1587: opl.cloud.api.ClaimUsageReadback.ReadClaimUsage:output_type -> opl.cloud.api.ClaimUsageEvidence
+	627,  // 1588: opl.cloud.api.CapabilityCoordination.ResolveBuildInput:output_type -> opl.cloud.api.BuildInputSnapshot
+	638,  // 1589: opl.cloud.api.CapabilityCoordination.ResolvePublisherContract:output_type -> opl.cloud.api.ResolvedPublisherContract
+	634,  // 1590: opl.cloud.api.CapabilityCoordination.AcquireReference:output_type -> opl.cloud.api.ReferenceClaim
+	634,  // 1591: opl.cloud.api.CapabilityCoordination.BindReference:output_type -> opl.cloud.api.ReferenceClaim
+	634,  // 1592: opl.cloud.api.CapabilityCoordination.ReleaseReference:output_type -> opl.cloud.api.ReferenceClaim
+	640,  // 1593: opl.cloud.api.BuildCoordination.ReadArtifact:output_type -> opl.cloud.api.BuildArtifactReadback
+	199,  // 1594: opl.cloud.api.OwnerOperations.Read:output_type -> opl.cloud.api.Operation
+	199,  // 1595: opl.cloud.api.OwnerOperations.Reconcile:output_type -> opl.cloud.api.Operation
+	630,  // 1596: opl.cloud.api.OwnerCommitReadback.ReadOwnerCommit:output_type -> opl.cloud.api.OwnerCommitEvidence
+	652,  // 1597: opl.cloud.api.WorkspaceAuthorizationReadback.ReadRenewalConsent:output_type -> opl.cloud.api.RenewalConsentReadback
+	646,  // 1598: opl.cloud.api.CloudIdentityAuthorization.AuthorizeAction:output_type -> opl.cloud.api.AuthorizationDecision
+	646,  // 1599: opl.cloud.api.CloudIdentityAuthorization.GetAuthorizationContext:output_type -> opl.cloud.api.AuthorizationDecision
+	649,  // 1600: opl.cloud.api.CloudIdentityAuthorization.IssueAcceptedOperationGrant:output_type -> opl.cloud.api.AcceptedOperationGrant
+	469,  // 1601: opl.cloud.api.CloudIdentityAuthorization.ReadWorkspacePurchaseEligibility:output_type -> opl.cloud.api.WorkspacePurchaseEligibilityReadback
+	563,  // 1602: opl.cloud.api.CloudIdentityAuthorization.ReadLinkRelayEntitlement:output_type -> opl.cloud.api.LinkRelayEntitlementReadback
+	656,  // 1603: opl.cloud.api.CatalogCoordination.AcceptQuote:output_type -> opl.cloud.api.QuoteAcceptance
+	656,  // 1604: opl.cloud.api.CatalogCoordination.ReadQuoteResourcePlan:output_type -> opl.cloud.api.QuoteAcceptance
+	654,  // 1605: opl.cloud.api.WorkspaceAdmission.CheckAdmission:output_type -> opl.cloud.api.AdmissionResult
+	662,  // 1606: opl.cloud.api.GatewayCoordination.GetSelfUserIdentity:output_type -> opl.cloud.api.UserIdentityReadback
+	663,  // 1607: opl.cloud.api.GatewayCoordination.GetSelfUserExternalBinding:output_type -> opl.cloud.api.UserExternalBindingReadback
+	663,  // 1608: opl.cloud.api.GatewayCoordination.BindUserExternalIdentity:output_type -> opl.cloud.api.UserExternalBindingReadback
+	663,  // 1609: opl.cloud.api.GatewayCoordination.ReadUserExternalIdentity:output_type -> opl.cloud.api.UserExternalBindingReadback
+	665,  // 1610: opl.cloud.api.GatewayCoordination.BindWallet:output_type -> opl.cloud.api.WalletBindingReadback
+	277,  // 1611: opl.cloud.api.GatewayCoordination.Debit:output_type -> opl.cloud.api.WalletOperation
+	277,  // 1612: opl.cloud.api.GatewayCoordination.Refund:output_type -> opl.cloud.api.WalletOperation
+	277,  // 1613: opl.cloud.api.GatewayCoordination.ReadWalletAction:output_type -> opl.cloud.api.WalletOperation
+	670,  // 1614: opl.cloud.api.GatewayCoordination.CreateManagedKey:output_type -> opl.cloud.api.ManagedKeyBinding
+	670,  // 1615: opl.cloud.api.GatewayCoordination.ReadManagedKey:output_type -> opl.cloud.api.ManagedKeyBinding
+	199,  // 1616: opl.cloud.api.GatewayCoordination.RevokeManagedKey:output_type -> opl.cloud.api.Operation
+	674,  // 1617: opl.cloud.api.GatewayCoordination.DisableManagedKey:output_type -> opl.cloud.api.ManagedKeyLifecycleReadback
+	674,  // 1618: opl.cloud.api.GatewayCoordination.EnableManagedKey:output_type -> opl.cloud.api.ManagedKeyLifecycleReadback
+	674,  // 1619: opl.cloud.api.GatewayCoordination.ReadManagedKeyLifecycle:output_type -> opl.cloud.api.ManagedKeyLifecycleReadback
+	654,  // 1620: opl.cloud.api.FabricCoordination.AdmitResources:output_type -> opl.cloud.api.AdmissionResult
+	199,  // 1621: opl.cloud.api.FabricCoordination.EnsureResources:output_type -> opl.cloud.api.Operation
+	199,  // 1622: opl.cloud.api.FabricCoordination.ResizeResources:output_type -> opl.cloud.api.Operation
+	199,  // 1623: opl.cloud.api.FabricCoordination.RenewResources:output_type -> opl.cloud.api.Operation
+	199,  // 1624: opl.cloud.api.FabricCoordination.SuspendResources:output_type -> opl.cloud.api.Operation
+	199,  // 1625: opl.cloud.api.FabricCoordination.ResumeResources:output_type -> opl.cloud.api.Operation
+	199,  // 1626: opl.cloud.api.FabricCoordination.DeleteResources:output_type -> opl.cloud.api.Operation
+	684,  // 1627: opl.cloud.api.FabricCoordination.ReadResources:output_type -> opl.cloud.api.ResourceReadback
+	687,  // 1628: opl.cloud.api.FabricCoordination.BindSecret:output_type -> opl.cloud.api.SecretBindingReadback
+	689,  // 1629: opl.cloud.api.FabricCoordination.RebindSecret:output_type -> opl.cloud.api.SecretBindingRebindReadback
+	691,  // 1630: opl.cloud.api.FabricCoordination.PutManagedSecret:output_type -> opl.cloud.api.ManagedSecretReadback
+	693,  // 1631: opl.cloud.api.FabricCoordination.PreflightCapacity:output_type -> opl.cloud.api.PreflightCapacityResponse
+	684,  // 1632: opl.cloud.api.FabricCoordination.StopResources:output_type -> opl.cloud.api.ResourceReadback
+	684,  // 1633: opl.cloud.api.FabricCoordination.StartResources:output_type -> opl.cloud.api.ResourceReadback
+	684,  // 1634: opl.cloud.api.FabricCoordination.ArchiveResources:output_type -> opl.cloud.api.ResourceReadback
+	684,  // 1635: opl.cloud.api.FabricCoordination.RestoreResources:output_type -> opl.cloud.api.ResourceReadback
+	699,  // 1636: opl.cloud.api.FabricCoordination.GetArchiveDownloadUrl:output_type -> opl.cloud.api.ArchiveDownloadUrlReadback
+	701,  // 1637: opl.cloud.api.ServeAgentCoordination.Reserve:output_type -> opl.cloud.api.RuntimeReservation
+	705,  // 1638: opl.cloud.api.ServeAgentCoordination.Deploy:output_type -> opl.cloud.api.RuntimeReadback
+	199,  // 1639: opl.cloud.api.ServeAgentCoordination.ReloadModels:output_type -> opl.cloud.api.Operation
+	705,  // 1640: opl.cloud.api.ServeAgentCoordination.ReadRuntime:output_type -> opl.cloud.api.RuntimeReadback
+	199,  // 1641: opl.cloud.api.ServeAgentCoordination.Retire:output_type -> opl.cloud.api.Operation
+	709,  // 1642: opl.cloud.api.ServeAgentCoordination.DrainDelivery:output_type -> opl.cloud.api.DeliveryDrainReadback
+	711,  // 1643: opl.cloud.api.ServeAgentCoordination.RestoreDelivery:output_type -> opl.cloud.api.DeliveryRestoreReadback
+	365,  // 1644: opl.cloud.api.ServeRuntimeAdapter.ReadApplicationCredentials:output_type -> opl.cloud.api.WorkspaceApplicationCredentials
+	705,  // 1645: opl.cloud.api.ServeRuntimeAdapter.StartRuntime:output_type -> opl.cloud.api.RuntimeReadback
+	199,  // 1646: opl.cloud.api.ServeRuntimeAdapter.StopRuntime:output_type -> opl.cloud.api.Operation
+	199,  // 1647: opl.cloud.api.ServeRuntimeAdapter.ReloadRuntime:output_type -> opl.cloud.api.Operation
+	705,  // 1648: opl.cloud.api.ServeRuntimeAdapter.ObserveRuntime:output_type -> opl.cloud.api.RuntimeReadback
+	719,  // 1649: opl.cloud.api.ServeAccessControl.FenceRouteEpoch:output_type -> opl.cloud.api.RouteReadback
+	719,  // 1650: opl.cloud.api.ServeAccessControl.ActivateRoute:output_type -> opl.cloud.api.RouteReadback
+	719,  // 1651: opl.cloud.api.ServeAccessControl.ObserveRoute:output_type -> opl.cloud.api.RouteReadback
+	719,  // 1652: opl.cloud.api.ServeAccessControl.RollbackRoute:output_type -> opl.cloud.api.RouteReadback
+	721,  // 1653: opl.cloud.api.TenantWorkspaceCoordination.SuspendTenantWorkspaces:output_type -> opl.cloud.api.TenantWorkspaceLifecycleReadback
+	721,  // 1654: opl.cloud.api.TenantWorkspaceCoordination.DeleteTenantWorkspaces:output_type -> opl.cloud.api.TenantWorkspaceLifecycleReadback
+	721,  // 1655: opl.cloud.api.TenantWorkspaceCoordination.ResumeTenantWorkspaces:output_type -> opl.cloud.api.TenantWorkspaceLifecycleReadback
+	284,  // 1656: opl.cloud.api.LedgerCoordination.AppendReceipt:output_type -> opl.cloud.api.Receipt
+	284,  // 1657: opl.cloud.api.LedgerCoordination.ReadReceiptByReference:output_type -> opl.cloud.api.Receipt
+	725,  // 1658: opl.cloud.api.LedgerCoordination.ReadLocalNoChargeReceipt:output_type -> opl.cloud.api.LocalNoChargeReceiptEvidence
+	726,  // 1659: opl.cloud.api.LedgerCoordination.ReadWalletActionReceipt:output_type -> opl.cloud.api.WalletActionReceiptEvidence
+	728,  // 1660: opl.cloud.api.LedgerCoordination.ReadGatewayWalletAdjustmentReceipt:output_type -> opl.cloud.api.GatewayWalletAdjustmentReceiptEvidence
+	730,  // 1661: opl.cloud.api.WorkspacePlanChangeReadback.ReadSubscriptionPlanState:output_type -> opl.cloud.api.SubscriptionPlanState
+	372,  // 1662: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChange:output_type -> opl.cloud.api.PlanChange
+	733,  // 1663: opl.cloud.api.WorkspacePlanChangeReadback.ReadNextPeriodObligation:output_type -> opl.cloud.api.NextPeriodObligation
+	375,  // 1664: opl.cloud.api.WorkspacePlanChangeReadback.ReadPlanChangeFailure:output_type -> opl.cloud.api.PlanChangeEvidence
+	736,  // 1665: opl.cloud.api.FabricPlanTransitionReadback.ReadApprovedPlanTransition:output_type -> opl.cloud.api.ApprovedPlanTransition
+	750,  // 1666: opl.cloud.api.FabricPlanTransitionReadback.ReadExecutionPlan:output_type -> opl.cloud.api.ProviderPlanChangeExecutionPlan
+	277,  // 1667: opl.cloud.api.GatewayPlanChangeSettlement.DebitSupplement:output_type -> opl.cloud.api.WalletOperation
+	277,  // 1668: opl.cloud.api.GatewayPlanChangeSettlement.DebitScheduledPeriod:output_type -> opl.cloud.api.WalletOperation
+	277,  // 1669: opl.cloud.api.GatewayPlanChangeSettlement.RefundFailure:output_type -> opl.cloud.api.WalletOperation
+	277,  // 1670: opl.cloud.api.GatewayPlanChangeSettlement.RefundSupplementOnDeletion:output_type -> opl.cloud.api.WalletOperation
+	745,  // 1671: opl.cloud.api.ServePlanChangeControl.RestoreAfterResourceChange:output_type -> opl.cloud.api.PlanChangeRuntimeReadback
+	284,  // 1672: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeReceipt:output_type -> opl.cloud.api.Receipt
+	284,  // 1673: opl.cloud.api.LedgerPlanChangeEvidence.AppendPlanChangeRefundReceipt:output_type -> opl.cloud.api.Receipt
+	772,  // 1674: opl.cloud.api.DomainInbox.Deliver:output_type -> opl.cloud.api.InboxAck
+	774,  // 1675: opl.cloud.api.WorkspaceAccessReadback.ReadWorkspaceAccess:output_type -> opl.cloud.api.WorkspaceAccessDecision
+	1383, // [1383:1676] is the sub-list for method output_type
+	1090, // [1090:1383] is the sub-list for method input_type
+	1090, // [1090:1090] is the sub-list for extension type_name
+	1090, // [1090:1090] is the sub-list for extension extendee
+	0,    // [0:1090] is the sub-list for field type_name
 }
 
 func init() { file_internal_proto_init() }
@@ -70352,79 +70802,81 @@ func file_internal_proto_init() {
 	file_internal_proto_msgTypes[301].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[303].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[305].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[313].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[316].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[320].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[323].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[325].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[339].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[342].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[308].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[309].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[319].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[322].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[326].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[329].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[331].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[345].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[348].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[375].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[377].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[384].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[386].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[387].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[389].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[351].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[354].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[381].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[383].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[390].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[391].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[392].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[393].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[394].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[403].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[405].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[407].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[412].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[419].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[426].OneofWrappers = []any{
+	file_internal_proto_msgTypes[395].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[396].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[397].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[398].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[399].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[400].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[409].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[411].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[413].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[418].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[425].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[432].OneofWrappers = []any{
 		(*ReferenceTarget_PackageVersionId)(nil),
 		(*ReferenceTarget_RuntimeVersionId)(nil),
 		(*ReferenceTarget_WebuiVersionId)(nil),
 		(*ReferenceTarget_CapabilityVersionId)(nil),
 	}
-	file_internal_proto_msgTypes[430].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[432].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[434].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[441].OneofWrappers = []any{
+	file_internal_proto_msgTypes[436].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[438].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[440].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[447].OneofWrappers = []any{
 		(*AuthorizationScope_Platform)(nil),
 		(*AuthorizationScope_Tenant)(nil),
 	}
-	file_internal_proto_msgTypes[442].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[443].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[444].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[446].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[447].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[448].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[449].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[450].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[452].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[453].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[454].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[464].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[465].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[473].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[482].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[491].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[512].OneofWrappers = []any{
+	file_internal_proto_msgTypes[459].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[460].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[470].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[471].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[479].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[488].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[497].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[518].OneofWrappers = []any{
 		(*RouteRevisionPrecondition_ExactRevision)(nil),
 		(*RouteRevisionPrecondition_RequireAbsent)(nil),
 	}
-	file_internal_proto_msgTypes[515].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[517].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[528].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[530].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[531].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[537].OneofWrappers = []any{
+	file_internal_proto_msgTypes[521].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[523].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[534].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[536].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[537].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[543].OneofWrappers = []any{
 		(*PlanChangeFundingEvidence_ConfirmedCharge)(nil),
 		(*PlanChangeFundingEvidence_ZeroAmount)(nil),
 	}
-	file_internal_proto_msgTypes[539].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[548].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[545].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[554].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[555].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[556].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[564].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[565].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[566].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[567].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[568].OneofWrappers = []any{
+	file_internal_proto_msgTypes[560].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[561].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[562].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[570].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[571].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[572].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[573].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[574].OneofWrappers = []any{
 		(*EventEnvelope_PackageUploaded)(nil),
 		(*EventEnvelope_BuildArtifactConfirmed)(nil),
 		(*EventEnvelope_CapabilityVersionRegistered)(nil),
@@ -70444,29 +70896,29 @@ func file_internal_proto_init() {
 		(*EventEnvelope_PlanChangeStateChanged)(nil),
 		(*EventEnvelope_PeriodObligationChanged)(nil),
 	}
-	file_internal_proto_msgTypes[580].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[584].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[586].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[591].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[590].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[592].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[593].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[596].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[597].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[598].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[599].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[601].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[606].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[609].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[610].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[617].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[618].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[602].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[605].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[607].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[612].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[615].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[616].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[623].OneofWrappers = []any{}
-	file_internal_proto_msgTypes[634].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[624].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[629].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[640].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internal_proto_rawDesc), len(file_internal_proto_rawDesc)),
 			NumEnums:      196,
-			NumMessages:   637,
+			NumMessages:   643,
 			NumExtensions: 0,
 			NumServices:   32,
 		},

@@ -64,6 +64,7 @@ var (
 // Cloud instance. It contains no secrets and binds the public service endpoint,
 // downstream JWT audience, and admission policy.
 type ServiceCatalogEntry struct {
+	TelemetryTokenSHA256    string         `json:"-"`
 	DisplayName             string         `json:"display_name,omitempty"`
 	Description             string         `json:"description,omitempty"`
 	DefaultOrigin           string         `json:"default_origin"`

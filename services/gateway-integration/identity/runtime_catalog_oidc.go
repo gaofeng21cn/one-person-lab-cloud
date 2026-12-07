@@ -245,7 +245,7 @@ func (s *Service) loadDBServiceCatalogRows(ctx context.Context) (map[string]Serv
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT service_id, display_name, description, default_origin, audience, admission_mode,
 		       default_limits_json, homepage_url, icon_key, show_in_console, allow_dcr,
-		       dcr_allowed_redirect_hosts_json, enabled, sort_order, updated_by, updated_at
+		       dcr_allowed_redirect_hosts_json, enabled, sort_order, updated_by, updated_at, telemetry_token_sha256
 		FROM tenant.service_catalog`)
 	if err != nil {
 		return nil, persistence(err)
@@ -256,14 +256,14 @@ func (s *Service) loadDBServiceCatalogRows(ctx context.Context) (map[string]Serv
 	for rows.Next() {
 		var serviceID, displayName, description, defaultOrigin, audience, admissionMode string
 		var limitsRaw, hostsRaw []byte
-		var homepageURL, iconKey, updatedBy string
+		var homepageURL, iconKey, updatedBy, telemetryTokenSHA256 string
 		var showInConsole, allowDCR, enabled bool
 		var sortOrder int32
 		var updatedAt time.Time
 		if scanErr := rows.Scan(
 			&serviceID, &displayName, &description, &defaultOrigin, &audience, &admissionMode,
 			&limitsRaw, &homepageURL, &iconKey, &showInConsole, &allowDCR,
-			&hostsRaw, &enabled, &sortOrder, &updatedBy, &updatedAt,
+			&hostsRaw, &enabled, &sortOrder, &updatedBy, &updatedAt, &telemetryTokenSHA256,
 		); scanErr != nil {
 			return nil, persistence(scanErr)
 		}
@@ -295,6 +295,7 @@ func (s *Service) loadDBServiceCatalogRows(ctx context.Context) (map[string]Serv
 			ConfigSource:            "database",
 			UpdatedBy:               updatedBy,
 			UpdatedAt:               updatedAt.UTC(),
+			TelemetryTokenSHA256:    telemetryTokenSHA256,
 		}, "database")
 	}
 	if err := rows.Err(); err != nil {
@@ -414,6 +415,7 @@ func serviceCatalogEntryToProto(serviceID string, entry ServiceCatalogEntry) (*a
 		SortOrder:               entry.SortOrder,
 		ConfigSource:            entry.ConfigSource,
 		UpdatedBy:               entry.UpdatedBy,
+		HasTelemetryToken:       entry.TelemetryTokenSHA256 != "",
 	}
 	if !entry.UpdatedAt.IsZero() {
 		out.UpdatedAt = timestamppb.New(entry.UpdatedAt.UTC())
@@ -876,6 +878,7 @@ func (s *Service) UpsertServiceCatalogEntry(ctx context.Context, r *api.UpsertSe
 		if s.memCatalogRows == nil {
 			s.memCatalogRows = make(map[string]ServiceCatalogEntry)
 		}
+		saved.TelemetryTokenSHA256 = s.memCatalogRows[serviceID].TelemetryTokenSHA256
 		s.memCatalogRows[serviceID] = saved
 		if body.GetGrantCallerAccess() && strings.TrimSpace(c.GetActorId()) != "" {
 			if s.memEntitlementRows == nil {
@@ -948,12 +951,12 @@ func (s *Service) UpsertServiceCatalogEntry(ctx context.Context, r *api.UpsertSe
 				sort_order = EXCLUDED.sort_order,
 				updated_by = EXCLUDED.updated_by,
 				updated_at = now()
-			RETURNING updated_at`,
+			RETURNING updated_at, telemetry_token_sha256`,
 			serviceID, resolvedEntry.DisplayName, resolvedEntry.Description, resolvedEntry.DefaultOrigin,
 			resolvedEntry.Audience, resolvedEntry.AdmissionMode, string(limitsJSON), resolvedEntry.HomepageURL,
 			resolvedEntry.IconKey, resolvedEntry.ShowInConsole, resolvedEntry.AllowDCR,
 			string(hostsJSON), en, resolvedEntry.SortOrder, c.GetActorId(),
-		).Scan(&updatedAt); scanErr != nil {
+		).Scan(&updatedAt, &resolvedEntry.TelemetryTokenSHA256); scanErr != nil {
 			return persistence(scanErr)
 		}
 		resolvedEntry.UpdatedAt = updatedAt.UTC()

@@ -30,6 +30,7 @@ import {
   listOperatorServiceUsageUsers,
   listOperatorServices,
   rotateOperatorOidcClientSecret,
+  rotateOperatorServiceTelemetryToken,
   setOperatorServiceAccountAccess,
   upsertOperatorOidcClient,
   upsertOperatorService,
@@ -256,9 +257,10 @@ export function AdminServiceOidcManager({
   const [clientFormError, setClientFormError] = useState("");
 
   const [issuedSecretModal, setIssuedSecretModal] = useState<{
-    clientId: string;
+    id: string;
     displayName: string;
     secret: string;
+    kind: "oidc" | "telemetry";
   } | null>(null);
 
   const [drawerServiceId, setDrawerServiceId] = useState("");
@@ -593,6 +595,48 @@ export function AdminServiceOidcManager({
     }
   };
 
+  const serviceBeingEdited = serviceForm.editingExisting
+    ? services.find((entry) => entry.serviceId === serviceForm.serviceId)
+    : undefined;
+  const telemetryActionLabel = serviceBeingEdited?.hasTelemetryToken ? "轮换遥测密钥" : "生成遥测密钥";
+
+  const handleRotateTelemetryToken = async (entry: OperatorServiceCatalogEntryDTO) => {
+    if (busy || !entry.enabled) return;
+    const confirmed = await requestConfirm({
+      title: `${telemetryActionLabel} · ${formatDynamicServiceLabel(entry.serviceId, entry.displayName)}`,
+      description: entry.hasTelemetryToken ? "轮换后旧密钥立即失效。新密钥明文仅展示一次。" : "此密钥用于上报服务用量，明文仅展示一次。",
+      confirmLabel: `确认${telemetryActionLabel}`,
+      tone: entry.hasTelemetryToken ? "danger" : "primary"
+    });
+    if (!confirmed) return;
+
+    setBusy(true);
+    setServiceFormError("");
+    setActionSuccess("");
+    try {
+      const result = await rotateOperatorServiceTelemetryToken(
+        entry.serviceId,
+        "operator_console_rotate",
+        csrfToken,
+        `svc-telemetry:${entry.serviceId}:${crypto.randomUUID()}`
+      );
+      setServices((current) => current.map((service) => service.serviceId === entry.serviceId ? result.entry : service));
+      if (result.issuedTelemetryToken) {
+        setIssuedSecretModal({
+          id: entry.serviceId,
+          kind: "telemetry",
+          displayName: formatDynamicServiceLabel(result.entry.serviceId, result.entry.displayName),
+          secret: result.issuedTelemetryToken
+        });
+      }
+      setActionSuccess(`服务「${entry.serviceId}」遥测密钥已${entry.hasTelemetryToken ? "轮换" : "生成"}。`);
+    } catch (error) {
+      setServiceFormError(error instanceof Error ? error.message : "签发遥测密钥失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleDeleteService = async (entry: OperatorServiceCatalogEntryDTO) => {
     if (busy) return;
     const isSeedOrCore = entry.configSource !== "database";
@@ -688,7 +732,8 @@ export function AdminServiceOidcManager({
       await loadAll();
       if (res.issuedClientSecret) {
         setIssuedSecretModal({
-          clientId: res.client.clientId,
+          id: res.client.clientId,
+          kind: "oidc",
           displayName: formatDynamicServiceLabel(res.client.clientId, res.client.displayName),
           secret: res.issuedClientSecret
         });
@@ -754,7 +799,8 @@ export function AdminServiceOidcManager({
       await loadAll();
       if (res.issuedClientSecret) {
         setIssuedSecretModal({
-          clientId: res.client.clientId,
+          id: res.client.clientId,
+          kind: "oidc",
           displayName: formatDynamicServiceLabel(res.client.clientId, res.client.displayName),
           secret: res.issuedClientSecret
         });
@@ -835,6 +881,10 @@ export function AdminServiceOidcManager({
   const drawerServiceTitle = drawerService
     ? formatDynamicServiceLabel(drawerService.serviceId, drawerService.displayName)
     : drawerServiceId;
+
+  const telemetrySecret = issuedSecretModal?.kind === "telemetry";
+  const secretIdLabel = telemetrySecret ? "服务标识" : "Client ID";
+  const secretValueLabel = telemetrySecret ? "遥测密钥" : "Client Secret";
 
   return (
     <section className="panel" aria-label="应用接入与单点登录">
@@ -1693,6 +1743,17 @@ export function AdminServiceOidcManager({
             </div>
 
             <div className="admin-switch-group">
+              {serviceBeingEdited?.enabled ? (
+                <div className="admin-switch-group__row">
+                  <div className="admin-switch-group__copy">
+                    <strong>服务用量遥测密钥</strong>
+                    <small>{serviceBeingEdited.hasTelemetryToken ? "已签发" : "未签发"}</small>
+                  </div>
+                  <Button onClick={() => void handleRotateTelemetryToken(serviceBeingEdited)} size="sm" type="button" variant="outline">
+                    {telemetryActionLabel}
+                  </Button>
+                </div>
+              ) : null}
               <div className="admin-switch-group__row">
                 <div className="admin-switch-group__copy">
                   <strong>启用此服务目录项</strong>
@@ -1877,39 +1938,39 @@ export function AdminServiceOidcManager({
 
       <Modal
         className="modal admin-service-modal"
-        description={issuedSecretModal?.displayName ? `客户端：${issuedSecretModal.displayName}` : undefined}
+        description={issuedSecretModal?.displayName ? `${telemetrySecret ? "服务" : "客户端"}：${issuedSecretModal.displayName}` : undefined}
         footer={
           issuedSecretModal ? (
             <>
               <Button onClick={() => setIssuedSecretModal(null)} type="button" variant="outline">我已妥善保存</Button>
               <Button
                 color="primary"
-                onClick={() => void copySecret(issuedSecretModal.secret, "Client Secret 已复制到剪贴板")}
+                onClick={() => void copySecret(issuedSecretModal.secret, `${secretValueLabel}已复制到剪贴板`)}
                 type="button"
               >
-                <Copy aria-hidden size={15} />复制 Client Secret
+                <Copy aria-hidden size={15} />复制 {secretValueLabel}
               </Button>
             </>
           ) : undefined
         }
         onClose={() => setIssuedSecretModal(null)}
         open={Boolean(issuedSecretModal)}
-        title="一次性展示客户端密钥 (Client Secret)"
+        title={telemetrySecret ? "一次性展示遥测密钥" : "一次性展示客户端密钥 (Client Secret)"}
       >
         {issuedSecretModal ? (
           <div className="runtime-admit-modal">
             <Alert
               color="warning"
               description="服务端仅保存该密钥的 SHA-256 单向摘要，关闭此弹窗后无法再次查看明文，请立即复制并妥善保存。"
-              title="请立即保存 Client Secret"
+              title={`请立即保存 ${secretValueLabel}`}
             />
             <div className="admin-issued-secret-card">
               <div className="admin-issued-secret-card__row">
                 <div className="admin-issued-secret-card__head">
-                  <span>Client ID</span>
+                  <span>{secretIdLabel}</span>
                   <Button
-                    aria-label="复制 Client ID"
-                    onClick={() => void copySecret(issuedSecretModal.clientId, "Client ID 已复制到剪贴板")}
+                    aria-label={`复制 ${secretIdLabel}`}
+                    onClick={() => void copySecret(issuedSecretModal.id, `${secretIdLabel}已复制到剪贴板`)}
                     size="sm"
                     type="button"
                     variant="ghost"
@@ -1917,14 +1978,14 @@ export function AdminServiceOidcManager({
                     <Copy aria-hidden size={13} />复制
                   </Button>
                 </div>
-                <code className="admin-issued-secret-card__value">{issuedSecretModal.clientId}</code>
+                <code className="admin-issued-secret-card__value">{issuedSecretModal.id}</code>
               </div>
               <div className="admin-issued-secret-card__row">
                 <div className="admin-issued-secret-card__head">
-                  <span>Client Secret（仅展示一次）</span>
+                  <span>{secretValueLabel}（仅展示一次）</span>
                   <Button
-                    aria-label="复制 Client Secret 明文"
-                    onClick={() => void copySecret(issuedSecretModal.secret, "Client Secret 已复制到剪贴板")}
+                    aria-label={`复制 ${secretValueLabel}明文`}
+                    onClick={() => void copySecret(issuedSecretModal.secret, `${secretValueLabel}已复制到剪贴板`)}
                     size="sm"
                     type="button"
                     variant="ghost"

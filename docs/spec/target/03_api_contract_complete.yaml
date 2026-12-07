@@ -8075,6 +8075,104 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
+  /api/v2/operator/services/{serviceId}/rotate-telemetry-token:
+    post:
+      operationId: rotateOperatorServiceTelemetryToken
+      summary: Issue a service telemetry token and return it once
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - platform_admin
+      x-tables:
+      - tenant.service_catalog
+      - tenant.audit_events
+      - tenant.idempotency_records
+      parameters:
+      - name: serviceId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{1,63}$
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorRuntimeDeleteRequest'
+      responses:
+        '200':
+          description: Service catalog entry and, on first execution, its new telemetry token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RotateOperatorServiceTelemetryTokenResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/companion/usage-reports:
+    post:
+      operationId: ingestCompanionServiceUsageReport
+      summary: Ingest an idempotent companion service usage batch
+      description: Accepts an application/json body up to 65536 bytes and a window of at most 24 hours. Query parameters and browser sessions are rejected.
+      tags:
+      - tenant
+      x-feature-id:
+      - F15
+      x-owner: tenant
+      x-permission:
+      - anonymous
+      x-tables:
+      - tenant.service_catalog
+      - tenant.service_usage_report_batches
+      - tenant.service_usage_daily
+      security:
+      - ServiceTelemetryBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanionServiceUsageReportRequest'
+      responses:
+        '200':
+          description: Accepted batch or an accepted replay of the same service, reporter, and window
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanionServiceUsageReportResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '502':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v2/operator/services/usage-summary:
     get:
       operationId: getOperatorServicesUsageSummary
@@ -9300,6 +9398,9 @@ paths:
         '409': {$ref: '#/components/responses/ErrorResponse'}
 components:
   securitySchemes:
+    ServiceTelemetryBearer:
+      type: http
+      scheme: bearer
     SessionCookie:
       type: apiKey
       in: cookie
@@ -9364,6 +9465,7 @@ components:
       - allowDcr
       - dcrAllowedRedirectHosts
       - enabled
+      - hasTelemetryToken
       - sortOrder
       - configSource
       properties:
@@ -9397,6 +9499,8 @@ components:
           items:
             type: string
         enabled:
+          type: boolean
+        hasTelemetryToken:
           type: boolean
         sortOrder:
           type: integer
@@ -9666,6 +9770,98 @@ components:
           type: string
         entry:
           $ref: '#/components/schemas/OperatorServiceCatalogEntry'
+    RotateOperatorServiceTelemetryTokenResponse:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - operationId
+      - status
+      - entry
+      properties:
+        operationId:
+          $ref: '#/components/schemas/OpaqueId'
+        status:
+          type: string
+        entry:
+          $ref: '#/components/schemas/OperatorServiceCatalogEntry'
+        issuedTelemetryToken:
+          type: string
+          description: Plaintext token returned only on first execution of the command.
+    CompanionServiceUsageReportRequest:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - service_id
+      - reporter_id
+      - window_start
+      - window_end
+      - records
+      properties:
+        service_id:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{1,63}$
+        reporter_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        window_start:
+          type: string
+          format: date-time
+        window_end:
+          type: string
+          format: date-time
+        records:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/CompanionServiceUsageRecord'
+    CompanionServiceUsageRecord:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - actor_id
+      - session_count
+      - client_active_seconds
+      - host_online_seconds
+      properties:
+        actor_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        session_count:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 100000
+        client_active_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 2764800
+        host_online_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 2764800
+        last_used_at:
+          type: string
+          format: date-time
+          description: Defaults to window_end when omitted.
+    CompanionServiceUsageReportResponse:
+      type: object
+      x-wire-message: false
+      additionalProperties: false
+      required:
+      - accepted
+      - deduplicated
+      properties:
+        accepted:
+          type: boolean
+        deduplicated:
+          type: boolean
     OperatorServiceCatalogDeleteResponse:
       type: object
       x-wire-message: false
@@ -17598,6 +17794,7 @@ components:
       - createOperatorOidcClient
       - upsertOperatorOidcClient
       - rotateOperatorOidcClientSecret
+      - rotateOperatorServiceTelemetryToken
       - deleteOperatorOidcClient
       - registerOidcClient
       - getRuntimeFeatures
@@ -19941,6 +20138,7 @@ x-service-action-allowlist:
   - createOperatorOidcClient
   - upsertOperatorOidcClient
   - rotateOperatorOidcClientSecret
+  - rotateOperatorServiceTelemetryToken
   - deleteOperatorOidcClient
   - registerOidcClient
   - getRuntimeFeatures

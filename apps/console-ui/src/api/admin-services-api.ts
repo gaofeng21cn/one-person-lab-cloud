@@ -15,6 +15,7 @@ export interface OperatorServiceCatalogEntryDTO {
   allowDcr: boolean;
   dcrAllowedRedirectHosts: string[];
   enabled: boolean;
+  hasTelemetryToken: boolean;
   sortOrder: number;
   configSource: string;
   updatedBy?: string;
@@ -339,6 +340,20 @@ export async function upsertOperatorService(
       csrfToken,
       idempotencyKey
     )
+  );
+}
+
+export async function rotateOperatorServiceTelemetryToken(
+  serviceId: string,
+  reason: string,
+  csrfToken: string,
+  idempotencyKey: string
+): Promise<OperatorServiceCatalogCommandDTO & { issuedTelemetryToken?: string }> {
+  return postJson(
+    `/api/v2/operator/services/${encodeURIComponent(serviceId)}/rotate-telemetry-token`,
+    { reason },
+    csrfToken,
+    idempotencyKey
   );
 }
 

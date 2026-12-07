@@ -218,6 +218,7 @@ func (s *Server) registerFeatureModules(mux *http.ServeMux) {
 	s.registerOperatorOIDCClientRoutes(oidcMod)
 	s.registerOIDCDynamicRegistrationRoutes(oidcDCRMod)
 	s.registerClientServiceGrantRoutes(companionMod)
+	s.registerCompanionUsageReportRoutes(companionMod)
 	s.registerClientPushDeviceRoutes(companionMod)
 	s.registerOperatorServiceCatalogRoutes(companionMod)
 

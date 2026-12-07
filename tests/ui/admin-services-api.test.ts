@@ -15,6 +15,7 @@ import {
   listOperatorServiceUsageUsers,
   listOperatorServices,
   rotateOperatorOidcClientSecret,
+  rotateOperatorServiceTelemetryToken,
   setOperatorServiceAccountAccess,
   upsertOperatorOidcClient,
   upsertOperatorService
@@ -75,6 +76,9 @@ test("Operator service catalog, usage telemetry, and OIDC client API routes hit 
     if (String(input).startsWith("/api/v2/operator/services") && options?.method === "DELETE") {
       return response({ operationId: "op-svc-del", serviceId: "mailx_mcp", status: "succeeded", deleted: false, tombstoned: true });
     }
+    if (String(input).endsWith("/rotate-telemetry-token")) {
+      return response({ operationId: "op-telemetry-rotate", status: "succeeded", entry: { serviceId: "mailx_mcp", hasTelemetryToken: true }, issuedTelemetryToken: "fixture-telemetry-token" });
+    }
     if (String(input).startsWith("/api/v2/operator/services")) {
       return response({ operationId: "op-svc-up", status: "succeeded", entry: { serviceId: "mailx_mcp", displayName: "MailX MCP", enabled: true } });
     }
@@ -131,6 +135,11 @@ test("Operator service catalog, usage telemetry, and OIDC client API routes hit 
   const delSvc = await deleteOperatorService("mailx_mcp", "retire_seed", "csrf-1", "idem-3");
   assert.equal(delSvc.tombstoned, true);
 
+  const telemetry = await rotateOperatorServiceTelemetryToken("mailx_mcp", "configure_reporter", "csrf-1", "idem-telemetry");
+  assert.equal(telemetry.issuedTelemetryToken, "fixture-telemetry-token");
+  assert.equal(telemetry.entry.hasTelemetryToken, true);
+  assert.deepEqual(calls.at(-1)?.body, { reason: "configure_reporter" });
+
   const cliList = await listOperatorOidcClients({ includeDisabled: true, serviceId: "mailx_mcp", registrationSource: "dcr" });
   assert.equal(cliList.items.length, 1);
 
@@ -167,6 +176,7 @@ test("Operator service catalog, usage telemetry, and OIDC client API routes hit 
       "POST /api/v2/operator/services",
       "PUT /api/v2/operator/services/mailx_mcp",
       "DELETE /api/v2/operator/services/mailx_mcp",
+      "POST /api/v2/operator/services/mailx_mcp/rotate-telemetry-token",
       "GET /api/v2/operator/oidc-clients?includeDisabled=true&serviceId=mailx_mcp&registrationSource=dcr",
       "POST /api/v2/operator/oidc-clients",
       "PUT /api/v2/operator/oidc-clients/mailx-web",

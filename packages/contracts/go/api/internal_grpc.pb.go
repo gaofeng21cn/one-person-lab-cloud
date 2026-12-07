@@ -95,6 +95,8 @@ const (
 	TenantProductService_ListOperatorServiceUsageUsers_FullMethodName          = "/opl.cloud.api.TenantProductService/ListOperatorServiceUsageUsers"
 	TenantProductService_ListOIDCClients_FullMethodName                        = "/opl.cloud.api.TenantProductService/ListOIDCClients"
 	TenantProductService_UpsertOIDCClient_FullMethodName                       = "/opl.cloud.api.TenantProductService/UpsertOIDCClient"
+	TenantProductService_RotateServiceTelemetryToken_FullMethodName            = "/opl.cloud.api.TenantProductService/RotateServiceTelemetryToken"
+	TenantProductService_IngestCompanionServiceUsageReport_FullMethodName      = "/opl.cloud.api.TenantProductService/IngestCompanionServiceUsageReport"
 	TenantProductService_RotateOIDCClientSecret_FullMethodName                 = "/opl.cloud.api.TenantProductService/RotateOIDCClientSecret"
 	TenantProductService_DeleteOIDCClient_FullMethodName                       = "/opl.cloud.api.TenantProductService/DeleteOIDCClient"
 	TenantProductService_RegisterOIDCClient_FullMethodName                     = "/opl.cloud.api.TenantProductService/RegisterOIDCClient"
@@ -184,6 +186,8 @@ type TenantProductServiceClient interface {
 	ListOperatorServiceUsageUsers(ctx context.Context, in *ListOperatorServiceUsageUsersRpcRequest, opts ...grpc.CallOption) (*OperatorServiceUsageUsersPage, error)
 	ListOIDCClients(ctx context.Context, in *ListOIDCClientsRpcRequest, opts ...grpc.CallOption) (*OIDCClientList, error)
 	UpsertOIDCClient(ctx context.Context, in *UpsertOIDCClientRpcRequest, opts ...grpc.CallOption) (*UpsertOIDCClientCommand, error)
+	RotateServiceTelemetryToken(ctx context.Context, in *RotateServiceTelemetryTokenRpcRequest, opts ...grpc.CallOption) (*RotateServiceTelemetryTokenCommand, error)
+	IngestCompanionServiceUsageReport(ctx context.Context, in *IngestCompanionServiceUsageReportRpcRequest, opts ...grpc.CallOption) (*CompanionServiceUsageReportResponse, error)
 	RotateOIDCClientSecret(ctx context.Context, in *RotateOIDCClientSecretRpcRequest, opts ...grpc.CallOption) (*UpsertOIDCClientCommand, error)
 	DeleteOIDCClient(ctx context.Context, in *DeleteOIDCClientRpcRequest, opts ...grpc.CallOption) (*DeleteOIDCClientCommand, error)
 	RegisterOIDCClient(ctx context.Context, in *RegisterOIDCClientRpcRequest, opts ...grpc.CallOption) (*RegisterOIDCClientResponse, error)
@@ -952,6 +956,26 @@ func (c *tenantProductServiceClient) UpsertOIDCClient(ctx context.Context, in *U
 	return out, nil
 }
 
+func (c *tenantProductServiceClient) RotateServiceTelemetryToken(ctx context.Context, in *RotateServiceTelemetryTokenRpcRequest, opts ...grpc.CallOption) (*RotateServiceTelemetryTokenCommand, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RotateServiceTelemetryTokenCommand)
+	err := c.cc.Invoke(ctx, TenantProductService_RotateServiceTelemetryToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *tenantProductServiceClient) IngestCompanionServiceUsageReport(ctx context.Context, in *IngestCompanionServiceUsageReportRpcRequest, opts ...grpc.CallOption) (*CompanionServiceUsageReportResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CompanionServiceUsageReportResponse)
+	err := c.cc.Invoke(ctx, TenantProductService_IngestCompanionServiceUsageReport_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *tenantProductServiceClient) RotateOIDCClientSecret(ctx context.Context, in *RotateOIDCClientSecretRpcRequest, opts ...grpc.CallOption) (*UpsertOIDCClientCommand, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(UpsertOIDCClientCommand)
@@ -1111,6 +1135,8 @@ type TenantProductServiceServer interface {
 	ListOperatorServiceUsageUsers(context.Context, *ListOperatorServiceUsageUsersRpcRequest) (*OperatorServiceUsageUsersPage, error)
 	ListOIDCClients(context.Context, *ListOIDCClientsRpcRequest) (*OIDCClientList, error)
 	UpsertOIDCClient(context.Context, *UpsertOIDCClientRpcRequest) (*UpsertOIDCClientCommand, error)
+	RotateServiceTelemetryToken(context.Context, *RotateServiceTelemetryTokenRpcRequest) (*RotateServiceTelemetryTokenCommand, error)
+	IngestCompanionServiceUsageReport(context.Context, *IngestCompanionServiceUsageReportRpcRequest) (*CompanionServiceUsageReportResponse, error)
 	RotateOIDCClientSecret(context.Context, *RotateOIDCClientSecretRpcRequest) (*UpsertOIDCClientCommand, error)
 	DeleteOIDCClient(context.Context, *DeleteOIDCClientRpcRequest) (*DeleteOIDCClientCommand, error)
 	RegisterOIDCClient(context.Context, *RegisterOIDCClientRpcRequest) (*RegisterOIDCClientResponse, error)
@@ -1353,6 +1379,12 @@ func (UnimplementedTenantProductServiceServer) ListOIDCClients(context.Context, 
 }
 func (UnimplementedTenantProductServiceServer) UpsertOIDCClient(context.Context, *UpsertOIDCClientRpcRequest) (*UpsertOIDCClientCommand, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpsertOIDCClient not implemented")
+}
+func (UnimplementedTenantProductServiceServer) RotateServiceTelemetryToken(context.Context, *RotateServiceTelemetryTokenRpcRequest) (*RotateServiceTelemetryTokenCommand, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RotateServiceTelemetryToken not implemented")
+}
+func (UnimplementedTenantProductServiceServer) IngestCompanionServiceUsageReport(context.Context, *IngestCompanionServiceUsageReportRpcRequest) (*CompanionServiceUsageReportResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method IngestCompanionServiceUsageReport not implemented")
 }
 func (UnimplementedTenantProductServiceServer) RotateOIDCClientSecret(context.Context, *RotateOIDCClientSecretRpcRequest) (*UpsertOIDCClientCommand, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RotateOIDCClientSecret not implemented")
@@ -2749,6 +2781,42 @@ func _TenantProductService_UpsertOIDCClient_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TenantProductService_RotateServiceTelemetryToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RotateServiceTelemetryTokenRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).RotateServiceTelemetryToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_RotateServiceTelemetryToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).RotateServiceTelemetryToken(ctx, req.(*RotateServiceTelemetryTokenRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TenantProductService_IngestCompanionServiceUsageReport_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(IngestCompanionServiceUsageReportRpcRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TenantProductServiceServer).IngestCompanionServiceUsageReport(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TenantProductService_IngestCompanionServiceUsageReport_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TenantProductServiceServer).IngestCompanionServiceUsageReport(ctx, req.(*IngestCompanionServiceUsageReportRpcRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _TenantProductService_RotateOIDCClientSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RotateOIDCClientSecretRpcRequest)
 	if err := dec(in); err != nil {
@@ -3199,6 +3267,14 @@ var TenantProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpsertOIDCClient",
 			Handler:    _TenantProductService_UpsertOIDCClient_Handler,
+		},
+		{
+			MethodName: "RotateServiceTelemetryToken",
+			Handler:    _TenantProductService_RotateServiceTelemetryToken_Handler,
+		},
+		{
+			MethodName: "IngestCompanionServiceUsageReport",
+			Handler:    _TenantProductService_IngestCompanionServiceUsageReport_Handler,
 		},
 		{
 			MethodName: "RotateOIDCClientSecret",

@@ -37,6 +37,7 @@ test("Admin services & OIDC page renders usage telemetry, fail-closed onboarding
       allowDcr: false,
       dcrAllowedRedirectHosts: [],
       enabled: true,
+      hasTelemetryToken: false,
       sortOrder: 10,
       configSource: "env_seed"
     },
@@ -53,6 +54,7 @@ test("Admin services & OIDC page renders usage telemetry, fail-closed onboarding
       allowDcr: false,
       dcrAllowedRedirectHosts: [],
       enabled: true,
+      hasTelemetryToken: false,
       sortOrder: 20,
       configSource: "env_seed"
     },
@@ -69,6 +71,7 @@ test("Admin services & OIDC page renders usage telemetry, fail-closed onboarding
       allowDcr: false,
       dcrAllowedRedirectHosts: [],
       enabled: false,
+      hasTelemetryToken: false,
       sortOrder: 30,
       configSource: "env_seed"
     }
@@ -154,7 +157,7 @@ test("Admin services & OIDC page renders usage telemetry, fail-closed onboarding
   const entitlementCommands: Array<{ actorId: string; serviceId: string; enabled: boolean }> = [];
 
   try {
-    const context = await browser.newContext({ viewport: { width: 1366, height: 902 }, deviceScaleFactor: 2 });
+    const context = await browser.newContext({ viewport: { width: 1366, height: 902 }, deviceScaleFactor: 2, permissions: ["clipboard-read", "clipboard-write"] });
     const page = await context.newPage();
     await routeCloudConsole(page, {
       session: cloudOperatorSession,
@@ -274,11 +277,21 @@ test("Admin services & OIDC page renders usage telemetry, fail-closed onboarding
               allowDcr: Boolean(body.allowDcr),
               dcrAllowedRedirectHosts: Array.isArray(body.dcrAllowedRedirectHosts) ? body.dcrAllowedRedirectHosts.map(String) : [],
               enabled: body.enabled !== false,
+              hasTelemetryToken: false,
               sortOrder: Number(body.sortOrder || 100),
               configSource: "database"
             };
             services.push(created);
             await fulfillJson(route, { operationId: "op-svc-create", status: "succeeded", entry: created }, 201);
+            return true;
+          }
+          if (pathname === "/api/v2/operator/services/mailx_mcp/rotate-telemetry-token" && method === "POST") {
+            assert.equal(route.request().headers()["x-csrf-token"], cloudOperatorSession.csrfToken);
+            assert.match(route.request().headers()["idempotency-key"], /^svc-telemetry:mailx_mcp:/);
+            const entry = services.find((service) => service.serviceId === "mailx_mcp")!;
+            const issuedTelemetryToken = entry.hasTelemetryToken ? "fixture-replacement-token" : "fixture-initial-token";
+            entry.hasTelemetryToken = true;
+            await fulfillJson(route, { operationId: "op-telemetry-rotate", status: "succeeded", entry, issuedTelemetryToken });
             return true;
           }
           if (pathname.startsWith("/api/v2/operator/services/") && method === "PUT") {
@@ -367,7 +380,7 @@ test("Admin services & OIDC page renders usage telemetry, fail-closed onboarding
 
     await usageDrawer.getByRole("radio", { name: /实际使用/ }).click();
     await usageDrawer.getByText("operator@example.com · #43", { exact: true }).waitFor({ state: "visible" });
-    assert.equal(await usageDrawer.getByText("unused-customer@example.com · #102").count(), 0);
+    await usageDrawer.getByText("unused-customer@example.com · #102", { exact: true }).waitFor({ state: "detached" });
 
     await usageDrawer.getByRole("radio", { name: /仅授权未使用/ }).click();
     await usageDrawer.getByText("unused-customer@example.com · #102", { exact: true }).waitFor({ state: "visible" });
@@ -418,6 +431,24 @@ test("Admin services & OIDC page renders usage telemetry, fail-closed onboarding
     assert.equal(createdServicePayloads.length, 1);
     assert.equal(createdServicePayloads[0].admissionMode, "allowlist_only");
     assert.equal(createdServicePayloads[0].grantCallerAccess, true);
+
+    const serviceRow = panel.locator("tbody tr").filter({ hasText: "mailx_mcp" });
+    await serviceRow.getByRole("button", { name: "编辑", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "编辑接入应用 · mailx_mcp" });
+    for (const [action, token] of [
+      ["生成遥测密钥", "fixture-initial-token"],
+      ["轮换遥测密钥", "fixture-replacement-token"]
+    ]) {
+      await editor.getByRole("button", { name: action, exact: true }).click();
+      await page.getByRole("button", { name: `确认${action}`, exact: true }).click();
+      const tokenDialog = page.getByRole("dialog", { name: "一次性展示遥测密钥" });
+      await tokenDialog.getByText(token, { exact: true }).waitFor({ state: "visible" });
+      await tokenDialog.getByRole("button", { name: "复制 遥测密钥", exact: true }).click();
+      await page.waitForFunction(async (expected) => (await navigator.clipboard.readText()) === expected, token);
+      await tokenDialog.getByRole("button", { name: "我已妥善保存" }).click();
+      await page.getByText(token, { exact: true }).waitFor({ state: "detached" });
+    }
+    await editor.getByRole("button", { name: "取消", exact: true }).click();
 
     // Switch to OIDC Clients view, verify zero .api-endpoint-row class collision & create confidential client
     await panel.getByRole("radio", { name: /登录客户端/ }).click();

@@ -1,3 +1,4 @@
+import { createServiceTelemetryFixture } from "../../tools/console-browser-qa.ts";
 import type { Page, Route } from "playwright";
 
 // The Console has one track: the CloudIdentity session lives on the BFF and
@@ -230,6 +231,43 @@ export function cloudOperatorHealth() {
 export async function routeCloudConsole(page: Page, options: CloudConsoleOptions = {}): Promise<string[]> {
   const session = options.session ?? cloudBrowserSession;
   const workspaces = options.workspaces ?? [cloudWorkspaceOwner()];
+  const services = [
+    {
+      serviceId: "llm_gateway",
+      displayName: "LLM Gateway",
+      description: "Unified OpenAI/Anthropic compatible inference gateway.",
+      defaultOrigin: "",
+      audience: "opl-gateway",
+      admissionMode: "active_gateway_default_with_overrides",
+      homepageUrl: "",
+      iconKey: "cpu",
+      showInConsole: true,
+      allowDcr: false,
+      dcrAllowedRedirectHosts: [],
+      enabled: true,
+      hasTelemetryToken: false,
+      sortOrder: 10,
+      configSource: "core_default"
+    },
+    {
+      serviceId: "mailx_web",
+      displayName: "Mailx Web",
+      description: "Companion webmail and remote MCP access.",
+      defaultOrigin: "https://mailx.example.invalid",
+      audience: "mailx-web",
+      admissionMode: "active_gateway_default_with_overrides",
+      homepageUrl: "https://mailx.example.invalid",
+      iconKey: "mail",
+      showInConsole: true,
+      allowDcr: true,
+      dcrAllowedRedirectHosts: ["claude.ai", "127.0.0.1"],
+      enabled: true,
+      hasTelemetryToken: false,
+      sortOrder: 40,
+      configSource: "env_seed"
+    }
+  ];
+  const rotateTelemetry = createServiceTelemetryFixture(services);
   const requests: string[] = [];
   // The session the BFF reports is the one the Console can act on. A logout
   // ends it, and a new login starts it again.
@@ -349,42 +387,15 @@ export async function routeCloudConsole(page: Page, options: CloudConsoleOptions
       return json(cloudSource({ configured: true, items: [] }));
     }
     if (path === "/api/v2/operator/services" && method === "GET") {
-      return json({
-        items: [
-          {
-            serviceId: "llm_gateway",
-            displayName: "LLM Gateway",
-            description: "Unified OpenAI/Anthropic compatible inference gateway.",
-            defaultOrigin: "",
-            audience: "opl-gateway",
-            admissionMode: "active_gateway_default_with_overrides",
-            homepageUrl: "",
-            iconKey: "cpu",
-            showInConsole: true,
-            allowDcr: false,
-            dcrAllowedRedirectHosts: [],
-            enabled: true,
-            sortOrder: 10,
-            configSource: "core_default"
-          },
-          {
-            serviceId: "mailx_web",
-            displayName: "Mailx Web",
-            description: "Companion webmail and remote MCP access.",
-            defaultOrigin: "https://mailx.example.invalid",
-            audience: "mailx-web",
-            admissionMode: "active_gateway_default_with_overrides",
-            homepageUrl: "https://mailx.example.invalid",
-            iconKey: "mail",
-            showInConsole: true,
-            allowDcr: true,
-            dcrAllowedRedirectHosts: ["claude.ai", "127.0.0.1"],
-            enabled: true,
-            sortOrder: 40,
-            configSource: "env_seed"
-          }
-        ]
-      });
+      return json({ items: services });
+    }
+    const telemetryMatch = /^\/api\/v2\/operator\/services\/([^/]+)\/rotate-telemetry-token$/.exec(path);
+    if (telemetryMatch && method === "POST") {
+      const key = request.headers()["idempotency-key"];
+      if (request.headers()["x-csrf-token"] !== session.csrfToken) return json({ error: "invalid_csrf" }, 403);
+      if (!key) return json({ error: "idempotency_key_required" }, 400);
+      const result = rotateTelemetry(decodeURIComponent(telemetryMatch[1]), key, request.postDataJSON().reason);
+      return json(result.body, result.status);
     }
     if (path === "/api/v2/operator/services/usage-summary" && method === "GET") {
       const url = new URL(request.url());
