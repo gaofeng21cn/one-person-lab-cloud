@@ -48,6 +48,7 @@ func (s *Server) registerOIDCCoreRoutes(mux routeRegistrar) {
 	mux.HandleFunc("POST /oauth2/token", s.oidcTokenHandler)
 	mux.HandleFunc("OPTIONS /oauth2/token", s.oidcCORSOptionsHandler)
 	mux.HandleFunc("GET /oauth2/userinfo", s.oidcUserInfoHandler)
+	mux.HandleFunc("GET /oauth2/push-devices", s.oidcPushDevicesHandler)
 }
 
 func (s *Server) registerOIDCDynamicRegistrationRoutes(mux routeRegistrar) {
@@ -429,7 +430,7 @@ func (s *Server) oidcUserInfoHandler(w http.ResponseWriter, r *http.Request) {
 		limits = resp.GetOplLimits().AsMap()
 	}
 	recordResolvedActor(r.Context(), resp.GetSub())
-	writeJSON(w, http.StatusOK, map[string]any{
+	payload := map[string]any{
 		"sub":                resp.GetSub(),
 		"email":              resp.GetEmail(),
 		"email_verified":     resp.GetEmailVerified(),
@@ -437,6 +438,80 @@ func (s *Server) oidcUserInfoHandler(w http.ResponseWriter, r *http.Request) {
 		"preferred_username": resp.GetPreferredUsername(),
 		"opl_role":           resp.GetOplRole(),
 		"opl_limits":         limits,
+	}
+	if notifEmail := strings.TrimSpace(resp.GetNotificationEmail()); notifEmail != "" {
+		payload["notification_email"] = notifEmail
+		payload["notification_email_verified"] = resp.GetNotificationEmailVerified()
+	} else if resp.GetEmail() != "" || resp.GetEmailVerified() {
+		payload["notification_email_verified"] = false
+	}
+	writeJSON(w, http.StatusOK, payload)
+}
+
+func (s *Server) oidcPushDevicesHandler(w http.ResponseWriter, r *http.Request) {
+	publisherRequestID(r)
+	w.Header().Set("Cache-Control", "no-store")
+	query := r.URL.Query()
+	for key := range query {
+		if key != "email" {
+			writeError(w, http.StatusBadRequest, "invalid_request", "unsupported query parameter")
+			return
+		}
+	}
+	if _, err := r.Cookie(SessionCookieName); err == nil {
+		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		writeError(w, http.StatusUnauthorized, "invalid_token", "OIDC push-devices accepts Bearer token only")
+		return
+	}
+	authHeaders := r.Header.Values("Authorization")
+	if len(authHeaders) != 1 || len(authHeaders[0]) < 7 || !strings.EqualFold(authHeaders[0][:7], "Bearer ") {
+		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		writeError(w, http.StatusUnauthorized, "invalid_token", "valid Bearer access token required")
+		return
+	}
+	bearer := strings.TrimSpace(authHeaders[0][7:])
+	if bearer == "" || strings.ContainsAny(bearer, " \t\r\n") {
+		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		writeError(w, http.StatusUnauthorized, "invalid_token", "valid Bearer access token required")
+		return
+	}
+	if s.tenant == nil {
+		writeError(w, http.StatusServiceUnavailable, "oidc_unconfigured", "OIDC provider is not configured")
+		return
+	}
+	req := &api.ListOIDCPushDevicesRpcRequest{AccessToken: bearer}
+	if targetEmail := strings.TrimSpace(query.Get("email")); targetEmail != "" {
+		req.TargetEmail = &targetEmail
+	}
+	resp, err := s.tenant.ListOIDCPushDevices(r.Context(), req)
+	if err != nil {
+		st, _ := status.FromError(err)
+		switch st.Code() {
+		case codes.FailedPrecondition:
+			writeError(w, http.StatusServiceUnavailable, "oidc_unconfigured", "OIDC provider is not configured")
+		case codes.Unauthenticated:
+			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+			writeError(w, http.StatusUnauthorized, "invalid_token", "access token expired, revoked, or unauthorized")
+		case codes.PermissionDenied:
+			writeError(w, http.StatusForbidden, "access_denied", st.Message())
+		case codes.InvalidArgument:
+			writeError(w, http.StatusBadRequest, "invalid_request", st.Message())
+		case codes.NotFound:
+			writeError(w, http.StatusNotFound, "account_not_found", st.Message())
+		default:
+			writeError(w, http.StatusServiceUnavailable, "service_unavailable", "OIDC push-devices unavailable")
+		}
+		return
+	}
+	recordResolvedActor(r.Context(), resp.GetActorId())
+	devices := make([]clientPushDeviceJSON, 0, len(resp.GetDevices()))
+	for _, dev := range resp.GetDevices() {
+		devices = append(devices, formatClientPushDeviceJSON(dev))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"actor_id": resp.GetActorId(),
+		"email":    resp.GetEmail(),
+		"devices":  devices,
 	})
 }
 

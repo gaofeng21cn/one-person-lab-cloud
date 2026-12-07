@@ -1708,6 +1708,7 @@ async function openModelsIdentityRoute(page: Page, origin: string, scenario: "ke
     }
     if (path === "/api/v2/auth/session") return route.fulfill({ status: loggedOut ? 401 : 200, json: { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", role: "owner", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
     if (path === "/api/v2/auth/passkeys") return route.fulfill({ json: { enabled: true, rpId: "localhost", userHandle: "b3BsLWFjdG9yOnVzZXItY3VzdG9tZXI", items: [] } });
+    if (path === "/api/v2/auth/notification-email") return route.fulfill({ json: { email: "", verified: false, pendingEmail: "", mailerConfigured: true } });
     if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
     if (path === "/api/v2/workspaces/ws-models") return route.fulfill({ json: modelsWorkspaceFixture });
     if (path === "/api/v2/catalog/models") return route.fulfill({ json: modelsCatalogFixture });

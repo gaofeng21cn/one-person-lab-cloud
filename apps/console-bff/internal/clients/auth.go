@@ -76,6 +76,31 @@ func (c *Clients) DeletePasskey(ctx context.Context, passkeyID string) error {
 	_, e := c.tenant.DeletePasskey(ctx, &api.DeletePasskeyRpcRequest{Context: CallContext(ctx), PasskeyId: passkeyID})
 	return e
 }
+func (c *Clients) GetNotificationEmail(ctx context.Context) (*api.NotificationEmailState, error) {
+	if c.tenant == nil {
+		return nil, fmt.Errorf("CloudIdentity: %w", ErrUpstreamUnconfigured)
+	}
+	return c.tenant.GetNotificationEmail(ctx, &api.GetNotificationEmailRpcRequest{Context: CallContext(ctx)})
+}
+func (c *Clients) StartNotificationEmailVerification(ctx context.Context, body *api.StartNotificationEmailVerificationRequest) (*api.NotificationEmailState, error) {
+	if c.tenant == nil {
+		return nil, fmt.Errorf("CloudIdentity: %w", ErrUpstreamUnconfigured)
+	}
+	return c.tenant.StartNotificationEmailVerification(ctx, &api.StartNotificationEmailVerificationRpcRequest{Context: CallContext(ctx), Body: body})
+}
+func (c *Clients) ConfirmNotificationEmailVerification(ctx context.Context, body *api.ConfirmNotificationEmailVerificationRequest) (*api.NotificationEmailState, error) {
+	if c.tenant == nil {
+		return nil, fmt.Errorf("CloudIdentity: %w", ErrUpstreamUnconfigured)
+	}
+	return c.tenant.ConfirmNotificationEmailVerification(ctx, &api.ConfirmNotificationEmailVerificationRpcRequest{Context: CallContext(ctx), Body: body})
+}
+func (c *Clients) DeleteNotificationEmail(ctx context.Context) error {
+	if c.tenant == nil {
+		return fmt.Errorf("CloudIdentity: %w", ErrUpstreamUnconfigured)
+	}
+	_, e := c.tenant.DeleteNotificationEmail(ctx, &api.DeleteNotificationEmailRpcRequest{Context: CallContext(ctx)})
+	return e
+}
 func cookie(header metadata.MD) string {
 	v := header.Get(owneridentity.SessionCookieHeader)
 	if len(v) != 1 {

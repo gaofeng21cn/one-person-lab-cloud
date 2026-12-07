@@ -90,11 +90,12 @@ type Service struct {
 	featureFlags         *featureFlagStore
 	UsageArchive         usagearchive.Store
 
-	sessionTTL            time.Duration
-	webauthn              *webauthn.WebAuthn
-	webauthnRPID          string
-	webauthnRPDisplayName string
-	webauthnOrigins       []string
+	sessionTTL              time.Duration
+	webauthn                *webauthn.WebAuthn
+	webauthnRPID            string
+	webauthnRPDisplayName   string
+	webauthnOrigins         []string
+	notificationEmailMailer NotificationEmailMailer
 }
 
 const (

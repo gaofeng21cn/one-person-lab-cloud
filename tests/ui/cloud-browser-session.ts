@@ -58,6 +58,9 @@ export function cloudAuthAnswer(
   if (path === "/api/v2/auth/passkeys" && method === "GET") {
     return { status: 200, body: { enabled: true, rpId: "localhost", userHandle: "b3BsLWFjdG9yOmFjdG9yLTE", items: [] } };
   }
+  if (path === "/api/v2/auth/notification-email" && method === "GET") {
+    return { status: 200, body: { email: "", verified: false, pendingEmail: "", mailerConfigured: true } };
+  }
   if (path === "/api/v2/auth/logout" && method === "POST") {
     return { status: 200, body: { ok: true } };
   }
@@ -262,6 +265,9 @@ export async function routeCloudConsole(page: Page, options: CloudConsoleOptions
     }
     if (path === "/api/v2/auth/passkeys" && method === "GET") {
       return json({ enabled: true, rpId: "localhost", userHandle: "b3BsLWFjdG9yOmFjdG9yLTE", items: [] });
+    }
+    if (path === "/api/v2/auth/notification-email" && method === "GET") {
+      return json({ email: "", verified: false, pendingEmail: "", mailerConfigured: true });
     }
 
     if (path === "/api/v2/wallet" && method === "GET") return json(cloudWalletReadback);

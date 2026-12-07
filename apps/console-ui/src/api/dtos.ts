@@ -10,6 +10,7 @@ export type OpenAPISession = OpenAPISchemas["Session"];
 export type OpenAPIPasskeyCredential = OpenAPISchemas["PasskeyCredential"];
 export type OpenAPIPasskeyListResponse = OpenAPISchemas["PasskeyListResponse"];
 export type OpenAPIPasskeyOptionsResponse = OpenAPISchemas["PasskeyOptionsResponse"];
+export type OpenAPINotificationEmailState = OpenAPISchemas["NotificationEmailState"];
 export type OpenAPIError = OpenAPISchemas["Error"];
 export type OpenAPIOperation = OpenAPISchemas["Operation"];
 export type OpenAPISubscription = OpenAPISchemas["Subscription"];

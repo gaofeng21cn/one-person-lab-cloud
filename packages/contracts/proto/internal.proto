@@ -102,6 +102,23 @@ message FinishPasskeyLoginRequest {
  optional bool remember_me = 2;
 }
 
+message NotificationEmailState {
+ string email = 1;
+ bool verified = 2;
+ optional google.protobuf.Timestamp verified_at = 3;
+ string pending_email = 4;
+ optional google.protobuf.Timestamp pending_expires_at = 5;
+ bool mailer_configured = 6;
+}
+
+message StartNotificationEmailVerificationRequest {
+ string email = 1;
+}
+
+message ConfirmNotificationEmailVerificationRequest {
+ string code = 1;
+}
+
 message Session {
  string actor_id = 1;
  string display_name = 2;
@@ -1728,6 +1745,24 @@ message DeletePasskeyRpcRequest {
  string passkey_id = 2;
 }
 
+message GetNotificationEmailRpcRequest {
+ CallContext context = 1;
+}
+
+message StartNotificationEmailVerificationRpcRequest {
+ CallContext context = 1;
+ StartNotificationEmailVerificationRequest body = 2;
+}
+
+message ConfirmNotificationEmailVerificationRpcRequest {
+ CallContext context = 1;
+ ConfirmNotificationEmailVerificationRequest body = 2;
+}
+
+message DeleteNotificationEmailRpcRequest {
+ CallContext context = 1;
+}
+
 message GetTenantRpcRequest {
  CallContext context = 1;
 }
@@ -2324,6 +2359,46 @@ message OIDCUserInfoResponse {
  string preferred_username = 5;
  string opl_role = 6;
  google.protobuf.Struct opl_limits = 7;
+ string notification_email = 8;
+ bool notification_email_verified = 9;
+}
+
+message ClientPushDevice {
+ string device_id = 1;
+ string name = 2;
+ string apns_token = 3;
+ string public_key = 4;
+ bool sandbox = 5;
+ google.protobuf.Timestamp updated_at = 6;
+}
+
+message UpsertClientPushDeviceRequest {
+ string device_id = 1;
+ optional string name = 2;
+ string apns_token = 3;
+ string public_key = 4;
+ optional bool sandbox = 5;
+}
+
+message UpsertClientPushDeviceRpcRequest {
+ string bearer_token = 1;
+ UpsertClientPushDeviceRequest body = 2;
+}
+
+message DeleteClientPushDeviceRpcRequest {
+ string bearer_token = 1;
+ string device_id = 2;
+}
+
+message ListOIDCPushDevicesRpcRequest {
+ string access_token = 1;
+ optional string target_email = 2;
+}
+
+message OIDCPushDevicesResponse {
+ string actor_id = 1;
+ string email = 2;
+ repeated ClientPushDevice devices = 3;
 }
 
 message SetServiceEntitlementRequest {
@@ -3204,6 +3279,10 @@ service TenantProductService {
  rpc BeginPasskeyRegistration(BeginPasskeyRegistrationRpcRequest) returns (PasskeyOptionsResponse);
  rpc FinishPasskeyRegistration(FinishPasskeyRegistrationRpcRequest) returns (PasskeyCredential);
  rpc DeletePasskey(DeletePasskeyRpcRequest) returns (google.protobuf.Empty);
+ rpc GetNotificationEmail(GetNotificationEmailRpcRequest) returns (NotificationEmailState);
+ rpc StartNotificationEmailVerification(StartNotificationEmailVerificationRpcRequest) returns (NotificationEmailState);
+ rpc ConfirmNotificationEmailVerification(ConfirmNotificationEmailVerificationRpcRequest) returns (NotificationEmailState);
+ rpc DeleteNotificationEmail(DeleteNotificationEmailRpcRequest) returns (google.protobuf.Empty);
  rpc IssueAgentCredential(IssueAgentCredentialRpcRequest) returns (IssuedAgentCredential);
  rpc ResolveAgentCredential(ResolveAgentCredentialRequest) returns (ResolvedAgentCredential);
  rpc ListAgentCredentials(ListAgentCredentialsRpcRequest) returns (AgentCredentialPage);
@@ -3236,6 +3315,9 @@ service TenantProductService {
  rpc AuthorizeOIDCRequest(AuthorizeOIDCRequestRpcRequest) returns (AuthorizeOIDCResponse);
  rpc ExchangeOIDCCode(ExchangeOIDCCodeRpcRequest) returns (ExchangeOIDCCodeResponse);
  rpc GetOIDCUserInfo(GetOIDCUserInfoRpcRequest) returns (OIDCUserInfoResponse);
+ rpc UpsertClientPushDevice(UpsertClientPushDeviceRpcRequest) returns (ClientPushDevice);
+ rpc DeleteClientPushDevice(DeleteClientPushDeviceRpcRequest) returns (google.protobuf.Empty);
+ rpc ListOIDCPushDevices(ListOIDCPushDevicesRpcRequest) returns (OIDCPushDevicesResponse);
  rpc SetServiceEntitlement(SetServiceEntitlementRpcRequest) returns (ServiceEntitlementCommand);
  rpc ListServiceEntitlements(ListServiceEntitlementsRpcRequest) returns (ServiceEntitlementList);
  rpc ListOperatorAccounts(ListOperatorAccountsRpcRequest) returns (OperatorGatewayAccountPage);
@@ -4811,6 +4893,12 @@ AUTHORIZATION_ACTION_ENUM_DELETEACCEPTEDRESOURCES = 153;
  AUTHORIZATION_ACTION_ENUM_BEGINPASSKEYREGISTRATION = 244;
  AUTHORIZATION_ACTION_ENUM_FINISHPASSKEYREGISTRATION = 245;
  AUTHORIZATION_ACTION_ENUM_DELETEPASSKEY = 246;
+ AUTHORIZATION_ACTION_ENUM_GETNOTIFICATIONEMAIL = 247;
+ AUTHORIZATION_ACTION_ENUM_STARTNOTIFICATIONEMAILVERIFICATION = 248;
+ AUTHORIZATION_ACTION_ENUM_CONFIRMNOTIFICATIONEMAILVERIFICATION = 249;
+ AUTHORIZATION_ACTION_ENUM_DELETENOTIFICATIONEMAIL = 250;
+ AUTHORIZATION_ACTION_ENUM_UPSERTCLIENTPUSHDEVICE = 251;
+ AUTHORIZATION_ACTION_ENUM_DELETECLIENTPUSHDEVICE = 252;
 }
 
 enum ServiceIdentityEnum {
