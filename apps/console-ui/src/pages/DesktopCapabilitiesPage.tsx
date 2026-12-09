@@ -31,6 +31,7 @@ import {
 import { isControllerFeatureEnabled } from "../app/feature-modules.ts";
 import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 import type { ConsoleController } from "../app/use-console-controller.ts";
+import { buildOplProductUrl } from "../components/brand/OplBrandChrome.tsx";
 import { Alert, Badge, Button, Field, InfoPopover, requestConfirm } from "../components/ui/index.ts";
 import { formatDate } from "../console-model.ts";
 
@@ -254,6 +255,10 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
   const softwareDeliveryEnabled = isControllerFeatureEnabled(controller, "restricted_software_delivery");
   const agentCredentialsEnabled = isControllerFeatureEnabled(controller, "agent_local_credentials");
   const anyCapabilityEnabled = linkRelayEnabled || companionServicesEnabled || softwareDeliveryEnabled || agentCredentialsEnabled;
+  const linkWebHref = buildOplProductUrl("link");
+  const linkRemoteService = entitlements?.services?.available
+    ? entitlements.services.items.find((svc) => svc.serviceId === "link_remote")
+    : undefined;
 
   return (
     <section className="overview-page" data-slide="C-CON-01">
@@ -294,33 +299,44 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
           </section>
         ) : null}
         {linkRelayEnabled ? (
-        <section className="panel" aria-label="跨设备连接中继">
+        <section className="panel" aria-label="OPL Link 跨设备工作台">
           <div className="panel-title">
             <div>
-              <h2><MonitorSmartphone aria-hidden size={18} /> OPL Link 跨设备连接中继</h2>
-              <span>用于桌面、Android 平板与云端工作空间的安全会话转发与跨设备联动</span>
+              <h2><MonitorSmartphone aria-hidden size={18} /> OPL Link 跨设备工作台与连接中继</h2>
+              <span>使用同一 OPL Cloud / OPL Gateway 账号免配置连接云端工作空间与 Mac / Windows / Linux / Android 平板设备</span>
             </div>
-            {entitlements?.linkRelay.available ? (
-              <Badge color={entitlements.linkRelay.enabled ? "success" : "secondary"}>
-                <span aria-hidden="true" className={`ss-dot ${entitlements.linkRelay.enabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
-                {entitlements.linkRelay.enabled ? "已开通" : "未开通"}
-              </Badge>
-            ) : null}
+            <div className="panel-actions">
+              {entitlements?.linkRelay.available ? (
+                <Badge color={entitlements.linkRelay.enabled ? "success" : "secondary"}>
+                  <span aria-hidden="true" className={`ss-dot ${entitlements.linkRelay.enabled ? "ss-dot--ok" : "ss-dot--muted"}`} />
+                  {entitlements.linkRelay.enabled ? "已开通" : "未开通"}
+                </Badge>
+              ) : null}
+              <a className="console-link-button" href={linkWebHref} rel="noopener noreferrer" target="_blank">
+                打开 OPL Link 网页版<ExternalLink aria-hidden size={14} />
+              </a>
+            </div>
           </div>
+          <p className="workspace-launch-note">
+            在手机、平板或网页端（link.medopl.com）直接使用当前 OPL Cloud / OPL Gateway 账号登录，即可访问已关联设备与云端工作空间，无需额外签发本地连接凭据；同一账号额度与模型分组实时通用。
+          </p>
           {!entitlements && entState.loading ? (
             <div className="source-loading" role="status"><span className="spinner" />正在读取权限状态…</div>
           ) : !entitlements ? (
             <p className="workspace-launch-note">暂无法获取跨设备连接中继状态。</p>
           ) : !entitlements.linkRelay.available ? (
-            <Alert color="warning" description="暂时无法查询 OPL Link 中继准入状态，不影响其它能力使用。" title="OPL Link 中继状态暂不可用" />
+            <Alert color="warning" description="暂时无法查询 OPL Link 云端安全中转准入状态，不影响其它能力使用。" title="OPL Link 云端安全中转状态暂不可用" />
           ) : entitlements.linkRelay.enabled ? (
             <dl className="data-list">
-              <div><dt>开通状态</dt><dd>已允许使用 OPL Link 跨设备连接中继</dd></div>
+              <div><dt>云端安全中转</dt><dd>已允许使用 OPL Link 云端安全中转（含网页端与 NAT 穿透转发）</dd></div>
+              {linkRemoteService ? (
+                <div><dt>直连与设备发现</dt><dd>{linkRemoteService.effectiveEnabled ? "已生效（同账号自动发现设备）" : "未开通"}</dd></div>
+              ) : null}
               {entitlements.linkRelay.updatedAt ? <div><dt>授权更新时间</dt><dd>{formatDate(entitlements.linkRelay.updatedAt, true)}</dd></div> : null}
               <div><dt>账户身份</dt><dd>{entitlements.linkRelay.isBootstrapAdmin || entitlements.linkRelay.isPlatformAdmin ? "平台管理员" : "已授权用户"}</dd></div>
             </dl>
           ) : (
-            <Alert color="info" description="当前账号尚未加入 OPL Link 中继转发白名单；如需开通请联系平台管理员在「用户与权限」中启用。" title="尚未开通 OPL Link 中继" />
+            <Alert color="info" description="当前账号尚未加入 OPL Link 云端安全中转白名单；局域网直连可通过移动端应用发起，如需启用网页端或跨网转发请联系平台管理员。" title="尚未开通 OPL Link 云端安全中转" />
           )}
         </section>
         ) : null}
@@ -362,7 +378,17 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
                   </Badge>
                 ) },
                 { label: "角色", render: (svc) => presentServiceRole(svc.role) },
-                { label: "服务入口", render: (svc) => svc.origin ? <code>{svc.origin}</code> : "—" },
+                { label: "服务入口", render: (svc) => {
+                  const targetUrl = (svc.homepageUrl || svc.origin || "").trim();
+                  if (/^https:\/\//i.test(targetUrl)) {
+                    return (
+                      <a className="capability-entry-link" href={targetUrl} rel="noopener noreferrer" target="_blank">
+                        <code>{svc.origin || targetUrl}</code><ExternalLink aria-hidden size={13} />
+                      </a>
+                    );
+                  }
+                  return svc.origin ? <code>{svc.origin}</code> : "—";
+                } },
                 { label: "有效期 / 配额", render: (svc) => [
                   svc.expiresAt ? `至 ${formatDate(svc.expiresAt)}` : "长期有效",
                   presentServiceLimits(svc.limits)

@@ -51,6 +51,7 @@ func isSoftwarePackageDownloadPath(urlPath string) bool {
 func allowsGatewayBearerPath(urlPath string) bool {
 	return urlPath == "/api/v2/mcp" ||
 		urlPath == "/api/v2/client/service-grant" ||
+		urlPath == "/api/v2/client/account-summary" ||
 		urlPath == companionUsageReportPath ||
 		urlPath == "/api/v2/client/push-devices" ||
 		strings.HasPrefix(urlPath, "/api/v2/client/push-devices/") ||

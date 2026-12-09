@@ -142,6 +142,21 @@ type additionalOIDCPublicKeyEntry struct {
 	PublicKey string `json:"public_key"`
 }
 
+func isNativeCustomOIDCRedirectURI(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed != raw || len(trimmed) > 512 || strings.Contains(trimmed, "*") {
+		return false
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	if u.Host != "oauth" || u.Path != "/callback" {
+		return false
+	}
+	return u.Scheme == "opllink" || u.Scheme == "cn.onepersonlab.opl.link"
+}
+
 func validOIDCRedirectURI(raw string) bool {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" || trimmed != raw || len(trimmed) > 512 {
@@ -162,6 +177,13 @@ func validOIDCRedirectURI(raw string) bool {
 		return host == "127.0.0.1" || host == "localhost"
 	}
 	return false
+}
+
+func validOIDCRedirectURIForClient(raw string, public bool) bool {
+	if validOIDCRedirectURI(raw) {
+		return true
+	}
+	return public && isNativeCustomOIDCRedirectURI(raw)
 }
 
 // ParseOIDCClientsJSON validates and normalizes OPL_OIDC_CLIENTS_JSON.
@@ -188,7 +210,10 @@ func ParseOIDCClientsJSON(raw string) (map[string]OIDCClientConfig, error) {
 		}
 		redirects := make([]string, 0, len(item.RedirectURIs))
 		for _, uri := range item.RedirectURIs {
-			if !validOIDCRedirectURI(uri) {
+			if !validOIDCRedirectURIForClient(uri, item.Public) {
+				if !item.Public && isNativeCustomOIDCRedirectURI(uri) {
+					return nil, fmt.Errorf("confidential OIDC client %q cannot use native custom-scheme redirect_uri %q", id, uri)
+				}
 				return nil, fmt.Errorf("OIDC client %q has invalid redirect_uri %q", id, uri)
 			}
 			if !slices.Contains(redirects, uri) {

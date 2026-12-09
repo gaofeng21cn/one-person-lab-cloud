@@ -1288,7 +1288,7 @@ func (s *Service) UpsertOIDCClient(ctx context.Context, r *api.UpsertOIDCClientR
 	redirects := make([]string, 0, len(body.GetRedirectUris()))
 	for _, rawURI := range body.GetRedirectUris() {
 		trimmedURI := strings.TrimSpace(rawURI)
-		if !validOIDCRedirectURI(trimmedURI) {
+		if !validOIDCRedirectURIForClient(trimmedURI, body.GetPublic()) {
 			return nil, status.Error(codes.InvalidArgument, fmt.Sprintf("invalid redirectUri %q", rawURI))
 		}
 		if !slices.Contains(redirects, trimmedURI) {

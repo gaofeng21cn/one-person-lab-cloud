@@ -49,13 +49,13 @@ interface OplSuiteProduct {
 const OPL_SUITE_PRODUCTS: ReadonlyArray<OplSuiteProduct> = [
   { id: "cloud", name: "Cloud", desc: "云端空间", subdomain: "cloud", Icon: Cloud },
   { id: "gateway", name: "Gateway", desc: "模型网关", subdomain: "gateway", Icon: KeyRound },
-  { id: "remote", name: "Remote", desc: "远程驾驶舱", subdomain: "remote", Icon: Server },
+  { id: "remote", name: "Link", desc: "跨设备工作台", subdomain: "link", Icon: Server },
   { id: "mailx", name: "MailX", desc: "智能邮箱", subdomain: "mailx", Icon: Mail },
   { id: "desk", name: "Desk", desc: "远程桌面", subdomain: "desk", Icon: Monitor },
   { id: "netfleet", name: "NetFleet", desc: "智能网络", subdomain: "netfleet", Icon: Globe }
 ];
 
-function resolveOplRootDomain(): string {
+export function resolveOplRootDomain(): string {
   if (typeof window === "undefined") return "medopl.com";
   const host = window.location.hostname.trim().toLowerCase();
   if (!host || host === "localhost" || host === "127.0.0.1" || host.endsWith(".localhost")) {
@@ -69,6 +69,10 @@ function resolveOplRootDomain(): string {
     return parts.slice(-2).join(".");
   }
   return "medopl.com";
+}
+
+export function buildOplProductUrl(subdomain: string): string {
+  return `https://${subdomain}.${resolveOplRootDomain()}`;
 }
 
 function readStoredOplTheme(): OplExplicitTheme | null {

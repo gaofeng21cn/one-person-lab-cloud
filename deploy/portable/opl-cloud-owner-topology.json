@@ -1056,6 +1056,19 @@
       ]
      }
     ]
+   },
+   {
+    "consumer": "opl-link-ios",
+    "rule": "OPL Link Web BFF and native clients fetch authenticated OPL Cloud identity, unified suite origins, and companion service entitlements via GET /api/v2/client/account-summary using an OIDC Bearer access token.",
+    "paths": [
+     {
+      "method": "GET",
+      "path": "/api/v2/client/account-summary",
+      "evidence": [
+       "opl-link-ios/web/server/gateway-client.ts"
+      ]
+     }
+    ]
    }
   ],
   "requirement": "The Console is served from one origin and calls the browser-facing surface, so a browser-facing installation routes /api/v2/ to console-bff on the same public host. Every route on a browser facing surface names its owner: a Console call site, an operator tool, a call site inside a page the surface serves, a path the surface publishes in its own answer, one of the installation probes declared here, a consumer in another repository declared under externalConsumers, or a path the published API contract declares."

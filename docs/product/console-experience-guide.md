@@ -85,7 +85,7 @@ Long names, identifiers, dates and complete amounts remain readable without
 horizontal page overflow; fixed navigation cannot cover actions. Controls keep
 visible focus, meaningful accessible names and usable touch targets. The
 current visual baseline pairs pure neutral grayscale surfaces and `1px` hairline
-borders with the shared teal primary action token, sky-blue focus ring, semantic
+borders with the `#0369a1` sky-blue primary action token (dark `#38bdf8`), sky-blue focus ring, semantic
 status colors, tabular numerals, and the native system sans/monospace font stack.
 Normal text maintains accessible contrast; style values remain owned by CSS.
 

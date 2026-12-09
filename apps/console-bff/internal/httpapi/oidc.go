@@ -49,6 +49,7 @@ func (s *Server) registerOIDCCoreRoutes(mux routeRegistrar) {
 	mux.HandleFunc("OPTIONS /oauth2/token", s.oidcCORSOptionsHandler)
 	mux.HandleFunc("GET /oauth2/userinfo", s.oidcUserInfoHandler)
 	mux.HandleFunc("GET /oauth2/push-devices", s.oidcPushDevicesHandler)
+	mux.HandleFunc("GET /api/v2/client/account-summary", s.clientAccountSummaryHandler)
 }
 
 func (s *Server) registerOIDCDynamicRegistrationRoutes(mux routeRegistrar) {
