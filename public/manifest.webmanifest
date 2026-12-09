@@ -1,0 +1,23 @@
+{
+  "name": "One Person Lab Cloud",
+  "short_name": "OPL Cloud",
+  "description": "One Person Lab Cloud — 在线工作空间、模型网关配额与统一账户控制台。",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0C0D10",
+  "theme_color": "#0C0D10",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/opl-app-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

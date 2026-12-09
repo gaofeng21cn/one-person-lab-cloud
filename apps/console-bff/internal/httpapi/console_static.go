@@ -47,13 +47,49 @@ func (s *Server) serveConsoleStatic(w http.ResponseWriter, r *http.Request, buil
 		}
 		return
 	}
-	if serveConsoleStaticFile(w, r, dist, "index.html", "no-cache") {
+	if serveConsoleIndexHTML(w, r, dist) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fallback := []byte(`<!doctype html><html><head><title>OPL Console</title></head><body><div id="root"></div></body></html>`)
+	title := "Cloud · One Person Lab"
+	if isWorkspaceRequestHost(r.Host) {
+		title = "Workspace · One Person Lab"
+	}
+	fallback := []byte(`<!doctype html><html><head><title>` + title + `</title></head><body><div id="root"></div></body></html>`)
 	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(fallback))
+}
+
+func isWorkspaceRequestHost(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	return strings.HasPrefix(h, "workspace.")
+}
+
+func serveConsoleIndexHTML(w http.ResponseWriter, r *http.Request, dist fs.FS) bool {
+	if !isWorkspaceRequestHost(r.Host) {
+		return serveConsoleStaticFile(w, r, dist, "index.html", "no-cache")
+	}
+	if dist == nil || !fs.ValidPath("index.html") {
+		return false
+	}
+	opened, err := dist.Open("index.html")
+	if err != nil {
+		return false
+	}
+	defer opened.Close()
+	info, err := opened.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	raw, err := io.ReadAll(opened)
+	if err != nil {
+		return false
+	}
+	rewritten := strings.ReplaceAll(string(raw), "Cloud · One Person Lab", "Workspace · One Person Lab")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	http.ServeContent(w, r, info.Name(), info.ModTime(), strings.NewReader(rewritten))
+	return true
 }
 
 func isRejectedAPIOrInternalPath(path string) bool {
@@ -115,7 +151,11 @@ func serveConsoleStaticFile(w http.ResponseWriter, r *http.Request, dist fs.FS, 
 		file = bytes.NewReader(data)
 	}
 	w.Header().Set("Cache-Control", cacheControl)
-	if contentType := mime.TypeByExtension(filepath.Ext(rel)); contentType != "" {
+	contentType := mime.TypeByExtension(filepath.Ext(rel))
+	if contentType == "" && strings.EqualFold(filepath.Ext(rel), ".webmanifest") {
+		contentType = "application/manifest+json; charset=utf-8"
+	}
+	if contentType != "" {
 		w.Header().Set("Content-Type", contentType)
 	}
 	if !compressibleConsoleStaticAsset(rel) {
