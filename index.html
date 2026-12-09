@@ -6,24 +6,18 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="description" content="One Person Lab Cloud：按需交付在线工作空间、统一管理 AI API 密钥配额与账户消费台账。" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="One Person Lab" />
     <meta property="og:title" content="Cloud · One Person Lab" />
     <meta property="og:description" content="在一个精密控制台内管理在线工作空间、OPL Gateway API 密钥用量与统一账户账单。" />
-    <meta property="og:image" content="/opl-app-icon.png" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="/opl-og-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="/opl-og-card.png" />
     <link rel="icon" type="image/webp" href="/opl-app-icon.webp" />
-    <link rel="apple-touch-icon" href="/opl-app-icon.png" />
-    <script>
-      try {
-        var savedScheme = localStorage.getItem("opl-theme") || localStorage.getItem("color-scheme");
-        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-        var effectiveTheme = savedScheme === "light" || savedScheme === "dark" ? savedScheme : (prefersDark ? "dark" : "light");
-        document.documentElement.dataset.theme = effectiveTheme;
-        if (savedScheme === "light" || savedScheme === "dark") {
-          var metaScheme = document.querySelector('meta[name="color-scheme"]');
-          if (metaScheme) metaScheme.content = savedScheme;
-        }
-      } catch (_) {}
-    </script>
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <script src="/theme-boot.js"></script>
     <style>@layer properties, theme, base, components, utilities;</style>
     <title>Cloud · One Person Lab</title>
   </head>
