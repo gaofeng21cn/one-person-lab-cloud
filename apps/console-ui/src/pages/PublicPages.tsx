@@ -20,24 +20,17 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { authenticateWithPasskey, getPasskeyCapabilities } from "../api/passkey-api.ts";
 
 import type { ConsoleController } from "../app/use-console-controller.ts";
+import { OplAppSwitcher, OplBrandLockup, OplThemeToggle } from "../components/brand/OplBrandChrome.tsx";
 import { Button } from "../components/ui/index.ts";
 import { HomeArchitectureShowcase } from "./HomeArchitectureShowcase.tsx";
 import "./public-pages.css";
 
 function PublicBrand({ controller, target = "/" }: { controller?: ConsoleController; target?: string }) {
   return (
-    <a
-      className="brand"
-      href={target}
-      onClick={(event) => {
-        if (!controller) return;
-        event.preventDefault();
-        controller.navigate(target);
-      }}
-    >
-      <img alt="OPL Cloud" src="/opl-app-icon.png" />
-      <strong>OPL Cloud</strong>
-    </a>
+    <div className="opl-brand-anchor">
+      <OplAppSwitcher current="cloud" />
+      <OplBrandLockup controller={controller} target={target} />
+    </div>
   );
 }
 
@@ -61,6 +54,7 @@ export function PublicHome({ controller }: { controller: ConsoleController }) {
           <div className="public-nav-actions">
             <a className="public-nav-link" href="#home-capabilities-heading">核心能力</a>
             <a className="public-nav-link" href="#home-trust-heading">安全与隔离</a>
+            <OplThemeToggle />
             <Button onClick={() => controller.navigate(loginTarget)} size="sm" variant="outline">登录</Button>
           </div>
         </nav>
@@ -258,9 +252,12 @@ export function LoginPage({ controller }: { controller: ConsoleController }) {
       <aside aria-label="OPL Cloud 平台概览" className="login-showcase">
         <div className="login-showcase__top">
           <PublicBrand controller={controller} />
-          <button className="login-back-link" onClick={() => controller.navigate("/")} type="button">
-            <ArrowLeft aria-hidden size={15} />返回
-          </button>
+          <div className="login-top-actions">
+            <OplThemeToggle />
+            <button className="login-back-link" onClick={() => controller.navigate("/")} type="button">
+              <ArrowLeft aria-hidden size={15} />返回
+            </button>
+          </div>
         </div>
 
         <div className="login-showcase__main">
@@ -294,10 +291,13 @@ export function LoginPage({ controller }: { controller: ConsoleController }) {
 
       <section aria-labelledby="login-heading" className="login-stage">
         <div className="login-mobile-bar">
-          <button className="login-back-link" onClick={() => controller.navigate("/")} type="button">
-            <ArrowLeft aria-hidden size={15} />返回
-          </button>
           <PublicBrand controller={controller} />
+          <div className="login-top-actions">
+            <OplThemeToggle />
+            <button className="login-back-link" onClick={() => controller.navigate("/")} type="button">
+              <ArrowLeft aria-hidden size={15} />返回
+            </button>
+          </div>
         </div>
 
         <div className="login-card">

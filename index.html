@@ -3,16 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="OPL Cloud：按需交付在线工作空间、统一管理 AI API 密钥配额与账户消费台账。" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="One Person Lab Cloud：按需交付在线工作空间、统一管理 AI API 密钥配额与账户消费台账。" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="OPL Cloud · 云端工作空间与 AI API 统一控制台" />
+    <meta property="og:title" content="Cloud · One Person Lab" />
     <meta property="og:description" content="在一个精密控制台内管理在线工作空间、OPL Gateway API 密钥用量与统一账户账单。" />
     <meta property="og:image" content="/opl-app-icon.png" />
     <meta name="twitter:card" content="summary" />
-    <link rel="icon" type="image/png" href="/opl-app-icon.png" />
+    <link rel="icon" type="image/webp" href="/opl-app-icon.webp" />
     <link rel="apple-touch-icon" href="/opl-app-icon.png" />
+    <script>
+      try {
+        var savedScheme = localStorage.getItem("opl-theme") || localStorage.getItem("color-scheme");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var effectiveTheme = savedScheme === "light" || savedScheme === "dark" ? savedScheme : (prefersDark ? "dark" : "light");
+        document.documentElement.dataset.theme = effectiveTheme;
+        if (savedScheme === "light" || savedScheme === "dark") {
+          var metaScheme = document.querySelector('meta[name="color-scheme"]');
+          if (metaScheme) metaScheme.content = savedScheme;
+        }
+      } catch (_) {}
+    </script>
     <style>@layer properties, theme, base, components, utilities;</style>
-    <title>OPL Cloud · 云端工作空间与 AI API 控制台</title>
+    <title>Cloud · One Person Lab</title>
   </head>
   <body>
     <div id="root"></div>

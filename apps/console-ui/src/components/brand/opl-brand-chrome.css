@@ -1,0 +1,453 @@
+/*
+ * One Person Lab — Unified Brand Lockup, 9-Dot App Switcher & Theme Toggle for OPL Cloud
+ * Obeys tests/ui/ui-ssot-guard.test.ts:
+ * - Zero :root blocks (all tokens live in components/ui/tokens.css)
+ * - All font-size >= 0.8125rem (var(--font-text-xs))
+ * - All font-weight in {400, 500, 600, 700}
+ */
+
+.opl-brand-anchor {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.opl-brand-lockup,
+.sidebar .brand.opl-brand-lockup,
+.public-nav .brand.opl-brand-lockup,
+.login-showcase__top .brand.opl-brand-lockup,
+.login-mobile-bar .brand.opl-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  padding: 4px 6px 4px 4px;
+  border-radius: 8px;
+  color: var(--color-text);
+  text-decoration: none;
+  min-width: 0;
+  transition: background-color var(--motion-fast) var(--motion-ease);
+}
+
+.opl-brand-lockup:hover {
+  background: var(--color-surface-tertiary);
+}
+
+.opl-brand-lockup:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+.opl-brand-lockup img.opl-brand-icon,
+.sidebar .brand.opl-brand-lockup img.opl-brand-icon,
+.public-nav .brand.opl-brand-lockup img.opl-brand-icon,
+.login-showcase__top .brand.opl-brand-lockup img.opl-brand-icon,
+.login-mobile-bar .brand.opl-brand-lockup img.opl-brand-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 6.5px;
+  flex-shrink: 0;
+}
+
+.opl-brand-icon--light {
+  display: block;
+}
+
+.opl-brand-icon--dark {
+  display: none;
+}
+
+html[data-theme="dark"] .opl-brand-icon--light {
+  display: none;
+}
+
+html[data-theme="dark"] .opl-brand-icon--dark {
+  display: block;
+}
+
+.opl-brand-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+  font-family: var(--font-sans);
+  line-height: 1.2;
+}
+
+.opl-brand-parent {
+  font-size: var(--font-text-md);
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  color: var(--color-text);
+}
+
+.opl-brand-sep {
+  font-size: var(--font-text-sm);
+  font-weight: 400;
+  color: var(--color-text-tertiary);
+  opacity: 0.72;
+  user-select: none;
+}
+
+.opl-brand-product {
+  font-size: var(--font-text-md);
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  color: var(--color-text-secondary);
+}
+
+/* Precision fit inside 240px Console left sidebar with generous right margin */
+.sidebar .sidebar-head {
+  padding: 18px 10px 12px;
+}
+
+.sidebar-head .opl-brand-anchor {
+  gap: 2px;
+}
+
+.sidebar-head .opl-switcher__btn {
+  width: 28px;
+  height: 28px;
+}
+
+.sidebar-head .brand.opl-brand-lockup {
+  gap: 7px;
+  padding: 4px 5px 4px 3px;
+}
+
+.sidebar-head .brand.opl-brand-lockup img.opl-brand-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.sidebar-head .opl-brand-wordmark {
+  gap: 4px;
+}
+
+.sidebar-head .opl-brand-parent,
+.sidebar-head .opl-brand-product,
+.sidebar-head .opl-brand-sep {
+  font-size: var(--font-text-xs);
+}
+
+/* ---------- 9-Dot App Switcher ---------- */
+.opl-switcher {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.opl-switcher--mobile-only {
+  display: none;
+}
+
+.opl-switcher__btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-tertiary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+}
+
+.opl-switcher__btn:hover,
+.opl-switcher__btn[aria-expanded="true"] {
+  background: var(--color-surface-tertiary);
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.opl-switcher__btn:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+.opl-switcher__panel {
+  position: fixed;
+  z-index: 320;
+  width: min(320px, calc(100vw - 24px));
+  border-radius: 14px;
+  background: var(--color-surface);
+  box-shadow: var(--opl-popover-shadow);
+  padding: 10px;
+  display: grid;
+  gap: 8px;
+  transform-origin: top left;
+  animation: opl-cloud-switcher-in 150ms var(--motion-ease) both;
+}
+
+.opl-switcher__panel[hidden] {
+  display: none !important;
+}
+
+@keyframes opl-cloud-switcher-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.opl-switcher__caption {
+  padding: 2px 6px 0;
+  font-size: var(--font-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--color-text-tertiary);
+}
+
+.opl-switcher__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.opl-switcher__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--color-text);
+  text-decoration: none;
+  min-width: 0;
+  transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+}
+
+.opl-switcher__item:hover {
+  background: var(--color-surface-secondary);
+}
+
+.opl-switcher__item:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
+
+.opl-switcher__item.is-current {
+  background: var(--color-background-primary-soft);
+  border-color: var(--color-border-info);
+}
+
+.opl-switcher__glyph {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-secondary);
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.opl-switcher__item.is-current .opl-switcher__glyph {
+  background: var(--color-surface);
+  border-color: var(--color-border-info);
+  color: var(--action);
+}
+
+.opl-switcher__copy {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.opl-switcher__name {
+  font-size: var(--font-text-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+  line-height: 1.25;
+}
+
+.opl-switcher__item.is-current .opl-switcher__name {
+  color: var(--action);
+}
+
+.opl-switcher__desc {
+  font-size: var(--font-text-xs);
+  font-weight: 400;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+
+.opl-switcher__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--color-border);
+  padding: 7px 6px 2px;
+  font-size: var(--font-text-xs);
+}
+
+.opl-switcher__foot-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  font-weight: 500;
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
+}
+
+.opl-switcher__foot-link:hover {
+  background: var(--color-surface-secondary);
+  color: var(--color-text);
+}
+
+.opl-switcher__foot-link:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 1px;
+}
+
+.opl-switcher__status-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: var(--ss-dot-ok);
+  flex-shrink: 0;
+}
+
+/* ---------- Shared Sun/Moon Theme Toggle Button ---------- */
+.opl-theme-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+}
+
+.opl-theme-btn:hover {
+  background: var(--color-surface-secondary);
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
+}
+
+.opl-theme-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.opl-theme-btn--ghost:hover {
+  border-color: transparent;
+  background: var(--color-surface-tertiary);
+}
+
+.opl-theme-btn:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+.opl-theme-icon-sun {
+  display: none;
+}
+
+.opl-theme-icon-moon {
+  display: block;
+}
+
+html[data-theme="dark"] .opl-theme-icon-sun {
+  display: block;
+}
+
+html[data-theme="dark"] .opl-theme-icon-moon {
+  display: none;
+}
+
+.login-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 820px) {
+  .sidebar .sidebar-head {
+    padding: 18px 16px 12px;
+  }
+
+  /* Preserve mobile sidebar focus-trap index 0 on link[name="OPL Cloud"] while keeping 1-tap switcher in topbar */
+  .opl-switcher--desktop-only {
+    display: none;
+  }
+
+  .opl-switcher--mobile-only {
+    display: inline-flex;
+  }
+
+  .topbar-actions .opl-switcher__btn,
+  .topbar-actions .opl-theme-btn {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+@media (max-width: 520px) {
+  .opl-brand-anchor {
+    gap: 3px;
+  }
+
+  .opl-brand-lockup,
+  .public-nav .brand.opl-brand-lockup,
+  .login-mobile-bar .brand.opl-brand-lockup {
+    gap: 7px;
+    padding: 4px;
+  }
+
+  .opl-brand-lockup img.opl-brand-icon,
+  .public-nav .brand.opl-brand-lockup img.opl-brand-icon,
+  .login-mobile-bar .brand.opl-brand-lockup img.opl-brand-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+
+  .opl-brand-wordmark {
+    gap: 5px;
+  }
+
+  .opl-brand-parent,
+  .opl-brand-product {
+    font-size: var(--font-text-sm);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opl-switcher__panel {
+    animation: none;
+  }
+  .opl-brand-lockup,
+  .opl-switcher__btn,
+  .opl-switcher__item,
+  .opl-switcher__foot-link,
+  .opl-theme-btn {
+    transition: none;
+  }
+}

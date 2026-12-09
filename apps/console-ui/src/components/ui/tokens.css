@@ -157,6 +157,7 @@
   --elevation-200: 0 6px 18px rgb(17 17 17 / 9%);
   --elevation-300: 0 20px 50px -12px rgb(17 17 17 / 22%);
   --shadow-showcase: 0 20px 50px -24px rgb(0 0 0 / 24%), 0 4px 14px -8px rgb(0 0 0 / 10%);
+  --opl-popover-shadow: 0 0 0 1px rgb(17 17 17 / 8%), 0 18px 42px -8px rgb(17 17 17 / 16%), 0 4px 12px -2px rgb(17 17 17 / 6%);
   --motion-fast: 150ms;
   --motion-normal: 210ms;
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -195,6 +196,115 @@
   --amber: var(--orange-500);
   --amber-soft: #fef3c7;
   --red: var(--red-600);
+}
+
+/* Unified One Person Lab Dark Mode (Obsidian Neutral + Luminous Sky-400) */
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --gray-0: #161921;
+  --gray-25: #12151c;
+  --gray-50: #1a1e28;
+  --gray-75: #202531;
+  --gray-100: rgb(255 255 255 / 11%);
+  --gray-150: rgb(255 255 255 / 18%);
+  --gray-200: #2e3545;
+  --gray-300: #596277;
+  --gray-400: #8b93a6;
+  --gray-500: #9da5b8;
+  --gray-600: #b4bac8;
+  --gray-700: #d0d5e0;
+  --gray-800: #e3e6ee;
+  --gray-900: #f3f4f6;
+  --gray-1000: #ffffff;
+
+  --blue-25: rgb(56 189 248 / 13%);
+  --blue-50: rgb(56 189 248 / 20%);
+  --blue-100: rgb(56 189 248 / 34%);
+  --green-25: rgb(34 197 94 / 14%);
+  --green-50: rgb(34 197 94 / 18%);
+  --green-100: rgb(34 197 94 / 32%);
+  --orange-25: rgb(245 158 11 / 15%);
+  --orange-50: rgb(245 158 11 / 20%);
+  --orange-100: rgb(245 158 11 / 34%);
+  --red-25: rgb(248 113 113 / 15%);
+  --red-50: rgb(248 113 113 / 20%);
+  --red-100: rgb(248 113 113 / 34%);
+
+  --color-text: #f3f4f6;
+  --color-text-secondary: #b4bac8;
+  --color-text-tertiary: #8b93a6;
+  --color-text-inverse: #ffffff;
+  --color-surface: #161921;
+  --color-surface-secondary: #12151c;
+  --color-surface-tertiary: #1e222d;
+  --color-surface-raised: #1c202b;
+  --color-border: rgb(255 255 255 / 11%);
+  --color-border-strong: rgb(255 255 255 / 18%);
+  --focus-accent: #38bdf8;
+  --color-ring: rgb(56 189 248 / 28%);
+
+  --color-background-primary-solid: #0284c7;
+  --color-background-primary-solid-hover: #0369a1;
+  --color-background-primary-soft: rgb(56 189 248 / 13%);
+  --color-background-primary-soft-hover: rgb(56 189 248 / 20%);
+  --color-text-primary: #38bdf8;
+  --color-border-primary: rgb(56 189 248 / 36%);
+
+  --color-background-success-soft: rgb(34 197 94 / 14%);
+  --color-background-success-solid: #16a34a;
+  --color-text-success: #4ade80;
+  --color-border-success: rgb(34 197 94 / 32%);
+  --color-background-warning-soft: rgb(245 158 11 / 15%);
+  --color-background-warning-solid: #d97706;
+  --color-text-warning: #fbbf24;
+  --color-border-warning: rgb(245 158 11 / 34%);
+  --color-background-danger-soft: rgb(248 113 113 / 15%);
+  --color-background-danger-solid: #dc2626;
+  --color-text-danger: #f87171;
+  --color-border-danger: rgb(248 113 113 / 34%);
+  --color-background-info-soft: rgb(56 189 248 / 13%);
+  --color-text-info: #38bdf8;
+  --color-border-info: rgb(56 189 248 / 34%);
+
+  --elevation-100: inset 0 1px 0 rgb(255 255 255 / 4%), 0 1px 2px rgb(0 0 0 / 36%);
+  --elevation-200: inset 0 1px 0 rgb(255 255 255 / 6%), 0 10px 28px -6px rgb(0 0 0 / 54%);
+  --elevation-300: inset 0 1px 0 rgb(255 255 255 / 7%), 0 24px 56px -12px rgb(0 0 0 / 72%);
+  --shadow-showcase: inset 0 1px 0 rgb(255 255 255 / 5%), 0 24px 56px -20px rgb(0 0 0 / 68%);
+  --opl-popover-shadow: inset 0 1px 0 rgb(255 255 255 / 7%), 0 0 0 1px rgb(255 255 255 / 12%), 0 22px 48px -8px rgb(0 0 0 / 68%);
+
+  --ss-sidebar: #101218;
+  --ss-surface-raised: #1c202b;
+  --ss-dot-ok: #22c55e;
+  --ss-dot-warn: #f59e0b;
+  --ss-dot-bad: #f87171;
+  --ss-dot-muted: #8b93a6;
+
+  --action: #38bdf8;
+  --action-hover: #7dd3fc;
+  --action-soft: rgb(56 189 248 / 13%);
+  --canvas: #0c0d10;
+  --sidebar-surface: var(--ss-sidebar);
+  --surface: var(--color-surface);
+  --soft: var(--color-surface-secondary);
+  --paper: var(--color-surface-secondary);
+  --ink: var(--color-text);
+  --muted: var(--color-text-tertiary);
+  --line: var(--color-border);
+  --navy: var(--color-surface);
+  --navy-line: var(--color-border);
+  --blue: var(--action);
+  --blue-dark: var(--action-hover);
+  --cobalt: var(--action);
+  --cobalt-dark: var(--action-hover);
+  --cobalt-soft: var(--action-soft);
+  --green: #22c55e;
+  --green-soft: rgb(34 197 94 / 16%);
+  --teal: #22c55e;
+  --orange: #f59e0b;
+  --amber: #f59e0b;
+  --amber-soft: rgb(245 158 11 / 16%);
+  --red: #f87171;
 }
 
 @media (max-width: 820px) {
