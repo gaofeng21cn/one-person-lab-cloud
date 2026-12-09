@@ -19,7 +19,7 @@ The external product model is `OPL Base + OPL App + OPL Packages + OPL Cloud`:
 | `one-person-lab` (OPL Framework) | Generic runtime, Package projection/discovery, Cordis Base/Host graph, Runway execution |
 | `one-person-lab-app` | Desktop App product, client profiles, GUI/MCP ABI and app releases |
 | `opl-studio` | Active DSH/Cordis desktop, WebUI and Docker Application Host |
-| `opl-link` | Remote companion mobile client and broker/pairing transport |
+| `opl-link` | Unified Web, iOS, and Android E2EE remote companion and relay/pairing transport |
 | `one-person-lab-cloud` (`opl-cloud`) | Online Console/BFF, Cloud domain services, contracts and portable Cloud releases |
 | `opl-instance-medopl` | Concrete production instance: domains, Tencent/TKE profile, Secrets, deploy/rollback and install receipts |
 | External `Sub2API` | Spendable balance, API Keys, model routing and Token usage authority |

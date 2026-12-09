@@ -1058,14 +1058,14 @@
     ]
    },
    {
-    "consumer": "opl-link-ios",
+    "consumer": "opl-link",
     "rule": "OPL Link Web BFF and native clients fetch authenticated OPL Cloud identity, unified suite origins, and companion service entitlements via GET /api/v2/client/account-summary using an OIDC Bearer access token.",
     "paths": [
      {
       "method": "GET",
       "path": "/api/v2/client/account-summary",
       "evidence": [
-       "opl-link-ios/web/server/gateway-client.ts"
+       "opl-link/web/server/gateway-client.ts"
       ]
      }
     ]
