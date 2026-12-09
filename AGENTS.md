@@ -1,8 +1,8 @@
 # OPL Cloud Development Rules
 
 `one-person-lab-cloud` (`gaofeng21cn/one-person-lab-cloud`) is the Cloud product
-repository (`opl-cloud` package, image, service and runner). Instance
-(`opl-instance-medopl`), Sub2API and Framework remain separate authorities.
+repository (`opl-cloud` package, image, service and runner). The private deployment
+Instance repository, Sub2API and Framework remain separate authorities.
 
 ## Scope And Ownership
 
@@ -47,9 +47,9 @@ Start with `npm run verify:local:focused -- --base <verified-base-ref>`.
 
 ## High-Consequence Boundaries
 
-- **Instance & Private Access**: `opl-instance-medopl` owns production-private
-  access, Secrets, deployment, rollback and deployment receipts. Never connect
-  locally to production private nets or dispatch Instance deploys from here.
+- **Instance & Private Access**: The private deployment Instance repository owns
+  production-private access, Secrets, deployment, rollback and deployment receipts.
+  Never connect locally to production private nets or dispatch Instance deploys from here.
 - **Money & Gateway**: Sub2API/Gateway owns spendable balance, effective Keys,
   Groups, routing and usage; Cloud owns approved mappings/coordination, never a
   second spend authority.

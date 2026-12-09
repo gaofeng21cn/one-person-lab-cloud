@@ -12,7 +12,7 @@ implementation, instance, billing, or deployment truth.
 | Current implementation boundary | `docs/implementation-architecture.md`, `docs/invariants.md`, machine contracts, source, tests, and runtime readback |
 | Open outcomes and priority | `docs/roadmap.md` |
 | Durable decisions | `docs/decisions.md` |
-| Medopl instance profile, production deployment and receipts | `opl-instance-medopl` |
+| Production instance profile, deployment and receipts | Private deployment Instance repository |
 
 Issues, pull requests, discussions, and project boards are proposals or work
 surfaces. They do not replace these owners.
