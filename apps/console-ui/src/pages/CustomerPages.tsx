@@ -285,7 +285,7 @@ function DesktopCapabilitiesSummaryCard({ controller }: { controller: ConsoleCon
       <div className="panel-title">
         <div>
           <h2><MonitorSmartphone aria-hidden size={18} /> 桌面与本地能力</h2>
-          <span>远程桌面中继、配套云服务与 OPL App / Codex MCP 凭据</span>
+          <span>跨设备连接中继、配套云服务与 OPL App / Codex MCP 凭据</span>
         </div>
         <Button onClick={() => controller.navigate("/console/connections")} size="sm" variant="outline">
           管理连接与授权<ArrowRight aria-hidden size={15} />

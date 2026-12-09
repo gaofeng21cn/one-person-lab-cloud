@@ -477,7 +477,7 @@ test("Non-whitelisted CloudIdentity users see calm notices instead of unavailabl
       // Navigate to /console/connections (Desktop Capabilities & Agent Credentials)
       await page.getByRole("button", { name: /管理连接与授权/ }).click();
       await page.waitForURL(/\/console\/connections$/);
-      await page.getByRole("heading", { name: /OPL Link Relay 远程桌面中继/ }).waitFor({ state: "visible" });
+      await page.getByRole("heading", { name: /OPL Link 跨设备连接中继/ }).waitFor({ state: "visible" });
       await page.getByText("OPL NetFleet 算力与设备网络", { exact: true }).waitFor({ state: "visible" });
       await page.getByText("OPL Claude Code", { exact: true }).waitFor({ state: "visible" });
       assert.equal(await page.locator('a[href="/api/v2/agent/connections"]').getAttribute("target"), "_blank");

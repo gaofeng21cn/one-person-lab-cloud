@@ -288,17 +288,17 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
           <section className="panel" aria-label="桌面与本地能力">
             <Alert
               color="info"
-              description="当前实例暂未启用远程桌面中继、配套云服务、受限软件分发或本地连接凭据能力。"
+              description="当前实例暂未启用跨设备连接中继、配套云服务、受限软件分发或本地连接凭据能力。"
               title="暂未开放桌面与本地能力"
             />
           </section>
         ) : null}
         {linkRelayEnabled ? (
-        <section className="panel" aria-label="远程桌面中继">
+        <section className="panel" aria-label="跨设备连接中继">
           <div className="panel-title">
             <div>
-              <h2><MonitorSmartphone aria-hidden size={18} /> OPL Link Relay 远程桌面中继</h2>
-              <span>用于桌面端受控会话转发与跨设备联动</span>
+              <h2><MonitorSmartphone aria-hidden size={18} /> OPL Link 跨设备连接中继</h2>
+              <span>用于桌面、Android 平板与云端工作空间的安全会话转发与跨设备联动</span>
             </div>
             {entitlements?.linkRelay.available ? (
               <Badge color={entitlements.linkRelay.enabled ? "success" : "secondary"}>
@@ -310,17 +310,17 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
           {!entitlements && entState.loading ? (
             <div className="source-loading" role="status"><span className="spinner" />正在读取权限状态…</div>
           ) : !entitlements ? (
-            <p className="workspace-launch-note">暂无法获取远程桌面中继状态。</p>
+            <p className="workspace-launch-note">暂无法获取跨设备连接中继状态。</p>
           ) : !entitlements.linkRelay.available ? (
-            <Alert color="warning" description="暂时无法查询 Link Relay 准入状态，不影响其它能力使用。" title="Link Relay 状态暂不可用" />
+            <Alert color="warning" description="暂时无法查询 OPL Link 中继准入状态，不影响其它能力使用。" title="OPL Link 中继状态暂不可用" />
           ) : entitlements.linkRelay.enabled ? (
             <dl className="data-list">
-              <div><dt>开通状态</dt><dd>已允许使用远程桌面中继</dd></div>
+              <div><dt>开通状态</dt><dd>已允许使用 OPL Link 跨设备连接中继</dd></div>
               {entitlements.linkRelay.updatedAt ? <div><dt>授权更新时间</dt><dd>{formatDate(entitlements.linkRelay.updatedAt, true)}</dd></div> : null}
               <div><dt>账户身份</dt><dd>{entitlements.linkRelay.isBootstrapAdmin || entitlements.linkRelay.isPlatformAdmin ? "平台管理员" : "已授权用户"}</dd></div>
             </dl>
           ) : (
-            <Alert color="info" description="当前账号尚未加入 Link Relay 转发白名单；如需开通请联系平台管理员在「用户与权限」中启用。" title="尚未开通 Link Relay" />
+            <Alert color="info" description="当前账号尚未加入 OPL Link 中继转发白名单；如需开通请联系平台管理员在「用户与权限」中启用。" title="尚未开通 OPL Link 中继" />
           )}
         </section>
         ) : null}

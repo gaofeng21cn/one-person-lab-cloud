@@ -126,7 +126,7 @@ export function PublicHome({ controller }: { controller: ConsoleController }) {
               <ul aria-label="在线工作空间特性" className="access-feature-points">
                 <li><Check aria-hidden size={14} /><span>闲置关机热保留数据，降低常驻计算成本</span></li>
                 <li><Check aria-hidden size={14} /><span>官方应用与自定义智能体包平滑升级与回退</span></li>
-                <li><Check aria-hidden size={14} /><span>无缝衔接远程桌面中继与本地设备授权</span></li>
+                <li><Check aria-hidden size={14} /><span>无缝衔接跨设备连接中继与本地设备授权</span></li>
               </ul>
             </li>
 
