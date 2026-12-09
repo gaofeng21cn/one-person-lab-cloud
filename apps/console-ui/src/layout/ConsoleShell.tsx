@@ -31,6 +31,7 @@ import type { ConsoleNavigationId, ConsoleRoute } from "../app/console-router.ts
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { adminMenu, customerMenu } from "../console-model.ts";
 import { AdminVersionBadge } from "../components/admin/AdminVersionBadge.tsx";
+import { OplAppSwitcher, OplBrandLockup, OplThemeToggle } from "../components/brand/OplBrandChrome.tsx";
 import { Button, Tooltip } from "../components/ui/index.ts";
 
 const icons: Record<string, ComponentType<{ size?: number; "aria-hidden"?: boolean }>> = {
@@ -178,10 +179,10 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
       {controller.sidebarOpen ? <button aria-label="关闭导航" className="sidebar-scrim" onClick={() => controller.setSidebarOpen(false)} /> : null}
       <aside className={`sidebar ${controller.sidebarOpen ? "open" : ""}`} aria-label="产品导航" id="console-navigation" ref={sidebarRef}>
         <div className="sidebar-head">
-          <a className="brand" href="/console/overview" onClick={(event) => { event.preventDefault(); controller.navigate("/console/overview"); }}>
-            <img alt="" src="/opl-app-icon.png" />
-            <strong>OPL Cloud</strong>
-          </a>
+          <div className="opl-brand-anchor">
+            <OplAppSwitcher className="opl-switcher--desktop-only" current="cloud" />
+            <OplBrandLockup controller={controller} target="/console/overview" />
+          </div>
           <Tooltip content="关闭导航">
             <button aria-label="关闭导航" className="sidebar-close" onClick={() => controller.setSidebarOpen(false)}><X aria-hidden size={18} /></button>
           </Tooltip>
@@ -265,6 +266,8 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
             </div>
           </div>
           <div className="topbar-actions">
+            <OplAppSwitcher className="opl-switcher--mobile-only" current="cloud" placement="bottom-end" />
+            <OplThemeToggle variant="ghost" />
             {adminSurface && controller.session?.isOperator && systemUpdateEnabled ? (
               <AdminVersionBadge
                 cacheScopeKey={consoleSessionCacheKey(controller.session)}

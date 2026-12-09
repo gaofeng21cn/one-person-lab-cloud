@@ -6423,7 +6423,7 @@ textarea:focus-visible,
 .topbar {
   min-height: 92px;
   border-color: var(--line);
-  background: rgb(255 255 255 / 98%);
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
   padding: 0 32px;
 }
 

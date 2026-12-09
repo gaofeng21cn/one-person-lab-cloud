@@ -541,13 +541,13 @@ body .overview-summary .band-metric small {
 .side-nav a.active {
   border-color: transparent;
   border-radius: 8px;
-  background: rgb(0 0 0 / 6.5%);
+  background: color-mix(in srgb, var(--color-text) 7%, transparent);
   color: var(--color-text);
   font-weight: 600;
 }
 
 .side-nav a:hover {
-  background: rgb(0 0 0 / 4%);
+  background: color-mix(in srgb, var(--color-text) 4.5%, transparent);
 }
 
 .side-nav a svg {
@@ -974,14 +974,14 @@ body,
 }
 
 .side-nav a:hover {
-  background: rgb(0 0 0 / 4%);
+  background: color-mix(in srgb, var(--color-text) 4.5%, transparent);
   color: var(--color-text);
 }
 
 .side-nav a.active {
   border-color: transparent;
   border-radius: 8px;
-  background: rgb(0 0 0 / 6.5%);
+  background: color-mix(in srgb, var(--color-text) 7%, transparent);
   color: var(--color-text);
   font-weight: 600;
 }
@@ -1029,7 +1029,7 @@ body,
 }
 
 .sidebar-account button:hover {
-  background: rgb(0 0 0 / 5%);
+  background: color-mix(in srgb, var(--color-text) 5.5%, transparent);
 }
 
 .sidebar-account__avatar,
@@ -1071,7 +1071,7 @@ body .topbar {
   min-height: 60px;
   gap: 12px;
   border-bottom: 1px solid var(--color-border);
-  background: rgb(255 255 255 / 92%);
+  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
   padding: 0 var(--space-page-x);
   backdrop-filter: blur(12px);
 }
