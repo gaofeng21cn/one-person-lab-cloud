@@ -704,7 +704,9 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                     ? false
                     : admissionMode === "commercial_customer_default_with_overrides"
                       ? effectiveSegment === "external_commercial"
-                      : true;
+                      : admissionMode === "commercial_and_internal_default_with_overrides"
+                        ? effectiveSegment === "external_commercial" || effectiveSegment === "internal_staff"
+                        : true;
                   const effectiveEnabled = item ? item.effectiveEnabled : (active && defaultAllowed);
                   const currentRole = (item?.role || "user").trim().toLowerCase() === "admin" ? "admin" : "user";
                   const isServiceAdmin = effectiveEnabled && currentRole === "admin";
@@ -713,7 +715,11 @@ export function AdminAccountInspector({ account, controller, onClose, onOpenWall
                     ? "严格白名单"
                     : admissionMode === "commercial_customer_default_with_overrides"
                       ? (effectiveSegment === "external_commercial" ? "商业默认开启" : "非商业默认关闭")
-                      : "默认开启";
+                      : admissionMode === "commercial_and_internal_default_with_overrides"
+                        ? (effectiveSegment === "external_commercial" || effectiveSegment === "internal_staff"
+                          ? "OPL Cloud/内部默认开启"
+                          : "其他分组默认关闭")
+                        : "默认开启";
                   return (
                     <div className="inspector-capability-row inspector-capability-row--compact" data-service-row={serviceId} key={serviceId}>
                       <div className="inspector-capability-row__main">

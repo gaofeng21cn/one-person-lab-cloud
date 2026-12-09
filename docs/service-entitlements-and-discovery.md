@@ -61,6 +61,11 @@ each logical `service_id` (such as `netfleet_cloud`, `link_relay`,
     `netfleet_cloud` unless explicitly disabled, suspended, or expired in
     `tenant.service_entitlements`, while explicit rows can still attach
     `enabled: false`, `role`, `limits_json`, or `origin_override`).
+  - `commercial_customer_default_with_overrides` (default-enabled for active
+    `external_commercial` subjects with per-user overrides).
+  - `commercial_and_internal_default_with_overrides` (default-enabled for
+    active `external_commercial` and `internal_staff` subjects with per-user
+    overrides).
 
 ### 2. Per-User Service Entitlements (`tenant.service_entitlements`)
 

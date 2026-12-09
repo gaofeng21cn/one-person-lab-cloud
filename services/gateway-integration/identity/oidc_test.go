@@ -1072,3 +1072,91 @@ func TestOIDCNativeCustomSchemeRedirectURIs(t *testing.T) {
 		}
 	}
 }
+
+func TestOIDCCommercialAndInternalAdmissionAndOverrides(t *testing.T) {
+	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	privPEM := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(priv)}))
+	clientsJSON := `[{
+		"client_id": "opl-desk-web",
+		"client_secret": "desk-secret-1234",
+		"redirect_uris": ["https://desk.example.test/api/auth/oidc/callback"],
+		"scopes": ["openid", "profile", "email"],
+		"service_id": "opl_desk"
+	}]`
+	clients, err := ParseOIDCClientsJSON(clientsJSON)
+	if err != nil {
+		t.Fatalf("ParseOIDCClientsJSON failed: %v", err)
+	}
+	backend := NewMemoryOIDCBackend(map[string]ServiceCatalogEntry{
+		"opl_desk": {
+			DefaultOrigin: "https://desk.example.test",
+			Audience:      "opl-desk-web",
+			AdmissionMode: AdmissionCommercialAndInternalDefaultWithOverrides,
+		},
+	})
+	provider, err := NewOIDCProvider(privPEM, "k-desk", "https://cloud.example.test", "", clients, backend)
+	if err != nil {
+		t.Fatalf("NewOIDCProvider failed: %v", err)
+	}
+	svc := &Service{signing: []byte("0123456789abcdef0123456789abcdef")}
+	svc.ConfigureOIDC(provider)
+
+	backend.PutSubject(MemoryOIDCSubject{
+		Profile: OIDCSubjectProfile{ActorID: 11, Email: "cust@example.test", Name: "Customer", PreferredUsername: "cust"},
+		Active:  true,
+		Segment: segmentExternalCommercial,
+	})
+	backend.PutSession("sess-cust", 11)
+	backend.PutSubject(MemoryOIDCSubject{
+		Profile: OIDCSubjectProfile{ActorID: 12, Email: "staff@example.test", Name: "Staff", PreferredUsername: "staff"},
+		Active:  true,
+		Segment: segmentInternalStaff,
+	})
+	backend.PutSession("sess-staff", 12)
+	backend.PutSubject(MemoryOIDCSubject{
+		Profile: OIDCSubjectProfile{ActorID: 13, Email: "other@example.test", Name: "Other", PreferredUsername: "other"},
+		Active:  true,
+		Segment: segmentOther,
+	})
+	backend.PutSession("sess-other", 13)
+	backend.PutSubject(MemoryOIDCSubject{
+		Profile: OIDCSubjectProfile{ActorID: 14, Email: "unclass@example.test", Name: "Unclassified", PreferredUsername: "unclass"},
+		Active:  true,
+		Segment: segmentUnclassified,
+	})
+	backend.PutSession("sess-unclass", 14)
+
+	ctx := ownerservice.WithPeerOwner(context.Background(), owneridentity.ConsoleBFF)
+	verifier := "desk-pkce-verifier-with-enough-entropy-1234567890"
+	checkAuth := func(sessionID string, wantAllowed bool) {
+		t.Helper()
+		resp, err := svc.AuthorizeOIDCRequest(ctx, &api.AuthorizeOIDCRequestRpcRequest{
+			SessionId:           &sessionID,
+			ClientId:            "opl-desk-web",
+			RedirectUri:         "https://desk.example.test/api/auth/oidc/callback",
+			ResponseType:        "code",
+			Scope:               "openid profile email",
+			State:               "st-" + sessionID,
+			Nonce:               "nn-" + sessionID,
+			CodeChallenge:       pkceS256Challenge(verifier),
+			CodeChallengeMethod: "S256",
+		})
+		if err != nil || resp.GetAllowed() != wantAllowed {
+			t.Fatalf("AuthorizeOIDCRequest(%s) allowed=%v want=%v err=%v resp=%+v", sessionID, resp.GetAllowed(), wantAllowed, err, resp)
+		}
+	}
+
+	checkAuth("sess-cust", true)
+	checkAuth("sess-staff", true)
+	checkAuth("sess-other", false)
+	checkAuth("sess-unclass", false)
+
+	// Explicit overrides win over group defaults.
+	backend.SetEntitlement(11, "opl_desk", MemoryOIDCEntitlement{Enabled: false, Role: "user"})
+	backend.SetEntitlement(13, "opl_desk", MemoryOIDCEntitlement{Enabled: true, Role: "user"})
+	checkAuth("sess-cust", false)
+	checkAuth("sess-other", true)
+}

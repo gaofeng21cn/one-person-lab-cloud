@@ -221,4 +221,8 @@ func TestRuntimeCatalogOverlayTombstoneAndDCREndToEnd(t *testing.T) {
 	if metaDisabled.GetRegistrationEndpoint() != "" {
 		t.Fatalf("expected registration_endpoint hidden after disabling DCR service, got %q", metaDisabled.GetRegistrationEndpoint())
 	}
+
+	if !validAdmissionMode(AdmissionCommercialAndInternalDefaultWithOverrides) {
+		t.Fatal("expected validAdmissionMode to accept commercial_and_internal_default_with_overrides")
+	}
 }

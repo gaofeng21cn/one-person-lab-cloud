@@ -1465,7 +1465,7 @@ func (b *postgresOIDCBackend) EvaluateServiceAdmission(ctx context.Context, acto
 	switch {
 	case errors.Is(scanErr, sql.ErrNoRows):
 		var segment string
-		if admissionMode == AdmissionCommercialCustomerDefaultWithOverrides {
+		if admissionModeRequiresSegment(admissionMode) {
 			var err error
 			segment, _, err = b.svc.readActorEffectiveSegment(ctx, actorStr, email)
 			if err != nil {

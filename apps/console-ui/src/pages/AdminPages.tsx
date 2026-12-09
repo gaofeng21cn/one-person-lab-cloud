@@ -623,7 +623,9 @@ function AccountCapabilityIcons({
       ? false
       : mode === "commercial_customer_default_with_overrides"
         ? account.segment === "external_commercial"
-        : true;
+        : mode === "commercial_and_internal_default_with_overrides"
+          ? account.segment === "external_commercial" || account.segment === "internal_staff"
+          : true;
     const enabled = active && (ent ? ent.effectiveEnabled : defaultEnabled);
     const isAdminRole = enabled && (ent?.role || "user").trim().toLowerCase() === "admin";
     const override = Boolean(ent?.hasExplicitOverride);

@@ -166,6 +166,8 @@ function presentAdmissionMode(mode: string): { label: string; color: "info" | "s
       return { label: "活跃账号默认开放", color: "info" };
     case "commercial_customer_default_with_overrides":
       return { label: "商业客户默认开放", color: "secondary" };
+    case "commercial_and_internal_default_with_overrides":
+      return { label: "OPL Cloud 客户与内部用户默认开放", color: "info" };
     case "allowlist_only":
       return { label: "严格白名单", color: "warning" };
     default:
@@ -1697,6 +1699,7 @@ export function AdminServiceOidcManager({
                 options={[
                   { value: "allowlist_only", label: "严格白名单（仅显式授权开放）" },
                   { value: "commercial_customer_default_with_overrides", label: "商业客户默认开放（支持按人覆写）" },
+                  { value: "commercial_and_internal_default_with_overrides", label: "OPL Cloud 客户与内部用户默认开放（支持按人覆写）" },
                   { value: "active_gateway_default_with_overrides", label: "活跃账号默认开放（支持按人覆写）" }
                 ]}
                 value={serviceForm.admissionMode}
