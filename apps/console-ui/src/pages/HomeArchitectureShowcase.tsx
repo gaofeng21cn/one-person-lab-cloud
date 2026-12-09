@@ -21,7 +21,7 @@ export function HomeArchitectureShowcase() {
 
         <div className="blueprint-canvas-wrap">
           <svg
-            aria-label="本地桌面与命令行通过 OPL Cloud 统一控制台连接在线工作空间、OPL Gateway 与统一账单台账"
+            aria-label="桌面、命令行与 OPL Link 通过 OPL Cloud 统一控制台连接在线工作空间、OPL Gateway 与统一账单台账"
             className="blueprint-svg blueprint-svg--desktop"
             role="img"
             viewBox="0 0 880 344"
@@ -79,10 +79,10 @@ export function HomeArchitectureShowcase() {
 
             <rect fill="var(--color-surface-secondary)" height="54" rx="8" stroke="var(--color-border)" strokeWidth="1" width="184" x="40" y="106" />
             <text fill="var(--color-text)" fontFamily="var(--font-sans)" fontSize="13" fontWeight="600" x="54" y="128">
-              OPL Desktop 桌面端
+              OPL App 与 OPL Link
             </text>
             <text fill="var(--color-text-tertiary)" fontFamily="var(--font-sans)" fontSize="13" fontWeight="400" x="54" y="147">
-              本地工作台与远程中继连接
+              桌面 · 平板与网页跨设备工作台
             </text>
 
             <rect fill="var(--color-surface-secondary)" height="54" rx="8" stroke="var(--color-border)" strokeWidth="1" width="184" x="40" y="170" />
@@ -223,7 +223,7 @@ export function HomeArchitectureShowcase() {
               01 · 本地设备与开发工具
             </text>
             <text fill="var(--color-text-tertiary)" fontFamily="var(--font-sans)" fontSize="13" fontWeight="400" x="32" y="66">
-              OPL Desktop 桌面端 · CLI · 本地智能体
+              OPL App · OPL Link（手机 / 平板 / 网页）· CLI
             </text>
             <text fill="var(--action)" fontFamily="var(--font-sans)" fontSize="13" fontWeight="500" x="32" y="84">
               按设备签发独立凭据，随时可撤销
@@ -275,7 +275,7 @@ export function HomeArchitectureShowcase() {
         </div>
       </div>
       <figcaption className="access-showcase__caption">
-        本地终端经 OPL Cloud 统一身份与配额中枢连接在线工作空间、OPL Gateway 与统一消费台账
+        桌面端、命令行与 OPL Link 跨设备工作台经 OPL Cloud 统一身份与配额中枢连接在线工作空间、OPL Gateway 与统一消费台账
       </figcaption>
     </figure>
   );

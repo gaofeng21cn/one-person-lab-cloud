@@ -7,12 +7,14 @@ import {
   ChevronRight,
   CircleDollarSign,
   Copy,
+  ExternalLink,
   MonitorSmartphone,
   RefreshCw,
   Server,
   WalletCards
 } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { buildOplProductUrl } from "../components/brand/OplBrandChrome.tsx";
 import { useMobileViewport } from "../app/use-mobile-viewport.ts";
 
 import { consoleSessionCacheKey } from "../app/console-read-cache.ts";
@@ -285,14 +287,19 @@ function DesktopCapabilitiesSummaryCard({ controller }: { controller: ConsoleCon
       <div className="panel-title">
         <div>
           <h2><MonitorSmartphone aria-hidden size={18} /> 桌面与本地能力</h2>
-          <span>跨设备连接中继、配套云服务与 OPL App / Codex MCP 凭据</span>
+          <span>OPL Link 跨设备工作台、配套云服务与 OPL App / Codex MCP 凭据</span>
         </div>
-        <Button onClick={() => controller.navigate("/console/connections")} size="sm" variant="outline">
-          管理连接与授权<ArrowRight aria-hidden size={15} />
-        </Button>
+        <div className="panel-actions">
+          <a className="console-link-button" href={buildOplProductUrl("link")} rel="noopener noreferrer" target="_blank">
+            打开 OPL Link<ExternalLink aria-hidden size={14} />
+          </a>
+          <Button onClick={() => controller.navigate("/console/connections")} size="sm" variant="outline">
+            管理连接与授权<ArrowRight aria-hidden size={15} />
+          </Button>
+        </div>
       </div>
       <dl className="data-list">
-        <div><dt>OPL Link Relay</dt><dd>{relayLabel}</dd></div>
+        <div><dt>OPL Link 跨设备连接</dt><dd>{relayLabel}</dd></div>
         <div><dt>配套云服务</dt><dd>{enabledServices !== null ? `${formatCount(enabledServices)} 项可用` : "查看详情"}</dd></div>
         <div><dt>受限软件授权</dt><dd>{enabledPackages !== null ? `${formatCount(enabledPackages)} 项已授权` : "查看详情"}</dd></div>
       </dl>
@@ -569,6 +576,7 @@ function ApiOverview({ controller }: { controller: ConsoleController }) {
   const endpointSource = gatewayAccountRead.endpoint.value;
   return <div className="api-overview" data-slide="C-API-01">
     <section className="spend-strip"><div><WalletCards aria-hidden size={19} /><span>可用余额</span><strong>{wallet ? formatUsdMicros(wallet.usdMicros) : "暂不可用"}</strong></div><div><CircleDollarSign aria-hidden size={19} /><span>本月实际费用</span><strong>{usage ? formatUsdMicros(usage.totalActualCostUsdMicros) : "暂不可用"}</strong></div><div><Server aria-hidden size={19} /><span>本月请求次数</span><strong>{usage ? formatCount(usage.totalRequests) : "暂不可用"}</strong></div></section>
+    <p className="workspace-launch-note">OPL Cloud 与 OPL Gateway 共用同一账号：在手机、平板或网页版 <a href={buildOplProductUrl("link")} rel="noopener noreferrer" target="_blank">OPL Link</a> 直接登录该账号，即可随时管理设备与云端工作空间。</p>
     <section className="panel gateway-detail">
       <div className="panel-title">
         <h2>API 地址</h2>

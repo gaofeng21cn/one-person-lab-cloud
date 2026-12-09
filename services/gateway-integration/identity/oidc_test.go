@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"math/big"
 	"slices"
 	"strings"
@@ -978,5 +979,96 @@ func TestOIDCSlidingSessionAndServiceGrantExchange(t *testing.T) {
 		Body:        &api.ServiceGrantRequest{Service: "netfleet_cloud", Scope: &scope},
 	}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("expected PermissionDenied when mailx-web token requests netfleet_cloud grant, got %v", err)
+	}
+}
+
+func TestOIDCNativeCustomSchemeRedirectURIs(t *testing.T) {
+	// Confidential client cannot register native custom-scheme redirect_uri.
+	confidentialBad := `[{"client_id":"bad-conf","client_secret":"super-secret-1234","redirect_uris":["opllink://oauth/callback"],"public":false}]`
+	if _, err := ParseOIDCClientsJSON(confidentialBad); err == nil {
+		t.Fatal("expected error when confidential client uses native custom-scheme redirect_uri")
+	}
+
+	// Disallowed custom schemes, queries, fragments, or wrong paths are rejected even for public clients.
+	for _, badURI := range []string{
+		"evil://oauth/callback",
+		"opllink://other/callback",
+		"opllink://oauth/other",
+		"opllink://oauth/callback?foo=bar",
+		"opllink://oauth/callback#frag",
+		"opllink://user@oauth/callback",
+	} {
+		raw := fmt.Sprintf(`[{"client_id":"bad-pub","redirect_uris":[%q],"public":true}]`, badURI)
+		if _, err := ParseOIDCClientsJSON(raw); err == nil {
+			t.Fatalf("expected invalid redirect_uri error for %q", badURI)
+		}
+	}
+
+	// Valid public PKCE native client can authorize and exchange using canonical custom schemes.
+	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	privPEM := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(priv)}))
+	clientsJSON := `[{
+		"client_id": "opl-link-mobile",
+		"redirect_uris": ["opllink://oauth/callback", "cn.onepersonlab.opl.link://oauth/callback"],
+		"scopes": ["openid", "profile", "email", "offline_access"],
+		"service_id": "link_remote",
+		"public": true
+	}]`
+	clients, err := ParseOIDCClientsJSON(clientsJSON)
+	if err != nil {
+		t.Fatalf("ParseOIDCClientsJSON(native public) failed: %v", err)
+	}
+	backend := NewMemoryOIDCBackend(map[string]ServiceCatalogEntry{
+		LinkRemoteServiceID: {
+			DefaultOrigin: "https://link.example.test",
+			Audience:      "opl-link-remote",
+			AdmissionMode: AdmissionAllActiveUsers,
+		},
+	})
+	provider, err := NewOIDCProvider(privPEM, "k-native", "https://cloud.example.test", "", clients, backend)
+	if err != nil {
+		t.Fatalf("NewOIDCProvider failed: %v", err)
+	}
+	svc := &Service{signing: []byte("0123456789abcdef0123456789abcdef")}
+	svc.ConfigureOIDC(provider)
+
+	backend.PutSubject(MemoryOIDCSubject{
+		Profile: OIDCSubjectProfile{ActorID: 77, Email: "native@example.test", Name: "Native User", PreferredUsername: "native"},
+		Active:  true,
+		Segment: segmentExternalCommercial,
+	})
+	backend.PutSession("native-cookie", 77)
+	ctx := ownerservice.WithPeerOwner(context.Background(), owneridentity.ConsoleBFF)
+	verifier := "native-pkce-verifier-with-enough-entropy-1234567890"
+
+	for _, uri := range []string{"opllink://oauth/callback", "cn.onepersonlab.opl.link://oauth/callback"} {
+		cookie := "native-cookie"
+		authResp, err := svc.AuthorizeOIDCRequest(ctx, &api.AuthorizeOIDCRequestRpcRequest{
+			SessionId:           &cookie,
+			ClientId:            "opl-link-mobile",
+			RedirectUri:         uri,
+			ResponseType:        "code",
+			Scope:               "openid profile email",
+			State:               "st-native",
+			Nonce:               "nn-native",
+			CodeChallenge:       pkceS256Challenge(verifier),
+			CodeChallengeMethod: "S256",
+		})
+		if err != nil || !authResp.GetAllowed() || authResp.GetCode() == "" {
+			t.Fatalf("AuthorizeOIDCRequest(%s) failed: resp=%+v err=%v", uri, authResp, err)
+		}
+		tokResp, err := svc.ExchangeOIDCCode(ctx, &api.ExchangeOIDCCodeRpcRequest{
+			GrantType:    "authorization_code",
+			Code:         authResp.GetCode(),
+			ClientId:     "opl-link-mobile",
+			RedirectUri:  uri,
+			CodeVerifier: verifier,
+		})
+		if err != nil || tokResp.GetAccessToken() == "" {
+			t.Fatalf("ExchangeOIDCCode(%s) failed: resp=%+v err=%v", uri, tokResp, err)
+		}
 	}
 }

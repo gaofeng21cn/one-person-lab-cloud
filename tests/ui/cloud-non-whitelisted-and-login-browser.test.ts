@@ -461,7 +461,7 @@ test("Non-whitelisted CloudIdentity users see calm notices instead of unavailabl
       // overview announces it instead of showing an empty bill collection.
       await page.getByText("历史账单不再提供", { exact: true }).waitFor({ state: "visible" });
       await page.getByRole("heading", { name: /桌面与本地能力/ }).waitFor({ state: "visible" });
-      await page.getByText("OPL Link Relay", { exact: true }).waitFor({ state: "visible" });
+      await page.getByText("OPL Link 跨设备连接", { exact: true }).waitFor({ state: "visible" });
       assert.equal(await page.getByText("无历史工作空间扣款记录", { exact: true }).count(), 0);
       assert.equal(await page.getByText("无历史费用记录", { exact: true }).count(), 0);
       assert.equal(await page.locator('.side-nav a[href="/console/workspaces"]').getAttribute("data-nav-muted"), "true");
@@ -477,7 +477,7 @@ test("Non-whitelisted CloudIdentity users see calm notices instead of unavailabl
       // Navigate to /console/connections (Desktop Capabilities & Agent Credentials)
       await page.getByRole("button", { name: /管理连接与授权/ }).click();
       await page.waitForURL(/\/console\/connections$/);
-      await page.getByRole("heading", { name: /OPL Link 跨设备连接中继/ }).waitFor({ state: "visible" });
+      await page.getByRole("heading", { name: /OPL Link 跨设备工作台与连接中继/ }).waitFor({ state: "visible" });
       await page.getByText("OPL NetFleet 算力与设备网络", { exact: true }).waitFor({ state: "visible" });
       await page.getByText("OPL Claude Code", { exact: true }).waitFor({ state: "visible" });
       assert.equal(await page.locator('a[href="/api/v2/agent/connections"]').getAttribute("target"), "_blank");
