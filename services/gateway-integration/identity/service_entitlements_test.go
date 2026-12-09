@@ -31,13 +31,19 @@ func TestParseServiceCatalogJSONValidation(t *testing.T) {
 			"default_origin": "https://link.example.test",
 			"audience": "opl-link-relay",
 			"admission_mode": "allowlist_only"
+		},
+		"opl_desk": {
+			"default_origin": "https://desk.example.test",
+			"audience": "opl-desk-web",
+			"admission_mode": "commercial_and_internal_default_with_overrides"
 		}
 	}`
 	catalog, err := ParseServiceCatalogJSON(valid)
 	if err != nil {
 		t.Fatalf("valid catalog rejected: %v", err)
 	}
-	if len(catalog) != 2 || catalog["netfleet_cloud"].Audience != "opl-netfleet-cloud" {
+	if len(catalog) != 3 || catalog["netfleet_cloud"].Audience != "opl-netfleet-cloud" ||
+		catalog["opl_desk"].AdmissionMode != AdmissionCommercialAndInternalDefaultWithOverrides {
 		t.Fatalf("unexpected catalog: %+v", catalog)
 	}
 
@@ -231,5 +237,24 @@ func TestServiceFailClosedWhenGrantSignerMissing(t *testing.T) {
 	svc := &Service{}
 	if _, err := svc.GetServiceGrantJWKS(context.Background(), &api.GetServiceGrantJWKSRpcRequest{}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("expected peer check refusal without mTLS context, got %v", err)
+	}
+}
+
+func TestDefaultServiceAdmissionCommercialAndInternal(t *testing.T) {
+	if !validAdmissionMode(AdmissionCommercialAndInternalDefaultWithOverrides) {
+		t.Fatal("validAdmissionMode rejected commercial_and_internal_default_with_overrides")
+	}
+	if !admissionModeRequiresSegment(AdmissionCommercialAndInternalDefaultWithOverrides) {
+		t.Fatal("admissionModeRequiresSegment must return true for commercial_and_internal_default_with_overrides")
+	}
+	for _, allowedSeg := range []string{segmentExternalCommercial, segmentInternalStaff} {
+		if !defaultServiceAdmission(AdmissionCommercialAndInternalDefaultWithOverrides, allowedSeg) {
+			t.Fatalf("expected %s to be admitted by default under commercial_and_internal_default_with_overrides", allowedSeg)
+		}
+	}
+	for _, deniedSeg := range []string{segmentOther, segmentSandboxTest, segmentUnclassified, ""} {
+		if defaultServiceAdmission(AdmissionCommercialAndInternalDefaultWithOverrides, deniedSeg) {
+			t.Fatalf("expected %q to be denied by default under commercial_and_internal_default_with_overrides", deniedSeg)
+		}
 	}
 }

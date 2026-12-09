@@ -205,7 +205,7 @@ func validOptionalHTTPSURL(raw string) bool {
 
 func validAdmissionMode(mode string) bool {
 	switch mode {
-	case AdmissionAllowlistOnly, AdmissionActiveGatewayDefault, AdmissionCommercialCustomerDefaultWithOverrides, AdmissionAllActiveUsers:
+	case AdmissionAllowlistOnly, AdmissionActiveGatewayDefault, AdmissionCommercialCustomerDefaultWithOverrides, AdmissionCommercialAndInternalDefaultWithOverrides, AdmissionAllActiveUsers:
 		return true
 	default:
 		return false

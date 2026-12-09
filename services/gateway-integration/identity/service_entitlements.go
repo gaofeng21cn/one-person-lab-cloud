@@ -37,9 +37,10 @@ const (
 	LLMGatewayServiceID                             = "llm_gateway"
 	LinkRemoteServiceID                             = "link_remote"
 	LinkRelayServiceID                              = "link_relay"
-	AdmissionAllowlistOnly                          = "allowlist_only"
-	AdmissionActiveGatewayDefault                   = "active_gateway_default_with_overrides"
-	AdmissionCommercialCustomerDefaultWithOverrides = "commercial_customer_default_with_overrides"
+	AdmissionAllowlistOnly                             = "allowlist_only"
+	AdmissionActiveGatewayDefault                      = "active_gateway_default_with_overrides"
+	AdmissionCommercialCustomerDefaultWithOverrides    = "commercial_customer_default_with_overrides"
+	AdmissionCommercialAndInternalDefaultWithOverrides = "commercial_and_internal_default_with_overrides"
 )
 
 var builtinCoreServices = map[string]ServiceCatalogEntry{
@@ -150,7 +151,7 @@ func ParseServiceCatalogJSON(raw string) (map[string]ServiceCatalogEntry, error)
 			return nil, fmt.Errorf("service %q requires a valid audience", serviceID)
 		}
 		switch entry.AdmissionMode {
-		case AdmissionAllowlistOnly, AdmissionActiveGatewayDefault, AdmissionCommercialCustomerDefaultWithOverrides, AdmissionAllActiveUsers:
+		case AdmissionAllowlistOnly, AdmissionActiveGatewayDefault, AdmissionCommercialCustomerDefaultWithOverrides, AdmissionCommercialAndInternalDefaultWithOverrides, AdmissionAllActiveUsers:
 		default:
 			return nil, fmt.Errorf("service %q has unsupported admission_mode %q", serviceID, entry.AdmissionMode)
 		}
@@ -187,10 +188,16 @@ func ParseServiceCatalogJSON(raw string) (map[string]ServiceCatalogEntry, error)
 	return catalog, nil
 }
 
+func admissionModeRequiresSegment(mode string) bool {
+	return mode == AdmissionCommercialCustomerDefaultWithOverrides ||
+		mode == AdmissionCommercialAndInternalDefaultWithOverrides
+}
+
 func defaultServiceAdmission(mode, segment string) bool {
 	return mode == AdmissionActiveGatewayDefault ||
 		mode == AdmissionAllActiveUsers ||
-		(mode == AdmissionCommercialCustomerDefaultWithOverrides && segment == segmentExternalCommercial)
+		(mode == AdmissionCommercialCustomerDefaultWithOverrides && segment == segmentExternalCommercial) ||
+		(mode == AdmissionCommercialAndInternalDefaultWithOverrides && (segment == segmentExternalCommercial || segment == segmentInternalStaff))
 }
 
 func parseEd25519PrivateKey(raw string) (ed25519.PrivateKey, error) {
@@ -702,7 +709,7 @@ func (s *Service) IssueServiceGrant(ctx context.Context, r *api.IssueServiceGran
 			switch {
 			case errors.Is(scanErr, sql.ErrNoRows):
 				var segment string
-				if entry.AdmissionMode == AdmissionCommercialCustomerDefaultWithOverrides {
+				if admissionModeRequiresSegment(entry.AdmissionMode) {
 					var err error
 					segment, _, err = s.readActorEffectiveSegment(ctx, actorID, user.Email)
 					if err != nil {
