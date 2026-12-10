@@ -34,7 +34,7 @@ state.
 ## OPL Connect
 
 Connect owns the logical access contract, normalized source refs, credentials,
-error semantics, retries and rate limits. A backend such as `glkvm-native`, an
+error semantics, retries and rate limits. A backend such as `kvm-bridge`, an
 API/CLI adapter or an MCP path owns its concrete transport and implementation
 diagnostics. Package owners supply identity and publication when a backend is
 packaged; configured carriers or the Instance read back the effective backend

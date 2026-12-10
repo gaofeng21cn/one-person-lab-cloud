@@ -14,7 +14,7 @@ does not prescribe one transport or deployment. A configured backend may be a
 native service, API/CLI adapter, MCP path, package, device-control service or
 another qualified implementation.
 
-`glkvm-native` is one possible OPL Connect backend. It supplies device/session
+`kvm-bridge` is one possible OPL Connect backend. It supplies device/session
 control and observation primitives; it does not become the Connect logical
 owner, a hospital-system semantic adapter or a clinical decision authority.
 Serve invocations may use Connect through Runway and Fabric when an exact
@@ -40,7 +40,7 @@ the meaning of returned data and the decision to act on it.
 ```text
 App / Workspace / domain Agent
 -> OPL Connect logical contract
--> selected backend (for example `glkvm-native`, API, CLI or MCP)
+-> selected backend (for example `kvm-bridge`, API, CLI or MCP)
 -> normalized source/observation refs + backend receipt
 -> domain semantic adapter and workflow
 -> optional Ledger receipt refs
@@ -71,7 +71,7 @@ semantics.
 MAS and other domain owners consume the exact provider/source refs and retain
 query strategy, result selection, evidence interpretation, claim support and
 quality decisions. MAP follows the same pattern: its semantic hospital-system
-adapters call the Connect contract, while `glkvm-native` or an API/CLI/MCP
+adapters call the Connect contract, while `kvm-bridge` or an API/CLI/MCP
 implementation supplies the selected backend. Current capability readiness
 requires fresh logical-contract, backend and domain-owner readback.
 
@@ -80,7 +80,7 @@ requires fresh logical-contract, backend and domain-owner readback.
 | Concern | Owner |
 | --- | --- |
 | Logical Connect contract, envelopes, policy and recovery semantics | OPL Connect |
-| Backend transport, device/provider calls and implementation diagnostics | Selected backend owner, such as `glkvm-native` or an API/CLI/MCP adapter |
+| Backend transport, device/provider calls and implementation diagnostics | Selected backend owner, such as `kvm-bridge` or an API/CLI/MCP adapter |
 | Backend identity, capabilities and publication revision | Backend/package owner |
 | Backend physical install, update, remove and readback | Configured native carrier or Instance; Framework delegates and aggregates |
 | Account/service availability, credential approval, quota and audit policy | OPL Console |
@@ -90,5 +90,5 @@ requires fresh logical-contract, backend and domain-owner readback.
 
 Logical-contract availability, backend health, policy approval and domain
 readiness are separate states and must remain separately readable. A MAP site
-adapter is qualified by MAP and the Instance; selecting `glkvm-native` or
+adapter is qualified by MAP and the Instance; selecting `kvm-bridge` or
 another backend does not make the clinical capability callable by itself.

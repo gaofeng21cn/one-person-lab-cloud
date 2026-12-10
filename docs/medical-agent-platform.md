@@ -168,7 +168,7 @@ semantic operations such as `read_context`, `apply`, `read_back` and
 `find_submission` through the logical OPL Connect contract.
 
 The hospital system remains authoritative for records, orders and execution
-state. `glkvm-native` is one OPL Connect backend for device/session control
+state. `kvm-bridge` is one OPL Connect backend for device/session control
 when the deployment uses KVM; API, CLI, MCP or another qualified backend may
 be selected instead. MAP owns the hospital-system semantics and clinical
 workflow. A deployment profile outside the product repository supplies the

@@ -19,7 +19,7 @@ in [roadmap.md](roadmap.md); durable boundaries live in
   a GitHub account.
 - **Restricted Packages Only**: Cloud entitlement governance applies solely to
   restricted packages marked `visibility: "authorized_only"` (such as `occ` or
-  `glkvm-native`). Restricted packages may optionally opt into public summary
+  `obsidian-steward`). Restricted packages may optionally opt into public summary
   visibility via `opl-catalog/public-listings.json`, or remain completely
   discoverable only through authenticated entitlement reads.
 
