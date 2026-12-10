@@ -26,7 +26,7 @@ import (
 const (
 	DefaultReleaseRepo           = "gaofeng21cn/one-person-lab-app"
 	DefaultImageRepository       = "ghcr.io/gaofeng21cn/one-person-lab-webui"
-	DefaultPublisherPrefix       = "ghcr.io/gaofeng21cn"
+	DefaultPublisherPrefix       = DefaultImageRepository
 	OfficialPublisherName        = "opl-official-ghcr"
 	OfficialPublisherNamespaceID = "publisher_opl_official_ghcr"
 	RuntimeReleaseName           = "one-person-lab-app"

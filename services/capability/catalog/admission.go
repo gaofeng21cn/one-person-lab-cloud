@@ -232,7 +232,7 @@ func (s *Service) EnsureOfficialPublisherNamespace(ctx context.Context, prefix s
 
 	if _, err := tx.ExecContext(
 		ctx,
-		`INSERT INTO capability.publisher_namespaces(id,name,kind,registry_id,repository_prefix,admission_receipt_id,status,created_at) VALUES($1,$2,'official','ghcr',$3,$4,'approved',now()) ON CONFLICT DO NOTHING`,
+		`INSERT INTO capability.publisher_namespaces(id,name,kind,registry_id,repository_prefix,admission_receipt_id,status,created_at) VALUES($1,$2,'official','ghcr.io',$3,$4,'approved',now()) ON CONFLICT DO NOTHING`,
 		officialapp.OfficialPublisherNamespaceID,
 		officialapp.OfficialPublisherName,
 		prefix,

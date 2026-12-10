@@ -14,6 +14,7 @@ import { tenantLifecycleAction } from "../app/tenant-lifecycle-controller-model.
 import { SourceState } from "../components/source/SourceState.tsx";
 import { Badge, Button, Field, Modal, SegmentedControl } from "../components/ui/index.ts";
 import { formatDate, formatUsdMicros } from "../console-model.ts";
+import "./admin-directory-tables.css";
 
 // The administrator's tenant page.
 //
@@ -74,7 +75,7 @@ function TenantRow({
   const walletBusy = wallet.busyTenantIds.includes(tenant.id);
   return (
     <tr data-state={tenant.status}>
-      <td><code className="account-subject-chip">{tenant.id}</code></td>
+      <td><code className="account-subject-chip" title={tenant.id}>{tenant.id}</code></td>
       <td><strong>{tenant.name}</strong></td>
       <td>
         <Badge color={tenantStatusTone(tenant.status)}>
@@ -112,7 +113,7 @@ function TenantTable({
   onOpenWallet: (tenant: AdminTenantDTO) => void;
 }) {
   return (
-    <div aria-label="租户列表" className="table-wrap" role="region" tabIndex={0}>
+    <div aria-label="租户列表" className="table-wrap admin-tenant-table-wrap" role="region" tabIndex={0}>
       <table className="ops-table admin-tenant-table">
         <thead><tr><th>租户 ID</th><th>名称</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead>
         <tbody>
@@ -203,7 +204,7 @@ function WalletRecords({ wallet, tenantId }: { wallet: AdminWalletController; te
               <tbody>
                 {records.map((record) => (
                   <tr key={record.id}>
-                    <td><code className="account-subject-chip">{record.id}</code></td>
+                    <td><code className="account-subject-chip" title={record.id}>{record.id}</code></td>
                     <td>{record.kind}</td>
                     <td>{formatUsdMicros(record.amountUSDMicros)}</td>
                     <td>

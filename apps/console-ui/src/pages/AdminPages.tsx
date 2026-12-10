@@ -783,7 +783,7 @@ function OperatorAccountMobileCard({ account, serviceCatalog, checked, selected,
           <span>
             <strong>{primaryName}</strong>
             <span className="account-identity-sub">
-              <span>{account.email}</span>
+              <span title={account.email}>{account.email}</span>
               {account.sub2apiUserId ? <code>#{account.sub2apiUserId}</code> : null}
             </span>
             <small className="account-identity-meta">
@@ -1426,7 +1426,7 @@ function AccountsPage({ controller }: { controller: ConsoleController }) {
                             <span className="operator-account-identity__text">
                               <strong title={`${operatorAccountPrimaryName(account)} (${account.email})`}>{operatorAccountPrimaryName(account)}</strong>
                               <span className="account-identity-sub">
-                                <span>{account.email}</span>
+                                <span title={account.email}>{account.email}</span>
                                 {account.sub2apiUserId ? <code>#{account.sub2apiUserId}</code> : null}
                               </span>
                               <small className="account-identity-meta">
@@ -1653,7 +1653,11 @@ function WorkspaceRegisterItem({
   </div>;
   const status = <div className="workspace-cell-stack">
     <Badge color={statusTone(workspace?.state)}>{presentWorkspaceLifecycle(workspace?.state).label}</Badge>
-    <small>资源 {presentWorkspaceResourceReadiness(workspace?.resourceReadiness)} · 应用 {presentWorkspaceApplicationAvailability(workspace?.applicationAvailability)}</small>
+    <small className="workspace-status-meta">
+      <span className="workspace-status-meta__item">资源 {presentWorkspaceResourceReadiness(workspace?.resourceReadiness)}</span>
+      {" · "}
+      <span className="workspace-status-meta__item">应用 {presentWorkspaceApplicationAvailability(workspace?.applicationAvailability)}</span>
+    </small>
     <SourceOwner source={item.workspace} />
   </div>;
   const details = <Button aria-label="查看资源" disabled={!id} onClick={(event) => { event.stopPropagation(); if (id) onSelect(id); }} size="sm" variant="ghost"><span className="workspace-details-label">详情</span><ChevronRight aria-hidden size={14} /></Button>;

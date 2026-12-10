@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	api "opl-cloud/packages/contracts/go/api"
+	"opl-cloud/packages/contracts/go/officialapp"
 )
 
 // TestCreatePublisherNamespaceEnforcesExactRepositoryPrefix pins the approved
@@ -83,11 +84,23 @@ func TestCreatePublisherNamespaceAuthorityAndPrefixOverlap(t *testing.T) {
 
 func TestEnsureOfficialPublisherNamespaceIsIdempotentAndRespectsRevocation(t *testing.T) {
 	o := gapNewOwner(t)
-	first, err := o.service.EnsureOfficialPublisherNamespace(o.ctx, "ghcr.io/gaofeng21cn")
+	if _, err := o.service.CreatePublisherNamespace(o.ctx, &api.CreatePublisherNamespaceRpcRequest{
+		Context: gapPlatformCall("sibling-webui"),
+		Body: &api.CreatePublisherNamespaceRequest{
+			Name:               "sibling-webui",
+			Kind:               api.CreatePublisherNamespaceRequestKindEnum_CREATE_PUBLISHER_NAMESPACE_REQUEST_KIND_ENUM_OFFICIAL,
+			RegistryId:         "ghcr.io",
+			RepositoryPrefix:   "ghcr.io/gaofeng21cn/opl-cloud-agent-webui",
+			AdmissionReceiptId: "receipt-sibling",
+		},
+	}); err != nil {
+		t.Fatalf("create sibling namespace failed: %v", err)
+	}
+	first, err := o.service.EnsureOfficialPublisherNamespace(o.ctx, officialapp.DefaultPublisherPrefix)
 	if err != nil || first == "" {
 		t.Fatalf("first EnsureOfficialPublisherNamespace failed: id=%q err=%v", first, err)
 	}
-	second, err := o.service.EnsureOfficialPublisherNamespace(o.ctx, "ghcr.io/gaofeng21cn")
+	second, err := o.service.EnsureOfficialPublisherNamespace(o.ctx, officialapp.DefaultPublisherPrefix)
 	if err != nil || second != first {
 		t.Fatalf("expected idempotent id %q, got %q err=%v", first, second, err)
 	}
@@ -98,7 +111,7 @@ func TestEnsureOfficialPublisherNamespaceIsIdempotentAndRespectsRevocation(t *te
 	}); err != nil {
 		t.Fatalf("revoke official failed: %v", err)
 	}
-	if _, err := o.service.EnsureOfficialPublisherNamespace(o.ctx, "ghcr.io/gaofeng21cn"); status.Code(err) != codes.FailedPrecondition {
+	if _, err := o.service.EnsureOfficialPublisherNamespace(o.ctx, officialapp.DefaultPublisherPrefix); status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("expected FailedPrecondition after operator revocation, got %v", err)
 	}
 }
