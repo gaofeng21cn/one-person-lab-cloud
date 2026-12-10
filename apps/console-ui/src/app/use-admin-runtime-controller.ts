@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   admitAdminRuntime, confirmRuntimeAdmission, listAdminRuntimeVersions, setAdminRuntimeStatus, setDefaultAdminRuntime,
-  type AdminRuntimeVersion, type RuntimeAdmission, type RuntimeStatusChange
+  syncOfficialAdminRuntimes, type AdminRuntimeVersion, type RuntimeAdmission, type RuntimeStatusChange
 } from "../api/admin-runtime-api.ts";
 import type { ApiError } from "../api/console-api.ts";
 
@@ -118,5 +118,33 @@ export function useAdminRuntimeController(csrfToken: string, refreshNonce: numbe
     }
   }, [csrfToken]);
 
-  return { versions, loading, busy, readError, commandError, confirmed, pending, managementResult, manage, refresh, admit: run, retry: () => run() };
+  const syncOfficial = useCallback(async () => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || locked.current || attempt.current || !csrfToken) return;
+    locked.current = true;
+    ++readGeneration.current;
+    setLoading(false);
+    setBusy(true);
+    setManagementResult({ error: "", success: "" });
+    try {
+      const synced = await syncOfficialAdminRuntimes(csrfToken, signal);
+      const rows = await listAdminRuntimeVersions(signal);
+      if (signal.aborted) return;
+      setVersions(rows);
+      setReadError("");
+      const summary = synced.registeredVersions.length
+        ? `已从官方源同步并新增 ${synced.registeredVersions.join("、")}，当前默认最新为 ${synced.latestVersion || "最新可用版本"}。`
+        : synced.latestVersion
+          ? `已核对官方发行版，当前默认最新为 ${synced.latestVersion}（共 ${synced.activeVersions.length} 个活跃版本）。`
+          : "已核对官方发行版，目录已是最新状态。";
+      setManagementResult({ error: "", success: summary });
+    } catch (error) {
+      if (!signal.aborted) setManagementResult({ error: errorMessage(error), success: "" });
+    } finally {
+      locked.current = false;
+      if (!signal.aborted) setBusy(false);
+    }
+  }, [csrfToken]);
+
+  return { versions, loading, busy, readError, commandError, confirmed, pending, managementResult, manage, refresh, syncOfficial, admit: run, retry: () => run() };
 }

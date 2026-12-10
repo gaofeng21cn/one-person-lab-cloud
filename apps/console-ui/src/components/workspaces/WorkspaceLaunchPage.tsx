@@ -17,6 +17,7 @@ import {
 } from "../../app/workspace-experience-model.ts";
 import { resizeInterruptionText } from "../../app/workspace-plan-change-model.ts";
 import { Alert, Badge, Button, Checkbox, Field, InfoPopover, SegmentedControl } from "../ui/index.ts";
+import { formatRuntimeVersionOptionLabel } from "../../api/runtime-version-sort.ts";
 import { formatDate, formatUsdMicros } from "../../console-model.ts";
 
 function launchInterruptionText(value: string): string {
@@ -184,7 +185,7 @@ function AgentLaunchPage({
             </fieldset>
             {isDefaultApp ? controller.agentReadLoading.app ? <p className="workspace-launch-note" role="status">正在读取应用…</p> : controller.agentReadErrors.app ? <Alert color="warning" title="应用目录暂不可用" description="请刷新后重试。" /> : controller.agentRuntimeVersions.length > 1 ? <details className="launch-diagnostic"><summary>应用版本 · {release?.versionLabel || release?.name}</summary>
               <select aria-label="应用版本" className="console-native-select" onChange={(event) => controller.setAgentRuntimeVersionId(event.currentTarget.value)} value={controller.agentRuntimeVersionId}>
-                {controller.agentRuntimeVersions.map((item) => <option key={item.id} value={item.id}>{item.versionLabel || item.name}</option>)}
+                {controller.agentRuntimeVersions.map((item) => <option key={item.id} value={item.id}>{formatRuntimeVersionOptionLabel(item)}</option>)}
               </select>
             </details> : !controller.agentSourceLoading && !release ? <p className="workspace-launch-note">暂无可用应用，请联系管理员。</p> : null : <fieldset><legend>智能体版本</legend>
               {controller.agentReadLoading.agent ? <p className="workspace-launch-note" role="status">正在读取智能体…</p> : controller.agentReadErrors.agent ? <Alert color="warning" title="智能体目录暂不可用" description="请刷新后重试。" /> : <>

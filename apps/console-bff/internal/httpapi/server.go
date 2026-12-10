@@ -23,6 +23,7 @@ import (
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/owneridentity"
 	"opl-cloud/packages/contracts/go/publicjson"
+	"opl-cloud/packages/contracts/go/officialapp"
 )
 
 // Server serves the Console BFF REST surface over typed owner reads.
@@ -57,6 +58,7 @@ type Server struct {
 	defaultSoftwareCatalogURL string
 	softwareCatalogTTL        time.Duration
 	systemUpdater             *sysupdate.Manager
+	officialAppClient         *officialapp.Client
 }
 
 // OwnerReader is the typed read surface the BFF needs. It is satisfied by the
@@ -83,6 +85,7 @@ func NewServerWithEnv(reader OwnerReader, identity IdentityReader, getenv func(s
 		identity:                  identity,
 		getenv:                    getenv,
 		defaultSoftwareCatalogURL: defaultOfficialSoftwareCatalogURL,
+		officialAppClient:         officialapp.DefaultClient(),
 	}
 	s.systemUpdater = sysupdate.New(sysupdate.Config{
 		Env: getenv, RunningVersion: contracts.BakedProductVersion(),

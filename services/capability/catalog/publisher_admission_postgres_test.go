@@ -80,3 +80,25 @@ func TestCreatePublisherNamespaceAuthorityAndPrefixOverlap(t *testing.T) {
 		t.Fatalf("revoke=%v status=%v", err, revoked.GetStatus())
 	}
 }
+
+func TestEnsureOfficialPublisherNamespaceIsIdempotentAndRespectsRevocation(t *testing.T) {
+	o := gapNewOwner(t)
+	first, err := o.service.EnsureOfficialPublisherNamespace(o.ctx, "ghcr.io/gaofeng21cn")
+	if err != nil || first == "" {
+		t.Fatalf("first EnsureOfficialPublisherNamespace failed: id=%q err=%v", first, err)
+	}
+	second, err := o.service.EnsureOfficialPublisherNamespace(o.ctx, "ghcr.io/gaofeng21cn")
+	if err != nil || second != first {
+		t.Fatalf("expected idempotent id %q, got %q err=%v", first, second, err)
+	}
+	if _, err := o.service.RevokePublisherNamespace(o.ctx, &api.RevokePublisherNamespaceRpcRequest{
+		Context:              gapPlatformCall("revoke-official"),
+		PublisherNamespaceId: first,
+		Body:                 &api.RevokePublisherNamespaceRequest{Reason: "operator revoked"},
+	}); err != nil {
+		t.Fatalf("revoke official failed: %v", err)
+	}
+	if _, err := o.service.EnsureOfficialPublisherNamespace(o.ctx, "ghcr.io/gaofeng21cn"); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("expected FailedPrecondition after operator revocation, got %v", err)
+	}
+}

@@ -309,6 +309,7 @@ services:
       OPL_RUNTIME_CONTROL_TOKEN: ${OPL_RUNTIME_CONTROL_TOKEN}
       OPL_SERVE_ADDR: serve:8185
       OPL_SERVE_TOKEN: ${OPL_SERVE_TOKEN}
+      OPL_OFFICIAL_APP_SYNC_ENABLED: "false"
       OPL_GRPC_CERT_FILE: /pki/capability.crt
       OPL_GRPC_KEY_FILE: /pki/capability.key
     volumes:
@@ -376,6 +377,7 @@ services:
       OPL_RUNTIME_PUBLISHER_SCHEMA_DIGEST: ${OPL_PUBLISHER_SCHEMA_DIGEST}
       OPL_CAPABILITY_ADDR: capability:8181
       OPL_CAPABILITY_TOKEN: ${OPL_CAPABILITY_TOKEN}
+      OPL_OFFICIAL_APP_SYNC_ENABLED: "false"
       OPL_GRPC_CERT_FILE: /pki/runtime_control.crt
       OPL_GRPC_KEY_FILE: /pki/runtime_control.key
     volumes: *opl-v2-pki
