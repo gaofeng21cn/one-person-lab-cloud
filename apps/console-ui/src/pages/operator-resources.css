@@ -10,8 +10,8 @@
 }
 .workspace-col-id { width: 20%; }
 .workspace-col-owner { width: 15%; }
-.workspace-col-plan { width: 19%; }
-.workspace-col-status { width: 17%; }
+.workspace-col-plan { width: 17%; }
+.workspace-col-status { width: 19%; }
 .workspace-col-action { width: 108px; }
 .workspace-register.operator-workspace-table .ops-table td {
   min-width: 0;
@@ -51,6 +51,15 @@
 }
 .workspace-cell-stack small,
 .workspace-observation-grid dt { color: var(--color-text-secondary); }
+.workspace-status-meta {
+  display: block;
+  min-width: 0;
+}
+.workspace-status-meta__item {
+  display: inline-block;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .workspace-register-cards .operator-workspace-mobile-card .operator-object-card__facts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 12px;

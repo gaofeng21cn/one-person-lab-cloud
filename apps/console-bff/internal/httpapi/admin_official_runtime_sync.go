@@ -261,15 +261,23 @@ func (s *Server) ensureOfficialPublisherNamespaceViaRPC(ctx context.Context, cal
 	if err != nil {
 		return "", err
 	}
-	createCall.IdempotencyKey = "official-publisher-namespace:" + officialapp.DefaultPublisherPrefix
+	targetPrefix := strings.TrimSpace(imageRepository)
+	if targetPrefix == "" {
+		targetPrefix = officialapp.DefaultPublisherPrefix
+	}
+	registryID, _, _ := strings.Cut(targetPrefix, "/")
+	if registryID == "" {
+		registryID = "ghcr.io"
+	}
+	createCall.IdempotencyKey = "official-publisher-namespace:" + targetPrefix
 	created, err := s.capability.CreatePublisherNamespace(createCtx, &api.CreatePublisherNamespaceRpcRequest{
 		Context: createCall,
 		Body: &api.CreatePublisherNamespaceRequest{
 			Name:               officialapp.OfficialPublisherName,
 			Kind:               api.CreatePublisherNamespaceRequestKindEnum_CREATE_PUBLISHER_NAMESPACE_REQUEST_KIND_ENUM_OFFICIAL,
-			RegistryId:         "ghcr",
-			RepositoryPrefix:   officialapp.DefaultPublisherPrefix,
-			AdmissionReceiptId: "official-source:" + officialapp.DefaultPublisherPrefix,
+			RegistryId:         registryID,
+			RepositoryPrefix:   targetPrefix,
+			AdmissionReceiptId: "official-source:" + targetPrefix,
 		},
 	})
 	if err != nil {

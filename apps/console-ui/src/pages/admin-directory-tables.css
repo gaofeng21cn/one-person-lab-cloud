@@ -1,3 +1,36 @@
+.admin-tenant-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.admin-tenant-table-wrap .admin-tenant-table {
+  width: 100%;
+  min-width: 0;
+}
+
+.admin-tenant-table .account-subject-chip {
+  display: inline-block;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.admin-tenant-table td:last-child .table-actions {
+  white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+  .admin-tenant-table-wrap .admin-tenant-table :is(th, td) {
+    padding: 10px 10px;
+  }
+
+  .admin-tenant-table .account-subject-chip {
+    max-width: 128px;
+  }
+}
+
 .operator-receipt-table .ops-table,
 .runtime-versions-desktop .ops-table,
 .admin-services-table .ops-table,

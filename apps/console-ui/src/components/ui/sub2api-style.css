@@ -1695,10 +1695,16 @@ table {
   line-height: 1.35;
 }
 
+.operator-account-table .account-identity-sub {
+  flex-wrap: nowrap;
+}
+
 .account-identity-sub > span {
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .account-identity-sub code {
@@ -2945,6 +2951,12 @@ table {
   min-width: 0;
   align-items: flex-start;
   gap: 10px;
+}
+
+.operator-account-mobile-card__identity > span:last-child {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .account-heuristic-tag {

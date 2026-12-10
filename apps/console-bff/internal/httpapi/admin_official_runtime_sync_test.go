@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -63,12 +65,19 @@ func (c *officialSyncCapabilityStub) ListPublisherNamespaces(_ context.Context, 
 }
 
 func (c *officialSyncCapabilityStub) CreatePublisherNamespace(_ context.Context, r *api.CreatePublisherNamespaceRpcRequest, _ ...grpc.CallOption) (*api.PublisherNamespace, error) {
+	prefix := r.GetBody().GetRepositoryPrefix()
+	for _, existing := range c.namespaces {
+		ep := existing.GetRepositoryPrefix()
+		if ep == prefix || strings.HasPrefix(ep, prefix+"/") || strings.HasPrefix(prefix, ep+"/") {
+			return nil, status.Error(codes.AlreadyExists, "repository prefix overlaps an admitted publisher")
+		}
+	}
 	c.created++
 	ns := &api.PublisherNamespace{
 		Id:                 "pub_created_ghcr",
 		Name:               r.GetBody().GetName(),
 		RegistryId:         r.GetBody().GetRegistryId(),
-		RepositoryPrefix:   r.GetBody().GetRepositoryPrefix(),
+		RepositoryPrefix:   prefix,
 		AdmissionReceiptId: r.GetBody().GetAdmissionReceiptId(),
 		Status:             api.PublisherNamespaceStatusEnum_PUBLISHER_NAMESPACE_STATUS_ENUM_APPROVED,
 		CreatedAt:          timestamppb.Now(),
@@ -150,7 +159,17 @@ func TestAdminSyncOfficialRuntimesCreatesPublisherRegistersVersionsAndPromotesLa
 	}))
 	defer ghcrServer.Close()
 
-	capStub := &officialSyncCapabilityStub{}
+	capStub := &officialSyncCapabilityStub{
+		namespaces: []*api.PublisherNamespace{
+			{
+				Id:               "publisher_sibling_webui",
+				Name:             "opl-webui-publisher-gaofeng21cn-opl-cloud-agent-webui",
+				RegistryId:       "ghcr.io",
+				RepositoryPrefix: "ghcr.io/gaofeng21cn/opl-cloud-agent-webui",
+				Status:           api.PublisherNamespaceStatusEnum_PUBLISHER_NAMESPACE_STATUS_ENUM_APPROVED,
+			},
+		},
+	}
 	rtStub := &officialSyncRuntimeStub{
 		policy: &api.BuildRuntimePolicy{
 			Id:                    "policy-1",
@@ -205,6 +224,10 @@ func TestAdminSyncOfficialRuntimesCreatesPublisherRegistersVersionsAndPromotesLa
 	}
 	if capStub.created != 1 {
 		t.Fatalf("expected official namespace created once, got %d", capStub.created)
+	}
+	createdNS := capStub.namespaces[len(capStub.namespaces)-1]
+	if createdNS.GetRegistryId() != "ghcr.io" || createdNS.GetRepositoryPrefix() != officialapp.DefaultImageRepository {
+		t.Fatalf("unexpected created publisher namespace: registry=%q prefix=%q", createdNS.GetRegistryId(), createdNS.GetRepositoryPrefix())
 	}
 	if len(rtStub.registered) != 2 {
 		t.Fatalf("expected 2 versions registered, got %d", len(rtStub.registered))
