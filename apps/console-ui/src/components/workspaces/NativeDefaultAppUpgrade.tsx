@@ -14,6 +14,7 @@ import {
   type WorkspaceRollbackIntent
 } from "../../api/workspace-app-upgrade-api.ts";
 import type { WorkspaceOwnerOperationDTO } from "../../api/dtos.ts";
+import { formatRuntimeVersionOptionLabel } from "../../api/runtime-version-sort.ts";
 
 export interface NativeDefaultAppUpgradeProps {
   workspaceId: string;
@@ -363,7 +364,7 @@ function UpgradePanel({ workspaceId, csrfToken, initialCapabilityVersionId, onUp
                   <option value="">请选择版本</option>
                   {context.releases.map((release) => (
                     <option key={release.id} value={release.id}>
-                      {release.name} · {release.versionLabel}
+                      {formatRuntimeVersionOptionLabel(release, true)}
                     </option>
                   ))}
                 </select>

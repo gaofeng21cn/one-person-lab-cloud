@@ -3,8 +3,9 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   admitAdminRuntime, confirmRuntimeAdmission, listAdminRuntimeVersions, parseRuntimeAdmission,
-  type AdminRuntimeVersion, type RuntimeAdmissionDraft
+  syncOfficialAdminRuntimes, type AdminRuntimeVersion, type RuntimeAdmissionDraft
 } from "../../apps/console-ui/src/api/admin-runtime-api.ts";
+import { compareRuntimeVersionLabels, formatRuntimeVersionOptionLabel, sortRuntimeVersions } from "../../apps/console-ui/src/api/runtime-version-sort.ts";
 
 const schema = JSON.parse(await readFile(new URL("../../docs/spec/target/contracts/publisher-contract.schema.json", import.meta.url), "utf8"));
 const contract = schema.examples.find((entry: { kind: string }) => entry.kind === "runtime");
@@ -78,4 +79,43 @@ test("Runtime owner errors, malformed responses, duplicate identities and cursor
     t.mock.method(globalThis, "fetch", async () => response({ items: [], nextCursor: "same" }));
     await assert.rejects(listAdminRuntimeVersions(new AbortController().signal), /游标重复/);
   });
+});
+
+test("Runtime sorting orders Epoch-1 SemVer ahead of legacy CalVer and puts default first", () => {
+  assert.ok(compareRuntimeVersionLabels("1.0.2", "1.0.1") > 0);
+  assert.ok(compareRuntimeVersionLabels("1.0.0", "26.12.5") > 0);
+  const sorted = sortRuntimeVersions([
+    { id: "rt-calver", name: "one-person-lab-app", versionLabel: "26.12.5", status: "approved", defaultForNewBuilds: false, createdAt: "2026-12-05T00:00:00Z" },
+    { id: "rt-100", name: "one-person-lab-app", versionLabel: "1.0.0", status: "approved", defaultForNewBuilds: false, createdAt: "2026-12-06T00:00:00Z" },
+    { id: "rt-102", name: "one-person-lab-app", versionLabel: "1.0.2", status: "approved", defaultForNewBuilds: true, createdAt: "2026-12-10T00:00:00Z" },
+    { id: "rt-101", name: "one-person-lab-app", versionLabel: "1.0.1", status: "approved", defaultForNewBuilds: false, createdAt: "2026-12-08T00:00:00Z" },
+    { id: "rt-old-dep", name: "one-person-lab-app", versionLabel: "2.0.0", status: "deprecated", defaultForNewBuilds: false, createdAt: "2026-12-11T00:00:00Z" }
+  ]);
+  assert.deepEqual(sorted.map(item => item.versionLabel), ["1.0.2", "1.0.1", "1.0.0", "26.12.5", "2.0.0"]);
+  assert.equal(formatRuntimeVersionOptionLabel(sorted[0]), "1.0.2（默认最新）");
+  assert.equal(formatRuntimeVersionOptionLabel(sorted[1]), "1.0.1");
+  assert.equal(formatRuntimeVersionOptionLabel(sorted[0], true), "one-person-lab-app · 1.0.2（默认最新）");
+});
+
+test("syncOfficialAdminRuntimes calls official sync endpoint with CSRF and Idempotency-Key", async t => {
+  const calls: { path: string; options?: RequestInit }[] = [];
+  const payload = {
+    syncedAt: "2026-12-10T12:00:00Z",
+    sourceRepo: "gaofeng21cn/one-person-lab-app",
+    imageRepository: "ghcr.io/gaofeng21cn/one-person-lab-webui",
+    latestVersion: "1.0.2",
+    defaultRuntimeVersionId: "rt-102",
+    registeredVersions: ["1.0.2"],
+    activeVersions: ["1.0.2", "1.0.1", "1.0.0"]
+  };
+  t.mock.method(globalThis, "fetch", async (path: string, options?: RequestInit) => {
+    calls.push({ path, options });
+    return response(payload);
+  });
+  const result = await syncOfficialAdminRuntimes("csrf-admin", new AbortController().signal);
+  assert.deepEqual(result, payload);
+  assert.equal(calls[0].path, "/api/v2/admin/catalog/runtime-versions/sync-official");
+  assert.equal(calls[0].options?.method, "POST");
+  assert.equal((calls[0].options?.headers as Record<string, string>)["X-CSRF-Token"], "csrf-admin");
+  assert.ok((calls[0].options?.headers as Record<string, string>)["Idempotency-Key"]);
 });

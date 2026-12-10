@@ -87,6 +87,8 @@ function hasServerlessSecretRef(entry: ManifestEntry | undefined) {
     entry.secretRef.trim() && !Object.hasOwn(entry, "value"));
 }
 
+const OFFICIAL_GHCR_REGISTRY_PREFIX = "ghcr.io/gaofeng21cn/";
+
 function normalizeRegistry(registry: string | undefined) {
   return String(registry || "").replace(/^https?:\/\//, "").replace(/\/$/, "");
 }
@@ -95,11 +97,11 @@ function looksLikeRegistryImage({ image, registry }: { image?: string; registry?
   const normalizedRegistry = normalizeRegistry(registry);
   const match = String(image || "").match(/^([^@]+)@sha256:[0-9a-f]{64}$/);
   const repository = match?.[1] || "";
-  return Boolean(
-    normalizedRegistry &&
-    repository.startsWith(`${normalizedRegistry}/`) &&
-    !repository.slice(repository.lastIndexOf("/") + 1).includes(":")
-  );
+  if (!repository || repository.slice(repository.lastIndexOf("/") + 1).includes(":")) {
+    return false;
+  }
+  const matchesConfiguredRegistry = Boolean(normalizedRegistry && repository.startsWith(`${normalizedRegistry}/`));
+  return matchesConfiguredRegistry || repository.startsWith(OFFICIAL_GHCR_REGISTRY_PREFIX);
 }
 
 function looksLikeProductionDomain(domain: string | undefined) {
@@ -209,9 +211,9 @@ export function validateProductionManifest({ env = {} }: { env?: Record<string, 
       "registry_images",
       looksLikeRegistryImage({ image: values.OPL_CLOUD_IMAGE, registry: values.TENCENT_TCR_REGISTRY }) &&
         looksLikeRegistryImage({ image: values.OPL_WORKSPACE_IMAGE, registry: values.TENCENT_TCR_REGISTRY }),
-      "OPL_CLOUD_IMAGE and OPL_WORKSPACE_IMAGE must use TCR repository@sha256 references"
+      "OPL_CLOUD_IMAGE and OPL_WORKSPACE_IMAGE must use TCR or official GHCR repository@sha256 references"
     ),
-    check("workspace_image_releases", hasValidWorkspaceImageReleases(values), "Workspace image releases must be unique immutable TCR references and include OPL_WORKSPACE_IMAGE"),
+    check("workspace_image_releases", hasValidWorkspaceImageReleases(values), "Workspace image releases must be unique immutable TCR or official GHCR references and include OPL_WORKSPACE_IMAGE"),
     check("workspace_domain", serverless ? looksLikeServerlessWorkspaceDomain(values.OPL_WORKSPACE_DOMAIN) : looksLikeProductionDomain(values.OPL_WORKSPACE_DOMAIN), "OPL_WORKSPACE_DOMAIN must be a production wildcard domain")
   ];
   const failedChecks = checks.filter((item) => !item.ok).map((item) => item.id);

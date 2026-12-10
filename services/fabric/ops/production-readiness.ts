@@ -223,6 +223,8 @@ function check(id: string, ok: boolean, message: string) {
   return { id, ok, message };
 }
 
+const OFFICIAL_GHCR_REGISTRY_PREFIX = "ghcr.io/gaofeng21cn/";
+
 function normalizeRegistry(registry: string | undefined) {
   return String(registry || "").replace(/^https?:\/\//, "").replace(/\/$/, "");
 }
@@ -231,11 +233,11 @@ function looksLikeRegistryImage({ image, registry }: { image?: string; registry?
   const normalizedRegistry = normalizeRegistry(registry);
   const match = String(image || "").match(/^([^@]+)@sha256:[0-9a-f]{64}$/);
   const repository = match?.[1] || "";
-  return Boolean(
-    normalizedRegistry &&
-    repository.startsWith(`${normalizedRegistry}/`) &&
-    !repository.slice(repository.lastIndexOf("/") + 1).includes(":")
-  );
+  if (!repository || repository.slice(repository.lastIndexOf("/") + 1).includes(":")) {
+    return false;
+  }
+  const matchesConfiguredRegistry = Boolean(normalizedRegistry && repository.startsWith(`${normalizedRegistry}/`));
+  return matchesConfiguredRegistry || repository.startsWith(OFFICIAL_GHCR_REGISTRY_PREFIX);
 }
 
 function looksLikeProductionDomain(domain: string | undefined) {
@@ -319,9 +321,9 @@ export async function productionReadiness({ env = process.env, commandExists = (
       "registry_images",
       looksLikeRegistryImage({ image: env.OPL_CLOUD_IMAGE, registry: env.TENCENT_TCR_REGISTRY }) &&
         looksLikeRegistryImage({ image: env.OPL_WORKSPACE_IMAGE, registry: env.TENCENT_TCR_REGISTRY }),
-      "OPL_CLOUD_IMAGE and OPL_WORKSPACE_IMAGE must use configured TCR repository@sha256 references"
+      "OPL_CLOUD_IMAGE and OPL_WORKSPACE_IMAGE must use configured TCR or official GHCR repository@sha256 references"
     ),
-    check("workspace_image_releases", hasValidWorkspaceImageReleases(env), "Workspace image releases must be unique immutable TCR references and include OPL_WORKSPACE_IMAGE"),
+    check("workspace_image_releases", hasValidWorkspaceImageReleases(env), "Workspace image releases must be unique immutable TCR or official GHCR references and include OPL_WORKSPACE_IMAGE"),
     check("opl_app_contract", matchesOplAppContract(env), "one-person-lab-app must persist /data plus /projects"),
     check("aionui_admin_password_seed", hasAionUiAdminPasswordSeed(env), "AionUI WebUI login must use a strong per-Workspace password seed"),
     check("workspace_domain", serverless ? looksLikeServerlessWorkspaceDomain(env.OPL_WORKSPACE_DOMAIN) : looksLikeProductionDomain(env.OPL_WORKSPACE_DOMAIN), "OPL_WORKSPACE_DOMAIN must be a production wildcard domain"),

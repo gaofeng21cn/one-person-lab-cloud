@@ -325,6 +325,7 @@ func (s *Server) registerRuntimePolicyWriteRoutes(mux routeRegistrar) {
 	s.publisherRoute(mux, "PUT /api/v2/admin/catalog/build-policy", owneridentity.RuntimeControl, api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETBUILDRUNTIMEPOLICY, api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG, "", func() proto.Message { return &api.SetBuildRuntimePolicyRequest{} }, func(r *http.Request, c *api.CallContext, body proto.Message) (proto.Message, error) {
 		return s.runtimeControl.SetBuildRuntimePolicy(r.Context(), &api.SetBuildRuntimePolicyRpcRequest{Context: c, Body: body.(*api.SetBuildRuntimePolicyRequest)})
 	})
+	mux.HandleFunc("POST /api/v2/admin/catalog/runtime-versions/sync-official", s.handleAdminSyncOfficialRuntimes)
 }
 
 // registerMemberRoutes exposes CloudIdentity's Tenant and membership governance

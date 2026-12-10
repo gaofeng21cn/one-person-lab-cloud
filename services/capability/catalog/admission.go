@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"os"
 	"regexp"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/publicjson"
+	"opl-cloud/packages/contracts/go/officialapp"
 )
 
 // repositoryPrefixPattern is the approved PublisherNamespace.repositoryPrefix:
@@ -181,4 +183,73 @@ func (s *Service) SetWebuiVersionStatus(ctx context.Context, r *api.SetWebuiVers
 		return nil
 	})
 	return out, e
+}
+
+// EnsureOfficialPublisherNamespace idempotently ensures an approved official
+// publisher namespace covers prefix (for example "ghcr.io/gaofeng21cn"). If an
+// overlapping namespace already exists as revoked, it leaves that operator
+// decision intact and returns an error instead of re-approving it.
+func (s *Service) EnsureOfficialPublisherNamespace(ctx context.Context, prefix string) (string, error) {
+	prefix = strings.TrimSpace(prefix)
+	if len(prefix) > 512 || !repositoryPrefixPattern.MatchString(prefix) {
+		return "", status.Error(codes.InvalidArgument, "exact registry repository prefix required")
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", dbError(err)
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('publisher-prefix-admission',0))`); err != nil {
+		return "", dbError(err)
+	}
+
+	var existingID string
+	err = tx.QueryRowContext(
+		ctx,
+		`SELECT id FROM capability.publisher_namespaces WHERE status='approved' AND ($1 = repository_prefix OR starts_with($1, repository_prefix||'/')) ORDER BY created_at ASC, id ASC LIMIT 1`,
+		prefix,
+	).Scan(&existingID)
+	if err == nil && existingID != "" {
+		return existingID, nil
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", dbError(err)
+	}
+
+	var overlapStatus string
+	err = tx.QueryRowContext(
+		ctx,
+		`SELECT status FROM capability.publisher_namespaces WHERE repository_prefix=$1 OR starts_with(repository_prefix,$1||'/') OR starts_with($1,repository_prefix||'/') LIMIT 1`,
+		prefix,
+	).Scan(&overlapStatus)
+	if err == nil {
+		return "", status.Errorf(codes.FailedPrecondition, "official publisher prefix %s is %s", prefix, overlapStatus)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", dbError(err)
+	}
+
+	if _, err := tx.ExecContext(
+		ctx,
+		`INSERT INTO capability.publisher_namespaces(id,name,kind,registry_id,repository_prefix,admission_receipt_id,status,created_at) VALUES($1,$2,'official','ghcr',$3,$4,'approved',now()) ON CONFLICT DO NOTHING`,
+		officialapp.OfficialPublisherNamespaceID,
+		officialapp.OfficialPublisherName,
+		prefix,
+		"official-source:"+prefix,
+	); err != nil {
+		return "", dbError(err)
+	}
+
+	if err := tx.QueryRowContext(
+		ctx,
+		`SELECT id FROM capability.publisher_namespaces WHERE status='approved' AND ($1 = repository_prefix OR starts_with($1, repository_prefix||'/')) ORDER BY created_at ASC, id ASC LIMIT 1`,
+		prefix,
+	).Scan(&existingID); err != nil {
+		return "", dbError(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return "", dbError(err)
+	}
+	return existingID, nil
 }

@@ -67,6 +67,7 @@ export function AdminRuntimeManager({ csrfToken, refreshNonce }: { csrfToken: st
       </div>
       <div className="table-actions">
         <Button busy={controller.loading} disabled={controller.busy} onClick={() => void controller.refresh()} size="sm" variant="outline">刷新基座目录</Button>
+        <Button busy={controller.busy} disabled={controller.busy} onClick={() => void controller.syncOfficial()} size="sm" variant="outline">同步官方版本</Button>
         <Button color="primary" disabled={controller.busy} onClick={() => setAdmitOpen(true)} size="sm"><Plus aria-hidden size={15} />新增基座版本</Button>
       </div>
     </div>

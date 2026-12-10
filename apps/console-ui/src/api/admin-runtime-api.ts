@@ -1,5 +1,6 @@
 import { isImmutableDigest } from "../app/cloud-webui-model.ts";
 import { getJson, postJson, putJson, type ApiError } from "./console-api.ts";
+import { sortRuntimeVersions } from "./runtime-version-sort.ts";
 
 // Projections of the existing Runtime Control public JSON contract. The owner
 // validates the complete publisher contract against its approved schema.
@@ -101,9 +102,7 @@ export async function listAdminRuntimeVersions(signal: AbortSignal): Promise<Adm
       versions.push(version);
     }
     if (typeof page.nextCursor !== "string" || !page.nextCursor) {
-      const rank = { approved: 0, deprecated: 1, revoked: 2 };
-      return versions.sort((a, b) => Number(b.defaultForNewBuilds === true) - Number(a.defaultForNewBuilds === true)
-        || rank[a.status] - rank[b.status] || Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id));
+      return sortRuntimeVersions(versions);
     }
     cursor = page.nextCursor;
     if (cursors.has(cursor)) throw new Error("Runtime 目录分页游标重复，请核查服务分页后重试。");
@@ -153,6 +152,37 @@ function admissionMatches(version: AdminRuntimeVersion, input: RuntimeAdmission)
     && version.publisherNamespaceId === input.publisherNamespaceId && version.admissionReceiptId === input.admissionReceiptId
     && version.artifactDigest === input.publisherContract.image.digest
     && version.publisherContract.image.repository === input.publisherContract.image.repository;
+}
+
+export interface OfficialRuntimeSyncResult {
+  syncedAt: string;
+  sourceRepo: string;
+  imageRepository: string;
+  latestVersion: string;
+  defaultRuntimeVersionId: string;
+  registeredVersions: string[];
+  activeVersions: string[];
+}
+
+export async function syncOfficialAdminRuntimes(csrfToken: string, signal: AbortSignal): Promise<OfficialRuntimeSyncResult> {
+  const raw = await postJson<unknown>(
+    "/api/v2/admin/catalog/runtime-versions/sync-official",
+    {},
+    csrfToken,
+    crypto.randomUUID(),
+    30_000,
+    signal
+  );
+  if (
+    !object(raw) ||
+    typeof raw.latestVersion !== "string" ||
+    typeof raw.defaultRuntimeVersionId !== "string" ||
+    !Array.isArray(raw.registeredVersions) ||
+    !Array.isArray(raw.activeVersions)
+  ) {
+    throw new Error("官方版本同步返回结果无效，请刷新目录后核对。");
+  }
+  return raw as unknown as OfficialRuntimeSyncResult;
 }
 
 export function confirmRuntimeAdmission(versions: AdminRuntimeVersion[], admitted: AdminRuntimeVersion): AdminRuntimeVersion {

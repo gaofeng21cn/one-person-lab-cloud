@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"opl-cloud/packages/contracts/go/owneridentity"
 	"opl-cloud/services/capability/catalog"
 	"opl-cloud/services/capability/migrations"
+	"opl-cloud/packages/contracts/go/officialapp"
 	"opl-cloud/services/internal/ownerservice"
 )
 
@@ -122,6 +124,11 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 		if err := service.Register(server); err != nil {
 			return err
 		}
+		if officialSyncEnabled(env.Env("OPL_OFFICIAL_APP_SYNC_ENABLED")) {
+			if _, err := service.EnsureOfficialPublisherNamespace(runCtx, officialapp.DefaultPublisherPrefix); err != nil && runCtx.Err() == nil {
+				slog.Warn("official publisher namespace bootstrap skipped", "prefix", officialapp.DefaultPublisherPrefix, "error", err)
+			}
+		}
 		handler, err := service.DataHandler(env.Env("OPL_CAPABILITY_OBJECT_TOKEN"))
 		if err != nil {
 			return err
@@ -193,4 +200,9 @@ func dialPeer(config ownerservice.Config, getenv func(string) string, tls owneri
 		return nil, err
 	}
 	return grpc.NewClient(address, options...)
+}
+
+func officialSyncEnabled(raw string) bool {
+	trimmed := strings.ToLower(strings.TrimSpace(raw))
+	return trimmed != "0" && trimmed != "false" && trimmed != "off" && trimmed != "disabled"
 }

@@ -59,6 +59,37 @@ test("production readiness admits the documented Air and Pro profile without any
   assert.deepEqual(requested, ["kubectl", env.OPL_TENCENT_PROVISIONER_BIN]);
 });
 
+test("production readiness accepts official immutable GHCR Workspace image and rejects untrusted or tagged GHCR refs", async () => {
+  const ghcr102 = `ghcr.io/gaofeng21cn/one-person-lab-webui@sha256:${"c".repeat(64)}`;
+  const ok = await productionReadiness({
+    env: {
+      ...env,
+      OPL_CLOUD_IMAGE: `ghcr.io/gaofeng21cn/one-person-lab-cloud@sha256:${"e".repeat(64)}`,
+      OPL_WORKSPACE_IMAGE: ghcr102,
+      OPL_WORKSPACE_IMAGE_RELEASES_JSON: JSON.stringify({ schemaVersion: 1, releases: [{ version: "1.0.2", image: ghcr102 }] }),
+    },
+    commandExists: () => true,
+  });
+  assert.equal(ok.ready, true, JSON.stringify(ok.failedChecks));
+
+  for (const bad of [
+    `ghcr.io/gaofeng21cn/one-person-lab-webui:1.0.2`,
+    `ghcr.io/gaofeng21cn/one-person-lab-webui:1.0.2@sha256:${"c".repeat(64)}`,
+    `ghcr.io/untrusted/one-person-lab-webui@sha256:${"c".repeat(64)}`,
+  ]) {
+    const failed = await productionReadiness({
+      env: {
+        ...env,
+        OPL_WORKSPACE_IMAGE: bad,
+        OPL_WORKSPACE_IMAGE_RELEASES_JSON: JSON.stringify({ schemaVersion: 1, releases: [{ version: "1.0.2", image: bad }] }),
+      },
+      commandExists: () => true,
+    });
+    assert.equal(failed.ready, false, bad);
+    assert.ok(failed.failedChecks.includes("registry_images"), bad);
+  }
+});
+
 test("production readiness refuses missing inputs, unsupported isolation, mismatched providers and verification flags", async () => {
   const cases = [
     [{ TENCENTCLOUD_SECRET_KEY: "" }, "provider_env"],

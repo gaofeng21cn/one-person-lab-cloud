@@ -10,6 +10,7 @@ import type {
   WorkspaceModelUpdateRequest
 } from "./dtos.ts";
 import { deleteJson, postJson, putJson, getJson } from "./console-api.ts";
+import { sortRuntimeVersions } from "./runtime-version-sort.ts";
 import type {
   CapabilityVersionPageDTO,
   ComputePlanPageDTO,
@@ -64,7 +65,8 @@ export async function listReadyCapabilityVersions(): Promise<CapabilityVersionPa
 // Runtime Control owner is the authority; an unapproved release is never offered
 // as a choosable default App.
 export async function listApprovedRuntimeVersions(): Promise<RuntimeVersionPageDTO["items"]> {
-  return listAllOwnerPages<RuntimeVersionPageDTO["items"][number]>("/api/v2/catalog/runtime-versions", "runtime_version");
+  const items = await listAllOwnerPages<RuntimeVersionPageDTO["items"][number]>("/api/v2/catalog/runtime-versions", "runtime_version");
+  return sortRuntimeVersions(items);
 }
 
 export async function listAvailableComputePlans(storagePlanId?: string): Promise<ComputePlanPageDTO["items"]> {

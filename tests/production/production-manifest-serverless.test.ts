@@ -52,6 +52,36 @@ test("manifest accepts Serverless with immutable TCR images and deployment secre
   assert.ok(!productionManifestRequiredEnv("tencent-tke-serverless").some((name) => name.startsWith("OPL_SYSTEM_COMPUTE_")));
 });
 
+test("manifest accepts official immutable GHCR Workspace image and rejects untrusted or tagged GHCR refs", () => {
+  const ghcr102 = `ghcr.io/gaofeng21cn/one-person-lab-webui@sha256:${"c".repeat(64)}`;
+  const ghcr101 = `ghcr.io/gaofeng21cn/one-person-lab-webui@sha256:${"d".repeat(64)}`;
+  const okReport = validateProductionManifest({
+    env: {
+      ...env,
+      OPL_CLOUD_IMAGE: { value: `ghcr.io/gaofeng21cn/one-person-lab-cloud@sha256:${"e".repeat(64)}` },
+      OPL_WORKSPACE_IMAGE: { value: ghcr102 },
+      OPL_WORKSPACE_IMAGE_RELEASES_JSON: { value: JSON.stringify({ schemaVersion: 1, releases: [{ version: "1.0.2", image: ghcr102 }, { version: "1.0.1", image: ghcr101 }] }) },
+    },
+  });
+  assert.equal(okReport.ok, true, JSON.stringify(okReport.failedChecks));
+
+  for (const bad of [
+    `ghcr.io/gaofeng21cn/one-person-lab-webui:1.0.2`,
+    `ghcr.io/gaofeng21cn/one-person-lab-webui:1.0.2@sha256:${"c".repeat(64)}`,
+    `ghcr.io/evil/one-person-lab-webui@sha256:${"c".repeat(64)}`,
+  ]) {
+    const failed = validateProductionManifest({
+      env: {
+        ...env,
+        OPL_WORKSPACE_IMAGE: { value: bad },
+        OPL_WORKSPACE_IMAGE_RELEASES_JSON: { value: JSON.stringify({ schemaVersion: 1, releases: [{ version: "1.0.2", image: bad }] }) },
+      },
+    });
+    assert.equal(failed.ok, false, bad);
+    assert.ok(failed.failedChecks.includes("registry_images"), bad);
+  }
+});
+
 test("manifest refuses inline, mixed and empty Serverless secrets without echoing their values", () => {
   for (const field of ["TENCENTCLOUD_SECRET_ID", "TENCENTCLOUD_SECRET_KEY", "TENCENT_DEPLOY_KUBECONFIG_REF"]) {
     for (const entry of [
