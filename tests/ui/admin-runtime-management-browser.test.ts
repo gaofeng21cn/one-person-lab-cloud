@@ -367,3 +367,48 @@ test("Admin Runtime management uses immutable admission and owner readback only"
     await browser.close(); await server.close();
   }
 });
+
+test("Admin Catalog tab renders with zero horizontal overflow at 390x844 mobile viewport", { timeout: 60_000 }, async () => {
+  const server = await startConsoleDemoServer({ port: 0, log: false });
+  const browser = await launchBrowser({ headless: true });
+  try {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    await context.route("**/*", async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const path = url.pathname;
+      const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+      if (url.origin !== server.origin) return route.abort("blockedbyclient");
+      if (path === "/@vite/client") return route.fulfill({ contentType: "application/javascript", body: viteClientWithoutHmrTransport });
+      if (!path.startsWith("/api/")) return route.continue();
+      if (path === "/api/v2/auth/session") return json({ actorId: "admin-1", displayName: "Admin", permissions: ["createPublisherNamespace", "registerRuntimeVersion"], csrfToken: "csrf-admin", expiresAt: "2099-01-01T00:00:00Z" });
+      if (path === "/api/v2/runtime/features") return json({ features: { runtime_catalog_management: true }, entries: [{ key: "runtime_catalog_management", enabled: true }] });
+      if (path === "/api/v2/operator/health") return json({ source: "control-plane", status: "available", available: true, fetchedAt: "2026-12-10T00:00:00Z" });
+      if (path === "/api/v2/admin/system/update-status") return json({ currentVersion: "v0.9.4", updateMode: "readonly", updateAvailable: false, previousVersions: [], checkedAt: "2026-12-10T00:00:00Z" });
+      if (path === "/api/v2/operator/workspaces") return json({ source: "workspace", status: "empty", available: true, fetchedAt: "2026-12-10T00:00:00Z", data: { items: [], total: 0, page: 1, pageSize: 20 } });
+      if (path === "/api/v2/catalog/compute-plans") return json({ items: [{ id: "cp-air-long-id", name: "air-2c4g-30g", region: "na-siliconvalley", vcpus: 2, memoryMiB: 4096, availability: "available", billingMode: "serverless_ceiling", workspaceOffers: [{ storagePlanId: "sp-air", storageName: "air-cbs-30gi", storageCapacityGiB: 30, pricePolicyVersionId: "price-air", monthlyUSDMicros: "60000000", dailyUSDMicros: "2000000", allowedPeriodDays: [7, 30] }] }] });
+      if (path === "/api/v2/catalog/storage-plans") return json({ items: [{ id: "sp-air", name: "air-cbs-30gi", capacityGiB: 30, availability: "available" }] });
+      if (path === "/api/v2/admin/catalog/price-policies") return json({ items: [{ id: "price-air", versionLabel: "air-daily-v1", computePlanId: "cp-air-long-id", storagePlanId: "sp-air", computeMonthlyUSDMicros: "48000000", storageMonthlyUSDMicros: "6000000", productMonthlyUSDMicros: "6000000", currency: "USD", periodMonths: 1, dailyUSDMicros: "2000000", allowedPeriodDays: [7, 30], validFrom: "2026-01-01T00:00:00Z", createdAt: "2026-01-01T00:00:00Z" }] });
+      if (path === "/api/v2/admin/catalog/refund-policies") return json({ items: [{ id: "refund-1", versionLabel: "serverless-stop-refund-v1", algorithm: "workspace-serverless-stop-refund-v1", retentionPolicyVersionId: "ret-1", customerTerms: "按实际使用整天计费", validFrom: "2026-01-01T00:00:00Z", createdAt: "2026-01-01T00:00:00Z" }] });
+      if (path === "/api/v2/admin/catalog/retention-policies") return json({ items: [{ id: "ret-1", versionLabel: "serverless-24h-90d", hotRetentionHours: 24, coldRetentionDays: 90, customerTerms: "确认删除后销毁", createdAt: "2026-01-01T00:00:00Z" }] });
+      if (path === "/api/v2/catalog/webui-versions") return json({ items: [{ id: "webui_d7cb16075b307719ff7cbe53dcf6fe0a", name: "one-person-lab-app", versionLabel: "1.0.3", status: "approved" }] });
+      if (path === "/api/v2/catalog/runtime-versions") return json({ items: [{ id: "webui_d7cb16075b307719ff7cbe53dcf6fe0a", name: "one-person-lab-app", versionLabel: "1.0.3", status: "approved", artifactDigest: `sha256:${"a".repeat(64)}`, defaultForNewBuilds: true }] });
+      if (path === "/api/v2/admin/catalog/build-policy") return json({ id: "policy-1", runtimeVersionId: "webui_d7cb16075b307719ff7cbe53dcf6fe0a", policyVersion: "policy-v1", defaultWebuiVersionId: "webui_d7cb16075b307719ff7cbe53dcf6fe0a" });
+      return json({ message: "unexpected catalog request" }, 500);
+    });
+    await page.goto(`${server.origin}/admin/system?tab=catalog`, { waitUntil: "networkidle" });
+    await page.getByRole("heading", { name: "默认构建交互界面（WebUI）", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "工作空间套餐与定价", exact: true }).waitFor();
+    const layout = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    assert.ok(layout.scrollWidth <= layout.innerWidth, `mobile /admin/system?tab=catalog overflowed: ${layout.scrollWidth} > ${layout.innerWidth}`);
+    await context.close();
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});

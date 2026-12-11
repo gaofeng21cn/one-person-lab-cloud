@@ -20,7 +20,8 @@ function ownerLabel(owner: string): string {
 }
 
 function presentDeliveryFactState(state: string): string {
-  switch (state) {
+  const normalized = state.trim().replace(/^[A-Z0-9_]+_STATUS_ENUM_/, "").toLowerCase();
+  switch (normalized) {
     case "available":
       return "可用";
     case "unavailable":
@@ -28,19 +29,43 @@ function presentDeliveryFactState(state: string): string {
     case "missing":
       return "缺失";
     case "unknown":
+    case "unspecified":
       return "待确认";
+    case "not_applicable":
+      return "默认应用内置（无需独立配置）";
+    case "active":
+      return "运行中";
+    case "creating":
+      return "开通中";
+    case "stopped":
+    case "stopped_hot":
+      return "已停止";
+    case "archiving":
+      return "归档中";
+    case "archived_cold":
+      return "已冷归档";
+    case "restoring":
+      return "恢复中";
+    case "deleting":
+      return "删除中";
+    case "deleted":
+      return "已删除";
+    case "expired":
+      return "已到期";
     default:
-      return presentAgentStatus(state);
+      return presentAgentStatus(normalized);
   }
 }
 
 function OwnerRow({ fact }: { fact: AgentDeliveryOwnerFact }) {
   const digest = typeof fact.details.artifactDigest === "string" ? fact.details.artifactDigest : "";
   const accessUrl = typeof fact.details.accessUrl === "string" ? fact.details.accessUrl : "";
+  const runtimeVersionId = typeof fact.details.runtimeVersionId === "string" ? fact.details.runtimeVersionId : "";
   return <div>
     <dt>{ownerLabel(fact.owner)}</dt>
     <dd>
       <span>{presentDeliveryFactState(fact.state)}</span>
+      {runtimeVersionId ? <small> 运行版本：{runtimeVersionId}</small> : null}
       {digest ? <small> 制品摘要：{digest}</small> : null}
       {accessUrl ? <small> 访问地址：{accessUrl}</small> : null}
     </dd>

@@ -129,13 +129,17 @@ func (s *Server) deliveryView(ctx context.Context, caller Caller, workspaceID st
 	if displayed == nil {
 		return DeliveryView{}, fmt.Errorf("serve: workspace %s has no deployment", workspaceID)
 	}
+	serveDetails := map[string]any{
+		"deploymentId":        displayed.GetId(),
+		"capabilityVersionId": displayed.GetCapabilityVersionId(),
+	}
+	if runtimeVersionID := strings.TrimSpace(displayed.GetRuntimeVersionId()); runtimeVersionID != "" {
+		serveDetails["runtimeVersionId"] = runtimeVersionID
+	}
 	view.Serve = OwnerFact{
-		Owner: serveOwner,
-		State: displayed.GetStatus().String(),
-		Details: map[string]any{
-			"deploymentId":        displayed.GetId(),
-			"capabilityVersionId": displayed.GetCapabilityVersionId(),
-		},
+		Owner:   serveOwner,
+		State:   displayed.GetStatus().String(),
+		Details: serveDetails,
 	}
 
 	// Phase 2: Serve workspace access (if current != nil) and CapabilityVersion (if any) in parallel.

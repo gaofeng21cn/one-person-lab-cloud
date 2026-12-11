@@ -2082,3 +2082,92 @@ test("cancelled or failed recovered launch operation lets customer reconfigure a
     await demo.close();
   }
 });
+
+test("serverless Step 2 translates terms, shows region, normalizes delivery state, and 422 clears launch recovery", { timeout: 60_000 }, async () => {
+  const demo = await startCloudConsoleDemo();
+  const browser = await launchBrowser({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: viewports[0] });
+    await page.route("**/api/v2/**", async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path === "/api/v2/auth/session") return route.fulfill({ json: { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
+      if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
+      if (path === "/api/v2/capability-versions") return route.fulfill({ json: { items: [] } });
+      if (path === "/api/v2/catalog/runtime-versions") return route.fulfill({ json: { items: [{ id: "runtime-1", name: "Default App", versionLabel: "1.0.3", artifactDigest: `sha256:${"c".repeat(64)}`, status: "approved", defaultForNewBuilds: true }] } });
+      if (path === "/api/v2/catalog/compute-plans") return route.fulfill({ json: { items: [{ id: "compute-air", name: "air-2c4g-30g", region: "na-siliconvalley", vcpus: 2, memoryMiB: 4096, availability: "available", billingMode: "serverless_ceiling", workspaceOffers: [{ storagePlanId: "storage-air", storageName: "air-cbs-30gi", storageCapacityGiB: 30, pricePolicyVersionId: "price-air", monthlyUSDMicros: "60000000", dailyUSDMicros: "2000000", allowedPeriodDays: [7, 30] }] } satisfies ComputePlanDTO] } });
+      if (path === "/api/v2/catalog/storage-plans") return route.fulfill({ json: { items: [{ id: "storage-air", name: "air-cbs-30gi", capacityGiB: 30, availability: "available" }] } });
+      if (path === "/api/v2/catalog/models") return route.fulfill({ json: { items: [] } });
+      if (path === "/api/v2/tenant/wallet" || path === "/api/v2/wallet") return route.fulfill({ json: { source: "gateway", status: "available", balanceUSDMicros: "200000000", currency: "USD", fetchedAt: "2026-10-01T00:00:00Z" } });
+      if (path === "/api/v2/quotes" && request.method() === "POST") {
+        const quoteReq = request.postDataJSON() as WorkspaceQuoteRequestDTO;
+        return route.fulfill({
+          status: 201,
+          json: {
+            id: "quote-serverless-1", purpose: "deploy", runtimeVersionId: "runtime-1",
+            computePlanId: "compute-air", storagePlanId: "storage-air", modelSelections: [],
+            periodMonths: quoteReq.periodMonths, periodDays: quoteReq.periodDays ?? 30, dailyUSDMicros: "2000000",
+            periodStart: "2026-12-10T00:00:00Z", periodEnd: "2027-01-09T00:00:00Z",
+            pricePolicyVersionId: "price-air", refundPolicyVersionId: "refund-1", retentionPolicyVersionId: "retention-1",
+            refundTerms: "30天封顶按整天结算", retentionTerms: "data destroyed after confirmed deletion",
+            expectedInterruption: "none_before_execution",
+            lineItems: [{ kind: "compute", description: "compute ceiling period", quantity: 1, amountUSDMicros: "60000000" }],
+            totalUSDMicros: "60000000", status: "offered", expiresAt: "2099-01-01T00:00:00Z",
+            createdAt: "2026-12-10T00:00:00Z", runtimeReadbackRequirement: "required"
+          }
+        });
+      }
+      if (path === "/api/v2/workspaces" && request.method() === "GET") return route.fulfill({ json: { items: [] } });
+      if (path === "/api/v2/workspaces" && request.method() === "POST") {
+        return route.fulfill({ status: 422, json: { code: "INVALID_ARGUMENT", message: "invalid workspace request" } });
+      }
+      if (path === "/api/v2/workspaces/ws-delivery") {
+        return route.fulfill({ json: { id: "ws-delivery", name: "Delivery Check", region: "na-siliconvalley", computePlanId: "compute-air", storagePlanId: "storage-air", deliveryModel: "agent_saas", status: "active", resourceReadiness: "ready", applicationAvailability: "available", createdAt: "2026-12-10T00:00:00Z", updatedAt: "2026-12-10T00:00:00Z", version: "1" } });
+      }
+      if (path === "/api/v2/workspaces/ws-delivery/deletion") return route.fulfill({ json: null });
+      if (path === "/api/v2/workspaces/ws-delivery/subscription") return route.fulfill({ status: 404, json: { error: "not_found" } });
+      if (path === "/api/v2/workspaces/ws-delivery/transactions") return route.fulfill({ json: { items: [] } });
+      if (path === "/api/v2/delivery/ws-delivery") {
+        return route.fulfill({
+          json: {
+            workspaceId: "ws-delivery",
+            workspace: { owner: "workspace", state: "WORKSPACE_STATUS_ENUM_ACTIVE", details: {} },
+            serve: { owner: "serve", state: "DEPLOYMENT_STATUS_ENUM_ACTIVE", details: { runtimeVersionId: "rv-103", accessUrl: "https://app.example.test" } },
+            capabilityVersion: { owner: "capability", state: "not_applicable", details: { reason: "default_app" } },
+            build: { owner: "build", state: "not_applicable", details: { reason: "default_app" } }
+          }
+        });
+      }
+      return route.fulfill({ status: 404, json: { error: "unexpected_v2_route", path } });
+    });
+    await loginCloudFixture(page, demo.origin);
+    await page.goto(`${demo.origin}/console/workspaces/new`, { waitUntil: "domcontentloaded" });
+    await page.getByLabel("工作空间名称").fill("Serverless Polish Check");
+    assert.equal(await launchSummaryFact(page, "部署地域").innerText(), "na-siliconvalley");
+    await waitForLaunchQuoteButton(page, true);
+    await page.getByRole("button", { name: "查看报价", exact: true }).click();
+    await page.getByRole("heading", { name: "确认订单", exact: true }).waitFor();
+    const confirm = page.locator(".launch-confirm-list");
+    assert.equal(await confirm.locator("div").filter({ hasText: "部署地域" }).locator("dd").innerText(), "na-siliconvalley");
+    await page.locator(".workspace-launch-terms").getByText("确认删除后销毁工作空间数据。", { exact: true }).waitFor();
+    await page.locator(".workspace-launch-terms").getByText("当前未触发变更中断，可执行开通。", { exact: true }).waitFor();
+    assert.equal(await launchSummaryFact(page, "计算封顶周期费用").innerText(), "$60.00");
+    await page.getByRole("checkbox", { name: /我确认以上配置/ }).check();
+    await page.getByRole("button", { name: "确认并开通工作空间", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "invalid workspace request" }).waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("opl-cloud:agent-workspace-operation")), null);
+    assert.equal(await page.getByText("正在核对原开通请求", { exact: true }).count(), 0);
+    await page.getByRole("button", { name: "返回修改", exact: true }).click();
+    await page.getByLabel("工作空间名称").waitFor({ state: "visible" });
+
+    await page.goto(`${demo.origin}/console/workspaces/ws-delivery`, { waitUntil: "domcontentloaded" });
+    await page.locator(".workspace-technical-details > summary").click();
+    const delivery = page.locator("[data-agent-delivery]");
+    await delivery.getByText("运行中").first().waitFor();
+    await delivery.getByText("默认应用内置（无需独立配置）").first().waitFor();
+    await delivery.getByText(/运行版本：rv-103/).waitFor();
+  } finally {
+    await browser.close();
+    await demo.close();
+  }
+});
