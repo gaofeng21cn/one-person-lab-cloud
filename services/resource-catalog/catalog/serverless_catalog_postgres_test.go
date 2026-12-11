@@ -177,3 +177,65 @@ func TestServerlessCatalogQuotesPostgres(t *testing.T) {
 		})
 	}
 }
+
+func TestServerlessCatalogExcludesIncompatibleProviderPlansPostgres(t *testing.T) {
+	s, _ := system(t)
+	ctx := peerContext(t)
+	validFrom := timestamppb.New(time.Now().Add(-time.Hour))
+
+	s.Profile = Profile{Provider: "tencent-tke", Region: "na-siliconvalley", BillingMode: "PREPAID_MONTHLY", ProviderCapabilityVersion: "provider/v1"}
+	legacyCompute, err := s.CreateComputePlan(ctx, &api.CreateComputePlanRpcRequest{
+		Context: platformCall("admin", "legacy-compute", "legacy-compute"),
+		Body: &api.CreateComputePlanRequest{
+			Name: "legacy-2c4g", Vcpus: 2, MemoryMiB: 4096,
+			ProviderProfileId: "tencent-tke", ProviderSkuId: "legacy",
+			ProviderCapabilityVersion: "provider/v1", ValidFrom: validFrom,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyStorage, err := s.CreateStoragePlan(ctx, &api.CreateStoragePlanRpcRequest{
+		Context: platformCall("admin", "legacy-storage", "legacy-storage"),
+		Body: &api.CreateStoragePlanRequest{
+			Name: "legacy-cbs-10gi", CapacityGiB: 10,
+			ProviderProfileId: "tencent-tke", ProviderSkuId: "cbs",
+			ValidFrom: validFrom,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreatePricePolicyVersion(ctx, &api.CreatePricePolicyVersionRpcRequest{
+		Context: platformCall("admin", "legacy-price", "legacy-price"),
+		Body:    monthlyPriceRequest("legacy-price", legacyCompute.Id, legacyStorage.Id, 52_580_000, validFrom.AsTime(), nil),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Switch instance profile to tencent-tke-serverless. Legacy prepaid plans must
+	// not be listed or quoted for new deployments.
+	s.Profile = Profile{Provider: "tencent-tke-serverless", Region: "na-siliconvalley", BillingMode: "SERVERLESS_CEILING", ProviderCapabilityVersion: "provider/v1"}
+	customer := tenantCall("actor", "tenant-serverless", "list-after-cutover", "")
+	computes, err := s.ListComputePlans(ctx, &api.ListComputePlansRpcRequest{Context: customer})
+	if err != nil || len(computes.GetItems()) != 0 {
+		t.Fatalf("ListComputePlans leaked mismatched provider/billingMode plans: %v err=%v", computes, err)
+	}
+	storages, err := s.ListStoragePlans(ctx, &api.ListStoragePlansRpcRequest{Context: customer})
+	if err != nil || len(storages.GetItems()) != 0 {
+		t.Fatalf("ListStoragePlans leaked mismatched provider/billingMode plans: %v err=%v", storages, err)
+	}
+	_, err = s.CreateQuote(ctx, &api.CreateQuoteRpcRequest{
+		Context: tenantCall("actor", "tenant-serverless", "quote-legacy", "quote-legacy"),
+		Body: &api.QuoteRequest{
+			Purpose:             api.QuoteRequestPurposeEnum_QUOTE_REQUEST_PURPOSE_ENUM_DEPLOY,
+			CapabilityVersionId: proto.String("cv-1"),
+			ComputePlanId:       legacyCompute.Id,
+			StoragePlanId:       legacyStorage.Id,
+			PeriodMonths:        1,
+		},
+	})
+	if status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("CreateQuote admitted mismatched provider/billingMode pair: err=%v", err)
+	}
+}

@@ -123,6 +123,19 @@ func TestEnrollGatewayAccountReusesActorAndPersonalWalletPostgres(t *testing.T) 
 	sys := newProvisioningSystem(t)
 	ctx := t.Context()
 	cookie, session := memberLogin(t, sys.client, "admin@example.test")
+	for _, s := range []struct {
+		id, revokedSQL string
+	}{
+		{"enroll-live-session", "NULL"},
+		{"enroll-revoked-session", "now()"},
+		{"agent:enroll-agent-session", "NULL"},
+	} {
+		if _, err := sys.tenantDB.ExecContext(ctx, `
+			INSERT INTO tenant.sessions(id,session_hash,actor_id,tenant_id,gateway_session_ref,csrf_hash,expires_at,revoked_at,display_name)
+			VALUES($1,$1,'201',NULL,$1,$1,now()+interval '1 hour',`+s.revokedSQL+`,'user-201@example.test')`, s.id); err != nil {
+			t.Fatal(err)
+		}
+	}
 	req := &api.EnrollGatewayAccountRpcRequest{
 		Context: provisionCall(session, cookie, "enroll-201"), TargetActorId: "201",
 		Body: &api.EnrollGatewayAccountRequest{
@@ -166,6 +179,28 @@ func TestEnrollGatewayAccountReusesActorAndPersonalWalletPostgres(t *testing.T) 
 	}
 	if admission != "full_cloud_customer" || storedSegment != "external_commercial" || audits != 2 || bindings != 1 || overrides != 0 {
 		t.Fatalf("stored admission=%s segment=%s audits=%d bindings=%d overrides=%d", admission, storedSegment, audits, bindings, overrides)
+	}
+
+	rows, err := sys.tenantDB.QueryContext(ctx, `SELECT id, COALESCE(tenant_id, '') FROM tenant.sessions WHERE actor_id='201' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	sessionTenants := map[string]string{}
+	for rows.Next() {
+		var sid, tid string
+		if err := rows.Scan(&sid, &tid); err != nil {
+			t.Fatal(err)
+		}
+		sessionTenants[sid] = tid
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if sessionTenants["enroll-live-session"] != enrolled.GetTenantId() ||
+		sessionTenants["enroll-revoked-session"] != "" ||
+		sessionTenants["agent:enroll-agent-session"] != "" {
+		t.Fatalf("unexpected enrolled session tenant backfill: %+v (want %s only for enroll-live-session)", sessionTenants, enrolled.GetTenantId())
 	}
 }
 

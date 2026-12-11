@@ -197,14 +197,21 @@ func (s *Service) resumeDelete(ctx context.Context, r *api.MutateResourcesComman
 	if workspace != r.WorkspaceId || tenant == "" || tenant != storedTenant {
 		return nil, status.Error(codes.PermissionDenied, "resource set belongs to another workspace or tenant")
 	}
-	if provider != s.Dispatcher.Provider() {
-		// This process's single provider adapter does not own this set; the
-		// operation stays recorded and a deployment with the owning adapter
-		// resumes it.
-		return current, nil
-	}
 	if err = s.authorizeWorkspace(ctx, r.GetContext(), workspace, tenant, deleteResourcesAuthorizationAction); err != nil {
 		return nil, err
+	}
+	neverDispatched := false
+	if provider != s.Dispatcher.Provider() {
+		neverDispatched, err = resourceSetNeverDispatched(ctx, tx, setID)
+		if err != nil {
+			return nil, err
+		}
+		if !neverDispatched {
+			// This process's single provider adapter does not own this set; the
+			// operation stays recorded and a deployment with the owning adapter
+			// resumes it.
+			return current, nil
+		}
 	}
 	var computeID, storageID string
 	if err = tx.QueryRowContext(ctx, `SELECT id FROM fabric.resources WHERE resource_set_id=$1 AND kind='compute'`, setID).Scan(&computeID); err != nil {
@@ -260,43 +267,49 @@ func (s *Service) resumeDelete(ctx context.Context, r *api.MutateResourcesComman
 			return nil, persistenceError(err)
 		}
 	}
-	awaitingStage := ""
-	for _, kind := range deleteResourceKinds() {
-		if recorded[kind].confirmed {
-			continue
+	if neverDispatched {
+		if err = closeNeverDispatchedKinds(ctx, tx, setID, operationID, computeID, storageID, recorded); err != nil {
+			return nil, err
 		}
-		fact, dispatchErr := s.Dispatcher.DeleteResource(ctx, intent, kind)
-		fact.Kind = kind
-		if dispatchErr != nil {
-			// A pending or unreadable provider stays unknown, never absent, and is
-			// retried against the same original intent. An errored attempt proves no
-			// readback, so it cannot keep an evidence reference or claim absence.
-			log.Printf("fabric resource deletion unavailable operation=%s kind=%s: %v", operationID, kind, dispatchErr)
-			fact.State, fact.EvidenceRef = DeletionStateUnknown, ""
-			if strings.TrimSpace(fact.ProviderStatus) == "" {
-				fact.ProviderStatus = "readback_unavailable"
+	} else {
+		awaitingStage := ""
+		for _, kind := range deleteResourceKinds() {
+			if recorded[kind].confirmed {
+				continue
+			}
+			fact, dispatchErr := s.Dispatcher.DeleteResource(ctx, intent, kind)
+			fact.Kind = kind
+			if dispatchErr != nil {
+				// A pending or unreadable provider stays unknown, never absent, and is
+				// retried against the same original intent. An errored attempt proves no
+				// readback, so it cannot keep an evidence reference or claim absence.
+				log.Printf("fabric resource deletion unavailable operation=%s kind=%s: %v", operationID, kind, dispatchErr)
+				fact.State, fact.EvidenceRef = DeletionStateUnknown, ""
+				if strings.TrimSpace(fact.ProviderStatus) == "" {
+					fact.ProviderStatus = "readback_unavailable"
+				}
+			}
+			if err = recordDeletionAttempt(ctx, tx, setID, operationID, kind, fact); err != nil {
+				return nil, err
+			}
+			recorded[kind] = recordedDeletion{confirmed: fact.State == DeletionStateAbsent, state: fact.State, evidenceRef: fact.EvidenceRef, providerStatus: fact.ProviderStatus, observedAt: fact.ObservedAt}
+			if fact.State != DeletionStateAbsent {
+				awaitingStage = deletionStage(kind)
+				break
 			}
 		}
-		if err = recordDeletionAttempt(ctx, tx, setID, operationID, kind, fact); err != nil {
-			return nil, err
+		if awaitingStage != "" {
+			if _, err = tx.ExecContext(ctx, `UPDATE fabric.operations SET status='awaiting_confirmation',stage=$2,error_code='DEPENDENCY_UNAVAILABLE',observation_result='unknown',updated_at=now() WHERE id=$1`, operationID, awaitingStage); err != nil {
+				return nil, persistenceError(err)
+			}
+			if err = recordDeletionObservationTime(ctx, tx, setID, recorded); err != nil {
+				return nil, err
+			}
+			if err = tx.Commit(); err != nil {
+				return nil, persistenceError(err)
+			}
+			return s.operation(ctx, operationID)
 		}
-		recorded[kind] = recordedDeletion{confirmed: fact.State == DeletionStateAbsent, state: fact.State, evidenceRef: fact.EvidenceRef, providerStatus: fact.ProviderStatus, observedAt: fact.ObservedAt}
-		if fact.State != DeletionStateAbsent {
-			awaitingStage = deletionStage(kind)
-			break
-		}
-	}
-	if awaitingStage != "" {
-		if _, err = tx.ExecContext(ctx, `UPDATE fabric.operations SET status='awaiting_confirmation',stage=$2,error_code='DEPENDENCY_UNAVAILABLE',observation_result='unknown',updated_at=now() WHERE id=$1`, operationID, awaitingStage); err != nil {
-			return nil, persistenceError(err)
-		}
-		if err = recordDeletionObservationTime(ctx, tx, setID, recorded); err != nil {
-			return nil, err
-		}
-		if err = tx.Commit(); err != nil {
-			return nil, persistenceError(err)
-		}
-		return s.operation(ctx, operationID)
 	}
 	// Every kind is gone: the resource rows and the set's Secret bindings carry the
 	// owning readback that proved it, and the set is released. A persisted row's
@@ -339,6 +352,9 @@ func (s *Service) resumeDelete(ctx context.Context, r *api.MutateResourcesComman
 			return nil, persistenceError(err)
 		}
 	}
+	if _, err = tx.ExecContext(ctx, `UPDATE fabric.resource_sets SET observation_result='confirmed',observed_at=COALESCE(observed_at,now()),updated_at=now() WHERE id=$1 AND observation_result='unknown'`, setID); err != nil {
+		return nil, persistenceError(err)
+	}
 	if _, err = tx.ExecContext(ctx, `UPDATE fabric.operations SET status='succeeded',stage='absence_verification',error_code=NULL,observation_result='confirmed',completed_at=now(),updated_at=now() WHERE id=$1`, operationID); err != nil {
 		return nil, persistenceError(err)
 	}
@@ -346,6 +362,70 @@ func (s *Service) resumeDelete(ctx context.Context, r *api.MutateResourcesComman
 		return nil, persistenceError(err)
 	}
 	return s.operation(ctx, operationID)
+}
+
+func resourceSetNeverDispatched(ctx context.Context, tx *sql.Tx, setID string) (bool, error) {
+	var never bool
+	err := tx.QueryRowContext(ctx, `SELECT
+		EXISTS(
+			SELECT 1 FROM fabric.resource_sets
+			WHERE id=$1 AND observation_result='unknown' AND observed_at IS NULL
+				AND archived_at IS NULL AND archive_object_key IS NULL
+		)
+		AND (
+			SELECT count(*) FROM fabric.resources WHERE resource_set_id=$1
+		) > 0
+		AND NOT EXISTS(
+			SELECT 1 FROM fabric.resources
+			WHERE resource_set_id=$1
+				AND (provider_resource_ref IS NOT NULL OR observed_at IS NOT NULL OR observation_result<>'unknown')
+		)
+		AND NOT EXISTS(
+			SELECT 1 FROM fabric.secret_bindings WHERE resource_set_id=$1
+		)
+		AND NOT EXISTS(
+			SELECT 1 FROM fabric.operations
+			WHERE resource_id=$1 AND kind='resource_provision'
+				AND (status='succeeded' OR stage<>'payment_authorization' OR observation_result<>'unknown' OR result IS NOT NULL)
+		)
+		AND NOT EXISTS(
+			SELECT 1 FROM fabric.resource_actions
+			WHERE resource_set_id=$1 AND action<>'delete'
+				AND NOT (action='allocate' AND observation_result='unknown' AND provider_request_ref IS NULL AND evidence_ref IS NULL)
+		)`, setID).Scan(&never)
+	if err != nil {
+		return false, persistenceError(err)
+	}
+	return never, nil
+}
+
+func closeNeverDispatchedKinds(ctx context.Context, tx *sql.Tx, setID, operationID, computeID, storageID string, recorded map[string]recordedDeletion) error {
+	now := time.Now().UTC()
+	for _, kind := range deleteResourceKinds() {
+		if recorded[kind].confirmed {
+			continue
+		}
+		resID := ""
+		switch kind {
+		case DeletionKindCompute:
+			resID = computeID
+		case DeletionKindStorage:
+			resID = storageID
+		}
+		fact := ResourceDeletionFact{
+			Kind:           kind,
+			ResourceID:     resID,
+			State:          DeletionStateAbsent,
+			EvidenceRef:    "never-dispatched:" + setID + ":" + kind,
+			ProviderStatus: "not_dispatched",
+			ObservedAt:     now,
+		}
+		if err := recordDeletionAttempt(ctx, tx, setID, operationID, kind, fact); err != nil {
+			return err
+		}
+		recorded[kind] = recordedDeletion{confirmed: true, resourceID: fact.ResourceID, state: fact.State, evidenceRef: fact.EvidenceRef, providerStatus: fact.ProviderStatus, observedAt: fact.ObservedAt}
+	}
+	return nil
 }
 
 // readRecordedDeletions reads the per-kind evidence one release operation already

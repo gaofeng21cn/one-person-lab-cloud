@@ -21,7 +21,7 @@ import { authenticateWithPasskey, getPasskeyCapabilities } from "../api/passkey-
 
 import type { ConsoleController } from "../app/use-console-controller.ts";
 import { OplAppSwitcher, OplBrandLockup, OplThemeToggle } from "../components/brand/OplBrandChrome.tsx";
-import { Button } from "../components/ui/index.ts";
+import { Button, Checkbox } from "../components/ui/index.ts";
 import { HomeArchitectureShowcase } from "./HomeArchitectureShowcase.tsx";
 import "./public-pages.css";
 
@@ -357,14 +357,13 @@ export function LoginPage({ controller }: { controller: ConsoleController }) {
               </div>
             </div>
 
-            <label className="login-remember">
-              <input
+            <div className="login-remember">
+              <Checkbox
                 checked={rememberMe}
-                onChange={(event) => setRememberMe(event.currentTarget.checked)}
-                type="checkbox"
+                label="保持登录（30 天）"
+                onChange={setRememberMe}
               />
-              <span>保持登录（30 天）</span>
-            </label>
+            </div>
 
             {controller.authError ? (
               <div className="login-error" role="alert">

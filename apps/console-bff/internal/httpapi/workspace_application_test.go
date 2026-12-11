@@ -243,6 +243,31 @@ func TestWorkspaceReadReportsUnavailableWithoutAServeDeployment(t *testing.T) {
 	}
 }
 
+func TestWorkspaceReadTreatsServeUndeliveredPermissionDeniedAsUnavailable(t *testing.T) {
+	t.Run("undelivered refusal becomes unavailable", func(t *testing.T) {
+		serve := &serveApplicationStub{deployErr: status.Error(codes.PermissionDenied, "workspace belongs to another tenant")}
+		fixture := newComposedFixture(servedWorkspace(api.WorkspaceStatusEnum_WORKSPACE_STATUS_ENUM_PROVISIONING), serve)
+		code, body := fixture.read(t)
+		if code != http.StatusOK || body["applicationAvailability"] != "unavailable" {
+			t.Fatalf("status = %d, body = %v", code, body)
+		}
+		if _, hasURL := body["accessUrl"]; hasURL {
+			t.Fatalf("an undelivered Workspace reported an access URL: %v", body)
+		}
+		if serve.accessReads != 0 {
+			t.Fatal("an undelivered Workspace still queried access")
+		}
+	})
+	t.Run("explicit policy refusal stays forbidden", func(t *testing.T) {
+		serve := &serveApplicationStub{deployErr: status.Error(codes.PermissionDenied, "serve explicit policy denial")}
+		fixture := newComposedFixture(servedWorkspace(api.WorkspaceStatusEnum_WORKSPACE_STATUS_ENUM_ACTIVE), serve)
+		code, _ := fixture.read(t)
+		if code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403", code)
+		}
+	})
+}
+
 // TestWorkspaceReadKeepsOwnerFactsWhenServeIsUnavailable proves an unresolved
 // Serve layer degrades to the contract's `unknown` instead of failing the whole
 // read or inventing Serve's facts, and that the Workspace owner's own facts are

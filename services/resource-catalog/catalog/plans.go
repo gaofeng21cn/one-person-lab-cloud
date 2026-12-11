@@ -156,7 +156,7 @@ func (s *Service) ListComputePlans(ctx context.Context, r *api.ListComputePlansR
             AND s.status='approved' AND s.valid_from<=$4 AND (s.valid_until IS NULL OR $4<s.valid_until)
             AND `+compatiblePlanPairSQL+`
         ) offers ON true
-		WHERE p.id>$1 ORDER BY p.id LIMIT $2`, r.GetQueryCursor(), n+1, r.GetQueryStoragePlanId(), now)
+		WHERE p.id>$1 AND p.provider=$5 AND p.billing_mode=$6 ORDER BY p.id LIMIT $2`, r.GetQueryCursor(), n+1, r.GetQueryStoragePlanId(), now, s.Profile.Provider, s.Profile.BillingMode)
 	if err != nil {
 		return nil, dbError(err)
 	}
@@ -341,7 +341,7 @@ func (s *Service) ListStoragePlans(ctx context.Context, r *api.ListStoragePlansR
 			WHERE compute_plan_id=$3 AND storage_plan_id=s.id AND valid_from<=$4
 			ORDER BY valid_from DESC,id DESC LIMIT 1
 		) price ON price.valid_until IS NULL OR $4<price.valid_until
-		WHERE s.id>$1 ORDER BY s.id LIMIT $2`, r.GetQueryCursor(), n+1, r.GetQueryComputePlanId(), now)
+		WHERE s.id>$1 AND s.provider=$5 AND s.billing_mode=$6 ORDER BY s.id LIMIT $2`, r.GetQueryCursor(), n+1, r.GetQueryComputePlanId(), now, s.Profile.Provider, s.Profile.BillingMode)
 	if err != nil {
 		return nil, dbError(err)
 	}

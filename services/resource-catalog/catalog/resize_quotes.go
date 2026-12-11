@@ -94,7 +94,7 @@ func (s *Service) createResizeQuote(ctx context.Context, r *api.CreateQuoteRpcRe
 		if err != nil {
 			return err
 		}
-		if err := assertAvailablePlanPair(ctx, tx, request.GetComputePlanId(), request.GetStoragePlanId(), quoteAt); err != nil {
+		if err := s.assertAvailablePlanPair(ctx, tx, request.GetComputePlanId(), request.GetStoragePlanId(), quoteAt); err != nil {
 			return err
 		}
 		plan, err := frozenResourcePlan(ctx, tx, request.GetComputePlanId(), request.GetStoragePlanId(), request.GetPeriodMonths())
