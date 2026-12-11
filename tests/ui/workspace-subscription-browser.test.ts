@@ -628,6 +628,7 @@ test("deleted workspaces skip subscription requests on detail and billing surfac
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
   await page.goto(`${origin}__subscription`);
+  await page.waitForFunction(() => typeof (window as unknown as { mountSubscription?: unknown }).mountSubscription === "function");
   await mount(page, { surface: "billing", ids: ["workspace-deleted-1"], planIds: { state: "deleted" } });
   await panel(page).getByText("工作空间已删除，无活跃订阅记录。", { exact: true }).waitFor();
   assert.equal(await panel(page).getByRole("button", { name: "刷新订阅", exact: true }).count(), 0);
