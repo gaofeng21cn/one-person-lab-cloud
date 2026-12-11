@@ -88,12 +88,12 @@ func (s *Service) checkpointPlanChange(ctx context.Context, op ownerstore.Operat
 	return s.checkpointBytes(ctx, op, token, step, stage, state, observation, observation, ownerRef, code, code, raw, stepRetryDelay)
 }
 
-func (s *Service) updatePlanChangeRow(ctx context.Context, planChangeID, pcStatus, observation, errCode string, chargeOpID, oblID, execOpID string, actual planChangeActualOutcome) error {
+func (s *Service) updatePlanChangeRow(ctx context.Context, op ownerstore.Operation, token, planChangeID, pcStatus, observation, errCode string, chargeOpID, oblID, execOpID string, actual planChangeActualOutcome) error {
 	actualBytes, err := json.Marshal(actual)
 	if err != nil {
 		return status.Error(codes.Internal, "PlanChange outcome cannot be encoded")
 	}
-	_, err = s.Store.DB().ExecContext(ctx, `
+	res, err := s.Store.DB().ExecContext(ctx, `
 		UPDATE workspace.plan_changes
 		SET status = $2,
 		    observation_result = $3,
@@ -103,10 +103,32 @@ func (s *Service) updatePlanChangeRow(ctx context.Context, planChangeID, pcStatu
 		    execution_operation_id = COALESCE(NULLIF($7, ''), execution_operation_id),
 		    actual_outcome = $8,
 		    updated_at = now()
-		WHERE id = $1`, planChangeID, pcStatus, observation, errCode, chargeOpID, oblID, execOpID, actualBytes)
+		WHERE id = $1
+		  AND status NOT IN ('applied','failed','cancelled')
+		  AND EXISTS (
+		      SELECT 1 FROM workspace.operations wop
+		      WHERE wop.id = $9
+		        AND wop.worker_lease_token = $10
+		        AND wop.worker_lease_until > now()
+		        AND wop.status NOT IN ('succeeded','failed','cancelled')
+		  )`, planChangeID, pcStatus, observation, errCode, chargeOpID, oblID, execOpID, actualBytes, op.ID, token)
+	return fenced(res, err)
+}
+
+func (s *Service) updateObligationFenced(ctx context.Context, op ownerstore.Operation, token, query string, args ...any) error {
+	res, err := s.Store.DB().ExecContext(ctx, query+`
+	  AND status <> 'confirmed'
+	  AND EXISTS (
+	      SELECT 1 FROM workspace.operations wop
+	      WHERE wop.id = $`+fmt.Sprint(len(args)+1)+`
+	        AND wop.worker_lease_token = $`+fmt.Sprint(len(args)+2)+`
+	        AND wop.worker_lease_until > now()
+	        AND wop.status NOT IN ('succeeded','failed','cancelled')
+	  )`, append(args, op.ID, token)...)
 	if err != nil {
 		return dbError(err)
 	}
+	_, _ = res.RowsAffected()
 	return nil
 }
 
@@ -180,10 +202,12 @@ func (s *Service) resumePlanChange(ctx context.Context, operationID string) erro
 				if strings.Contains(strings.ToLower(err.Error()), "version") {
 					errCode = "SUBSCRIPTION_VERSION_CONFLICT"
 				}
-				_ = s.updatePlanChangeRow(ctx, planChangeID, "failed", "rejected", errCode, "", "", "", planChangeActualOutcome{
+				if fenceErr := s.updatePlanChangeRow(ctx, op, token, planChangeID, "failed", "rejected", errCode, "", "", "", planChangeActualOutcome{
 					DeliveryOutcome: "failed",
 					ResourceOutcome: "unchanged",
-				})
+				}); fenceErr != nil {
+					return fenceErr
+				}
 				return s.checkpointPlanChange(ctx, op, token, "accept_quote", "quote_binding", "failed", "rejected", "", errCode, result)
 			default:
 				_ = s.checkpointPlanChange(ctx, op, token, "accept_quote", "quote_binding", "awaiting_confirmation", "unknown", "", "DEPENDENCY_UNAVAILABLE", result)
@@ -479,12 +503,14 @@ func (s *Service) resumeScheduledPlanChange(ctx context.Context, operationID str
 		grant, grantErr := s.Identity.IssueAcceptedOperationGrant(ctx, req)
 		if grantErr != nil {
 			if status.Code(grantErr) == codes.PermissionDenied {
-				_ = s.updatePlanChangeRow(ctx, planChangeID, "failed", "rejected", "OWNER_CAPABILITY_UNAVAILABLE", "", "", op.ID, planChangeActualOutcome{
+				if fenceErr := s.updatePlanChangeRow(ctx, op, token, planChangeID, "failed", "rejected", "OWNER_CAPABILITY_UNAVAILABLE", "", "", op.ID, planChangeActualOutcome{
 					DeliveryOutcome: "failed",
 					ResourceOutcome: "unchanged",
-				})
+				}); fenceErr != nil {
+					return fenceErr
+				}
 				if oblID.Valid && oblID.String != "" {
-					_, _ = s.Store.DB().ExecContext(ctx, `UPDATE workspace.subscription_period_obligations SET status='failed',error_code='OWNER_CAPABILITY_UNAVAILABLE',version=version+1,updated_at=now() WHERE id=$1 AND status='awaiting_payment'`, oblID.String)
+					_ = s.updateObligationFenced(ctx, op, token, `UPDATE workspace.subscription_period_obligations SET status='failed',error_code='OWNER_CAPABILITY_UNAVAILABLE',version=version+1,updated_at=now() WHERE id=$1 AND status='awaiting_payment'`, oblID.String)
 				}
 				return s.checkpointPlanChange(ctx, op, token, "grant", "target_period_payment", "failed", "rejected", "", "OWNER_CAPABILITY_UNAVAILABLE", result)
 			}
@@ -544,10 +570,12 @@ func (s *Service) executeAcceptedPlanChange(ctx context.Context, op ownerstore.O
 	}
 	if subVersion != calc.GetSourceSubscriptionVersion() {
 		errCode := "SUBSCRIPTION_VERSION_CONFLICT"
-		_ = s.updatePlanChangeRow(ctx, planChangeID, "failed", "rejected", errCode, "", "", "", planChangeActualOutcome{
+		if fenceErr := s.updatePlanChangeRow(ctx, op, token, planChangeID, "failed", "rejected", errCode, "", "", "", planChangeActualOutcome{
 			DeliveryOutcome: "failed",
 			ResourceOutcome: "unchanged",
-		})
+		}); fenceErr != nil {
+			return fenceErr
+		}
 		return s.checkpointPlanChange(ctx, op, token, "precheck", "quote_binding", "failed", "rejected", "", errCode, *result)
 	}
 
@@ -571,10 +599,12 @@ func (s *Service) executeAcceptedPlanChange(ctx context.Context, op ownerstore.O
 		execPlan, err = s.FabricPlanTransition.ReadExecutionPlan(ctx, epReq)
 		if err != nil {
 			if status.Code(err) == codes.FailedPrecondition || status.Code(err) == codes.NotFound {
-				_ = s.updatePlanChangeRow(ctx, planChangeID, "failed", "rejected", "PLAN_CHANGE_QUOTE_STALE", "", "", "", planChangeActualOutcome{
+				if fenceErr := s.updatePlanChangeRow(ctx, op, token, planChangeID, "failed", "rejected", "PLAN_CHANGE_QUOTE_STALE", "", "", "", planChangeActualOutcome{
 					DeliveryOutcome: "failed",
 					ResourceOutcome: "unchanged",
-				})
+				}); fenceErr != nil {
+					return fenceErr
+				}
 				return s.checkpointPlanChange(ctx, op, token, "read_execution_plan", "resource_preflight", "failed", "rejected", "", "PLAN_CHANGE_QUOTE_STALE", *result)
 			}
 			return s.checkpointPlanChange(ctx, op, token, "read_execution_plan", "resource_preflight", "awaiting_confirmation", "unknown", "", "DEPENDENCY_UNAVAILABLE", *result)
@@ -662,13 +692,15 @@ func (s *Service) executeAcceptedPlanChange(ctx context.Context, op ownerstore.O
 		}
 		if needWallet {
 			if isScheduled && len(result.WalletChargeOp) == 0 && (renewalMode != "automatic" || !renewalConsent.Valid || strings.TrimSpace(renewalConsent.String) == "") {
-				_ = s.updatePlanChangeRow(ctx, planChangeID, "failed", "rejected", "OWNER_CAPABILITY_UNAVAILABLE", "", nextOblID.String, op.ID, planChangeActualOutcome{
+				if fenceErr := s.updatePlanChangeRow(ctx, op, token, planChangeID, "failed", "rejected", "OWNER_CAPABILITY_UNAVAILABLE", "", nextOblID.String, op.ID, planChangeActualOutcome{
 					NextPeriodChargeStatus: "rejected",
 					DeliveryOutcome:        "failed",
 					ResourceOutcome:        "unchanged",
-				})
+				}); fenceErr != nil {
+					return fenceErr
+				}
 				if nextOblID.Valid && nextOblID.String != "" {
-					_, _ = s.Store.DB().ExecContext(ctx, `UPDATE workspace.subscription_period_obligations SET status='failed',error_code='OWNER_CAPABILITY_UNAVAILABLE',version=version+1,updated_at=now() WHERE id=$1 AND status IN ('awaiting_payment','accepted')`, nextOblID.String)
+					_ = s.updateObligationFenced(ctx, op, token, `UPDATE workspace.subscription_period_obligations SET status='failed',error_code='OWNER_CAPABILITY_UNAVAILABLE',version=version+1,updated_at=now() WHERE id=$1 AND status IN ('awaiting_payment','accepted')`, nextOblID.String)
 				}
 				return s.checkpointPlanChange(ctx, op, token, "debit_period", paymentStage, "failed", "rejected", "", "OWNER_CAPABILITY_UNAVAILABLE", *result)
 			}
@@ -679,7 +711,7 @@ func (s *Service) executeAcceptedPlanChange(ctx context.Context, op ownerstore.O
 			var chargeErr error
 			if isScheduled {
 				if nextOblID.Valid && nextOblID.String != "" {
-					_, _ = s.Store.DB().ExecContext(ctx, `UPDATE workspace.subscription_period_obligations SET status='accepted',payment_accepted_at=COALESCE(payment_accepted_at,now()),updated_at=now() WHERE id=$1 AND status='awaiting_payment'`, nextOblID.String)
+					_ = s.updateObligationFenced(ctx, op, token, `UPDATE workspace.subscription_period_obligations SET status='accepted',payment_accepted_at=COALESCE(payment_accepted_at,now()),updated_at=now() WHERE id=$1 AND status='awaiting_payment'`, nextOblID.String)
 				}
 				cmd := &api.ScheduledPeriodChargeCommand{
 					Context:                    continuation(op, result.GrantID, "debit_scheduled_period"),
@@ -734,13 +766,15 @@ func (s *Service) executeAcceptedPlanChange(ctx context.Context, op ownerstore.O
 			switch chargeResp.GetStatus() {
 			case api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_CONFIRMED:
 				if !isScheduled {
-					_ = s.updatePlanChangeRow(ctx, planChangeID, "awaiting_payment", "unknown", "", chargeResp.GetId(), "", "", planChangeActualOutcome{
+					if fenceErr := s.updatePlanChangeRow(ctx, op, token, planChangeID, "awaiting_payment", "unknown", "", chargeResp.GetId(), "", "", planChangeActualOutcome{
 						ChargeStatus:    "confirmed",
 						DeliveryOutcome: "pending",
 						ResourceOutcome: "unchanged",
-					})
+					}); fenceErr != nil {
+						return fenceErr
+					}
 				} else if nextOblID.Valid && nextOblID.String != "" {
-					_, _ = s.Store.DB().ExecContext(ctx, `UPDATE workspace.subscription_period_obligations SET wallet_operation_id=$2,status='accepted',payment_accepted_at=COALESCE(payment_accepted_at,now()),updated_at=now() WHERE id=$1`, nextOblID.String, chargeResp.GetId())
+					_ = s.updateObligationFenced(ctx, op, token, `UPDATE workspace.subscription_period_obligations SET wallet_operation_id=$2,status='accepted',payment_accepted_at=COALESCE(payment_accepted_at,now()),updated_at=now() WHERE id=$1`, nextOblID.String, chargeResp.GetId())
 				}
 				if err = s.checkpointPlanChange(ctx, op, token, "debit_plan_change", paymentStage, "running", "confirmed", chargeResp.GetId(), "", *result); err != nil {
 					return err
@@ -749,7 +783,7 @@ func (s *Service) executeAcceptedPlanChange(ctx context.Context, op ownerstore.O
 				return s.markPaymentFailed(ctx, op, token, planChangeID, nextOblID.String, *result, paymentStage)
 			default:
 				if isScheduled && nextOblID.Valid && nextOblID.String != "" {
-					_, _ = s.Store.DB().ExecContext(ctx, `UPDATE workspace.subscription_period_obligations SET wallet_operation_id=COALESCE($2,wallet_operation_id),status='needs_attention',updated_at=now() WHERE id=$1`, nextOblID.String, chargeResp.GetId())
+					_ = s.updateObligationFenced(ctx, op, token, `UPDATE workspace.subscription_period_obligations SET wallet_operation_id=COALESCE($2,wallet_operation_id),status='needs_attention',updated_at=now() WHERE id=$1`, nextOblID.String, chargeResp.GetId())
 				}
 				return s.checkpointPlanChange(ctx, op, token, "debit_plan_change", paymentStage, "awaiting_confirmation", "unknown", chargeResp.GetId(), "DEPENDENCY_UNAVAILABLE", *result)
 			}
@@ -810,15 +844,17 @@ func (s *Service) executeAcceptedPlanChange(ctx context.Context, op ownerstore.O
 	}
 
 	// Step C: Fabric Resource Resize.
-	_ = s.updatePlanChangeRow(ctx, planChangeID, "applying", "unknown", "", walletOp.GetId(), nextOblID.String, op.ID, planChangeActualOutcome{
+	if fenceErr := s.updatePlanChangeRow(ctx, op, token, planChangeID, "applying", "unknown", "", walletOp.GetId(), nextOblID.String, op.ID, planChangeActualOutcome{
 		ChargeStatus:       chargeStatusText(isScheduled, chargeAmount),
 		DeliveryOutcome:    "pending",
 		ResourceOutcome:    "unchanged",
 		RuntimeReadbackReq: defaultRuntimeReqString(accepted.GetQuote().GetRuntimeReadbackRequirement()),
 		ExecutionEpoch:     result.ExecutionEpoch,
-	})
+	}); fenceErr != nil {
+		return fenceErr
+	}
 	if isScheduled && nextOblID.Valid && nextOblID.String != "" {
-		_, _ = s.Store.DB().ExecContext(ctx, `UPDATE workspace.subscription_period_obligations SET resource_execution_started_at=COALESCE(resource_execution_started_at,now()),updated_at=now() WHERE id=$1`, nextOblID.String)
+		_ = s.updateObligationFenced(ctx, op, token, `UPDATE workspace.subscription_period_obligations SET resource_execution_started_at=COALESCE(resource_execution_started_at,now()),updated_at=now() WHERE id=$1`, nextOblID.String)
 	}
 
 	resizeCallCtx := continuation(op, result.GrantID, "resize_resources")
@@ -866,7 +902,7 @@ func (s *Service) executeAcceptedPlanChange(ctx context.Context, op ownerstore.O
 		return s.checkpointPlanChange(ctx, op, token, "resize_resources", "resource_preflight", "awaiting_confirmation", "unknown", result.FabricOperationID, "DEPENDENCY_UNAVAILABLE", *result)
 	case api.OperationStatusEnum_OPERATION_STATUS_ENUM_NEEDS_ATTENTION:
 		// Irreversible partial resource mutation (e.g. expanded disk): NEVER auto-refund.
-		_ = s.updatePlanChangeRow(ctx, planChangeID, "needs_attention", "unknown", "OWNER_CAPABILITY_UNAVAILABLE", walletOp.GetId(), nextOblID.String, op.ID, planChangeActualOutcome{
+		if fenceErr := s.updatePlanChangeRow(ctx, op, token, planChangeID, "needs_attention", "unknown", "OWNER_CAPABILITY_UNAVAILABLE", walletOp.GetId(), nextOblID.String, op.ID, planChangeActualOutcome{
 			ChargeStatus:          chargeStatusText(isScheduled, chargeAmount),
 			NextPeriodChargeOpID:  walletOp.GetId(),
 			NextPeriodChargeStatus: nextChargeStatusText(isScheduled, chargeAmount),
@@ -876,7 +912,9 @@ func (s *Service) executeAcceptedPlanChange(ctx context.Context, op ownerstore.O
 			ExecutionEpoch:        result.ExecutionEpoch,
 			ResourceObservationID: result.FabricOperationID,
 			RetainedIrreversible:  true,
-		})
+		}); fenceErr != nil {
+			return fenceErr
+		}
 		return s.checkpointPlanChange(ctx, op, token, "resize_resources", "actual_resource_evidence", "needs_attention", "unknown", result.FabricOperationID, "OWNER_CAPABILITY_UNAVAILABLE", *result)
 	default:
 		return s.checkpointPlanChange(ctx, op, token, "resize_resources", "resource_preflight", "awaiting_confirmation", "unknown", result.FabricOperationID, "DEPENDENCY_UNAVAILABLE", *result)
@@ -924,7 +962,7 @@ func (s *Service) executeAcceptedPlanChange(ctx context.Context, op ownerstore.O
 						resOutcome = "irreversible_residual"
 						retained = true
 					}
-					_ = s.updatePlanChangeRow(ctx, planChangeID, "needs_attention", "unknown", "OWNER_CAPABILITY_UNAVAILABLE", walletOp.GetId(), nextOblID.String, op.ID, planChangeActualOutcome{
+					if fenceErr := s.updatePlanChangeRow(ctx, op, token, planChangeID, "needs_attention", "unknown", "OWNER_CAPABILITY_UNAVAILABLE", walletOp.GetId(), nextOblID.String, op.ID, planChangeActualOutcome{
 						ChargeStatus:          chargeStatusText(isScheduled, chargeAmount),
 						NextPeriodChargeOpID:  walletOp.GetId(),
 						NextPeriodChargeStatus: nextChargeStatusText(isScheduled, chargeAmount),
@@ -934,7 +972,9 @@ func (s *Service) executeAcceptedPlanChange(ctx context.Context, op ownerstore.O
 						ExecutionEpoch:        result.ExecutionEpoch,
 						ResourceObservationID: result.FabricOperationID,
 						RetainedIrreversible:  retained,
-					})
+					}); fenceErr != nil {
+						return fenceErr
+					}
 					return s.checkpointPlanChange(ctx, op, token, "restore_runtime", "runtime", "needs_attention", "unknown", result.FabricOperationID, "OWNER_CAPABILITY_UNAVAILABLE", *result)
 				default:
 					return s.checkpointPlanChange(ctx, op, token, "restore_runtime", "runtime", "awaiting_confirmation", "unknown", result.FabricOperationID, "DEPENDENCY_UNAVAILABLE", *result)
@@ -956,7 +996,7 @@ func (s *Service) executeAcceptedPlanChange(ctx context.Context, op ownerstore.O
 					resOutcome = "irreversible_residual"
 					retained = true
 				}
-				_ = s.updatePlanChangeRow(ctx, planChangeID, "needs_attention", "unknown", "OWNER_CAPABILITY_UNAVAILABLE", walletOp.GetId(), nextOblID.String, op.ID, planChangeActualOutcome{
+				if fenceErr := s.updatePlanChangeRow(ctx, op, token, planChangeID, "needs_attention", "unknown", "OWNER_CAPABILITY_UNAVAILABLE", walletOp.GetId(), nextOblID.String, op.ID, planChangeActualOutcome{
 					ChargeStatus:          chargeStatusText(isScheduled, chargeAmount),
 					NextPeriodChargeOpID:  walletOp.GetId(),
 					NextPeriodChargeStatus: nextChargeStatusText(isScheduled, chargeAmount),
@@ -966,7 +1006,9 @@ func (s *Service) executeAcceptedPlanChange(ctx context.Context, op ownerstore.O
 					ExecutionEpoch:        result.ExecutionEpoch,
 					ResourceObservationID: result.FabricOperationID,
 					RetainedIrreversible:  retained,
-				})
+				}); fenceErr != nil {
+					return fenceErr
+				}
 				return s.checkpointPlanChange(ctx, op, token, "restore_runtime", "runtime", "needs_attention", "unknown", result.FabricOperationID, "OWNER_CAPABILITY_UNAVAILABLE", *result)
 			default:
 				return s.checkpointPlanChange(ctx, op, token, "restore_runtime", "runtime", "awaiting_confirmation", "unknown", result.FabricOperationID, "DEPENDENCY_UNAVAILABLE", *result)
@@ -1176,9 +1218,11 @@ func (s *Service) markPaymentFailed(ctx context.Context, op ownerstore.Operation
 	}
 	if oblID != "" {
 		actual.NextPeriodChargeStatus = "rejected"
-		_, _ = s.Store.DB().ExecContext(ctx, `UPDATE workspace.subscription_period_obligations SET status='failed',error_code='PLAN_CHANGE_PAYMENT_REQUIRED',version=version+1,updated_at=now() WHERE id=$1 AND status IN ('awaiting_payment','accepted','needs_attention')`, oblID)
+		_ = s.updateObligationFenced(ctx, op, token, `UPDATE workspace.subscription_period_obligations SET status='failed',error_code='PLAN_CHANGE_PAYMENT_REQUIRED',version=version+1,updated_at=now() WHERE id=$1 AND status IN ('awaiting_payment','accepted','needs_attention')`, oblID)
 	}
-	_ = s.updatePlanChangeRow(ctx, planChangeID, "failed", "rejected", "PLAN_CHANGE_PAYMENT_REQUIRED", "", oblID, "", actual)
+	if fenceErr := s.updatePlanChangeRow(ctx, op, token, planChangeID, "failed", "rejected", "PLAN_CHANGE_PAYMENT_REQUIRED", "", oblID, "", actual); fenceErr != nil {
+		return fenceErr
+	}
 	return s.checkpointPlanChange(ctx, op, token, "debit_plan_change", paymentStage, "failed", "rejected", "", "PLAN_CHANGE_PAYMENT_REQUIRED", result)
 }
 
@@ -1245,7 +1289,7 @@ func (s *Service) compensateFailedPlanChange(ctx context.Context, op ownerstore.
 		actual.NextPeriodChargeOpID = walletOp.GetId()
 		actual.NextPeriodChargeStatus = nextChargeStatusText(true, chargeAmount)
 	}
-	if err := s.updatePlanChangeRow(ctx, planChangeID, "applying", "unknown", errCode, walletOp.GetId(), oblID, op.ID, actual); err != nil {
+	if err := s.updatePlanChangeRow(ctx, op, token, planChangeID, "applying", "unknown", errCode, walletOp.GetId(), oblID, op.ID, actual); err != nil {
 		return err
 	}
 
@@ -1304,7 +1348,9 @@ func (s *Service) compensateFailedPlanChange(ctx context.Context, op ownerstore.
 			resp, refundErr := s.GatewayPlanChange.RefundFailure(ctx, cmd)
 			if refundErr != nil {
 				if status.Code(refundErr) == codes.InvalidArgument || status.Code(refundErr) == codes.FailedPrecondition {
-					_ = s.updatePlanChangeRow(ctx, planChangeID, "needs_attention", "rejected", "OWNER_CAPABILITY_UNAVAILABLE", walletOp.GetId(), oblID, op.ID, actual)
+					if fenceErr := s.updatePlanChangeRow(ctx, op, token, planChangeID, "needs_attention", "rejected", "OWNER_CAPABILITY_UNAVAILABLE", walletOp.GetId(), oblID, op.ID, actual); fenceErr != nil {
+						return fenceErr
+					}
 					return s.checkpointPlanChange(ctx, op, token, "refund_failure", "refund_original_charge", "needs_attention", "rejected", "", "OWNER_CAPABILITY_UNAVAILABLE", *result)
 				}
 				return s.checkpointPlanChange(ctx, op, token, "refund_failure", "refund_original_charge", "awaiting_confirmation", "unknown", "", "DEPENDENCY_UNAVAILABLE", *result)
@@ -1316,7 +1362,9 @@ func (s *Service) compensateFailedPlanChange(ctx context.Context, op ownerstore.
 		case api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_CONFIRMED:
 			actual.RefundOperationIDs = []string{refundOp.GetId()}
 		case api.WalletOperationStatusEnum_WALLET_OPERATION_STATUS_ENUM_REJECTED:
-			_ = s.updatePlanChangeRow(ctx, planChangeID, "needs_attention", "rejected", "OWNER_CAPABILITY_UNAVAILABLE", walletOp.GetId(), oblID, op.ID, actual)
+			if fenceErr := s.updatePlanChangeRow(ctx, op, token, planChangeID, "needs_attention", "rejected", "OWNER_CAPABILITY_UNAVAILABLE", walletOp.GetId(), oblID, op.ID, actual); fenceErr != nil {
+				return fenceErr
+			}
 			return s.checkpointPlanChange(ctx, op, token, "refund_failure", "refund_original_charge", "needs_attention", "rejected", refundOp.GetId(), "OWNER_CAPABILITY_UNAVAILABLE", *result)
 		default:
 			return s.checkpointPlanChange(ctx, op, token, "refund_failure", "refund_original_charge", "awaiting_confirmation", "unknown", refundOp.GetId(), "DEPENDENCY_UNAVAILABLE", *result)
@@ -1341,9 +1389,9 @@ func (s *Service) compensateFailedPlanChange(ctx context.Context, op ownerstore.
 	}
 
 	if oblID != "" {
-		_, _ = s.Store.DB().ExecContext(ctx, `UPDATE workspace.subscription_period_obligations SET status='failed',error_code=$2,version=version+1,updated_at=now() WHERE id=$1 AND status IN ('awaiting_payment','accepted','needs_attention')`, oblID, errCode)
+		_ = s.updateObligationFenced(ctx, op, token, `UPDATE workspace.subscription_period_obligations SET status='failed',error_code=$2,version=version+1,updated_at=now() WHERE id=$1 AND status IN ('awaiting_payment','accepted','needs_attention')`, oblID, errCode)
 	}
-	if err := s.updatePlanChangeRow(ctx, planChangeID, "failed", "rejected", errCode, walletOp.GetId(), oblID, op.ID, actual); err != nil {
+	if err := s.updatePlanChangeRow(ctx, op, token, planChangeID, "failed", "rejected", errCode, walletOp.GetId(), oblID, op.ID, actual); err != nil {
 		return err
 	}
 	return s.checkpointPlanChange(ctx, op, token, "refund_failure", "actual_resource_evidence", "failed", "rejected", result.FailureReceiptID, errCode, *result)

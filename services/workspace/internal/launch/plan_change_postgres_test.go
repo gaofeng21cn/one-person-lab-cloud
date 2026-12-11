@@ -1206,3 +1206,39 @@ func TestDeleteWorkspacePlanChangeGuardsAndSupplementRefundPostgres(t *testing.T
 		t.Fatalf("expected 1 supplement deletion refund & receipt, got refund=%d rec=%d cmd=%v", f.gwPC.refundDelCalls, len(f.ledgerPC.refundReceipts), f.gwPC.lastDelCmd)
 	}
 }
+
+func TestUpdatePlanChangeRowRejectsStaleLeaseAndTerminalOverwritePostgres(t *testing.T) {
+	db := runtimeDatabase(t)
+	f := setupPlanChangeWorkspace(t, db, "manual", "")
+	catCtx := ownerservice.WithPeerOwner(f.ctx, owneridentity.ResourceCatalog.Service())
+
+	st0, err := f.service.ReadSubscriptionPlanState(catCtx, &api.ReadSubscriptionPlanStateRequest{Context: f.call, WorkspaceId: "ws-pc-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	offer := buildUpgradeQuoteOffer(t, st0, "quote-up-fence", f.now, 40_000_000, api.QuoteRuntimeReadbackRequirementEnum_QUOTE_RUNTIME_READBACK_REQUIREMENT_ENUM_REQUIRED)
+	f.catalog.quotes["quote-up-fence"] = offer
+	f.call.IdempotencyKey = "idem-up-fence"
+	upOp, err := f.service.ResizeWorkspace(f.ctx, &api.ResizeWorkspaceRpcRequest{
+		Context: f.call, WorkspaceId: "ws-pc-1", Body: &api.ApplyQuoteRequest{QuoteId: "quote-up-fence"},
+	})
+	if err != nil || upOp.GetStatus() != api.OperationStatusEnum_OPERATION_STATUS_ENUM_SUCCEEDED {
+		t.Fatalf("upgrade failed: op=%v err=%v", upOp, err)
+	}
+
+	storedOp, err := f.service.Store.ReadOperation(f.ctx, upOp.GetOperationId())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = f.service.updatePlanChangeRow(f.ctx, storedOp, "lease_stale_expired", upOp.GetResourceId(), "failed", "rejected", "PLAN_CHANGE_QUOTE_STALE", "", "", "", planChangeActualOutcome{
+		DeliveryOutcome: "failed",
+		ResourceOutcome: "unchanged",
+	})
+	if status.Code(err) != codes.Aborted {
+		t.Fatalf("expected codes.Aborted on stale lease/terminal plan_change overwrite, got %v", err)
+	}
+	var pcStatus string
+	if err := db.QueryRowContext(f.ctx, `SELECT status FROM workspace.plan_changes WHERE id=$1`, upOp.GetResourceId()).Scan(&pcStatus); err != nil || pcStatus != "applied" {
+		t.Fatalf("plan_change status must remain applied, got %q err=%v", pcStatus, err)
+	}
+}

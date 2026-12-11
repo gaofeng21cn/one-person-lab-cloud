@@ -570,6 +570,10 @@ func TestManagerGitHubWorkflowDispatchAndActiveRunReadback(t *testing.T) {
 	if payload.Inputs["release_tag"] != "v0.0.9" || payload.Inputs["allow_downgrade"] != "true" {
 		t.Fatalf("rollback inputs=%+v", payload.Inputs)
 	}
+	fixture.workflowRuns = nil
+	if _, err := manager.Rollback(context.Background(), "v0.0.9"); sysupdateErrorCode(t, err) != "update_in_progress" {
+		t.Fatalf("duplicate rollback error=%v, want update_in_progress", err)
+	}
 }
 
 func TestManagerReleasesUsesETag304AndStaleCacheFallback(t *testing.T) {

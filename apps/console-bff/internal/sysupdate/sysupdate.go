@@ -283,7 +283,7 @@ func (m *Manager) Update(ctx context.Context, target string) (Result, error) {
 	}
 	defer m.finish()
 	if mode == ModeGitHub {
-		if m.hasRecentSameDispatch("update", target) || m.remoteActiveOperation(ctx) != nil {
+		if m.hasRecentDispatch() || m.remoteActiveOperation(ctx) != nil {
 			return Result{}, &Error{Code: "update_in_progress", Message: "another system update is already in progress"}
 		}
 	}
@@ -294,7 +294,7 @@ func (m *Manager) Update(ctx context.Context, target string) (Result, error) {
 	if strings.TrimSpace(target) == "" {
 		target = latest.TagName
 	}
-	if mode == ModeGitHub && m.hasRecentSameDispatch("update", target) {
+	if mode == ModeGitHub && (m.hasRecentDispatch() || m.hasRecentSameDispatch("update", target)) {
 		return Result{}, &Error{Code: "update_in_progress", Message: "another system update is already in progress"}
 	}
 	release, ok := findRelease(releases, target)
@@ -350,7 +350,7 @@ func (m *Manager) Rollback(ctx context.Context, target string) (Result, error) {
 		if strings.TrimSpace(target) == "" {
 			return Result{}, &Error{Code: "version_required", Message: "github_workflow rollback requires an explicit version"}
 		}
-		if m.remoteActiveOperation(ctx) != nil {
+		if m.hasRecentDispatch() || m.hasRecentSameDispatch("rollback", target) || m.remoteActiveOperation(ctx) != nil {
 			return Result{}, &Error{Code: "update_in_progress", Message: "another system update is already in progress"}
 		}
 	}
@@ -425,6 +425,15 @@ func (m *Manager) recordDispatched(kind, target, message, workflowURL string) {
 		WorkflowURL:   workflowURL,
 		StartedAt:     m.cfg.Now().UTC(),
 	}
+}
+
+func (m *Manager) hasRecentDispatch() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.lastDispatched == nil {
+		return false
+	}
+	return m.cfg.Now().Sub(m.lastDispatched.StartedAt) < dispatchDedupWindow
 }
 
 func (m *Manager) hasRecentSameDispatch(kind, target string) bool {
