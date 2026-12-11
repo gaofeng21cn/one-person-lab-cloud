@@ -619,3 +619,22 @@ test("updateWorkspaceRenewalSettings enforces contract shapes and renewal UI tog
   assert.ok(subscriptionReads > readsBeforeConflict);
   assert.deepEqual(errors, []);
 });
+
+test("deleted workspaces skip subscription requests on detail and billing surfaces", { timeout: 60_000 }, async (t) => {
+  const { page, origin, errors } = await startFixture(t);
+  let subscriptionReads = 0;
+  await page.route("**/api/v2/workspaces/*/subscription", (route) => {
+    subscriptionReads += 1;
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.goto(`${origin}__subscription`);
+  await mount(page, { surface: "billing", ids: ["workspace-deleted-1"], planIds: { state: "deleted" } });
+  await panel(page).getByText("工作空间已删除，无活跃订阅记录。", { exact: true }).waitFor();
+  assert.equal(await panel(page).getByRole("button", { name: "刷新订阅", exact: true }).count(), 0);
+  await mount(page, { surface: "detail", ids: ["workspace-deleted-1"], planIds: { state: "deleted" } });
+  await openBillingTab(page);
+  await panel(page).getByText("工作空间已删除，无活跃订阅记录。", { exact: true }).waitFor();
+  assert.equal(await panel(page).getByRole("button", { name: "刷新订阅", exact: true }).count(), 0);
+  assert.equal(subscriptionReads, 0, "deleted workspaces must not issue subscription GET requests");
+  assert.deepEqual(errors, []);
+});

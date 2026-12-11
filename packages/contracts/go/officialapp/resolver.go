@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -381,6 +382,41 @@ func (c *Client) resolveAmd64Digest(ctx context.Context, repoPath, tag, token st
 	return "", false, nil
 }
 
+// CloudWebUIEntrypoint returns the canonical application entrypoint required by
+// OPL App's cloud runtime contract (app-runtime-bridge.json) so Serve secret
+// files activate password authentication behind Cloud proxies.
+func CloudWebUIEntrypoint() []string {
+	return []string{
+		"/usr/bin/env",
+		"OPL_WEBUI_DEPLOYMENT_MODE=cloud",
+		"OPL_WEBUI_AUTH_MODE=password",
+		"OPL_WEBUI_USERNAME=opl",
+		"OPL_WEBUI_PASSWORD_FILE=/run/secrets/opl_webui_password",
+		"OPL_WEBUI_SESSION_SECRET_FILE=/run/secrets/webui_session_secret",
+		"/usr/local/bin/opl-webui-entrypoint",
+	}
+}
+
+// HasCloudWebUIAuthEntrypoint reports whether contract configures cloud password
+// auth environment variables alongside mounted secret files in Entrypoint.
+func HasCloudWebUIAuthEntrypoint(contract *api.RuntimePublisherContract) bool {
+	if contract == nil || contract.GetApplicationRevisionTemplate() == nil {
+		return false
+	}
+	ep := contract.GetApplicationRevisionTemplate().GetEntrypoint()
+	for _, required := range []string{
+		"OPL_WEBUI_DEPLOYMENT_MODE=cloud",
+		"OPL_WEBUI_AUTH_MODE=password",
+		"OPL_WEBUI_PASSWORD_FILE=/run/secrets/opl_webui_password",
+		"OPL_WEBUI_SESSION_SECRET_FILE=/run/secrets/webui_session_secret",
+	} {
+		if !slices.Contains(ep, required) {
+			return false
+		}
+	}
+	return true
+}
+
 // BuildRuntimePublisherContract constructs the canonical opl-publisher-contract/v1
 // contract for an official One Person Lab WebUI container release.
 func BuildRuntimePublisherContract(publisherNamespaceID, version, imageRepository, amd64Digest string) *api.RuntimePublisherContract {
@@ -430,7 +466,7 @@ func BuildRuntimePublisherContract(publisherNamespaceID, version, imageRepositor
 			Version:       version,
 			Platform:      "linux/amd64",
 			Image:         imageRef,
-			Entrypoint:    []string{"/usr/local/bin/opl-webui-entrypoint"},
+			Entrypoint:    CloudWebUIEntrypoint(),
 			Ports: []*api.WorkspaceApplicationPort{
 				{Name: "webui", Port: 3000, Protocol: api.WorkspaceApplicationPortProtocolEnum_WORKSPACE_APPLICATION_PORT_PROTOCOL_ENUM_TCP},
 			},

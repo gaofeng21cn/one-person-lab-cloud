@@ -10,13 +10,13 @@ type ReadState =
   | { status: "absent" | "forbidden" | "unauthenticated" | "unavailable" };
 type ScopedRead = { session: AuthSession; workspaceId: string; result: ReadState };
 
-export function useWorkspaceSubscription(session: AuthSession | null, workspaceId: string) {
+export function useWorkspaceSubscription(session: AuthSession | null, workspaceId: string, enabled = true) {
   const [read, setRead] = useState<ScopedRead>();
   const [revision, setRevision] = useState(0);
   // Platform administration grants no tenant financial authority.
   const allowed = !!session?.user.accountId && session.user.status === "active" && (session.user.role === "owner" || session.user.role === "admin");
   useEffect(() => {
-    if (!session || !allowed || !workspaceId) {
+    if (!session || !allowed || !workspaceId || !enabled) {
       setRead(undefined);
       return;
     }
@@ -30,11 +30,12 @@ export function useWorkspaceSubscription(session: AuthSession | null, workspaceI
       setRead({ session, workspaceId, result: { status } });
     });
     return () => abort.abort();
-  }, [session, workspaceId, allowed, revision]);
+  }, [session, workspaceId, allowed, enabled, revision]);
 
   // Hide facts on the render that changes identity, before effect cleanup runs.
   const result: ReadState = !session ? { status: "unauthenticated" }
     : !allowed ? { status: "forbidden" }
+    : !enabled ? { status: "absent" }
     : read?.session === session && read.workspaceId === workspaceId ? read.result : { status: "loading" };
   return { ...result, refresh: () => setRevision((value) => value + 1) };
 }

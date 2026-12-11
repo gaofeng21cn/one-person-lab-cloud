@@ -42,6 +42,13 @@ type ApplicationReadSource = "app" | "agent" | "models" | "wallet";
 
 const agentOperationStorageKey = "opl-cloud:agent-workspace-operation";
 
+function isDeterministicClientError(error: unknown): boolean {
+  const status = typeof (error as { status?: unknown } | null)?.status === "number"
+    ? (error as { status: number }).status
+    : undefined;
+  return status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
 interface PersistedAgentIntent {
   actorId: string;
   operationId?: string;
@@ -480,8 +487,15 @@ export function useWorkspaceLaunchController({
       else await readCompletedAgentOperation(operation, currentRequestGeneration(), session);
     } catch (error) {
       if (stillCurrent()) {
-        setAgentRecoveryPending(true);
-        setAgentPollIssue("unavailable");
+        if (isDeterministicClientError(error)) {
+          sessionStorage.removeItem(agentOperationStorageKey);
+          intent.current = null;
+          setAgentRecoveryPending(false);
+          setAgentPollIssue("");
+        } else {
+          setAgentRecoveryPending(true);
+          setAgentPollIssue("unavailable");
+        }
         flash(friendlyError(error), "danger");
       }
     } finally {
@@ -506,7 +520,14 @@ export function useWorkspaceLaunchController({
       else await readCompletedAgentOperation(operation, currentRequestGeneration(), session);
     } catch (error) {
       if (stillCurrent()) {
-        setAgentPollIssue("unavailable");
+        if (isDeterministicClientError(error)) {
+          sessionStorage.removeItem(agentOperationStorageKey);
+          intent.current = null;
+          setAgentRecoveryPending(false);
+          setAgentPollIssue("");
+        } else {
+          setAgentPollIssue("unavailable");
+        }
         flash(friendlyError(error), "danger");
       }
     } finally {

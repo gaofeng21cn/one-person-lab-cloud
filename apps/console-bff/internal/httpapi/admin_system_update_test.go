@@ -192,7 +192,13 @@ func TestAdminSystemUpdateRoutesHappyPaths(t *testing.T) {
 		"OPL_INSTANCE_UPGRADE_TOKEN":    "token",
 		"OPL_INSTANCE_UPGRADE_WORKFLOW": "install-upgrade.yml",
 	}
-	updater := sysupdate.New(sysupdate.Config{Env: func(key string) string { return values[key] }, BaseURL: apiServer.URL, ReleaseRepo: "cloud", RunningVersion: "v0.1.0", Now: time.Now})
+	currentNow := time.Now()
+	nowFn := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return currentNow
+	}
+	updater := sysupdate.New(sysupdate.Config{Env: func(key string) string { return values[key] }, BaseURL: apiServer.URL, ReleaseRepo: "cloud", RunningVersion: "v0.1.0", Now: nowFn})
 	server := systemUpdateServer(updater, systemUpdateIdentity(true)).Handler()
 
 	statusResponse := httptest.NewRecorder()
@@ -216,6 +222,9 @@ func TestAdminSystemUpdateRoutesHappyPaths(t *testing.T) {
 		t.Fatalf("update response=%d body=%s", updateResponse.Code, updateResponse.Body.String())
 	}
 
+	mu.Lock()
+	currentNow = currentNow.Add(time.Minute)
+	mu.Unlock()
 	rollbackResponse := httptest.NewRecorder()
 	server.ServeHTTP(rollbackResponse, systemUpdateHTTPReq(http.MethodPost, "/api/v2/admin/system/rollback", `{"version":"v0.1.0"}`))
 	assertPrivateNoStore(t, rollbackResponse)

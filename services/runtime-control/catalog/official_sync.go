@@ -8,8 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"opl-cloud/packages/contracts/go/publicjson"
+	"opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/officialapp"
+	"opl-cloud/packages/contracts/go/publicjson"
 )
 
 // OfficialSyncResult summarizes one official OPL App release synchronization pass.
@@ -24,9 +25,11 @@ type OfficialSyncResult struct {
 }
 
 type existingOfficialRelease struct {
-	ID     string
-	Digest string
-	Status string
+	ID                 string
+	Digest             string
+	Status             string
+	AdmissionReceiptID string
+	Contract           *api.RuntimePublisherContract
 }
 
 // SyncOfficialReleases discovers published official OPL App releases from GitHub
@@ -71,12 +74,35 @@ func (s *Service) SyncOfficialReleases(ctx context.Context, client *officialapp.
 	newlyRegistered := make(map[string]bool)
 	for _, rel := range releases {
 		existing, ok := existingByVersion[rel.Version]
-		if !ok {
+		if ok && existing.Status == "approved" && officialReleaseNeedsSupersession(existing) {
+			insertedID, inserted, err := s.supersedeOfficialRelease(ctx, publisherNamespaceID, repo, existing.ID, rel)
+			if err != nil {
+				return result, err
+			}
+			existing = existingOfficialRelease{
+				ID:                 insertedID,
+				Digest:             rel.ImageDigest,
+				Status:             "approved",
+				AdmissionReceiptID: "official-github-release:" + repo + "@" + rel.Tag,
+				Contract:           officialapp.BuildRuntimePublisherContract(publisherNamespaceID, rel.Version, rel.ImageRepository, rel.ImageDigest),
+			}
+			if inserted {
+				result.RegisteredVersions = append(result.RegisteredVersions, rel.Version)
+				newlyRegistered[rel.Version] = true
+			}
+			existingByVersion[rel.Version] = existing
+		} else if !ok {
 			insertedID, inserted, err := s.admitOfficialRelease(ctx, publisherNamespaceID, repo, rel)
 			if err != nil {
 				return result, err
 			}
-			existing = existingOfficialRelease{ID: insertedID, Digest: rel.ImageDigest, Status: "approved"}
+			existing = existingOfficialRelease{
+				ID:                 insertedID,
+				Digest:             rel.ImageDigest,
+				Status:             "approved",
+				AdmissionReceiptID: "official-github-release:" + repo + "@" + rel.Tag,
+				Contract:           officialapp.BuildRuntimePublisherContract(publisherNamespaceID, rel.Version, rel.ImageRepository, rel.ImageDigest),
+			}
 			if inserted {
 				result.RegisteredVersions = append(result.RegisteredVersions, rel.Version)
 				newlyRegistered[rel.Version] = true
@@ -120,10 +146,18 @@ func (s *Service) SyncOfficialReleases(ctx context.Context, client *officialapp.
 	return result, nil
 }
 
+func officialReleaseNeedsSupersession(existing existingOfficialRelease) bool {
+	return strings.HasPrefix(existing.AdmissionReceiptID, "official-github-release:") &&
+		!officialapp.HasCloudWebUIAuthEntrypoint(existing.Contract)
+}
+
 func (s *Service) loadOfficialReleases(ctx context.Context) (map[string]existingOfficialRelease, map[string]string, error) {
 	rows, err := s.DB.QueryContext(
 		ctx,
-		`SELECT id, version_label, artifact_digest, status FROM runtime_control.runtime_releases WHERE name = $1`,
+		`SELECT id, version_label, artifact_digest, status, admission_receipt_id, publisher_contract
+		 FROM runtime_control.runtime_releases
+		 WHERE name = $1
+		 ORDER BY created_at DESC, id DESC`,
 		officialapp.RuntimeReleaseName,
 	)
 	if err != nil {
@@ -134,12 +168,28 @@ func (s *Service) loadOfficialReleases(ctx context.Context) (map[string]existing
 	byVersion := make(map[string]existingOfficialRelease)
 	knownDigests := make(map[string]string)
 	for rows.Next() {
-		var idVal, ver, artDigest, statusVal string
-		if err := rows.Scan(&idVal, &ver, &artDigest, &statusVal); err != nil {
+		var idVal, ver, artDigest, statusVal, receiptID string
+		var contractRaw []byte
+		if err := rows.Scan(&idVal, &ver, &artDigest, &statusVal, &receiptID, &contractRaw); err != nil {
 			return nil, nil, dbError(err)
 		}
-		byVersion[ver] = existingOfficialRelease{ID: idVal, Digest: artDigest, Status: statusVal}
-		knownDigests[ver] = artDigest
+		if _, hasDigest := knownDigests[ver]; !hasDigest && artDigest != "" {
+			knownDigests[ver] = artDigest
+		}
+		if statusVal != "approved" {
+			continue
+		}
+		contract := &api.RuntimePublisherContract{}
+		if err := publicjson.Unmarshal(contractRaw, contract); err != nil {
+			contract = nil
+		}
+		byVersion[ver] = existingOfficialRelease{
+			ID:                 idVal,
+			Digest:             artDigest,
+			Status:             statusVal,
+			AdmissionReceiptID: receiptID,
+			Contract:           contract,
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, dbError(err)
@@ -147,7 +197,42 @@ func (s *Service) loadOfficialReleases(ctx context.Context) (map[string]existing
 	return byVersion, knownDigests, nil
 }
 
+type officialReleaseQueryer interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
 func (s *Service) admitOfficialRelease(ctx context.Context, publisherNamespaceID, repo string, rel officialapp.Release) (string, bool, error) {
+	return s.admitOfficialReleaseWith(ctx, s.DB, publisherNamespaceID, repo, rel)
+}
+
+func (s *Service) supersedeOfficialRelease(ctx context.Context, publisherNamespaceID, repo, supersededID string, rel officialapp.Release) (string, bool, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", false, dbError(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('official_runtime_sync:' || $1, 0))`, rel.Version); err != nil {
+		return "", false, dbError(err)
+	}
+	if _, err := tx.ExecContext(
+		ctx,
+		`UPDATE runtime_control.runtime_releases SET status = 'deprecated', updated_at = now() WHERE id = $1 AND status = 'approved'`,
+		supersededID,
+	); err != nil {
+		return "", false, dbError(err)
+	}
+	insertedID, inserted, err := s.admitOfficialReleaseWith(ctx, tx, publisherNamespaceID, repo, rel)
+	if err != nil {
+		return "", false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", false, dbError(err)
+	}
+	return insertedID, inserted, nil
+}
+
+func (s *Service) admitOfficialReleaseWith(ctx context.Context, q officialReleaseQueryer, publisherNamespaceID, repo string, rel officialapp.Release) (string, bool, error) {
 	contract := officialapp.BuildRuntimePublisherContract(publisherNamespaceID, rel.Version, rel.ImageRepository, rel.ImageDigest)
 	raw, err := publicjson.Marshal(contract)
 	if err != nil {
@@ -168,9 +253,9 @@ func (s *Service) admitOfficialRelease(ctx context.Context, publisherNamespaceID
 	now := time.Now().UTC()
 
 	var insertedID string
-	err = s.DB.QueryRowContext(
+	err = q.QueryRowContext(
 		ctx,
-		`INSERT INTO runtime_control.runtime_releases(id,name,version_label,artifact_repository,artifact_digest,approved_by,runtime_abi_version,package_format_versions,admission_receipt_id,publisher_namespace_id,publisher_contract_digest,publisher_contract,publisher_contract_object_ref,created_at) VALUES($1,$2,$3,$4,$5,'official-release-sync',$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (name, version_label) DO NOTHING RETURNING id`,
+		`INSERT INTO runtime_control.runtime_releases(id,name,version_label,artifact_repository,artifact_digest,approved_by,runtime_abi_version,package_format_versions,admission_receipt_id,publisher_namespace_id,publisher_contract_digest,publisher_contract,publisher_contract_object_ref,created_at) VALUES($1,$2,$3,$4,$5,'official-release-sync',$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (name, version_label) WHERE status = 'approved' DO NOTHING RETURNING id`,
 		releaseID,
 		officialapp.RuntimeReleaseName,
 		rel.Version,
@@ -193,9 +278,9 @@ func (s *Service) admitOfficialRelease(ctx context.Context, publisherNamespaceID
 	}
 
 	var existingID string
-	if err := s.DB.QueryRowContext(
+	if err := q.QueryRowContext(
 		ctx,
-		`SELECT id FROM runtime_control.runtime_releases WHERE name = $1 AND version_label = $2`,
+		`SELECT id FROM runtime_control.runtime_releases WHERE name = $1 AND version_label = $2 AND status = 'approved'`,
 		officialapp.RuntimeReleaseName,
 		rel.Version,
 	).Scan(&existingID); err != nil {

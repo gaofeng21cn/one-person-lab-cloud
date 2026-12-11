@@ -152,4 +152,12 @@ func TestBuildRuntimePublisherContractValidatesAgainstSchema(t *testing.T) {
 	if err := schema.Validate(payload); err != nil {
 		t.Fatalf("generated contract failed schema validation: %v\nJSON:\n%s", err, string(encoded))
 	}
+	if !HasCloudWebUIAuthEntrypoint(contract) {
+		t.Fatalf("expected generated official contract to enable cloud WebUI password auth, got entrypoint=%v", contract.GetApplicationRevisionTemplate().GetEntrypoint())
+	}
+	legacy := BuildRuntimePublisherContract(OfficialPublisherNamespaceID, "1.0.2", DefaultImageRepository, digest)
+	legacy.ApplicationRevisionTemplate.Entrypoint = []string{"/usr/local/bin/opl-webui-entrypoint"}
+	if HasCloudWebUIAuthEntrypoint(legacy) {
+		t.Fatal("expected bare /usr/local/bin/opl-webui-entrypoint contract to fail cloud auth entrypoint check")
+	}
 }

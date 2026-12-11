@@ -88,6 +88,36 @@ func (s *Server) handleAdminSyncOfficialRuntimes(w http.ResponseWriter, r *http.
 	activeVersions := make([]string, 0, len(releases))
 	for _, rel := range releases {
 		existing, ok := existingByVersion[rel.Version]
+		if ok && strings.HasPrefix(existing.GetAdmissionReceiptId(), "official-github-release:") &&
+			!officialapp.HasCloudWebUIAuthEntrypoint(existing.GetPublisherContract()) {
+			depCall, depCtx, authErr := s.authorizeOperatorOwner(
+				ctx,
+				caller,
+				owneridentity.RuntimeControl,
+				api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_SETRUNTIMEVERSIONSTATUS,
+				&api.AuthorizationResource{
+					Kind: api.AuthorizationResourceKind_AUTHORIZATION_RESOURCE_KIND_CATALOG,
+					Id:   proto.String(existing.GetId()),
+				},
+			)
+			if authErr != nil {
+				writePublisherIdentityError(w, r, authErr)
+				return
+			}
+			depCall.IdempotencyKey = "official-app-deprecate:" + existing.GetId() + ":cloud-auth"
+			if _, depErr := s.runtimeControl.SetRuntimeVersionStatus(depCtx, &api.SetRuntimeVersionStatusRpcRequest{
+				Context:   depCall,
+				VersionId: existing.GetId(),
+				Body: &api.CatalogStatusRequest{
+					Status: api.CatalogStatusRequestStatusEnum_CATALOG_STATUS_REQUEST_STATUS_ENUM_DEPRECATED,
+					Reason: "superseded by cloud-auth runtime publisher contract",
+				},
+			}); depErr != nil {
+				writeOwnerCallFailure(w, r, depErr)
+				return
+			}
+			ok = false
+		}
 		if !ok {
 			regCall, regCtx, authErr := s.authorizeOperatorOwner(
 				ctx,
@@ -100,7 +130,7 @@ func (s *Server) handleAdminSyncOfficialRuntimes(w http.ResponseWriter, r *http.
 				writePublisherIdentityError(w, r, authErr)
 				return
 			}
-			regCall.IdempotencyKey = "official-app-sync:" + rel.Version + ":" + rel.ImageDigest
+			regCall.IdempotencyKey = "official-app-sync:" + rel.Version + ":" + rel.ImageDigest + ":cloud-auth"
 			contract := officialapp.BuildRuntimePublisherContract(publisherID, rel.Version, rel.ImageRepository, rel.ImageDigest)
 			admitted, regErr := s.runtimeControl.RegisterRuntimeVersion(regCtx, &api.RegisterRuntimeVersionRpcRequest{
 				Context: regCall,
@@ -313,9 +343,11 @@ func (s *Server) listExistingOfficialRuntimesViaRPC(ctx context.Context, caller 
 			if item.GetName() != officialapp.RuntimeReleaseName {
 				continue
 			}
-			byVersion[item.GetVersionLabel()] = item
-			if item.GetArtifactDigest() != "" {
+			if _, hasDigest := knownDigests[item.GetVersionLabel()]; !hasDigest && item.GetArtifactDigest() != "" {
 				knownDigests[item.GetVersionLabel()] = item.GetArtifactDigest()
+			}
+			if item.GetStatus() == api.RuntimeVersionStatusEnum_RUNTIME_VERSION_STATUS_ENUM_APPROVED {
+				byVersion[item.GetVersionLabel()] = item
 			}
 		}
 		next := page.GetNextCursor()

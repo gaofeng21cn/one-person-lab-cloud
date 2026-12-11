@@ -49,7 +49,8 @@ function storageDescription(source: WorkspaceSubscriptionPlans["storage"], id?: 
 }
 
 export function WorkspaceSubscriptionPanel({ session, workspace, layout = "detail", plans, onWorkspaceChanged }: Props) {
-  const read = useWorkspaceSubscription(session, workspace.id);
+  const isDeletedWorkspace = workspace.state === "deleted";
+  const read = useWorkspaceSubscription(session, workspace.id, !isDeletedWorkspace);
   const ownPlans = useWorkspaceSubscriptionPlans(session, plans === undefined);
   const catalog = plans ?? ownPlans;
   const renewal = useWorkspaceManualRenewal({
@@ -158,7 +159,7 @@ export function WorkspaceSubscriptionPanel({ session, workspace, layout = "detai
   if (read.status === "loading") content = <div className="source-loading" role="status"><span className="spinner" />正在读取订阅…</div>;
   else if (read.status === "unauthenticated") content = <p role="status">请先登录后查看订阅。</p>;
   else if (read.status === "forbidden") content = <p role="status">仅租户所有者或管理员可查看订阅与费用。</p>;
-  else if (read.status === "absent") content = <p role="status">暂无订阅记录。</p>;
+  else if (read.status === "absent") content = <p role="status">{isDeletedWorkspace ? "工作空间已删除，无活跃订阅记录。" : "暂无订阅记录。"}</p>;
   else if (read.status === "unavailable") content = <Alert actions={<Button onClick={read.refresh} size="sm" variant="outline">重试读取订阅</Button>} color="danger" description="订阅暂不可用，请重试。" title="订阅暂不可用" />;
   else if (read.status === "available") {
     const subscription = read.subscription;
@@ -271,8 +272,8 @@ export function WorkspaceSubscriptionPanel({ session, workspace, layout = "detai
     </>;
   }
   return <section aria-label="工作空间订阅" className={layout === "detail" ? "panel workspace-subscription-panel" : "workspace-subscription-panel"}>
-    {layout === "detail" ? <div className="panel-title"><h2>订阅与费用</h2>{read.status !== "forbidden" && read.status !== "unauthenticated" ? <Button onClick={read.refresh} size="sm" variant="outline">刷新订阅</Button> : null}</div> : null}
+    {layout === "detail" ? <div className="panel-title"><h2>订阅与费用</h2>{!isDeletedWorkspace && read.status !== "forbidden" && read.status !== "unauthenticated" ? <Button onClick={read.refresh} size="sm" variant="outline">刷新订阅</Button> : null}</div> : null}
     {content}
-    {layout === "billing" && (read.status === "available" || read.status === "absent") ? <div className="workspace-actions"><Button onClick={read.refresh} size="sm" variant="outline">刷新订阅</Button></div> : null}
+    {layout === "billing" && !isDeletedWorkspace && (read.status === "available" || read.status === "absent") ? <div className="workspace-actions"><Button onClick={read.refresh} size="sm" variant="outline">刷新订阅</Button></div> : null}
   </section>;
 }

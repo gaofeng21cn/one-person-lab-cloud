@@ -26,6 +26,8 @@ function launchInterruptionText(value: string): string {
     case "brief_runtime_restart":
     case "restart_required":
       return resizeInterruptionText(value);
+    case "none_before_execution":
+      return "当前未触发变更中断，可执行开通。";
     case "none_before_period_update":
       return "周期更新前不影响当前运行。";
     case "resume_from_suspended":
@@ -33,6 +35,43 @@ function launchInterruptionText(value: string): string {
     default:
       return value;
   }
+}
+
+function presentQuoteLineDescription(kind: string | undefined, description: string | undefined): string {
+  const raw = description ?? "";
+  const normalized = raw.trim().toLowerCase();
+  switch (normalized) {
+    case "compute monthly":
+      return "计算资源（按月）";
+    case "storage monthly":
+      return "存储资源（按月）";
+    case "product monthly":
+      return "应用与服务（按月）";
+    case "compute ceiling period":
+      return "计算封顶周期费用";
+    case "storage ceiling period":
+      return "存储封顶周期费用";
+    case "product ceiling period":
+      return "应用与服务封顶周期费用";
+    case "upgrade prorated supplement":
+      return "升级差额补缴";
+    default:
+      if (normalized.endsWith(" ceiling period")) {
+        if (kind === "compute") return "计算封顶周期费用";
+        if (kind === "storage") return "存储封顶周期费用";
+        if (kind === "product") return "应用与服务封顶周期费用";
+      }
+      return raw;
+  }
+}
+
+function presentPolicyTerms(terms: string | undefined): string {
+  const raw = terms ?? "";
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "data destroyed after confirmed deletion" || normalized === "data destroyed after confirmed deletion.") {
+    return "确认删除后销毁工作空间数据。";
+  }
+  return raw;
 }
 
 function WorkspaceLaunchSteps({ current }: { current: "configure" | "confirm" | "operation" }) {
@@ -148,13 +187,14 @@ function AgentLaunchPage({
             <dl className="launch-confirm-list">
               <div><dt>{isDefaultApp ? "应用版本" : "智能体版本"}</dt><dd>{isDefaultApp ? (release?.versionLabel || release?.name || release?.id) : (version?.versionLabel || version?.id)}</dd></div>
               <div><dt>工作空间套餐</dt><dd>{compute?.name}</dd></div>
+              {compute?.region ? <div><dt>部署地域</dt><dd><code>{compute.region}</code></dd></div> : null}
               <div><dt>包含存储</dt><dd>{offer ? `${offer.storageCapacityGiB} GiB` : "待核对"}</dd></div>
               <div><dt>模型</dt><dd>{isDefaultApp ? "应用内置配置" : quote.modelSelections.map((selection) => `${selection.slot}: ${modelFor(selection.modelId)}`).join("、") || "无需配置"}</dd></div>
               <div><dt>计费周期</dt><dd>{quote.periodDays ? `${quote.periodDays} 天封顶（${formatDate(quote.periodStart)} 至 ${formatDate(quote.periodEnd)}）` : `${formatDate(quote.periodStart)} 至 ${formatDate(quote.periodEnd)}`}</dd></div>
               {quote.dailyUSDMicros ? <div><dt>日封顶单价</dt><dd>{formatDailyUsdPrice(quote.dailyUSDMicros)}</dd></div> : null}
               <div><dt>报价有效至</dt><dd>{formatDate(quote.expiresAt, true)}</dd></div>
             </dl>
-            <div className="workspace-launch-terms"><p>{quote.refundTerms}</p><p>{quote.retentionTerms}</p>{quote.expectedInterruption ? <p>{launchInterruptionText(quote.expectedInterruption)}</p> : null}</div>
+            <div className="workspace-launch-terms"><p>{presentPolicyTerms(quote.refundTerms)}</p><p>{presentPolicyTerms(quote.retentionTerms)}</p>{quote.expectedInterruption ? <p>{launchInterruptionText(quote.expectedInterruption)}</p> : null}</div>
             {controller.agentPayerWallet && BigInt(controller.agentPayerWallet.balanceUSDMicros) < BigInt(quote.totalUSDMicros) ? <Alert color="warning" title="可用余额不足" description="当前可用余额不足以支付本次费用，请联系管理员充值后重新获取报价。" /> : null}
             <div className="launch-confirm-check"><Checkbox checked={controller.agentConfirmed} label="我确认以上配置、费用与数据政策，同意开通工作空间。" onChange={controller.setAgentConfirmed} /></div>
             <footer><Button onClick={() => { controller.setLaunchStep("configure"); controller.setAgentConfirmed(false); }} variant="outline">返回修改</Button></footer>
@@ -162,7 +202,7 @@ function AgentLaunchPage({
           <aside className="workspace-order-summary">
             <header><span>本次应付</span><strong>{formatUsdMicros(quote.totalUSDMicros)}</strong></header>
             <dl className="workspace-order-summary__facts">
-              {quote.lineItems.map((item) => <div key={`${item.kind}:${item.description}`}><dt>{item.description}</dt><dd>{formatUsdMicros(item.amountUSDMicros)}</dd></div>)}
+              {quote.lineItems.map((item) => <div key={`${item.kind}:${item.description}`}><dt>{presentQuoteLineDescription(item.kind, item.description)}</dt><dd>{formatUsdMicros(item.amountUSDMicros)}</dd></div>)}
               <div><dt>当前可用余额</dt><dd>{controller.agentPayerWallet ? formatUsdMicros(controller.agentPayerWallet.balanceUSDMicros) : "暂不可用"}</dd></div>
             </dl>
             <div className="workspace-order-summary__action"><Button busy={controller.agentBusy} color="primary" disabled={!controller.agentConfirmed || !controller.agentPayerWallet || BigInt(controller.agentPayerWallet.balanceUSDMicros) < BigInt(quote.totalUSDMicros)} onClick={() => void controller.submitAgentLaunch()}>确认并开通工作空间</Button></div>
@@ -273,7 +313,7 @@ function AgentLaunchPage({
           </section>
           <aside className="workspace-order-summary">
             <header><strong>{isDefaultApp ? (release?.name || "OPL App") : (version?.versionLabel || "未选择智能体")}</strong>{isDefaultApp && release?.versionLabel ? <span>版本 {release.versionLabel}</span> : null}</header>
-            <dl className="workspace-order-summary__facts"><div><dt>套餐</dt><dd>{compute?.name || "未选择"}</dd></div><div><dt>包含存储</dt><dd>{offer ? `${offer.storageCapacityGiB} GiB` : "未选择"}</dd></div>{isServerlessOffer && offer?.dailyUSDMicros ? <div><dt>日封顶单价</dt><dd>{formatDailyUsdPrice(offer.dailyUSDMicros)}</dd></div> : null}<div><dt>{isServerlessOffer ? `${effectivePeriodDays ?? 30} 天封顶合计` : "每月合计"}</dt><dd>{offerTotalMicros ? formatUsdMicros(offerTotalMicros) : "未选择"}</dd></div><div><dt>可用余额</dt><dd>{controller.agentPayerWallet ? formatUsdMicros(controller.agentPayerWallet.balanceUSDMicros) : controller.agentReadLoading.wallet ? "读取中" : "暂不可用"}</dd></div></dl>
+            <dl className="workspace-order-summary__facts"><div><dt>套餐</dt><dd>{compute?.name || "未选择"}</dd></div>{compute?.region ? <div><dt>部署地域</dt><dd><code>{compute.region}</code></dd></div> : null}<div><dt>包含存储</dt><dd>{offer ? `${offer.storageCapacityGiB} GiB` : "未选择"}</dd></div>{isServerlessOffer && offer?.dailyUSDMicros ? <div><dt>日封顶单价</dt><dd>{formatDailyUsdPrice(offer.dailyUSDMicros)}</dd></div> : null}<div><dt>{isServerlessOffer ? `${effectivePeriodDays ?? 30} 天封顶合计` : "每月合计"}</dt><dd>{offerTotalMicros ? formatUsdMicros(offerTotalMicros) : "未选择"}</dd></div><div><dt>可用余额</dt><dd>{controller.agentPayerWallet ? formatUsdMicros(controller.agentPayerWallet.balanceUSDMicros) : controller.agentReadLoading.wallet ? "读取中" : "暂不可用"}</dd></div></dl>
             {controller.agentReadErrors.wallet ? <p className="workspace-launch-note" role="status">可用余额暂不可用，请刷新后重试。</p> : null}
             {controller.agentPayerWallet && offerTotalMicros && BigInt(controller.agentPayerWallet.balanceUSDMicros) < BigInt(offerTotalMicros) ? (
               <Alert color="info" description="你仍可先查看精确报价，确认下单前请联系管理员充值。" title={isServerlessOffer ? "当前可用余额低于所选套餐封顶费用" : "当前可用余额低于所选套餐月费"} />

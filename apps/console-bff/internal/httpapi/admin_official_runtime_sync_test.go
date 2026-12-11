@@ -90,6 +90,7 @@ type officialSyncRuntimeStub struct {
 	api.RuntimeControlProductServiceClient
 	items       []*api.RuntimeVersion
 	registered  []*api.RegisterRuntimeVersionRpcRequest
+	deprecated  []*api.SetRuntimeVersionStatusRpcRequest
 	policy      *api.BuildRuntimePolicy
 	policySets  []*api.SetBuildRuntimePolicyRpcRequest
 }
@@ -100,8 +101,15 @@ func (r *officialSyncRuntimeStub) ListRuntimeVersions(_ context.Context, _ *api.
 
 func (r *officialSyncRuntimeStub) RegisterRuntimeVersion(_ context.Context, req *api.RegisterRuntimeVersionRpcRequest, _ ...grpc.CallOption) (*api.RuntimeVersion, error) {
 	r.registered = append(r.registered, req)
+	runtimeID := "runtime_" + req.GetBody().GetVersionLabel()
+	for _, existing := range r.items {
+		if existing.GetId() == runtimeID {
+			runtimeID = runtimeID + "_superseded"
+			break
+		}
+	}
 	v := &api.RuntimeVersion{
-		Id:                   "runtime_" + req.GetBody().GetVersionLabel(),
+		Id:                   runtimeID,
 		Name:                 req.GetBody().GetName(),
 		VersionLabel:         req.GetBody().GetVersionLabel(),
 		ArtifactDigest:       req.GetBody().GetPublisherContract().GetImage().GetDigest(),
@@ -114,6 +122,19 @@ func (r *officialSyncRuntimeStub) RegisterRuntimeVersion(_ context.Context, req 
 	}
 	r.items = append(r.items, v)
 	return v, nil
+}
+
+func (r *officialSyncRuntimeStub) SetRuntimeVersionStatus(_ context.Context, req *api.SetRuntimeVersionStatusRpcRequest, _ ...grpc.CallOption) (*api.RuntimeVersion, error) {
+	r.deprecated = append(r.deprecated, req)
+	for _, item := range r.items {
+		if item.GetId() == req.GetVersionId() {
+			if req.GetBody().GetStatus() == api.CatalogStatusRequestStatusEnum_CATALOG_STATUS_REQUEST_STATUS_ENUM_DEPRECATED {
+				item.Status = api.RuntimeVersionStatusEnum_RUNTIME_VERSION_STATUS_ENUM_DEPRECATED
+			}
+			return item, nil
+		}
+	}
+	return nil, status.Error(codes.NotFound, "runtime version not found")
 }
 
 func (r *officialSyncRuntimeStub) GetBuildRuntimePolicy(_ context.Context, _ *api.GetBuildRuntimePolicyRpcRequest, _ ...grpc.CallOption) (*api.BuildRuntimePolicy, error) {
@@ -255,5 +276,103 @@ func TestAdminSyncOfficialRuntimesCreatesPublisherRegistersVersionsAndPromotesLa
 	}
 	if capStub.created != 1 || len(rtStub.registered) != 2 || len(rtStub.policySets) != 1 {
 		t.Fatalf("second sync was not idempotent: ns=%d reg=%d policy=%d", capStub.created, len(rtStub.registered), len(rtStub.policySets))
+	}
+}
+
+func TestAdminSyncOfficialRuntimesSupersedesLegacyEntrypointWithoutMutatingHistory(t *testing.T) {
+	digest103 := "sha256:" + strings.Repeat("d", 64)
+	githubServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode([]map[string]any{
+			{"tag_name": "v1.0.3", "draft": false, "prerelease": false, "published_at": "2026-12-11T00:00:00Z"},
+		})
+	}))
+	defer githubServer.Close()
+
+	ghcrCalls := 0
+	ghcrServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ghcrCalls++
+		http.NotFound(w, r)
+	}))
+	defer ghcrServer.Close()
+
+	brokenContract := officialapp.BuildRuntimePublisherContract(
+		officialapp.OfficialPublisherNamespaceID,
+		"1.0.3",
+		officialapp.DefaultImageRepository,
+		digest103,
+	)
+	brokenContract.ApplicationRevisionTemplate.Entrypoint = []string{"/usr/local/bin/opl-webui-entrypoint"}
+	legacyVersion := &api.RuntimeVersion{
+		Id:                   "runtime_1.0.3",
+		Name:                 officialapp.RuntimeReleaseName,
+		VersionLabel:         "1.0.3",
+		ArtifactDigest:       digest103,
+		Status:               api.RuntimeVersionStatusEnum_RUNTIME_VERSION_STATUS_ENUM_APPROVED,
+		AdmissionReceiptId:   "official-github-release:gaofeng21cn/one-person-lab-app@v1.0.3",
+		PublisherNamespaceId: officialapp.OfficialPublisherNamespaceID,
+		PublisherContract:    brokenContract,
+	}
+
+	rtStub := &officialSyncRuntimeStub{
+		items: []*api.RuntimeVersion{legacyVersion},
+		policy: &api.BuildRuntimePolicy{
+			Id:                    "policy-103",
+			RuntimeVersionId:      "runtime_1.0.3",
+			DefaultWebuiVersionId: proto.String("webui-keep"),
+			PolicyVersion:         "policy-v1",
+		},
+	}
+	server := &Server{
+		identity: &officialSyncIdentity{},
+		capability: &officialSyncCapabilityStub{
+			namespaces: []*api.PublisherNamespace{{
+				Id:               officialapp.OfficialPublisherNamespaceID,
+				Name:             officialapp.OfficialPublisherName,
+				RegistryId:       "ghcr.io",
+				RepositoryPrefix: officialapp.DefaultPublisherPrefix,
+				Status:           api.PublisherNamespaceStatusEnum_PUBLISHER_NAMESPACE_STATUS_ENUM_APPROVED,
+			}},
+		},
+		runtimeControl: rtStub,
+		officialAppClient: &officialapp.Client{
+			HTTPClient:      githubServer.Client(),
+			GitHubAPIBase:   githubServer.URL,
+			RegistryBase:    ghcrServer.URL,
+			ReleaseRepo:     officialapp.DefaultReleaseRepo,
+			ImageRepository: officialapp.DefaultImageRepository,
+		},
+	}
+	handler := server.Handler()
+
+	req := adminSessionRequest(http.MethodPost, "/api/v2/admin/catalog/runtime-versions/sync-official")
+	prepareAdminWrite(req, "")
+	req.Header.Del("Content-Type")
+	resp := httptest.NewRecorder()
+	handler.ServeHTTP(resp, req)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if ghcrCalls != 0 {
+		t.Fatalf("expected cached digest reuse, got %d GHCR calls", ghcrCalls)
+	}
+	if len(rtStub.deprecated) != 1 || rtStub.deprecated[0].GetVersionId() != "runtime_1.0.3" ||
+		legacyVersion.Status != api.RuntimeVersionStatusEnum_RUNTIME_VERSION_STATUS_ENUM_DEPRECATED {
+		t.Fatalf("expected legacy runtime_1.0.3 deprecated, got %+v status=%v", rtStub.deprecated, legacyVersion.Status)
+	}
+	if len(rtStub.registered) != 1 || !officialapp.HasCloudWebUIAuthEntrypoint(rtStub.registered[0].GetBody().GetPublisherContract()) {
+		t.Fatalf("expected replacement registered with cloud-auth entrypoint, got %+v", rtStub.registered)
+	}
+	if len(rtStub.policySets) != 1 || rtStub.policySets[0].GetBody().GetRuntimeVersionId() != "runtime_1.0.3_superseded" ||
+		rtStub.policySets[0].GetBody().GetDefaultWebuiVersionId() != "webui-keep" {
+		t.Fatalf("expected default policy promoted to replacement preserving webui, got %+v", rtStub.policySets)
+	}
+
+	req2 := adminSessionRequest(http.MethodPost, "/api/v2/admin/catalog/runtime-versions/sync-official")
+	prepareAdminWrite(req2, "")
+	req2.Header.Del("Content-Type")
+	resp2 := httptest.NewRecorder()
+	handler.ServeHTTP(resp2, req2)
+	if resp2.Code != http.StatusOK || len(rtStub.deprecated) != 1 || len(rtStub.registered) != 1 || len(rtStub.policySets) != 1 {
+		t.Fatalf("expected second sync idempotent, status=%d dep=%d reg=%d pol=%d", resp2.Code, len(rtStub.deprecated), len(rtStub.registered), len(rtStub.policySets))
 	}
 }

@@ -834,6 +834,7 @@ a {
 
 .workspace-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
@@ -2612,6 +2613,7 @@ tbody tr:last-child td {
 
 .workspace-identity-panel .workspace-heading > div:first-child {
   display: grid;
+  flex: 1 1 240px;
   min-width: 0;
   gap: 10px;
 }
@@ -2649,9 +2651,10 @@ tbody tr:last-child td {
 
 .workspace-entry-actions {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   flex-wrap: wrap;
   justify-content: flex-end;
+  max-width: 100%;
   gap: 10px;
 }
 

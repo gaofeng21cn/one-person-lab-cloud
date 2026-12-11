@@ -199,7 +199,10 @@ func defaultAppReader() *fakeReader {
 }
 
 func TestDeliveryViewReportsDefaultAppLayersAsNotApplicable(t *testing.T) {
-	server := NewServer(defaultAppReader(), allowedIdentity())
+	reader := defaultAppReader()
+	rvID := "rv-103"
+	reader.deployments.Items[0].RuntimeVersionId = &rvID
+	server := NewServer(reader, allowedIdentity())
 	request := sessionRequest(http.MethodGet, "/api/v2/delivery/ws-1")
 	response := httptest.NewRecorder()
 	server.Handler().ServeHTTP(response, request)
@@ -213,7 +216,7 @@ func TestDeliveryViewReportsDefaultAppLayersAsNotApplicable(t *testing.T) {
 	}
 	// The default App keeps real Workspace and Serve facts and reports the two
 	// layers it does not have as not applicable, attributed to their owners.
-	if view.Serve.Owner != "serve" || view.Serve.Details["accessUrl"] != "https://agent.example.test" {
+	if view.Serve.Owner != "serve" || view.Serve.Details["accessUrl"] != "https://agent.example.test" || view.Serve.Details["runtimeVersionId"] != "rv-103" {
 		t.Fatalf("default App must still compose the Serve access fact: %+v", view.Serve)
 	}
 	if view.Capability.Owner != "capability" || view.Capability.State != "not_applicable" {
