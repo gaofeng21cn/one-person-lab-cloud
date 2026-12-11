@@ -2042,3 +2042,43 @@ test("Cloud team financial receipts show original amounts and reject late naviga
     await demo.close();
   }
 });
+
+test("cancelled or failed recovered launch operation lets customer reconfigure a new workspace", { timeout: 60_000 }, async () => {
+  const demo = await startCloudConsoleDemo();
+  const browser = await launchBrowser({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: viewports[0] });
+    await page.route("**/api/v2/**", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/v2/auth/session") return route.fulfill({ json: { actorId: "user-customer", tenantId: "acct-1", displayName: "Customer", permissions: [], csrfToken: "fixture-csrf", expiresAt: "2099-01-01T00:00:00Z" } });
+      if (path === "/api/v2/runtime/features") return route.fulfill({ json: { features: {}, entries: [] } });
+      if (path === "/api/v2/capability-versions") return route.fulfill({ json: { items: [] } });
+      if (path === "/api/v2/catalog/runtime-versions") return route.fulfill({ json: { items: [{ id: "runtime-1", name: "Default App", versionLabel: "1.0.3", artifactDigest: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", status: "approved", defaultForNewBuilds: true }] } });
+      if (path === "/api/v2/catalog/compute-plans") return route.fulfill({ json: { items: [{ id: "compute-air", name: "air-2c4g-30g", vcpus: 2, memoryMiB: 4096, availability: "available", billingMode: "serverless_ceiling", workspaceOffers: [{ storagePlanId: "storage-air", storageName: "air-cbs-30gi", storageCapacityGiB: 30, pricePolicyVersionId: "price-air", monthlyUSDMicros: "60000000", dailyUSDMicros: "2000000", allowedPeriodDays: [7, 30] }] } satisfies ComputePlanDTO] } });
+      if (path === "/api/v2/catalog/models") return route.fulfill({ json: { items: [] } });
+      if (path === "/api/v2/tenant/wallet") return route.fulfill({ json: { source: "gateway", status: "available", balanceUSDMicros: "100000000", currency: "USD", fetchedAt: "2026-10-01T00:00:00Z" } });
+      if (path === "/api/v2/quotes/quote-cancelled") return route.fulfill({ json: { id: "quote-cancelled", purpose: "deploy", status: "accepted", totalUSDMicros: "52580000", expiresAt: "2099-01-01T00:00:00Z", modelSelections: [], lineItems: [] } });
+      if (path === "/api/v2/operations/workspace/op-cancelled") return route.fulfill({ json: { operationId: "op-cancelled", owner: "workspace", kind: "create_workspace", resourceId: "ws-cancelled", status: "cancelled", stage: "cancellation_guard", requestId: "req", createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:01:00Z", pollAfterSeconds: 5 } });
+      return route.fulfill({ status: 404, json: { error: "unexpected_v2_route" } });
+    });
+    await loginCloudFixture(page, demo.origin);
+    await page.goto(`${demo.origin}/console/overview`, { waitUntil: "domcontentloaded" });
+    await page.evaluate(() => {
+      sessionStorage.setItem("opl-cloud:agent-workspace-operation", JSON.stringify({
+        actorId: "user-customer",
+        quoteId: "quote-cancelled",
+        input: { name: "cancelled-ws", quoteId: "quote-cancelled", renewalMode: "manual" },
+        idempotencyKey: "idem-cancelled",
+        operationId: "op-cancelled"
+      }));
+    });
+    await page.goto(`${demo.origin}/console/workspaces/new`, { waitUntil: "networkidle" });
+    await page.getByRole("heading", { name: "工作空间开通已取消", exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("button", { name: "重新配置工作空间", exact: true }).click();
+    await page.getByLabel("工作空间名称").waitFor({ state: "visible" });
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("opl-cloud:agent-workspace-operation")), null);
+  } finally {
+    await browser.close();
+    await demo.close();
+  }
+});

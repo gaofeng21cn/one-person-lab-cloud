@@ -515,7 +515,10 @@ export function useWorkspaceLaunchController({
   };
 
   const startAnotherAgentLaunch = () => {
-    if (agentOperation?.status !== "succeeded" || !agentAccess?.url) return;
+    const canReset = agentOperation?.status === "cancelled"
+      || agentOperation?.status === "failed"
+      || (agentOperation?.status === "succeeded" && Boolean(agentAccess?.url));
+    if (!canReset) return;
     sessionStorage.removeItem(agentOperationStorageKey);
     intent.current = null;
     setAgentOperation(null);
@@ -524,6 +527,7 @@ export function useWorkspaceLaunchController({
     setAgentQuote(null);
     setAgentConfirmed(false);
     setAgentPollIssue("");
+    setAgentRecoveryPending(false);
     setLaunchName("");
     setLaunchStep("configure");
   };
