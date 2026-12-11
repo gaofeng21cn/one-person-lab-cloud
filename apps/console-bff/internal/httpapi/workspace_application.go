@@ -39,10 +39,11 @@ type operatorApplicationEntryReader interface {
 // Each entry names one exact read capability and its own typed transport. The
 // two fixed callers share only composition; they do not inherit one another's authority.
 type workspaceApplicationReads struct {
-	deploymentsAction api.AuthorizationActionEnum
-	accessAction      api.AuthorizationActionEnum
-	deployments       func(context.Context, string, string, int32) (*api.DeploymentPage, error)
-	access            func(context.Context, string) (*api.WorkspaceAccess, error)
+	deploymentsAction          api.AuthorizationActionEnum
+	accessAction               api.AuthorizationActionEnum
+	deployments                func(context.Context, string, string, int32) (*api.DeploymentPage, error)
+	access                     func(context.Context, string) (*api.WorkspaceAccess, error)
+	allowUndeliveredReadRefusal bool
 }
 
 // workspaceApplication returns the composed Workspace read: the Workspace owner's
@@ -65,9 +66,11 @@ func (s *Server) composeWorkspaceApplication(ctx context.Context, caller Caller,
 	reads := workspaceApplicationReads{}
 	if serve, ok := s.reader.(applicationEntryReader); ok {
 		reads = workspaceApplicationReads{
-			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTDEPLOYMENTS,
-			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACEACCESS,
-			serve.Deployments, serve.WorkspaceAccess,
+			deploymentsAction:           api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTDEPLOYMENTS,
+			accessAction:                api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETWORKSPACEACCESS,
+			deployments:                 serve.Deployments,
+			access:                      serve.WorkspaceAccess,
+			allowUndeliveredReadRefusal: true,
 		}
 	}
 	return s.composeWorkspaceApplicationReadback(ctx, caller, workspace, reads)
@@ -77,9 +80,10 @@ func (s *Server) composeOperatorWorkspaceApplication(ctx context.Context, caller
 	reads := workspaceApplicationReads{}
 	if serve, ok := s.reader.(operatorApplicationEntryReader); ok {
 		reads = workspaceApplicationReads{
-			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORDEPLOYMENTS,
-			api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETOPERATORWORKSPACEACCESS,
-			serve.OperatorDeployments, serve.OperatorWorkspaceAccess,
+			deploymentsAction: api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_LISTOPERATORDEPLOYMENTS,
+			accessAction:      api.AuthorizationActionEnum_AUTHORIZATION_ACTION_ENUM_GETOPERATORWORKSPACEACCESS,
+			deployments:       serve.OperatorDeployments,
+			access:            serve.OperatorWorkspaceAccess,
 		}
 	}
 	return s.composeWorkspaceApplicationReadback(ctx, caller, workspace, reads)
@@ -122,6 +126,11 @@ func (s *Server) composeWorkspaceApplicationReadback(ctx context.Context, caller
 	}
 	page, err := reads.deployments(ctx, workspaceID, "", 1)
 	if err != nil {
+		if reads.allowUndeliveredReadRefusal && isServeUndeliveredWorkspaceRefusal(err) {
+			workspace.ApplicationAvailability = api.WorkspaceApplicationAvailabilityEnum_WORKSPACE_APPLICATION_AVAILABILITY_ENUM_UNAVAILABLE
+			workspace.AccessUrl = nil
+			return workspace, nil
+		}
 		if status.Code(err) == codes.PermissionDenied || status.Code(err) == codes.Unauthenticated {
 			return nil, err
 		}
@@ -192,6 +201,16 @@ func (s *Server) composeWorkspaceApplicationReadback(ctx context.Context, caller
 		workspace.ApplicationAvailability = api.WorkspaceApplicationAvailabilityEnum_WORKSPACE_APPLICATION_AVAILABILITY_ENUM_UNKNOWN
 	}
 	return workspace, nil
+}
+
+// isServeUndeliveredWorkspaceRefusal reports Serve's anti-enumeration denial
+// when Serve has no delivery records for an opaque Workspace id yet. On the
+// customer composed readback, Workspace.GetWorkspace has already confirmed
+// ownership and CloudIdentity has already authorized LISTDEPLOYMENTS, so an
+// undelivered Workspace has unavailable application readiness rather than 403.
+func isServeUndeliveredWorkspaceRefusal(err error) bool {
+	return status.Code(err) == codes.PermissionDenied &&
+		strings.EqualFold(strings.TrimSpace(status.Convert(err).Message()), "workspace belongs to another tenant")
 }
 
 // applicationAccessUnavailable reports Serve's own typed refusal that the current

@@ -148,7 +148,7 @@ func (s *Service) createDeployQuote(ctx context.Context, r *api.CreateQuoteRpcRe
 		if err != nil {
 			return err
 		}
-		if err := assertAvailablePlanPair(ctx, tx, request.ComputePlanId, request.StoragePlanId, now); err != nil {
+		if err := s.assertAvailablePlanPair(ctx, tx, request.ComputePlanId, request.StoragePlanId, now); err != nil {
 			return err
 		}
 		plan, err := frozenResourcePlan(ctx, tx, request.ComputePlanId, request.StoragePlanId, request.PeriodMonths)
@@ -403,12 +403,12 @@ func deployApplicationSelection(request *api.QuoteRequest) (*api.WorkspaceApplic
 
 // Quote admission uses the same availability as the customer plan list. Hold
 // both plan rows until the offer commits so retirement cannot race admission.
-func assertAvailablePlanPair(ctx context.Context, tx *sql.Tx, computePlanID, storagePlanID string, at time.Time) error {
-	var computeStatus, storageStatus string
+func (s *Service) assertAvailablePlanPair(ctx context.Context, tx *sql.Tx, computePlanID, storagePlanID string, at time.Time) error {
+	var computeStatus, storageStatus, computeProvider, computeBilling, storageProvider, storageBilling string
 	var computeFrom, storageFrom time.Time
 	var computeUntil, storageUntil sql.NullTime
-	err := tx.QueryRowContext(ctx, `SELECT c.status,c.valid_from,c.valid_until,s.status,s.valid_from,s.valid_until FROM resource_catalog.compute_plans c JOIN resource_catalog.storage_plans s ON s.id=$2 WHERE c.id=$1 FOR SHARE OF c,s`, computePlanID, storagePlanID).
-		Scan(&computeStatus, &computeFrom, &computeUntil, &storageStatus, &storageFrom, &storageUntil)
+	err := tx.QueryRowContext(ctx, `SELECT c.status,c.valid_from,c.valid_until,c.provider,c.billing_mode,s.status,s.valid_from,s.valid_until,s.provider,s.billing_mode FROM resource_catalog.compute_plans c JOIN resource_catalog.storage_plans s ON s.id=$2 WHERE c.id=$1 FOR SHARE OF c,s`, computePlanID, storagePlanID).
+		Scan(&computeStatus, &computeFrom, &computeUntil, &computeProvider, &computeBilling, &storageStatus, &storageFrom, &storageUntil, &storageProvider, &storageBilling)
 	if err != nil {
 		return dbError(err)
 	}
@@ -422,6 +422,10 @@ func assertAvailablePlanPair(ctx context.Context, tx *sql.Tx, computePlanID, sto
 	}
 	if compute != "available" || storage != "available" {
 		return status.Error(codes.FailedPrecondition, "both plans in a quote must be available at pricing time")
+	}
+	if computeProvider != s.Profile.Provider || computeBilling != s.Profile.BillingMode ||
+		storageProvider != s.Profile.Provider || storageBilling != s.Profile.BillingMode {
+		return status.Error(codes.FailedPrecondition, "both plans in a quote must match the active instance provider and billing mode")
 	}
 	return nil
 }

@@ -416,6 +416,18 @@ test("PublicHome and split LoginPage enforce generic OPL Cloud UX, accessibility
       assert.equal(await password.getAttribute("type"), "password");
       assert.equal(await password.getAttribute("autocomplete"), "current-password");
       assert.equal(await page.getByLabel("保持登录（30 天）").isChecked(), true);
+      const rememberBox = await page.getByLabel("保持登录（30 天）").evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return {
+          width: rect.width,
+          height: rect.height,
+          borderTopWidth: parseFloat(style.borderTopWidth),
+          backgroundColor: style.backgroundColor
+        };
+      });
+      assert.ok(rememberBox.width >= 14 && rememberBox.height >= 14, `remember checkbox box should be visible: ${JSON.stringify(rememberBox)}`);
+      assert.ok(rememberBox.borderTopWidth > 0 && rememberBox.backgroundColor !== "rgba(0, 0, 0, 0)", `remember checkbox must render visible fill/border: ${JSON.stringify(rememberBox)}`);
 
       await password.fill("secret-pass");
       await page.getByRole("button", { name: "显示明文", exact: true }).click();

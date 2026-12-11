@@ -10,6 +10,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/owneridentity"
 	"opl-cloud/services/fabric/coordination"
@@ -149,5 +150,101 @@ func TestDeletionDoesNotTreatAnUnknownCommandAsWorkspaceResourceAbsence(t *testi
 	_, err = service.DeleteResources(ctx, &api.MutateResourcesCommand{Context: &call, WorkspaceId: request.WorkspaceId, OriginalProvisionIdempotencyKey: "unrelated-original"})
 	if status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("existing resources were relabelled absent under another original key: %v", err)
+	}
+}
+
+type providerNamedFixture struct {
+	localFixture
+	provider string
+}
+
+func (p *providerNamedFixture) Provider() string { return p.provider }
+
+func TestDeletionClosesNeverDispatchedMismatchedProviderSet(t *testing.T) {
+	db := database(t)
+	request := command("legacy-never-dispatched")
+	request.Plan.Provider = "tencent-tke"
+	request.Plan.BillingMode = "PREPAID_MONTHLY"
+	request.Plan.Region = "ap-guangzhou"
+	request.Plan.ProviderCapabilityVersion = "provider/v1"
+	request.QuoteAcceptance.ResourcePlan = proto.Clone(request.Plan).(*api.ResourcePlanSnapshot)
+
+	service, err := coordination.New(db, ownerservice.NewAuthorizer(ownerservice.OwnerFabric, &identity{}).Authorize, &closeoutCatalog{accepted: request.QuoteAcceptance})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.Dispatcher = &providerNamedFixture{provider: "tencent-tke-serverless"}
+
+	ctx := ownerservice.WithPeerOwner(t.Context(), owneridentity.Workspace.Service())
+	original, err := service.EnsureResources(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if original.GetStatus() != api.OperationStatusEnum_OPERATION_STATUS_ENUM_AWAITING_CONFIRMATION {
+		t.Fatalf("unexpected status before deletion: %v", original)
+	}
+
+	delCall := *request.Context
+	delCall.IdempotencyKey = "delete-never-dispatched-legacy"
+	deleted, err := service.DeleteResources(ctx, &api.MutateResourcesCommand{
+		Context:     &delCall,
+		WorkspaceId: request.WorkspaceId,
+		ResourceSetId: original.ResourceId,
+	})
+	if err != nil || deleted.GetStatus() != api.OperationStatusEnum_OPERATION_STATUS_ENUM_SUCCEEDED {
+		t.Fatalf("never-dispatched mismatched-provider set did not close out: %v %v", deleted, err)
+	}
+	read, err := service.ReadResources(ctx, &api.ResourceReadbackRequest{
+		Context:       &delCall,
+		ResourceSetId: original.ResourceId,
+	})
+	if err != nil || read.GetOutcome() != api.Observation_OBSERVATION_CONFIRMED || !read.GetAbsenceConfirmed() {
+		t.Fatalf("readback did not confirm absence: %v %v", read, err)
+	}
+	if _, err = service.EnsureResources(ctx, request); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("late provision crossed absence fence: %v", err)
+	}
+}
+
+func TestDeletionRefusesFabricatingAbsenceForDispatchedMismatchedProviderSet(t *testing.T) {
+	db := database(t)
+	request := command("legacy-dispatched")
+	request.Plan.Provider = "tencent-tke"
+	request.Plan.BillingMode = "PREPAID_MONTHLY"
+	request.Plan.Region = "ap-guangzhou"
+	request.Plan.ProviderCapabilityVersion = "provider/v1"
+	request.QuoteAcceptance.ResourcePlan = proto.Clone(request.Plan).(*api.ResourcePlanSnapshot)
+
+	service, err := coordination.New(db, ownerservice.NewAuthorizer(ownerservice.OwnerFabric, &identity{}).Authorize, &closeoutCatalog{accepted: request.QuoteAcceptance})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.Dispatcher = &providerNamedFixture{provider: "tencent-tke-serverless"}
+
+	ctx := ownerservice.WithPeerOwner(t.Context(), owneridentity.Workspace.Service())
+	original, err := service.EnsureResources(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE fabric.resources SET provider_resource_ref='cvm-1',observation_result='confirmed',observed_at=now() WHERE resource_set_id=$1 AND kind='compute'`, original.ResourceId); err != nil {
+		t.Fatal(err)
+	}
+
+	delCall := *request.Context
+	delCall.IdempotencyKey = "delete-dispatched-legacy"
+	deleted, err := service.DeleteResources(ctx, &api.MutateResourcesCommand{
+		Context:       &delCall,
+		WorkspaceId:   request.WorkspaceId,
+		ResourceSetId: original.ResourceId,
+	})
+	if err != nil || deleted.GetStatus() == api.OperationStatusEnum_OPERATION_STATUS_ENUM_SUCCEEDED {
+		t.Fatalf("dispatched mismatched-provider set illegally succeeded without provider: %v %v", deleted, err)
+	}
+	read, err := service.ReadResources(ctx, &api.ResourceReadbackRequest{
+		Context:       &delCall,
+		ResourceSetId: original.ResourceId,
+	})
+	if err != nil || read.GetAbsenceConfirmed() {
+		t.Fatalf("dispatched mismatched-provider set falsely confirmed absence: %v %v", read, err)
 	}
 }

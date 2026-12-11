@@ -110,6 +110,12 @@ func (s *Service) EnrollGatewayAccount(ctx context.Context, r *api.EnrollGateway
 		if err := upsertAccountClassification(ctx, tx, actorID, row, reason, call.GetActorId(), true); err != nil {
 			return nil, err
 		}
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE tenant.sessions SET tenant_id=$1,updated_at=now()
+			WHERE actor_id=$2 AND tenant_id IS NULL AND revoked_at IS NULL AND id NOT LIKE 'agent:%'`,
+			tenantID, actorID); err != nil {
+			return nil, persistence(err)
+		}
 		purchase, relay, err := s.readBundleEntitlements(ctx, tx, actorID)
 		if err != nil {
 			return nil, err

@@ -352,22 +352,23 @@ func TestWorkspaceOffersExactPairsAndComputePagination(t *testing.T) {
 
 func TestWorkspaceOffersRequireAvailablePlansAndMatchingBilling(t *testing.T) {
 	for _, tc := range []struct {
-		name          string
-		computeChange string
-		storageChange string
-		want          bool
+		name           string
+		computeChange  string
+		storageChange  string
+		profileBilling string
+		want           bool
 	}{
-		{"available-local-pair", "", "", true},
-		{"retired-storage", "", "status='revoked'", false},
-		{"deprecated-storage", "", "status='deprecated'", false},
-		{"future-storage", "", "valid_from=now()+interval '1 hour'", false},
-		{"expired-storage", "", "valid_until=now()-interval '1 hour'", false},
-		{"retired-compute", "status='revoked'", "", false},
-		{"deprecated-compute", "status='deprecated'", "", false},
-		{"future-compute", "valid_from=now()+interval '1 hour'", "", false},
-		{"expired-compute", "valid_until=now()-interval '1 hour'", "", false},
-		{"mismatched-billing", "", "billing_mode='PREPAID_MONTHLY'", false},
-		{"matching-prepaid-pair", "billing_mode='PREPAID_MONTHLY'", "billing_mode='PREPAID_MONTHLY'", true},
+		{"available-local-pair", "", "", "", true},
+		{"retired-storage", "", "status='revoked'", "", false},
+		{"deprecated-storage", "", "status='deprecated'", "", false},
+		{"future-storage", "", "valid_from=now()+interval '1 hour'", "", false},
+		{"expired-storage", "", "valid_until=now()-interval '1 hour'", "", false},
+		{"retired-compute", "status='revoked'", "", "", false},
+		{"deprecated-compute", "status='deprecated'", "", "", false},
+		{"future-compute", "valid_from=now()+interval '1 hour'", "", "", false},
+		{"expired-compute", "valid_until=now()-interval '1 hour'", "", "", false},
+		{"mismatched-billing", "", "billing_mode='PREPAID_MONTHLY'", "", false},
+		{"matching-prepaid-pair", "billing_mode='PREPAID_MONTHLY'", "billing_mode='PREPAID_MONTHLY'", "PREPAID_MONTHLY", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service, _ := system(t)
@@ -385,6 +386,9 @@ func TestWorkspaceOffersRequireAvailablePlansAndMatchingBilling(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
+			}
+			if tc.profileBilling != "" {
+				service.Profile.BillingMode = tc.profileBilling
 			}
 			page, err := service.ListComputePlans(peerContext(t), &api.ListComputePlansRpcRequest{Context: tenantCall("member", "tenant-test", "offers", "")})
 			if err != nil || len(page.GetItems()) != 1 || page.Items[0].Id != compute {
