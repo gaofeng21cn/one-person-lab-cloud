@@ -75,6 +75,7 @@ import { SourceState } from "../components/source/SourceState.tsx";
 import { Badge, Button, Checkbox, FeatureDisabledPanel, Field, InfoPopover, Modal, SegmentedControl, Select, Tabs, Tooltip, type TabItem } from "../components/ui/index.ts";
 
 import { formatCount, formatDate, formatUsdMicros } from "../console-model.ts";
+import { AdminCatalogManager } from "./AdminCatalogManager.tsx";
 import { AdminReceiptsPage } from "./AdminReceiptsPage.tsx";
 import { AdminRuntimeManager } from "./AdminRuntimeManager.tsx";
 import { AdminServiceOidcManager } from "./AdminServiceOidcManager.tsx";
@@ -84,12 +85,13 @@ import { observationLabel, observationReason } from "./operator-observation-pres
 
 import "./operator-resources.css";
 
-type SystemDomainTab = "health" | "features" | "runtime" | "services" | "announcements";
+type SystemDomainTab = "health" | "features" | "runtime" | "catalog" | "services" | "announcements";
 
 const systemDomainTabs: ReadonlyArray<TabItem<SystemDomainTab>> = [
   { id: "health", label: "服务健康" },
   { id: "features", label: "能力开关与用量" },
   { id: "runtime", label: "应用运行基座" },
+  { id: "catalog", label: "套餐与构建配置" },
   { id: "services", label: "应用接入与单点登录" },
   { id: "announcements", label: "平台公告" }
 ];
@@ -98,7 +100,7 @@ function visibleSystemDomainTabs(controller: ConsoleController): ReadonlyArray<T
   const runtimeEnabled = isControllerFeatureEnabled(controller, "runtime_catalog_management");
   const announcementsEnabled = isControllerFeatureEnabled(controller, "announcements");
   return systemDomainTabs.filter((tab) => (
-    (tab.id !== "runtime" || runtimeEnabled)
+    ((tab.id !== "runtime" && tab.id !== "catalog") || runtimeEnabled)
     && (tab.id !== "announcements" || announcementsEnabled)
   ));
 }
@@ -108,6 +110,7 @@ function systemDomainTabPath(tab: SystemDomainTab): string {
   if (tab === "services") return "/admin/services";
   if (tab === "features") return "/admin/system?tab=features";
   if (tab === "runtime") return "/admin/system?tab=runtime";
+  if (tab === "catalog") return "/admin/system?tab=catalog";
   return "/admin/system";
 }
 
@@ -1807,13 +1810,14 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
     const tab = new URLSearchParams(window.location.search).get("tab");
     if (tab === "features") return "features";
     if (tab === "runtime") return "runtime";
+    if (tab === "catalog") return "catalog";
     return "health";
   });
   const [runtimeDetailsOpen, setRuntimeDetailsOpen] = useState(false);
   const healthSource = controller.sources.operatorHealth.value;
   const healthLoading = controller.sources.operatorHealth.loading && !healthSource;
   const summary = overallHealth(healthSource);
-  const effectiveTab: SystemDomainTab = activeTab === "runtime" && !runtimeCatalogEnabled ? "health" : activeTab;
+  const effectiveTab: SystemDomainTab = (activeTab === "runtime" || activeTab === "catalog") && !runtimeCatalogEnabled ? "health" : activeTab;
 
   useEffect(() => {
     const rawSearch = controller.search || (typeof window !== "undefined" ? window.location.search : "");
@@ -1822,6 +1826,8 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
       setActiveTab("features");
     } else if (tab === "runtime" && runtimeCatalogEnabled) {
       setActiveTab("runtime");
+    } else if (tab === "catalog" && runtimeCatalogEnabled) {
+      setActiveTab("catalog");
     } else {
       setActiveTab("health");
     }
@@ -1909,6 +1915,8 @@ function SystemPage({ controller }: { controller: ConsoleController }) {
             refreshNonce={controller.refreshNonce}
           />
         ) : null
+      ) : effectiveTab === "catalog" ? (
+        controller.session?.isOperator ? <AdminCatalogManager key={`${controller.session.user.id}:${controller.session.csrfToken}`} csrfToken={controller.session.csrfToken} refreshNonce={controller.refreshNonce} /> : null
       ) : (
         controller.session?.isOperator ? <AdminRuntimeManager key={`${controller.session.user.id}:${controller.session.csrfToken}`} csrfToken={controller.session.csrfToken} refreshNonce={controller.refreshNonce} /> : null
       )}
