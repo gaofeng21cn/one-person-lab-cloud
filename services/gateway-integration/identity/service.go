@@ -466,6 +466,12 @@ func (s *Service) Logout(ctx context.Context, r *api.LogoutRpcRequest) (*emptypb
 	if e != nil {
 		return nil, persistence(e)
 	}
+	_, _ = s.DB.ExecContext(ctx, `UPDATE tenant.oidc_auth_codes SET consumed_at=now() WHERE session_id=$1 AND consumed_at IS NULL`, ref)
+	if s.oidcProvider != nil && s.oidcProvider.backend != nil {
+		if revoker, ok := s.oidcProvider.backend.(oidcRevocationBackend); ok {
+			revoker.RevokeSessionAuthCodes(ctx, ref, time.Now().UTC())
+		}
+	}
 	return &emptypb.Empty{}, nil
 }
 

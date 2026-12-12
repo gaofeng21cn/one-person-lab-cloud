@@ -142,6 +142,10 @@ func (s *Service) resolveUnfinishedRefund(ctx context.Context, op ownerstore.Ope
 		return false, s.checkpointDeletion(ctx, op, token, "read_original_fulfillment", "refund", "awaiting_confirmation", "unknown", runtime.GetRuntimeInstanceId(), "DEPENDENCY_UNAVAILABLE", result)
 	}
 	order.OriginalChargeUSDMicros, order.OriginalChargeWalletOperationID, order.OriginalChargeReceiptID = charge.GetAmountUsdMicros(), charge.GetId(), charge.GetReceiptId()
+	if hasAcceptance {
+		order.BillingMode = accepted.GetResourcePlan().GetBillingMode()
+		order.PeriodDays = accepted.GetQuote().GetPeriodDays()
+	}
 	order.RefundPolicyVersionID = contracts.WorkspaceRefundPolicyVersion
 	return true, nil
 }

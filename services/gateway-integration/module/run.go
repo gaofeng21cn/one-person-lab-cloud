@@ -282,6 +282,32 @@ func Run(ctx context.Context, env ownerservice.ModuleEnv) error {
 			}
 			peer.assign(conn)
 		}
+		tenantSweepCtx, cancelTenantSweep := context.WithCancel(ctx)
+		tenantSweepDone := make(chan struct{})
+		go func() {
+			defer close(tenantSweepDone)
+			ticker := time.NewTicker(10 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-tenantSweepCtx.Done():
+					return
+				case <-ticker.C:
+					if _, err := s.SweepPendingTenantOperations(tenantSweepCtx); err != nil && tenantSweepCtx.Err() == nil {
+						slog.Warn("pending tenant lifecycle sweep failed", "error", err)
+					}
+				}
+			}
+		}()
+		if err := server.TrackCloser(closerFunc(func() error {
+			cancelTenantSweep()
+			<-tenantSweepDone
+			return nil
+		})); err != nil {
+			cancelTenantSweep()
+			<-tenantSweepDone
+			return err
+		}
 		return s.Register(server)
 	})
 	if e != nil {

@@ -164,23 +164,23 @@ func (s *Service) computeTransactionTrend(ctx context.Context, tenantID, workspa
 			SELECT r.original_wallet_operation_id, sum(r.amount_usd_micros)::bigint AS total_refund_usd_micros
 			FROM gateway.wallet_operations r
 			JOIN gateway.wallet_operations original ON original.id=r.original_wallet_operation_id
-			WHERE r.tenant_id=$1` + workspacePredicate + ` AND r.kind='refund' AND r.status IN ('requested','unknown','confirmed')
+			WHERE r.tenant_id=$1` + workspacePredicate + ` AND r.kind IN ('refund','stop_refund') AND r.status IN ('requested','unknown','confirmed')
 				AND r.tenant_id=original.tenant_id` + strings.ReplaceAll(originalWorkspacePredicate, "w.workspace_id", "r.workspace_id") + `
 			GROUP BY r.original_wallet_operation_id
 		), normalized AS (
 			SELECT w.*,
 				CASE
-					WHEN w.status='confirmed' AND w.kind='refund'
+					WHEN w.status='confirmed' AND w.kind IN ('refund','stop_refund')
 						AND original.kind='charge' AND original.status='confirmed'
 						AND original.tenant_id=w.tenant_id` + originalWorkspacePredicate + `
 						AND COALESCE(refund_totals.total_refund_usd_micros, 0) <= original.amount_usd_micros
 					THEN 'confirmed'
-					WHEN w.status='confirmed' AND w.kind='refund' THEN 'unknown'
+					WHEN w.status='confirmed' AND w.kind IN ('refund','stop_refund') THEN 'unknown'
 					ELSE w.status
 				END AS effective_status,
 				CASE
 					WHEN w.status='confirmed' AND w.kind='charge' THEN w.confirmed_at
-					WHEN w.status='confirmed' AND w.kind='refund'
+					WHEN w.status='confirmed' AND w.kind IN ('refund','stop_refund')
 						AND original.kind='charge' AND original.status='confirmed'
 						AND original.tenant_id=w.tenant_id` + originalWorkspacePredicate + `
 						AND COALESCE(refund_totals.total_refund_usd_micros, 0) <= original.amount_usd_micros
@@ -190,7 +190,7 @@ func (s *Service) computeTransactionTrend(ctx context.Context, tenantID, workspa
 			FROM gateway.wallet_operations w
 			LEFT JOIN gateway.wallet_operations original ON original.id=w.original_wallet_operation_id
 			LEFT JOIN refund_totals ON refund_totals.original_wallet_operation_id=w.original_wallet_operation_id
-			WHERE w.tenant_id=$1` + mainWorkspacePredicate + ` AND w.kind IN ('charge','refund')
+			WHERE w.tenant_id=$1` + mainWorkspacePredicate + ` AND w.kind IN ('charge','refund','stop_refund')
 			AND w.status IN ('confirmed','unknown','requested')
 		)
 		SELECT (effective_at AT TIME ZONE 'UTC')::date::text, effective_status, kind, sum(amount_usd_micros)::bigint
@@ -213,19 +213,20 @@ func (s *Service) computeTransactionTrend(ctx context.Context, tenantID, workspa
 		if day == nil || amount < 0 {
 			return nil, status.Error(codes.Unavailable, "invalid Gateway transaction aggregate")
 		}
+		isRefund := kind == "refund" || kind == "stop_refund"
 		var total *int64
 		switch {
 		case state == "confirmed" && kind == "charge":
 			total = &day.ConfirmedChargeUsdMicros
-		case state == "confirmed" && kind == "refund":
+		case state == "confirmed" && isRefund:
 			total = &day.ConfirmedRefundUsdMicros
 		case state == "unknown" && kind == "charge":
 			total = &out.unknownChargeUSDMicros
-		case state == "unknown" && kind == "refund":
+		case state == "unknown" && isRefund:
 			total = &out.unknownRefundUSDMicros
 		case state == "requested" && kind == "charge":
 			total = &out.requestedChargeUSDMicros
-		case state == "requested" && kind == "refund":
+		case state == "requested" && isRefund:
 			total = &out.requestedRefundUSDMicros
 		default:
 			return nil, status.Error(codes.Unavailable, "invalid Gateway transaction aggregate")

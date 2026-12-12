@@ -548,6 +548,20 @@ type oidcSessionRefValidator interface {
 	IsSessionRefActive(ctx context.Context, sessionRef string, actorID int64) (bool, error)
 }
 
+type oidcAuthCodePeeker interface {
+	PeekAuthCode(ctx context.Context, codeHash string, now time.Time) (OIDCAuthCodeRecord, bool, error)
+}
+
+type oidcClientScopedRefreshBackend interface {
+	PeekRefreshTokenForClient(ctx context.Context, tokenHash, clientID string, now time.Time) (OIDCRefreshTokenRecord, bool, error)
+	ConsumeRefreshTokenForClient(ctx context.Context, tokenHash, clientID string, now time.Time) (OIDCRefreshTokenRecord, bool, error)
+}
+
+type oidcRevocationBackend interface {
+	RevokeSessionAuthCodes(ctx context.Context, sessionRef string, now time.Time)
+	RevokeActorTokens(ctx context.Context, actorID int64, now time.Time)
+}
+
 func oidcScopeHas(scopeRaw, target string) bool {
 	return slices.Contains(strings.Fields(scopeRaw), target)
 }
@@ -900,50 +914,93 @@ func oidcScopeSet(raw string) map[string]struct{} {
 	return out
 }
 
-func (p *OIDCProvider) exchangeOIDCRefreshToken(ctx context.Context, r *api.ExchangeOIDCCodeRpcRequest, client OIDCClientConfig) (*api.ExchangeOIDCCodeResponse, int64, error) {
-	rawRefreshToken := strings.TrimSpace(r.GetRefreshToken())
-	if rawRefreshToken == "" {
-		return nil, 0, status.Error(codes.InvalidArgument, "invalid_request")
-	}
-	now := time.Now().UTC()
-	refreshRec, consumed, err := p.backend.ConsumeRefreshToken(ctx, hash(rawRefreshToken), now)
-	if err != nil {
-		return nil, 0, status.Error(codes.Unavailable, "failed to consume refresh token")
-	}
-	if !consumed {
-		return nil, 0, status.Error(codes.PermissionDenied, "invalid_grant")
-	}
-	if refreshRec.ClientID != client.ClientID {
-		return nil, 0, status.Error(codes.PermissionDenied, "invalid_grant")
-	}
-
-	refreshScopes := strings.Fields(refreshRec.Scope)
+func resolveEffectiveOIDCRefreshScopes(refreshScopeRaw, requestedScopeRaw string, clientScopesList []string) (string, error) {
+	refreshScopes := strings.Fields(refreshScopeRaw)
 	var effectiveScopes []string
-	if requestedScope := strings.TrimSpace(r.GetScope()); requestedScope != "" {
-		grantedScopes := oidcScopeSet(refreshRec.Scope)
-		clientScopes := oidcScopeSet(strings.Join(client.Scopes, " "))
+	if requestedScope := strings.TrimSpace(requestedScopeRaw); requestedScope != "" {
+		grantedScopes := oidcScopeSet(refreshScopeRaw)
+		clientScopes := oidcScopeSet(strings.Join(clientScopesList, " "))
 		for _, item := range strings.Fields(requestedScope) {
 			if _, granted := grantedScopes[item]; !granted {
-				return nil, 0, status.Error(codes.InvalidArgument, "invalid_request")
+				return "", status.Error(codes.InvalidArgument, "invalid_request")
 			}
 			if _, allowed := clientScopes[item]; !allowed {
-				return nil, 0, status.Error(codes.InvalidArgument, "invalid_request")
+				return "", status.Error(codes.InvalidArgument, "invalid_request")
 			}
 			if !slices.Contains(effectiveScopes, item) {
 				effectiveScopes = append(effectiveScopes, item)
 			}
 		}
 		if len(effectiveScopes) == 0 {
-			return nil, 0, status.Error(codes.InvalidArgument, "invalid_request")
+			return "", status.Error(codes.InvalidArgument, "invalid_request")
 		}
 	} else {
 		effectiveScopes = slices.Clone(refreshScopes)
 	}
-	scope := strings.Join(effectiveScopes, " ")
+	return strings.Join(effectiveScopes, " "), nil
+}
 
-	profile, role, limits, err := p.resolveOIDCSubject(ctx, refreshRec.ActorID, client, now)
-	if err != nil {
-		return nil, 0, err
+func (p *OIDCProvider) exchangeOIDCRefreshToken(ctx context.Context, r *api.ExchangeOIDCCodeRpcRequest, client OIDCClientConfig) (*api.ExchangeOIDCCodeResponse, int64, error) {
+	rawRefreshToken := strings.TrimSpace(r.GetRefreshToken())
+	if rawRefreshToken == "" {
+		return nil, 0, status.Error(codes.InvalidArgument, "invalid_request")
+	}
+	now := time.Now().UTC()
+	tokenHash := hash(rawRefreshToken)
+
+	var refreshRec OIDCRefreshTokenRecord
+	var scope string
+	var profile OIDCSubjectProfile
+	var role string
+	var limits map[string]any
+
+	if scoped, ok := p.backend.(oidcClientScopedRefreshBackend); ok {
+		peeked, found, peekErr := scoped.PeekRefreshTokenForClient(ctx, tokenHash, client.ClientID, now)
+		if peekErr != nil {
+			return nil, 0, status.Error(codes.Unavailable, "failed to read refresh token")
+		}
+		if !found {
+			_, _, err := scoped.ConsumeRefreshTokenForClient(ctx, tokenHash, client.ClientID, now)
+			if err != nil {
+				return nil, 0, status.Error(codes.Unavailable, "failed to consume refresh token")
+			}
+			return nil, 0, status.Error(codes.PermissionDenied, "invalid_grant")
+		}
+		var scopeErr error
+		scope, scopeErr = resolveEffectiveOIDCRefreshScopes(peeked.Scope, r.GetScope(), client.Scopes)
+		if scopeErr != nil {
+			return nil, 0, scopeErr
+		}
+		var subjErr error
+		profile, role, limits, subjErr = p.resolveOIDCSubject(ctx, peeked.ActorID, client, now)
+		if subjErr != nil {
+			return nil, 0, subjErr
+		}
+		consumedRec, consumed, consumeErr := scoped.ConsumeRefreshTokenForClient(ctx, tokenHash, client.ClientID, now)
+		if consumeErr != nil {
+			return nil, 0, status.Error(codes.Unavailable, "failed to consume refresh token")
+		}
+		if !consumed {
+			return nil, 0, status.Error(codes.PermissionDenied, "invalid_grant")
+		}
+		refreshRec = consumedRec
+	} else {
+		consumedRec, consumed, err := p.backend.ConsumeRefreshToken(ctx, tokenHash, now)
+		if err != nil {
+			return nil, 0, status.Error(codes.Unavailable, "failed to consume refresh token")
+		}
+		if !consumed || consumedRec.ClientID != client.ClientID {
+			return nil, 0, status.Error(codes.PermissionDenied, "invalid_grant")
+		}
+		refreshRec = consumedRec
+		scope, err = resolveEffectiveOIDCRefreshScopes(refreshRec.Scope, r.GetScope(), client.Scopes)
+		if err != nil {
+			return nil, 0, err
+		}
+		profile, role, limits, err = p.resolveOIDCSubject(ctx, refreshRec.ActorID, client, now)
+		if err != nil {
+			return nil, 0, err
+		}
 	}
 	rawAccessToken, err := p.issueOIDCAccessToken(ctx, now, client, profile.ActorID, scope)
 	if err != nil {
@@ -1010,35 +1067,67 @@ func (s *Service) ExchangeOIDCCode(ctx context.Context, r *api.ExchangeOIDCCodeR
 	if rawCode == "" || redirectURI == "" || !oidcPKCEPattern.MatchString(verifier) {
 		return nil, status.Error(codes.InvalidArgument, "invalid_request")
 	}
-	codeRec, consumed, err := p.backend.ConsumeAuthCode(ctx, hash(rawCode), now)
-	if err != nil {
-		return nil, status.Error(codes.Unavailable, "failed to consume authorization code")
-	}
-	if !consumed {
-		return nil, status.Error(codes.PermissionDenied, "invalid_grant")
-	}
-	if codeRec.ClientID != client.ClientID || codeRec.RedirectURI != redirectURI || codeRec.CodeChallengeMethod != "S256" {
-		return nil, status.Error(codes.PermissionDenied, "invalid_grant")
-	}
-	expectedChallenge := pkceS256Challenge(verifier)
-	if subtle.ConstantTimeCompare([]byte(expectedChallenge), []byte(codeRec.CodeChallenge)) != 1 {
-		return nil, status.Error(codes.PermissionDenied, "invalid_grant")
-	}
-	if codeRec.SessionID != "" {
-		if validator, ok := p.backend.(oidcSessionRefValidator); ok {
-			sessActive, sessErr := validator.IsSessionRefActive(ctx, codeRec.SessionID, codeRec.ActorID)
-			if sessErr != nil {
-				return nil, status.Error(codes.Unavailable, "failed to verify originating session")
-			}
-			if !sessActive {
-				return nil, status.Error(codes.PermissionDenied, "invalid_grant")
+	codeHash := hash(rawCode)
+	var codeRec OIDCAuthCodeRecord
+	var profile OIDCSubjectProfile
+	var role string
+	var limits map[string]any
+
+	validateAuthCode := func(candidate OIDCAuthCodeRecord) error {
+		if candidate.ClientID != client.ClientID || candidate.RedirectURI != redirectURI || candidate.CodeChallengeMethod != "S256" {
+			return status.Error(codes.PermissionDenied, "invalid_grant")
+		}
+		expectedChallenge := pkceS256Challenge(verifier)
+		if subtle.ConstantTimeCompare([]byte(expectedChallenge), []byte(candidate.CodeChallenge)) != 1 {
+			return status.Error(codes.PermissionDenied, "invalid_grant")
+		}
+		if candidate.SessionID != "" {
+			if validator, ok := p.backend.(oidcSessionRefValidator); ok {
+				sessActive, sessErr := validator.IsSessionRefActive(ctx, candidate.SessionID, candidate.ActorID)
+				if sessErr != nil {
+					return status.Error(codes.Unavailable, "failed to verify originating session")
+				}
+				if !sessActive {
+					return status.Error(codes.PermissionDenied, "invalid_grant")
+				}
 			}
 		}
+		var subjErr error
+		profile, role, limits, subjErr = p.resolveOIDCSubject(ctx, candidate.ActorID, client, now)
+		return subjErr
 	}
 
-	profile, role, limits, err := p.resolveOIDCSubject(ctx, codeRec.ActorID, client, now)
-	if err != nil {
-		return nil, err
+	if peeker, hasPeeker := p.backend.(oidcAuthCodePeeker); hasPeeker {
+		peeked, found, peekErr := peeker.PeekAuthCode(ctx, codeHash, now)
+		if peekErr != nil {
+			return nil, status.Error(codes.Unavailable, "failed to read authorization code")
+		}
+		if !found {
+			return nil, status.Error(codes.PermissionDenied, "invalid_grant")
+		}
+		if valErr := validateAuthCode(peeked); valErr != nil {
+			return nil, valErr
+		}
+		consumedRec, consumed, consumeErr := p.backend.ConsumeAuthCode(ctx, codeHash, now)
+		if consumeErr != nil {
+			return nil, status.Error(codes.Unavailable, "failed to consume authorization code")
+		}
+		if !consumed {
+			return nil, status.Error(codes.PermissionDenied, "invalid_grant")
+		}
+		codeRec = consumedRec
+	} else {
+		consumedRec, consumed, consumeErr := p.backend.ConsumeAuthCode(ctx, codeHash, now)
+		if consumeErr != nil {
+			return nil, status.Error(codes.Unavailable, "failed to consume authorization code")
+		}
+		if !consumed {
+			return nil, status.Error(codes.PermissionDenied, "invalid_grant")
+		}
+		if valErr := validateAuthCode(consumedRec); valErr != nil {
+			return nil, valErr
+		}
+		codeRec = consumedRec
 	}
 
 	rawAccessToken, err := p.issueOIDCAccessToken(ctx, now, client, profile.ActorID, codeRec.Scope)
@@ -1168,6 +1257,30 @@ func (b *postgresOIDCBackend) SaveAuthCode(ctx context.Context, rec OIDCAuthCode
 	return err
 }
 
+func (b *postgresOIDCBackend) PeekAuthCode(ctx context.Context, codeHash string, _ time.Time) (OIDCAuthCodeRecord, bool, error) {
+	if b.svc == nil || b.svc.DB == nil {
+		return OIDCAuthCodeRecord{}, false, errors.New("tenant DB unavailable")
+	}
+	var rec OIDCAuthCodeRecord
+	rec.CodeHash = codeHash
+	err := b.svc.DB.QueryRowContext(ctx, `
+		SELECT client_id, actor_id, redirect_uri, scope, nonce, code_challenge, code_challenge_method, session_id, expires_at
+		FROM tenant.oidc_auth_codes
+		WHERE code_hash = $1 AND consumed_at IS NULL AND expires_at > NOW()`,
+		codeHash,
+	).Scan(
+		&rec.ClientID, &rec.ActorID, &rec.RedirectURI, &rec.Scope, &rec.Nonce,
+		&rec.CodeChallenge, &rec.CodeChallengeMethod, &rec.SessionID, &rec.ExpiresAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return OIDCAuthCodeRecord{}, false, nil
+	}
+	if err != nil {
+		return OIDCAuthCodeRecord{}, false, err
+	}
+	return rec, true, nil
+}
+
 func (b *postgresOIDCBackend) ConsumeAuthCode(ctx context.Context, codeHash string, _ time.Time) (OIDCAuthCodeRecord, bool, error) {
 	if b.svc == nil || b.svc.DB == nil {
 		return OIDCAuthCodeRecord{}, false, errors.New("tenant DB unavailable")
@@ -1240,6 +1353,74 @@ func (b *postgresOIDCBackend) SaveRefreshToken(ctx context.Context, rec OIDCRefr
 	return err
 }
 
+func (b *postgresOIDCBackend) PeekRefreshTokenForClient(ctx context.Context, tokenHash, clientID string, _ time.Time) (OIDCRefreshTokenRecord, bool, error) {
+	if b.svc == nil || b.svc.DB == nil {
+		return OIDCRefreshTokenRecord{}, false, errors.New("tenant DB unavailable")
+	}
+	var rec OIDCRefreshTokenRecord
+	rec.TokenHash = tokenHash
+	err := b.svc.DB.QueryRowContext(ctx, `
+		SELECT family_id, client_id, actor_id, scope, expires_at
+		FROM tenant.oidc_refresh_tokens
+		WHERE token_hash = $1
+			AND client_id = $2
+			AND consumed_at IS NULL
+			AND revoked_at IS NULL
+			AND expires_at > NOW()`,
+		tokenHash, clientID,
+	).Scan(&rec.FamilyID, &rec.ClientID, &rec.ActorID, &rec.Scope, &rec.ExpiresAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return OIDCRefreshTokenRecord{}, false, nil
+	}
+	if err != nil {
+		return OIDCRefreshTokenRecord{}, false, err
+	}
+	return rec, true, nil
+}
+
+func (b *postgresOIDCBackend) ConsumeRefreshTokenForClient(ctx context.Context, tokenHash, clientID string, _ time.Time) (OIDCRefreshTokenRecord, bool, error) {
+	if b.svc == nil || b.svc.DB == nil {
+		return OIDCRefreshTokenRecord{}, false, errors.New("tenant DB unavailable")
+	}
+	var rec OIDCRefreshTokenRecord
+	rec.TokenHash = tokenHash
+	err := b.svc.DB.QueryRowContext(ctx, `
+		UPDATE tenant.oidc_refresh_tokens
+		SET consumed_at = NOW()
+		WHERE token_hash = $1
+			AND client_id = $2
+			AND consumed_at IS NULL
+			AND revoked_at IS NULL
+			AND expires_at > NOW()
+		RETURNING family_id, client_id, actor_id, scope, expires_at`,
+		tokenHash, clientID,
+	).Scan(&rec.FamilyID, &rec.ClientID, &rec.ActorID, &rec.Scope, &rec.ExpiresAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		var familyID string
+		var actorID int64
+		replayErr := b.svc.DB.QueryRowContext(ctx, `
+			SELECT family_id, actor_id FROM tenant.oidc_refresh_tokens
+			WHERE token_hash = $1 AND client_id = $2 AND consumed_at IS NOT NULL`,
+			tokenHash, clientID,
+		).Scan(&familyID, &actorID)
+		if replayErr == nil && familyID != "" {
+			_, _ = b.svc.DB.ExecContext(ctx, `
+				UPDATE tenant.oidc_refresh_tokens
+				SET revoked_at = NOW()
+				WHERE family_id = $1 AND revoked_at IS NULL`, familyID)
+			_, _ = b.svc.DB.ExecContext(ctx, `
+				UPDATE tenant.oidc_access_tokens
+				SET revoked_at = NOW()
+				WHERE client_id = $1 AND actor_id = $2 AND revoked_at IS NULL`, clientID, actorID)
+		}
+		return OIDCRefreshTokenRecord{}, false, nil
+	}
+	if err != nil {
+		return OIDCRefreshTokenRecord{}, false, err
+	}
+	return rec, true, nil
+}
+
 func (b *postgresOIDCBackend) ConsumeRefreshToken(ctx context.Context, tokenHash string, _ time.Time) (OIDCRefreshTokenRecord, bool, error) {
 	if b.svc == nil || b.svc.DB == nil {
 		return OIDCRefreshTokenRecord{}, false, errors.New("tenant DB unavailable")
@@ -1257,15 +1438,23 @@ func (b *postgresOIDCBackend) ConsumeRefreshToken(ctx context.Context, tokenHash
 		tokenHash,
 	).Scan(&rec.FamilyID, &rec.ClientID, &rec.ActorID, &rec.Scope, &rec.ExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		// OAuth 2.1 refresh-token rotation replay defense: if a previously consumed
-		// refresh token is replayed, revoke the entire token family immediately.
-		_, _ = b.svc.DB.ExecContext(ctx, `
-			UPDATE tenant.oidc_refresh_tokens
-			SET revoked_at = NOW()
-			WHERE family_id = (
-				SELECT family_id FROM tenant.oidc_refresh_tokens
-				WHERE token_hash = $1 AND consumed_at IS NOT NULL
-			) AND revoked_at IS NULL`, tokenHash)
+		var familyID, clientID string
+		var actorID int64
+		replayErr := b.svc.DB.QueryRowContext(ctx, `
+			SELECT family_id, client_id, actor_id FROM tenant.oidc_refresh_tokens
+			WHERE token_hash = $1 AND consumed_at IS NOT NULL`,
+		tokenHash,
+		).Scan(&familyID, &clientID, &actorID)
+		if replayErr == nil && familyID != "" {
+			_, _ = b.svc.DB.ExecContext(ctx, `
+				UPDATE tenant.oidc_refresh_tokens
+				SET revoked_at = NOW()
+				WHERE family_id = $1 AND revoked_at IS NULL`, familyID)
+			_, _ = b.svc.DB.ExecContext(ctx, `
+				UPDATE tenant.oidc_access_tokens
+				SET revoked_at = NOW()
+				WHERE client_id = $1 AND actor_id = $2 AND revoked_at IS NULL`, clientID, actorID)
+		}
 		return OIDCRefreshTokenRecord{}, false, nil
 	}
 	if err != nil {
@@ -1621,11 +1810,53 @@ func (m *MemoryOIDCBackend) SlideSessionIfDue(_ context.Context, sessionRef stri
 	return sess.expiresAt, true, nil
 }
 
-// DeleteSession revokes a raw opl_console_session cookie value from the in-memory store.
+// DeleteSession revokes a raw opl_console_session cookie value from the in-memory store
+// and immediately marks any unconsumed OIDC authorization codes bound to that session as consumed.
 func (m *MemoryOIDCBackend) DeleteSession(rawCookie string) {
+	ref := owneridentity.SessionReference(rawCookie)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	delete(m.sessions, owneridentity.SessionReference(rawCookie))
+	delete(m.sessions, ref)
+	for k, v := range m.codes {
+		if v.rec.SessionID == ref && !v.consumed {
+			v.consumed = true
+			m.codes[k] = v
+		}
+	}
+}
+
+func (m *MemoryOIDCBackend) RevokeSessionAuthCodes(_ context.Context, sessionRef string, _ time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for k, v := range m.codes {
+		if v.rec.SessionID == sessionRef && !v.consumed {
+			v.consumed = true
+			m.codes[k] = v
+		}
+	}
+}
+
+func (m *MemoryOIDCBackend) RevokeActorTokens(_ context.Context, actorID int64, _ time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for k, v := range m.codes {
+		if v.rec.ActorID == actorID && !v.consumed {
+			v.consumed = true
+			m.codes[k] = v
+		}
+	}
+	for k, v := range m.tokens {
+		if v.rec.ActorID == actorID && !v.revoked {
+			v.revoked = true
+			m.tokens[k] = v
+		}
+	}
+	for k, v := range m.refreshTokens {
+		if v.rec.ActorID == actorID && !v.revoked {
+			v.revoked = true
+			m.refreshTokens[k] = v
+		}
+	}
 }
 
 // IsSessionRefActive checks whether a previously resolved sessionRef remains active for actorID.
@@ -1658,6 +1889,16 @@ func (m *MemoryOIDCBackend) SaveAuthCode(_ context.Context, rec OIDCAuthCodeReco
 		consumed bool
 	}{rec: rec}
 	return nil
+}
+
+func (m *MemoryOIDCBackend) PeekAuthCode(_ context.Context, codeHash string, now time.Time) (OIDCAuthCodeRecord, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	entry, ok := m.codes[codeHash]
+	if !ok || entry.consumed || !entry.rec.ExpiresAt.After(now) {
+		return OIDCAuthCodeRecord{}, false, nil
+	}
+	return entry.rec, true, nil
 }
 
 func (m *MemoryOIDCBackend) ConsumeAuthCode(_ context.Context, codeHash string, now time.Time) (OIDCAuthCodeRecord, bool, error) {
@@ -1703,6 +1944,46 @@ func (m *MemoryOIDCBackend) SaveRefreshToken(_ context.Context, rec OIDCRefreshT
 	return nil
 }
 
+func (m *MemoryOIDCBackend) PeekRefreshTokenForClient(_ context.Context, tokenHash, clientID string, now time.Time) (OIDCRefreshTokenRecord, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	entry, ok := m.refreshTokens[tokenHash]
+	if !ok || entry.rec.ClientID != clientID || entry.consumed || entry.revoked || !entry.rec.ExpiresAt.After(now) {
+		return OIDCRefreshTokenRecord{}, false, nil
+	}
+	return entry.rec, true, nil
+}
+
+func (m *MemoryOIDCBackend) ConsumeRefreshTokenForClient(_ context.Context, tokenHash, clientID string, now time.Time) (OIDCRefreshTokenRecord, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	entry, ok := m.refreshTokens[tokenHash]
+	if !ok || entry.rec.ClientID != clientID {
+		return OIDCRefreshTokenRecord{}, false, nil
+	}
+	if entry.consumed {
+		for k, v := range m.refreshTokens {
+			if v.rec.FamilyID == entry.rec.FamilyID && !v.revoked {
+				v.revoked = true
+				m.refreshTokens[k] = v
+			}
+		}
+		for k, v := range m.tokens {
+			if v.rec.ClientID == clientID && v.rec.ActorID == entry.rec.ActorID && !v.revoked {
+				v.revoked = true
+				m.tokens[k] = v
+			}
+		}
+		return OIDCRefreshTokenRecord{}, false, nil
+	}
+	if entry.revoked || !entry.rec.ExpiresAt.After(now) {
+		return OIDCRefreshTokenRecord{}, false, nil
+	}
+	entry.consumed = true
+	m.refreshTokens[tokenHash] = entry
+	return entry.rec, true, nil
+}
+
 func (m *MemoryOIDCBackend) ConsumeRefreshToken(_ context.Context, tokenHash string, now time.Time) (OIDCRefreshTokenRecord, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1715,6 +1996,12 @@ func (m *MemoryOIDCBackend) ConsumeRefreshToken(_ context.Context, tokenHash str
 			if v.rec.FamilyID == entry.rec.FamilyID && !v.revoked {
 				v.revoked = true
 				m.refreshTokens[k] = v
+			}
+		}
+		for k, v := range m.tokens {
+			if v.rec.ClientID == entry.rec.ClientID && v.rec.ActorID == entry.rec.ActorID && !v.revoked {
+				v.revoked = true
+				m.tokens[k] = v
 			}
 		}
 		return OIDCRefreshTokenRecord{}, false, nil

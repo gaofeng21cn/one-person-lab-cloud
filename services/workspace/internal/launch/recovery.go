@@ -72,9 +72,7 @@ func (s *Service) runOnce(ctx context.Context, lastLifecycleSweep *time.Time) (b
 	// row for the existing freshly authorized DeleteWorkspace replay instead of
 	// guessing its cause from a retry count and dispatching another owner call.
 	rows, err := s.Store.DB().QueryContext(ctx, `SELECT o.id FROM workspace.operations o
-		WHERE o.kind IN ('create_workspace','delete_workspace','suspend_workspace','resume_workspace','renew_workspace','revive_workspace','resize_workspace','apply_scheduled_plan_change','stop_workspace','start_workspace','archive_workspace','restore_workspace') AND o.status IN ('accepted','running','awaiting_confirmation','needs_attention')
-		AND NOT (o.kind='archive_workspace' AND o.status='needs_attention' AND COALESCE(o.accepted_input->>'authorizationContextId','')='')
-		AND NOT (o.kind IN ('delete_workspace','suspend_workspace','resume_workspace','renew_workspace','revive_workspace','resize_workspace','apply_scheduled_plan_change') AND o.status='needs_attention')
+		WHERE o.kind IN ('create_workspace','delete_workspace','suspend_workspace','resume_workspace','renew_workspace','revive_workspace','resize_workspace','apply_scheduled_plan_change','stop_workspace','start_workspace','archive_workspace','restore_workspace') AND o.status IN ('accepted','running','awaiting_confirmation')
 		AND (o.worker_lease_until IS NULL OR o.worker_lease_until<now())
 		AND NOT EXISTS (SELECT 1 FROM workspace.saga_steps st WHERE st.operation_id=o.id AND st.next_attempt_at>now())
 		ORDER BY o.updated_at,o.id LIMIT 20`)
@@ -553,10 +551,19 @@ func (s *Service) checkpointBytes(ctx context.Context, op ownerstore.Operation, 
 	if err != nil {
 		return dbError(err)
 	}
-	if state == "failed" && op.Kind == restoreWorkspaceKind {
-		if _, err = tx.ExecContext(ctx, `UPDATE workspace.workspaces SET status='archived_cold',version=version+1,updated_at=now()
-			WHERE id=$1 AND status='restoring' AND suspend_reason=''`, op.ResourceID); err != nil {
-			return dbError(err)
+	if state == "failed" || state == "needs_attention" {
+		if rollbackStatus, shouldRollback := serverlessRollbackWorkspaceStatus(op, raw); shouldRollback {
+			expectedCurrent := "restoring"
+			switch op.Kind {
+			case stopWorkspaceKind:
+				expectedCurrent = "updating"
+			case archiveWorkspaceKind:
+				expectedCurrent = "archiving"
+			}
+			if _, err = tx.ExecContext(ctx, `UPDATE workspace.workspaces SET status=$2,version=version+1,updated_at=now()
+				WHERE id=$1 AND status=$3 AND suspend_reason=''`, op.ResourceID, rollbackStatus, expectedCurrent); err != nil {
+				return dbError(err)
+			}
 		}
 	}
 	if state == "failed" {
@@ -569,6 +576,32 @@ func (s *Service) checkpointBytes(ctx context.Context, op ownerstore.Operation, 
 		return dbError(err)
 	}
 	return nil
+}
+
+func serverlessRollbackWorkspaceStatus(op ownerstore.Operation, rawResult []byte) (string, bool) {
+	switch op.Kind {
+	case restoreWorkspaceKind:
+		return "archived_cold", true
+	case stopWorkspaceKind:
+		var res orderResult
+		if json.Unmarshal(rawResult, &res) == nil && len(res.ServerlessStop) == 0 {
+			return "active", true
+		}
+		return "", false
+	case archiveWorkspaceKind:
+		var res orderResult
+		if json.Unmarshal(rawResult, &res) != nil || len(res.ServerlessArchive) > 0 || len(res.ServerlessStop) > 0 {
+			return "", false
+		}
+		prev := "stopped_hot"
+		var ord acceptedOrder
+		if json.Unmarshal(op.AcceptedInput, &ord) == nil && ord.Serverless != nil && (ord.Serverless.State == "active" || ord.Serverless.State == "stopped_hot") {
+			prev = ord.Serverless.State
+		}
+		return prev, true
+	default:
+		return "", false
+	}
 }
 
 func (s *Service) failedCall(ctx context.Context, op ownerstore.Operation, token, step, stage string, result orderResult, cause error) error {

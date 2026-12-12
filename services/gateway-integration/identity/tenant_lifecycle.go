@@ -110,6 +110,15 @@ func (s *Service) SuspendTenant(ctx context.Context, r *api.SuspendTenantRpcRequ
 		if _, e := tx.ExecContext(ctx, `UPDATE tenant.sessions SET revoked_at=now(), updated_at=now() WHERE tenant_id=$1 AND revoked_at IS NULL`, tenantID); e != nil {
 			return persistence(e)
 		}
+		if _, e := tx.ExecContext(ctx, `UPDATE tenant.oidc_auth_codes SET consumed_at=now() WHERE consumed_at IS NULL AND (session_id IN (SELECT id FROM tenant.sessions WHERE tenant_id=$1) OR actor_id::text IN (SELECT actor_id FROM tenant.tenant_members WHERE tenant_id=$1 AND revoked_at IS NULL))`, tenantID); e != nil {
+			return persistence(e)
+		}
+		if _, e := tx.ExecContext(ctx, `UPDATE tenant.oidc_access_tokens SET revoked_at=now() WHERE revoked_at IS NULL AND actor_id::text IN (SELECT actor_id FROM tenant.tenant_members WHERE tenant_id=$1 AND revoked_at IS NULL)`, tenantID); e != nil {
+			return persistence(e)
+		}
+		if _, e := tx.ExecContext(ctx, `UPDATE tenant.oidc_refresh_tokens SET revoked_at=now() WHERE revoked_at IS NULL AND actor_id::text IN (SELECT actor_id FROM tenant.tenant_members WHERE tenant_id=$1 AND revoked_at IS NULL)`, tenantID); e != nil {
+			return persistence(e)
+		}
 		accepted, _ := json.Marshal(tenantLifecycleResult{TenantID: tenantID, Reason: reason})
 		if s.TenantWorkspaces == nil {
 			if _, e := tx.ExecContext(ctx, `INSERT INTO tenant.operations(id,tenant_id,actor_id,kind,resource_id,status,stage,observation_result,request_id,accepted_input,result,completed_at) VALUES($1,$2,$3,'suspend_tenant',$4,'succeeded','succeeded','confirmed',$5,$6,$6,now())`, operationID, tenantID, c.GetActorId(), tenantID, c.GetRequestId(), accepted); e != nil {
@@ -311,4 +320,91 @@ func tenantOperationTerminal(st api.OperationStatusEnum) bool {
 	return st == api.OperationStatusEnum_OPERATION_STATUS_ENUM_SUCCEEDED ||
 		st == api.OperationStatusEnum_OPERATION_STATUS_ENUM_FAILED ||
 		st == api.OperationStatusEnum_OPERATION_STATUS_ENUM_CANCELLED
+}
+
+// SweepPendingTenantOperations reconciles in-flight suspend_tenant and
+// reenable_tenant operations left in running or awaiting_confirmation after a
+// transient Workspace RPC error or process restart.
+func (s *Service) SweepPendingTenantOperations(ctx context.Context) (int, error) {
+	if s == nil || s.DB == nil || s.TenantWorkspaces == nil {
+		return 0, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT id, kind, resource_id, actor_id, request_id, COALESCE(result, accepted_input, '{}'::jsonb)
+		FROM tenant.operations
+		WHERE kind IN ('suspend_tenant', 'reenable_tenant')
+		  AND status IN ('running', 'awaiting_confirmation')
+		  AND (worker_lease_until IS NULL OR worker_lease_until < now())
+		ORDER BY updated_at ASC, id ASC
+		LIMIT 20`)
+	if err != nil {
+		return 0, err
+	}
+	type pendingTenantOp struct {
+		id, kind, resourceID, actorID, requestID string
+		payload                                  []byte
+	}
+	var pending []pendingTenantOp
+	for rows.Next() {
+		var item pendingTenantOp
+		if scanErr := rows.Scan(&item.id, &item.kind, &item.resourceID, &item.actorID, &item.requestID, &item.payload); scanErr != nil {
+			rows.Close()
+			return 0, scanErr
+		}
+		pending = append(pending, item)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	rows.Close()
+
+	swept := 0
+	for _, item := range pending {
+		if ctx.Err() != nil {
+			return swept, ctx.Err()
+		}
+		var sessionID string
+		err := s.DB.QueryRowContext(ctx, `
+			SELECT id FROM tenant.sessions
+			WHERE actor_id = $1 AND revoked_at IS NULL AND expires_at > now()
+			ORDER BY expires_at DESC, id DESC LIMIT 1`, item.actorID).Scan(&sessionID)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			continue
+		}
+		leaseToken := "lease_" + randomID()[:20]
+		var leasedID string
+		if leaseErr := s.DB.QueryRowContext(ctx, `
+			UPDATE tenant.operations
+			SET worker_lease_token = $2, worker_lease_until = now() + interval '30 seconds'
+			WHERE id = $1 AND status IN ('running', 'awaiting_confirmation')
+			  AND (worker_lease_until IS NULL OR worker_lease_until < now())
+			RETURNING id`, item.id, leaseToken).Scan(&leasedID); leaseErr != nil {
+			continue
+		}
+		var rec tenantLifecycleResult
+		_ = json.Unmarshal(item.payload, &rec)
+		resume := item.kind == "reenable_tenant"
+		if resume && strings.TrimSpace(rec.OriginalSuspendOperationID) == "" {
+			_, _ = s.DB.ExecContext(context.WithoutCancel(ctx), `
+				UPDATE tenant.operations SET worker_lease_token = NULL, worker_lease_until = NULL
+				WHERE id = $1 AND worker_lease_token = $2`, item.id, leaseToken)
+			continue
+		}
+		callCtx := &api.CallContext{
+			ActorId:   item.actorID,
+			SessionId: proto.String(sessionID),
+			RequestId: item.requestID + ":sweep",
+			Scope:     &api.AuthorizationScope{Scope: &api.AuthorizationScope_Platform{Platform: &api.PlatformScope{}}},
+		}
+		s.coordinateTenantWorkspaces(ctx, callCtx, item.resourceID, rec.Reason, item.id, rec.OriginalSuspendOperationID, resume)
+		_, _ = s.DB.ExecContext(context.WithoutCancel(ctx), `
+			UPDATE tenant.operations SET worker_lease_token = NULL, worker_lease_until = NULL
+			WHERE id = $1 AND worker_lease_token = $2`, item.id, leaseToken)
+		swept++
+	}
+	return swept, nil
 }

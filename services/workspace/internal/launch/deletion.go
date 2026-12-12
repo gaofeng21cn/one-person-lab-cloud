@@ -53,6 +53,8 @@ type deletionOrder struct {
 
 	SubscriptionPeriodID            string `json:"subscriptionPeriodId"`
 	PeriodStart                     string `json:"periodStart"`
+	BillingMode                     string `json:"billingMode,omitempty"`
+	PeriodDays                      int32  `json:"periodDays,omitempty"`
 	OriginalChargeWalletOperationID string `json:"originalChargeWalletOperationId"`
 	OriginalChargeReceiptID         string `json:"originalChargeReceiptId"`
 	OriginalChargeUSDMicros         int64  `json:"originalChargeUsdMicros"`
@@ -392,6 +394,7 @@ func (s *Service) freezeDeletion(ctx context.Context, tx *sql.Tx, workspaceID, n
 		RuntimeInstanceID: command.GetRuntimeInstanceId(), DeploymentID: command.GetDeploymentId(), DataAttachmentID: dataAttachmentID,
 		ResourceSetID:        launched.ResourceSetID,
 		SubscriptionPeriodID: periodID, PeriodStart: periodStart.UTC().Format(time.RFC3339Nano),
+		BillingMode: accepted.GetResourcePlan().GetBillingMode(), PeriodDays: accepted.GetQuote().GetPeriodDays(),
 		OriginalChargeWalletOperationID: chargeOperation.String, OriginalChargeReceiptID: chargeReceipt.String,
 		OriginalChargeUSDMicros: amount, RefundPolicyVersionID: contracts.WorkspaceRefundPolicyVersion,
 	}
@@ -1205,7 +1208,7 @@ func (s *Service) refundConfirmedDeletion(ctx context.Context, op ownerstore.Ope
 		if parseErr != nil {
 			return status.Error(codes.DataLoss, "stored deletion time is invalid")
 		}
-		amount, err = contracts.PlatformWorkspaceDeleteRefundMicros(order.OriginalChargeUSDMicros, fulfilledAt, deletedAt)
+		amount, err = s.computeDeletionRefundAmount(ctx, op.ResourceID, order, fulfilledAt, deletedAt)
 		if err != nil {
 			return s.failedDeletionCall(ctx, op, token, "refund_confirmed_deletion", "refund", *result, err)
 		}
@@ -1625,4 +1628,66 @@ func computeD17SupplementDeletionFloor(confirmedMicros, covStartMs, covEndMs, de
 		return 0
 	}
 	return num.Int64()
+}
+
+func computeDeletionRefundPolicy(order deletionOrder, fulfilledAt, deletedAt time.Time, stopCount, settledStopRefundMicros int64) (int64, error) {
+	if order.OriginalChargeUSDMicros <= 0 {
+		return 0, nil
+	}
+	var amount int64
+	var err error
+	if order.BillingMode == serverlessCeiling {
+		if stopCount > 0 {
+			return 0, nil
+		}
+		if order.PeriodDays > 0 {
+			if deletedAt.Before(fulfilledAt) {
+				deletedAt = fulfilledAt
+			}
+			_, _, amount, err = contracts.ServerlessStopRefundMicros(order.OriginalChargeUSDMicros, order.PeriodDays, fulfilledAt, deletedAt)
+		} else {
+			amount, err = contracts.PlatformWorkspaceDeleteRefundMicros(order.OriginalChargeUSDMicros, fulfilledAt, deletedAt)
+		}
+	} else {
+		amount, err = contracts.PlatformWorkspaceDeleteRefundMicros(order.OriginalChargeUSDMicros, fulfilledAt, deletedAt)
+	}
+	if err != nil {
+		return 0, err
+	}
+	settled := max(int64(0), settledStopRefundMicros)
+	remainingCap := max(int64(0), order.OriginalChargeUSDMicros-settled)
+	if amount > remainingCap {
+		amount = remainingCap
+	}
+	if amount < 0 {
+		amount = 0
+	}
+	return amount, nil
+}
+
+func (s *Service) computeDeletionRefundAmount(ctx context.Context, workspaceID string, order deletionOrder, fulfilledAt, deletedAt time.Time) (int64, error) {
+	var stopCount, settledMicros int64
+	if s != nil && s.Store != nil && s.Store.DB() != nil {
+		db := s.Store.DB()
+		if order.BillingMode == "" && order.SubscriptionPeriodID != "" {
+			var snapRaw []byte
+			if err := db.QueryRowContext(ctx, `SELECT accepted_quote_snapshot FROM workspace.subscription_periods WHERE id=$1`, order.SubscriptionPeriodID).Scan(&snapRaw); err == nil && len(snapRaw) > 0 {
+				accepted := &api.QuoteAcceptance{}
+				if protojson.Unmarshal(snapRaw, accepted) == nil {
+					order.BillingMode = accepted.GetResourcePlan().GetBillingMode()
+					order.PeriodDays = accepted.GetQuote().GetPeriodDays()
+				}
+			}
+		}
+		if err := db.QueryRowContext(ctx, `
+			SELECT COUNT(*), COALESCE(SUM(stop_refund_micros), 0)
+			FROM workspace.stop_settlements
+			WHERE workspace_id = $1
+			  AND (($2 <> '' AND subscription_period_id = $2) OR ($2 = '' AND period_start = $3))`,
+			workspaceID, order.SubscriptionPeriodID, fulfilledAt,
+		).Scan(&stopCount, &settledMicros); err != nil {
+			return 0, dbError(err)
+		}
+	}
+	return computeDeletionRefundPolicy(order, fulfilledAt, deletedAt, stopCount, settledMicros)
 }
