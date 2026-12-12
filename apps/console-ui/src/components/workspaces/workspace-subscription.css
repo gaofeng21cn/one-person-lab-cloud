@@ -7,7 +7,7 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  padding: 12px 18px;
+  padding: 12px var(--space-panel-x);
 }
 
 .workspace-subscription-details {
@@ -16,7 +16,7 @@
 
 .workspace-subscription-details > summary {
   cursor: pointer;
-  padding: 12px 18px;
+  padding: 12px var(--space-panel-x);
 }
 
 .billing-subscriptions > .billing-subscription-row + .billing-subscription-row {
@@ -24,12 +24,21 @@
 }
 
 .billing-subscription-row__heading {
-  padding: 16px 18px 0;
+  padding: 16px var(--space-panel-x) 0;
 }
 
 .billing-subscription-row__heading h3 {
   margin: 0;
   font-size: var(--font-text-md);
+}
+
+.billing-subscription-row > .ui-alert,
+.billing-subscription-row > .console-alert,
+.workspace-subscription-panel > .ui-alert,
+.workspace-subscription-panel > .console-alert {
+  width: calc(100% - var(--space-panel-x) * 2);
+  max-width: 100%;
+  margin: var(--space-4) var(--space-panel-x);
 }
 
 .billing-subscription-row > .workspace-subscription-panel > .workspace-primary-facts,
@@ -40,7 +49,7 @@
 
 .workspace-plan-change-section {
   border-top: 1px solid var(--line);
-  padding: 16px 18px;
+  padding: 16px var(--space-panel-x);
   display: grid;
   gap: 14px;
 }

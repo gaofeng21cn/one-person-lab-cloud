@@ -498,7 +498,7 @@ export function AdminCatalogManager({ csrfToken, refreshNonce }: { csrfToken: st
         <div className="panel-title">
           <div>
             <h2>退款与保留策略</h2>
-            <p className="admin-catalog-sub">Serverless 按天封顶套餐依赖 `workspace-serverless-stop-refund-v1` 退款策略。</p>
+            <p className="admin-catalog-sub">Serverless 按天封顶套餐依赖 <code>workspace-serverless-stop-refund-v1</code> 退款策略。</p>
           </div>
           <Button disabled={busy} onClick={() => { setRefundError(""); setRefundOpen(true); }} size="sm" variant="outline">
             <Plus aria-hidden size={15} />新增退款策略

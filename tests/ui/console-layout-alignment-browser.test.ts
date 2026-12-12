@@ -25,6 +25,9 @@ const ROUTES: Array<{ path: string; admin?: boolean }> = [
   { path: "/console/workspaces" },
   { path: "/console/workspaces/new" },
   { path: "/console/workspaces/ws-1" },
+  { path: "/console/workspaces/ws-1/models" },
+  { path: "/console/agents" },
+  { path: "/console/publisher" },
   { path: "/console/api" },
   { path: "/console/api/usage" },
   { path: "/console/api/keys" },
@@ -33,10 +36,13 @@ const ROUTES: Array<{ path: string; admin?: boolean }> = [
   { path: "/console/connections" },
   { path: "/admin/overview", admin: true },
   { path: "/admin/accounts", admin: true },
+  { path: "/admin/tenants", admin: true },
   { path: "/admin/billing", admin: true },
   { path: "/admin/resources", admin: true },
   { path: "/admin/receipts", admin: true },
   { path: "/admin/system", admin: true },
+  { path: "/admin/system?tab=catalog", admin: true },
+  { path: "/admin/system?tab=runtime", admin: true },
   { path: "/admin/services", admin: true },
   { path: "/admin/announcements", admin: true }
 ];
@@ -209,6 +215,7 @@ test("Console pages keep table, card and panel content inside their boxes", { ti
   try {
     for (const viewport of VIEWPORTS) {
       const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
+      await context.route("**/@vite/client", (route) => route.fulfill({ contentType: "application/javascript", body: viteClientWithoutHmrTransport }));
       try {
         for (const admin of [false, true]) {
           const page = await context.newPage();
@@ -327,6 +334,7 @@ test("Typography, header alignment and container inset stay within design-system
       { name: "mobile", width: 390, height: 844 }
     ]) {
       const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
+      await context.route("**/@vite/client", (route) => route.fulfill({ contentType: "application/javascript", body: viteClientWithoutHmrTransport }));
       try {
         for (const surface of ["public", "customer", "admin"] as const) {
           const page = await context.newPage();
@@ -781,6 +789,148 @@ test("Admin system tabs preserve query routing and show loading state before hea
       assert.deepEqual(errors, [], `unexpected browser errors: ${errors.join("; ")}`);
     } finally {
       await context.close();
+    }
+  } finally {
+    await browser.close();
+    await demo.close();
+  }
+});
+
+test("Inner cards, form fieldsets, modals and mobile object cards keep proper frame insets", { timeout: 120_000 }, async () => {
+  const demo = await startConsoleDemoServer({ port: 0, log: false });
+  const browser = await launchBrowser({ headless: true });
+  try {
+    const richOverride: CloudRouteOverride = async (route, path, method) => {
+      if (path === "/api/v2/workspaces/ws-1/models" && method === "GET") {
+        await fulfillJson(route, {
+          workspaceId: "ws-1",
+          version: "2",
+          appliedVersion: "2",
+          status: "applied",
+          selections: [{ slot: "primary", modelId: "gpt-5.4" }],
+          updatedAt: "2026-08-27T00:00:00Z"
+        });
+        return true;
+      }
+      if (path === "/api/v2/catalog/models" && method === "GET") {
+        await fulfillJson(route, {
+          items: [{ id: "gpt-5.4", name: "GPT-5.4", provider: "openai", available: true }]
+        });
+        return true;
+      }
+      if (path === "/api/v2/namespaces" && method === "GET") {
+        await fulfillJson(route, { items: [{ id: "ns-1", name: "lab", status: "active" }] });
+        return true;
+      }
+      if (path === "/api/v2/packages" && method === "GET") {
+        await fulfillJson(route, {
+          items: [{ id: "pkg-1", name: "Steward Agent", description: "Fixture agent", status: "ready", latestReadyVersionId: "cap-1", createdAt: "2026-08-15T00:00:00Z", updatedAt: "2026-08-27T00:00:00Z" }]
+        });
+        return true;
+      }
+      if (path === "/api/v2/admin/tenants" && method === "GET") {
+        await fulfillJson(route, {
+          items: [{ id: "tenant-fixture", name: "Research Lab", status: "active", createdAt: "2026-07-01T00:00:00Z", updatedAt: "2026-08-27T00:00:00Z" }],
+          nextCursor: "cursor-2"
+        });
+        return true;
+      }
+      return false;
+    };
+
+    for (const width of [375, 1440]) {
+      const minInset = width <= 820 ? 14 : 18;
+      const context = await browser.newContext({ viewport: { width, height: 900 } });
+      await context.route("**/@vite/client", (route) => route.fulfill({ contentType: "application/javascript", body: viteClientWithoutHmrTransport }));
+      try {
+        const customer = await context.newPage();
+        await login(customer, demo.origin, false, [richOverride]);
+
+        await customer.goto(`${demo.origin}/console/workspaces/ws-1`, { waitUntil: "networkidle" });
+        const serverlessInset = await customer.evaluate(() => {
+          const panel = document.querySelector(".workspace-serverless-panel")?.getBoundingClientRect();
+          const facts = document.querySelector(".workspace-serverless-panel__facts")?.getBoundingClientRect();
+          return panel && facts ? { dL: facts.left - panel.left, dR: panel.right - facts.right } : null;
+        });
+        if (serverlessInset) {
+          assert.ok(serverlessInset.dL >= minInset && serverlessInset.dR >= minInset, `${width}px serverless facts inset dL=${serverlessInset.dL}, dR=${serverlessInset.dR}`);
+        }
+
+        await customer.goto(`${demo.origin}/console/workspaces/ws-1/models`, { waitUntil: "networkidle" });
+        const modelsInset = await customer.evaluate(() => {
+          const panel = document.querySelector(".workspace-models-panel")?.getBoundingClientRect();
+          const slots = document.querySelector(".workspace-models-slots")?.getBoundingClientRect();
+          const h2 = document.querySelector(".workspace-models-panel h2")?.getBoundingClientRect();
+          return panel && slots && h2 ? { h2Left: h2.left - panel.left, slotsLeft: slots.left - panel.left, slotsBottom: panel.bottom - slots.bottom } : null;
+        });
+        assert.ok(modelsInset, `${width}px workspace models elements should render`);
+        assert.ok(modelsInset.h2Left >= minInset && modelsInset.h2Left <= 40, `${width}px models h2 left-aligned inset=${modelsInset.h2Left}`);
+        assert.ok(modelsInset.slotsLeft >= minInset && modelsInset.slotsBottom >= 16, `${width}px models slots inset left=${modelsInset.slotsLeft}, bottom=${modelsInset.slotsBottom}`);
+
+        await customer.goto(`${demo.origin}/console/publisher`, { waitUntil: "networkidle" });
+        const publisherInset = await customer.evaluate(() => {
+          const panel = document.querySelector(".publisher-page")?.getBoundingClientRect();
+          const fieldset = document.querySelector(".publisher-page fieldset")?.getBoundingClientRect();
+          return panel && fieldset ? { dL: fieldset.left - panel.left, dR: panel.right - fieldset.right } : null;
+        });
+        assert.ok(publisherInset, `${width}px publisher fieldset should render`);
+        assert.ok(publisherInset.dL >= minInset && publisherInset.dR >= minInset, `${width}px publisher fieldset inset dL=${publisherInset.dL}, dR=${publisherInset.dR}`);
+
+        await customer.goto(`${demo.origin}/console/connections`, { waitUntil: "networkidle" });
+        const connAlign = await customer.evaluate(() => {
+          const header = document.querySelector(".desktop-page-header")?.getBoundingClientRect();
+          const panel = document.querySelector(".desktop-capabilities-stack .panel")?.getBoundingClientRect();
+          return header && panel ? Math.abs(header.left - panel.left) : 0;
+        });
+        assert.ok(connAlign <= 2, `${width}px /console/connections header aligns flush with panels (delta=${connAlign})`);
+        await customer.close();
+
+        const admin = await context.newPage();
+        await login(admin, demo.origin, true, [richOverride]);
+        await admin.goto(`${demo.origin}/admin/tenants`, { waitUntil: "networkidle" });
+        await admin.getByRole("button", { name: "余额操作", exact: true }).first().click();
+        const modalCheck = await admin.evaluate(() => {
+          const dialog = document.querySelector("dialog.console-modal.modal");
+          const footer = dialog?.querySelector(".console-modal__footer");
+          const innerPanel = dialog?.querySelector(".panel");
+          if (!dialog || !footer || !innerPanel) return null;
+          const dr = dialog.getBoundingClientRect();
+          const fr = footer.getBoundingClientRect();
+          const pr = innerPanel.getBoundingClientRect();
+          const btns = Array.from(footer.children).map((c) => c.getBoundingClientRect());
+          return {
+            innerLeft: pr.left - dr.left,
+            innerRight: dr.right - pr.right,
+            footerFits: btns.every((b) => b.left >= fr.left - 1 && b.right <= fr.right + 1)
+          };
+        });
+        assert.ok(modalCheck, `${width}px wallet modal should open`);
+        assert.ok(modalCheck.innerLeft >= 14 && modalCheck.innerRight >= 14, `${width}px wallet modal inner panel inset left=${modalCheck.innerLeft}, right=${modalCheck.innerRight}`);
+        assert.equal(modalCheck.footerFits, true, `${width}px wallet modal footer buttons fit inside footer`);
+
+        if (width <= 820) {
+          await admin.goto(`${demo.origin}/admin/accounts`, { waitUntil: "networkidle" });
+          const mobileCardCheck = await admin.evaluate(() => {
+            const panel = document.querySelector(".accounts-master-detail > .panel")?.getBoundingClientRect();
+            const card = document.querySelector(".operator-account-mobile-card");
+            if (!panel || !card) return null;
+            const cr = card.getBoundingClientRect();
+            const st = getComputedStyle(card);
+            return {
+              dL: cr.left - panel.left,
+              dR: panel.right - cr.right,
+              dB: panel.bottom - cr.bottom,
+              borders: [st.borderTopWidth, st.borderRightWidth, st.borderBottomWidth, st.borderLeftWidth].map((v) => parseFloat(v))
+            };
+          });
+          assert.ok(mobileCardCheck, "375px mobile account card should render");
+          assert.ok(mobileCardCheck.dL >= 14 && mobileCardCheck.dR >= 14 && mobileCardCheck.dB >= 14, `375px mobile card inset dL=${mobileCardCheck.dL}, dR=${mobileCardCheck.dR}, dB=${mobileCardCheck.dB}`);
+          assert.ok(mobileCardCheck.borders.every((b) => b >= 1), `375px mobile card has complete 4-sided border: ${mobileCardCheck.borders.join(",")}`);
+        }
+        await admin.close();
+      } finally {
+        await context.close();
+      }
     }
   } finally {
     await browser.close();

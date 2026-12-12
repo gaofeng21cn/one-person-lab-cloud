@@ -826,6 +826,7 @@
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px;
+  padding: var(--space-4) var(--space-panel-x);
 }
 
 .admin-catalog-policy-row > .console-select {
@@ -834,9 +835,21 @@
 }
 
 .admin-catalog-section-heading {
-  margin: 16px 0 8px;
+  margin: 0;
+  padding: 16px var(--space-panel-x) 10px;
+  color: var(--color-text);
   font-size: var(--font-text-sm);
   font-weight: 600;
+}
+
+.table-wrap + .admin-catalog-section-heading,
+.empty-panel + .admin-catalog-section-heading {
+  border-top: 1px solid var(--color-border);
+  padding-top: 18px;
+}
+
+.admin-catalog-section-heading + .table-wrap {
+  border-top: 1px solid var(--color-border);
 }
 
 .admin-catalog-offer-line {
@@ -889,3 +902,17 @@
     overflow-wrap: anywhere;
   }
 }
+
+body .panel-title > div.inspector-capability-row__title {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+
+body .panel-title > div.inspector-capability-row__title > h2 {
+  width: auto;
+  flex: 0 1 auto;
+}
+

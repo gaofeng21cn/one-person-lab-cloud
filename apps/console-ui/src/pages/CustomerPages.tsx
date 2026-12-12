@@ -283,7 +283,7 @@ function DesktopCapabilitiesSummaryCard({ controller }: { controller: ConsoleCon
       ? "查看详情"
       : entitlements.linkRelay.enabled ? "已开通" : "未开通";
   return (
-    <section className="panel" aria-label="桌面与本地能力">
+    <section className="panel overview-desktop-card" aria-label="桌面与本地能力">
       <div className="panel-title">
         <div>
           <h2><MonitorSmartphone aria-hidden size={18} /> 桌面与本地能力</h2>

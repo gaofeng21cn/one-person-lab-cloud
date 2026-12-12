@@ -262,7 +262,7 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
 
   return (
     <section className="overview-page" data-slide="C-CON-01">
-      <div className="panel-title">
+      <header className="desktop-page-header">
         <div className="desktop-page-header-copy">
           <Button onClick={() => controller.navigate("/console/overview")} size="sm" variant="ghost">
             <ChevronLeft aria-hidden size={16} />返回概览
@@ -277,7 +277,7 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
         <Button disabled={entState.loading || credentials.loading} onClick={() => void handleRefresh()} size="sm" variant="outline">
           <RefreshCw aria-hidden size={15} />刷新状态
         </Button>
-      </div>
+      </header>
 
       {entState.error ? (
         <Alert
@@ -432,7 +432,7 @@ export function DesktopCapabilitiesPage({ controller }: { controller: ConsoleCon
                     {pkg.expiresAt ? <div><small>至 {formatDate(pkg.expiresAt)}</small></div> : null}
                   </> },
                   { label: "SHA-256 校验", render: (pkg) => pkg.sha256 ? (
-                    <div className="api-endpoint-row">
+                    <div className="capability-sha-inline">
                       <code>{pkg.sha256.slice(0, 12)}…</code>
                       <Button aria-label={`复制 ${pkg.packageId} 校验值`} onClick={() => void controller.copyText(pkg.sha256, "校验摘要已复制")} size="sm" variant="ghost">
                         <Copy aria-hidden size={14} />
