@@ -3,9 +3,18 @@ package tkeapply
 import (
 	"context"
 	"errors"
+	"time"
+
+	"k8s.io/apimachinery/pkg/util/wait"
 
 	contracts "opl-cloud/packages/contracts/go"
 	"opl-cloud/services/internal/protectedresource"
+)
+
+const (
+	defaultLifecyclePollInterval = 500 * time.Millisecond
+	// Allow for the default 30-second Pod grace period and controller reconciliation.
+	lifecycleStopTimeout = 45 * time.Second
 )
 
 func (p *Executor) ReadWorkspaceApplicationRuntimeLifecycle(ctx context.Context, input WorkspaceApplicationRuntimeInput) (WorkspaceApplicationRuntimeLifecycleResult, error) {
@@ -125,7 +134,22 @@ func (p *Executor) SetWorkspaceApplicationRuntimeLifecycle(ctx context.Context, 
 			}
 		}
 	}
-	result, err := p.ReadWorkspaceApplicationRuntimeLifecycle(ctx, input)
+	if desired == "running" {
+		return p.ReadWorkspaceApplicationRuntimeLifecycle(ctx, input)
+	}
+	interval := p.LifecyclePollInterval
+	if interval <= 0 {
+		interval = defaultLifecyclePollInterval
+	}
+	var result WorkspaceApplicationRuntimeLifecycleResult
+	err = wait.PollUntilContextTimeout(ctx, interval, lifecycleStopTimeout, true, func(ctx context.Context) (bool, error) {
+		observed, readErr := p.ReadWorkspaceApplicationRuntimeLifecycle(ctx, input)
+		if readErr != nil {
+			return false, readErr
+		}
+		result = observed
+		return result.State == desired || (desired == "suspended" && result.State == "absent"), nil
+	})
 	if desired == "absent" && result.State == "absent" {
 		for _, component := range contracts.WorkspaceApplicationRuntimeComponents(input.Revision) {
 			result.ImageRetirement = append(result.ImageRetirement, contracts.WorkspaceApplicationRuntimeImageRetirement{Image: component.Image, State: "instance_required"})

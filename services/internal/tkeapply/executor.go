@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -72,6 +73,9 @@ type Executor struct {
 	// Service this executor created for a declared port. A nil client uses the
 	// boundary's own bounded default.
 	HTTPClient *http.Client
+	// LifecyclePollInterval controls readback after stopping or deleting a workload.
+	// A nonpositive interval uses the default.
+	LifecyclePollInterval time.Duration
 }
 
 // Configured reports whether the executor can reach the cluster. An installation

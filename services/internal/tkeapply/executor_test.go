@@ -7,6 +7,8 @@ import (
 	"maps"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv1 "k8s.io/api/autoscaling/v1"
@@ -32,8 +34,9 @@ const testNamespace = "opl-cloud"
 // ReplicaSet/Pod materialization, scale subresource reconciliation, and owner
 // garbage collection on Deployment deletion.
 type fakeCluster struct {
-	clientset *fake.Clientset
-	base      ClusterClient
+	clientset      *fake.Clientset
+	base           ClusterClient
+	reconcileScale func(string, int32) error
 }
 
 func newFakeCluster() *fakeCluster {
@@ -160,6 +163,9 @@ func (c *fakeCluster) CreateConfigMap(ctx context.Context, configMap *corev1.Con
 func (c *fakeCluster) ScaleDeployment(ctx context.Context, name string, replicas int32, target protectedresource.Target) error {
 	if err := c.base.ScaleDeployment(ctx, name, replicas, target); err != nil {
 		return err
+	}
+	if c.reconcileScale != nil {
+		return c.reconcileScale(name, replicas)
 	}
 	return c.scaleDeploymentInStore(name, replicas)
 }
@@ -622,6 +628,62 @@ func TestExecutorLifecycleConfirmsTheAppliedState(t *testing.T) {
 	}
 	if len(absent.ImageRetirement) == 0 {
 		t.Fatal("a retired application must report the image retire obligation")
+	}
+}
+
+func TestExecutorLifecycleWaitsForScaleDown(t *testing.T) {
+	for _, name := range []string{"reconciled", "caller deadline", "executor timeout"} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := context.Background()
+				cluster := newFakeCluster()
+				cluster.storePVC(pvcObject())
+				input := testInput(t)
+				executor := testExecutor(cluster, testInstallation(map[string]string{"app": "opl"}))
+				executor.LifecyclePollInterval = time.Second
+				if _, err := executor.EnsureWorkspaceApplicationRuntime(ctx, input, testPlacement()); err != nil {
+					t.Fatal(err)
+				}
+				cluster.reconcileScale = func(deploymentName string, replicas int32) error {
+					// The first read sees the old ready Deployment. Later reads see
+					// the new replica spec while the terminating Pod still exists.
+					time.AfterFunc(500*time.Millisecond, func() {
+						deployments := cluster.clientset.AppsV1().Deployments(testNamespace)
+						deployment, err := deployments.Get(context.Background(), deploymentName, metav1.GetOptions{})
+						if err == nil {
+							deployment.Spec.Replicas = &replicas
+							_, err = deployments.Update(context.Background(), deployment, metav1.UpdateOptions{})
+						}
+						if err != nil {
+							t.Errorf("record scale down: %v", err)
+						}
+					})
+					if name == "reconciled" {
+						time.AfterFunc(1500*time.Millisecond, func() {
+							if err := cluster.scaleDeploymentInStore(deploymentName, replicas); err != nil {
+								t.Errorf("reconcile scale down: %v", err)
+							}
+						})
+					}
+					return nil
+				}
+				wantState, wantErr, wantElapsed := "suspended", error(nil), 2*time.Second
+				switch name {
+				case "caller deadline":
+					wantState, wantErr, wantElapsed = "pending", context.DeadlineExceeded, 1500*time.Millisecond
+					bounded, cancel := context.WithTimeout(ctx, wantElapsed)
+					defer cancel()
+					ctx = bounded
+				case "executor timeout":
+					wantState, wantErr, wantElapsed = "pending", context.DeadlineExceeded, lifecycleStopTimeout
+				}
+				start := time.Now()
+				result, err := executor.SetWorkspaceApplicationRuntimeLifecycle(ctx, input, "suspended")
+				if elapsed := time.Since(start); result.State != wantState || !errors.Is(err, wantErr) || elapsed != wantElapsed {
+					t.Fatalf("state=%q error=%v elapsed=%v, want %q, %v, %v", result.State, err, elapsed, wantState, wantErr, wantElapsed)
+				}
+			})
+		})
 	}
 }
 

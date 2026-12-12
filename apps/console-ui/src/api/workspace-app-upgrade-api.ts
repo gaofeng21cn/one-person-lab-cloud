@@ -2,6 +2,9 @@ import { getJson, postJson } from "./console-api.ts";
 import { listApprovedRuntimeVersions } from "./workspaces-api.ts";
 import type { RuntimeVersionDTO, WorkspaceOwnerOperationDTO } from "./dtos.ts";
 
+// Serve can wait for the previous workload to finish terminating before replying.
+const WORKSPACE_REPLACEMENT_TIMEOUT_MS = 90_000;
+
 export interface ServeDeploymentSummary {
   id: string;
   workspaceId: string;
@@ -233,7 +236,7 @@ export async function updateNativeDefaultApp(
     },
     csrfToken,
     intent.idempotencyKey,
-    30_000,
+    WORKSPACE_REPLACEMENT_TIMEOUT_MS,
     signal
   );
   return validateServeOperation(operation, ["update_workspace"]);
@@ -255,7 +258,7 @@ export async function updateWorkspaceCustomAgent(
     },
     csrfToken,
     intent.idempotencyKey,
-    30_000,
+    WORKSPACE_REPLACEMENT_TIMEOUT_MS,
     signal
   );
   return validateServeOperation(operation, ["update_workspace"]);
@@ -277,7 +280,7 @@ export async function rollbackWorkspaceApplication(
     },
     csrfToken,
     intent.idempotencyKey,
-    30_000,
+    WORKSPACE_REPLACEMENT_TIMEOUT_MS,
     signal
   );
   return validateServeOperation(operation, ["rollback_workspace"]);
