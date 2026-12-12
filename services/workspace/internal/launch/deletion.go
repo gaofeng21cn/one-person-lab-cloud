@@ -394,7 +394,7 @@ func (s *Service) freezeDeletion(ctx context.Context, tx *sql.Tx, workspaceID, n
 		RuntimeInstanceID: command.GetRuntimeInstanceId(), DeploymentID: command.GetDeploymentId(), DataAttachmentID: dataAttachmentID,
 		ResourceSetID:        launched.ResourceSetID,
 		SubscriptionPeriodID: periodID, PeriodStart: periodStart.UTC().Format(time.RFC3339Nano),
-		BillingMode: accepted.GetResourcePlan().GetBillingMode(), PeriodDays: accepted.GetQuote().GetPeriodDays(),
+		BillingMode: deletionBillingMode(accepted), PeriodDays: accepted.GetQuote().GetPeriodDays(),
 		OriginalChargeWalletOperationID: chargeOperation.String, OriginalChargeReceiptID: chargeReceipt.String,
 		OriginalChargeUSDMicros: amount, RefundPolicyVersionID: contracts.WorkspaceRefundPolicyVersion,
 	}
@@ -1630,26 +1630,39 @@ func computeD17SupplementDeletionFloor(confirmedMicros, covStartMs, covEndMs, de
 	return num.Int64()
 }
 
+// Monthly acceptances from before billing_mode record the prepaid term on
+// both the plan and the quote. Missing evidence alone never selects a tariff.
+func deletionBillingMode(accepted *api.QuoteAcceptance) string {
+	plan, quote := accepted.GetResourcePlan(), accepted.GetQuote()
+	if plan.GetBillingMode() == "" && plan.GetPrepaidMonths() > 0 && quote.GetPeriodMonths() > 0 &&
+		plan.GetPeriodDays() == 0 && quote.GetPeriodDays() == 0 && plan.GetDailyUsdMicros() == 0 && quote.GetDailyUsdMicros() == 0 {
+		return "PREPAID_MONTHLY"
+	}
+	return plan.GetBillingMode()
+}
+
 func computeDeletionRefundPolicy(order deletionOrder, fulfilledAt, deletedAt time.Time, stopCount, settledStopRefundMicros int64) (int64, error) {
 	if order.OriginalChargeUSDMicros <= 0 {
 		return 0, nil
 	}
 	var amount int64
 	var err error
-	if order.BillingMode == serverlessCeiling {
+	switch order.BillingMode {
+	case serverlessCeiling:
 		if stopCount > 0 {
 			return 0, nil
 		}
-		if order.PeriodDays > 0 {
-			if deletedAt.Before(fulfilledAt) {
-				deletedAt = fulfilledAt
-			}
-			_, _, amount, err = contracts.ServerlessStopRefundMicros(order.OriginalChargeUSDMicros, order.PeriodDays, fulfilledAt, deletedAt)
-		} else {
-			amount, err = contracts.PlatformWorkspaceDeleteRefundMicros(order.OriginalChargeUSDMicros, fulfilledAt, deletedAt)
+		if order.PeriodDays <= 0 {
+			return 0, status.Error(codes.DataLoss, "stored serverless refund period is missing")
 		}
-	} else {
+		if deletedAt.Before(fulfilledAt) {
+			deletedAt = fulfilledAt
+		}
+		_, _, amount, err = contracts.ServerlessStopRefundMicros(order.OriginalChargeUSDMicros, order.PeriodDays, fulfilledAt, deletedAt)
+	case "PREPAID_MONTHLY":
 		amount, err = contracts.PlatformWorkspaceDeleteRefundMicros(order.OriginalChargeUSDMicros, fulfilledAt, deletedAt)
+	default:
+		return 0, status.Error(codes.DataLoss, "stored refund billing mode is missing or unsupported")
 	}
 	if err != nil {
 		return 0, err
@@ -1667,27 +1680,42 @@ func computeDeletionRefundPolicy(order deletionOrder, fulfilledAt, deletedAt tim
 
 func (s *Service) computeDeletionRefundAmount(ctx context.Context, workspaceID string, order deletionOrder, fulfilledAt, deletedAt time.Time) (int64, error) {
 	var stopCount, settledMicros int64
-	if s != nil && s.Store != nil && s.Store.DB() != nil {
-		db := s.Store.DB()
-		if order.BillingMode == "" && order.SubscriptionPeriodID != "" {
-			var snapRaw []byte
-			if err := db.QueryRowContext(ctx, `SELECT accepted_quote_snapshot FROM workspace.subscription_periods WHERE id=$1`, order.SubscriptionPeriodID).Scan(&snapRaw); err == nil && len(snapRaw) > 0 {
-				accepted := &api.QuoteAcceptance{}
-				if protojson.Unmarshal(snapRaw, accepted) == nil {
-					order.BillingMode = accepted.GetResourcePlan().GetBillingMode()
-					order.PeriodDays = accepted.GetQuote().GetPeriodDays()
-				}
-			}
+	if s == nil || s.Store == nil || s.Store.DB() == nil {
+		return 0, status.Error(codes.Unavailable, "refund settlement storage is unavailable")
+	}
+	db := s.Store.DB()
+	// Resume pre-upgrade intents against the original charged period only.
+	if order.SubscriptionPeriodID != "" && (order.BillingMode == "" || (order.BillingMode == serverlessCeiling && order.PeriodDays == 0)) {
+		var snapRaw []byte
+		err := db.QueryRowContext(ctx, `SELECT p.accepted_quote_snapshot
+			FROM workspace.subscription_periods p JOIN workspace.subscriptions s ON s.id=p.subscription_id
+			WHERE p.id=$1 AND s.workspace_id=$2 AND p.charge_wallet_operation_id=$3`,
+			order.SubscriptionPeriodID, workspaceID, order.OriginalChargeWalletOperationID).Scan(&snapRaw)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, status.Error(codes.DataLoss, "original refund period does not identify the charged Workspace")
 		}
-		if err := db.QueryRowContext(ctx, `
+		if err != nil {
+			return 0, dbError(err)
+		}
+		accepted := &api.QuoteAcceptance{}
+		if protojson.Unmarshal(snapRaw, accepted) != nil || accepted.GetQuote().GetId() == "" ||
+			accepted.GetQuote().GetTotalUsdMicros() != order.OriginalChargeUSDMicros {
+			return 0, status.Error(codes.DataLoss, "original refund acceptance is invalid")
+		}
+		mode, days := deletionBillingMode(accepted), accepted.GetQuote().GetPeriodDays()
+		if (order.BillingMode != "" && order.BillingMode != mode) || (order.PeriodDays != 0 && order.PeriodDays != days) {
+			return 0, status.Error(codes.DataLoss, "original refund terms conflict with the deletion order")
+		}
+		order.BillingMode, order.PeriodDays = mode, days
+	}
+	if err := db.QueryRowContext(ctx, `
 			SELECT COUNT(*), COALESCE(SUM(stop_refund_micros), 0)
 			FROM workspace.stop_settlements
 			WHERE workspace_id = $1
 			  AND (($2 <> '' AND subscription_period_id = $2) OR ($2 = '' AND period_start = $3))`,
-			workspaceID, order.SubscriptionPeriodID, fulfilledAt,
-		).Scan(&stopCount, &settledMicros); err != nil {
-			return 0, dbError(err)
-		}
+		workspaceID, order.SubscriptionPeriodID, fulfilledAt,
+	).Scan(&stopCount, &settledMicros); err != nil {
+		return 0, dbError(err)
 	}
 	return computeDeletionRefundPolicy(order, fulfilledAt, deletedAt, stopCount, settledMicros)
 }

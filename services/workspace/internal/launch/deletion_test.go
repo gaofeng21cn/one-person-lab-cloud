@@ -272,6 +272,11 @@ func deletionCallContext(tenant string) (*api.CallContext, context.Context) {
 // the deletion can be resolved against real owner rows.
 func deletionWorkspace(t *testing.T, db *sql.DB) (*Service, *api.CallContext, context.Context, time.Time, int64) {
 	t.Helper()
+	return deletionWorkspaceWithTerms(t, db, nil)
+}
+
+func deletionWorkspaceWithTerms(t *testing.T, db *sql.DB, configure func(*api.QuoteAcceptance)) (*Service, *api.CallContext, context.Context, time.Time, int64) {
+	t.Helper()
 	ctx := t.Context()
 	store, err := ownerstore.New(db, "workspace")
 	if err != nil {
@@ -284,7 +289,11 @@ func deletionWorkspace(t *testing.T, db *sql.DB) (*Service, *api.CallContext, co
 		CapabilityVersionId: proto.String("capability-original"), ComputePlanId: "compute-original", StoragePlanId: "storage-original",
 		PeriodMonths: 1, TotalUsdMicros: totalMicros, PeriodStart: timestamppb.New(periodStart), PeriodEnd: timestamppb.New(periodEnd),
 		PricePolicyVersionId: "workspace-price-v1", ExpiresAt: timestamppb.New(time.Now().Add(time.Hour))}
-	snapshot, err := protojson.Marshal(&api.QuoteAcceptance{Quote: quote, ResourcePlan: &api.ResourcePlanSnapshot{ComputePlanId: "compute-original", StoragePlanId: "storage-original", PrepaidMonths: 1}, WorkspaceId: "workspace-original", ObligationId: "operation-original", AcceptanceId: "acceptance-original", SnapshotDigest: "sha256:original"})
+	accepted := &api.QuoteAcceptance{Quote: quote, ResourcePlan: &api.ResourcePlanSnapshot{ComputePlanId: "compute-original", StoragePlanId: "storage-original", PrepaidMonths: 1}, WorkspaceId: "workspace-original", ObligationId: "operation-original", AcceptanceId: "acceptance-original", SnapshotDigest: "sha256:original"}
+	if configure != nil {
+		configure(accepted)
+	}
+	snapshot, err := protojson.Marshal(accepted)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,6 +419,116 @@ func TestDeleteWorkspaceRecordsOneOperationBoundToTheOriginalPayment(t *testing.
 	}
 	if status != "deleting" {
 		t.Fatalf("workspace status=%s, want deleting", status)
+	}
+}
+
+func TestLegacyDeletionRestoresOnlyTheOriginalRefundTerms(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		mode      string
+		days      int32
+		stopped   bool
+		wantError bool
+	}{
+		{"serverless", serverlessCeiling, 30, false, false},
+		{"already stopped", serverlessCeiling, 30, true, false},
+		{"missing serverless period", serverlessCeiling, 0, false, true},
+		{"unknown tariff", "UNRECOGNIZED", 30, false, true},
+		{"missing tariff", "", 0, false, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			db := runtimeDatabase(t)
+			service, call, ctx, start, total := deletionWorkspaceWithTerms(t, db, func(a *api.QuoteAcceptance) {
+				a.ResourcePlan.BillingMode = test.mode
+				a.Quote.PeriodMonths, a.ResourcePlan.PrepaidMonths = 0, 0
+				if test.days > 0 {
+					a.Quote.PeriodDays, a.ResourcePlan.PeriodDays = proto.Int32(test.days), proto.Int32(test.days)
+					a.Quote.DailyUsdMicros, a.ResourcePlan.DailyUsdMicros = proto.Int64(a.Quote.TotalUsdMicros/30), proto.Int64(a.Quote.TotalUsdMicros/30)
+				}
+			})
+			// DeleteWorkspace immediately attempts settlement. Keep it pending
+			// until the pre-upgrade intent is installed.
+			gateway := service.Gateway.(*deletionGatewayClient)
+			service.Gateway = nil
+			service.accessNow = func() time.Time { return start.Add(246 * time.Hour) }
+			call.IdempotencyKey = "legacy-delete"
+			created, err := service.DeleteWorkspace(ctx, &api.DeleteWorkspaceRpcRequest{Context: call, WorkspaceId: "workspace-original", Body: &api.DeleteWorkspaceRequest{ConfirmationName: "Original workspace", AcknowledgeDataDestruction: true}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := created.GetOperationId()
+			// Simulate a deletion accepted before terms were frozen on the order.
+			if _, err = db.ExecContext(ctx, `UPDATE workspace.operations SET accepted_input=accepted_input-'billingMode'-'periodDays' WHERE id=$1`, id); err != nil {
+				t.Fatal(err)
+			}
+			want := total / 30 * 19
+			if test.stopped {
+				if _, err = db.ExecContext(ctx, `INSERT INTO workspace.stop_settlements(id,workspace_id,subscription_period_id,operation_id,
+					period_start,stopped_at,period_days,used_days,unused_days,ceiling_usd_micros,stop_refund_micros)
+					VALUES ('stop-1','workspace-original','period-original','stop-operation',$1,$2,30,11,19,$3,$4)`,
+					start, service.accessNow(), total, want); err != nil {
+					t.Fatal(err)
+				}
+			}
+			service.Gateway = gateway
+			err = service.Resume(ctx, id)
+			if test.wantError {
+				if status.Code(err) != codes.DataLoss || gateway.refunds != 0 {
+					t.Fatalf("refunds=%d err=%v, want no wallet call and invalid evidence", gateway.refunds, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = service.Resume(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+			if test.stopped {
+				if gateway.refunds != 0 {
+					t.Fatalf("already settled period refunded %d times", gateway.refunds)
+				}
+			} else if gateway.refunds != 1 || gateway.refundAmount != want {
+				t.Fatalf("refunds=%d amount=%d, want one refund of %d", gateway.refunds, gateway.refundAmount, want)
+			}
+		})
+	}
+}
+
+func TestLegacyDeletionRequiresReadableChargedPeriod(t *testing.T) {
+	db := runtimeDatabase(t)
+	service, _, ctx, start, total := deletionWorkspace(t, db)
+	order := deletionOrder{SubscriptionPeriodID: "period-original", OriginalChargeWalletOperationID: "wallet-op-charge-original", OriginalChargeUSDMicros: total}
+	end := start.Add(246 * time.Hour)
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	got, err := service.computeDeletionRefundAmount(canceled, "workspace-original", order, start, end)
+	state, _, _ := deletionStepFailure(err)
+	if got != 0 || status.Code(err) != codes.Unavailable || state != "awaiting_confirmation" {
+		t.Fatalf("interrupted read: amount=%d state=%s err=%v", got, state, err)
+	}
+	got, err = service.computeDeletionRefundAmount(ctx, "workspace-original", order, start, end)
+	want, _ := contracts.PlatformWorkspaceDeleteRefundMicros(total, start, end)
+	if err != nil || got != want {
+		t.Fatalf("legacy monthly retry: amount=%d err=%v, want %d", got, err, want)
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO workspace.subscription_periods(id,subscription_id,quote_id,accepted_quote_snapshot,
+		period_start,period_end,billing_key,charge_wallet_operation_id,charge_receipt_id,provenance)
+		VALUES ('broken-period','subscription-original','broken-quote','{"quote":42}',$1,$2,'broken-key','charge-broken','receipt-broken','quoted')`,
+		start.AddDate(0, -1, 0), start); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ period, charge string }{
+		{"broken-period", "charge-broken"},
+		{"period-original", "charge-broken"},
+		{"absent-period", "wallet-op-charge-original"},
+	} {
+		order.SubscriptionPeriodID, order.OriginalChargeWalletOperationID = tc.period, tc.charge
+		got, err = service.computeDeletionRefundAmount(ctx, "workspace-original", order, start, end)
+		state, _, _ = deletionStepFailure(err)
+		if got != 0 || status.Code(err) != codes.DataLoss || state != "needs_attention" {
+			t.Fatalf("period=%s charge=%s amount=%d state=%s err=%v", tc.period, tc.charge, got, state, err)
+		}
 	}
 }
 

@@ -143,7 +143,7 @@ func (s *Service) resolveUnfinishedRefund(ctx context.Context, op ownerstore.Ope
 	}
 	order.OriginalChargeUSDMicros, order.OriginalChargeWalletOperationID, order.OriginalChargeReceiptID = charge.GetAmountUsdMicros(), charge.GetId(), charge.GetReceiptId()
 	if hasAcceptance {
-		order.BillingMode = accepted.GetResourcePlan().GetBillingMode()
+		order.BillingMode = deletionBillingMode(accepted)
 		order.PeriodDays = accepted.GetQuote().GetPeriodDays()
 	}
 	order.RefundPolicyVersionID = contracts.WorkspaceRefundPolicyVersion
