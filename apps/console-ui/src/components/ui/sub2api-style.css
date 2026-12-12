@@ -4225,7 +4225,7 @@ body .account-band:not(.global-slide):has(.band-metrics) .account-band-copy > p 
   min-width: 0;
   max-width: 680px;
   gap: var(--space-4);
-  padding: 0 var(--space-panel-x);
+  margin: 0 var(--space-panel-x);
 }
 
 .workspace-models-body > .ui-alert,
@@ -4343,6 +4343,10 @@ body .mobile-key-card:last-child {
   border-bottom: 1px solid var(--color-border);
 }
 
+body .workspace-register-cards {
+  display: grid;
+}
+
 body .panel > :is(
   .operator-account-mobile-list,
   .operator-workspace-mobile-list,
@@ -4357,7 +4361,6 @@ body .panel > :has(> .operator-object-card),
 body .keys-results > .mobile-key-list,
 body .billing-list-mobile:has(> .tx-card),
 body .operator-runtime-observation-list:has(> .operator-object-card) {
-  display: grid;
   min-width: 0;
   gap: 12px;
   padding: var(--space-4) var(--space-panel-x);
