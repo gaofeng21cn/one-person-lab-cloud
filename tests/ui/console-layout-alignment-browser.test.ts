@@ -830,7 +830,7 @@ test("Inner cards, form fieldsets, modals and mobile object cards keep proper fr
       }
       if (path === "/api/v2/admin/tenants" && method === "GET") {
         await fulfillJson(route, {
-          items: [{ id: "tenant-fixture", name: "Research Lab", status: "active", createdAt: "2026-07-01T00:00:00Z", updatedAt: "2026-08-27T00:00:00Z" }],
+          items: [{ id: "tenant-fixture", name: "Research Lab", status: "active", assetCustodyStatus: "tenant_owned", createdAt: "2026-07-01T00:00:00Z", updatedAt: "2026-08-27T00:00:00Z" }],
           nextCursor: "cursor-2"
         });
         return true;

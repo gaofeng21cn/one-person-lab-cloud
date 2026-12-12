@@ -97,7 +97,8 @@ func (s *Service) sweepPendingReplacements(ctx context.Context) (bool, error) {
 			continue
 		}
 		worked = true
-		stepCtx, cancel := context.WithTimeout(peerCtx, 30*time.Second)
+		// Leave room for TKE lifecycle readback after the Pod termination grace period.
+		stepCtx, cancel := context.WithTimeout(peerCtx, 60*time.Second)
 		_, _ = s.runReplacement(stepCtx, plan)
 		cancel()
 	}
