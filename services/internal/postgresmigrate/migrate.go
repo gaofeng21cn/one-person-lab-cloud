@@ -14,6 +14,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -42,6 +43,36 @@ type Migration struct {
 	Run     func(context.Context) error
 }
 
+const (
+	DefaultPoolMaxConns          int32 = 16
+	DefaultPoolMaxConnLifetime         = 30 * time.Minute
+	DefaultPoolMaxConnIdleTime         = 10 * time.Minute
+	DefaultPoolHealthCheckPeriod       = 1 * time.Minute
+)
+
+func dsnSpecifiesPoolKey(databaseURL, key string) bool {
+	lower := strings.ToLower(databaseURL)
+	return strings.Contains(lower, key+"=")
+}
+
+func applyDefaultPoolBounds(cfg *pgxpool.Config, databaseURL string) {
+	if cfg == nil {
+		return
+	}
+	if !dsnSpecifiesPoolKey(databaseURL, "pool_max_conns") {
+		cfg.MaxConns = DefaultPoolMaxConns
+	}
+	if !dsnSpecifiesPoolKey(databaseURL, "pool_max_conn_lifetime") {
+		cfg.MaxConnLifetime = DefaultPoolMaxConnLifetime
+	}
+	if !dsnSpecifiesPoolKey(databaseURL, "pool_max_conn_idle_time") {
+		cfg.MaxConnIdleTime = DefaultPoolMaxConnIdleTime
+	}
+	if !dsnSpecifiesPoolKey(databaseURL, "pool_health_check_period") {
+		cfg.HealthCheckPeriod = DefaultPoolHealthCheckPeriod
+	}
+}
+
 // OpenPool parses databaseURL with pgxpool, opens one shared native pgxpool.Pool,
 // and exposes a database/sql *sql.DB backed by that same pool. Callers must close
 // both the *sql.DB and the *pgxpool.Pool on shutdown.
@@ -52,7 +83,9 @@ func OpenPool(ctx context.Context, databaseURL string, configure func(*pgxpool.C
 		return nil, nil, err
 	}
 	normalizeLegacyLibPQRuntimeParams(cfg)
-	if configure != nil {
+	if configure == nil {
+		applyDefaultPoolBounds(cfg, databaseURL)
+	} else {
 		configure(cfg)
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)

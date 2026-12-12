@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -92,6 +93,23 @@ type ServerlessCOS interface {
 
 type tencentServerlessCOS struct{ client *cos.Client }
 
+func newServerlessCOSTransport() *http.Transport {
+	return &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   10 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   16,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+	}
+}
+
 func NewTencentServerlessCOS(bucket, region string, env func(string) string) (*tencentServerlessCOS, error) {
 	if !serverlessSegment.MatchString(bucket) || !serverlessSegment.MatchString(region) {
 		return nil, ErrProviderPlanInvalid
@@ -105,7 +123,12 @@ func NewTencentServerlessCOS(bucket, region string, env func(string) string) (*t
 		return nil, err
 	}
 	client := cos.NewClient(&cos.BaseURL{BucketURL: endpoint}, &http.Client{
-		Transport: &cos.AuthorizationTransport{SecretID: id, SecretKey: secret, SessionToken: env("TENCENTCLOUD_TOKEN")},
+		Transport: &cos.AuthorizationTransport{
+			SecretID:     id,
+			SecretKey:    secret,
+			SessionToken: env("TENCENTCLOUD_TOKEN"),
+			Transport:    newServerlessCOSTransport(),
+		},
 	})
 	return &tencentServerlessCOS{client: client}, nil
 }
