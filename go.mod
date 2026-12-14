@@ -12,10 +12,10 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/klauspost/compress v1.20.5
 	github.com/moby/docker-image-spec v1.3.1
-	github.com/moby/moby/api v1.57.0
-	github.com/moby/moby/client v0.6.3
-	github.com/modelcontextprotocol/go-sdk v1.9.0
-	github.com/oapi-codegen/runtime v1.9.1
+	github.com/moby/moby/api v1.57.1
+	github.com/moby/moby/client v0.6.4
+	github.com/modelcontextprotocol/go-sdk v1.9.1
+	github.com/oapi-codegen/runtime v1.10.0
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/riverqueue/river v0.51.2
@@ -23,20 +23,20 @@ require (
 	github.com/riverqueue/river/rivertype v0.51.2
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cbs v1.3.179
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.227
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm v1.3.213
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.231
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm v1.3.230
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/tke v1.3.221
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc v1.3.226
 	github.com/tencentyun/cos-go-sdk-v5 v0.7.77
 	golang.org/x/sync v0.25.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261110000943-09e21b237f2c
-	google.golang.org/grpc v1.85.0
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
-	k8s.io/api v0.37.3
-	k8s.io/apimachinery v0.37.3
-	k8s.io/client-go v0.37.3
-	k8s.io/cri-api v0.37.3
+	k8s.io/api v0.37.4
+	k8s.io/apimachinery v0.37.4
+	k8s.io/client-go v0.37.4
+	k8s.io/cri-api v0.37.4
 	k8s.io/utils v0.0.0-20260626114624-be93311217bd
 )
 
@@ -114,7 +114,7 @@ require (
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
-	golang.org/x/oauth2 v0.36.0 // indirect
+	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/telemetry v0.0.0-20261116191925-e77a43154acb // indirect
 	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
