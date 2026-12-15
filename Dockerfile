@@ -17,7 +17,7 @@ RUN --mount=type=cache,id=opl-npm,target=/root/.npm npm ci --no-audit --no-fund 
 COPY . .
 RUN npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS go-build
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS go-build
 
 ARG TARGETARCH
 RUN case "$TARGETARCH" in \
