@@ -1,10 +1,25 @@
+import { Suspense, lazy } from "react";
 import { useConsoleController } from "./app/use-console-controller.ts";
 import type { PublicConsoleRoute } from "./app/console-router.ts";
 import { ConfirmDialogHost } from "./components/ui/index.ts";
-import { ConsoleShell } from "./layout/ConsoleShell.tsx";
-import { AdminPages } from "./pages/AdminPages.tsx";
-import { CustomerPages } from "./pages/CustomerPages.tsx";
 import { ForbiddenPage, LoginPage, LogoutRecovery, NotFoundPage, PublicHome, SessionRecovery } from "./pages/PublicPages.tsx";
+
+const ConsoleShell = lazy(() => import("./layout/ConsoleShell.tsx").then((m) => ({ default: m.ConsoleShell })));
+const AdminPages = lazy(() => import("./pages/AdminPages.tsx").then((m) => ({ default: m.AdminPages })));
+const CustomerPages = lazy(() => import("./pages/CustomerPages.tsx").then((m) => ({ default: m.CustomerPages })));
+
+function ConsoleLoadingFallback() {
+  return (
+    <main className="message-page" aria-busy="true">
+      <section className="status-card">
+        <span className="status-card__icon" aria-hidden="true">
+          <span className="spinner" />
+        </span>
+        <p>正在加载控制台…</p>
+      </section>
+    </main>
+  );
+}
 
 function assertNever(value: never): never {
   throw new Error(`Unhandled Console route: ${JSON.stringify(value)}`);
@@ -36,9 +51,21 @@ export default function App() {
 
     switch (controller.route.surface) {
       case "customer":
-        return <ConsoleShell controller={controller}><CustomerPages controller={controller} route={controller.route} /></ConsoleShell>;
+        return (
+          <Suspense fallback={<ConsoleLoadingFallback />}>
+            <ConsoleShell controller={controller}>
+              <CustomerPages controller={controller} route={controller.route} />
+            </ConsoleShell>
+          </Suspense>
+        );
       case "admin":
-        return <ConsoleShell controller={controller}><AdminPages controller={controller} route={controller.route} /></ConsoleShell>;
+        return (
+          <Suspense fallback={<ConsoleLoadingFallback />}>
+            <ConsoleShell controller={controller}>
+              <AdminPages controller={controller} route={controller.route} />
+            </ConsoleShell>
+          </Suspense>
+        );
       default:
         return assertNever(controller.route);
     }

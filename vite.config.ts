@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import type { Plugin as PostCSSPlugin } from "postcss";
-import { defineConfig } from "vite";
+import { defineConfig, transformWithOxc, type Plugin } from "vite";
 
 const consoleApiOrigin = process.env.OPL_CONSOLE_API_ORIGIN || "http://127.0.0.1:8787";
 const appsSdkKatexStyles = "/@openai/apps-sdk-ui/dist/es/styles/katex.min.css";
@@ -19,8 +21,24 @@ function omitUnusedAppsSdkKatex(): PostCSSPlugin {
   };
 }
 
+function inlineThemeBootPlugin(): Plugin {
+  return {
+    name: "inline-theme-boot",
+    apply: "build",
+    async transformIndexHtml(html) {
+      const bootPath = resolve(import.meta.dirname, "public/theme-boot.js");
+      const raw = readFileSync(bootPath, "utf8");
+      const { code } = await transformWithOxc(raw, bootPath, {
+        lang: "js"
+      });
+      const inline = code.replace(/^\s*\/\/.*$/gm, "").replace(/^\s+/gm, "").trim().replace(/<\/script/gi, "<\\/script");
+      return html.replace(/<script\s+src="\/theme-boot\.js"><\/script>/i, `<script>${inline}</script>`);
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), inlineThemeBootPlugin()],
   css: {
     postcss: {
       plugins: [omitUnusedAppsSdkKatex()]
