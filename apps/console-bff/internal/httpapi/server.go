@@ -31,6 +31,7 @@ type Server struct {
 	operatorOverview operatorOverviewFlights
 	featureTelemetry featureTelemetryRecorder
 	featureCache     bffRuntimeFeatureCache
+	staticCache      consoleStaticCache
 	announcements    AnnouncementReader
 	// operatorProvisioner is the retained owner activation command. It is separate
 	// from the operator reads so activation is composed only when it is configured.
