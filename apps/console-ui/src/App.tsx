@@ -1,12 +1,84 @@
-import { Suspense, lazy } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import { useConsoleController } from "./app/use-console-controller.ts";
 import type { PublicConsoleRoute } from "./app/console-router.ts";
 import { ConfirmDialogHost } from "./components/ui/index.ts";
 import { ForbiddenPage, LoginPage, LogoutRecovery, NotFoundPage, PublicHome, SessionRecovery } from "./pages/PublicPages.tsx";
 
-const ConsoleShell = lazy(() => import("./layout/ConsoleShell.tsx").then((m) => ({ default: m.ConsoleShell })));
-const AdminPages = lazy(() => import("./pages/AdminPages.tsx").then((m) => ({ default: m.AdminPages })));
-const CustomerPages = lazy(() => import("./pages/CustomerPages.tsx").then((m) => ({ default: m.CustomerPages })));
+type ConsoleShellProps = Parameters<typeof import("./layout/ConsoleShell.tsx")["ConsoleShell"]>[0];
+type AdminPagesProps = Parameters<typeof import("./pages/AdminPages.tsx")["AdminPages"]>[0];
+type CustomerPagesProps = Parameters<typeof import("./pages/CustomerPages.tsx")["CustomerPages"]>[0];
+
+interface LazyModule<P> {
+  load: () => Promise<ComponentType<P>>;
+  component?: ComponentType<P>;
+  pending?: Promise<ComponentType<P>>;
+}
+
+function createLazyModule<P>(load: () => Promise<ComponentType<P>>): LazyModule<P> {
+  return { load };
+}
+
+function startLazyLoad<P>(mod: LazyModule<P>): Promise<ComponentType<P>> {
+  if (mod.component) return Promise.resolve(mod.component);
+  if (!mod.pending) {
+    mod.pending = mod.load().then(
+      (component) => {
+        mod.component = component;
+        mod.pending = undefined;
+        return component;
+      },
+      (error) => {
+        mod.pending = undefined;
+        throw error;
+      }
+    );
+  }
+  return mod.pending;
+}
+
+const lazyConsoleShell = createLazyModule<ConsoleShellProps>(() => import("./layout/ConsoleShell.tsx").then((m) => m.ConsoleShell));
+const lazyAdminPages = createLazyModule<AdminPagesProps>(() => import("./pages/AdminPages.tsx").then((m) => m.AdminPages));
+const lazyCustomerPages = createLazyModule<CustomerPagesProps>(() => import("./pages/CustomerPages.tsx").then((m) => m.CustomerPages));
+
+function LazyConsoleSurface<PageProps extends object>({
+  controller,
+  pageMod,
+  pageProps
+}: {
+  controller: ReturnType<typeof useConsoleController>;
+  pageMod: LazyModule<PageProps>;
+  pageProps: PageProps;
+}) {
+  const [, setLoadTick] = useState(0);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const Shell = lazyConsoleShell.component;
+  const Page = pageMod.component;
+  const ready = Boolean(Shell && Page);
+
+  useEffect(() => {
+    if (ready) return;
+    let active = true;
+    Promise.all([startLazyLoad(lazyConsoleShell), startLazyLoad(pageMod)]).then(
+      () => {
+        if (active) setLoadTick((tick) => tick + 1);
+      },
+      (error) => {
+        if (active) setLoadError(error);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [ready, pageMod]);
+
+  if (loadError) throw loadError;
+  if (!Shell || !Page) return <ConsoleLoadingFallback />;
+  return (
+    <Shell controller={controller}>
+      <Page {...pageProps} />
+    </Shell>
+  );
+}
 
 function ConsoleLoadingFallback() {
   return (
@@ -40,6 +112,15 @@ function PublicPage({ controller, route }: { controller: ReturnType<typeof useCo
 
 export default function App() {
   const controller = useConsoleController();
+  const surface = controller.route?.surface;
+
+  useEffect(() => {
+    if (surface === "customer") {
+      void Promise.all([startLazyLoad(lazyConsoleShell), startLazyLoad(lazyCustomerPages)]).catch(() => {});
+    } else if (surface === "admin") {
+      void Promise.all([startLazyLoad(lazyConsoleShell), startLazyLoad(lazyAdminPages)]).catch(() => {});
+    }
+  }, [surface]);
 
   const renderSurface = () => {
     if (controller.authStatus === "logout_pending" || controller.authStatus === "logout_unconfirmed") {
@@ -51,21 +132,9 @@ export default function App() {
 
     switch (controller.route.surface) {
       case "customer":
-        return (
-          <Suspense fallback={<ConsoleLoadingFallback />}>
-            <ConsoleShell controller={controller}>
-              <CustomerPages controller={controller} route={controller.route} />
-            </ConsoleShell>
-          </Suspense>
-        );
+        return <LazyConsoleSurface controller={controller} pageMod={lazyCustomerPages} pageProps={{ controller, route: controller.route }} />;
       case "admin":
-        return (
-          <Suspense fallback={<ConsoleLoadingFallback />}>
-            <ConsoleShell controller={controller}>
-              <AdminPages controller={controller} route={controller.route} />
-            </ConsoleShell>
-          </Suspense>
-        );
+        return <LazyConsoleSurface controller={controller} pageMod={lazyAdminPages} pageProps={{ controller, route: controller.route }} />;
       default:
         return assertNever(controller.route);
     }
