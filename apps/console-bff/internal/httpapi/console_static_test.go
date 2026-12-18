@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -175,6 +176,85 @@ func TestConsoleStaticEmbeddedHosting(t *testing.T) {
 			if response := serve(http.MethodGet, path, ""); response.Code != http.StatusNotFound {
 				t.Errorf("%s: got %d, want 404", path, response.Code)
 			}
+		}
+	})
+	t.Run("embedded index and assets support ETag 304, gzip HTML, and workspace distinct ETag", func(t *testing.T) {
+		t.Setenv("OPL_CONSOLE_DIST_DIR", "")
+		htmlFS := fstest.MapFS{
+			"index.html":    {Data: []byte("<!doctype html><html><head><title>Cloud · One Person Lab</title></head><body>ok</body></html>")},
+			"assets/app.js": {Data: []byte("console.log('embedded');")},
+		}
+		serveWith := func(host, target, acceptEncoding, ifNoneMatch string) *httptest.ResponseRecorder {
+			req := httptest.NewRequest(http.MethodGet, target, nil)
+			if host != "" {
+				req.Host = host
+			}
+			if acceptEncoding != "" {
+				req.Header.Set("Accept-Encoding", acceptEncoding)
+			}
+			if ifNoneMatch != "" {
+				req.Header.Set("If-None-Match", ifNoneMatch)
+			}
+			rec := httptest.NewRecorder()
+			s.serveConsoleStatic(rec, req, htmlFS)
+			return rec
+		}
+
+		cloudResp := serveWith("cloud.medopl.com", "/", "gzip", "")
+		cloudETag := cloudResp.Header().Get("ETag")
+		if cloudResp.Code != http.StatusOK || !strings.HasPrefix(cloudETag, `W/"`) {
+			t.Fatalf("cloud initial = (%d, ETag=%q)", cloudResp.Code, cloudETag)
+		}
+		if cloudResp.Header().Get("Content-Encoding") != "gzip" || !strings.Contains(cloudResp.Header().Get("Content-Type"), "text/html") {
+			t.Fatalf("cloud headers = %v", cloudResp.Header())
+		}
+		cloud304 := serveWith("cloud.medopl.com", "/", "gzip", cloudETag)
+		if cloud304.Code != http.StatusNotModified || cloud304.Body.Len() != 0 || cloud304.Header().Get("ETag") != cloudETag {
+			t.Fatalf("cloud 304 = (%d, len=%d, ETag=%q)", cloud304.Code, cloud304.Body.Len(), cloud304.Header().Get("ETag"))
+		}
+
+		wsResp := serveWith("workspace.medopl.com", "/", "", "")
+		wsETag := wsResp.Header().Get("ETag")
+		if wsResp.Code != http.StatusOK || !strings.Contains(wsResp.Body.String(), "Workspace · One Person Lab") {
+			t.Fatalf("workspace = (%d, %q)", wsResp.Code, wsResp.Body.String())
+		}
+		if wsETag == "" || wsETag == cloudETag {
+			t.Fatalf("expected workspace ETag %q to differ from cloud ETag %q", wsETag, cloudETag)
+		}
+		ws304 := serveWith("workspace.medopl.com", "/", "", wsETag)
+		if ws304.Code != http.StatusNotModified || ws304.Body.Len() != 0 {
+			t.Fatalf("workspace 304 = (%d, len=%d)", ws304.Code, ws304.Body.Len())
+		}
+
+		assetResp := serveWith("cloud.medopl.com", "/assets/app.js", "gzip", "")
+		assetETag := assetResp.Header().Get("ETag")
+		if assetResp.Code != http.StatusOK || assetETag == "" || assetResp.Header().Get("Content-Encoding") != "gzip" {
+			t.Fatalf("asset initial = (%d, ETag=%q, enc=%q)", assetResp.Code, assetETag, assetResp.Header().Get("Content-Encoding"))
+		}
+		asset304 := serveWith("cloud.medopl.com", "/assets/app.js", "gzip", assetETag)
+		if asset304.Code != http.StatusNotModified || asset304.Body.Len() != 0 {
+			t.Fatalf("asset 304 = (%d, len=%d)", asset304.Code, asset304.Body.Len())
+		}
+	})
+	t.Run("explicit directory cache invalidates when file updates on disk", func(t *testing.T) {
+		dir := t.TempDir()
+		indexPath := filepath.Join(dir, "index.html")
+		if err := os.WriteFile(indexPath, []byte("<!doctype html><html><title>v1</title></html>"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("OPL_CONSOLE_DIST_DIR", dir)
+		r1 := serve(http.MethodGet, "/", "")
+		etag1 := r1.Header().Get("ETag")
+		if r1.Code != http.StatusOK || !strings.Contains(r1.Body.String(), "v1") {
+			t.Fatalf("v1 = (%d, %q)", r1.Code, r1.Body.String())
+		}
+		if err := os.WriteFile(indexPath, []byte("<!doctype html><html><title>v2-updated</title></html>"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		r2 := serve(http.MethodGet, "/", "")
+		etag2 := r2.Header().Get("ETag")
+		if r2.Code != http.StatusOK || !strings.Contains(r2.Body.String(), "v2-updated") || etag2 == etag1 {
+			t.Fatalf("v2 = (%d, %q, etag1=%q, etag2=%q)", r2.Code, r2.Body.String(), etag1, etag2)
 		}
 	})
 }
