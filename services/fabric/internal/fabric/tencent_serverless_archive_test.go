@@ -227,6 +227,108 @@ func TestServerlessArchiveKeyNormalizesActionColonAndArchives(t *testing.T) {
 	}
 }
 
+func TestServerlessArchiveDeletesCompletedJobAndPodBeforeReleasingPVC(t *testing.T) {
+	ctx := t.Context()
+	in := ServerlessVolumeIntent{
+		Placement: ServerlessPlacement{
+			Target:    TencentServerlessTarget{ID: "target", Region: "na-siliconvalley", Namespace: "opl-cloud", COSPrefix: "workspace-archives"},
+			AccountID: "account",
+		},
+		TenantID: "tenant_1", WorkspaceID: "workspace_1", StorageID: "volume_1", ActionID: "op_1:archive",
+	}
+	key, err := WorkspaceArchiveKey("workspace-archives", in.TenantID, in.WorkspaceID, in.ActionID, ".tar.zst")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fact := ArchiveFact{Key: key, SHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", SizeBytes: 12}
+	volume := StorageVolume{ProviderRequestID: "claim-uid", ProviderResourceID: "disk-bssd", ProviderData: map[string]string{"pv": "pv-bssd"}}
+	jobName := archiveJobName(in.StorageID, in.ActionID, "archive")
+	jobAnnotation := in.annotations()
+	jobAnnotation["oplcloud.cn/archive-input"] = serverlessDigest(key + "\x00\x000")
+
+	newFixture := func(podPhase corev1.PodPhase) (*TencentServerlessProvider, *fake.Clientset) {
+		pvc := &corev1.PersistentVolumeClaim{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "opl-cloud", Name: in.Name(), UID: "claim-uid", Annotations: in.annotations()},
+			Spec:       corev1.PersistentVolumeClaimSpec{VolumeName: "pv-bssd"},
+		}
+		job := &batchv1.Job{
+			ObjectMeta: metav1.ObjectMeta{Name: jobName, Namespace: "opl-cloud", UID: "job-uid", Annotations: jobAnnotation},
+			Status:     batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}},
+		}
+		pod := &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{Name: jobName + "-pod", Namespace: "opl-cloud", Labels: map[string]string{"job-name": jobName}},
+			Status:     corev1.PodStatus{Phase: podPhase},
+		}
+		client := fake.NewSimpleClientset(pvc, job, pod)
+		cos := &archiveCOSFixture{head: fact}
+		provider := &TencentServerlessProvider{
+			env: func(k string) string {
+				if k == "RUN_TENCENT_CREATE_RELEASE_EXECUTION" {
+					return "1"
+				}
+				return ""
+			},
+			cos:     func(TencentServerlessTarget) (ServerlessCOS, error) { return cos, nil },
+			cluster: func(TencentServerlessTarget) (kubernetes.Interface, error) { return client, nil },
+			disk:    func(context.Context, string, string) (*serverlessDisk, error) { return nil, nil },
+		}
+		return provider, client
+	}
+
+	t.Run("deletes completed job and succeeded pod after checkpoint", func(t *testing.T) {
+		provider, client := newFixture(corev1.PodSucceeded)
+		attempt := &ArchiveAttempt{}
+		if _, err := provider.ArchiveVolume(ctx, in, volume, attempt); !errors.Is(err, ErrArchiveCheckpoint) {
+			t.Fatalf("first ArchiveVolume err=%v, want ErrArchiveCheckpoint", err)
+		}
+		if _, err := client.BatchV1().Jobs("opl-cloud").Get(ctx, jobName, metav1.GetOptions{}); err != nil {
+			t.Fatalf("job should exist after checkpoint: %v", err)
+		}
+		if _, err := client.CoreV1().Pods("opl-cloud").Get(ctx, jobName+"-pod", metav1.GetOptions{}); err != nil {
+			t.Fatalf("pod should exist after checkpoint: %v", err)
+		}
+		if _, err := client.CoreV1().PersistentVolumeClaims("opl-cloud").Get(ctx, in.Name(), metav1.GetOptions{}); err != nil {
+			t.Fatalf("pvc should exist after checkpoint: %v", err)
+		}
+
+		if _, err := provider.ArchiveVolume(ctx, in, volume, attempt); !errors.Is(err, ErrServerlessPending) {
+			t.Fatalf("second ArchiveVolume err=%v, want ErrServerlessPending", err)
+		}
+		if _, err := client.BatchV1().Jobs("opl-cloud").Get(ctx, jobName, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+			t.Fatalf("job should be deleted, got err=%v", err)
+		}
+		if _, err := client.CoreV1().Pods("opl-cloud").Get(ctx, jobName+"-pod", metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+			t.Fatalf("pod should be deleted, got err=%v", err)
+		}
+		if _, err := client.CoreV1().PersistentVolumeClaims("opl-cloud").Get(ctx, in.Name(), metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+			t.Fatalf("pvc should be deleted, got err=%v", err)
+		}
+
+		replay := &ArchiveAttempt{Observations: attempt.Observations}
+		got, err := provider.ArchiveVolume(ctx, in, volume, replay)
+		if err != nil || got != fact || replay.Observations.DiskAbsentAtMs == 0 {
+			t.Fatalf("third ArchiveVolume=(%+v, %v, diskAbsent=%d)", got, err, replay.Observations.DiskAbsentAtMs)
+		}
+	})
+
+	t.Run("retains PVC while archive pod still active", func(t *testing.T) {
+		provider, client := newFixture(corev1.PodRunning)
+		attempt := &ArchiveAttempt{
+			Observations: ArchiveObservations{
+				ObjectKey: key, ContentSHA256: fact.SHA256, SizeBytes: fact.SizeBytes,
+				DiskID: volume.ProviderResourceID, PVCUID: volume.ProviderRequestID, PVName: volume.ProviderData["pv"],
+				HeadStatus: 200, HeadAtMs: 1000, VerifiedAtMs: 2000,
+			},
+		}
+		if _, err := provider.ArchiveVolume(ctx, in, volume, attempt); !errors.Is(err, ErrServerlessPending) {
+			t.Fatalf("ArchiveVolume err=%v, want ErrServerlessPending", err)
+		}
+		if _, err := client.CoreV1().PersistentVolumeClaims("opl-cloud").Get(ctx, in.Name(), metav1.GetOptions{}); err != nil {
+			t.Fatalf("pvc must be retained while archive pod is active: %v", err)
+		}
+	})
+}
+
 func TestServerlessArchiveJobUsesTargetEgressEIPWithoutRetention(t *testing.T) {
 	const eipAttrs = `{"InternetChargeType":"TRAFFIC_POSTPAID_BY_HOUR","InternetMaxBandwidthOut":50}`
 	for _, tc := range []struct {
