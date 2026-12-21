@@ -48,11 +48,11 @@ ARG OPL_BUILD_TYPE=source
 RUN printf '%s' "$OPL_SOURCE_SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "opl_source_sha_invalid" >&2; exit 1; }
 RUN --mount=type=cache,id=opl-gomod,target=/go/pkg/mod --mount=type=cache,id=opl-gobuild-$TARGETARCH,target=/root/.cache/go-build \
     export CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOPROXY \
-    && ldflags="-X opl-cloud/packages/contracts/go.ProductVersion=$OPL_VERSION -X opl-cloud/packages/contracts/go.ProductBuildType=$OPL_BUILD_TYPE -X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" \
-    && go build -tags embed_console_ui -ldflags "$ldflags" -o /out/opl-cloud ./cmd/opl-cloud \
-    && go build -ldflags "$ldflags" -o /out/opl-tencent-provisioner ./services/fabric/cmd/opl-tencent-provisioner \
-    && go build -ldflags "$ldflags" -o /out/opl-node-image-retire ./services/fabric/cmd/opl-node-image-retire \
-    && go build -ldflags "$ldflags" -o /out/opl-owner-probe ./packages/contracts/go/cmd/opl-owner-probe \
+    && ldflags="-s -w -X opl-cloud/packages/contracts/go.ProductVersion=$OPL_VERSION -X opl-cloud/packages/contracts/go.ProductBuildType=$OPL_BUILD_TYPE -X opl-cloud/packages/contracts/go.ProductSourceSHA=$OPL_SOURCE_SHA" \
+    && go build -trimpath -tags embed_console_ui -ldflags "$ldflags" -o /out/opl-cloud ./cmd/opl-cloud \
+    && go build -trimpath -ldflags "$ldflags" -o /out/opl-tencent-provisioner ./services/fabric/cmd/opl-tencent-provisioner \
+    && go build -trimpath -ldflags "$ldflags" -o /out/opl-node-image-retire ./services/fabric/cmd/opl-node-image-retire \
+    && go build -trimpath -ldflags "$ldflags" -o /out/opl-owner-probe ./packages/contracts/go/cmd/opl-owner-probe \
     && ln -s opl-cloud /out/opl-cloud-composition \
     && for bin in opl-capability opl-build opl-runtime-control opl-workspace opl-resource-catalog opl-serve opl-gateway-integration opl-fabric opl-ledger opl-console-bff; do \
       ln -s opl-cloud "/out/$bin" || exit 1; \
