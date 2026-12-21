@@ -183,7 +183,13 @@ func (p *TencentServerlessProvider) archiveJob(ctx context.Context, in Serverles
 			Spec: batchv1.JobSpec{
 				BackoffLimit: ptr.To[int32](0), ActiveDeadlineSeconds: ptr.To[int64](3600),
 				Template: corev1.PodTemplateSpec{
-					ObjectMeta: metav1.ObjectMeta{Annotations: tkeapply.SuperNodeAnnotations(tkeapply.Placement{AvailabilityZones: []string{zone}, NetworkIsolationMode: target.NetworkIsolationMode, PodSecurityGroupIDs: target.PodSecurityGroupIDs})},
+					ObjectMeta: metav1.ObjectMeta{Annotations: tkeapply.SuperNodeAnnotations(tkeapply.Placement{
+						CPUType:              "amd",
+						AvailabilityZones:    []string{zone},
+						NetworkIsolationMode: target.NetworkIsolationMode,
+						PodSecurityGroupIDs:  target.PodSecurityGroupIDs,
+						EgressEIPAttributes:  target.EgressEIPAttributes,
+					})},
 					Spec: corev1.PodSpec{
 						AutomountServiceAccountToken: ptr.To(false), RestartPolicy: corev1.RestartPolicyNever,
 						NodeSelector:     map[string]string{"node.kubernetes.io/instance-type": "eklet"},
