@@ -48,8 +48,10 @@ func (p *TencentServerlessProvider) ArchiveVolume(ctx context.Context, in Server
 		headAt = time.Now().UnixMilli()
 	} else if err == nil {
 		// Observe the original job if present. A running worker may still hold
-		// the PVC despite the object having become visible.
-		err = p.archiveJob(ctx, in, volume.Zone, "archive", ArchiveFact{Key: key}, true)
+		// the PVC despite the object having become visible. Once verified
+		// observations are checkpointed, a previously cleaned-up job may be absent.
+		allowAbsent := attempt != nil && attempt.Observations.VerifiedAtMs > 0
+		err = p.observeArchiveJob(ctx, in, "archive", ArchiveFact{Key: key}, allowAbsent)
 	}
 	fact := head.ArchiveFact
 	if err != nil || head.Status != http.StatusOK || !fact.Valid() || fact.Key != key {
@@ -78,6 +80,9 @@ func (p *TencentServerlessProvider) ArchiveVolume(ctx context.Context, in Server
 			DiskID: volume.ProviderResourceID, PVCUID: volume.ProviderRequestID, PVName: volume.ProviderData["pv"],
 		}
 		return ArchiveFact{}, ErrArchiveCheckpoint
+	}
+	if err = p.deleteCompletedArchiveJob(ctx, in, "archive", ArchiveFact{Key: key}); err != nil {
+		return ArchiveFact{}, err
 	}
 	if err = p.releaseVolume(ctx, in, volume, observations); err != nil {
 		return ArchiveFact{}, err
@@ -146,6 +151,96 @@ func (p *TencentServerlessProvider) DeleteArchive(ctx context.Context, in Server
 	return store.Delete(ctx, fact.Key)
 }
 
+func archiveJobName(storageID, actionID, action string) string {
+	return "opl-" + action + "-" + serverlessDigest(storageID+"\x00"+actionID)
+}
+
+func validateArchiveJob(job *batchv1.Job, in ServerlessVolumeIntent, fact ArchiveFact) error {
+	for key, value := range in.annotations() {
+		if job.Annotations[key] != value {
+			return ErrLaunchStageBindingConflict
+		}
+	}
+	if job.Annotations["oplcloud.cn/archive-input"] != serverlessDigest(fact.Key+"\x00"+fact.SHA256+"\x00"+strconv.FormatInt(fact.SizeBytes, 10)) {
+		return ErrLaunchStageBindingConflict
+	}
+	for _, condition := range job.Status.Conditions {
+		if condition.Status != corev1.ConditionTrue {
+			continue
+		}
+		if condition.Type == batchv1.JobFailed {
+			return errors.New("serverless_archive_job_failed")
+		}
+		if condition.Type == batchv1.JobComplete && job.Status.Active == 0 {
+			return nil
+		}
+	}
+	return ErrServerlessPending
+}
+
+func (p *TencentServerlessProvider) observeArchiveJob(ctx context.Context, in ServerlessVolumeIntent, action string, fact ArchiveFact, allowAbsent bool) error {
+	target := in.Placement.Target
+	client, err := p.cluster(target)
+	if err != nil {
+		return err
+	}
+	job, err := client.BatchV1().Jobs(target.Namespace).Get(ctx, archiveJobName(in.StorageID, in.ActionID, action), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		if allowAbsent {
+			return nil
+		}
+		return ErrServerlessPending
+	}
+	if err != nil {
+		return err
+	}
+	return validateArchiveJob(job, in, fact)
+}
+
+func (p *TencentServerlessProvider) deleteCompletedArchiveJob(ctx context.Context, in ServerlessVolumeIntent, action string, fact ArchiveFact) error {
+	if err := p.mutationAllowed(); err != nil {
+		return err
+	}
+	target := in.Placement.Target
+	client, err := p.cluster(target)
+	if err != nil {
+		return err
+	}
+	name := archiveJobName(in.StorageID, in.ActionID, action)
+	jobs := client.BatchV1().Jobs(target.Namespace)
+	job, err := jobs.Get(ctx, name, metav1.GetOptions{})
+	if err == nil {
+		if err = validateArchiveJob(job, in, fact); err != nil {
+			return err
+		}
+		opts := metav1.DeleteOptions{PropagationPolicy: ptr.To(metav1.DeletePropagationBackground)}
+		if job.UID != "" {
+			opts.Preconditions = &metav1.Preconditions{UID: &job.UID}
+		}
+		if err = jobs.Delete(ctx, name, opts); err != nil && !apierrors.IsNotFound(err) {
+			return err
+		}
+	} else if !apierrors.IsNotFound(err) {
+		return err
+	}
+	pods := client.CoreV1().Pods(target.Namespace)
+	podList, err := pods.List(ctx, metav1.ListOptions{LabelSelector: "job-name=" + name})
+	if err != nil {
+		return err
+	}
+	for _, pod := range podList.Items {
+		if pod.Status.Phase != corev1.PodSucceeded && pod.Status.Phase != corev1.PodFailed {
+			return ErrServerlessPending
+		}
+		if pod.DeletionTimestamp == nil {
+			if err = pods.Delete(ctx, pod.Name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (p *TencentServerlessProvider) archiveJob(ctx context.Context, in ServerlessVolumeIntent, zone, action string, fact ArchiveFact, observeOnly bool) error {
 	target := in.Placement.Target
 	client, err := p.cluster(target)
@@ -153,7 +248,7 @@ func (p *TencentServerlessProvider) archiveJob(ctx context.Context, in Serverles
 		return err
 	}
 	jobs := client.BatchV1().Jobs(target.Namespace)
-	name := "opl-" + action + "-" + serverlessDigest(in.StorageID+"\x00"+in.ActionID)
+	name := archiveJobName(in.StorageID, in.ActionID, action)
 	job, err := jobs.Get(ctx, name, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		if observeOnly {
@@ -213,24 +308,5 @@ func (p *TencentServerlessProvider) archiveJob(ctx context.Context, in Serverles
 	if err != nil {
 		return err
 	}
-	for key, value := range in.annotations() {
-		if job.Annotations[key] != value {
-			return ErrLaunchStageBindingConflict
-		}
-	}
-	if job.Annotations["oplcloud.cn/archive-input"] != serverlessDigest(fact.Key+"\x00"+fact.SHA256+"\x00"+strconv.FormatInt(fact.SizeBytes, 10)) {
-		return ErrLaunchStageBindingConflict
-	}
-	for _, condition := range job.Status.Conditions {
-		if condition.Status != corev1.ConditionTrue {
-			continue
-		}
-		if condition.Type == batchv1.JobFailed {
-			return errors.New("serverless_archive_job_failed")
-		}
-		if condition.Type == batchv1.JobComplete && job.Status.Active == 0 {
-			return nil
-		}
-	}
-	return ErrServerlessPending
+	return validateArchiveJob(job, in, fact)
 }
