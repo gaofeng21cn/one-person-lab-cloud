@@ -707,6 +707,9 @@ func BuildComponentDeployment(
 		// Only the main component owns the purchased GPU.
 		if component.Role == contracts.WorkspaceApplicationComponentDependency {
 			placement.GPUType, placement.GPUCount = "", 0
+			if superNodeDependencyUsesDefaultIntelMicroTier(envelope) {
+				placement.CPUType = ""
+			}
 		}
 		podAnnotations := SuperNodeAnnotations(placement)
 		podAnnotations["eks.tke.cloud.tencent.com/eks-id"] = "true"
@@ -884,6 +887,12 @@ func SuperNodeAnnotations(placement Placement) map[string]string {
 		annotations[prefix+"eip-attributes"] = placement.EgressEIPAttributes
 	}
 	return annotations
+}
+
+func superNodeDependencyUsesDefaultIntelMicroTier(compute contracts.WorkspaceApplicationCompute) bool {
+	cpu := max(compute.CPURequestMilli, compute.CPULimitMilli)
+	mem := max(compute.MemoryRequestBytes, compute.MemoryLimitBytes)
+	return cpu > 0 && cpu <= 250 && mem > 0 && mem <= 1<<30
 }
 
 func superNodeResources(placement Placement, override contracts.WorkspaceApplicationCompute) *applycorev1.ResourceRequirementsApplyConfiguration {

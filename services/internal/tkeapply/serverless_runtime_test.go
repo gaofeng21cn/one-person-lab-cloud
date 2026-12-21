@@ -168,3 +168,57 @@ func TestServerlessSizingClampsOverrides(t *testing.T) {
 		}
 	}
 }
+
+func TestServerlessDependencyMicroTierOmitsAMDCpuType(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		compute contracts.WorkspaceApplicationCompute
+		wantAMD bool
+	}{
+		{name: "250m 256MiB omits amd", compute: contracts.WorkspaceApplicationCompute{CPURequestMilli: 100, CPULimitMilli: 250, MemoryRequestBytes: 64 << 20, MemoryLimitBytes: 256 << 20}, wantAMD: false},
+		{name: "250m 1GiB omits amd", compute: contracts.WorkspaceApplicationCompute{CPULimitMilli: 250, MemoryLimitBytes: 1 << 30}, wantAMD: false},
+		{name: "500m 1GiB keeps amd", compute: contracts.WorkspaceApplicationCompute{CPULimitMilli: 500, MemoryLimitBytes: 1 << 30}, wantAMD: true},
+		{name: "250m 2GiB keeps amd", compute: contracts.WorkspaceApplicationCompute{CPULimitMilli: 250, MemoryLimitBytes: 2 << 30}, wantAMD: true},
+		{name: "undeclared keeps amd", compute: contracts.WorkspaceApplicationCompute{}, wantAMD: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			input := testInput(t)
+			input.Revision.Dependencies = []contracts.WorkspaceApplicationDependency{
+				{Name: "sidecar", Image: "ghcr.io/example/sidecar@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Compute: tt.compute},
+			}
+			depComp := contracts.WorkspaceApplicationRuntimeComponentState{Name: "sidecar", Role: contracts.WorkspaceApplicationComponentDependency, Image: input.Revision.Dependencies[0].Image}
+			placement := Placement{
+				WorkspaceID: input.WorkspaceID, StoragePVCName: "pvc-1", ExecutionSubstrate: SuperNodeSubstrate,
+				CPUType: "AMD", GPUType: "1*A10*GNV4", GPUCount: 1,
+				AvailabilityZones: []string{"zone-a"}, NetworkIsolationMode: "pod_security_group", PodSecurityGroupIDs: []string{"sg-one"},
+			}
+			manifest := BuildComponentDeployment(input, placement, testInstallation(map[string]string{"app": "serve"}), depComp, nil, placement.StoragePVCName)
+			data, err := json.Marshal(manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var deployment appsv1.Deployment
+			if err = json.Unmarshal(data, &deployment); err != nil {
+				t.Fatal(err)
+			}
+			ann := deployment.Spec.Template.Annotations
+			const prefix = "eks.tke.cloud.tencent.com/"
+			if _, hasGPU := ann[prefix+"gpu-type"]; hasGPU {
+				t.Fatalf("dependency must not inherit gpu-type: %v", ann)
+			}
+			if _, hasGPUCount := ann[prefix+"gpu-count"]; hasGPUCount {
+				t.Fatalf("dependency must not inherit gpu-count: %v", ann)
+			}
+			if ann[prefix+"zones"] != "zone-a" || ann[prefix+"security-group-id"] != "sg-one" || ann[prefix+"eks-id"] != "true" {
+				t.Fatalf("dependency lost placement annotations: %v", ann)
+			}
+			gotCPU, hasCPU := ann[prefix+"cpu-type"]
+			if tt.wantAMD && (!hasCPU || gotCPU != "amd") {
+				t.Fatalf("cpu-type=(%q, %v), want (amd, true)", gotCPU, hasCPU)
+			}
+			if !tt.wantAMD && hasCPU {
+				t.Fatalf("cpu-type=(%q, %v), want absent", gotCPU, hasCPU)
+			}
+		})
+	}
+}
