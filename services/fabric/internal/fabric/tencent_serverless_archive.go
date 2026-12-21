@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -27,11 +28,25 @@ func (a ArchiveFact) Valid() bool {
 	return a.Key != "" && err == nil && len(digest) == sha256.Size && a.SHA256 == strings.ToLower(a.SHA256) && a.SizeBytes > 0
 }
 
-func WorkspaceArchiveKey(prefix, tenant, workspace, action, extension string) (string, error) {
-	if !serverlessSegment.MatchString(tenant) || !serverlessSegment.MatchString(workspace) || !serverlessSegment.MatchString(action) {
+var serverlessArchiveAction = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$")
+
+func normalizeWorkspaceArchiveAction(action string) (string, error) {
+	if !serverlessArchiveAction.MatchString(action) {
 		return "", ErrLaunchStageBindingConflict
 	}
-	key := "tenants/" + tenant + "/workspaces/" + workspace + "/archives/" + action + extension
+	normalized := strings.ReplaceAll(action, ":", "-")
+	if !serverlessSegment.MatchString(normalized) {
+		return "", ErrLaunchStageBindingConflict
+	}
+	return normalized, nil
+}
+
+func WorkspaceArchiveKey(prefix, tenant, workspace, action, extension string) (string, error) {
+	normalizedAction, err := normalizeWorkspaceArchiveAction(action)
+	if err != nil || !serverlessSegment.MatchString(tenant) || !serverlessSegment.MatchString(workspace) {
+		return "", ErrLaunchStageBindingConflict
+	}
+	key := "tenants/" + tenant + "/workspaces/" + workspace + "/archives/" + normalizedAction + extension
 	if prefix = strings.Trim(prefix, "/"); prefix != "" {
 		if !uniqueServerlessPath(prefix) {
 			return "", ErrLaunchStageBindingConflict
