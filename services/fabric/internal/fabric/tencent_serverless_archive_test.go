@@ -153,8 +153,77 @@ func TestServerlessArchiveKeyRejectsCrossWorkspaceAndTraversal(t *testing.T) {
 	if _, err := WorkspaceArchiveKey("", "tenant", "workspace", "../other", ".tar.zst"); !errors.Is(err, ErrLaunchStageBindingConflict) {
 		t.Fatalf("traversal error=%v", err)
 	}
+	if _, err := WorkspaceArchiveKey("", "tenant", "workspace", ":archive", ".tar.zst"); !errors.Is(err, ErrLaunchStageBindingConflict) {
+		t.Fatalf("leading colon error=%v", err)
+	}
 	if err := ValidateWorkspaceArchiveKey("", "tenant", "workspace", "tenants/other/workspaces/workspace/archives/action.tar.zst", ".tar.zst"); !errors.Is(err, ErrLaunchStageBindingConflict) {
 		t.Fatalf("cross-tenant object error=%v", err)
+	}
+	if err := ValidateWorkspaceArchiveKey("workspace-archives", "tenant_1", "workspace_1", "workspace-archives/tenants/tenant_1/workspaces/workspace_1/archives/op_123:archive.tar.zst", ".tar.zst"); !errors.Is(err, ErrLaunchStageBindingConflict) {
+		t.Fatalf("raw colon object key error=%v", err)
+	}
+}
+
+func TestServerlessArchiveKeyNormalizesActionColonAndArchives(t *testing.T) {
+	actionID := "op_d0481ea29336f74c53beec63f1a4d233:archive"
+	key, err := WorkspaceArchiveKey("workspace-archives", "tenant_1", "workspace_1", actionID, ".tar.zst")
+	if err != nil {
+		t.Fatalf("WorkspaceArchiveKey(%q) unexpected error: %v", actionID, err)
+	}
+	want := "workspace-archives/tenants/tenant_1/workspaces/workspace_1/archives/op_d0481ea29336f74c53beec63f1a4d233-archive.tar.zst"
+	if key != want {
+		t.Fatalf("key = %q, want %q", key, want)
+	}
+	if !uniqueServerlessPath(key) {
+		t.Fatalf("normalized key %q failed uniqueServerlessPath", key)
+	}
+	if err := ValidateWorkspaceArchiveKey("workspace-archives", "tenant_1", "workspace_1", key, ".tar.zst"); err != nil {
+		t.Fatalf("ValidateWorkspaceArchiveKey(%q) unexpected error: %v", key, err)
+	}
+
+	ctx := context.Background()
+	in := ServerlessVolumeIntent{
+		Placement: ServerlessPlacement{
+			Target:    TencentServerlessTarget{ID: "target", Region: "na-siliconvalley", Namespace: "opl-cloud", COSPrefix: "workspace-archives"},
+			AccountID: "account",
+		},
+		TenantID: "tenant_1", WorkspaceID: "workspace_1", StorageID: "volume_1", ActionID: actionID,
+	}
+	fact := ArchiveFact{Key: key, SHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", SizeBytes: 12}
+	pvc := &corev1.PersistentVolumeClaim{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "opl-cloud", Name: in.Name(), UID: "claim-uid", Annotations: in.annotations()},
+		Spec:       corev1.PersistentVolumeClaimSpec{VolumeName: "pv-bssd"},
+	}
+	jobAnnotation := in.annotations()
+	jobAnnotation["oplcloud.cn/archive-input"] = serverlessDigest(key + "\x00\x000")
+	job := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: "opl-archive-" + serverlessDigest(in.StorageID+"\x00"+in.ActionID), Namespace: "opl-cloud", Annotations: jobAnnotation},
+		Status:     batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}},
+	}
+	client := fake.NewSimpleClientset(pvc, job)
+	cos := &archiveCOSFixture{head: fact}
+	provider := &TencentServerlessProvider{
+		env: func(k string) string {
+			if k == "RUN_TENCENT_CREATE_RELEASE_EXECUTION" {
+				return "1"
+			}
+			return ""
+		},
+		cos:     func(TencentServerlessTarget) (ServerlessCOS, error) { return cos, nil },
+		cluster: func(TencentServerlessTarget) (kubernetes.Interface, error) { return client, nil },
+		disk:    func(context.Context, string, string) (*serverlessDisk, error) { return nil, nil },
+	}
+	volume := StorageVolume{ProviderRequestID: "claim-uid", ProviderResourceID: "disk-bssd", ProviderData: map[string]string{"pv": "pv-bssd"}}
+	attempt := &ArchiveAttempt{}
+	if _, err := provider.ArchiveVolume(ctx, in, volume, attempt); !errors.Is(err, ErrArchiveCheckpoint) {
+		t.Fatalf("first ArchiveVolume err=%v, want ErrArchiveCheckpoint", err)
+	}
+	if _, err := provider.ArchiveVolume(ctx, in, volume, attempt); !errors.Is(err, ErrServerlessPending) {
+		t.Fatalf("second ArchiveVolume err=%v, want ErrServerlessPending", err)
+	}
+	got, err := provider.ArchiveVolume(ctx, in, volume, attempt)
+	if err != nil || got != fact {
+		t.Fatalf("final ArchiveVolume=(%+v, %v), want (%+v, nil)", got, err, fact)
 	}
 }
 
