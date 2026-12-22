@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   whitepaper:
-    uses: gaofeng21cn/one-person-lab/.github/workflows/reusable-whitepaper.yml@6a96069d3baaec125c5e8a1ff3b5e4ac861e0860
+    uses: gaofeng21cn/one-person-lab/.github/workflows/reusable-whitepaper.yml@356d3c1fecc046dc94049992355f2bffbeefa807
     with:
       profile: contracts/whitepaper_profile.json
       output_name: opl-cloud-whitepaper
