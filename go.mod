@@ -9,7 +9,7 @@ require (
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/google/go-containerregistry v0.22.1
 	github.com/google/uuid v1.6.0
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.0
 	github.com/klauspost/compress v1.21.0
 	github.com/moby/docker-image-spec v1.3.1
 	github.com/moby/moby/api v1.57.1
@@ -22,11 +22,11 @@ require (
 	github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.3
 	github.com/riverqueue/river/rivertype v0.51.3
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cbs v1.3.179
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.235
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cbs v1.3.239
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.240
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm v1.3.230
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/tke v1.3.234
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc v1.3.235
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/tke v1.3.238
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc v1.3.240
 	github.com/tencentyun/cos-go-sdk-v5 v0.7.77
 	golang.org/x/sync v0.25.0
 	golang.org/x/sys v0.51.0
@@ -70,7 +70,7 @@ require (
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/puddle/v2 v2.2.3 // indirect
+	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/mfridman/interpolate v0.2.0 // indirect
 	github.com/mitchellh/mapstructure v1.4.3 // indirect
 	github.com/mozillazg/go-httpheader v0.2.1 // indirect
