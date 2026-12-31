@@ -196,6 +196,40 @@
   --amber: var(--orange-500);
   --amber-soft: #fef3c7;
   --red: var(--red-600);
+
+  /* Canonical OPL Brand Kit (--opl-*) Liquid Glass unified aliases */
+  --opl-bg-canvas: var(--gray-0);
+  --opl-bg-app: var(--canvas);
+  --opl-bg-subtle: var(--gray-50);
+  --opl-bg-surface: var(--color-surface);
+  --opl-bg-inset: var(--color-surface-tertiary);
+  --opl-bg-topbar: rgb(255 255 255 / 86%);
+  --opl-ink-primary: var(--color-text);
+  --opl-ink-secondary: var(--color-text-secondary);
+  --opl-ink-muted: var(--color-text-tertiary);
+  --opl-border-subtle: rgb(23 23 23 / 6%);
+  --opl-border: var(--color-border);
+  --opl-border-strong: var(--color-border-strong);
+  --opl-accent: var(--blue-600);
+  --opl-accent-fill: var(--blue-600);
+  --opl-accent-hover: var(--blue-700);
+  --opl-accent-soft: var(--blue-25);
+  --opl-accent-border: var(--blue-100);
+  --opl-cta-bg: var(--gray-900);
+  --opl-cta-fg: #ffffff;
+  --opl-cta-hover: var(--gray-700);
+  --opl-ok: var(--green-600);
+  --opl-ok-soft: var(--green-25);
+  --opl-ok-border: var(--green-100);
+  --opl-warn: var(--orange-500);
+  --opl-warn-soft: var(--orange-25);
+  --opl-warn-border: var(--orange-100);
+  --opl-danger: var(--red-600);
+  --opl-danger-soft: var(--red-25);
+  --opl-danger-border: var(--red-100);
+  --opl-shadow-card: var(--elevation-100);
+  --opl-shadow-popover: var(--opl-popover-shadow);
+  --opl-ease: var(--motion-ease);
 }
 
 /* Unified One Person Lab Dark Mode (Obsidian Neutral + Luminous Sky-400) */
@@ -305,6 +339,38 @@ html[data-theme="dark"] {
   --amber: #f59e0b;
   --amber-soft: rgb(245 158 11 / 16%);
   --red: #f87171;
+
+  --opl-bg-canvas: #0c0d10;
+  --opl-bg-app: #0c0d10;
+  --opl-bg-subtle: #13151b;
+  --opl-bg-surface: var(--color-surface);
+  --opl-bg-inset: var(--color-surface-tertiary);
+  --opl-bg-topbar: rgb(12 13 16 / 84%);
+  --opl-ink-primary: var(--color-text);
+  --opl-ink-secondary: var(--color-text-secondary);
+  --opl-ink-muted: var(--color-text-tertiary);
+  --opl-border-subtle: rgb(255 255 255 / 6%);
+  --opl-border: var(--color-border);
+  --opl-border-strong: var(--color-border-strong);
+  --opl-accent: #38bdf8;
+  --opl-accent-fill: #0284c7;
+  --opl-accent-hover: #0369a1;
+  --opl-accent-soft: rgb(56 189 248 / 13%);
+  --opl-accent-border: rgb(56 189 248 / 34%);
+  --opl-cta-bg: #f4f4f6;
+  --opl-cta-fg: #0c0d10;
+  --opl-cta-hover: #e2e5ec;
+  --opl-ok: #22c55e;
+  --opl-ok-soft: rgb(34 197 94 / 14%);
+  --opl-ok-border: rgb(34 197 94 / 32%);
+  --opl-warn: #f59e0b;
+  --opl-warn-soft: rgb(245 158 11 / 15%);
+  --opl-warn-border: rgb(245 158 11 / 34%);
+  --opl-danger: #f87171;
+  --opl-danger-soft: rgb(248 113 113 / 15%);
+  --opl-danger-border: rgb(248 113 113 / 34%);
+  --opl-shadow-card: var(--elevation-100);
+  --opl-shadow-popover: var(--opl-popover-shadow);
 }
 
 @media (max-width: 820px) {

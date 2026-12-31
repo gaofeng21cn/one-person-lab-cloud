@@ -12,16 +12,18 @@ import {
   Menu,
   ReceiptText,
   RefreshCw,
+  Search,
   Server,
   ShieldCheck,
   UserRound,
   UsersRound,
   X
 } from "lucide-react";
-import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 
 import { AccountNotificationEmailSection } from "../components/auth/AccountNotificationEmailSection.tsx";
 import { AccountPasskeysSection } from "../components/auth/AccountPasskeysSection.tsx";
+import { ConsoleCommandPalette } from "../components/command/ConsoleCommandPalette.tsx";
 
 import { presentAccountStatus } from "../app/customer-experience-model.ts";
 import { hasCloudTenantAccess } from "../app/authorization-error.ts";
@@ -121,6 +123,20 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
     setGlobalSlide("");
     setSidebarOpen(true);
   };
+  const [commandOpen, setCommandOpen] = useState(false);
+
+  useEffect(() => {
+    const onGlobalKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        if (document.querySelector("dialog.console-modal[open]")) return;
+        event.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalKeyDown);
+  }, []);
+
   const toggleAccount = () => {
     if (controller.globalSlide) {
       controller.setGlobalSlide("");
@@ -267,6 +283,18 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
           </div>
           <div className="topbar-actions">
             <OplAppSwitcher className="opl-switcher--mobile-only" current="cloud" placement="bottom-end" />
+            <Tooltip content="快速跳转（⌘K / Ctrl+K）">
+              <Button
+                aria-label="快速跳转"
+                className="opl-cmdk-trigger"
+                onClick={() => setCommandOpen(true)}
+                size="sm"
+                uniform
+                variant="ghost"
+              >
+                <Search aria-hidden size={17} />
+              </Button>
+            </Tooltip>
             <OplThemeToggle variant="ghost" />
             {adminSurface && controller.session?.isOperator && systemUpdateEnabled ? (
               <AdminVersionBadge
@@ -374,6 +402,16 @@ export function ConsoleShell({ children, controller }: { children: ReactNode; co
       ) : null}
 
       {controller.toast.text ? <div className={`toast ${controller.toast.tone}`} role="status">{controller.toast.text}</div> : null}
+
+      <ConsoleCommandPalette
+        adminItems={visibleAdminMenu}
+        controller={controller}
+        customerItems={visibleCustomerMenu}
+        isOperator={Boolean(controller.session?.isOperator)}
+        onClose={() => setCommandOpen(false)}
+        onOpenAccount={openAccount}
+        open={commandOpen}
+      />
     </div>
   );
 }
