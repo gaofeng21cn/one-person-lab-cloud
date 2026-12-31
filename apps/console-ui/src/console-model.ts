@@ -8,6 +8,8 @@ type ConsoleMenuItem = {
   icon: string;
 };
 
+export type ConsoleNavigationItem = ConsoleMenuItem;
+
 type CustomerApiRouteKind = Extract<CustomerConsoleRoute, { navigationId: "customer.api" }>["kind"];
 type ApiMenuItem = {
   kind: CustomerApiRouteKind;
