@@ -500,3 +500,4 @@ jobs:
           name: opl.release-receipt.v1-${{ github.run_attempt }}
           path: artifacts/publication/release-receipt.json
           if-no-files-found: error
+          retention-days: 14
