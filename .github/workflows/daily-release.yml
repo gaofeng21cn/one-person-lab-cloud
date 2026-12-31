@@ -37,3 +37,4 @@ jobs:
           name: cloud-daily-product-${{ github.run_id }}
           path: ${{ runner.temp }}/cloud-daily-release-result.json
           if-no-files-found: error
+          retention-days: 14

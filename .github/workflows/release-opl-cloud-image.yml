@@ -46,6 +46,7 @@ jobs:
        (github.ref == 'refs/heads/main' && github.actor == github.triggering_actor &&
         (github.actor == github.repository_owner || github.actor == 'RenDeHuang' || github.actor == 'github-actions[bot]')))
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     outputs:
@@ -232,6 +233,7 @@ jobs:
     needs: [plan, build_platform]
     if: needs.plan.outputs.already_published != 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -500,3 +502,4 @@ jobs:
           name: opl.release-receipt.v1-${{ github.run_attempt }}
           path: artifacts/publication/release-receipt.json
           if-no-files-found: error
+          retention-days: 14
