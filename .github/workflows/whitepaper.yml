@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: opl-cloud-whitepaper-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   whitepaper:
     uses: gaofeng21cn/one-person-lab/.github/workflows/reusable-whitepaper.yml@356d3c1fecc046dc94049992355f2bffbeefa807
