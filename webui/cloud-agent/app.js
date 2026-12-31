@@ -6,8 +6,32 @@ const promptInput = $("prompt");
 const sendButton = $("send");
 const newChatButton = $("new-chat");
 const exportChatButton = $("export-chat");
+const themeToggleButton = $("theme-toggle");
 const consoleLink = $("console-link");
 const workspaceTitle = $("workspace-title");
+
+(function initStoredTheme() {
+  try {
+    const saved = window.localStorage.getItem("opl-theme");
+    if (saved === "dark" || saved === "light") {
+      document.documentElement.setAttribute("data-theme", saved);
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+})();
+
+themeToggleButton?.addEventListener("click", () => {
+  const current = document.documentElement.getAttribute("data-theme")
+    || (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const next = current === "dark" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  try {
+    window.localStorage.setItem("opl-theme", next);
+  } catch {
+    /* ignore storage errors */
+  }
+});
 const status = $("runtime-status");
 const hint = $("hint");
 const guidance = $("guidance");

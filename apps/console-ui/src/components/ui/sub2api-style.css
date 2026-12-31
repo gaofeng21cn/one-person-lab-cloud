@@ -1,7 +1,7 @@
 /*
- * Sub2API 风格覆写层（参考 Wei-Shaw/sub2api 前端设计 token）。
- * 呈现层：语义配色、清晰的内容分层、宽松表格与可访问的交互状态。
- * 通过 unlayered 优先级覆盖 layered 组件样式；不改动任何 DOM/文案/测试契约。
+ * OPL Cloud Liquid Glass Presentation Layer (unified with --opl-* tokens).
+ * Semantic surfaces, structured Swiss-Grid subgrid alignment, tactile controls,
+ * and accessible focus/command states without mutating DOM or copy contracts.
  */
 
 /* ---------- 徽章：默认方正轻语义（尊重 pill={false}，仅显式 data-pill="true" 使用全圆角） ---------- */
@@ -4456,3 +4456,161 @@ body .workspace-launch-page {
     min-width: 0;
   }
 }
+
+/* 10. Swiss-Grid CSS subgrid card alignment & Liquid Glass Command Palette (⌘K) */
+@supports (grid-template-rows: subgrid) {
+  .plan-grid > .plan-panel {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    align-items: start;
+  }
+}
+
+.topbar-refresh-btn.is-refreshing svg {
+  animation: opl-cloud-spin 720ms linear infinite;
+}
+
+@keyframes opl-cloud-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+dialog.opl-cmdk-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(520px, calc(100vh - 64px));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--opl-border);
+  border-radius: 14px;
+  background: var(--opl-bg-surface);
+  color: var(--opl-ink-primary);
+  box-shadow: var(--opl-shadow-popover);
+  overflow: hidden;
+}
+
+dialog.opl-cmdk-dialog::backdrop {
+  background: rgb(12 13 16 / 44%);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.opl-cmdk-surface {
+  display: flex;
+  flex-direction: column;
+  max-height: min(520px, calc(100vh - 64px));
+}
+
+.opl-cmdk-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--opl-border);
+  color: var(--opl-ink-muted);
+}
+
+.opl-cmdk-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--opl-ink-primary);
+  font-family: var(--font-sans);
+  font-size: var(--font-text-md);
+  font-weight: 400;
+}
+
+.opl-cmdk-close {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--opl-ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.opl-cmdk-close:hover,
+.opl-cmdk-close:focus-visible {
+  background: var(--opl-bg-subtle);
+  color: var(--opl-ink-primary);
+}
+
+.opl-cmdk-list {
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.opl-cmdk-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.opl-cmdk-group-title {
+  padding: 6px 10px 4px;
+  color: var(--opl-ink-muted);
+  font-size: var(--font-text-xs);
+  font-weight: 600;
+}
+
+.opl-cmdk-item {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--opl-ink-primary);
+  font-family: var(--font-sans);
+  font-size: var(--font-text-sm);
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 130ms var(--opl-ease), color 130ms var(--opl-ease);
+}
+
+.opl-cmdk-item.is-active,
+.opl-cmdk-item:hover {
+  background: var(--opl-accent-soft);
+  color: var(--opl-accent);
+}
+
+.opl-cmdk-item-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.opl-cmdk-item-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--opl-ink-muted);
+  font-size: var(--font-text-xs);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.opl-cmdk-empty {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--opl-ink-muted);
+  font-size: var(--font-text-sm);
+  font-weight: 400;
+}
+

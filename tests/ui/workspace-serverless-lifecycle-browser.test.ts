@@ -299,6 +299,7 @@ test("Serverless detail page drives Stop (refund preview) -> stopped_hot (Start/
     });
 
     const periodStart = new Date(Date.now() - 10 * 60_000).toISOString();
+    const periodEnd = new Date(Date.now() + 30 * 86_400_000 - 10 * 60_000).toISOString();
     let wsStatus: "active" | "stopped_hot" | "archived_cold" = "active";
     let lastQuotePurpose = "";
     const calledOps: string[] = [];
@@ -320,7 +321,7 @@ test("Serverless detail page drives Stop (refund preview) -> stopped_hot (Start/
       region: "na-siliconvalley",
       dailyUSDMicros: "2000000",
       currentPeriodDays: 30,
-      currentPeriodEnd: "2026-12-30T00:00:00Z",
+      currentPeriodEnd: periodEnd,
       ...(wsStatus === "active" ? { accessUrl: "https://lab.example.invalid/" } : {}),
       ...(wsStatus === "stopped_hot" ? { stoppedAt: "2026-11-30T02:00:00Z", hotRetentionUntil: "2026-12-01T02:00:00Z" } : {}),
       ...(wsStatus === "archived_cold" ? {
@@ -368,7 +369,7 @@ test("Serverless detail page drives Stop (refund preview) -> stopped_hot (Start/
         return route.fulfill({
           json: {
             id: "sub-sv-1", workspaceId: "ws-sv-1",
-            currentPeriodStart: periodStart, currentPeriodEnd: "2026-12-30T00:00:00Z",
+            currentPeriodStart: periodStart, currentPeriodEnd: periodEnd,
             periodMonths: 1, periodDays: 30, dailyUSDMicros: "2000000", billingMode: "serverless_ceiling",
             status: "active", acceptedQuoteId: "q-orig", createdAt: periodStart, provenance: "quoted",
             refundPolicyVersionId: "rp-1", retentionPolicyVersionId: "ret-1",
