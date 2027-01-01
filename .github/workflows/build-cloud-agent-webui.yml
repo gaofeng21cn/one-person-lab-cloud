@@ -86,6 +86,8 @@ jobs:
             --label "org.opencontainers.image.source=https://github.com/$PRODUCT_REPOSITORY" \
             --label "org.opencontainers.image.revision=$PRODUCT_SHA" \
             --metadata-file "$metadata" \
+            --cache-from type=gha,scope=cloud-agent-webui \
+            --cache-to type=gha,mode=max,scope=cloud-agent-webui \
             --output "type=image,name=$image_tag,push=true,oci-mediatypes=true" \
             "$BUILD_CONTEXT"
           digest="$(jq -r '."containerimage.digest" // empty' "$metadata")"
