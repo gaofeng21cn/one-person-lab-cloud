@@ -8,6 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/services/internal/ownerstore"
 )
@@ -362,10 +365,26 @@ func (s *GatewayStore) ReserveWalletOperation(ctx context.Context, record Wallet
 	return record, false, nil
 }
 
+// ErrGatewayWalletTerminalTransition reports an attempt to overwrite a terminal
+// wallet operation (confirmed or rejected) with a different status or evidence.
+var ErrGatewayWalletTerminalTransition = errors.New("wallet operation is already in a terminal status")
+
+func walletSettlementError(err error) error {
+	if errors.Is(err, ErrGatewayWalletTerminalTransition) {
+		return status.Error(codes.FailedPrecondition, "wallet operation is already in a terminal status")
+	}
+	return status.Error(codes.Unavailable, "Gateway wallet settlement unavailable")
+}
+
 // SettleWalletOperation records the terminal answer for a dispatched operation.
 // A confirmed operation must name its external reference and confirmation instant,
-// so a caller can never read "confirmed" without that evidence.
+// so a caller can never read "confirmed" without that evidence. Transitions are
+// strictly monotonic out of requested/unknown: a terminal confirmed or rejected
+// row is never overwritten with a conflicting state or external reference.
 func (s *GatewayStore) SettleWalletOperation(ctx context.Context, id, status, externalReference, receiptID, errorCode string) (WalletRecord, error) {
+	if status != "confirmed" && status != "rejected" && status != "unknown" {
+		return WalletRecord{}, errors.New("invalid wallet operation settlement status")
+	}
 	now := time.Now().UTC()
 	var confirmedAt any
 	if status == "confirmed" {
@@ -374,12 +393,27 @@ func (s *GatewayStore) SettleWalletOperation(ctx context.Context, id, status, ex
 		}
 		confirmedAt = now
 	}
-	_, err := s.db.ExecContext(ctx, `
+	res, err := s.db.ExecContext(ctx, `
 		UPDATE gateway.wallet_operations
 		SET status = $2, external_reference = $3, receipt_id = $4, error_code = $5, confirmed_at = $6, updated_at = $7
-		WHERE id = $1`, id, status, nullString(externalReference), nullString(receiptID), nullString(errorCode), confirmedAt, now)
+		WHERE id = $1 AND status IN ('requested', 'unknown')`, id, status, nullString(externalReference), nullString(receiptID), nullString(errorCode), confirmedAt, now)
 	if err != nil {
 		return WalletRecord{}, err
+	}
+	affected, affErr := res.RowsAffected()
+	if affErr != nil {
+		return WalletRecord{}, affErr
+	}
+	if affected == 0 {
+		current, readErr := s.ReadWalletOperation(ctx, id)
+		if readErr != nil {
+			return WalletRecord{}, readErr
+		}
+		if current.Status == status &&
+			current.ExternalReference == strings.TrimSpace(externalReference) {
+			return current, nil
+		}
+		return WalletRecord{}, ErrGatewayWalletTerminalTransition
 	}
 	return s.ReadWalletOperation(ctx, id)
 }

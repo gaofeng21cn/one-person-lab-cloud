@@ -112,7 +112,7 @@ func (g *Gateway) AdjustBalance(ctx context.Context, userID int64, code string, 
 		if errors.As(err, &httpErr) && (httpErr.StatusCode == http.StatusUnauthorized || httpErr.StatusCode == http.StatusForbidden) {
 			return status.Error(codes.Unauthenticated, "Gateway wallet adjustment rejected")
 		}
-		if errors.As(err, &httpErr) && httpErr.StatusCode < http.StatusInternalServerError && httpErr.StatusCode != http.StatusTooManyRequests {
+		if errors.As(err, &httpErr) && httpErr.StatusCode < http.StatusInternalServerError && httpErr.StatusCode != http.StatusTooManyRequests && httpErr.StatusCode != http.StatusRequestTimeout {
 			return status.Error(codes.FailedPrecondition, "Gateway wallet adjustment refused")
 		}
 		return fmt.Errorf("%w: %v", ErrGatewayChargeUnknown, err)

@@ -228,14 +228,32 @@ func (p *TencentServerlessProvider) deleteCompletedArchiveJob(ctx context.Contex
 	if err != nil {
 		return err
 	}
+	sawDeleting := false
+	issuedDelete := false
 	for _, pod := range podList.Items {
 		if pod.Status.Phase != corev1.PodSucceeded && pod.Status.Phase != corev1.PodFailed {
 			return ErrServerlessPending
 		}
-		if pod.DeletionTimestamp == nil {
-			if err = pods.Delete(ctx, pod.Name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
-				return err
-			}
+		if pod.DeletionTimestamp != nil {
+			sawDeleting = true
+			continue
+		}
+		if err = pods.Delete(ctx, pod.Name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+			return err
+		} else if err == nil {
+			issuedDelete = true
+		}
+	}
+	if sawDeleting {
+		return ErrServerlessPending
+	}
+	if issuedDelete {
+		remaining, err := pods.List(ctx, metav1.ListOptions{LabelSelector: "job-name=" + name})
+		if err != nil {
+			return err
+		}
+		if len(remaining.Items) > 0 {
+			return ErrServerlessPending
 		}
 	}
 	return nil

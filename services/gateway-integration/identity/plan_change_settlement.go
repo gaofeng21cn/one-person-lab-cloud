@@ -514,12 +514,12 @@ func (s *Service) executePlanChangeWalletOp(ctx context.Context, call *api.CallC
 	if err := s.Gateway.AdjustBalance(ctx, subject, externalCode, params.amount, operation); err != nil {
 		if isUnknownAdjustmentError(err) {
 			if _, settleErr := s.GatewayStore.SettleWalletOperation(ctx, record.ID, "unknown", "", "", "EXTERNAL_OUTCOME_UNKNOWN"); settleErr != nil {
-				return nil, status.Error(codes.Unavailable, "Gateway wallet settlement unavailable")
+				return nil, walletSettlementError(settleErr)
 			}
 			return s.gatewayStoreRead(ctx, record.ID)
 		}
 		if _, settleErr := s.GatewayStore.SettleWalletOperation(ctx, record.ID, "rejected", "", "", errorCodeForAdjustment(err)); settleErr != nil {
-			return nil, status.Error(codes.Unavailable, "Gateway wallet settlement unavailable")
+			return nil, walletSettlementError(settleErr)
 		}
 		return s.gatewayStoreRead(ctx, record.ID)
 	}

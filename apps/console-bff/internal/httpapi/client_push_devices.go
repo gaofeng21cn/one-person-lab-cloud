@@ -124,7 +124,6 @@ func (s *Server) clientUpsertPushDeviceHandler(w http.ResponseWriter, r *http.Re
 		writeServiceGrantOwnerError(w, rpcErr)
 		return
 	}
-	recordResolvedActor(r.Context(), bearerToken[:min(8, len(bearerToken))])
 	writeJSON(w, http.StatusOK, formatClientPushDeviceJSON(resp))
 }
 

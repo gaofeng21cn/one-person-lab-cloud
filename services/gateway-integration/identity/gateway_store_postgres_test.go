@@ -135,3 +135,62 @@ func TestReserveWalletOperationD17ColumnsAndLimitPostgres(t *testing.T) {
 		t.Fatalf("expected ErrGatewayWalletConflict on over-refund, got %v", err)
 	}
 }
+
+func TestWalletOperationTerminalMonotonicPostgres(t *testing.T) {
+	store := gatewayStoreSystem(t)
+	ctx := t.Context()
+	if _, err := store.DB().ExecContext(ctx, `
+		INSERT INTO gateway.tenant_wallet_bindings(id, tenant_id, billing_sub2api_user_id, delegation_ref, verification_evidence_ref, bound_at)
+		VALUES ('bind-mono', 'tenant-mono', '401', 'd', 'v', now())`); err != nil {
+		t.Fatal(err)
+	}
+	charge := identity.WalletRecord{
+		ID: "charge-mono", TenantID: "tenant-mono", WorkspaceID: "ws-mono", WalletBindingID: "bind-mono",
+		Kind: "charge", AmountUSDMicros: 100, BusinessKey: "charge-mono", RequestFingerprint: "fp-charge-mono", Purpose: "base_period",
+	}
+	if _, _, err := store.ReserveWalletOperation(ctx, charge); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SettleWalletOperation(ctx, charge.ID, "confirmed", "ext-charge-mono", "rcpt-charge-mono", ""); err != nil {
+		t.Fatal(err)
+	}
+	// Idempotent replay of identical terminal state succeeds.
+	if same, err := store.SettleWalletOperation(ctx, charge.ID, "confirmed", "ext-charge-mono", "rcpt-charge-mono", ""); err != nil || same.Status != "confirmed" {
+		t.Fatalf("idempotent confirm replay failed: rec=%+v err=%v", same, err)
+	}
+	// Overwriting confirmed with rejected, unknown, or a different external_reference is rejected.
+	for _, tc := range []struct{ status, ext string }{
+		{"rejected", ""},
+		{"unknown", ""},
+		{"confirmed", "ext-other"},
+	} {
+		if _, err := store.SettleWalletOperation(ctx, charge.ID, tc.status, tc.ext, "", ""); !errors.Is(err, identity.ErrGatewayWalletTerminalTransition) {
+			t.Fatalf("expected ErrGatewayWalletTerminalTransition for confirmed -> (%s,%s), got %v", tc.status, tc.ext, err)
+		}
+	}
+
+	r1 := identity.WalletRecord{
+		ID: "refund-mono-1", TenantID: "tenant-mono", WorkspaceID: "ws-mono", Kind: "refund",
+		AmountUSDMicros: 100, OriginalOperationID: charge.ID, BusinessKey: "refund-mono-1",
+		RequestFingerprint: "fp-r1", RefundEntitlementRef: "ent-r1", Purpose: "base_period_delete",
+		RefundEntitlementSnapshot: []byte(`{"ok":true}`),
+	}
+	if _, _, err := store.ReserveWalletOperation(ctx, r1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SettleWalletOperation(ctx, r1.ID, "rejected", "", "", "GATEWAY_REFUSED"); err != nil {
+		t.Fatal(err)
+	}
+	// Once rejected, a late reconciliation attempt must fail closed instead of resurrecting r1.
+	if _, err := store.SettleWalletOperation(ctx, r1.ID, "confirmed", "ext-late-r1", "rcpt-late-r1", ""); !errors.Is(err, identity.ErrGatewayWalletTerminalTransition) {
+		t.Fatalf("expected ErrGatewayWalletTerminalTransition for rejected -> confirmed, got %v", err)
+	}
+	// Database trigger also blocks direct SQL mutation out of terminal status.
+	if _, err := store.DB().ExecContext(ctx, `UPDATE gateway.wallet_operations SET status='confirmed', external_reference='ext-direct', confirmed_at=now() WHERE id=$1`, r1.ID); err == nil {
+		t.Fatal("expected PostgreSQL terminal monotonic trigger to reject rejected -> confirmed UPDATE")
+	}
+	got, err := store.ReadWalletOperation(ctx, r1.ID)
+	if err != nil || got.Status != "rejected" {
+		t.Fatalf("expected r1 to remain rejected, got %+v err=%v", got, err)
+	}
+}

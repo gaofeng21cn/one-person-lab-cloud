@@ -86,6 +86,7 @@ type OIDCAccessTokenRecord struct {
 	ClientID  string
 	ActorID   int64
 	Scope     string
+	SessionID string
 	ExpiresAt time.Time
 }
 
@@ -96,6 +97,7 @@ type OIDCRefreshTokenRecord struct {
 	ClientID  string
 	ActorID   int64
 	Scope     string
+	SessionID string
 	ExpiresAt time.Time
 }
 
@@ -864,7 +866,7 @@ func (p *OIDCProvider) issueOIDCIDToken(now time.Time, client OIDCClientConfig, 
 	return idToken, nil
 }
 
-func (p *OIDCProvider) issueOIDCAccessToken(ctx context.Context, now time.Time, client OIDCClientConfig, actorID int64, scope string) (string, error) {
+func (p *OIDCProvider) issueOIDCAccessToken(ctx context.Context, now time.Time, client OIDCClientConfig, actorID int64, scope, sessionID string) (string, error) {
 	rawAccessToken, err := randomURLToken(32)
 	if err != nil {
 		return "", status.Error(codes.Internal, "failed to generate access token")
@@ -874,6 +876,7 @@ func (p *OIDCProvider) issueOIDCAccessToken(ctx context.Context, now time.Time, 
 		ClientID:  client.ClientID,
 		ActorID:   actorID,
 		Scope:     scope,
+		SessionID: strings.TrimSpace(sessionID),
 		ExpiresAt: now.Add(oidcAccessTokenTTL),
 	}); err != nil {
 		return "", status.Error(codes.Unavailable, "failed to persist access token")
@@ -881,7 +884,7 @@ func (p *OIDCProvider) issueOIDCAccessToken(ctx context.Context, now time.Time, 
 	return rawAccessToken, nil
 }
 
-func (p *OIDCProvider) issueOIDCRefreshToken(ctx context.Context, now time.Time, client OIDCClientConfig, actorID int64, scope, familyID string) (string, error) {
+func (p *OIDCProvider) issueOIDCRefreshToken(ctx context.Context, now time.Time, client OIDCClientConfig, actorID int64, scope, familyID, sessionID string) (string, error) {
 	if familyID == "" {
 		var err error
 		familyID, err = randomURLToken(16)
@@ -899,6 +902,7 @@ func (p *OIDCProvider) issueOIDCRefreshToken(ctx context.Context, now time.Time,
 		ClientID:  client.ClientID,
 		ActorID:   actorID,
 		Scope:     scope,
+		SessionID: strings.TrimSpace(sessionID),
 		ExpiresAt: now.Add(oidcRefreshTokenTTL),
 	}); err != nil {
 		return "", status.Error(codes.Unavailable, "failed to persist refresh token")
@@ -1002,11 +1006,11 @@ func (p *OIDCProvider) exchangeOIDCRefreshToken(ctx context.Context, r *api.Exch
 			return nil, 0, err
 		}
 	}
-	rawAccessToken, err := p.issueOIDCAccessToken(ctx, now, client, profile.ActorID, scope)
+	rawAccessToken, err := p.issueOIDCAccessToken(ctx, now, client, profile.ActorID, scope, refreshRec.SessionID)
 	if err != nil {
 		return nil, 0, err
 	}
-	rawNewRefreshToken, err := p.issueOIDCRefreshToken(ctx, now, client, profile.ActorID, scope, refreshRec.FamilyID)
+	rawNewRefreshToken, err := p.issueOIDCRefreshToken(ctx, now, client, profile.ActorID, scope, refreshRec.FamilyID, refreshRec.SessionID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1130,13 +1134,13 @@ func (s *Service) ExchangeOIDCCode(ctx context.Context, r *api.ExchangeOIDCCodeR
 		codeRec = consumedRec
 	}
 
-	rawAccessToken, err := p.issueOIDCAccessToken(ctx, now, client, profile.ActorID, codeRec.Scope)
+	rawAccessToken, err := p.issueOIDCAccessToken(ctx, now, client, profile.ActorID, codeRec.Scope, codeRec.SessionID)
 	if err != nil {
 		return nil, err
 	}
 	var rawRefreshToken string
 	if slices.Contains(strings.Fields(codeRec.Scope), "offline_access") && slices.Contains(client.Scopes, "offline_access") {
-		rawRefreshToken, err = p.issueOIDCRefreshToken(ctx, now, client, profile.ActorID, codeRec.Scope, "")
+		rawRefreshToken, err = p.issueOIDCRefreshToken(ctx, now, client, profile.ActorID, codeRec.Scope, "", codeRec.SessionID)
 		if err != nil {
 			return nil, err
 		}
@@ -1312,9 +1316,9 @@ func (b *postgresOIDCBackend) SaveAccessToken(ctx context.Context, rec OIDCAcces
 	}
 	_, _ = b.svc.DB.ExecContext(ctx, `DELETE FROM tenant.oidc_access_tokens WHERE expires_at <= now() - interval '1 hour'`)
 	_, err := b.svc.DB.ExecContext(ctx, `
-		INSERT INTO tenant.oidc_access_tokens(token_hash, client_id, actor_id, scope, expires_at)
-		VALUES ($1,$2,$3,$4,$5)`,
-		rec.TokenHash, rec.ClientID, rec.ActorID, rec.Scope, rec.ExpiresAt,
+		INSERT INTO tenant.oidc_access_tokens(token_hash, client_id, actor_id, scope, session_id, expires_at)
+		VALUES ($1,$2,$3,$4,$5,$6)`,
+		rec.TokenHash, rec.ClientID, rec.ActorID, rec.Scope, nullString(rec.SessionID), rec.ExpiresAt,
 	)
 	return err
 }
@@ -1324,13 +1328,17 @@ func (b *postgresOIDCBackend) LookupAccessToken(ctx context.Context, tokenHash s
 		return OIDCAccessTokenRecord{}, false, errors.New("tenant DB unavailable")
 	}
 	var rec OIDCAccessTokenRecord
+	var sessionID sql.NullString
 	rec.TokenHash = tokenHash
 	err := b.svc.DB.QueryRowContext(ctx, `
-		SELECT client_id, actor_id, scope, expires_at
+		SELECT client_id, actor_id, scope, session_id, expires_at
 		FROM tenant.oidc_access_tokens
 		WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW()`,
 		tokenHash,
-	).Scan(&rec.ClientID, &rec.ActorID, &rec.Scope, &rec.ExpiresAt)
+	).Scan(&rec.ClientID, &rec.ActorID, &rec.Scope, &sessionID, &rec.ExpiresAt)
+	if sessionID.Valid {
+		rec.SessionID = sessionID.String
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return OIDCAccessTokenRecord{}, false, nil
 	}
@@ -1346,9 +1354,9 @@ func (b *postgresOIDCBackend) SaveRefreshToken(ctx context.Context, rec OIDCRefr
 	}
 	_, _ = b.svc.DB.ExecContext(ctx, `DELETE FROM tenant.oidc_refresh_tokens WHERE expires_at <= now() - interval '24 hours'`)
 	_, err := b.svc.DB.ExecContext(ctx, `
-		INSERT INTO tenant.oidc_refresh_tokens(token_hash, family_id, client_id, actor_id, scope, expires_at)
-		VALUES ($1,$2,$3,$4,$5,$6)`,
-		rec.TokenHash, rec.FamilyID, rec.ClientID, rec.ActorID, rec.Scope, rec.ExpiresAt,
+		INSERT INTO tenant.oidc_refresh_tokens(token_hash, family_id, client_id, actor_id, scope, session_id, expires_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		rec.TokenHash, rec.FamilyID, rec.ClientID, rec.ActorID, rec.Scope, nullString(rec.SessionID), rec.ExpiresAt,
 	)
 	return err
 }
@@ -1358,9 +1366,10 @@ func (b *postgresOIDCBackend) PeekRefreshTokenForClient(ctx context.Context, tok
 		return OIDCRefreshTokenRecord{}, false, errors.New("tenant DB unavailable")
 	}
 	var rec OIDCRefreshTokenRecord
+	var sessionID sql.NullString
 	rec.TokenHash = tokenHash
 	err := b.svc.DB.QueryRowContext(ctx, `
-		SELECT family_id, client_id, actor_id, scope, expires_at
+		SELECT family_id, client_id, actor_id, scope, session_id, expires_at
 		FROM tenant.oidc_refresh_tokens
 		WHERE token_hash = $1
 			AND client_id = $2
@@ -1368,7 +1377,10 @@ func (b *postgresOIDCBackend) PeekRefreshTokenForClient(ctx context.Context, tok
 			AND revoked_at IS NULL
 			AND expires_at > NOW()`,
 		tokenHash, clientID,
-	).Scan(&rec.FamilyID, &rec.ClientID, &rec.ActorID, &rec.Scope, &rec.ExpiresAt)
+	).Scan(&rec.FamilyID, &rec.ClientID, &rec.ActorID, &rec.Scope, &sessionID, &rec.ExpiresAt)
+	if sessionID.Valid {
+		rec.SessionID = sessionID.String
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return OIDCRefreshTokenRecord{}, false, nil
 	}
@@ -1383,6 +1395,7 @@ func (b *postgresOIDCBackend) ConsumeRefreshTokenForClient(ctx context.Context, 
 		return OIDCRefreshTokenRecord{}, false, errors.New("tenant DB unavailable")
 	}
 	var rec OIDCRefreshTokenRecord
+	var sessionID sql.NullString
 	rec.TokenHash = tokenHash
 	err := b.svc.DB.QueryRowContext(ctx, `
 		UPDATE tenant.oidc_refresh_tokens
@@ -1392,9 +1405,12 @@ func (b *postgresOIDCBackend) ConsumeRefreshTokenForClient(ctx context.Context, 
 			AND consumed_at IS NULL
 			AND revoked_at IS NULL
 			AND expires_at > NOW()
-		RETURNING family_id, client_id, actor_id, scope, expires_at`,
+		RETURNING family_id, client_id, actor_id, scope, session_id, expires_at`,
 		tokenHash, clientID,
-	).Scan(&rec.FamilyID, &rec.ClientID, &rec.ActorID, &rec.Scope, &rec.ExpiresAt)
+	).Scan(&rec.FamilyID, &rec.ClientID, &rec.ActorID, &rec.Scope, &sessionID, &rec.ExpiresAt)
+	if sessionID.Valid {
+		rec.SessionID = sessionID.String
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		var familyID string
 		var actorID int64
@@ -1426,6 +1442,7 @@ func (b *postgresOIDCBackend) ConsumeRefreshToken(ctx context.Context, tokenHash
 		return OIDCRefreshTokenRecord{}, false, errors.New("tenant DB unavailable")
 	}
 	var rec OIDCRefreshTokenRecord
+	var sessionID sql.NullString
 	rec.TokenHash = tokenHash
 	err := b.svc.DB.QueryRowContext(ctx, `
 		UPDATE tenant.oidc_refresh_tokens
@@ -1434,9 +1451,12 @@ func (b *postgresOIDCBackend) ConsumeRefreshToken(ctx context.Context, tokenHash
 			AND consumed_at IS NULL
 			AND revoked_at IS NULL
 			AND expires_at > NOW()
-		RETURNING family_id, client_id, actor_id, scope, expires_at`,
+		RETURNING family_id, client_id, actor_id, scope, session_id, expires_at`,
 		tokenHash,
-	).Scan(&rec.FamilyID, &rec.ClientID, &rec.ActorID, &rec.Scope, &rec.ExpiresAt)
+	).Scan(&rec.FamilyID, &rec.ClientID, &rec.ActorID, &rec.Scope, &sessionID, &rec.ExpiresAt)
+	if sessionID.Valid {
+		rec.SessionID = sessionID.String
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		var familyID, clientID string
 		var actorID int64
@@ -1832,6 +1852,18 @@ func (m *MemoryOIDCBackend) RevokeSessionAuthCodes(_ context.Context, sessionRef
 		if v.rec.SessionID == sessionRef && !v.consumed {
 			v.consumed = true
 			m.codes[k] = v
+		}
+	}
+	for k, v := range m.tokens {
+		if v.rec.SessionID == sessionRef && !v.revoked {
+			v.revoked = true
+			m.tokens[k] = v
+		}
+	}
+	for k, v := range m.refreshTokens {
+		if v.rec.SessionID == sessionRef && !v.revoked {
+			v.revoked = true
+			m.refreshTokens[k] = v
 		}
 	}
 }
