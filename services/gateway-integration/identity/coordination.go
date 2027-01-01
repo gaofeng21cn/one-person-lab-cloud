@@ -373,12 +373,12 @@ func (s *Service) walletAction(ctx context.Context, req walletActionRequest) (*a
 	if err := s.Gateway.AdjustBalance(ctx, subject, externalCode, req.amount, operation); err != nil {
 		if isUnknownAdjustmentError(err) {
 			if _, settleErr := s.GatewayStore.SettleWalletOperation(ctx, record.ID, "unknown", "", "", "EXTERNAL_OUTCOME_UNKNOWN"); settleErr != nil {
-				return nil, status.Error(codes.Unavailable, "Gateway wallet settlement unavailable")
+				return nil, walletSettlementError(settleErr)
 			}
 			return s.gatewayStoreRead(ctx, record.ID)
 		}
 		if _, settleErr := s.GatewayStore.SettleWalletOperation(ctx, record.ID, "rejected", "", "", errorCodeForAdjustment(err)); settleErr != nil {
-			return nil, status.Error(codes.Unavailable, "Gateway wallet settlement unavailable")
+			return nil, walletSettlementError(settleErr)
 		}
 		return s.gatewayStoreRead(ctx, record.ID)
 	}
@@ -404,13 +404,13 @@ func (s *Service) confirmWalletOperation(ctx context.Context, record WalletRecor
 		// It is not proof the money moved, so stay non-terminal and let the caller
 		// read back instead of claiming a confirmed charge.
 		if _, err := s.GatewayStore.SettleWalletOperation(ctx, record.ID, "unknown", "", "", "EXTERNAL_OUTCOME_UNKNOWN"); err != nil {
-			return nil, status.Error(codes.Unavailable, "Gateway wallet settlement unavailable")
+			return nil, walletSettlementError(err)
 		}
 		return s.gatewayStoreRead(ctx, record.ID)
 	}
 	receiptID := record.Kind + "-receipt-" + shortDigest(record.ID)
 	if _, err := s.GatewayStore.SettleWalletOperation(ctx, record.ID, "confirmed", externalCode, receiptID, ""); err != nil {
-		return nil, status.Error(codes.Unavailable, "Gateway wallet settlement unavailable")
+		return nil, walletSettlementError(err)
 	}
 	return s.gatewayStoreRead(ctx, record.ID)
 }
@@ -433,7 +433,7 @@ func (s *Service) reconcileWalletOperation(ctx context.Context, record WalletRec
 		}
 		receiptID := record.Kind + "-receipt-" + shortDigest(record.ID)
 		if _, err := s.GatewayStore.SettleWalletOperation(ctx, record.ID, "confirmed", externalCode, receiptID, ""); err != nil {
-			return nil, status.Error(codes.Unavailable, "Gateway wallet settlement unavailable")
+			return nil, walletSettlementError(err)
 		}
 		return s.gatewayStoreRead(ctx, record.ID)
 	}

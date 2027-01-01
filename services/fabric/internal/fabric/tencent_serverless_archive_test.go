@@ -327,6 +327,32 @@ func TestServerlessArchiveDeletesCompletedJobAndPodBeforeReleasingPVC(t *testing
 			t.Fatalf("pvc must be retained while archive pod is active: %v", err)
 		}
 	})
+
+	t.Run("retains PVC while completed archive pod is terminating", func(t *testing.T) {
+		provider, client := newFixture(corev1.PodSucceeded)
+		now := metav1.Now()
+		pod, err := client.CoreV1().Pods("opl-cloud").Get(ctx, jobName+"-pod", metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pod.DeletionTimestamp = &now
+		if _, err := client.CoreV1().Pods("opl-cloud").Update(ctx, pod, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		attempt := &ArchiveAttempt{
+			Observations: ArchiveObservations{
+				ObjectKey: key, ContentSHA256: fact.SHA256, SizeBytes: fact.SizeBytes,
+				DiskID: volume.ProviderResourceID, PVCUID: volume.ProviderRequestID, PVName: volume.ProviderData["pv"],
+				HeadStatus: 200, HeadAtMs: 1000, VerifiedAtMs: 2000,
+			},
+		}
+		if _, err := provider.ArchiveVolume(ctx, in, volume, attempt); !errors.Is(err, ErrServerlessPending) {
+			t.Fatalf("ArchiveVolume err=%v, want ErrServerlessPending while pod terminating", err)
+		}
+		if _, err := client.CoreV1().PersistentVolumeClaims("opl-cloud").Get(ctx, in.Name(), metav1.GetOptions{}); err != nil {
+			t.Fatalf("pvc must be retained while archive pod is terminating: %v", err)
+		}
+	})
 }
 
 func TestServerlessArchiveJobUsesTargetEgressEIPWithoutRetention(t *testing.T) {

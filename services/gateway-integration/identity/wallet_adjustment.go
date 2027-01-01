@@ -174,12 +174,12 @@ func (s *Service) AdjustTenantWallet(ctx context.Context, r *api.AdjustTenantWal
 	if err := s.Gateway.AdjustBalance(ctx, subject, externalCode, amount, operation); err != nil {
 		if isUnknownAdjustmentError(err) {
 			if _, settleErr := s.GatewayStore.SettleWalletOperation(ctx, record.ID, "unknown", "", "", "EXTERNAL_OUTCOME_UNKNOWN"); settleErr != nil {
-				return nil, status.Error(codes.Unavailable, "Gateway wallet settlement unavailable")
+				return nil, walletSettlementError(settleErr)
 			}
 			return s.walletAdjustmentReadback(ctx, record.ID, c.GetRequestId())
 		}
 		if _, settleErr := s.GatewayStore.SettleWalletOperation(ctx, record.ID, "rejected", "", "", errorCodeForAdjustment(err)); settleErr != nil {
-			return nil, status.Error(codes.Unavailable, "Gateway wallet settlement unavailable")
+			return nil, walletSettlementError(settleErr)
 		}
 		return s.walletAdjustmentReadback(ctx, record.ID, c.GetRequestId())
 	}
@@ -202,14 +202,14 @@ func (s *Service) confirmWalletAdjustment(ctx context.Context, record WalletReco
 		// non-terminal and the operator reads it back instead of being told the
 		// balance changed.
 		if _, err := s.GatewayStore.SettleWalletOperation(ctx, record.ID, "unknown", "", "", "EXTERNAL_OUTCOME_UNKNOWN"); err != nil {
-			return nil, status.Error(codes.Unavailable, "Gateway wallet settlement unavailable")
+			return nil, walletSettlementError(err)
 		}
 		return s.walletAdjustmentReadback(ctx, record.ID, call.GetRequestId())
 	}
 	receiptID := record.Kind + "-receipt-" + shortDigest(record.ID)
 	settled, err := s.GatewayStore.SettleWalletOperation(ctx, record.ID, "confirmed", externalCode, receiptID, "")
 	if err != nil {
-		return nil, status.Error(codes.Unavailable, "Gateway wallet settlement unavailable")
+		return nil, walletSettlementError(err)
 	}
 	if err := s.ensureAdjustmentReceipt(ctx, settled, call); err != nil {
 		return nil, err
@@ -239,7 +239,7 @@ func (s *Service) reconcileWalletAdjustment(ctx context.Context, record WalletRe
 	receiptID := record.Kind + "-receipt-" + shortDigest(record.ID)
 	settled, err := s.GatewayStore.SettleWalletOperation(ctx, record.ID, "confirmed", externalCode, receiptID, "")
 	if err != nil {
-		return nil, status.Error(codes.Unavailable, "Gateway wallet settlement unavailable")
+		return nil, walletSettlementError(err)
 	}
 	if err := s.ensureAdjustmentReceipt(ctx, settled, call); err != nil {
 		return nil, err

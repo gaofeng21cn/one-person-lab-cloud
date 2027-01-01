@@ -315,3 +315,42 @@ func TestTenantTransactionsAndTrendAggregateAllWorkspacesAndOperatorAdjustmentsP
 		t.Fatalf("member tenant trend allowed: %v", err)
 	}
 }
+
+func TestTransactionTrendIncludesBusinessRefundInOverRefundDetectionPostgres(t *testing.T) {
+	client, tenant, service := gatewayProductSystem(t)
+	if _, err := service.DB.ExecContext(t.Context(), `UPDATE tenant.tenant_members SET role='owner' WHERE actor_id='101'`); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := login(t, tenant)
+	call := &api.CallContext{
+		RequestId: "trend-biz-refund",
+		ActorId:   "101",
+		SessionId: proto.String(owneridentity.SessionReference(raw)),
+		Scope:     &api.AuthorizationScope{Scope: &api.AuthorizationScope_Tenant{Tenant: &api.TenantScope{TenantId: "tenant-test"}}},
+	}
+	if _, err := service.GatewayStore.DB().ExecContext(t.Context(), `
+		INSERT INTO gateway.tenant_wallet_bindings(id,tenant_id,billing_sub2api_user_id,delegation_ref,verification_evidence_ref,bound_at)
+		VALUES('bind-biz','tenant-test','101','d','v',now());
+		INSERT INTO gateway.wallet_operations(id,tenant_id,wallet_binding_id,workspace_id,kind,status,amount_usd_micros,business_idempotency_key,request_fingerprint,external_reference,confirmed_at,created_at)
+		VALUES('charge-biz','tenant-test','bind-biz','ws-biz','charge','confirmed',100,'cb-1','fp-cb-1','ext-cb-1',now()-interval '1 day',now()-interval '1 day');
+		INSERT INTO gateway.wallet_operations(id,tenant_id,wallet_binding_id,workspace_id,kind,status,amount_usd_micros,business_idempotency_key,request_fingerprint,original_wallet_operation_id,refund_entitlement_ref,external_reference,confirmed_at,created_at)
+		VALUES('ref-ws','tenant-test','bind-biz','ws-biz','refund','confirmed',100,'rw-1','fp-rw-1','charge-biz','ent-rw-1','ext-rw-1',now()-interval '1 day',now());
+		INSERT INTO gateway.wallet_operations(id,tenant_id,wallet_binding_id,workspace_id,kind,status,amount_usd_micros,business_idempotency_key,request_fingerprint,original_wallet_operation_id,refund_entitlement_ref,external_reference,confirmed_at,created_at,actor_id,reason)
+		VALUES('ref-biz','tenant-test','bind-biz',NULL,'business_refund','confirmed',100,'rb-1','fp-rb-1','charge-biz','ent-rb-1','ext-rb-1',now()-interval '1 day',now(),'admin-1','manual');`); err != nil {
+		t.Fatal(err)
+	}
+	wsTrend, err := client.GetWorkspaceTransactionTrend(t.Context(), &api.GetWorkspaceTransactionTrendRpcRequest{Context: call, WorkspaceId: "ws-biz"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wsTrend.Days[12].GetConfirmedRefundUsdMicros() != 0 || wsTrend.GetUnknownRefundUsdMicros() != 100 {
+		t.Fatalf("workspace trend missed business_refund over-refund: %+v", wsTrend)
+	}
+	tenantTrend, err := client.GetTenantTransactionTrend(t.Context(), &api.GetTenantTransactionTrendRpcRequest{Context: call})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tenantTrend.Days[12].GetConfirmedRefundUsdMicros() != 0 || tenantTrend.GetUnknownRefundUsdMicros() != 200 {
+		t.Fatalf("tenant trend missed business_refund over-refund: %+v", tenantTrend)
+	}
+}

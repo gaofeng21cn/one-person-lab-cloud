@@ -106,33 +106,50 @@ func (s *Service) resolveActorIDForGatewayUser(ctx context.Context, user Gateway
 	return subID, nil
 }
 
-func (s *Service) authenticatePushDeviceBearer(ctx context.Context, rawBearer string, now time.Time) (string, error) {
+func (s *Service) authenticatePushDeviceBearer(ctx context.Context, rawBearer string, now time.Time) (string, string, error) {
 	bearer := strings.TrimSpace(rawBearer)
 	if bearer == "" {
-		return "", status.Error(codes.Unauthenticated, "Bearer token required")
+		return "", "", status.Error(codes.Unauthenticated, "Bearer token required")
 	}
 	if p := s.oidcProvider; p != nil && p.backend != nil {
 		if tokenRec, found, err := p.backend.LookupAccessToken(ctx, hash(bearer), now); err != nil {
-			return "", status.Error(codes.Unavailable, "failed to verify access token")
+			return "", "", status.Error(codes.Unavailable, "failed to verify access token")
 		} else if found {
+			client, ok, lookupErr := s.lookupActiveOIDCClient(ctx, tokenRec.ClientID, now)
+			if lookupErr != nil {
+				return "", "", lookupErr
+			}
+			if !ok {
+				return "", "", status.Error(codes.Unauthenticated, "invalid_token")
+			}
 			profile, active, profErr := p.backend.ResolveSubjectByActorID(ctx, tokenRec.ActorID)
 			if profErr != nil {
-				return "", status.Error(codes.Unavailable, "failed to verify subject status")
+				return "", "", status.Error(codes.Unavailable, "failed to verify subject status")
 			}
 			if !active || profile.ActorID != tokenRec.ActorID {
-				return "", status.Error(codes.Unauthenticated, "invalid_token")
+				return "", "", status.Error(codes.Unauthenticated, "invalid_token")
 			}
-			return strconv.FormatInt(profile.ActorID, 10), nil
+			if client.ServiceID != "" {
+				allowed, _, _, admErr := p.backend.EvaluateServiceAdmission(ctx, profile.ActorID, profile.Email, client.ServiceID, now)
+				if admErr != nil {
+					return "", "", admErr
+				}
+				if !allowed {
+					return "", "", status.Error(codes.Unauthenticated, "invalid_token")
+				}
+			}
+			return strconv.FormatInt(profile.ActorID, 10), strings.TrimSpace(tokenRec.SessionID), nil
 		}
 	}
 	if s.Gateway == nil {
-		return "", status.Error(codes.Unauthenticated, "Gateway credentials rejected")
+		return "", "", status.Error(codes.Unauthenticated, "Gateway credentials rejected")
 	}
 	user, err := s.Gateway.AuthenticateBearer(ctx, bearer)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return s.resolveActorIDForGatewayUser(ctx, user)
+	actorID, err := s.resolveActorIDForGatewayUser(ctx, user)
+	return actorID, "", err
 }
 
 func (s *Service) resolveActorByEmailForPushDevices(ctx context.Context, rawEmail string) (string, string, error) {
@@ -212,7 +229,7 @@ func (s *Service) UpsertClientPushDevice(ctx context.Context, r *api.UpsertClien
 		return nil, status.Error(codes.Unavailable, "CloudIdentity persistence unavailable")
 	}
 	now := time.Now().UTC()
-	actorID, err := s.authenticatePushDeviceBearer(ctx, r.GetBearerToken(), now)
+	actorID, sessionID, err := s.authenticatePushDeviceBearer(ctx, r.GetBearerToken(), now)
 	if err != nil {
 		return nil, err
 	}
@@ -248,16 +265,17 @@ func (s *Service) UpsertClientPushDevice(ctx context.Context, r *api.UpsertClien
 
 	var updatedAt time.Time
 	if err := s.DB.QueryRowContext(ctx, `
-		INSERT INTO tenant.user_push_devices (actor_id, device_id, name, apns_token, public_key, sandbox, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+		INSERT INTO tenant.user_push_devices (actor_id, device_id, name, apns_token, public_key, sandbox, session_id, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
 		ON CONFLICT (actor_id, device_id) DO UPDATE SET
 			name = EXCLUDED.name,
 			apns_token = EXCLUDED.apns_token,
 			public_key = EXCLUDED.public_key,
 			sandbox = EXCLUDED.sandbox,
+			session_id = EXCLUDED.session_id,
 			updated_at = EXCLUDED.updated_at
 		RETURNING updated_at`,
-		actorID, deviceID, deviceName, apnsToken, publicKey, sandbox, now,
+		actorID, deviceID, deviceName, apnsToken, publicKey, sandbox, nullString(sessionID), now,
 	).Scan(&updatedAt); err != nil {
 		return nil, persistence(err)
 	}
@@ -283,7 +301,7 @@ func (s *Service) DeleteClientPushDevice(ctx context.Context, r *api.DeleteClien
 	if s.DB == nil {
 		return nil, status.Error(codes.Unavailable, "CloudIdentity persistence unavailable")
 	}
-	actorID, err := s.authenticatePushDeviceBearer(ctx, r.GetBearerToken(), time.Now().UTC())
+	actorID, _, err := s.authenticatePushDeviceBearer(ctx, r.GetBearerToken(), time.Now().UTC())
 	if err != nil {
 		return nil, err
 	}

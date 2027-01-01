@@ -459,14 +459,20 @@ func (s *Service) Logout(ctx context.Context, r *api.LogoutRpcRequest) (*emptypb
 	}
 	ref := r.GetContext().GetSessionId()
 	s.forgetDelegatedSession(ref)
-	if _, _, _, e := s.session(ctx, ref); e != nil {
+	sess, _, _, e := s.session(ctx, ref)
+	if e != nil {
 		return nil, e
 	}
-	_, e := s.DB.ExecContext(ctx, `UPDATE tenant.sessions SET revoked_at=now(),updated_at=now() WHERE id=$1`, ref)
+	_, e = s.DB.ExecContext(ctx, `UPDATE tenant.sessions SET revoked_at=now(),updated_at=now() WHERE id=$1`, ref)
 	if e != nil {
 		return nil, persistence(e)
 	}
 	_, _ = s.DB.ExecContext(ctx, `UPDATE tenant.oidc_auth_codes SET consumed_at=now() WHERE session_id=$1 AND consumed_at IS NULL`, ref)
+	_, _ = s.DB.ExecContext(ctx, `UPDATE tenant.oidc_access_tokens SET revoked_at=now() WHERE session_id=$1 AND revoked_at IS NULL`, ref)
+	_, _ = s.DB.ExecContext(ctx, `UPDATE tenant.oidc_refresh_tokens SET revoked_at=now() WHERE session_id=$1 AND revoked_at IS NULL`, ref)
+	if actorID := strings.TrimSpace(sess.GetActorId()); actorID != "" {
+		_, _ = s.DB.ExecContext(ctx, `DELETE FROM tenant.user_push_devices WHERE actor_id=$1 AND session_id=$2`, actorID, ref)
+	}
 	if s.oidcProvider != nil && s.oidcProvider.backend != nil {
 		if revoker, ok := s.oidcProvider.backend.(oidcRevocationBackend); ok {
 			revoker.RevokeSessionAuthCodes(ctx, ref, time.Now().UTC())
