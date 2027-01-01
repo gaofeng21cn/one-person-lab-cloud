@@ -23,7 +23,7 @@ jobs:
   dependency_review:
     name: dependency-review
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
       - name: Review dependency changes
@@ -34,7 +34,7 @@ jobs:
   source:
     name: source
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     steps:
       - &checkout
@@ -112,7 +112,7 @@ jobs:
   go:
     name: go
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     steps:
       - *checkout
@@ -141,7 +141,7 @@ jobs:
   bundle_installability:
     name: bundle installability
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -233,7 +233,7 @@ jobs:
     name: validate
     if: ${{ always() && github.event_name == 'pull_request' }}
     needs: [dependency_review, source, go, browser, bundle_installability]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - name: Require every validation job
