@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"io"
 	"mime"
 	"net/http"
@@ -94,9 +93,7 @@ func (s *Server) clientUpsertPushDeviceHandler(w http.ResponseWriter, r *http.Re
 		return
 	}
 	var input clientPushDeviceInput
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+	if decodeStrictJSON(raw, &input) != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request", "invalid JSON payload")
 		return
 	}

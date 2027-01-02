@@ -70,7 +70,15 @@ import type {
   SourceEnvelope,
   WorkspaceDTO
 } from "../api/dtos.ts";
-import { AccountFact, AdminAccountInspector, WalletOperationReadback } from "../components/admin/AdminAccountInspector.tsx";
+import {
+  AccountFact,
+  AdminAccountInspector,
+  WalletOperationReadback,
+  sourceStatusLabel,
+  sourceTone,
+  walletOperationKindLabel,
+  walletOperationStatusLabel
+} from "../components/admin/AdminAccountInspector.tsx";
 import { SourceState } from "../components/source/SourceState.tsx";
 import { Badge, Button, Checkbox, FeatureDisabledPanel, Field, InfoPopover, Modal, SegmentedControl, Select, Tabs, Tooltip, type TabItem } from "../components/ui/index.ts";
 
@@ -142,16 +150,6 @@ function sourceData<T>(source: SourceEnvelope<T> | null | undefined): T | null {
   return source?.available ? source.data : null;
 }
 
-function sourceStatusLabel(status?: string) {
-  return ({ available: "可用", empty: "暂无数据", unavailable: "暂不可用" } as Record<string, string>)[status || ""] || "暂不可用";
-}
-
-function sourceTone(status?: string): BadgeTone {
-  if (status === "available") return "success";
-  if (status === "empty") return "secondary";
-  return "warning";
-}
-
 function statusLabel(status?: string) {
   return ({
     active: "正常",
@@ -184,25 +182,6 @@ function statusTone(status?: string): BadgeTone {
 
 function resourceKindLabel(kind?: string) {
   return ({ compute: "计算资源", storage: "存储", attachment: "挂载", runtime: "运行环境", execution: "运行资源", network: "网络", workspace_runtime: "运行环境", gateway_secret_binding: "密钥绑定", storage_attachment: "存储挂载" } as Record<string, string>)[kind || ""] || kind || "资源类型暂不可用";
-}
-
-function walletOperationKindLabel(kind: string) {
-  return ({
-    recharge: "充值",
-    debit: "扣减",
-    business_refund: "业务退款",
-    charge: "消费扣款",
-    refund: "系统退款"
-  } as Record<string, string>)[kind] || kind;
-}
-
-function walletOperationStatusLabel(status: string) {
-  return ({
-    confirmed: "已确认",
-    requested: "处理中",
-    rejected: "已拒绝",
-    unknown: "结果待确认"
-  } as Record<string, string>)[status] || status;
 }
 
 function resourcesUnavailable(item: OperatorWorkspaceDTO): boolean {

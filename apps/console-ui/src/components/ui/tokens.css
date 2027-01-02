@@ -6,59 +6,37 @@
   --gray-0: light-dark(#ffffff, #161921);
   --gray-25: light-dark(#fafafa, #12151c);
   --gray-50: light-dark(#f5f5f5, #1a1e28);
-  --gray-75: light-dark(#ededed, #202531);
-  --gray-100: light-dark(#e5e5e5, rgb(255 255 255 / 11%));
-  --gray-150: light-dark(#d4d4d4, rgb(255 255 255 / 18%));
   --gray-200: light-dark(#c4c4c4, #2e3545);
   --gray-300: light-dark(#a3a3a3, #596277);
   --gray-400: light-dark(#737373, #8b93a6);
-  --gray-500: light-dark(#525252, #9da5b8);
-  --gray-600: light-dark(#404040, #b4bac8);
-  --gray-700: light-dark(#262626, #d0d5e0);
   --gray-800: light-dark(#1f1f1f, #e3e6ee);
   --gray-900: light-dark(#171717, #f3f4f6);
-  --gray-1000: light-dark(#111111, #ffffff);
 
   /* OPL Cloud primary ramp (sky-600/700 light, luminous sky-400 dark). */
   --blue-25: light-dark(#f0f9ff, rgb(56 189 248 / 13%));
   --blue-50: light-dark(#e0f2fe, rgb(56 189 248 / 20%));
   --blue-100: light-dark(#bae6fd, rgb(56 189 248 / 34%));
-  --blue-200: #7dd3fc;
-  --blue-300: #38bdf8;
-  --blue-400: #0ea5e9;
   --blue-500: #0284c7;
   --blue-600: #0369a1;
   --blue-700: #075985;
-  --blue-800: #0c4a6e;
 
   /* Success stays crisp emerald green, distinct from sky primary actions. */
   --green-25: light-dark(#f0fdf4, rgb(34 197 94 / 14%));
   --green-50: light-dark(#dcfce7, rgb(34 197 94 / 18%));
   --green-100: light-dark(#bbf7d0, rgb(34 197 94 / 32%));
-  --green-200: #86efac;
-  --green-300: #4ade80;
-  --green-400: #22c55e;
-  --green-500: #16a34a;
   --green-600: #15803d;
-  --green-700: #166534;
 
   /* Warning uses warm amber. */
   --orange-25: light-dark(#fffbeb, rgb(245 158 11 / 15%));
-  --orange-50: light-dark(#fef3c7, rgb(245 158 11 / 20%));
   --orange-100: light-dark(#fde68a, rgb(245 158 11 / 34%));
-  --orange-200: #fcd34d;
-  --orange-300: #fbbf24;
   --orange-400: #d97706;
   --orange-500: #b45309;
-  --orange-600: #92400e;
 
   /* Danger remains semantic red. */
   --red-25: light-dark(#fef2f2, rgb(248 113 113 / 15%));
   --red-50: light-dark(#fee2e2, rgb(248 113 113 / 20%));
   --red-100: light-dark(#fecaca, rgb(248 113 113 / 34%));
-  --red-200: #fca5a5;
   --red-300: #f87171;
-  --red-400: #ef4444;
   --red-500: #dc2626;
   --red-600: #b91c1c;
 
@@ -69,7 +47,6 @@
   --color-surface: light-dark(#ffffff, #161921);
   --color-surface-secondary: light-dark(#fafafa, #12151c);
   --color-surface-tertiary: light-dark(#f0f0f0, #1e222d);
-  --color-surface-raised: light-dark(#ffffff, #1c202b);
   --color-border: light-dark(#e5e5e5, rgb(255 255 255 / 11%));
   --color-border-strong: light-dark(#d4d4d4, rgb(255 255 255 / 18%));
   --focus-accent: light-dark(#0369a1, #38bdf8);
@@ -95,7 +72,6 @@
   --color-text-danger: light-dark(#991b1b, #f87171);
   --color-border-danger: light-dark(#fecaca, rgb(248 113 113 / 34%));
   --color-background-info-soft: light-dark(#f0f9ff, rgb(56 189 248 / 13%));
-  --color-text-info: light-dark(#0369a1, #38bdf8);
   --color-border-info: light-dark(#bae6fd, rgb(56 189 248 / 34%));
 
   --font-sans: "Inter Variable", Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -112,26 +88,14 @@
   --font-heading-md: 1.25rem;
   --font-heading-lg: 1.5rem;
 
-  /* 桥接 @openai/apps-sdk-ui 字体刻度，确保 SegmentedControl / Badge / Button 与全站字阶统一 */
-  --font-text-xs-size: var(--font-text-xs);
-  --font-text-xs-line-height: 1.45;
-  --font-text-sm-size: var(--font-text-sm);
-  --font-text-sm-line-height: 1.5;
-  --font-text-md-size: var(--font-text-md);
-  --font-text-md-line-height: 1.5;
-  --font-text-lg-size: var(--font-text-lg);
-  --font-text-lg-line-height: 1.5;
-
   --leading-tight: 1.25;
   --leading-snug: 1.4;
   --leading-normal: 1.5;
-  --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
-  --space-8: 32px;
   --space-page-x: 32px;
   --space-page-y: 24px;
   --space-page-bottom: 56px;
@@ -140,7 +104,6 @@
   --space-panel-y: 16px;
   --space-panel-body: 20px 24px;
   --space-stack: 20px;
-  --space-grid: 20px;
   --content-max-width: 1440px;
 
   --radius-xs: 0.25rem;
@@ -159,7 +122,6 @@
   --shadow-showcase: 0 20px 50px -24px rgb(0 0 0 / 24%), 0 4px 14px -8px rgb(0 0 0 / 10%);
   --opl-popover-shadow: 0 0 0 1px rgb(17 17 17 / 8%), 0 18px 42px -8px rgb(17 17 17 / 16%), 0 4px 12px -2px rgb(17 17 17 / 6%);
   --motion-fast: 150ms;
-  --motion-normal: 210ms;
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* Precision-instrument semantic helpers (system-stats aligned). */
@@ -178,23 +140,18 @@
   --sidebar-surface: var(--ss-sidebar);
   --surface: var(--color-surface);
   --soft: var(--color-surface-secondary);
-  --paper: var(--color-surface-secondary);
   --ink: var(--color-text);
   --muted: var(--color-text-tertiary);
   --line: var(--color-border);
   --navy: var(--color-surface);
   --navy-line: var(--color-border);
   --blue: var(--action);
-  --blue-dark: var(--action-hover);
   --cobalt: var(--action);
   --cobalt-dark: var(--action-hover);
   --cobalt-soft: var(--action-soft);
   --green: light-dark(var(--green-600), #22c55e);
   --green-soft: light-dark(var(--green-50), rgb(34 197 94 / 16%));
-  --teal: light-dark(var(--green-600), #22c55e);
   --orange: light-dark(var(--orange-500), #f59e0b);
-  --amber: light-dark(var(--orange-500), #f59e0b);
-  --amber-soft: light-dark(#fef3c7, rgb(245 158 11 / 16%));
   --red: light-dark(var(--red-600), #f87171);
 
   /* Canonical OPL Brand Kit (--opl-*) Liquid Glass unified aliases */
@@ -207,7 +164,6 @@
   --opl-ink-primary: var(--color-text);
   --opl-ink-secondary: var(--color-text-secondary);
   --opl-ink-muted: var(--color-text-tertiary);
-  --opl-border-subtle: light-dark(rgb(23 23 23 / 6%), rgb(255 255 255 / 6%));
   --opl-border: var(--color-border);
   --opl-border-strong: var(--color-border-strong);
   --opl-accent: light-dark(var(--blue-600), #38bdf8);
@@ -215,9 +171,6 @@
   --opl-accent-hover: light-dark(var(--blue-700), #0369a1);
   --opl-accent-soft: light-dark(var(--blue-25), rgb(56 189 248 / 13%));
   --opl-accent-border: light-dark(var(--blue-100), rgb(56 189 248 / 34%));
-  --opl-cta-bg: light-dark(#171717, #f4f4f6);
-  --opl-cta-fg: light-dark(#ffffff, #0c0d10);
-  --opl-cta-hover: light-dark(#262626, #e2e5ec);
   --opl-ok: light-dark(var(--green-600), #22c55e);
   --opl-ok-soft: light-dark(var(--green-25), rgb(34 197 94 / 14%));
   --opl-ok-border: light-dark(var(--green-100), rgb(34 197 94 / 32%));
@@ -257,6 +210,5 @@ html[data-theme="dark"] {
     --space-panel-y: 14px;
     --space-panel-body: 16px;
     --space-stack: 16px;
-    --space-grid: 16px;
   }
 }

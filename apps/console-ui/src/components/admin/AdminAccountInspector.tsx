@@ -43,11 +43,11 @@ import { formatCount, formatDate, formatUsdMicros } from "../../console-model.ts
 type BadgeTone = "danger" | "info" | "secondary" | "success" | "warning";
 type InspectorTab = "capabilities" | "wallet" | "lifecycle";
 
-function sourceStatusLabel(status?: string) {
+export function sourceStatusLabel(status?: string) {
   return ({ available: "可用", empty: "暂无数据", unavailable: "暂不可用" } as Record<string, string>)[status || ""] || "暂不可用";
 }
 
-function sourceTone(status?: string): BadgeTone {
+export function sourceTone(status?: string): BadgeTone {
   if (status === "available") return "success";
   if (status === "empty") return "secondary";
   return "warning";
@@ -70,7 +70,7 @@ function statusTone(status?: string): BadgeTone {
   return "secondary";
 }
 
-function walletOperationKindLabel(kind: string) {
+export function walletOperationKindLabel(kind: string) {
   return ({
     recharge: "充值",
     debit: "扣减",
@@ -80,7 +80,7 @@ function walletOperationKindLabel(kind: string) {
   } as Record<string, string>)[kind] || kind;
 }
 
-function walletOperationStatusLabel(status: string) {
+export function walletOperationStatusLabel(status: string) {
   return ({
     confirmed: "已确认",
     requested: "处理中",

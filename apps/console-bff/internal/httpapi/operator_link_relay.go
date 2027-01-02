@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -82,9 +81,7 @@ func (s *Server) operatorLinkRelaySeedHandler(w http.ResponseWriter, r *http.Req
 		return
 	}
 	var input linkRelaySeedInput
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF || input.Reason == nil {
+	if decodeStrictJSON(raw, &input) != nil || input.Reason == nil {
 		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "reason is required")
 		return
 	}

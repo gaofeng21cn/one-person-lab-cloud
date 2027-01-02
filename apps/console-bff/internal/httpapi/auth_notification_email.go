@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"io"
 	"mime"
 	"net/http"
@@ -129,9 +128,7 @@ func (s *Server) registerNotificationEmailAuthRoutes(mux routeRegistrar) {
 		var input struct {
 			Email string `json:"email"`
 		}
-		decoder := json.NewDecoder(strings.NewReader(string(raw)))
-		decoder.DisallowUnknownFields()
-		if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+		if decodeStrictJSON(raw, &input) != nil {
 			writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "invalid notification email payload")
 			return
 		}
@@ -176,9 +173,7 @@ func (s *Server) registerNotificationEmailAuthRoutes(mux routeRegistrar) {
 		var input struct {
 			Code string `json:"code"`
 		}
-		decoder := json.NewDecoder(strings.NewReader(string(raw)))
-		decoder.DisallowUnknownFields()
-		if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+		if decodeStrictJSON(raw, &input) != nil {
 			writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "invalid verification code payload")
 			return
 		}

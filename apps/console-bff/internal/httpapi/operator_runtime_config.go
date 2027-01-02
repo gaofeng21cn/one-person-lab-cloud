@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"regexp"
@@ -246,9 +245,7 @@ func (s *Server) handleUpsertOperatorService(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	var input operatorServiceCatalogInput
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+	if decodeStrictJSON(raw, &input) != nil {
 		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "invalid JSON request body")
 		return
 	}
@@ -372,9 +369,7 @@ func decodeOptionalOperatorReason(w http.ResponseWriter, r *http.Request, defaul
 		return defaultReason, true
 	}
 	var input operatorRuntimeReasonInput
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+	if decodeStrictJSON(raw, &input) != nil {
 		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "invalid JSON request body")
 		return "", false
 	}
@@ -533,9 +528,7 @@ func (s *Server) handleUpsertOperatorOIDCClient(w http.ResponseWriter, r *http.R
 		return
 	}
 	var input operatorOIDCClientInput
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+	if decodeStrictJSON(raw, &input) != nil {
 		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "invalid JSON request body")
 		return
 	}

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"strconv"
@@ -157,9 +156,7 @@ func decodeOperatorToggleInput(w http.ResponseWriter, r *http.Request, actorID s
 		return operatorToggleInput{}, false
 	}
 	var input operatorToggleInput
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+	if decodeStrictJSON(raw, &input) != nil {
 		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return operatorToggleInput{}, false
 	}
