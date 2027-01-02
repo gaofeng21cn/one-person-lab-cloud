@@ -16,6 +16,7 @@ import { WorkspaceSubscriptionPanel } from "./WorkspaceSubscriptionPanel.tsx";
 import { WorkspaceTransactionsPanel } from "./WorkspaceTransactionsPanel.tsx";
 import { WorkspaceApplicationCredentialsPanel } from "./WorkspaceApplicationCredentialsPanel.tsx";
 import { NativeDefaultAppUpgrade } from "./NativeDefaultAppUpgrade.tsx";
+import { ServeStackWizardPanel } from "./ServeStackWizardPanel.tsx";
 import { formatDate } from "../../console-model.ts";
 
 type WorkspaceDetailController = Pick<ConsoleController,
@@ -130,6 +131,13 @@ function WorkspaceOwnerDetailPage({ controller }: { controller: WorkspaceDetailC
                 }
                 await controller.refreshCurrentPage();
               }}
+              workspaceId={detail.id}
+            />
+          ) : null}
+          {controller.session ? (
+            <ServeStackWizardPanel
+              accessUrl={accessUrl}
+              csrfToken={controller.session.csrfToken}
               workspaceId={detail.id}
             />
           ) : null}

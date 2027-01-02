@@ -1,0 +1,199 @@
+.serve-stack-wizard-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.serve-stack-wizard-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.serve-stack-wizard-header h3 {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.serve-stack-wizard-header p {
+  margin: 4px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.serve-stack-wizard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.serve-stack-wizard-form {
+  display: grid;
+  gap: 16px;
+}
+
+.serve-stack-wizard-fieldset {
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  display: grid;
+  gap: 12px;
+}
+
+.serve-stack-wizard-fieldset legend {
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.serve-stack-wizard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.serve-stack-wizard-radio-list {
+  display: grid;
+  gap: 8px;
+}
+
+.serve-stack-wizard-radio-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-secondary);
+  cursor: pointer;
+}
+
+.serve-stack-wizard-radio-item:has(input:checked) {
+  border-color: var(--color-border-primary);
+  background: var(--color-background-primary-soft);
+}
+
+.serve-stack-wizard-radio-item[data-disabled="true"] {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+.serve-stack-wizard-radio-item input[type="radio"] {
+  display: inline-block;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  margin: 3px 0 0;
+  padding: 0;
+  opacity: 1;
+  visibility: visible;
+  appearance: auto;
+  accent-color: var(--focus-accent);
+  cursor: inherit;
+}
+
+.serve-stack-wizard-radio-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.serve-stack-wizard-radio-copy strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.serve-stack-wizard-radio-copy span {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.serve-stack-wizard-textarea {
+  width: 100%;
+  min-height: 140px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.serve-stack-wizard-field {
+  display: grid;
+  gap: 6px;
+}
+
+.serve-stack-wizard-field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.serve-stack-wizard-field input,
+.serve-stack-wizard-field textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+}
+
+.serve-stack-wizard-field input:focus-visible,
+.serve-stack-wizard-field textarea:focus-visible,
+.serve-stack-wizard-textarea:focus-visible,
+.serve-stack-wizard-radio-item input[type="radio"]:focus-visible {
+  outline: 2px solid var(--focus-accent);
+  outline-offset: 2px;
+}
+
+.serve-stack-wizard-field-error {
+  font-size: 13px;
+  color: var(--color-text-danger);
+}
+
+.serve-stack-wizard-locks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.serve-stack-wizard-digest {
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-secondary);
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.serve-stack-wizard-digest code {
+  font-size: 13px;
+}
+
+.serve-stack-wizard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.serve-stack-wizard-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

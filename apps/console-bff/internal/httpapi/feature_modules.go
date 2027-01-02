@@ -203,6 +203,7 @@ func (s *Server) registerFeatureModules(mux *http.ServeMux) {
 		RegisterServeDeliveryRoutes(workspacesMod, reader, s.identity)
 	}
 	workspacesMod.HandleFunc("GET /api/v2/delivery/{workspaceId}", s.handleDelivery)
+	s.registerServeStackWizardRoutes(workspacesMod)
 	s.registerOperatorWorkspaceReadRoutes(workspacesMod)
 	s.registerCustomerCatalogReadRoutes(workspacesMod, s.catalog)
 	s.registerRuntimeReadRoutes(workspacesMod)
