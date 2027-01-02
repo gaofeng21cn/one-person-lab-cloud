@@ -21,15 +21,23 @@ package delivery
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -70,7 +78,235 @@ var (
 	// unavailable rather than guessing that a Workspace whose answer it cannot
 	// interpret is either entitled or not.
 	errAccessEntitlementUnavailable = accessRefusal{status: http.StatusServiceUnavailable, code: "workspace_application_entitlement_unavailable"}
+	// errOwnerAdminVerifierUnavailable refuses /_owner_admin when no ticket
+	// verifier is wired on this Serve instance.
+	errOwnerAdminVerifierUnavailable = accessRefusal{status: http.StatusServiceUnavailable, code: "workspace_owner_admin_verifier_unavailable"}
+	// errOwnerAdminTicketRequired refuses /_owner_admin requests without a ticket.
+	errOwnerAdminTicketRequired = accessRefusal{status: http.StatusUnauthorized, code: "workspace_owner_admin_ticket_required"}
+	// errOwnerAdminTicketInvalid refuses invalid, expired, or mismatched tickets.
+	errOwnerAdminTicketInvalid = accessRefusal{status: http.StatusUnauthorized, code: "workspace_owner_admin_ticket_invalid"}
+	// errOwnerAdminTicketReplayed refuses a nonce that was already consumed.
+	errOwnerAdminTicketReplayed = accessRefusal{status: http.StatusUnauthorized, code: "workspace_owner_admin_ticket_replayed"}
+	// ErrOwnerAdminTicketReplayed signals a single-use nonce replay from a verifier.
+	ErrOwnerAdminTicketReplayed = errors.New("owner_admin_ticket_replayed")
 )
+
+const (
+	ownerAdminPathPrefix     = "/_owner_admin"
+	ownerAdminTicketParam    = "owner_admin_ticket"
+	ownerAdminTicketHeader   = "X-Opl-Owner-Admin-Ticket"
+	ownerAdminHeaderPrefix   = "x-opl-owner-admin-"
+	ownerAdminVerifiedHeader = "X-Opl-Owner-Admin-Verified"
+	ownerAdminActorHeader    = "X-Opl-Owner-Admin-Actor"
+	// MaxOwnerAdminTicketTTL bounds short-lived /_owner_admin SSO tickets.
+	MaxOwnerAdminTicketTTL = 60 * time.Second
+)
+
+// OwnerAdminClaims carries the verified identity of a short-lived /_owner_admin ticket.
+type OwnerAdminClaims struct {
+	WorkspaceID string
+	ActorID     string
+	Nonce       string
+	ExpiresAt   time.Time
+}
+
+// OwnerAdminVerifier validates short-lived, single-use /_owner_admin tickets
+// bound to a single workspace before Serve proxies the request.
+type OwnerAdminVerifier interface {
+	VerifyOwnerAdminTicket(ctx context.Context, workspaceID, ticket string, now time.Time) (OwnerAdminClaims, error)
+}
+
+type ownerAdminTicketPayload struct {
+	WorkspaceID string `json:"wid"`
+	ActorID     string `json:"sub"`
+	Nonce       string `json:"nonce"`
+	IssuedAt    int64  `json:"iat"`
+	ExpiresAt   int64  `json:"exp"`
+}
+
+// HMACOwnerAdminVerifier verifies HMAC-SHA256 short-lived (<=60s) single-use
+// nonce tickets bound to one workspace_id.
+type HMACOwnerAdminVerifier struct {
+	secret []byte
+	maxTTL time.Duration
+	mu     sync.Mutex
+	used   map[string]time.Time
+}
+
+// NewHMACOwnerAdminVerifier constructs an HMAC-SHA256 owner-admin ticket verifier.
+func NewHMACOwnerAdminVerifier(secret []byte, maxTTL time.Duration) (*HMACOwnerAdminVerifier, error) {
+	if len(secret) < 32 {
+		return nil, errors.New("owner-admin HMAC secret must be at least 32 bytes")
+	}
+	if maxTTL <= 0 {
+		maxTTL = MaxOwnerAdminTicketTTL
+	}
+	if maxTTL > MaxOwnerAdminTicketTTL {
+		return nil, errors.New("owner-admin ticket maxTTL must not exceed 60s")
+	}
+	copied := make([]byte, len(secret))
+	copy(copied, secret)
+	return &HMACOwnerAdminVerifier{
+		secret: copied,
+		maxTTL: maxTTL,
+		used:   map[string]time.Time{},
+	}, nil
+}
+
+// IssueTicket mints a signed, short-lived, single-use nonce ticket bound to workspaceID.
+func (v *HMACOwnerAdminVerifier) IssueTicket(workspaceID, actorID string, ttl time.Duration, now time.Time) (string, OwnerAdminClaims, error) {
+	if v == nil || len(v.secret) < 32 {
+		return "", OwnerAdminClaims{}, errors.New("owner-admin verifier is not configured")
+	}
+	workspaceID = strings.TrimSpace(workspaceID)
+	actorID = strings.TrimSpace(actorID)
+	if workspaceID == "" || actorID == "" {
+		return "", OwnerAdminClaims{}, errors.New("workspace_id and actor_id are required")
+	}
+	if ttl <= 0 || ttl > v.maxTTL {
+		return "", OwnerAdminClaims{}, fmt.Errorf("ticket ttl must be within (0, %s]", v.maxTTL)
+	}
+	nonceBytes := make([]byte, 16)
+	if _, err := rand.Read(nonceBytes); err != nil {
+		return "", OwnerAdminClaims{}, err
+	}
+	nonce := base64.RawURLEncoding.EncodeToString(nonceBytes)
+	iat := now.UTC().Truncate(time.Second)
+	exp := iat.Add(ttl.Truncate(time.Second))
+	if !exp.After(iat) {
+		exp = iat.Add(time.Second)
+	}
+	if exp.Sub(iat) > v.maxTTL {
+		exp = iat.Add(v.maxTTL)
+	}
+	payloadBytes, err := json.Marshal(ownerAdminTicketPayload{
+		WorkspaceID: workspaceID,
+		ActorID:     actorID,
+		Nonce:       nonce,
+		IssuedAt:    iat.Unix(),
+		ExpiresAt:   exp.Unix(),
+	})
+	if err != nil {
+		return "", OwnerAdminClaims{}, err
+	}
+	encodedPayload := base64.RawURLEncoding.EncodeToString(payloadBytes)
+	sig := hmacSHA256(v.secret, encodedPayload)
+	ticket := encodedPayload + "." + base64.RawURLEncoding.EncodeToString(sig)
+	return ticket, OwnerAdminClaims{
+		WorkspaceID: workspaceID,
+		ActorID:     actorID,
+		Nonce:       nonce,
+		ExpiresAt:   exp,
+	}, nil
+}
+
+// VerifyOwnerAdminTicket verifies signature, TTL, workspace binding, and single-use nonce.
+func (v *HMACOwnerAdminVerifier) VerifyOwnerAdminTicket(_ context.Context, workspaceID, ticket string, now time.Time) (OwnerAdminClaims, error) {
+	if v == nil || len(v.secret) < 32 {
+		return OwnerAdminClaims{}, errors.New("owner-admin verifier is not configured")
+	}
+	if strings.TrimSpace(workspaceID) == "" || strings.TrimSpace(ticket) == "" {
+		return OwnerAdminClaims{}, errors.New("missing workspace_id or ticket")
+	}
+	parts := strings.Split(ticket, ".")
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return OwnerAdminClaims{}, errors.New("malformed owner-admin ticket")
+	}
+	gotSig, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return OwnerAdminClaims{}, errors.New("invalid owner-admin ticket signature encoding")
+	}
+	wantSig := hmacSHA256(v.secret, parts[0])
+	if !hmac.Equal(gotSig, wantSig) {
+		return OwnerAdminClaims{}, errors.New("invalid owner-admin ticket signature")
+	}
+	rawPayload, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return OwnerAdminClaims{}, errors.New("invalid owner-admin ticket payload encoding")
+	}
+	dec := json.NewDecoder(strings.NewReader(string(rawPayload)))
+	dec.DisallowUnknownFields()
+	var payload ownerAdminTicketPayload
+	if err := dec.Decode(&payload); err != nil {
+		return OwnerAdminClaims{}, errors.New("invalid owner-admin ticket payload")
+	}
+	var trailing any
+	if err := dec.Decode(&trailing); err != io.EOF {
+		return OwnerAdminClaims{}, errors.New("trailing data in owner-admin ticket payload")
+	}
+	if payload.WorkspaceID == "" || payload.ActorID == "" || payload.Nonce == "" || payload.IssuedAt <= 0 || payload.ExpiresAt <= payload.IssuedAt {
+		return OwnerAdminClaims{}, errors.New("incomplete owner-admin ticket claims")
+	}
+	if payload.WorkspaceID != workspaceID {
+		return OwnerAdminClaims{}, errors.New("owner-admin ticket workspace mismatch")
+	}
+	ttl := time.Duration(payload.ExpiresAt-payload.IssuedAt) * time.Second
+	if ttl <= 0 || ttl > v.maxTTL {
+		return OwnerAdminClaims{}, errors.New("owner-admin ticket ttl exceeds policy")
+	}
+	nowUTC := now.UTC()
+	iat := time.Unix(payload.IssuedAt, 0).UTC()
+	exp := time.Unix(payload.ExpiresAt, 0).UTC()
+	if nowUTC.Before(iat) || !nowUTC.Before(exp) {
+		return OwnerAdminClaims{}, errors.New("owner-admin ticket expired or not yet valid")
+	}
+	nonceKey := workspaceID + "\x00" + payload.Nonce
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for k, expiry := range v.used {
+		if !nowUTC.Before(expiry) {
+			delete(v.used, k)
+		}
+	}
+	if _, seen := v.used[nonceKey]; seen {
+		return OwnerAdminClaims{}, ErrOwnerAdminTicketReplayed
+	}
+	v.used[nonceKey] = exp
+	return OwnerAdminClaims{
+		WorkspaceID: payload.WorkspaceID,
+		ActorID:     payload.ActorID,
+		Nonce:       payload.Nonce,
+		ExpiresAt:   exp,
+	}, nil
+}
+
+func hmacSHA256(secret []byte, message string) []byte {
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte(message))
+	return mac.Sum(nil)
+}
+
+func isOwnerAdminPath(requestPath string) bool {
+	cleaned := strings.ToLower(path.Clean("/" + strings.TrimPrefix(requestPath, "/")))
+	return cleaned == ownerAdminPathPrefix || strings.HasPrefix(cleaned, ownerAdminPathPrefix+"/")
+}
+
+func extractOwnerAdminTicket(r *http.Request) (string, error) {
+	query := r.URL.Query()
+	values := query[ownerAdminTicketParam]
+	if len(values) > 1 {
+		return "", errOwnerAdminTicketInvalid
+	}
+	if len(values) == 1 && strings.TrimSpace(values[0]) != "" {
+		return strings.TrimSpace(values[0]), nil
+	}
+	if hdr := strings.TrimSpace(r.Header.Get(ownerAdminTicketHeader)); hdr != "" {
+		return hdr, nil
+	}
+	return "", errOwnerAdminTicketRequired
+}
+
+func stripOwnerAdminTicketQuery(rawQuery string) string {
+	if rawQuery == "" {
+		return ""
+	}
+	values, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return ""
+	}
+	values.Del(ownerAdminTicketParam)
+	return values.Encode()
+}
 
 // AccessEntry is Serve's Workspace application entry.
 type AccessEntry struct {
@@ -84,6 +320,10 @@ type AccessEntry struct {
 	// Entitlement is the owner's answer about this Workspace's paid term. It
 	// must be wired by the installation; a missing gate refuses access.
 	Entitlement EntitlementGate
+	// OwnerAdmin optionally verifies short-lived single-use tickets on
+	// /_owner_admin routes. When nil, /_owner_admin fails closed while regular
+	// application routes remain unaffected.
+	OwnerAdmin OwnerAdminVerifier
 	// Now reads the observation time a served response reports. It is overridable
 	// only so a test can pin it.
 	Now func() time.Time
@@ -137,13 +377,48 @@ func (e *AccessEntry) serve(w http.ResponseWriter, r *http.Request) {
 		writeAccessRefusal(w, r, accessRefusal{status: http.StatusServiceUnavailable, code: "workspace_application_route_unavailable"})
 		return
 	}
-	e.accessProxy(route).ServeHTTP(w, r)
+	var ownerAdmin *OwnerAdminClaims
+	if isOwnerAdminPath(route.forwardPath) {
+		if e.OwnerAdmin == nil {
+			writeAccessRefusal(w, r, errOwnerAdminVerifierUnavailable)
+			return
+		}
+		ticket, ticketErr := extractOwnerAdminTicket(r)
+		if ticketErr != nil {
+			var refusal accessRefusal
+			if errors.As(ticketErr, &refusal) {
+				writeAccessRefusal(w, r, refusal)
+				return
+			}
+			writeAccessRefusal(w, r, errOwnerAdminTicketInvalid)
+			return
+		}
+		now := time.Now().UTC()
+		if e.Now != nil {
+			now = e.Now().UTC()
+		}
+		claims, verifyErr := e.OwnerAdmin.VerifyOwnerAdminTicket(r.Context(), route.WorkspaceID, ticket, now)
+		if verifyErr != nil {
+			if errors.Is(verifyErr, ErrOwnerAdminTicketReplayed) {
+				writeAccessRefusal(w, r, errOwnerAdminTicketReplayed)
+				return
+			}
+			writeAccessRefusal(w, r, errOwnerAdminTicketInvalid)
+			return
+		}
+		ownerAdmin = &claims
+	}
+	e.accessProxyWithOwnerAdmin(route, ownerAdmin).ServeHTTP(w, r)
 }
 
 // accessProxy builds the proxy that forwards one resolved request to the
 // confirmed target. The route is already confirmed: this function decides
 // nothing about which Workspace or which instance answers.
 func (e *AccessEntry) accessProxy(route accessRoute) *httputil.ReverseProxy {
+	return e.accessProxyWithOwnerAdmin(route, nil)
+}
+
+func (e *AccessEntry) accessProxyWithOwnerAdmin(route accessRoute, ownerAdmin *OwnerAdminClaims) *httputil.ReverseProxy {
 	target := &url.URL{Scheme: "http", Host: net.JoinHostPort(route.upstreamService, strconv.Itoa(route.upstreamPort))}
 	return &httputil.ReverseProxy{
 		Transport: e.Transport,
@@ -153,6 +428,7 @@ func (e *AccessEntry) accessProxy(route accessRoute) *httputil.ReverseProxy {
 		Rewrite: func(request *httputil.ProxyRequest) {
 			request.SetURL(target)
 			request.Out.URL.Path = route.forwardPath
+			request.Out.URL.RawQuery = stripOwnerAdminTicketQuery(request.Out.URL.RawQuery)
 			request.Out.Host = request.In.Host
 			request.Out.Header.Set("X-Forwarded-Host", request.In.Host)
 			request.Out.Header.Set("X-Forwarded-Proto", externalScheme(request.In))
@@ -165,6 +441,12 @@ func (e *AccessEntry) accessProxy(route accessRoute) *httputil.ReverseProxy {
 			sanitizeAccessRequest(request.Out, route.pathBased)
 			request.Out.Header.Del("X-Opl-Workspace-Id")
 			request.Out.Header.Del("X-Opl-Route-Generation")
+			if ownerAdmin != nil {
+				request.Out.Header.Set(ownerAdminVerifiedHeader, "1")
+				if ownerAdmin.ActorID != "" {
+					request.Out.Header.Set(ownerAdminActorHeader, ownerAdmin.ActorID)
+				}
+			}
 			publishConsoleFacts(request.Out.Header, route.WorkspaceID, e.Origin.ConsoleURL)
 		},
 		ModifyResponse: confineAccessResponseCookies,
@@ -351,6 +633,11 @@ func publishConsoleFacts(header http.Header, workspaceID, address string) {
 func sanitizeAccessRequest(request *http.Request, pathBased bool) {
 	for _, name := range []string{"X-OPL-CSRF", "X-OPL-CSRF-Token"} {
 		request.Header.Del(name)
+	}
+	for name := range request.Header {
+		if strings.HasPrefix(strings.ToLower(name), ownerAdminHeaderPrefix) {
+			request.Header.Del(name)
+		}
 	}
 	if pathBased {
 		request.Header.Del("Authorization")

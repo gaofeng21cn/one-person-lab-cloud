@@ -28,6 +28,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/publicjson"
+	"opl-cloud/services/internal/stackprofile"
 )
 
 // Runner invokes one instance-approved, isolated BuildKit builder. It receives
@@ -199,6 +200,11 @@ func (r *Runner) ValidateInput(in *api.BuildInputSnapshot) error {
 	}
 	if err := validateCombination(in.RuntimeContract, in.WebuiContract); err != nil {
 		return err
+	}
+	if in.ServiceStackProfileJson != nil || in.ServiceStackProfileDigest != nil {
+		if _, _, _, err := stackprofile.ParseAndVerifyDigest([]byte(in.GetServiceStackProfileJson()), in.GetServiceStackProfileDigest()); err != nil {
+			return err
+		}
 	}
 	// The frozen snapshot digest is the identity every later owner readback and
 	// claim binding compares against. Re-derive it from the same canonical
@@ -636,8 +642,29 @@ func (r *Runner) Execute(ctx context.Context, jobID, repository string, in *api.
 	if err = extract(rb, recipeDir, 4<<20, 10); err != nil {
 		return ExecuteResult{Err: err}
 	}
+	var profile *ServiceStackProfile
+	var stackProfileDir string
+	expectedDockerfile := FixedDockerfile(in)
+	if in.ServiceStackProfileJson != nil || in.ServiceStackProfileDigest != nil {
+		parsedProfile, canonicalJSON, _, parseErr := stackprofile.ParseAndVerifyDigest([]byte(in.GetServiceStackProfileJson()), in.GetServiceStackProfileDigest())
+		if parseErr != nil {
+			return ExecuteResult{Err: parseErr}
+		}
+		profile = parsedProfile
+		stackProfileDir = filepath.Join(dir, "stack_profile")
+		if err = os.Mkdir(stackProfileDir, 0700); err != nil {
+			return ExecuteResult{Err: err}
+		}
+		if err = os.WriteFile(filepath.Join(stackProfileDir, "stack-profile.json"), canonicalJSON, 0600); err != nil {
+			return ExecuteResult{Err: err}
+		}
+		expectedDockerfile, err = FixedDockerfileWithProfile(in, profile, "stack-profile.json")
+		if err != nil {
+			return ExecuteResult{Err: err}
+		}
+	}
 	df, err := os.ReadFile(filepath.Join(recipeDir, "Dockerfile"))
-	if err != nil || string(df) != string(FixedDockerfile(in)) {
+	if err != nil || string(df) != string(expectedDockerfile) {
 		return ExecuteResult{Err: errors.New("approved recipe is not the fixed Package/WebUI composition recipe")}
 	}
 	bounded, cancel := context.WithTimeout(ctx, r.Timeout)
@@ -683,7 +710,11 @@ func (r *Runner) Execute(ctx context.Context, jobID, repository string, in *api.
 		}
 	}
 	p, _ := platform(in.RuntimeArtifact.Platform)
-	args := []string{"buildx", "build", "--builder", builder, "--network=none", "--provenance=false", "--sbom=false", "--progress=rawjson", "--platform", p, "--build-context", "runtime=docker-image://" + in.RuntimeArtifact.Repository + "@" + in.RuntimeArtifact.Digest, "--build-context", "webui=docker-image://" + in.WebuiArtifact.Repository + "@" + in.WebuiArtifact.Digest, "--build-context", "agent_package=" + packageDir, "--tag", repository + ":" + jobID, "--push", recipeDir}
+	args := []string{"buildx", "build", "--builder", builder, "--network=none", "--provenance=false", "--sbom=false", "--progress=rawjson", "--platform", p, "--build-context", "runtime=docker-image://" + in.RuntimeArtifact.Repository + "@" + in.RuntimeArtifact.Digest, "--build-context", "webui=docker-image://" + in.WebuiArtifact.Repository + "@" + in.WebuiArtifact.Digest, "--build-context", "agent_package=" + packageDir}
+	if stackProfileDir != "" {
+		args = append(args, "--build-context", "stack_profile="+stackProfileDir)
+	}
+	args = append(args, "--tag", repository+":"+jobID, "--push", recipeDir)
 	cmd := exec.CommandContext(bounded, "docker", args...)
 	cmd.Env = buildDockerEnv(pathEnv, dir, dockerConfig)
 	writer := &progressWriter{log: log}

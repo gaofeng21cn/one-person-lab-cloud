@@ -301,7 +301,14 @@ func descriptor(in *api.BuildInputSnapshot, artifact *api.ArtifactReference, job
 	revision.Image = artifact.Repository + "@" + artifact.Digest
 	revision.Version = jobID
 	packageVersion, inputDigest := in.PackageVersionId, in.SnapshotDigest
-	return &api.DeploymentDescriptor{SchemaVersion: api.DeploymentDescriptorSchemaVersionEnum_DEPLOYMENT_DESCRIPTOR_SCHEMA_VERSION_ENUM_OPL_DEPLOYMENT_DESCRIPTOR_V1, Artifact: artifact, RuntimeContract: in.RuntimeContract, RuntimeContractReference: in.RuntimeContractReference, WebuiContract: in.WebuiContract, WebuiContractReference: in.WebuiContractReference, PackageVersionId: &packageVersion, BuildInputDigest: &inputDigest, Provenance: api.DeploymentDescriptorProvenanceEnum_DEPLOYMENT_DESCRIPTOR_PROVENANCE_ENUM_BUILD, ApplicationRevision: revision}
+	out := &api.DeploymentDescriptor{SchemaVersion: api.DeploymentDescriptorSchemaVersionEnum_DEPLOYMENT_DESCRIPTOR_SCHEMA_VERSION_ENUM_OPL_DEPLOYMENT_DESCRIPTOR_V1, Artifact: artifact, RuntimeContract: in.RuntimeContract, RuntimeContractReference: in.RuntimeContractReference, WebuiContract: in.WebuiContract, WebuiContractReference: in.WebuiContractReference, PackageVersionId: &packageVersion, BuildInputDigest: &inputDigest, Provenance: api.DeploymentDescriptorProvenanceEnum_DEPLOYMENT_DESCRIPTOR_PROVENANCE_ENUM_BUILD, ApplicationRevision: revision}
+	if in.ServiceStackProfileJson != nil || in.ServiceStackProfileDigest != nil {
+		profileJSON := in.GetServiceStackProfileJson()
+		profileDigest := in.GetServiceStackProfileDigest()
+		out.ServiceStackProfileJson = &profileJSON
+		out.ServiceStackProfileDigest = &profileDigest
+	}
+	return out
 }
 func descriptorBytes(d *api.DeploymentDescriptor) ([]byte, error) {
 	return publicjson.Marshal(d)

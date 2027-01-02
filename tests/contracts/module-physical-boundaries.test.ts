@@ -37,7 +37,7 @@ function goModulePath(source) {
 test("Go services and Console BFF remain physically isolated behind typed owner contracts", async () => {
   const rootModulePath = goModulePath(await text("go.mod"));
   assert.equal(rootModulePath, "opl-cloud", "root Go module owner");
-  const sharedModules = ["postgresmigrate", "ownerservice", "ownerstore", "protectedresource", "tkeapply"];
+  const sharedModules = ["postgresmigrate", "ownerservice", "ownerstore", "protectedresource", "stackprofile", "tkeapply"];
   const sharedModulePaths = sharedModules.map((name) => `${rootModulePath}/services/internal/${name}`);
 
   const domainServices = (await readdir(new URL("services", root), { withFileTypes: true }))

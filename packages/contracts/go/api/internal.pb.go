@@ -22627,9 +22627,11 @@ type DeploymentDescriptor struct {
 	// customer accepted. It is required for the RUNTIME_RELEASE provenance (default
 	// OPL App) and for the BUILD provenance (built Agent); it is absent only for the
 	// retained legacy provenance.
-	ApplicationSelection *WorkspaceApplicationSelection `protobuf:"bytes,12,opt,name=application_selection,json=applicationSelection,proto3" json:"application_selection,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	ApplicationSelection      *WorkspaceApplicationSelection `protobuf:"bytes,12,opt,name=application_selection,json=applicationSelection,proto3" json:"application_selection,omitempty"`
+	ServiceStackProfileJson   *string                        `protobuf:"bytes,13,opt,name=service_stack_profile_json,json=serviceStackProfileJson,proto3,oneof" json:"service_stack_profile_json,omitempty"`
+	ServiceStackProfileDigest *string                        `protobuf:"bytes,14,opt,name=service_stack_profile_digest,json=serviceStackProfileDigest,proto3,oneof" json:"service_stack_profile_digest,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *DeploymentDescriptor) Reset() {
@@ -22744,6 +22746,20 @@ func (x *DeploymentDescriptor) GetApplicationSelection() *WorkspaceApplicationSe
 		return x.ApplicationSelection
 	}
 	return nil
+}
+
+func (x *DeploymentDescriptor) GetServiceStackProfileJson() string {
+	if x != nil && x.ServiceStackProfileJson != nil {
+		return *x.ServiceStackProfileJson
+	}
+	return ""
+}
+
+func (x *DeploymentDescriptor) GetServiceStackProfileDigest() string {
+	if x != nil && x.ServiceStackProfileDigest != nil {
+		return *x.ServiceStackProfileDigest
+	}
+	return ""
 }
 
 type PublisherNamespace struct {
@@ -43222,13 +43238,14 @@ func (x *SourceObjectReference) GetSizeBytes() int64 {
 }
 
 type BuildInputRequest struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	Context          *CallContext           `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
-	PackageVersionId string                 `protobuf:"bytes,2,opt,name=package_version_id,json=packageVersionId,proto3" json:"package_version_id,omitempty"`
-	WebuiVersionId   string                 `protobuf:"bytes,3,opt,name=webui_version_id,json=webuiVersionId,proto3" json:"webui_version_id,omitempty"`
-	RuntimeVersionId string                 `protobuf:"bytes,4,opt,name=runtime_version_id,json=runtimeVersionId,proto3" json:"runtime_version_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	Context                 *CallContext           `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	PackageVersionId        string                 `protobuf:"bytes,2,opt,name=package_version_id,json=packageVersionId,proto3" json:"package_version_id,omitempty"`
+	WebuiVersionId          string                 `protobuf:"bytes,3,opt,name=webui_version_id,json=webuiVersionId,proto3" json:"webui_version_id,omitempty"`
+	RuntimeVersionId        string                 `protobuf:"bytes,4,opt,name=runtime_version_id,json=runtimeVersionId,proto3" json:"runtime_version_id,omitempty"`
+	ServiceStackProfileJson *string                `protobuf:"bytes,5,opt,name=service_stack_profile_json,json=serviceStackProfileJson,proto3,oneof" json:"service_stack_profile_json,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *BuildInputRequest) Reset() {
@@ -43289,25 +43306,34 @@ func (x *BuildInputRequest) GetRuntimeVersionId() string {
 	return ""
 }
 
+func (x *BuildInputRequest) GetServiceStackProfileJson() string {
+	if x != nil && x.ServiceStackProfileJson != nil {
+		return *x.ServiceStackProfileJson
+	}
+	return ""
+}
+
 type BuildInputSnapshot struct {
-	state                    protoimpl.MessageState      `protogen:"open.v1"`
-	PackageId                string                      `protobuf:"bytes,1,opt,name=package_id,json=packageId,proto3" json:"package_id,omitempty"`
-	PackageVersionId         string                      `protobuf:"bytes,2,opt,name=package_version_id,json=packageVersionId,proto3" json:"package_version_id,omitempty"`
-	PackageObject            *SourceObjectReference      `protobuf:"bytes,3,opt,name=package_object,json=packageObject,proto3" json:"package_object,omitempty"`
-	RuntimeVersionId         string                      `protobuf:"bytes,4,opt,name=runtime_version_id,json=runtimeVersionId,proto3" json:"runtime_version_id,omitempty"`
-	RuntimeArtifact          *ArtifactReference          `protobuf:"bytes,5,opt,name=runtime_artifact,json=runtimeArtifact,proto3" json:"runtime_artifact,omitempty"`
-	WebuiVersionId           string                      `protobuf:"bytes,6,opt,name=webui_version_id,json=webuiVersionId,proto3" json:"webui_version_id,omitempty"`
-	WebuiArtifact            *ArtifactReference          `protobuf:"bytes,7,opt,name=webui_artifact,json=webuiArtifact,proto3" json:"webui_artifact,omitempty"`
-	RuntimeContract          *RuntimePublisherContract   `protobuf:"bytes,8,opt,name=runtime_contract,json=runtimeContract,proto3" json:"runtime_contract,omitempty"`
-	WebuiContract            *WebuiPublisherContract     `protobuf:"bytes,9,opt,name=webui_contract,json=webuiContract,proto3" json:"webui_contract,omitempty"`
-	SnapshotDigest           string                      `protobuf:"bytes,10,opt,name=snapshot_digest,json=snapshotDigest,proto3" json:"snapshot_digest,omitempty"`
-	RuntimeContractReference *PublisherContractReference `protobuf:"bytes,11,opt,name=runtime_contract_reference,json=runtimeContractReference,proto3" json:"runtime_contract_reference,omitempty"`
-	WebuiContractReference   *PublisherContractReference `protobuf:"bytes,12,opt,name=webui_contract_reference,json=webuiContractReference,proto3" json:"webui_contract_reference,omitempty"`
-	PackageClaimId           string                      `protobuf:"bytes,13,opt,name=package_claim_id,json=packageClaimId,proto3" json:"package_claim_id,omitempty"`
-	RuntimeClaimId           string                      `protobuf:"bytes,14,opt,name=runtime_claim_id,json=runtimeClaimId,proto3" json:"runtime_claim_id,omitempty"`
-	WebuiClaimId             string                      `protobuf:"bytes,15,opt,name=webui_claim_id,json=webuiClaimId,proto3" json:"webui_claim_id,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	state                     protoimpl.MessageState      `protogen:"open.v1"`
+	PackageId                 string                      `protobuf:"bytes,1,opt,name=package_id,json=packageId,proto3" json:"package_id,omitempty"`
+	PackageVersionId          string                      `protobuf:"bytes,2,opt,name=package_version_id,json=packageVersionId,proto3" json:"package_version_id,omitempty"`
+	PackageObject             *SourceObjectReference      `protobuf:"bytes,3,opt,name=package_object,json=packageObject,proto3" json:"package_object,omitempty"`
+	RuntimeVersionId          string                      `protobuf:"bytes,4,opt,name=runtime_version_id,json=runtimeVersionId,proto3" json:"runtime_version_id,omitempty"`
+	RuntimeArtifact           *ArtifactReference          `protobuf:"bytes,5,opt,name=runtime_artifact,json=runtimeArtifact,proto3" json:"runtime_artifact,omitempty"`
+	WebuiVersionId            string                      `protobuf:"bytes,6,opt,name=webui_version_id,json=webuiVersionId,proto3" json:"webui_version_id,omitempty"`
+	WebuiArtifact             *ArtifactReference          `protobuf:"bytes,7,opt,name=webui_artifact,json=webuiArtifact,proto3" json:"webui_artifact,omitempty"`
+	RuntimeContract           *RuntimePublisherContract   `protobuf:"bytes,8,opt,name=runtime_contract,json=runtimeContract,proto3" json:"runtime_contract,omitempty"`
+	WebuiContract             *WebuiPublisherContract     `protobuf:"bytes,9,opt,name=webui_contract,json=webuiContract,proto3" json:"webui_contract,omitempty"`
+	SnapshotDigest            string                      `protobuf:"bytes,10,opt,name=snapshot_digest,json=snapshotDigest,proto3" json:"snapshot_digest,omitempty"`
+	RuntimeContractReference  *PublisherContractReference `protobuf:"bytes,11,opt,name=runtime_contract_reference,json=runtimeContractReference,proto3" json:"runtime_contract_reference,omitempty"`
+	WebuiContractReference    *PublisherContractReference `protobuf:"bytes,12,opt,name=webui_contract_reference,json=webuiContractReference,proto3" json:"webui_contract_reference,omitempty"`
+	PackageClaimId            string                      `protobuf:"bytes,13,opt,name=package_claim_id,json=packageClaimId,proto3" json:"package_claim_id,omitempty"`
+	RuntimeClaimId            string                      `protobuf:"bytes,14,opt,name=runtime_claim_id,json=runtimeClaimId,proto3" json:"runtime_claim_id,omitempty"`
+	WebuiClaimId              string                      `protobuf:"bytes,15,opt,name=webui_claim_id,json=webuiClaimId,proto3" json:"webui_claim_id,omitempty"`
+	ServiceStackProfileJson   *string                     `protobuf:"bytes,16,opt,name=service_stack_profile_json,json=serviceStackProfileJson,proto3,oneof" json:"service_stack_profile_json,omitempty"`
+	ServiceStackProfileDigest *string                     `protobuf:"bytes,17,opt,name=service_stack_profile_digest,json=serviceStackProfileDigest,proto3,oneof" json:"service_stack_profile_digest,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *BuildInputSnapshot) Reset() {
@@ -43441,6 +43467,20 @@ func (x *BuildInputSnapshot) GetRuntimeClaimId() string {
 func (x *BuildInputSnapshot) GetWebuiClaimId() string {
 	if x != nil {
 		return x.WebuiClaimId
+	}
+	return ""
+}
+
+func (x *BuildInputSnapshot) GetServiceStackProfileJson() string {
+	if x != nil && x.ServiceStackProfileJson != nil {
+		return *x.ServiceStackProfileJson
+	}
+	return ""
+}
+
+func (x *BuildInputSnapshot) GetServiceStackProfileDigest() string {
+	if x != nil && x.ServiceStackProfileDigest != nil {
+		return *x.ServiceStackProfileDigest
 	}
 	return ""
 }
@@ -62698,7 +62738,8 @@ const file_internal_proto_rawDesc = "" +
 	"version_id\x18\x02 \x01(\tR\tversionId\x12E\n" +
 	"\x04kind\x18\x03 \x01(\x0e21.opl.cloud.api.PublisherContractReferenceKindEnumR\x04kind\x12+\n" +
 	"\x11descriptor_digest\x18\x04 \x01(\tR\x10descriptorDigest\x122\n" +
-	"\x15descriptor_object_ref\x18\x05 \x01(\tR\x13descriptorObjectRef\"\xb8\b\n" +
+	"\x15descriptor_object_ref\x18\x05 \x01(\tR\x13descriptorObjectRef\"\x80\n" +
+	"\n" +
 	"\x14DeploymentDescriptor\x12[\n" +
 	"\x0eschema_version\x18\x01 \x01(\x0e24.opl.cloud.api.DeploymentDescriptorSchemaVersionEnumR\rschemaVersion\x12<\n" +
 	"\bartifact\x18\x02 \x01(\v2 .opl.cloud.api.ArtifactReferenceR\bartifact\x12R\n" +
@@ -62714,10 +62755,14 @@ const file_internal_proto_rawDesc = "" +
 	"\x1elegacy_application_revision_id\x18\n" +
 	" \x01(\tH\x02R\x1blegacyApplicationRevisionId\x88\x01\x01\x12^\n" +
 	"\x14application_revision\x18\v \x01(\v2+.opl.cloud.api.WorkspaceApplicationRevisionR\x13applicationRevision\x12a\n" +
-	"\x15application_selection\x18\f \x01(\v2,.opl.cloud.api.WorkspaceApplicationSelectionR\x14applicationSelectionB\x15\n" +
+	"\x15application_selection\x18\f \x01(\v2,.opl.cloud.api.WorkspaceApplicationSelectionR\x14applicationSelection\x12@\n" +
+	"\x1aservice_stack_profile_json\x18\r \x01(\tH\x03R\x17serviceStackProfileJson\x88\x01\x01\x12D\n" +
+	"\x1cservice_stack_profile_digest\x18\x0e \x01(\tH\x04R\x19serviceStackProfileDigest\x88\x01\x01B\x15\n" +
 	"\x13_package_version_idB\x15\n" +
 	"\x13_build_input_digestB!\n" +
-	"\x1f_legacy_application_revision_id\"\xf7\x02\n" +
+	"\x1f_legacy_application_revision_idB\x1d\n" +
+	"\x1b_service_stack_profile_jsonB\x1f\n" +
+	"\x1d_service_stack_profile_digest\"\xf7\x02\n" +
 	"\x12PublisherNamespace\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12=\n" +
@@ -64641,12 +64686,14 @@ const file_internal_proto_rawDesc = "" +
 	"version_id\x18\x02 \x01(\tR\tversionId\x12\x16\n" +
 	"\x06sha256\x18\x03 \x01(\tR\x06sha256\x12\x1d\n" +
 	"\n" +
-	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes\"\xcf\x01\n" +
+	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes\"\xb0\x02\n" +
 	"\x11BuildInputRequest\x124\n" +
 	"\acontext\x18\x01 \x01(\v2\x1a.opl.cloud.api.CallContextR\acontext\x12,\n" +
 	"\x12package_version_id\x18\x02 \x01(\tR\x10packageVersionId\x12(\n" +
 	"\x10webui_version_id\x18\x03 \x01(\tR\x0ewebuiVersionId\x12,\n" +
-	"\x12runtime_version_id\x18\x04 \x01(\tR\x10runtimeVersionId\"\xaf\a\n" +
+	"\x12runtime_version_id\x18\x04 \x01(\tR\x10runtimeVersionId\x12@\n" +
+	"\x1aservice_stack_profile_json\x18\x05 \x01(\tH\x00R\x17serviceStackProfileJson\x88\x01\x01B\x1d\n" +
+	"\x1b_service_stack_profile_json\"\xf7\b\n" +
 	"\x12BuildInputSnapshot\x12\x1d\n" +
 	"\n" +
 	"package_id\x18\x01 \x01(\tR\tpackageId\x12,\n" +
@@ -64664,7 +64711,11 @@ const file_internal_proto_rawDesc = "" +
 	"\x18webui_contract_reference\x18\f \x01(\v2).opl.cloud.api.PublisherContractReferenceR\x16webuiContractReference\x12(\n" +
 	"\x10package_claim_id\x18\r \x01(\tR\x0epackageClaimId\x12(\n" +
 	"\x10runtime_claim_id\x18\x0e \x01(\tR\x0eruntimeClaimId\x12$\n" +
-	"\x0ewebui_claim_id\x18\x0f \x01(\tR\fwebuiClaimId\"\xdd\x01\n" +
+	"\x0ewebui_claim_id\x18\x0f \x01(\tR\fwebuiClaimId\x12@\n" +
+	"\x1aservice_stack_profile_json\x18\x10 \x01(\tH\x00R\x17serviceStackProfileJson\x88\x01\x01\x12D\n" +
+	"\x1cservice_stack_profile_digest\x18\x11 \x01(\tH\x01R\x19serviceStackProfileDigest\x88\x01\x01B\x1d\n" +
+	"\x1b_service_stack_profile_jsonB\x1f\n" +
+	"\x1d_service_stack_profile_digest\"\xdd\x01\n" +
 	"\x0fReferenceTarget\x12.\n" +
 	"\x12package_version_id\x18\x01 \x01(\tH\x00R\x10packageVersionId\x12.\n" +
 	"\x12runtime_version_id\x18\x02 \x01(\tH\x00R\x10runtimeVersionId\x12*\n" +
@@ -70829,6 +70880,8 @@ func file_internal_proto_init() {
 	file_internal_proto_msgTypes[413].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[418].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[425].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[430].OneofWrappers = []any{}
+	file_internal_proto_msgTypes[431].OneofWrappers = []any{}
 	file_internal_proto_msgTypes[432].OneofWrappers = []any{
 		(*ReferenceTarget_PackageVersionId)(nil),
 		(*ReferenceTarget_RuntimeVersionId)(nil),

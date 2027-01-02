@@ -9,14 +9,18 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <main class="shell" data-opl-cloud-agent-webui="v1">
+  <main id="shell" class="shell" data-opl-cloud-agent-webui="v1" data-webui-template="chat-copilot">
     <header class="topbar">
       <div class="topbar-brand">
         <span class="eyebrow">ONE PERSON LAB · CLOUD</span>
         <h1 id="workspace-title">智能体工作空间</h1>
+        <p id="workspace-summary" hidden></p>
       </div>
       <div class="topbar-actions">
+        <span id="template-badge" class="badge-pill" hidden></span>
+        <span id="isolation-badge" class="badge-pill badge-pill--subtle" hidden></span>
         <span id="runtime-status" class="status" role="status">正在连接…</span>
+        <button id="owner-admin-toggle" class="btn-secondary" type="button" hidden>管理台</button>
         <button id="new-chat" class="btn-secondary" type="button" disabled>新建对话</button>
         <button id="export-chat" class="btn-secondary" type="button" disabled>导出会话</button>
         <button id="theme-toggle" class="btn-secondary btn-icon" type="button" aria-label="切换深浅色外观" title="切换深浅色外观">◐</button>
@@ -24,9 +28,13 @@
       </div>
     </header>
 
+    <section id="medical-disclaimer" class="disclaimer-banner" role="note" hidden></section>
     <section id="guidance" class="guidance" aria-live="polite" hidden></section>
+    <section id="auth-gate" class="stack-panel auth-gate" aria-label="服务访问认证" hidden></section>
+    <section id="template-surface" class="template-surface" hidden></section>
+    <section id="owner-admin-view" class="stack-panel owner-admin-view" aria-label="工作空间所有者管理" hidden></section>
 
-    <section class="workspace" aria-label="智能体对话">
+    <section id="workspace-chat" class="workspace" aria-label="智能体对话">
       <div id="messages" class="messages" aria-live="polite">
         <div class="empty">
           <strong>开始对话</strong>
