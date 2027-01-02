@@ -61,6 +61,7 @@ type Service struct {
 	// resource set per active Workspace is a provider cost, so the owner asks
 	// Fabric only on this cadence instead of on every worker pass.
 	providerReconciledAt time.Time
+	wakeCh               chan struct{}
 }
 
 func New(db *sql.DB, auth *ownerservice.Authorizer, catalog api.CatalogCoordinationClient, fabric api.FabricCoordinationClient, identity api.CloudIdentityAuthorizationClient) (*Service, error) {
@@ -71,7 +72,7 @@ func New(db *sql.DB, auth *ownerservice.Authorizer, catalog api.CatalogCoordinat
 	if err != nil {
 		return nil, err
 	}
-	return &Service{Store: store, Auth: auth, Catalog: catalog, Fabric: fabric, Identity: identity}, nil
+	return &Service{Store: store, Auth: auth, Catalog: catalog, Fabric: fabric, Identity: identity, wakeCh: make(chan struct{}, 1)}, nil
 }
 func (s *Service) Register(server *ownerservice.Server) error {
 	return server.RegisterGroup("WorkspaceProductService", func(g *grpc.Server) {
@@ -327,6 +328,7 @@ func (s *Service) CreateWorkspace(ctx context.Context, r *api.CreateWorkspaceRpc
 	if err = tx.Commit(); err != nil {
 		return nil, dbError(err)
 	}
+	s.notifyOperationEnqueued(ctx, oid)
 	// The durable order precedes every cross-owner side effect. A lost response
 	// leaves the original operation recoverable, never a second quote or order.
 	_ = s.Resume(ctx, oid)
