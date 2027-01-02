@@ -120,27 +120,27 @@ follow-up obligations:
 - **External OPL Serve Publishing Surfaces**: Consumer API keys/quotas/rate
   limiting, short-lived `Embed` widgets, and branded `Hosted UI` templates.
 - **OPL Serve Modular Single-Service Docker (Phase C.1 / C.2)**:
-  - **Phase C.1 Landed (`PR #1493` `9d3858a8`, `PR #1494` `43da1345`)**:
-    `docs/spec/service-stack-profile.v1.schema.json` (`opl.service_stack_profile.v1`),
-    `services/build/internal/build/stack_profile.go` (`BuildInputDigestWithProfile`
-    & `FixedDockerfileWithProfile` with 3-input backward compatibility), and
-    `runtime/serve-stack/` (`auth_kit`, `code_exec`, `medical_review`, and all 5
-    `4+1` `template.json` manifests).
-  - **Phase C.1 Remaining Wiring**: add optional `service_stack_profile` field
-    to `packages/contracts/proto/internal.proto`, wire
-    `BuildInputDigestWithProfile` / `FixedDockerfileWithProfile` into
-    `services/capability/catalog/build_input.go` and
-    `services/build/internal/build/runner.go`, wire `/var/lib/opl-serve/` volume
-    and `/_owner_admin` ticket boundary in
-    `services/serve/internal/delivery/{tke_adapter.go,access.go}`, and package
-    complete `4+1` frontend pages under `webui/cloud-agent/`.
-  - **Phase C.2 Next Phase**: TKE same-namespace `eklet` Super Node OpenSandbox
-    Pod via `services/fabric/internal/fabric/` `opensandbox_fabric` adapter
-    reusing `PodSecurityGroup` + `eNP`, idle TTL reclamation & orphan Pod sweep,
-    execution-seconds metering & `Workspace`/`Ledger` billing, and `OPL Console`
-    modular publishing wizard (importing `stack_profile_projection` from OMA
-    `serve_manifest.json`, issuing `/_owner_admin` one-time SSO tickets, and
-    completing `research-studio` UI). See
+  - **Phase C.1 Landed (`PR #1493` `9d3858a8`, `PR #1494` `43da1345`, `PR #1497` `013e1bdd`)**:
+    `docs/spec/service-stack-profile.v1.schema.json`, shared
+    `services/internal/stackprofile`, `internal.proto` optional
+    `service_stack_profile` fields, `capability/catalog` & `build` 3+1 wiring,
+    `serve/internal/delivery/access.go` `HMACOwnerAdminVerifier` boundary,
+    `tkeapply/runtime.go` `EnsureServePersistenceMount`, `runtime/serve-stack/`,
+    and `webui/cloud-agent/` 4+1 templates + `/_owner_admin` view.
+  - **Phase C.2 Code Landed (Live TKE Cluster Qualification Open)**:
+    `services/internal/tkeapply/opensandbox_pod.go`,
+    `services/fabric/internal/fabric/opensandbox_fabric.go` (same-namespace
+    `eklet` Pod/NetworkPolicy, idle TTL & orphan sweep, idempotent metering),
+    `services/ledger/internal/ledger/opensandbox_receipt.go`,
+    `runtime/serve-stack/serve_stack/lifecycle.py` (`TRUNCATE` WAL checkpoint &
+    restore verifier), `apps/console-bff/internal/httpapi/serve_stack_wizard.go`
+    (delegating validation/digest to `packages/contracts/go/stackprofile`,
+    re-exported by `services/internal/stackprofile`, and
+    issuing `/_owner_admin?owner_admin_ticket=...` compatible with
+    `HMACOwnerAdminVerifier`), and `apps/console-ui` 4-step
+    `ServeStackWizardPanel` (unit + headless Playwright verified). Live
+    protected `tencent-tke-serverless` OpenSandbox + COS archive/restore E2E
+    remains open pending cluster credentials. See
     [serve-modular-service-docker-ssot.md](product/serve-modular-service-docker-ssot.md).
 - **OPL Fabric Connect & Compute Expansion**: External data/device connectors
   (`OPL Connect`) and additional SSH/HPC or non-Tencent compute adapters.

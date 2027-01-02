@@ -60,6 +60,7 @@ type Server struct {
 	softwareCatalogTTL        time.Duration
 	systemUpdater             *sysupdate.Manager
 	officialAppClient         *officialapp.Client
+	ownerAdminSSO             *ownerAdminSSOReplayStore
 }
 
 // OwnerReader is the typed read surface the BFF needs. It is satisfied by the
