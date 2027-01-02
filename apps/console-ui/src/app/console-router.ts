@@ -226,7 +226,6 @@ type WorkspaceDetailRoute = {
 };
 
 export type ConsoleRoute = StaticConsoleRoute | AgentDetailRoute | WorkspaceDetailRoute | WorkspaceModelsRoute;
-export type ConsoleRouteKind = ConsoleRoute["kind"];
 export type PublicConsoleRoute = Extract<ConsoleRoute, { surface: "public" }>;
 export type CustomerConsoleRoute = Extract<ConsoleRoute, { surface: "customer" }>;
 export type AdminConsoleRoute = Extract<ConsoleRoute, { surface: "admin" }>;

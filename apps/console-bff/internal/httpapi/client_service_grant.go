@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"io"
 	"mime"
 	"net"
@@ -161,9 +160,7 @@ func (s *Server) clientServiceGrantHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var input serviceGrantInput
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+	if decodeStrictJSON(raw, &input) != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request", "invalid JSON payload")
 		return
 	}

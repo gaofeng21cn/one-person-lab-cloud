@@ -3107,12 +3107,6 @@ table {
   color: var(--action);
 }
 
-.capability-icon-slot.is-enabled.is-emerald {
-  border-color: var(--color-border-success);
-  background: var(--color-background-success-soft);
-  color: var(--color-text-success);
-}
-
 .capability-icon-slot.is-enabled.is-admin-role {
   border-color: var(--color-border-warning);
   background: var(--color-background-warning-soft);
@@ -3222,7 +3216,6 @@ table {
   box-shadow: 0 0 0 2px var(--color-ring);
 }
 
-.capability-icon-slot__override,
 .capability-icon-slot.is-override::after {
   content: "";
   position: absolute;
@@ -3232,22 +3225,6 @@ table {
   height: 5px;
   border-radius: 9999px;
   background: var(--action);
-}
-
-.capability-icon-slot__count {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 14px;
-  height: 14px;
-  border-radius: 9999px;
-  background: var(--action);
-  padding: 0 3px;
-  color: var(--color-text-inverse);
-  font-size: var(--font-text-xs);
-  font-weight: 700;
-  line-height: 14px;
-  text-align: center;
 }
 
 .inspector-capability-row__title {
@@ -4087,8 +4064,6 @@ body .workspace-register-cards {
 
 body .panel > :is(
   .operator-account-mobile-list,
-  .operator-workspace-mobile-list,
-  .operator-resource-mobile-list,
   .operator-health-mobile-list,
   .operator-receipt-mobile-list,
   .workspace-register-cards,

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"strconv"
@@ -133,14 +132,8 @@ func decodeActivationInput(w http.ResponseWriter, r *http.Request) (activationIn
 		writePublisherError(w, r, 400, "invalid_request", "invalid or oversized request body")
 		return activationInput{}, false
 	}
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.DisallowUnknownFields()
 	var input activationInput
-	if err := decoder.Decode(&input); err != nil {
-		writePublisherError(w, r, 400, "invalid_request", "invalid or oversized request body")
-		return activationInput{}, false
-	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+	if decodeStrictJSON(raw, &input) != nil {
 		writePublisherError(w, r, 400, "invalid_request", "invalid or oversized request body")
 		return activationInput{}, false
 	}

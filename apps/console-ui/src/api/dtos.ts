@@ -1,8 +1,7 @@
-import type { components, paths } from "./openapi.generated.ts";
+import type { components } from "./openapi.generated.ts";
 
 // Canonical OpenAPI v2 contract types generated from docs/spec/target/03_api_contract_complete.yaml.
 // Legacy /api/* DTOs below remain separate while the v2 wire surface consumes these generated schemas.
-export type OpenAPIPaths = paths;
 export type OpenAPISchemas = components["schemas"];
 export type OpenAPILoginContext = OpenAPISchemas["LoginContext"];
 export type OpenAPILoginRequest = OpenAPISchemas["LoginRequest"];
@@ -11,16 +10,12 @@ export type OpenAPIPasskeyCredential = OpenAPISchemas["PasskeyCredential"];
 export type OpenAPIPasskeyListResponse = OpenAPISchemas["PasskeyListResponse"];
 export type OpenAPIPasskeyOptionsResponse = OpenAPISchemas["PasskeyOptionsResponse"];
 export type OpenAPINotificationEmailState = OpenAPISchemas["NotificationEmailState"];
-export type OpenAPIError = OpenAPISchemas["Error"];
 export type OpenAPIOperation = OpenAPISchemas["Operation"];
 export type OpenAPISubscription = OpenAPISchemas["Subscription"];
 export type OpenAPIWalletOperation = OpenAPISchemas["WalletOperation"];
 export type OpenAPIWorkspaceTransactionTrend = OpenAPISchemas["WorkspaceTransactionTrend"];
 export type OpenAPITenantTransactionTrend = OpenAPISchemas["TenantTransactionTrend"];
 export type OpenAPIWorkspaceTransactionTrendDay = OpenAPISchemas["WorkspaceTransactionTrendDay"];
-export type OpenAPICapabilityVersion = OpenAPISchemas["CapabilityVersion"];
-export type OpenAPIComputePlan = OpenAPISchemas["ComputePlan"];
-export type OpenAPIStoragePlan = OpenAPISchemas["StoragePlan"];
 export type OpenAPIQuote = OpenAPISchemas["Quote"];
 export type OpenAPIPlanChange = OpenAPISchemas["PlanChange"];
 export type OpenAPIPlanChangePage = OpenAPISchemas["PlanChangePage"];
@@ -28,7 +23,6 @@ export type OpenAPIPlanChangeCalculation = OpenAPISchemas["PlanChangeCalculation
 export type OpenAPICancelPlanChangeRequest = OpenAPISchemas["CancelPlanChangeRequest"];
 export type OpenAPIStopWorkspaceRequest = OpenAPISchemas["StopWorkspaceRequest"];
 export type OpenAPIArchiveWorkspaceRequest = OpenAPISchemas["ArchiveWorkspaceRequest"];
-export type OpenAPIWorkspaceArchiveDownloadLink = OpenAPISchemas["WorkspaceArchiveDownloadLink"];
 export type WorkspaceBillingMode = "prepaid_monthly" | "local_no_charge" | "serverless_ceiling";
 
 export type SourceStatus = "available" | "empty" | "unavailable";
@@ -94,9 +88,6 @@ export interface AuthMeData {
   email: string;
   status: "active" | "disabled";
 }
-
-export type SessionDTO = AuthSession;
-export type CurrentAccountDTO = AuthMeData;
 
 export interface LoginRequest {
   email: string;
@@ -374,8 +365,6 @@ export interface WorkspaceOwnerOperationDTO {
   };
 }
 
-export interface WorkspaceOwnerPageDTO { items: WorkspaceOwnerDTO[]; nextCursor?: string; }
-
 // The canonical WorkspaceDeletion response the BFF serves for
 // GET /api/v2/workspaces/{workspaceId}/deletion. Each field is the Workspace
 // owner's own accepted deletion and refund fact; it carries no stage, page state,
@@ -466,13 +455,6 @@ export interface GatewayWalletReadbackDTO {
 // belongs to the operator qualification tools, not to this customer request.
 export type WorkspaceProvisioningMode = "full" | "resource_only";
 
-export interface WorkspaceLaunchRequest {
-  name: string;
-  packageId: PlanId;
-  autoRenew: boolean;
-  provisioningMode: WorkspaceProvisioningMode;
-}
-
 export interface WorkspaceLaunchResponse {
   operationId: string;
   status: string;
@@ -560,14 +542,6 @@ export type WorkspaceDeleteCommandResult =
   | { available: true; data: WorkspaceDeleteResponse }
   | { available: false; reasonCode: "workspace_delete_unavailable" };
 
-export interface WorkspaceLaunchOperationDTO extends WorkspaceLaunchResponse {
-  workspaceApiKeyId?: string;
-  workspaceKeyStatus?: string;
-  workspaceKeyFingerprint?: string;
-}
-
-export type WorkspaceLaunchListResponse = WorkspaceLaunchResponse[];
-
 export interface WorkspaceRenewalRequest {
   autoRenew: boolean;
 }
@@ -586,9 +560,6 @@ export interface WorkspaceRenewalReadDTO extends WorkspaceRenewalResponse {
     reason: string;
   };
 }
-
-export type WorkspaceAutoRenewRequest = WorkspaceRenewalRequest;
-export type WorkspaceAutoRenewCommandDTO = WorkspaceRenewalResponse;
 
 export interface RuntimeCheck {
   name: string;
@@ -664,36 +635,10 @@ export interface RuntimeCredentialAccess {
   credentialVersion: string;
 }
 
-export type WorkspaceCredentialAccess = RuntimeCredentialAccess;
-
 export interface RuntimeCredentialResponse {
   workspaceId: string;
   access: RuntimeCredentialAccess;
   receiptId?: string;
-}
-
-export type WorkspaceRuntimeCredentialDTO = RuntimeCredentialResponse;
-
-export interface WorkspaceFileEntryDTO {
-  name: string;
-  relativePath: string;
-  kind: "file" | "directory";
-  sizeBytes?: number;
-  updatedAt: string;
-}
-
-export interface WorkspaceFilePageDTO {
-  path: string;
-  items: WorkspaceFileEntryDTO[];
-  nextCursor: string | null;
-  sourceUpdatedAt?: string;
-}
-
-export interface WorkspaceFilesystemUsageDTO {
-  totalBytes: number;
-  usedBytes: number;
-  availableBytes: number;
-  measuredAt: string;
 }
 
 export interface GatewayWallet {
@@ -800,11 +745,6 @@ export interface GatewayKeyPageDTO {
   page: number;
   pageSize: number;
   pages: number;
-}
-
-export interface GatewayKeysData {
-  items: GatewayKey[];
-  total: number;
 }
 
 export interface GatewayKeySecretDTO {
@@ -964,12 +904,6 @@ export interface WorkspaceBillingReceiptDTO {
     runtimeId?: string;
   };
   refundUsdMicros?: number;
-}
-
-export interface BillingReceiptPageDTO {
-  receipts: WorkspaceBillingReceiptDTO[];
-  nextCursor: string;
-  hasMore: boolean;
 }
 
 export interface OperatorServiceCatalogSummaryDTO {
@@ -1203,16 +1137,6 @@ export interface OperatorSeedLinkRelayEntitlementsCommandDTO extends OperationSt
   existingCount: number;
 }
 
-export interface LinkRelayEntitlementReadbackDTO {
-  actorId: string;
-  email: string;
-  linkRelayEnabled: boolean;
-  isBootstrapAdmin: boolean;
-  isPlatformAdmin: boolean;
-  reason: string;
-  updatedAt?: string;
-}
-
 export interface OperatorPackageEntitlementDTO {
   packageId: string;
   enabled: boolean;
@@ -1241,18 +1165,6 @@ export interface OperatorPackageEntitlementCommandDTO extends OperationStatusDTO
   packageId: string;
   enabled: boolean;
   expiresAt?: string;
-}
-
-export interface ResourceFact {
-  id: string;
-  accountId?: string;
-  workspaceId?: string;
-  name?: string;
-  status?: string;
-  billingStatus?: string;
-  updatedAt?: string;
-  createdAt?: string;
-  chargeUsdMicros?: number;
 }
 
 export interface OperatorResourceDTO {
@@ -1337,10 +1249,6 @@ export type OpenAPITenant = OpenAPISchemas["Tenant"];
 export type OpenAPITenantPage = OpenAPISchemas["TenantPage"];
 export type AdminTenantDTO = OpenAPITenant;
 export type AdminTenantPageDTO = OpenAPITenantPage;
-
-export interface TenantActionRequestDTO {
-  reason: string;
-}
 
 // The owner's own terminal Operation for a tenant lifecycle command. The
 // Console reads it back rather than assuming the write took effect.

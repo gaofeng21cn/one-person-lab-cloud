@@ -4,8 +4,6 @@
 // equivalent: the native create command takes a quote snapshot, never a
 // self-reported package. Its model is gone with the Control Plane.
 
-export type AgentLaunchStep = "configure" | "quote" | "operation";
-
 export interface AgentLaunchReadiness {
   sourceReady: boolean;
   hasName: boolean;

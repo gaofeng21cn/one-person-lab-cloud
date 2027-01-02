@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -94,9 +93,7 @@ func (s *Server) operatorPackageEntitlementHandler(w http.ResponseWriter, r *htt
 		return
 	}
 	var input packageEntitlementInput
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+	if decodeStrictJSON(raw, &input) != nil {
 		writePublisherError(w, r, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return
 	}

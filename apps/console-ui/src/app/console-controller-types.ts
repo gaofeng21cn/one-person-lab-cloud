@@ -7,7 +7,6 @@ import type {
   AdminWalletOperationPageDTO,
   AnnouncementDraftRequest,
   AnnouncementPageDTO,
-  AuthSession,
   BillingReceipt,
   BillingReceiptPage,
   GatewayAccountUsageSummaryDTO,
@@ -114,14 +113,6 @@ export type AuthStatus = "public" | "checking" | "ready" | "error" | "logout_pen
 export type BillingView = "terms" | "receipts" | "ledger";
 export type WorkspaceLaunchStep = "configure" | "confirm";
 export type GlobalSlide = "account" | "";
-
-export interface ConsoleTransientState {
-  session: AuthSession | null;
-  authStatus: AuthStatus;
-  authError: string;
-  toast: { text: string; tone: "good" | "danger" };
-  globalSlide: GlobalSlide;
-}
 
 export interface WorkspaceLaunchController {
   launchName: string;
