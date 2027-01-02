@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"github.com/jackc/pgx/v5/stdlib"
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/services/internal/ownerstore"
 )
@@ -23,12 +24,95 @@ const resumeTimeout = 45 * time.Second
 // deletion path replaces it with its own bounded observation cadence.
 const stepRetryDelay = 5 * time.Second
 
+const workspaceOpsChannel = "opl_workspace_ops"
+
+// NotifyWake signals the local Run loop to run immediately when a new operation
+// is committed in-process. Safe when Run is not active.
+func (s *Service) NotifyWake() {
+	if s.wakeCh == nil {
+		return
+	}
+	select {
+	case s.wakeCh <- struct{}{}:
+	default:
+	}
+}
+
+// notifyOperationEnqueued wakes both the local worker and any peer listeners
+// subscribed to workspaceOpsChannel. Must be called outside any SQL transaction.
+func (s *Service) notifyOperationEnqueued(ctx context.Context, opID string) {
+	s.NotifyWake()
+	if s.Store == nil || s.Store.DB() == nil {
+		return
+	}
+	_, _ = s.Store.DB().ExecContext(ctx, "SELECT pg_notify($1, $2)", workspaceOpsChannel, opID)
+}
+
+func (s *Service) startOpsListener(ctx context.Context) <-chan struct{} {
+	ch := make(chan struct{}, 1)
+	if s.Store == nil || s.Store.DB() == nil {
+		return ch
+	}
+	db := s.Store.DB()
+	go func() {
+		backoff := time.Second
+		for {
+			if ctx.Err() != nil {
+				return
+			}
+			conn, err := db.Conn(ctx)
+			if err != nil {
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(backoff):
+					backoff = min(backoff*2, 15*time.Second)
+					continue
+				}
+			}
+			listenErr := conn.Raw(func(driverConn any) error {
+				pgxStd, ok := driverConn.(*stdlib.Conn)
+				if !ok {
+					// Fail-open when running on a non-pgx driver (ticker keeps recovery active).
+					return errors.New("non-pgx driver")
+				}
+				pgConn := pgxStd.Conn()
+				if _, err := pgConn.Exec(ctx, "LISTEN "+workspaceOpsChannel); err != nil {
+					return err
+				}
+				backoff = time.Second
+				for {
+					if _, err := pgConn.WaitForNotification(ctx); err != nil {
+						return err
+					}
+					select {
+					case ch <- struct{}{}:
+					default:
+					}
+				}
+			})
+			_ = conn.Close()
+			if ctx.Err() != nil || (listenErr != nil && listenErr.Error() == "non-pgx driver") {
+				return
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(backoff):
+				backoff = min(backoff*2, 15*time.Second)
+			}
+		}
+	}()
+	return ch
+}
+
 func (s *Service) Run(ctx context.Context) error {
 	const baseInterval = 5 * time.Second
 	const maxInterval = 15 * time.Second
 	delay := baseInterval
 	timer := time.NewTimer(0)
 	defer timer.Stop()
+	pgWake := s.startOpsListener(ctx)
 	var lastLifecycleSweep time.Time
 	for {
 		select {
@@ -38,10 +122,24 @@ func (s *Service) Run(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
+		case <-pgWake:
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+		case <-s.wakeCh:
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 		}
 		worked, _ := s.runOnce(ctx, &lastLifecycleSweep)
 		if worked {
 			delay = baseInterval
+		}
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
 		}
 		timer.Reset(delay)
 		delay = min(delay+baseInterval, maxInterval)

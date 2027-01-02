@@ -268,3 +268,16 @@ func TestWorkspaceReadbackDoesNotInventEntitlementOrAccess(t *testing.T) {
 		t.Fatal("unknown persisted status was silently converted")
 	}
 }
+
+func TestNotifyWakeIsNonBlockingAndSafe(t *testing.T) {
+	var zero Service
+	zero.NotifyWake()
+	svc := Service{wakeCh: make(chan struct{}, 1)}
+	svc.NotifyWake()
+	svc.NotifyWake()
+	select {
+	case <-svc.wakeCh:
+	default:
+		t.Fatal("expected wake signal in buffered channel")
+	}
+}

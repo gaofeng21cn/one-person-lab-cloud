@@ -198,6 +198,7 @@ func (s *Service) RenewWorkspace(ctx context.Context, r *api.RenewWorkspaceRpcRe
 	if err = tx.Commit(); err != nil {
 		return nil, dbError(err)
 	}
+	s.notifyOperationEnqueued(ctx, oid)
 	// The durable order precedes every cross-owner side effect. A lost response
 	// leaves the original renewal recoverable, never a second charge.
 	_ = s.Resume(ctx, oid)

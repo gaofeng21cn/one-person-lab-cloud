@@ -291,6 +291,7 @@ func (s *Service) DeleteWorkspace(ctx context.Context, r *api.DeleteWorkspaceRpc
 	if err = tx.Commit(); err != nil {
 		return nil, dbError(err)
 	}
+	s.notifyOperationEnqueued(ctx, oid)
 	// The durable intent precedes every cross-owner side effect. A lost response
 	// leaves the original deletion recoverable, never a second cleanup.
 	_ = s.Resume(ctx, oid)

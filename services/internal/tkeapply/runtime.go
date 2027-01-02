@@ -618,6 +618,7 @@ func BuildComponentDeployment(
 	var volumeMounts []*applycorev1.VolumeMountApplyConfiguration
 	var volumes []*applycorev1.VolumeApplyConfiguration
 	var readinessProbe *applycorev1.ProbeApplyConfiguration
+	var startupProbe *applycorev1.ProbeApplyConfiguration
 
 	container := applycorev1.Container().
 		WithName("app").
@@ -658,12 +659,19 @@ func BuildComponentDeployment(
 		}
 		if len(input.Revision.HealthChecks) > 0 {
 			check := input.Revision.HealthChecks[0]
+			startupProbe = applycorev1.Probe().
+				WithHTTPGet(applycorev1.HTTPGetAction().
+					WithPath(check.Path).
+					WithPort(intstr.FromInt32(int32(check.Port)))).
+				WithInitialDelaySeconds(1).
+				WithPeriodSeconds(1).
+				WithFailureThreshold(60)
 			readinessProbe = applycorev1.Probe().
 				WithHTTPGet(applycorev1.HTTPGetAction().
 					WithPath(check.Path).
 					WithPort(intstr.FromInt32(int32(check.Port)))).
 				WithInitialDelaySeconds(int32(check.InitialDelaySeconds)).
-				WithPeriodSeconds(10)
+				WithPeriodSeconds(5)
 		}
 		if len(input.Revision.Entrypoint) > 0 {
 			container.WithCommand(input.Revision.Entrypoint...)
@@ -785,6 +793,9 @@ func BuildComponentDeployment(
 	}
 	if len(ports) > 0 {
 		container.WithPorts(ports...)
+	}
+	if startupProbe != nil {
+		container.WithStartupProbe(startupProbe)
 	}
 	if readinessProbe != nil {
 		container.WithReadinessProbe(readinessProbe)
