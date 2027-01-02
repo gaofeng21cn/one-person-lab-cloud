@@ -264,17 +264,66 @@ class TestMedicalReviewAndTemplates(unittest.TestCase):
             self.assertEqual(redacted["note"], "[REDACTED_TOKEN]")
 
     def test_template_manifests_align_with_ssot(self) -> None:
-        self.assertEqual(len(SUPPORTED_WEBUI_TEMPLATES), 5)
-        med = load_template_manifest("medical-consult")
-        self.assertTrue(med["requires_medical_review_gate"])
-        self.assertEqual(med["phi_redaction_level"], "strict_phi")
-        self.assertEqual(tuple(med["required_review_states"]), ALLOWED_REVIEW_STATES)
-        self.assertEqual(med["persistence_root"], "/var/lib/opl-serve")
-        self.assertEqual(med["owner_admin_path"], "/_owner_admin")
+        expected_templates = (
+            "medical-consult",
+            "research-studio",
+            "chat-copilot",
+            "task-report",
+            "headless-api",
+        )
+        self.assertEqual(SUPPORTED_WEBUI_TEMPLATES, expected_templates)
 
-        res = load_template_manifest("research-studio")
+        valid_isolation_tiers = {"tier_a_shared_process", "tier_b_code_exec"}
+        valid_auth_modes = {"public_demo", "invite_code", "email_password", "external_oidc"}
+
+        manifests = {}
+        for template_id in SUPPORTED_WEBUI_TEMPLATES:
+            manifest = load_template_manifest(template_id)
+            manifests[template_id] = manifest
+            self.assertEqual(manifest["schema_version"], "opl.serve_template.v1")
+            self.assertEqual(manifest["webui_template"], template_id)
+            self.assertTrue(manifest["title_zh"].strip())
+            self.assertTrue(manifest["title_en"].strip())
+            self.assertIn(manifest["default_isolation_tier"], valid_isolation_tiers)
+            self.assertTrue(set(manifest["allowed_auth_modes"]).issubset(valid_auth_modes))
+            self.assertIn(manifest["default_auth_mode"], manifest["allowed_auth_modes"])
+            self.assertIsInstance(manifest["requires_medical_review_gate"], bool)
+            self.assertEqual(manifest["persistence_root"], "/var/lib/opl-serve")
+            self.assertEqual(manifest["owner_admin_path"], "/_owner_admin")
+            self.assertIsInstance(manifest["surfaces"], list)
+            self.assertGreaterEqual(len(manifest["surfaces"]), 3)
+
+        med = manifests["medical-consult"]
+        self.assertTrue(med["requires_medical_review_gate"])
+        self.assertEqual(med["default_isolation_tier"], "tier_a_shared_process")
+        self.assertEqual(med["default_auth_mode"], "invite_code")
+        self.assertNotIn("public_demo", med["allowed_auth_modes"])
+        self.assertEqual(med["phi_redaction_level"], "strict_phi")
+        self.assertTrue(med["disclaimer_required"])
+        self.assertEqual(tuple(med["required_review_states"]), ALLOWED_REVIEW_STATES)
+
+        res = manifests["research-studio"]
+        self.assertFalse(res["requires_medical_review_gate"])
         self.assertEqual(res["default_isolation_tier"], "tier_b_code_exec")
         self.assertEqual(res["default_code_exec_adapter"], "constrained_local")
+
+        chat = manifests["chat-copilot"]
+        self.assertFalse(chat["requires_medical_review_gate"])
+        self.assertEqual(chat["default_isolation_tier"], "tier_a_shared_process")
+        self.assertEqual(chat["default_auth_mode"], "public_demo")
+        self.assertEqual(chat["surfaces"], ["multi_turn_chat", "sse_stream", "file_attachment", "session_history"])
+
+        task = manifests["task-report"]
+        self.assertFalse(task["requires_medical_review_gate"])
+        self.assertEqual(task["default_isolation_tier"], "tier_a_shared_process")
+        self.assertEqual(task["default_auth_mode"], "invite_code")
+        self.assertEqual(task["surfaces"], ["structured_form", "invocation_status", "report_preview", "artifact_download"])
+
+        headless = manifests["headless-api"]
+        self.assertFalse(headless["requires_medical_review_gate"])
+        self.assertEqual(headless["default_isolation_tier"], "tier_a_shared_process")
+        self.assertEqual(headless["default_auth_mode"], "invite_code")
+        self.assertEqual(headless["surfaces"], ["health_probe", "openapi_summary", "authenticated_invoke"])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,13 @@
+{
+  "schema_version": "opl.serve_template.v1",
+  "webui_template": "task-report",
+  "title_zh": "结构化任务与报告工作台",
+  "title_en": "Structured Task & Report Workbench",
+  "default_isolation_tier": "tier_a_shared_process",
+  "default_auth_mode": "invite_code",
+  "allowed_auth_modes": ["public_demo", "invite_code", "email_password", "external_oidc"],
+  "requires_medical_review_gate": false,
+  "persistence_root": "/var/lib/opl-serve",
+  "owner_admin_path": "/_owner_admin",
+  "surfaces": ["structured_form", "invocation_status", "report_preview", "artifact_download"]
+}
