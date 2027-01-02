@@ -32,9 +32,7 @@
   font-size: var(--font-text-md);
 }
 
-.billing-subscription-row > .ui-alert,
 .billing-subscription-row > .console-alert,
-.workspace-subscription-panel > .ui-alert,
 .workspace-subscription-panel > .console-alert {
   width: calc(100% - var(--space-panel-x) * 2);
   max-width: 100%;

@@ -29,6 +29,8 @@ import (
 	"opl-cloud/services/internal/tkeapply"
 )
 
+var defaultFabricBridgeHTTPClient = &http.Client{Timeout: 90 * time.Second}
+
 type fabricApplicationBridge struct {
 	BaseURL       string
 	Token         string
@@ -171,7 +173,7 @@ func (b *fabricApplicationBridge) post(ctx context.Context, path, action string,
 	req.Header.Set("X-OPL-Fabric-Capability", encoded+"."+base64.RawURLEncoding.EncodeToString(mac.Sum(nil)))
 	client := b.Client
 	if client == nil {
-		client = &http.Client{Timeout: 90 * time.Second}
+		client = defaultFabricBridgeHTTPClient
 	}
 	return client.Do(req)
 }

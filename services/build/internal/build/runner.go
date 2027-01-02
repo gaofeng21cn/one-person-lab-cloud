@@ -67,6 +67,9 @@ var repositoryPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.:-]*(/[a-z0-9][a-z0
 var registryHostPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[0-9]{1,5})?$`)
 var repositoryComponentPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9._-]{0,126}[a-z0-9])?$`)
 var pathPattern = regexp.MustCompile(`^/[A-Za-z0-9._/-]+$`)
+var platformVariantPattern = regexp.MustCompile(`^v[0-9]+$`)
+var relativeSourceRootPattern = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
+var buildTagPattern = regexp.MustCompile(`^build_[a-f0-9]{32}$`)
 
 func digest(b []byte) string { s := sha256.Sum256(b); return "sha256:" + hex.EncodeToString(s[:]) }
 func (r *Runner) Validate() error {
@@ -133,7 +136,7 @@ func platform(p *api.ImagePlatform) (string, error) {
 	default:
 		return "", errors.New("unsupported output architecture")
 	}
-	if p.GetVariant() != "" && !regexp.MustCompile(`^v[0-9]+$`).MatchString(p.GetVariant()) {
+	if p.GetVariant() != "" && !platformVariantPattern.MatchString(p.GetVariant()) {
 		return "", errors.New("invalid platform variant")
 	}
 	if p.GetVariant() != "" {
@@ -184,7 +187,7 @@ func (r *Runner) ValidateInput(in *api.BuildInputSnapshot) error {
 		return errors.New("recipe Dockerfile must be the artifact root Dockerfile")
 	}
 	p, w := recipe.PackageInput, recipe.WebuiInput
-	if p.SourceRoot == "." || p.SourceRoot == ".." || strings.HasPrefix(p.SourceRoot, "/") || strings.HasPrefix(p.SourceRoot, "../") || path.Clean(p.SourceRoot) != p.SourceRoot || !regexp.MustCompile(`^[A-Za-z0-9_./-]+$`).MatchString(p.SourceRoot) {
+	if p.SourceRoot == "." || p.SourceRoot == ".." || strings.HasPrefix(p.SourceRoot, "/") || strings.HasPrefix(p.SourceRoot, "../") || path.Clean(p.SourceRoot) != p.SourceRoot || !relativeSourceRootPattern.MatchString(p.SourceRoot) {
 		return errors.New("unsafe relative Package source root")
 	}
 	for _, v := range []string{p.TargetPath, w.SourcePath, w.TargetPath} {
@@ -375,7 +378,7 @@ type Manifest struct {
 }
 
 func (r *Runner) ReadManifest(ctx context.Context, repository, reference string, p *api.ImagePlatform) (Manifest, error) {
-	if !repositoryPattern.MatchString(repository) || (!digestPattern.MatchString(reference) && !regexp.MustCompile(`^build_[a-f0-9]{32}$`).MatchString(reference)) {
+	if !repositoryPattern.MatchString(repository) || (!digestPattern.MatchString(reference) && !buildTagPattern.MatchString(reference)) {
 		return Manifest{}, errors.New("unsafe manifest identity")
 	}
 	resp, err := r.request(ctx, r.registryURL(repository, "manifests", reference), r.RegistryToken, "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json")

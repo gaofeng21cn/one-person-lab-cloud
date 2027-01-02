@@ -44,6 +44,7 @@ const (
 var repoPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$`)
 var workflowPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+\.ya?ml$`)
 var releasePattern = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
+var releaseSHAPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 var allowedHosts = map[string]bool{
 	"api.github.com":                       true,
@@ -808,7 +809,7 @@ func atomicInstall(active string, binary []byte, expectedVersion string) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if version, sha := binaryIdentity(tmpPath); version != expectedVersion || !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(sha) {
+	if version, sha := binaryIdentity(tmpPath); version != expectedVersion || !releaseSHAPattern.MatchString(sha) {
 		return errors.New("release binary identity does not match the selected version")
 	}
 	backup := active + ".backup"

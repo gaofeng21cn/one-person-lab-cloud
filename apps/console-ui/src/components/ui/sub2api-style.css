@@ -741,9 +741,6 @@ body .topbar h1 {
 }
 
 /* ---------- 资源详情卡行（保留 table DOM 供测试定位） ---------- */
-.resource-detail-cards {
-  min-width: 0 !important;
-}
 
 .resource-detail-cards .sr-only {
   position: absolute;
@@ -754,71 +751,8 @@ body .topbar h1 {
   white-space: nowrap;
 }
 
-.resource-detail-cards td {
-  border-bottom: 1px solid var(--color-border);
-  padding: 0;
-}
-
-.resource-detail-cards tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-.resource-detail-cards tbody tr {
-  box-shadow: none;
-}
-
-.resource-detail-card {
-  display: grid;
-  gap: 12px;
-  padding: 16px 20px;
-  transition: background-color 150ms ease;
-}
-
-.resource-detail-row:hover .resource-detail-card {
-  background: var(--color-surface-secondary);
-}
-
-.resource-detail-card__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.resource-detail-card__identity {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-}
-
-.resource-detail-card__identity strong {
-  color: var(--color-text);
-  font-size: var(--font-text-sm);
-  font-weight: 600;
-}
-
-.resource-detail-card__identity small {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 6px;
-  color: var(--color-text-secondary);
-  font-size: var(--font-text-xs);
-  overflow-wrap: break-word;
-}
-
 .resource-detail-card__identity small .source-value {
   display: inline;
-}
-
-.resource-detail-card__type {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--action);
-  font-size: var(--font-text-xs);
-  font-weight: 600;
 }
 
 .resource-detail-card__type .source-value > strong {
@@ -830,38 +764,6 @@ body .topbar h1 {
 .resource-detail-card__type .source-value--unavailable {
   color: var(--color-text-secondary);
   font-weight: 500;
-}
-
-.resource-detail-card__facts {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px 16px;
-  margin: 0;
-  border-top: 1px solid var(--color-border);
-  padding-top: 10px;
-}
-
-.resource-detail-card__facts > div {
-  min-width: 0;
-}
-
-.resource-detail-card__facts dt {
-  color: var(--color-text-secondary);
-  font-size: var(--font-text-xs);
-}
-
-.resource-detail-card__facts dd {
-  margin: 3px 0 0;
-  color: var(--color-text);
-  font-size: var(--font-text-xs);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 1100px) {
-  .resource-detail-card__facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 /* ---------- 余额操作浮窗内容卡 ---------- */
@@ -976,25 +878,6 @@ body,
 .side-nav a:hover {
   background: color-mix(in srgb, var(--color-text) 4.5%, transparent);
   color: var(--color-text);
-}
-
-.side-nav a.active {
-  border-color: transparent;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--color-text) 7%, transparent);
-  color: var(--color-text);
-  font-weight: 600;
-}
-
-.side-nav a.active svg {
-  color: var(--action);
-}
-
-.nav-section-label {
-  margin: 12px 12px 4px;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-text-xs);
-  font-weight: 600;
 }
 
 .sidebar-account {
@@ -1242,9 +1125,7 @@ body .gateway-detail {
 }
 
 .panel > .console-alert,
-.panel > .ui-alert,
 .keys-results > .console-alert,
-.keys-results > .ui-alert,
 .keys-results > .source-notice {
   width: calc(100% - var(--space-panel-x) * 2);
   max-width: 100%;
@@ -2338,26 +2219,6 @@ table {
   padding-top: 14px;
 }
 
-.inspector-capability-row__copy {
-  display: grid;
-  min-width: 0;
-  flex: 1 1 190px;
-  gap: 4px;
-}
-
-.inspector-capability-row__copy strong {
-  color: var(--color-text);
-  font-size: var(--font-text-xs);
-  font-weight: 600;
-}
-
-.inspector-capability-row__copy small {
-  color: var(--color-text-secondary);
-  font-size: var(--font-text-xs);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
 .inspector-capability-row__control {
   display: flex;
   flex-wrap: wrap;
@@ -2366,15 +2227,6 @@ table {
   max-width: 100%;
   flex: 0 1 auto;
   gap: 8px;
-}
-
-.inspector-roadmap-note {
-  margin: 2px 0 0;
-  border-top: 1px dashed var(--color-border);
-  padding-top: 12px;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-text-xs);
-  line-height: 1.5;
 }
 
 .inspector-package-panel {
@@ -2972,14 +2824,6 @@ table {
   font-weight: 500;
 }
 
-.provision-segment-hint {
-  display: block;
-  margin-top: 6px;
-  color: var(--color-text-secondary);
-  font-size: var(--font-text-xs);
-  line-height: 1.45;
-}
-
 .account-inspector-tabs {
   display: flex;
   flex: 0 0 auto;
@@ -3190,11 +3034,6 @@ table {
 
 .desktop-credential-form > :first-child {
   flex: 1 1 240px;
-}
-
-.desktop-status-muted {
-  color: var(--color-text-tertiary);
-  font-size: var(--font-text-xs);
 }
 
 .retired-billing-actions,
@@ -3541,17 +3380,6 @@ table {
 
 .inspector-capability-row--compact .console-switch__row {
   gap: 0;
-}
-
-.inspector-override-chip {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 4px;
-  background: var(--blue-25);
-  padding: 1px 6px;
-  color: var(--action);
-  font-size: var(--font-text-xs);
-  font-weight: 500;
 }
 
 .inspector-ledger-list {
@@ -4106,8 +3934,7 @@ table {
   margin: var(--space-4) var(--space-panel-x);
 }
 
-.panel > [role="status"] > .console-alert,
-.panel > [role="status"] > .ui-alert {
+.panel > [role="status"] > .console-alert {
   width: 100%;
   margin: 0;
 }
@@ -4228,7 +4055,6 @@ body .account-band:not(.global-slide):has(.band-metrics) .account-band-copy > p 
   margin: 0 var(--space-panel-x);
 }
 
-.workspace-models-body > .ui-alert,
 .workspace-models-body > .console-alert {
   width: calc(100% - var(--space-panel-x) * 2);
   max-width: 100%;
@@ -4459,12 +4285,6 @@ body .workspace-launch-page {
 
 /* 10. Swiss-Grid CSS subgrid card alignment & Liquid Glass Command Palette (⌘K) */
 @supports (grid-template-rows: subgrid) {
-  .plan-grid > .plan-panel {
-    display: grid;
-    grid-row: span 3;
-    grid-template-rows: subgrid;
-    align-items: start;
-  }
 }
 
 .topbar-refresh-btn.is-refreshing svg {
