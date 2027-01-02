@@ -21,7 +21,95 @@ import (
 
 	contracts "opl-cloud/packages/contracts/go"
 	"opl-cloud/services/internal/protectedresource"
+	"opl-cloud/services/internal/stackprofile"
 )
+
+const (
+	// ServePersistenceRoot is the sole persistent volume mount point for modular ServiceStackProfile apps.
+	ServePersistenceRoot = stackprofile.ServePersistenceRoot
+	// ServeBackupBeforeUpgradeEnv enables consistent SQLite online backup before upgrades.
+	ServeBackupBeforeUpgradeEnv = "OPL_SERVE_BACKUP_BEFORE_UPGRADE"
+	// ServeStackProfileEnvDigest marks a runtime input as carrying a ServiceStackProfile digest.
+	ServeStackProfileEnvDigest = "OPL_SERVE_STACK_PROFILE_DIGEST"
+	// ServeStackProfileEnvPath marks a runtime input pointing at the immutable stack profile path.
+	ServeStackProfileEnvPath  = "OPL_SERVE_STACK_PROFILE_PATH"
+	servePersistenceMountName = "opl-serve-data"
+)
+
+// HasServiceStackProfile reports whether a revision uses the modular ServiceStackProfile contract.
+func HasServiceStackProfile(input WorkspaceApplicationRuntimeInput) bool {
+	for _, cfg := range input.Revision.ConfigInputs {
+		if cfg.Target == stackprofile.ServeStackProfileMountPath {
+			return true
+		}
+	}
+	for _, mount := range input.Revision.PersistentMounts {
+		if mount.MountPath == ServePersistenceRoot {
+			return true
+		}
+	}
+	if strings.TrimSpace(input.Configuration.Environment[ServeStackProfileEnvDigest]) != "" {
+		return true
+	}
+	return strings.TrimSpace(input.Configuration.Environment[ServeStackProfileEnvPath]) == stackprofile.ServeStackProfileMountPath
+}
+
+func validateStableServePVCName(input WorkspaceApplicationRuntimeInput, pvcName string) error {
+	trimmed := strings.TrimSpace(pvcName)
+	if trimmed == "" {
+		return ErrPlacementUnconfirmed
+	}
+	lower := strings.ToLower(trimmed)
+	if strings.ContainsAny(trimmed, "@:") || strings.Contains(lower, "sha256") || strings.Contains(lower, "-attempt") {
+		return fmt.Errorf("serve_persistence_pvc_not_stable")
+	}
+	if idx := strings.Index(input.Revision.Image, "@sha256:"); idx >= 0 {
+		hexDigest := strings.ToLower(input.Revision.Image[idx+len("@sha256:"):])
+		if len(hexDigest) >= 12 && strings.Contains(lower, hexDigest[:12]) {
+			return fmt.Errorf("serve_persistence_pvc_not_stable")
+		}
+	}
+	if opID := strings.ToLower(strings.TrimSpace(input.RuntimeOperationID)); len(opID) >= 8 && strings.Contains(lower, opID) {
+		return fmt.Errorf("serve_persistence_pvc_not_stable")
+	}
+	return nil
+}
+
+// EnsureServePersistenceMount enforces the /var/lib/opl-serve CBS PVC mount
+// and OPL_SERVE_BACKUP_BEFORE_UPGRADE=1 for revisions carrying a ServiceStackProfile.
+// It refuses PVC names coupled to image tags, digests, or runtime attempt IDs.
+func EnsureServePersistenceMount(input WorkspaceApplicationRuntimeInput, pvcName string) (WorkspaceApplicationRuntimeInput, error) {
+	if !HasServiceStackProfile(input) {
+		return input, nil
+	}
+	if err := validateStableServePVCName(input, pvcName); err != nil {
+		return WorkspaceApplicationRuntimeInput{}, err
+	}
+	mounts := make([]contracts.WorkspaceApplicationMount, len(input.Revision.PersistentMounts))
+	copy(mounts, input.Revision.PersistentMounts)
+	foundRoot := false
+	for i := range mounts {
+		if mounts[i].MountPath == ServePersistenceRoot {
+			mounts[i].ReadOnly = false
+			foundRoot = true
+		}
+	}
+	if !foundRoot {
+		mounts = append(mounts, contracts.WorkspaceApplicationMount{
+			Name:      servePersistenceMountName,
+			MountPath: ServePersistenceRoot,
+			ReadOnly:  false,
+		})
+	}
+	input.Revision.PersistentMounts = mounts
+	env := make(map[string]string, len(input.Configuration.Environment)+1)
+	for k, v := range input.Configuration.Environment {
+		env[k] = v
+	}
+	env[ServeBackupBeforeUpgradeEnv] = "1"
+	input.Configuration.Environment = env
+	return input, nil
+}
 
 // EnsureWorkspaceApplicationRuntime applies one typed Server-Side Apply bundle
 // per admitted revision on the workspace's TKE namespace: a Deployment and
@@ -70,6 +158,13 @@ func (p *Executor) EnsureWorkspaceApplicationRuntime(ctx context.Context, input 
 	}
 	if err := ValidateCapabilities(input.Revision); err != nil {
 		return contracts.WorkspaceApplicationRuntimeObservation{}, err
+	}
+	if HasServiceStackProfile(input) {
+		var persistErr error
+		input, persistErr = EnsureServePersistenceMount(input, placement.StoragePVCName)
+		if persistErr != nil {
+			return contracts.WorkspaceApplicationRuntimeObservation{}, persistErr
+		}
 	}
 	existing, err := p.readWorkspaceApplicationResources(ctx, input)
 	if err != nil {
@@ -426,6 +521,11 @@ func DeploymentImage(deployment map[string]any) string {
 // BuildApplyBundle constructs the typed Server-Side Apply configurations for
 // every admitted component plus the scoping NetworkPolicy.
 func BuildApplyBundle(input WorkspaceApplicationRuntimeInput, placement Placement, installation Installation, admitted map[string]bool, imageArgs ...[]string) *ApplyBundle {
+	if HasServiceStackProfile(input) {
+		if updated, err := EnsureServePersistenceMount(input, placement.StoragePVCName); err == nil {
+			input = updated
+		}
+	}
 	components := contracts.WorkspaceApplicationRuntimeComponents(input.Revision)
 	tags := oplCostTags(placement.AccountID, input.WorkspaceID, applicationRuntimeID(input), input.RuntimeOperationID)
 	pvcName := placement.StoragePVCName
@@ -691,6 +791,13 @@ func BuildComponentDeployment(
 	}
 	if len(volumeMounts) > 0 {
 		container.WithVolumeMounts(volumeMounts...)
+	}
+	if component.Role == contracts.WorkspaceApplicationComponentMain && HasServiceStackProfile(input) {
+		container.WithSecurityContext(
+			applycorev1.SecurityContext().
+				WithReadOnlyRootFilesystem(true).
+				WithAllowPrivilegeEscalation(false),
+		)
 	}
 
 	podSpec := applycorev1.PodSpec().

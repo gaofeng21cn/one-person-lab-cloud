@@ -9,6 +9,7 @@ import (
 	api "opl-cloud/packages/contracts/go/api"
 	"opl-cloud/packages/contracts/go/publicjson"
 	"opl-cloud/services/internal/ownerservice"
+	"opl-cloud/services/internal/stackprofile"
 )
 
 // canonicalContractDigest re-derives the identity of one publisher contract from
@@ -92,6 +93,27 @@ func validateBuildCombination(runtime *api.RuntimePublisherContract, webui *api.
 	return nil
 }
 
+func validateFrozenProfileBinding(in *api.BuildInputSnapshot, descriptor *api.DeploymentDescriptor) error {
+	if in.ServiceStackProfileJson == nil && in.ServiceStackProfileDigest == nil {
+		if descriptor != nil && (descriptor.ServiceStackProfileJson != nil || descriptor.ServiceStackProfileDigest != nil) {
+			return status.Error(codes.FailedPrecondition, "Build descriptor carries an unexpected ServiceStackProfile")
+		}
+		return nil
+	}
+	if in.GetServiceStackProfileJson() == "" || in.GetServiceStackProfileDigest() == "" {
+		return status.Error(codes.FailedPrecondition, "frozen ServiceStackProfile and digest must both be set")
+	}
+	if _, _, _, err := stackprofile.ParseAndVerifyDigest([]byte(in.GetServiceStackProfileJson()), in.GetServiceStackProfileDigest()); err != nil {
+		return status.Errorf(codes.FailedPrecondition, "frozen ServiceStackProfile is invalid: %v", err)
+	}
+	if descriptor == nil || descriptor.ServiceStackProfileJson == nil || descriptor.ServiceStackProfileDigest == nil ||
+		descriptor.GetServiceStackProfileJson() != in.GetServiceStackProfileJson() ||
+		descriptor.GetServiceStackProfileDigest() != in.GetServiceStackProfileDigest() {
+		return status.Error(codes.FailedPrecondition, "Build descriptor does not bind the frozen ServiceStackProfile")
+	}
+	return nil
+}
+
 // validateFrozenInput proves the three-input provenance the single READY writer
 // must hold before it inserts a CapabilityVersion:
 //
@@ -121,6 +143,9 @@ func (s *Service) validateFrozenInput(ctx context.Context, event *api.EventEnvel
 	}
 	if in.GetPackageId() == "" || in.GetPackageVersionId() == "" || in.GetRuntimeVersionId() == "" || in.GetWebuiVersionId() == "" || in.GetPackageObject().GetStorageObjectId() == "" {
 		return status.Error(codes.FailedPrecondition, "frozen Build input is incomplete")
+	}
+	if e := validateFrozenProfileBinding(in, readback.GetDeploymentDescriptor()); e != nil {
+		return e
 	}
 	derived, e := buildInputDigest(in)
 	if e != nil {

@@ -17,6 +17,7 @@ import (
 	"opl-cloud/packages/contracts/go/publicjson"
 	"opl-cloud/services/internal/ownerservice"
 	"opl-cloud/services/internal/ownerstore"
+	"opl-cloud/services/internal/stackprofile"
 )
 
 func targetInfo(t *api.ReferenceTarget) (string, string, error) {
@@ -94,6 +95,18 @@ func (s *Service) ResolveBuildInput(ctx context.Context, r *api.BuildInputReques
 	}
 	runtimeRef := &api.PublisherContractReference{PublisherNamespaceId: runtime.GetPublisherNamespaceId(), VersionId: runtime.GetId(), Kind: api.PublisherContractReferenceKindEnum_PUBLISHER_CONTRACT_REFERENCE_KIND_ENUM_RUNTIME, DescriptorDigest: runtime.GetPublisherContractDigest(), DescriptorObjectRef: "runtime-contract:" + runtime.GetId() + "@" + runtime.GetPublisherContractDigest()}
 	in := &api.BuildInputSnapshot{PackageId: packageID, PackageVersionId: r.GetPackageVersionId(), PackageObject: &api.SourceObjectReference{StorageObjectId: objectRef, VersionId: objectRef, Sha256: sha, SizeBytes: size}, RuntimeVersionId: runtime.GetId(), RuntimeArtifact: contract.GetImage(), WebuiVersionId: r.GetWebuiVersionId(), WebuiArtifact: webui.GetImage(), RuntimeContract: contract, WebuiContract: &webui, RuntimeContractReference: runtimeRef, WebuiContractReference: &webuiRef}
+	if rawProfile := r.GetServiceStackProfileJson(); rawProfile != "" {
+		profile, err := stackprofile.ParseServiceStackProfile([]byte(rawProfile))
+		if err != nil {
+			return nil, status.Errorf(codes.InvalidArgument, "invalid ServiceStackProfile: %v", err)
+		}
+		canonicalJSON, profileDigest, err := stackprofile.CanonicalServiceStackProfileJSON(profile)
+		if err != nil {
+			return nil, status.Errorf(codes.InvalidArgument, "invalid ServiceStackProfile: %v", err)
+		}
+		in.ServiceStackProfileJson = proto.String(string(canonicalJSON))
+		in.ServiceStackProfileDigest = proto.String(profileDigest)
+	}
 	snapshotDigest, e := buildInputDigest(in)
 	if e != nil {
 		return nil, e
