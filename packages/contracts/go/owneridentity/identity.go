@@ -34,22 +34,35 @@ const SessionExpiresHeader = "x-opl-session-expires-at"
 // OutboundInterceptor presents the calling owner's identity and token on every
 // outbound call. The target verifies the token against its own allowlist.
 func OutboundInterceptor(owner interface{ String() string }, token string) grpc.UnaryClientInterceptor {
+	ownerName := owner.String()
 	return func(ctx context.Context, method string, request, reply any, conn *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
-		return invoker(outboundIdentity(ctx, owner.String(), token), method, request, reply, conn, opts...)
+		return invoker(outboundIdentity(ctx, ownerName, token), method, request, reply, conn, opts...)
 	}
 }
 
 func outboundStreamInterceptor(owner Service, token string) grpc.StreamClientInterceptor {
+	ownerName := owner.String()
 	return func(ctx context.Context, desc *grpc.StreamDesc, conn *grpc.ClientConn, method string, streamer grpc.Streamer, opts ...grpc.CallOption) (grpc.ClientStream, error) {
-		return streamer(outboundIdentity(ctx, owner.String(), token), desc, conn, method, opts...)
+		return streamer(outboundIdentity(ctx, ownerName, token), desc, conn, method, opts...)
 	}
 }
 
 func outboundIdentity(ctx context.Context, owner, token string) context.Context {
-	md, _ := metadata.FromOutgoingContext(ctx)
-	md = md.Copy()
-	md.Set(PeerHeader, owner)
-	md.Set(TokenHeader, token)
+	if peers := metadata.ValueFromOutgoingContext(ctx, PeerHeader); len(peers) == 1 && peers[0] == owner {
+		if tokens := metadata.ValueFromOutgoingContext(ctx, TokenHeader); len(tokens) == 1 && tokens[0] == token {
+			return ctx
+		}
+	}
+	md, ok := metadata.FromOutgoingContext(ctx)
+	if !ok || len(md) == 0 {
+		return metadata.NewOutgoingContext(ctx, metadata.MD{
+			PeerHeader:  {owner},
+			TokenHeader: {token},
+		})
+	}
+	// FromOutgoingContext returns a copy; overwrite our lowercase headers in place.
+	md[PeerHeader] = []string{owner}
+	md[TokenHeader] = []string{token}
 	return metadata.NewOutgoingContext(ctx, md)
 }
 

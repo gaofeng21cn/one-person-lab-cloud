@@ -535,6 +535,30 @@ export function OplAppSwitcher({
   );
 }
 
+export function toggleOplTheme(current?: OplExplicitTheme): OplExplicitTheme {
+  const effective = current ?? resolveEffectiveOplTheme(readStoredOplTheme());
+  const next: OplExplicitTheme = effective === "dark" ? "light" : "dark";
+  const systemPrefers: OplExplicitTheme = window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  try {
+    if (next === systemPrefers) {
+      localStorage.removeItem(OPL_THEME_STORAGE_KEY);
+      localStorage.removeItem("color-scheme");
+      writeOplThemeCookie("system");
+      applyDocumentOplTheme(null);
+    } else {
+      localStorage.setItem(OPL_THEME_STORAGE_KEY, next);
+      localStorage.removeItem("color-scheme");
+      writeOplThemeCookie(next);
+      applyDocumentOplTheme(next);
+    }
+  } catch {
+    writeOplThemeCookie(next);
+    applyDocumentOplTheme(next);
+  }
+  window.dispatchEvent(new Event(OPL_THEME_SYNC_EVENT));
+  return next;
+}
+
 export function OplThemeToggle({ variant = "outlined" }: { variant?: "outlined" | "ghost" }) {
   const [effectiveTheme, setEffectiveTheme] = useState<OplExplicitTheme>(() =>
     resolveEffectiveOplTheme(readStoredOplTheme())
@@ -566,35 +590,13 @@ export function OplThemeToggle({ variant = "outlined" }: { variant?: "outlined" 
     };
   }, []);
 
-  const toggleTheme = () => {
-    const next: OplExplicitTheme = effectiveTheme === "dark" ? "light" : "dark";
-    const systemPrefers: OplExplicitTheme = window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    try {
-      if (next === systemPrefers) {
-        localStorage.removeItem(OPL_THEME_STORAGE_KEY);
-        localStorage.removeItem("color-scheme");
-        writeOplThemeCookie("system");
-        setEffectiveTheme(applyDocumentOplTheme(null));
-      } else {
-        localStorage.setItem(OPL_THEME_STORAGE_KEY, next);
-        localStorage.removeItem("color-scheme");
-        writeOplThemeCookie(next);
-        setEffectiveTheme(applyDocumentOplTheme(next));
-      }
-    } catch {
-      writeOplThemeCookie(next);
-      setEffectiveTheme(applyDocumentOplTheme(next));
-    }
-    window.dispatchEvent(new Event(OPL_THEME_SYNC_EVENT));
-  };
-
   const label = effectiveTheme === "dark" ? "当前深色外观，点击切换为浅色" : "当前浅色外观，点击切换为深色";
 
   return (
     <button
       aria-label={label}
       className={`opl-theme-btn${variant === "ghost" ? " opl-theme-btn--ghost" : ""}`}
-      onClick={toggleTheme}
+      onClick={() => setEffectiveTheme(toggleOplTheme(effectiveTheme))}
       title={label}
       type="button"
     >

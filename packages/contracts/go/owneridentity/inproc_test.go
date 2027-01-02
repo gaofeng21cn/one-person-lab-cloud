@@ -13,8 +13,9 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 )
@@ -140,5 +141,113 @@ func TestInProcPipeLargeConcurrentTransferAndDeadlines(t *testing.T) {
 	}
 	if _, err := c1.Write([]byte("after-close")); err == nil {
 		t.Fatal("expected error writing to closed conn")
+	}
+	// Double Close must be safe and idempotent.
+	if err := c1.Close(); err != nil {
+		t.Fatalf("second close: %v", err)
+	}
+}
+
+func TestInProcTransportCancelAndPoolRaceSafety(t *testing.T) {
+	transport := NewInProcTransport()
+	ln, err := transport.Listen(Tenant.Service())
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := transport.Dial(canceled, Workspace.Service(), Tenant.Service()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				buf := make([]byte, 32)
+				if n, err := c.Read(buf); err == nil && n > 0 {
+					_, _ = c.Write(buf[:n])
+				}
+			}(conn)
+		}
+	}()
+
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 20; i++ {
+				conn, err := transport.Dial(context.Background(), Workspace.Service(), Tenant.Service())
+				if err != nil {
+					t.Errorf("dial: %v", err)
+					return
+				}
+				msg := []byte("ping")
+				if _, err := conn.Write(msg); err != nil {
+					_ = conn.Close()
+					t.Errorf("write: %v", err)
+					return
+				}
+				buf := make([]byte, len(msg))
+				if _, err := conn.Read(buf); err != nil {
+					_ = conn.Close()
+					t.Errorf("read: %v", err)
+					return
+				}
+				_ = conn.Close()
+				_ = conn.Close()
+			}
+		}()
+	}
+	wg.Wait()
+	_ = ln.Close()
+	<-done
+
+	if _, err := transport.Dial(context.Background(), Workspace.Service(), Tenant.Service()); err == nil {
+		t.Fatal("expected dial to closed listener to fail")
+	}
+}
+
+func TestOutboundIdentityFastPathAndIsolation(t *testing.T) {
+	const owner = "workspace"
+	const token = "0123456789abcdef0123456789abcdef"
+
+	empty := outboundIdentity(context.Background(), owner, token)
+	if got := metadata.ValueFromOutgoingContext(empty, PeerHeader); len(got) != 1 || got[0] != owner {
+		t.Fatalf("peer=%v want [%s]", got, owner)
+	}
+	if got := metadata.ValueFromOutgoingContext(empty, TokenHeader); len(got) != 1 || got[0] != token {
+		t.Fatalf("token=%v want [%s]", got, token)
+	}
+
+	// Matching outgoing metadata reuses the exact context without reallocating.
+	same := outboundIdentity(empty, owner, token)
+	if same != empty {
+		t.Fatal("expected matching outbound identity context to be reused")
+	}
+
+	// Conflicting metadata is overwritten without mutating the caller's map.
+	origMD := metadata.Pairs(PeerHeader, "build", TokenHeader, "stale", "x-req", "1")
+	base := metadata.NewOutgoingContext(context.Background(), origMD)
+	updated := outboundIdentity(base, owner, token)
+	if got := metadata.ValueFromOutgoingContext(updated, PeerHeader); len(got) != 1 || got[0] != owner {
+		t.Fatalf("updated peer=%v want [%s]", got, owner)
+	}
+	if got := metadata.ValueFromOutgoingContext(updated, TokenHeader); len(got) != 1 || got[0] != token {
+		t.Fatalf("updated token=%v want [%s]", got, token)
+	}
+	if got := metadata.ValueFromOutgoingContext(updated, "x-req"); len(got) != 1 || got[0] != "1" {
+		t.Fatalf("x-req lost: %v", got)
+	}
+	if origMD.Get(PeerHeader)[0] != "build" || origMD.Get(TokenHeader)[0] != "stale" {
+		t.Fatal("caller metadata map was mutated")
 	}
 }

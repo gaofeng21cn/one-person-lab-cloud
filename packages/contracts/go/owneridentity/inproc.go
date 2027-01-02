@@ -16,6 +16,44 @@ import (
 
 const inprocPipeBufferSize = 256 * 1024
 
+var inprocPipeBufPool = sync.Pool{
+	New: func() any {
+		buf := make([]byte, inprocPipeBufferSize)
+		return &buf
+	},
+}
+
+func serviceInProcAddr(s Service) inprocAddr {
+	switch s {
+	case ConsoleBFF:
+		return "inproc://console_bff"
+	case ControlPlane:
+		return "inproc://control_plane"
+	case Service(Tenant):
+		return "inproc://tenant"
+	case Service(Capability):
+		return "inproc://capability"
+	case Service(Build):
+		return "inproc://build"
+	case Service(Workspace):
+		return "inproc://workspace"
+	case Service(RuntimeControl):
+		return "inproc://runtime_control"
+	case Service(Serve):
+		return "inproc://serve"
+	case Service(Fabric):
+		return "inproc://fabric"
+	case Service(Gateway):
+		return "inproc://gateway"
+	case Service(ResourceCatalog):
+		return "inproc://resource_catalog"
+	case Service(Ledger):
+		return "inproc://ledger"
+	default:
+		return inprocAddr("inproc://" + s.String())
+	}
+}
+
 // InProcAuthInfo records the verified calling service identity attached to an
 // in-process gRPC connection without going through TCP or TLS handshakes.
 type InProcAuthInfo struct {
@@ -39,7 +77,7 @@ func (a inprocAddr) String() string  { return string(a) }
 // buffered in-memory pipes while preserving caller identity propagation and
 // leaving external TCP+mTLS listeners active.
 type InProcTransport struct {
-	mu        sync.Mutex
+	mu        sync.RWMutex
 	listeners map[Service]*inprocListener
 }
 
@@ -53,9 +91,9 @@ func (t *InProcTransport) HasTarget(target Service) bool {
 	if t == nil {
 		return false
 	}
-	t.mu.Lock()
+	t.mu.RLock()
 	_, ok := t.listeners[target]
-	t.mu.Unlock()
+	t.mu.RUnlock()
 	return ok
 }
 
@@ -91,36 +129,36 @@ func (t *InProcTransport) Dial(ctx context.Context, caller, target Service) (net
 	if !caller.Valid() || !target.Valid() {
 		return nil, errors.New("known caller and target service identities required")
 	}
-	t.mu.Lock()
+	t.mu.RLock()
 	ln := t.listeners[target]
-	t.mu.Unlock()
+	t.mu.RUnlock()
 	if ln == nil {
 		return nil, fmt.Errorf("inproc target %s not listening", target)
 	}
 
-	clientAddr := inprocAddr("inproc://" + caller.String())
-	serverAddr := inprocAddr("inproc://" + target.String())
-	clientConn, serverConn := newInProcPipePair(clientAddr, serverAddr)
-	tagged := &inprocServerConn{Conn: serverConn, caller: caller}
-
 	select {
 	case <-ln.done:
-		_ = clientConn.Close()
 		return nil, net.ErrClosed
 	case <-ctx.Done():
-		_ = clientConn.Close()
 		return nil, ctx.Err()
 	default:
 	}
+
+	clientAddr := serviceInProcAddr(caller)
+	serverAddr := serviceInProcAddr(target)
+	clientConn, serverConn := newInProcPipePair(clientAddr, serverAddr)
+	tagged := &inprocServerConn{Conn: serverConn, caller: caller}
 
 	select {
 	case ln.ch <- tagged:
 		return clientConn, nil
 	case <-ln.done:
 		_ = clientConn.Close()
+		_ = serverConn.Close()
 		return nil, net.ErrClosed
 	case <-ctx.Done():
 		_ = clientConn.Close()
+		_ = serverConn.Close()
 		return nil, ctx.Err()
 	}
 }
@@ -168,7 +206,7 @@ func (l *inprocListener) Close() error {
 }
 
 func (l *inprocListener) Addr() net.Addr {
-	return inprocAddr("inproc://" + l.target.String())
+	return serviceInProcAddr(l.target)
 }
 
 type inprocAwareCreds struct {
@@ -214,10 +252,16 @@ func newInProcPipePair(clientAddr, serverAddr net.Addr) (net.Conn, net.Conn) {
 
 type pipeHalf struct {
 	mu            sync.Mutex
-	cond          *sync.Cond
+	readCond      sync.Cond
+	writeCond     sync.Cond
+	readWaiters   int
+	writeWaiters  int
+	bufPtr        *[]byte
 	buf           []byte
 	head          int
 	size          int
+	refs          int
+	active        int
 	closed        bool
 	readDeadline  time.Time
 	writeDeadline time.Time
@@ -226,14 +270,38 @@ type pipeHalf struct {
 }
 
 func newPipeHalf(capacity int) *pipeHalf {
-	h := &pipeHalf{buf: make([]byte, capacity)}
-	h.cond = sync.NewCond(&h.mu)
+	var (
+		bufPtr *[]byte
+		buf    []byte
+	)
+	if capacity == inprocPipeBufferSize {
+		bufPtr = inprocPipeBufPool.Get().(*[]byte)
+		buf = *bufPtr
+	} else {
+		buf = make([]byte, capacity)
+	}
+	h := &pipeHalf{bufPtr: bufPtr, buf: buf, refs: 2}
+	h.readCond.L = &h.mu
+	h.writeCond.L = &h.mu
 	return h
+}
+
+func (h *pipeHalf) releaseBufLocked() {
+	if h.closed && h.refs == 0 && h.active == 0 && h.bufPtr != nil {
+		inprocPipeBufPool.Put(h.bufPtr)
+		h.bufPtr = nil
+		h.buf = nil
+	}
 }
 
 func (h *pipeHalf) Read(p []byte) (int, error) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	defer func() {
+		h.active--
+		h.releaseBufLocked()
+		h.mu.Unlock()
+	}()
+	h.active++
 	if len(p) == 0 {
 		if h.closed {
 			return 0, io.EOF
@@ -250,19 +318,28 @@ func (h *pipeHalf) Read(p []byte) (int, error) {
 		if err := h.readDeadlineErrLocked(); err != nil {
 			return 0, err
 		}
-		h.cond.Wait()
+		h.readWaiters++
+		h.readCond.Wait()
+		h.readWaiters--
 	}
 	if err := h.readDeadlineErrLocked(); err != nil {
 		return 0, err
 	}
 	n := h.popLocked(p)
-	h.cond.Broadcast()
+	if h.writeWaiters > 0 {
+		h.writeCond.Signal()
+	}
 	return n, nil
 }
 
 func (h *pipeHalf) Write(p []byte) (int, error) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	defer func() {
+		h.active--
+		h.releaseBufLocked()
+		h.mu.Unlock()
+	}()
+	h.active++
 	if len(p) == 0 {
 		if h.closed {
 			return 0, net.ErrClosed
@@ -281,12 +358,16 @@ func (h *pipeHalf) Write(p []byte) (int, error) {
 			return total, err
 		}
 		if h.size == cap(h.buf) {
-			h.cond.Wait()
+			h.writeWaiters++
+			h.writeCond.Wait()
+			h.writeWaiters--
 			continue
 		}
 		n := h.pushLocked(p[total:])
 		total += n
-		h.cond.Broadcast()
+		if h.readWaiters > 0 {
+			h.readCond.Signal()
+		}
 	}
 	return total, nil
 }
@@ -300,7 +381,10 @@ func (h *pipeHalf) pushLocked(p []byte) int {
 	if n > avail {
 		n = avail
 	}
-	tail := (h.head + h.size) % cap(h.buf)
+	tail := h.head + h.size
+	if tail >= cap(h.buf) {
+		tail -= cap(h.buf)
+	}
 	first := cap(h.buf) - tail
 	if first >= n {
 		copy(h.buf[tail:tail+n], p[:n])
@@ -327,7 +411,10 @@ func (h *pipeHalf) popLocked(p []byte) int {
 		copy(p[:first], h.buf[h.head:])
 		copy(p[first:n], h.buf[:n-first])
 	}
-	h.head = (h.head + n) % cap(h.buf)
+	h.head += n
+	if h.head >= cap(h.buf) {
+		h.head -= cap(h.buf)
+	}
 	h.size -= n
 	return n
 }
@@ -346,63 +433,47 @@ func (h *pipeHalf) writeDeadlineErrLocked() error {
 	return nil
 }
 
-func (h *pipeHalf) setReadDeadline(t time.Time) {
+func (h *pipeHalf) setDeadline(deadline *time.Time, timerSlot **time.Timer, cond *sync.Cond, t time.Time) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.readTimer != nil {
-		h.readTimer.Stop()
-		h.readTimer = nil
+	if *timerSlot != nil {
+		(*timerSlot).Stop()
+		*timerSlot = nil
 	}
-	h.readDeadline = t
+	*deadline = t
 	if !t.IsZero() {
 		d := time.Until(t)
 		if d <= 0 {
-			h.cond.Broadcast()
+			cond.Broadcast()
 			return
 		}
 		var timer *time.Timer
 		timer = time.AfterFunc(d, func() {
 			h.mu.Lock()
-			if h.readTimer == timer {
-				h.cond.Broadcast()
+			if *timerSlot == timer {
+				cond.Broadcast()
 			}
 			h.mu.Unlock()
 		})
-		h.readTimer = timer
+		*timerSlot = timer
 	}
-	h.cond.Broadcast()
+	cond.Broadcast()
+}
+
+func (h *pipeHalf) setReadDeadline(t time.Time) {
+	h.setDeadline(&h.readDeadline, &h.readTimer, &h.readCond, t)
 }
 
 func (h *pipeHalf) setWriteDeadline(t time.Time) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.writeTimer != nil {
-		h.writeTimer.Stop()
-		h.writeTimer = nil
-	}
-	h.writeDeadline = t
-	if !t.IsZero() {
-		d := time.Until(t)
-		if d <= 0 {
-			h.cond.Broadcast()
-			return
-		}
-		var timer *time.Timer
-		timer = time.AfterFunc(d, func() {
-			h.mu.Lock()
-			if h.writeTimer == timer {
-				h.cond.Broadcast()
-			}
-			h.mu.Unlock()
-		})
-		h.writeTimer = timer
-	}
-	h.cond.Broadcast()
+	h.setDeadline(&h.writeDeadline, &h.writeTimer, &h.writeCond, t)
 }
 
-func (h *pipeHalf) close() {
+func (h *pipeHalf) releaseEnd() {
 	h.mu.Lock()
 	h.closed = true
+	if h.refs > 0 {
+		h.refs--
+	}
 	if h.readTimer != nil {
 		h.readTimer.Stop()
 		h.readTimer = nil
@@ -411,20 +482,29 @@ func (h *pipeHalf) close() {
 		h.writeTimer.Stop()
 		h.writeTimer = nil
 	}
-	h.cond.Broadcast()
+	h.readCond.Broadcast()
+	h.writeCond.Broadcast()
+	h.releaseBufLocked()
 	h.mu.Unlock()
 }
 
 type memConn struct {
-	in     *pipeHalf
-	out    *pipeHalf
-	local  net.Addr
-	remote net.Addr
+	in        *pipeHalf
+	out       *pipeHalf
+	local     net.Addr
+	remote    net.Addr
+	closeOnce sync.Once
 }
 
-func (c *memConn) Read(b []byte) (int, error)         { return c.in.Read(b) }
-func (c *memConn) Write(b []byte) (int, error)        { return c.out.Write(b) }
-func (c *memConn) Close() error                       { c.in.close(); c.out.close(); return nil }
+func (c *memConn) Read(b []byte) (int, error) { return c.in.Read(b) }
+func (c *memConn) Write(b []byte) (int, error) { return c.out.Write(b) }
+func (c *memConn) Close() error {
+	c.closeOnce.Do(func() {
+		c.in.releaseEnd()
+		c.out.releaseEnd()
+	})
+	return nil
+}
 func (c *memConn) LocalAddr() net.Addr                { return c.local }
 func (c *memConn) RemoteAddr() net.Addr               { return c.remote }
 func (c *memConn) SetDeadline(t time.Time) error      { c.in.setReadDeadline(t); c.out.setWriteDeadline(t); return nil }
