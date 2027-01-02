@@ -197,11 +197,17 @@ single-slot Serve deployment/switching, SSE reverse proxy (forwarding
 `X-Opl-Console-Url`), and Workspace access entitlement gating. External consumer
 API keys/rate limiting, `Embed` iframe/client tokens, and branded `Hosted UI`
 task/report/workflow/chat templates remain deferred roadmap stages rather than
-live surfaces; see [status](status.md) and [roadmap](roadmap.md). The modular
-single-service Docker target architecture (3+1 `ServiceStackProfile` BuildKit
-inputs, non-DinD Tier A/B isolation, 4+1 WebUI template catalog, `serve-auth-kit`
-with `/_owner_admin`, and `/var/lib/opl-serve/` persistence) is owned by
-[serve-modular-service-docker-ssot.md](product/serve-modular-service-docker-ssot.md).
+live surfaces; see [status](status.md) and [roadmap](roadmap.md). The modular single-service Docker target architecture (3+1 `ServiceStackProfile`
+BuildKit inputs, non-DinD Tier A/B isolation, 4+1 WebUI template catalog,
+`serve-auth-kit` with `/_owner_admin`, and `/var/lib/opl-serve/` persistence) is
+owned by [serve-modular-service-docker-ssot.md](product/serve-modular-service-docker-ssot.md):
+Phase C.1 foundation blocks (`docs/spec/service-stack-profile.v1.schema.json`,
+`services/build/internal/build/stack_profile.go`, and `runtime/serve-stack/`
+including all 5 template manifests) are landed (`PR #1493`, `PR #1494`);
+remaining Phase C.1 wiring (`internal.proto`, `build_input.go`, `runner.go`,
+`tke_adapter.go`/`access.go`, `webui/cloud-agent/` 4+1 pages) and Phase C.2
+(`opensandbox_fabric` sibling Super Node Pod, execution-seconds billing, and
+`OPL Console` modular publishing wizard) remain tracked in [roadmap.md](roadmap.md).
 
 ### Workspace entitlement at application entry
 

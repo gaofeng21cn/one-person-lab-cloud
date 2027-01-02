@@ -2,8 +2,8 @@
 
 Owner: `one-person-lab-cloud`
 Purpose: `serve_modular_service_docker_ssot`
-State: `active_target_reference`（现状与规划已分节显式标注；机器 Schema `docs/spec/service-stack-profile.v1.schema.json` 属 Phase C.1 规划交付物）
-Paired upstream spec: `opl-meta-agent:docs/serve_manifest_and_harness_ssot.md`（契约 `opl.serve_manifest.v1` ↔ `opl.service_stack_profile.v1` 严格对齐）
+State: `active_target_reference`（Phase C.1 基础契约与构建块已合入 `main`：`PR #1493` `9d3858a8`、`PR #1494` `43da1345`；第 1 节与第 9 节已按「Phase C.1 已落地 / Phase C.1 剩余接线 / Phase C.2 下一阶段」严格切分）
+Paired upstream spec: `opl-meta-agent:docs/serve_manifest_and_harness_ssot.md`（契约 `opl.serve_manifest.v1` ↔ `opl.service_stack_profile.v1` 已落地并通过双向对齐校验）
 
 本文档定义 **OPL Serve 积木式单服务 Docker** 的统一目标架构、契约边界、持久化方案与分期落地计划。目标是在不维护组合爆炸式 Dockerfile、不引入 DinD（Docker-in-Docker）、不新建第二套计费/订单/平台身份系统的前提下，把经 OMA / Foundry 评测通过的 Agent Package 一键封装、部署并运营为面向 C 端用户的单槽不可变容器服务。
 
@@ -11,17 +11,17 @@ Paired upstream spec: `opl-meta-agent:docs/serve_manifest_and_harness_ssot.md`�
 
 ## 1. 现状与规划边界
 
-| 能力维度 | 当前实现现状（`main` 基线） | 规划目标（Phase C.1 / C.2） |
+| 能力维度 | 当前实现现状（`main` 基线） | Phase C.1 剩余接线 / Phase C.2 下一阶段目标 |
 | --- | --- | --- |
 | Workspace 单槽与计费生命周期 | **已实现**：单 Workspace 最多 1 个当前应用槽位（`serve.agent_runtime_instances`），`tencent-tke-serverless`（`Air` / `Pro` / 区域门控 `Ultra`）30d/7d 封顶预付、整天 `stop_refund`、`24h` 热保留、COS `90d` 冷归档与 `Sub2API` / `Ledger` 闭环均已就绪（见 [status.md](../status.md)）。 | **复用零分叉**：每个对外积木式服务严格等价于 1 个 `Workspace` 单槽不可变 OCI 部署，不新增独立服务计费模型。 |
-| BuildKit 不可变构建 | **已实现（三输入）**：`Capability` + `Build` 冻结 `PackageVersionId + RuntimeVersionId + WebuiVersionId`，经 `BuildInputDigestBytes`（[runner.go](../../services/build/internal/build/runner.go) / [build_input.go](../../services/capability/catalog/build_input.go)）计算 `SnapshotDigest`，并在 `--network=none` 下严格校验唯一 `FixedDockerfile`。 | **Phase C.1（3+1 输入）**：新增声明式 `ServiceStackProfile`（JSON 配置参与 `SnapshotDigest`），单参数化 recipe 注入不可变配置，禁止维护数十份模板组合 Dockerfile。 |
-| 服务访问入口与 Entitlement 门控 | **已实现**：`serve` 数据面（[access.go](../../services/serve/internal/delivery/access.go)）在转发前 fail-closed 询问 `Workspace` Entitlement 裁决（`403` / `503`），支持可逆 `DrainDelivery`/`RestoreDelivery`，并注入 `X-Opl-Console-Url` 与 `X-Opl-Console-Workspace-Id`。 | **Phase C.1 / C.2**：在容器内叠加 `serve-auth-kit` 与 `/_owner_admin` 管理面，严格隔离 C 端用户身份与平台 `CloudIdentity`。 |
-| 隔离执行模型 | **现状**：`tencent-tke-serverless` 运行于 TKE Super Node（`eklet`），`local-docker` 用于自托管 Linux；尚无容器内受限代码执行适配器或按需 OpenSandbox 旁挂 Pod。 | **Phase C.1 / C.2**：禁 DinD 双档隔离（Tier A `tier_a_shared_process` + Tier B `tier_b_code_exec`：`constrained_local` / `opensandbox_fabric`）。 |
-| Hosted WebUI 模板 | **现状**：通用界面 [webui/cloud-agent/](../../webui/cloud-agent/) 仅提供基础对话/模型配置 UI；[opl-serve.md](../opl-serve.md) 中 `API / Embed / Hosted UI` 与多模板仍属规划。 | **Phase C.1**：冻结 4+1 标准化模板目录（`medical-consult`、`research-studio`、`chat-copilot`、`task-report`、`headless-api`）及协议契约。 |
-| 持久化目录契约 | **现状**：PVC / project-quota 卷按稳定应用身份挂载并随 `Running -> Stopped -> Archived` 流转（见 [tkeapply/runtime.go](../../services/internal/tkeapply/runtime.go)）。 | **Phase C.1**：统一收口至 `/var/lib/opl-serve/` 契约目录，确保 Agent 升级或 WebUI 模板切换后 C 端用户与历史记录零丢失。 |
-| 上游 OMA 导出链路 | **现状**：`oma_toolkit.py` 支持 `scaffold` / `adopt-repo` / `diagnose-repo` / `verify-agent`，尚无 `serve_manifest.v1` 导出命令。 | **Phase C.1**：与 `opl-meta-agent:docs/serve_manifest_and_harness_ssot.md` 对接，实现 `opl.serve_manifest.v1` → `ServiceStackProfile` 一键衔接。 |
+| BuildKit 不可变构建 | **三输入已上线 + C.1 Profile 基础块已合入（`PR #1494`）**：`Capability` + `Build` 线上冻结 `PackageVersionId + RuntimeVersionId + WebuiVersionId`（[runner.go](../../services/build/internal/build/runner.go) / [build_input.go](../../services/capability/catalog/build_input.go)）；[stack_profile.go](../../services/build/internal/build/stack_profile.go) 与 [service-stack-profile.v1.schema.json](../spec/service-stack-profile.v1.schema.json) 已落地 `ParseServiceStackProfile`、`BuildInputDigestWithProfile` 与 `FixedDockerfileWithProfile`（三输入字节级兼容已由单测验证）。 | **Phase C.1 剩余接线**：在 `internal.proto` 追加 `service_stack_profile` 字段，并将 `BuildInputDigestWithProfile` / `FixedDockerfileWithProfile` 接入 `capability/catalog/build_input.go` 与 `build/runner.go` 主链路。 |
+| 服务访问入口与 Entitlement 门控 | **Serve 门控已上线 + `serve-auth-kit` Python 运行时已合入（`PR #1494`）**：`serve` 数据面（[access.go](../../services/serve/internal/delivery/access.go)）fail-closed 询问 `Workspace` Entitlement 裁决（`403` / `503`）并注入 `X-Opl-Console-*`；[runtime/serve-stack/](../../runtime/serve-stack/README.md) 已实现独立 SQLite WAL `auth.db`、`4` 种鉴权模式、配额限流与 `/_owner_admin` 路由处理器。 | **Phase C.1 剩余接线**：`delivery/{tke_adapter.go,access.go}` 挂载 `/var/lib/opl-serve/` 卷并打通 `/_owner_admin` 票据边界；**Phase C.2**：`OPL Console` 签发 `/_owner_admin` 一次性 SSO 票据。 |
+| 隔离执行模型 | **本地受限原型已合入（`PR #1494`）**：线上 `tencent-tke-serverless` 运行于 TKE Super Node（`eklet`），`local-docker` 用于自托管 Linux；`runtime/serve-stack/serve_stack/code_exec.py` 已实现 `none`、`constrained_local`（无网 socket 防护 + rlimit + 超时回收）及 `OpenSandboxHTTPAdapter` 客户端契约。 | **Phase C.2 下一阶段**：在 `services/fabric/internal/fabric/` 落地 `opensandbox_fabric` 适配器（同 Workspace Namespace 旁挂 `eklet` Super Node OpenSandbox Pod、复用 `PodSecurityGroup` + `eNP`、idle TTL 回收与孤儿 Pod 清扫），并打通执行秒数计量与 `Workspace`/`Ledger` 归口账单。 |
+| Hosted WebUI 模板 | **4+1 模板清单已冻结（`PR #1494` + 本轮收尾）**：[webui/cloud-agent/](../../webui/cloud-agent/) 提供基础对话/模型配置 UI；`runtime/serve-stack/serve_stack/templates/` 已齐备全部 5 份 `opl.serve_template.v1` 清单（`medical-consult`、`research-studio`、`chat-copilot`、`task-report`、`headless-api`）与 `MedicalReviewQueue` / `PHIRedactor`。 | **Phase C.1 剩余接线**：`webui/cloud-agent/` 落地 4+1 完整前端页面打包；**Phase C.2**：`OPL Console` 积木式发布向导（导入 OMA `serve_manifest.json` 的 `stack_profile_projection`）与完整 `research-studio` 交互界面。 |
+| 持久化目录契约 | **卷生命周期已上线 + 运行时目录约束已合入（`PR #1494`）**：PVC / project-quota 卷按稳定应用身份挂载（见 [tkeapply/runtime.go](../../services/internal/tkeapply/runtime.go)）；`runtime/serve-stack` 已实现 `/var/lib/opl-serve/` `tenants/<uid>/` 防穿越、SQLite WAL 与升级前在线备份快照。 | **Phase C.1 剩余接线**：`services/serve/internal/delivery/tke_adapter.go` 将 `/var/lib/opl-serve/` 持久化契约接入 TKE 挂载模板与升级切流流程。 |
+| 上游 OMA 导出链路 | **已合入上游基线（`PR #31` / `PR #32`）**：`opl-meta-agent` 已落地 `contracts/serve-manifest.v1.schema.json` 与 `oma_toolkit.py export-serve-manifest`，可确定性导出 `stack_profile_projection`。 | **Phase C.2 下一阶段**：在 `OPL Console` 发布向导中消费 OMA `serve_manifest.json` 的 `stack_profile_projection` 自动预填配置。 |
 
-> **关键约束**：本文档标注为 Phase C.1 / C.2 的 Schema、proto 字段、适配器与 UI 向导在代码落地并经验证前，不得在 [status.md](../status.md) 中宣称为已上线能力；开放缺口统一登记在 [roadmap.md](../roadmap.md)。
+> **关键约束**：本文档标注为「Phase C.1 剩余接线」与「Phase C.2 下一阶段」的 proto 字段、BuildKit/Serve 接线、4+1 前端页面、`opensandbox_fabric` 适配器与 Console 向导在完成接线并经验证前，不得在 [status.md](../status.md) 中宣称为已上线能力；开放缺口统一登记在 [roadmap.md](../roadmap.md)。
 
 ---
 
@@ -44,7 +44,7 @@ Paired upstream spec: `opl-meta-agent:docs/serve_manifest_and_harness_ssot.md`�
 
 ### 3.1 输入模型
 
-在现有三输入（参见 [agent-package-runtime-webui-chain.md](../implementation/agent-package-runtime-webui-chain.md)）基础上，新增第 4 个声明式 JSON 输入 **`ServiceStackProfile`**（目标 Schema：`docs/spec/service-stack-profile.v1.schema.json`，`$id: "urn:opl:service-stack-profile:v1"`，`schema_version: "opl.service_stack_profile.v1"`）：
+在现有三输入（参见 [agent-package-runtime-webui-chain.md](../implementation/agent-package-runtime-webui-chain.md)）基础上，新增第 4 个声明式 JSON 输入 **`ServiceStackProfile`**（Schema 已落地：[service-stack-profile.v1.schema.json](../spec/service-stack-profile.v1.schema.json)，`$id: "urn:opl:service-stack-profile:v1"`，`schema_version: "opl.service_stack_profile.v1"`）：
 
 | 输入 | 字段 / 来源 | 所有者 | 说明 |
 | --- | --- | --- | --- |
@@ -74,7 +74,7 @@ Paired upstream spec: `opl-meta-agent:docs/serve_manifest_and_harness_ssot.md`�
 
 ## 4. `ServiceStackProfile` v1 规范（双仓唯一共享契约）
 
-本节定义 `opl.service_stack_profile.v1` 的规范字段与校验约束；`opl-meta-agent:docs/serve_manifest_and_harness_ssot.md` 中的 `stack_profile_projection` 必须逐字段与本节保持一致。目标 JSON Schema 路径：`docs/spec/service-stack-profile.v1.schema.json`（Phase C.1 落地）。
+本节定义 `opl.service_stack_profile.v1` 的规范字段与校验约束；`opl-meta-agent:docs/serve_manifest_and_harness_ssot.md` 中的 `stack_profile_projection` 必须逐字段与本节保持一致。JSON Schema 已落地于 [service-stack-profile.v1.schema.json](../spec/service-stack-profile.v1.schema.json)（`PR #1494` `43da1345`）。
 
 ```json
 {
@@ -259,38 +259,41 @@ Paired upstream spec: `opl-meta-agent:docs/serve_manifest_and_harness_ssot.md`�
 
 ## 9. 分期实施计划、改造文件清单与验收标准
 
-### Phase C.1：MVP 基础层 + OMA 对接（Stage 2 立即落地）
+### Phase C.1 已落地（`PR #1493` `9d3858a8`、`PR #1494` `43da1345` 及本轮收尾）
 
-**目标**：在不改写现有三输入构建兼容性的前提下，完成 `ServiceStackProfile` Schema + proto/BuildKit 3+1 冻结 + `/var/lib/opl-serve/` 持久化与 `serve-auth-kit` 基础合约 + `constrained_local` Tier B MVP + 4+1 模板契约（含 `medical-consult` 复核队列骨架）+ OMA `serve_manifest.v1` 一键衔接。
+- **Schema 与 BuildKit 3+1 解析/构建基础**：[service-stack-profile.v1.schema.json](../spec/service-stack-profile.v1.schema.json)、[stack_profile.go](../../services/build/internal/build/stack_profile.go)（`ParseServiceStackProfile`、`ValidateServiceStackProfile`、`ServiceStackProfileDigest`、`BuildInputDigestWithProfile`、`FixedDockerfileWithProfile`）与 [stack_profile_test.go](../../services/build/internal/build/stack_profile_test.go)（保持既有三输入字节级向后兼容）。
+- **Python 3.12 零外部依赖运行时构建块（`runtime/serve-stack/`）**：[README.md](../../runtime/serve-stack/README.md) 涵盖 `auth_kit.py`（SQLite WAL `/var/lib/opl-serve/auth.db`、4 种鉴权模式、并发日配额/存储/并发会话限流、`tenants/<uid>/` 防穿越、升级前在线备份快照、`/_owner_admin` 处理器）、`code_exec.py`（`none` / `constrained_local` / `OpenSandboxHTTPAdapter`）、`medical_review.py`（7 态 `MedicalReviewQueue` + `PHIRedactor`）、`templates.py` 与全部 5 份 `4+1` `template.json`（`medical-consult`、`research-studio`、`chat-copilot`、`task-report`、`headless-api`）及单元测试。
+- **上游 OMA 导出基线（`opl-meta-agent` `PR #31` / `PR #32`）**：`contracts/serve-manifest.v1.schema.json`、`scripts/oma_toolkit.py export-serve-manifest` 与 `tests/serve-manifest.test.mjs`。
+
+### Phase C.1 剩余接线（`one-person-lab-cloud`）
+
+**目标**：将已合入的 `stack_profile.go` 与 `runtime/serve-stack/` 接入在线 `Capability` / `Build` / `Serve` 主链路与完整前端页面。
 
 | 仓库 | 改造/新增文件清单 | 职责 |
 | --- | --- | --- |
-| `one-person-lab-cloud` | `docs/spec/service-stack-profile.v1.schema.json`（新增） | `opl.service_stack_profile.v1` 正式 JSON Schema（与第 4 节完全一致）。 |
 | `one-person-lab-cloud` | `packages/contracts/proto/internal.proto` + `packages/contracts/go/api/*`（修改/生成） | 为 `BuildInputSnapshot` 与 `DeploymentDescriptor` 追加可选 `service_stack_profile` 及 digest 字段（不改变既有 `1..15` 编号）。 |
-| `one-person-lab-cloud` | `services/capability/catalog/build_input.go`（修改） | 校验 `ServiceStackProfile` 约束与兼容组合，存在时纳入 `buildInputDigest` 重算。 |
-| `one-person-lab-cloud` | `services/build/internal/build/runner.go`、`services/build/internal/build/worker.go`（修改） | 参数化 `FixedDockerfile` 写入只读 `/etc/opl-serve/stack-profile.json`（保持三输入旧快照字节级不变）；补全 BuildKit `--network=none` 单测。 |
+| `one-person-lab-cloud` | `services/capability/catalog/build_input.go`（修改） | 校验 `ServiceStackProfile` 约束与兼容组合，存在时经 `BuildInputDigestWithProfile` 纳入 `buildInputDigest` 重算。 |
+| `one-person-lab-cloud` | `services/build/internal/build/runner.go`、`services/build/internal/build/worker.go`（修改） | 主链路接入 `FixedDockerfileWithProfile`，写入只读 `/etc/opl-serve/stack-profile.json`（保持三输入旧快照字节级不变）；补全 BuildKit `--network=none` 接线单测。 |
 | `one-person-lab-cloud` | `services/serve/internal/delivery/tke_adapter.go`、`services/serve/internal/delivery/access.go`（修改） | 挂载 `/var/lib/opl-serve/` 持久卷契约、保护 `/_owner_admin` 票据边界，保留 Entitlement Gate 与 `X-Opl-Console-*` 注入。 |
-| `one-person-lab-cloud` | `services/serve/internal/servestack/`（新增） | `serve-auth-kit` 核心库合约、`tenants/<uid>/` 路径防穿越、`service.db`/`auth.db` WAL 初始化与升级快照、PHI 脱敏日志与 `constrained_local` 无网受限执行器原型。 |
-| `one-person-lab-cloud` | `webui/cloud-agent/`（演进或配套模板目录） | 冻结 4+1 模板注册表与 `medical-consult`（`draft -> needs_review -> accepted` + 免责声明）、`chat-copilot`、`task-report`、`headless-api` MVP 页面骨架。 |
-| `opl-meta-agent` | `contracts/serve-manifest.v1.schema.json`、`scripts/oma_toolkit.py`、`tests/serve-manifest.test.mjs`（新增/修改） | `export-serve-manifest` 确定性导出 `opl.serve_manifest.v1` 及 `stack_profile_projection`（详见 `opl-meta-agent:docs/serve_manifest_and_harness_ssot.md`）。 |
+| `one-person-lab-cloud` | `webui/cloud-agent/`（修改/打包） | 基于已冻结的 4+1 模板清单完成 `medical-consult`、`research-studio`、`chat-copilot`、`task-report`、`headless-api` 完整前端页面打包与联调。 |
 
-**Phase C.1 验收标准**：
-1. `docs/spec/service-stack-profile.v1.schema.json` 与 `opl-meta-agent` `contracts/serve-manifest.v1.schema.json` 通过双向样例映射测试（覆盖全部 5 个模板、4 种鉴权模式、Tier A / Tier B 组合），且拒绝非法组合（如 `medical-consult` 关闭免责声明、`tier_a` 配非 `none` adapter、字段内含明文 secret）。
+**Phase C.1 接线验收标准**：
+1. `docs/spec/service-stack-profile.v1.schema.json` 与 `opl-meta-agent` `contracts/serve-manifest.v1.schema.json` 持续通过双向样例映射校验（覆盖全部 5 个模板、4 种鉴权模式、Tier A / Tier B 组合，并拒绝非法组合）。
 2. `npm run verify:generated-contracts` 与 `services/build`、`services/capability`、`services/serve` 单元/回归测试全绿；既有三输入 `SnapshotDigest` 与 `FixedDockerfile` 行为零回归。
 3. 模拟单容器升级（替换镜像/Package 版本）与模板切换（`chat-copilot` → `task-report`）实测：`/var/lib/opl-serve/auth.db` 用户、`service.db` 历史与 `tenants/<uid>/` 文件 **100% 保留零丢失**，且迁移前生成 `.bak-<prev-digest-short>` 快照。
 4. `constrained_local` 负向安全测试证明：子进程无外网连通性、无法读写其他 `<uid>` 目录、无法逃逸出 scratch、超时/超内存强制终止回收。
 5. `serve-auth-kit` 测试证明：4 种模式与日限次/限 Token/限存储配额正确触发 `429`/`413`，全链路零访问平台 `opl_tenant` 数据库。
 
-### Phase C.2：TKE 旁挂 OpenSandbox 与前端 Console 向导
+### Phase C.2：下一阶段方案（TKE 旁挂 OpenSandbox 与 Console 发布向导）
 
-**目标**：打通生产级 Tier B 弹性隔离（同 Namespace 旁挂 OpenSandbox Super Node Pod + 执行秒数计量归口账单）与零门槛 `OPL Console` 发布向导。
+**目标**：打通生产级 Tier B 弹性隔离（同 Namespace 旁挂 `eklet` Super Node OpenSandbox Pod + 执行秒数计量归口账单）与零门槛 `OPL Console` 积木式发布向导。
 
 | 仓库 | 改造/新增文件清单 | 职责 |
 | --- | --- | --- |
-| `one-person-lab-cloud` | `services/fabric/internal/fabric/`（新增 `opensandbox_fabric` 适配器） | 在 Workspace 同一 Namespace 内按需创建/销毁 `eklet` OpenSandbox Pod，复用 `PodSecurityGroup`，内置 idle TTL 回收与孤儿 Pod 清扫。 |
+| `one-person-lab-cloud` | `services/fabric/internal/fabric/`（新增 `opensandbox_fabric` 适配器） | 在 Workspace 同一 Kubernetes Namespace 内按需创建/销毁 `eklet` Super Node OpenSandbox Pod，复用 `PodSecurityGroup` 与 `eNP` 隔离，内置 idle TTL 自动回收与孤儿 Pod 清扫。 |
 | `one-person-lab-cloud` | `services/serve/internal/delivery/`（扩展） | 注入 `opensandbox_fabric` 内部连接凭证（经 Secret 引用），向 `Workspace` 汇总执行秒数。 |
 | `one-person-lab-cloud` | `services/workspace/`、`services/ledger/`（扩展） | 将 OpenSandbox 执行秒数归口到同一开发者 `Workspace` 账单并写入不可变 `Ledger` 回执类型。 |
-| `one-person-lab-cloud` | `apps/console-ui/src/components/workspaces/`、`apps/console-bff/`（扩展） | 积木式发布向导（上传/选择 OMA 包 → 选 4+1 模板 → 选鉴权与配额 → 选 Tier A/B → 部署至单槽 Workspace）；提供 `/_owner_admin` 一次性 SSO 票据入口；补齐 `research-studio` 完整交互模板。 |
+| `one-person-lab-cloud` | `apps/console-ui/src/components/workspaces/`、`apps/console-bff/`（扩展） | 积木式发布向导（导入 OMA `serve_manifest.json` 的 `stack_profile_projection` 预填表单 → 选 4+1 模板 / 鉴权与配额 / Tier A 或 B → 部署至单槽 Workspace）；签发 `/_owner_admin` 一次性 SSO 票据；补齐 `research-studio` 完整交互 UI。 |
 
 **Phase C.2 验收标准**：
 1. 在受保护 `tencent-tke-serverless` 集群完成端到端实测：同 Namespace 旁挂 OpenSandbox Pod 拉起、无 DinD、跨 Workspace 网络隔离（`eNP`/安全组）、idle TTL 自动回收且零孤儿 Pod 残留。

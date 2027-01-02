@@ -9,6 +9,7 @@ This directory retains only the active machine-consumed schema sources:
 
 - OpenAPI HTTP contract: [target/03_api_contract_complete.yaml](./target/03_api_contract_complete.yaml)
 - Publisher JSON Schema: [target/contracts/publisher-contract.schema.json](./target/contracts/publisher-contract.schema.json)
+- Modular Serve Stack Profile JSON Schema: [service-stack-profile.v1.schema.json](./service-stack-profile.v1.schema.json) (`opl.service_stack_profile.v1`)
 - Production proto and generated Go bindings: [`packages/contracts/proto/`](../../packages/contracts/proto/) and [`packages/contracts/go/`](../../packages/contracts/go/)
 
 Use [contract ownership](../../packages/contracts/README.md) for generation

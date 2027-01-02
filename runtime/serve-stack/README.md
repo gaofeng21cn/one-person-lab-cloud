@@ -18,9 +18,10 @@ Zero-dependency Python 3.12 building blocks implementing Phase C.1 of
   (`/var/lib/opl-serve/service.db`) enforcing `draft -> needs_review -> accepted`
   (plus `rejected`, `unsafe`, `unknown`, `superseded`) with human reviewer
   authorization and `PHIRedactor` structured log scrubbing.
-- `serve_stack.templates`: Standard template registry manifests for
-  `medical-consult` and `research-studio` aligned with
-  `docs/spec/service-stack-profile.v1.schema.json`.
+- `serve_stack.templates`: Standard 4+1 template registry manifests for
+  `medical-consult`, `research-studio`, `chat-copilot`, `task-report`, and
+  `headless-api` aligned with
+  `docs/spec/service-stack-profile.v1.schema.json` and SSOT §6.
 
 ## Verification
 

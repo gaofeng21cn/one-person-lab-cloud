@@ -119,14 +119,29 @@ follow-up obligations:
 
 - **External OPL Serve Publishing Surfaces**: Consumer API keys/quotas/rate
   limiting, short-lived `Embed` widgets, and branded `Hosted UI` templates.
-- **OPL Serve Modular Single-Service Docker (Phase C.1 / C.2)**: Implement the
-  3+1 `ServiceStackProfile` BuildKit input (`docs/spec/service-stack-profile.v1.schema.json`),
-  non-DinD Tier A/B isolation (`constrained_local` in C.1, `opensandbox_fabric`
-  sibling Pod + Console wizard in C.2), 4+1 WebUI templates (`medical-consult`,
-  `research-studio`, `chat-copilot`, `task-report`, `headless-api`),
-  `serve-auth-kit` + `/_owner_admin`, and `/var/lib/opl-serve/` lossless upgrade
-  persistence. See
-  [serve-modular-service-docker-ssot.md](product/serve-modular-service-docker-ssot.md).
+- **OPL Serve Modular Single-Service Docker (Phase C.1 / C.2)**:
+  - **Phase C.1 Landed (`PR #1493` `9d3858a8`, `PR #1494` `43da1345`)**:
+    `docs/spec/service-stack-profile.v1.schema.json` (`opl.service_stack_profile.v1`),
+    `services/build/internal/build/stack_profile.go` (`BuildInputDigestWithProfile`
+    & `FixedDockerfileWithProfile` with 3-input backward compatibility), and
+    `runtime/serve-stack/` (`auth_kit`, `code_exec`, `medical_review`, and all 5
+    `4+1` `template.json` manifests).
+  - **Phase C.1 Remaining Wiring**: add optional `service_stack_profile` field
+    to `packages/contracts/proto/internal.proto`, wire
+    `BuildInputDigestWithProfile` / `FixedDockerfileWithProfile` into
+    `services/capability/catalog/build_input.go` and
+    `services/build/internal/build/runner.go`, wire `/var/lib/opl-serve/` volume
+    and `/_owner_admin` ticket boundary in
+    `services/serve/internal/delivery/{tke_adapter.go,access.go}`, and package
+    complete `4+1` frontend pages under `webui/cloud-agent/`.
+  - **Phase C.2 Next Phase**: TKE same-namespace `eklet` Super Node OpenSandbox
+    Pod via `services/fabric/internal/fabric/` `opensandbox_fabric` adapter
+    reusing `PodSecurityGroup` + `eNP`, idle TTL reclamation & orphan Pod sweep,
+    execution-seconds metering & `Workspace`/`Ledger` billing, and `OPL Console`
+    modular publishing wizard (importing `stack_profile_projection` from OMA
+    `serve_manifest.json`, issuing `/_owner_admin` one-time SSO tickets, and
+    completing `research-studio` UI). See
+    [serve-modular-service-docker-ssot.md](product/serve-modular-service-docker-ssot.md).
 - **OPL Fabric Connect & Compute Expansion**: External data/device connectors
   (`OPL Connect`) and additional SSH/HPC or non-Tencent compute adapters.
 - **Local-to-Cloud Project Sync & Research Lineage**: Bidirectional `OPL App` <->
