@@ -20,7 +20,6 @@
   line-height: 1.55;
 }
 
-.publisher-page > .ui-alert,
 .publisher-page > .console-alert,
 .publisher-page > .source-notice {
   width: 100%;
@@ -94,7 +93,6 @@
   margin-top: 20px;
 }
 
-.publisher-page .publisher-alert-wrap > .ui-alert,
 .publisher-page .publisher-alert-wrap > .console-alert {
   width: 100%;
   max-width: 100%;

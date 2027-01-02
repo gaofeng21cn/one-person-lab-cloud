@@ -660,23 +660,25 @@ func (s *Server) findSoftwareCatalogEntryContext(ctx context.Context, packageID 
 	return configured, softwareCatalogEntry{}, false, nil
 }
 
+var defaultSoftwareHTTPClient = &http.Client{
+	Timeout: 5 * time.Minute,
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		// Never leak GHCR registry tokens onto CDN/S3 object storage redirects.
+		if len(via) > 0 && !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
+			req.Header.Del("Authorization")
+		}
+		return nil
+	},
+}
+
 func (s *Server) softwareHTTP() *http.Client {
 	if s != nil && s.softwareHTTPClient != nil {
 		return s.softwareHTTPClient
 	}
-	return &http.Client{
-		Timeout: 5 * time.Minute,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 10 {
-				return errors.New("stopped after 10 redirects")
-			}
-			// Never leak GHCR registry tokens onto CDN/S3 object storage redirects.
-			if len(via) > 0 && !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
-				req.Header.Del("Authorization")
-			}
-			return nil
-		},
-	}
+	return defaultSoftwareHTTPClient
 }
 
 func (s *Server) ensureSoftwareBlob(ctx context.Context, entry softwareCatalogEntry) (string, error) {

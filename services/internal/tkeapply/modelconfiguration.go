@@ -229,13 +229,15 @@ func (p *Executor) modelConfigurationRequest(ctx context.Context, method, url, c
 	return p.modelConfigurationClient().Do(request)
 }
 
+var defaultModelConfigurationHTTPClient = &http.Client{Timeout: modelConfigurationTimeout}
+
 // modelConfigurationClient is the boundary's own HTTP client for in-cluster
 // application requests.
 func (p *Executor) modelConfigurationClient() *http.Client {
 	if p != nil && p.HTTPClient != nil {
 		return p.HTTPClient
 	}
-	return &http.Client{Timeout: modelConfigurationTimeout}
+	return defaultModelConfigurationHTTPClient
 }
 
 // modelConfigurationDestination resolves the declared port name to the exact
