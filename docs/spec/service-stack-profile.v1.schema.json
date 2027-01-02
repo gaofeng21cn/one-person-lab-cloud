@@ -1,0 +1,490 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:opl:service-stack-profile:v1",
+  "title": "OPL Serve ServiceStackProfile v1",
+  "description": "Declarative 4th immutable BuildKit input for OPL Serve modular single-service Docker deployments.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "webui_template",
+    "isolation_tier",
+    "code_exec",
+    "auth",
+    "medical_review_gate",
+    "persistence",
+    "branding"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "opl.service_stack_profile.v1"
+    },
+    "webui_template": {
+      "type": "string",
+      "enum": [
+        "medical-consult",
+        "research-studio",
+        "chat-copilot",
+        "task-report",
+        "headless-api"
+      ]
+    },
+    "isolation_tier": {
+      "type": "string",
+      "enum": [
+        "tier_a_shared_process",
+        "tier_b_code_exec"
+      ]
+    },
+    "code_exec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "adapter",
+        "network_egress",
+        "max_exec_seconds",
+        "max_memory_mb"
+      ],
+      "properties": {
+        "adapter": {
+          "type": "string",
+          "enum": [
+            "none",
+            "constrained_local",
+            "opensandbox_fabric"
+          ]
+        },
+        "network_egress": {
+          "type": "string",
+          "enum": [
+            "none",
+            "gateway_only"
+          ]
+        },
+        "max_exec_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600
+        },
+        "max_memory_mb": {
+          "type": "integer",
+          "minimum": 64,
+          "maximum": 16384
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "owner_admin_path",
+        "quotas",
+        "oidc"
+      ],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "public_demo",
+            "invite_code",
+            "email_password",
+            "external_oidc"
+          ]
+        },
+        "owner_admin_path": {
+          "type": "string",
+          "pattern": "^/_[a-z0-9][a-z0-9_-]*(?:/[a-z0-9][a-z0-9_-]*)*$",
+          "maxLength": 128
+        },
+        "quotas": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "max_requests_per_day",
+            "max_tokens_per_day",
+            "max_storage_mb_per_user",
+            "max_concurrent_sessions_per_user",
+            "max_upload_mb",
+            "retention_days"
+          ],
+          "properties": {
+            "max_requests_per_day": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_tokens_per_day": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_storage_mb_per_user": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_concurrent_sessions_per_user": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_upload_mb": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "retention_days": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "oidc": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "issuer_url",
+            "client_id",
+            "client_secret_ref"
+          ],
+          "properties": {
+            "issuer_url": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^https://[^\\s]+$",
+              "maxLength": 512
+            },
+            "client_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "client_secret_ref": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+            }
+          }
+        }
+      }
+    },
+    "medical_review_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "disclaimer_required",
+        "phi_redaction_level",
+        "review_states",
+        "require_human_signoff_before_release"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "disclaimer_required": {
+          "type": "boolean"
+        },
+        "phi_redaction_level": {
+          "type": "string",
+          "enum": [
+            "none",
+            "metadata_only",
+            "strict_phi"
+          ]
+        },
+        "review_states": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "needs_review",
+              "accepted",
+              "rejected",
+              "unsafe",
+              "unknown",
+              "superseded"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "require_human_signoff_before_release": {
+          "type": "boolean"
+        }
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root_path",
+        "tenant_isolation",
+        "required_subdirs",
+        "backup_before_upgrade"
+      ],
+      "properties": {
+        "root_path": {
+          "type": "string",
+          "const": "/var/lib/opl-serve"
+        },
+        "tenant_isolation": {
+          "type": "string",
+          "const": "directory_and_sqlite_wal"
+        },
+        "required_subdirs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+          }
+        },
+        "backup_before_upgrade": {
+          "type": "boolean"
+        }
+      }
+    },
+    "branding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title_zh",
+        "title_en",
+        "summary_zh",
+        "summary_en"
+      ],
+      "properties": {
+        "title_zh": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "title_en": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "summary_zh": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "summary_en": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "disclaimer_text_zh": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "disclaimer_text_en": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      }
+    },
+    "source_manifest_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "package_id",
+        "package_version",
+        "package_digest",
+        "foundry_eval_passed"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "opl.serve_manifest.v1"
+        },
+        "package_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "package_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "package_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "foundry_eval_passed": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "isolation_tier": {
+            "const": "tier_a_shared_process"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "code_exec": {
+            "properties": {
+              "adapter": {
+                "const": "none"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "isolation_tier": {
+            "const": "tier_b_code_exec"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "code_exec": {
+            "properties": {
+              "adapter": {
+                "enum": [
+                  "constrained_local",
+                  "opensandbox_fabric"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "auth": {
+            "properties": {
+              "mode": {
+                "const": "external_oidc"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "auth": {
+            "properties": {
+              "oidc": {
+                "properties": {
+                  "issuer_url": {
+                    "type": "string",
+                    "pattern": "^https://[^\\s]+$"
+                  },
+                  "client_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "webui_template": {
+                "const": "medical-consult"
+              }
+            }
+          },
+          {
+            "properties": {
+              "medical_review_gate": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "medical_review_gate": {
+            "properties": {
+              "enabled": {
+                "const": true
+              },
+              "disclaimer_required": {
+                "const": true
+              },
+              "phi_redaction_level": {
+                "const": "strict_phi"
+              },
+              "require_human_signoff_before_release": {
+                "const": true
+              },
+              "review_states": {
+                "allOf": [
+                  {
+                    "contains": {
+                      "const": "draft"
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": "needs_review"
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": "accepted"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "branding": {
+            "anyOf": [
+              {
+                "required": [
+                  "disclaimer_text_zh"
+                ],
+                "properties": {
+                  "disclaimer_text_zh": {
+                    "minLength": 1
+                  }
+                }
+              },
+              {
+                "required": [
+                  "disclaimer_text_en"
+                ],
+                "properties": {
+                  "disclaimer_text_en": {
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
