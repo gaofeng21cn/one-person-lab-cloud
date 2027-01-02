@@ -102,6 +102,19 @@ class TestServeStackAuthKit(unittest.TestCase):
             with self.assertRaises(TenantPathError):
                 kit.resolve_tenant_file(uid, "uploads", "../../escape.txt")
 
+    def test_max_concurrent_sessions_enforced_atomically(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = ServeAuthKit(
+                persistence_root=Path(tmp),
+                quotas={"max_concurrent_sessions_per_user": 2},
+            )
+            _, _ = kit.register_email_password("cap@example.test", "CorrectHorseBattery!")
+            _, _ = kit.login_email_password("cap@example.test", "CorrectHorseBattery!")
+            with self.assertRaises(QuotaExceededError) as ctx:
+                kit.login_email_password("cap@example.test", "CorrectHorseBattery!")
+            self.assertEqual(ctx.exception.status_code, 429)
+            self.assertEqual(ctx.exception.code, "concurrent_session_limit")
+
     def test_owner_admin_isolation_and_upgrade_backup_zero_loss(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -155,7 +168,7 @@ class TestCodeExecAdapters(unittest.TestCase):
             self.assertEqual(res.artifacts, ["summary.txt"])
             self.assertEqual(kit.resolve_tenant_file(uid, "artifacts", "summary.txt").read_bytes(), b"ok=42")
 
-            # Network blocked
+            # Python-level socket guard (defense-in-depth; hard isolation requires outer --network=none / netns).
             net_res = adapter.submit(
                 CodeExecRequest(
                     tenant_uid=uid,

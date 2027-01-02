@@ -144,6 +144,9 @@ func TestServiceStackProfileRejectsUnsafeAndInvalidDeclarations(t *testing.T) {
 		{"wrong persistence root", strings.Replace(base, `"/var/lib/opl-serve"`, `"/tmp/serve"`, 1)},
 		{"unknown field rejected", strings.Replace(base, `"backup_before_upgrade": true`, `"backup_before_upgrade": true, "unexpected_flag": 1`, 1)},
 		{"oidc missing issuer", strings.Replace(base, `"invite_code"`, `"external_oidc"`, 1)},
+		{"foundry_eval_passed false rejected", strings.Replace(base, `"foundry_eval_passed": true`, `"foundry_eval_passed": false`, 1)},
+		{"trailing json garbage rejected", base + ` {"extra": true}`},
+		{"client_secret_ref traversal rejected", strings.Replace(base, `"client_secret_ref": null`, `"client_secret_ref": "secrets/../other"`, 1)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

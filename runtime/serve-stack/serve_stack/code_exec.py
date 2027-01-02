@@ -76,7 +76,10 @@ class DisabledCodeExecAdapter(CodeExecAdapter):
 
 
 _PY_SANDBOX_PRELUDE = """
-import os, socket, sys
+# Defense-in-depth Python-level socket guard ONLY; bypassable via _socket/ctypes/subprocess.
+# Production deployments MUST wrap execution in an outer --network=none container or OS netns
+# (Linux unshare -Urn / -rn).
+import os, socket
 
 def _deny_net(*_args, **_kwargs):
     raise PermissionError("NETWORK_DISABLED_IN_CONSTRAINED_LOCAL")
@@ -87,8 +90,34 @@ os.environ.clear()
 """
 
 
+def _linux_unshare_prefix() -> list[str]:
+    """Prefer unprivileged user+net namespace (``unshare -Urn``), fallback to ``unshare -rn``."""
+    if not sys.platform.startswith("linux") or not shutil.which("unshare"):
+        return []
+    for flags in ("-Urn", "-rn"):
+        try:
+            probe = subprocess.run(
+                ["unshare", flags, "--", "/bin/true"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+                check=False,
+            )
+            if probe.returncode == 0:
+                return ["unshare", flags, "--"]
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return []
+
+
 class ConstrainedLocalCodeExecAdapter(CodeExecAdapter):
-    """In-container restricted subprocess runner (zero DinD, no Docker socket)."""
+    """In-container restricted subprocess runner (zero DinD, no Docker socket).
+
+    Security boundary: the Python prelude only monkey-patches ``socket`` as
+    defense-in-depth (bypassable via ``_socket``, ``ctypes``, or subprocesses).
+    Hard OS-level network isolation requires an outer ``--network=none`` container
+    or Linux network namespace (``unshare -Urn``, falling back to ``unshare -rn``).
+    """
 
     adapter_name = "constrained_local"
 
@@ -149,9 +178,7 @@ class ConstrainedLocalCodeExecAdapter(CodeExecAdapter):
             wrapped = f"{_PY_SANDBOX_PRELUDE}\n# --- user code ---\n{req.code}\n"
             script_path.write_text(wrapped, encoding="utf-8")
 
-            cmd = [sys.executable, "-I", str(script_path)]
-            if sys.platform.startswith("linux") and shutil.which("unshare"):
-                cmd = ["unshare", "-rn", "--", *cmd]
+            cmd = [*_linux_unshare_prefix(), sys.executable, "-I", str(script_path)]
 
             proc = subprocess.Popen(
                 cmd,

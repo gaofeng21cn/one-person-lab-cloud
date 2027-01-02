@@ -248,13 +248,38 @@ class ServeAuthKit:
             raise TenantPathError("Resolved path escaped tenant directory") from exc
         return resolved
 
+    def _effective_quotas_conn(self, conn: sqlite3.Connection, uid: str) -> dict[str, int]:
+        row = conn.execute("SELECT quota_override_json FROM users WHERE uid = ?", (uid,)).fetchone()
+        if row is None:
+            raise AuthKitError("Unknown tenant uid", status_code=404, code="user_not_found")
+        merged = dict(self.quotas)
+        if row["quota_override_json"]:
+            merged.update(json.loads(row["quota_override_json"]))
+        return merged
+
     def _issue_session(self, conn: sqlite3.Connection, uid: str, ttl_seconds: int = 86400) -> str:
         now = datetime.now(timezone.utc)
+        now_iso = now.isoformat().replace("+00:00", "Z")
+        limits = self._effective_quotas_conn(conn, uid)
+        max_sessions = int(limits.get("max_concurrent_sessions_per_user", 0))
+        if max_sessions > 0:
+            active_count = int(
+                conn.execute(
+                    "SELECT COUNT(*) AS cnt FROM sessions WHERE uid = ? AND revoked = 0 AND expires_at > ?",
+                    (uid, now_iso),
+                ).fetchone()["cnt"]
+            )
+            if active_count >= max_sessions:
+                raise QuotaExceededError(
+                    "Max concurrent sessions exceeded",
+                    status_code=429,
+                    code="concurrent_session_limit",
+                )
         expires = datetime.fromtimestamp(now.timestamp() + ttl_seconds, tz=timezone.utc)
         raw_token = f"oplsvc_{secrets.token_urlsafe(32)}"
         conn.execute(
             "INSERT INTO sessions (token_hash, uid, created_at, expires_at, revoked) VALUES (?, ?, ?, ?, 0)",
-            (_token_digest(raw_token), uid, now.isoformat().replace("+00:00", "Z"), expires.isoformat().replace("+00:00", "Z")),
+            (_token_digest(raw_token), uid, now_iso, expires.isoformat().replace("+00:00", "Z")),
         )
         return raw_token
 
@@ -337,13 +362,20 @@ class ServeAuthKit:
     def login_email_password(self, email: str, password: str) -> tuple[str, str]:
         norm_email = email.strip().lower()
         with self._lock, self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
                 "SELECT uid, password_hash, status FROM users WHERE email = ?",
                 (norm_email,),
             ).fetchone()
             if row is None or row["status"] != "active" or not row["password_hash"] or not _verify_secret(password, row["password_hash"]):
+                conn.execute("ROLLBACK")
                 raise AuthKitError("Invalid email or password", status_code=401, code="unauthorized")
-            token = self._issue_session(conn, row["uid"])
+            try:
+                token = self._issue_session(conn, row["uid"])
+                conn.execute("COMMIT")
+            except Exception:
+                conn.execute("ROLLBACK")
+                raise
             return row["uid"], token
 
     def upsert_oidc_user(self, issuer: str, subject: str) -> tuple[str, str]:
@@ -367,8 +399,12 @@ class ServeAuthKit:
                     "INSERT INTO users (uid, auth_mode, oidc_issuer, oidc_subject, status, created_at, updated_at) VALUES (?, 'external_oidc', ?, ?, 'active', ?, ?)",
                     (uid, issuer, subject, now, now),
                 )
-            token = self._issue_session(conn, uid)
-            conn.execute("COMMIT")
+            try:
+                token = self._issue_session(conn, uid)
+                conn.execute("COMMIT")
+            except Exception:
+                conn.execute("ROLLBACK")
+                raise
         self.ensure_tenant_dir(uid)
         return uid, token
 
@@ -392,13 +428,7 @@ class ServeAuthKit:
 
     def effective_quotas(self, uid: str) -> dict[str, int]:
         with self._lock, self._connect() as conn:
-            row = conn.execute("SELECT quota_override_json FROM users WHERE uid = ?", (uid,)).fetchone()
-            if row is None:
-                raise AuthKitError("Unknown tenant uid", status_code=404, code="user_not_found")
-            merged = dict(self.quotas)
-            if row["quota_override_json"]:
-                merged.update(json.loads(row["quota_override_json"]))
-            return merged
+            return self._effective_quotas_conn(conn, uid)
 
     def check_and_consume_quota(self, uid: str, *, requests: int = 1, tokens: int = 0, day_utc: str | None = None) -> dict[str, int]:
         """Atomically enforce and charge daily request and token quotas."""

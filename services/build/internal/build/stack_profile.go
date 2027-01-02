@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"path"
 	"regexp"
@@ -139,11 +140,11 @@ type StackOIDCConfig struct {
 }
 
 type StackMedicalReviewGate struct {
-	Enabled                        bool     `json:"enabled"`
-	DisclaimerRequired             bool     `json:"disclaimer_required"`
-	PHIRedactionLevel              string   `json:"phi_redaction_level"`
-	ReviewStates                   []string `json:"review_states"`
-	RequireHumanSignoffBeforeLease bool     `json:"require_human_signoff_before_release"`
+	Enabled                          bool     `json:"enabled"`
+	DisclaimerRequired               bool     `json:"disclaimer_required"`
+	PHIRedactionLevel                string   `json:"phi_redaction_level"`
+	ReviewStates                     []string `json:"review_states"`
+	RequireHumanSignoffBeforeRelease bool     `json:"require_human_signoff_before_release"`
 }
 
 type StackPersistenceConfig struct {
@@ -214,6 +215,10 @@ func ParseServiceStackProfile(raw []byte) (*ServiceStackProfile, error) {
 	if err := dec.Decode(&profile); err != nil {
 		return nil, fmt.Errorf("ServiceStackProfile schema decode failed: %w", err)
 	}
+	var trailing any
+	if err := dec.Decode(&trailing); err != io.EOF {
+		return nil, errors.New("trailing data after ServiceStackProfile JSON")
+	}
 	if err := ValidateServiceStackProfile(&profile); err != nil {
 		return nil, err
 	}
@@ -272,7 +277,8 @@ func ValidateServiceStackProfile(p *ServiceStackProfile) error {
 		}
 	}
 	if p.Auth.OIDC.ClientSecretRef != nil && *p.Auth.OIDC.ClientSecretRef != "" {
-		if !secretRefPattern.MatchString(*p.Auth.OIDC.ClientSecretRef) {
+		secretRef := *p.Auth.OIDC.ClientSecretRef
+		if !secretRefPattern.MatchString(secretRef) || strings.Contains(secretRef, "..") {
 			return errors.New("auth.oidc.client_secret_ref must be a safe Secret reference name")
 		}
 	}
@@ -290,7 +296,7 @@ func ValidateServiceStackProfile(p *ServiceStackProfile) error {
 		seenStates[st] = true
 	}
 	if p.WebuiTemplate == "medical-consult" || p.MedicalReviewGate.Enabled {
-		if !p.MedicalReviewGate.Enabled || !p.MedicalReviewGate.DisclaimerRequired || p.MedicalReviewGate.PHIRedactionLevel != "strict_phi" || !p.MedicalReviewGate.RequireHumanSignoffBeforeLease {
+		if !p.MedicalReviewGate.Enabled || !p.MedicalReviewGate.DisclaimerRequired || p.MedicalReviewGate.PHIRedactionLevel != "strict_phi" || !p.MedicalReviewGate.RequireHumanSignoffBeforeRelease {
 			return errors.New("medical-consult / enabled medical_review_gate requires strict_phi, disclaimer_required, and human signoff")
 		}
 		for _, req := range []string{"draft", "needs_review", "accepted"} {
@@ -330,6 +336,9 @@ func ValidateServiceStackProfile(p *ServiceStackProfile) error {
 		}
 		if !packageIDPattern.MatchString(ref.PackageID) || strings.TrimSpace(ref.PackageVersion) == "" || !digestPattern.MatchString(ref.PackageDigest) {
 			return errors.New("invalid source_manifest_ref package identity or digest")
+		}
+		if !ref.FoundryEvalPassed {
+			return errors.New("source_manifest_ref.foundry_eval_passed must be true for production BuildKit admission")
 		}
 	}
 	return nil
