@@ -1,0 +1,16 @@
+{
+  "schema_version": "opl.serve_template.v1",
+  "webui_template": "medical-consult",
+  "title_zh": "医疗科普与复核工作台",
+  "title_en": "Medical Consult & Review Workbench",
+  "default_isolation_tier": "tier_a_shared_process",
+  "default_auth_mode": "invite_code",
+  "allowed_auth_modes": ["invite_code", "email_password", "external_oidc"],
+  "requires_medical_review_gate": true,
+  "required_review_states": ["draft", "needs_review", "accepted", "rejected", "unsafe", "unknown", "superseded"],
+  "phi_redaction_level": "strict_phi",
+  "disclaimer_required": true,
+  "persistence_root": "/var/lib/opl-serve",
+  "owner_admin_path": "/_owner_admin",
+  "surfaces": ["disclaimer_banner", "intake_chat", "evidence_citations", "review_queue"]
+}
