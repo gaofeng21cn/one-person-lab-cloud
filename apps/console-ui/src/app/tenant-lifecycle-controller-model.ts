@@ -1,4 +1,4 @@
-import type { AdminTenantDTO, TenantLifecycleOperationDTO } from "../api/dtos.ts";
+import type { TenantLifecycleOperationDTO } from "../api/dtos.ts";
 
 // The administrator's tenant lifecycle decisions.
 //
@@ -59,11 +59,6 @@ export function resolveTenantLifecycleIntent(
   const intent: TenantLifecycleIntent = { tenantId, action, reason: reason.trim(), idempotencyKey: "" };
   if (current && sameTenantLifecycleIntent(current, intent)) return current;
   return { ...intent, idempotencyKey: createIdempotencyKey() };
-}
-
-/** The row the administrator sees: the owner's own Tenant facts, nothing more. */
-export function tenantLifecycleRow(tenant: AdminTenantDTO): { id: string; name: string; status: string } {
-  return { id: tenant.id, name: tenant.name, status: tenant.status };
 }
 
 /**

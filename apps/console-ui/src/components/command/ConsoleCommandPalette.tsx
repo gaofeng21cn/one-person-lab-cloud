@@ -31,6 +31,7 @@ import {
 
 import type { ConsoleNavigationItem } from "../../console-model.ts";
 import type { ConsoleController } from "../../app/use-console-controller.ts";
+import { toggleOplTheme } from "../brand/OplBrandChrome.tsx";
 
 const iconMap: Record<string, ComponentType<{ size?: number; "aria-hidden"?: boolean }>> = {
   Activity,
@@ -66,19 +67,6 @@ export interface ConsoleCommandPaletteProps {
   adminItems: ConsoleNavigationItem[];
   isOperator: boolean;
   onOpenAccount: () => void;
-}
-
-function toggleExplicitOplTheme(): void {
-  if (typeof document === "undefined") return;
-  const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-  const next = current === "dark" ? "light" : "dark";
-  document.documentElement.setAttribute("data-theme", next);
-  try {
-    window.localStorage.setItem("opl-theme", next);
-  } catch {
-    /* ignore storage limits */
-  }
-  window.dispatchEvent(new CustomEvent("opl-theme-change", { detail: { theme: next } }));
 }
 
 export function ConsoleCommandPalette({
@@ -150,7 +138,7 @@ export function ConsoleCommandPalette({
         hint: "跨站点同步",
         keywords: "主题 深色 浅色 外观 dark light theme",
         icon: isDark ? Sun : Moon,
-        run: () => toggleExplicitOplTheme()
+        run: () => { toggleOplTheme(); }
       }
     );
     return list;

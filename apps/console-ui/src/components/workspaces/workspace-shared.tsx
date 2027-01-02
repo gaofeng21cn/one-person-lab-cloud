@@ -12,11 +12,6 @@ export function sourceData<T>(source: SourceEnvelope<T> | null | undefined): T |
   return source?.available ? source.data : null;
 }
 
-export function billingUnitLabel(billingUnit?: string) {
-  if (billingUnit === "calendar_month") return "按自然月计费";
-  return "暂不可用";
-}
-
 export function PageLink({ children, controller, path, className = "" }: { children: ReactNode; controller: WorkspaceNavigation; path: string; className?: string }) {
   return <a className={className} href={path} onClick={(event) => { event.preventDefault(); controller.navigate(path); }}>{children}</a>;
 }

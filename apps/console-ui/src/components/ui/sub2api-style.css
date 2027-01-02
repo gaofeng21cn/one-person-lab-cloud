@@ -36,12 +36,9 @@ td .ui-badge {
 /* ---------- 面板/卡片：边界分层，静态内容保持稳定 ---------- */
 .panel,
 .metric-row article,
-.plan-panel,
 .operator-object-card,
-.review-card,
 .attention-card,
-.wallet-target-card,
-.access-features li {
+.wallet-target-card {
   border-radius: 12px;
   border-color: var(--line);
   box-shadow: none;
@@ -50,7 +47,6 @@ td .ui-badge {
 /* 覆盖 styles.css 后段的 8px 重定义（source order 更靠后，需保持同样晚的层联胜出） */
 body .panel,
 body .metric-row article,
-body .plan-panel,
 body .operator-object-card {
   border-radius: 12px;
   border-color: var(--line);
@@ -60,8 +56,7 @@ body .operator-object-card {
 .overview-grid > .panel,
 .workspace-list-panel,
 .billing-surface,
-.gateway-detail,
-.gateway-usage-metrics {
+.gateway-detail {
   border-radius: 12px;
 }
 
@@ -740,32 +735,6 @@ body .topbar h1 {
   }
 }
 
-/* ---------- 资源详情卡行（保留 table DOM 供测试定位） ---------- */
-
-.resource-detail-cards .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-.resource-detail-card__identity small .source-value {
-  display: inline;
-}
-
-.resource-detail-card__type .source-value > strong {
-  font-size: var(--font-text-xs);
-  font-weight: 600;
-  color: var(--action);
-}
-
-.resource-detail-card__type .source-value--unavailable {
-  color: var(--color-text-secondary);
-  font-weight: 500;
-}
-
 /* ---------- 余额操作浮窗内容卡 ---------- */
 .wallet-target-card {
   border-radius: 12px;
@@ -1046,9 +1015,7 @@ body .topbar h1 {
 /* ---------- Precision Panels, Tables & Semantic Dots ---------- */
 body .panel,
 body .metric-row article,
-body .plan-panel,
 body .operator-object-card,
-body .review-card,
 body .workspace-list-panel,
 body .billing-surface,
 body .gateway-detail {
@@ -1226,13 +1193,11 @@ body .gateway-detail {
   padding: var(--space-page-y) var(--space-page-x) var(--space-page-bottom);
 }
 
-.sidebar-account button,
-.operator-nav a {
+.sidebar-account button {
   color: var(--color-text-secondary);
 }
 
-.sidebar-account button:hover,
-.operator-nav a:hover {
+.sidebar-account button:hover {
   color: var(--color-text);
 }
 
@@ -1772,27 +1737,6 @@ table {
   gap: 8px;
 }
 
-.account-capabilities-stack {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.capability-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--ss-surface-raised);
-  padding: 2px 8px;
-  color: var(--color-text-secondary);
-  font-size: var(--font-text-xs);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
 .account-balance-merged {
   display: grid;
   min-width: 0;
@@ -1881,7 +1825,6 @@ table {
 }
 
 .account-status-stack .ui-badge,
-.account-capabilities-stack .ui-badge,
 .account-inspector-drawer .ui-badge {
   display: inline-flex;
   width: fit-content;
@@ -1920,13 +1863,6 @@ table {
   padding-right: 16px;
 }
 
-.operator-workspace-table .ops-owner strong,
-.operator-workspace-table .ops-owner small,
-.operator-workspace-table .ops-owner .source-value > strong {
-  white-space: nowrap;
-  overflow-wrap: normal;
-}
-
 .operator-workspace-table td:nth-child(3),
 .operator-workspace-table td:nth-child(4),
 .operator-workspace-table td:nth-child(7),
@@ -1947,10 +1883,6 @@ table {
 .operator-workspace-table td a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-.account-permission-toggle {
-  font-weight: 600;
 }
 
 /* ---------- UniFi 风格平台管理与滑出检查器抽屉 ---------- */
@@ -2011,10 +1943,6 @@ table {
 .accounts-master-detail > .panel,
 .resources-master-detail > .panel {
   min-width: 0;
-}
-
-.resource-inspector-drawer .resource-detail-card__facts {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .resource-inspector-drawer .data-list > div {
@@ -2285,7 +2213,6 @@ table {
   font-variant-numeric: tabular-nums;
 }
 
-.inspector-package-item__summary,
 .inspector-package-empty {
   margin: 0;
   color: var(--color-text-secondary);
@@ -2663,8 +2590,7 @@ table {
   word-break: normal;
 }
 
-.source-value small,
-.operator-resource-observation small {
+.source-value small {
   font-size: var(--font-text-xs);
 }
 
@@ -3324,7 +3250,6 @@ table {
   text-align: center;
 }
 
-.inspector-section__title-group,
 .inspector-capability-row__title {
   display: inline-flex;
   min-width: 0;
@@ -3366,14 +3291,6 @@ table {
   overflow-wrap: anywhere;
 }
 
-.inspector-capability-row--compact .inspector-capability-row__copy {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  flex: 1 1 auto;
-  gap: 6px;
-}
-
 .inspector-capability-row--compact .console-switch__copy {
   display: none;
 }
@@ -3399,7 +3316,6 @@ table {
   padding: 10px 12px;
 }
 
-.inspector-ledger-item__row,
 .inspector-ledger-item__top {
   display: flex;
   align-items: center;
@@ -3540,13 +3456,11 @@ table {
 }
 
 /* Prevent inline <details> inside narrow table columns from crushing row widths */
-.keys-table td .key-technical-details,
 .tx-table-desktop td details,
 .runtime-versions-desktop td details {
   position: relative;
 }
 
-.keys-table td .key-technical-details > summary,
 .tx-table-desktop td details > summary,
 .runtime-versions-desktop td details > summary {
   display: inline-flex;
@@ -3558,7 +3472,6 @@ table {
   white-space: nowrap;
 }
 
-.keys-table td .key-technical-details[open] > .key-technical-details__body,
 .tx-table-desktop td details[open] > .data-list,
 .runtime-versions-desktop td details[open] > .data-list {
   min-width: 280px;
@@ -3578,15 +3491,14 @@ table {
   }
 
   .health-card,
-  .announcement-item,
-  .ss-filter-chip,
-  .operator-account-table tbody tr,
-  .nav-pill,
-  .trend-bar,
-  .console-native-select,
-  .console-link-button,
-  .surface-mode-switcher a,
-  .keys-th-sort {
+.announcement-item,
+.ss-filter-chip,
+.operator-account-table tbody tr,
+.trend-bar,
+.console-native-select,
+.console-link-button,
+.surface-mode-switcher a,
+.keys-th-sort {
     transition: none;
   }
 }
@@ -4281,10 +4193,6 @@ body .workspace-launch-page {
     flex: 1 1 180px;
     min-width: 0;
   }
-}
-
-/* 10. Swiss-Grid CSS subgrid card alignment & Liquid Glass Command Palette (⌘K) */
-@supports (grid-template-rows: subgrid) {
 }
 
 .topbar-refresh-btn.is-refreshing svg {

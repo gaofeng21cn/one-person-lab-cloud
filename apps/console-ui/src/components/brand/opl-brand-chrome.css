@@ -29,42 +29,38 @@
   text-decoration: none;
   min-width: 0;
   transition: background-color var(--motion-fast) var(--motion-ease);
-}
 
-.opl-brand-lockup:hover {
-  background: var(--color-surface-tertiary);
-}
+  &:hover {
+    background: var(--color-surface-tertiary);
+  }
 
-.opl-brand-lockup:focus-visible {
-  outline: 2px solid var(--action);
-  outline-offset: 2px;
-}
+  &:focus-visible {
+    outline: 2px solid var(--action);
+    outline-offset: 2px;
+  }
 
-.opl-brand-lockup img.opl-brand-icon,
-.sidebar .brand.opl-brand-lockup img.opl-brand-icon,
-.public-nav .brand.opl-brand-lockup img.opl-brand-icon,
-.login-showcase__top .brand.opl-brand-lockup img.opl-brand-icon,
-.login-mobile-bar .brand.opl-brand-lockup img.opl-brand-icon {
-  width: 26px;
-  height: 26px;
-  border-radius: 6.5px;
-  flex-shrink: 0;
+  img.opl-brand-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 6.5px;
+    flex-shrink: 0;
+  }
 }
 
 .opl-brand-icon--light {
   display: block;
+
+  html[data-theme="dark"] & {
+    display: none;
+  }
 }
 
 .opl-brand-icon--dark {
   display: none;
-}
 
-html[data-theme="dark"] .opl-brand-icon--light {
-  display: none;
-}
-
-html[data-theme="dark"] .opl-brand-icon--dark {
-  display: block;
+  html[data-theme="dark"] & {
+    display: block;
+  }
 }
 
 .opl-brand-wordmark {
@@ -103,34 +99,36 @@ html[data-theme="dark"] .opl-brand-icon--dark {
   padding: 18px 10px 12px;
 }
 
-.sidebar-head .opl-brand-anchor {
-  gap: 2px;
-}
+.sidebar-head {
+  .opl-brand-anchor {
+    gap: 2px;
+  }
 
-.sidebar-head .opl-switcher__btn {
-  width: 28px;
-  height: 28px;
-}
+  .opl-switcher__btn {
+    width: 28px;
+    height: 28px;
+  }
 
-.sidebar-head .brand.opl-brand-lockup {
-  gap: 7px;
-  padding: 4px 5px 4px 3px;
-}
+  .brand.opl-brand-lockup {
+    gap: 7px;
+    padding: 4px 5px 4px 3px;
 
-.sidebar-head .brand.opl-brand-lockup img.opl-brand-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-}
+    img.opl-brand-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+    }
+  }
 
-.sidebar-head .opl-brand-wordmark {
-  gap: 4px;
-}
+  .opl-brand-wordmark {
+    gap: 4px;
+  }
 
-.sidebar-head .opl-brand-parent,
-.sidebar-head .opl-brand-product,
-.sidebar-head .opl-brand-sep {
-  font-size: var(--font-text-xs);
+  .opl-brand-parent,
+  .opl-brand-product,
+  .opl-brand-sep {
+    font-size: var(--font-text-xs);
+  }
 }
 
 /* ---------- 9-Dot App Switcher ---------- */
@@ -138,10 +136,10 @@ html[data-theme="dark"] .opl-brand-icon--dark {
   position: relative;
   display: inline-flex;
   flex-shrink: 0;
-}
 
-.opl-switcher--mobile-only {
-  display: none;
+  &.opl-switcher--mobile-only {
+    display: none;
+  }
 }
 
 .opl-switcher__btn {
@@ -157,18 +155,18 @@ html[data-theme="dark"] .opl-brand-icon--dark {
   justify-content: center;
   cursor: pointer;
   transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
-}
 
-.opl-switcher__btn:hover,
-.opl-switcher__btn[aria-expanded="true"] {
-  background: var(--color-surface-tertiary);
-  border-color: var(--color-border);
-  color: var(--color-text);
-}
+  &:hover,
+  &[aria-expanded="true"] {
+    background: var(--color-surface-tertiary);
+    border-color: var(--color-border);
+    color: var(--color-text);
+  }
 
-.opl-switcher__btn:focus-visible {
-  outline: 2px solid var(--action);
-  outline-offset: 2px;
+  &:focus-visible {
+    outline: 2px solid var(--action);
+    outline-offset: 2px;
+  }
 }
 
 .opl-switcher__panel {
@@ -183,10 +181,10 @@ html[data-theme="dark"] .opl-brand-icon--dark {
   gap: 8px;
   transform-origin: top left;
   animation: opl-cloud-switcher-in 150ms var(--motion-ease) both;
-}
 
-.opl-switcher__panel[hidden] {
-  display: none !important;
+  &[hidden] {
+    display: none !important;
+  }
 }
 
 @keyframes opl-cloud-switcher-in {
@@ -225,20 +223,30 @@ html[data-theme="dark"] .opl-brand-icon--dark {
   text-decoration: none;
   min-width: 0;
   transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
-}
 
-.opl-switcher__item:hover {
-  background: var(--color-surface-secondary);
-}
+  &:hover {
+    background: var(--color-surface-secondary);
+  }
 
-.opl-switcher__item:focus-visible {
-  outline: 2px solid var(--action);
-  outline-offset: -2px;
-}
+  &:focus-visible {
+    outline: 2px solid var(--action);
+    outline-offset: -2px;
+  }
 
-.opl-switcher__item.is-current {
-  background: var(--color-background-primary-soft);
-  border-color: var(--color-border-info);
+  &.is-current {
+    background: var(--color-background-primary-soft);
+    border-color: var(--color-border-info);
+
+    .opl-switcher__glyph {
+      background: var(--color-surface);
+      border-color: var(--color-border-info);
+      color: var(--action);
+    }
+
+    .opl-switcher__name {
+      color: var(--action);
+    }
+  }
 }
 
 .opl-switcher__glyph {
@@ -254,12 +262,6 @@ html[data-theme="dark"] .opl-brand-icon--dark {
   flex-shrink: 0;
 }
 
-.opl-switcher__item.is-current .opl-switcher__glyph {
-  background: var(--color-surface);
-  border-color: var(--color-border-info);
-  color: var(--action);
-}
-
 .opl-switcher__copy {
   display: grid;
   min-width: 0;
@@ -272,10 +274,6 @@ html[data-theme="dark"] .opl-brand-icon--dark {
   letter-spacing: -0.01em;
   color: var(--color-text);
   line-height: 1.25;
-}
-
-.opl-switcher__item.is-current .opl-switcher__name {
-  color: var(--action);
 }
 
 .opl-switcher__desc {
@@ -308,16 +306,16 @@ html[data-theme="dark"] .opl-brand-icon--dark {
   text-decoration: none;
   font-weight: 500;
   transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
-}
 
-.opl-switcher__foot-link:hover {
-  background: var(--color-surface-secondary);
-  color: var(--color-text);
-}
+  &:hover {
+    background: var(--color-surface-secondary);
+    color: var(--color-text);
+  }
 
-.opl-switcher__foot-link:focus-visible {
-  outline: 2px solid var(--action);
-  outline-offset: 1px;
+  &:focus-visible {
+    outline: 2px solid var(--action);
+    outline-offset: 1px;
+  }
 }
 
 .opl-switcher__status-dot {
@@ -343,43 +341,43 @@ html[data-theme="dark"] .opl-brand-icon--dark {
   cursor: pointer;
   flex-shrink: 0;
   transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
-}
 
-.opl-theme-btn:hover {
-  background: var(--color-surface-secondary);
-  color: var(--color-text);
-  border-color: var(--color-border-strong);
-}
+  &:hover {
+    background: var(--color-surface-secondary);
+    color: var(--color-text);
+    border-color: var(--color-border-strong);
+  }
 
-.opl-theme-btn--ghost {
-  border-color: transparent;
-  background: transparent;
-}
+  &.opl-theme-btn--ghost {
+    border-color: transparent;
+    background: transparent;
 
-.opl-theme-btn--ghost:hover {
-  border-color: transparent;
-  background: var(--color-surface-tertiary);
-}
+    &:hover {
+      border-color: transparent;
+      background: var(--color-surface-tertiary);
+    }
+  }
 
-.opl-theme-btn:focus-visible {
-  outline: 2px solid var(--action);
-  outline-offset: 2px;
+  &:focus-visible {
+    outline: 2px solid var(--action);
+    outline-offset: 2px;
+  }
 }
 
 .opl-theme-icon-sun {
   display: none;
+
+  html[data-theme="dark"] & {
+    display: block;
+  }
 }
 
 .opl-theme-icon-moon {
   display: block;
-}
 
-html[data-theme="dark"] .opl-theme-icon-sun {
-  display: block;
-}
-
-html[data-theme="dark"] .opl-theme-icon-moon {
-  display: none;
+  html[data-theme="dark"] & {
+    display: none;
+  }
 }
 
 .login-top-actions {
@@ -402,10 +400,12 @@ html[data-theme="dark"] .opl-theme-icon-moon {
     display: inline-flex;
   }
 
-  .topbar-actions .opl-switcher__btn,
-  .topbar-actions .opl-theme-btn {
-    width: 40px;
-    height: 40px;
+  .topbar-actions {
+    .opl-switcher__btn,
+    .opl-theme-btn {
+      width: 40px;
+      height: 40px;
+    }
   }
 }
 
@@ -419,14 +419,12 @@ html[data-theme="dark"] .opl-theme-icon-moon {
   .login-mobile-bar .brand.opl-brand-lockup {
     gap: 7px;
     padding: 4px;
-  }
 
-  .opl-brand-lockup img.opl-brand-icon,
-  .public-nav .brand.opl-brand-lockup img.opl-brand-icon,
-  .login-mobile-bar .brand.opl-brand-lockup img.opl-brand-icon {
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
+    img.opl-brand-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+    }
   }
 
   .opl-brand-wordmark {
@@ -443,6 +441,7 @@ html[data-theme="dark"] .opl-theme-icon-moon {
   .opl-switcher__panel {
     animation: none;
   }
+
   .opl-brand-lockup,
   .opl-switcher__btn,
   .opl-switcher__item,
