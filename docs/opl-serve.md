@@ -197,7 +197,11 @@ single-slot Serve deployment/switching, SSE reverse proxy (forwarding
 `X-Opl-Console-Url`), and Workspace access entitlement gating. External consumer
 API keys/rate limiting, `Embed` iframe/client tokens, and branded `Hosted UI`
 task/report/workflow/chat templates remain deferred roadmap stages rather than
-live surfaces; see [status](status.md) and [roadmap](roadmap.md).
+live surfaces; see [status](status.md) and [roadmap](roadmap.md). The modular
+single-service Docker target architecture (3+1 `ServiceStackProfile` BuildKit
+inputs, non-DinD Tier A/B isolation, 4+1 WebUI template catalog, `serve-auth-kit`
+with `/_owner_admin`, and `/var/lib/opl-serve/` persistence) is owned by
+[serve-modular-service-docker-ssot.md](product/serve-modular-service-docker-ssot.md).
 
 ### Workspace entitlement at application entry
 

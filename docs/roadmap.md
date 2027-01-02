@@ -119,6 +119,14 @@ follow-up obligations:
 
 - **External OPL Serve Publishing Surfaces**: Consumer API keys/quotas/rate
   limiting, short-lived `Embed` widgets, and branded `Hosted UI` templates.
+- **OPL Serve Modular Single-Service Docker (Phase C.1 / C.2)**: Implement the
+  3+1 `ServiceStackProfile` BuildKit input (`docs/spec/service-stack-profile.v1.schema.json`),
+  non-DinD Tier A/B isolation (`constrained_local` in C.1, `opensandbox_fabric`
+  sibling Pod + Console wizard in C.2), 4+1 WebUI templates (`medical-consult`,
+  `research-studio`, `chat-copilot`, `task-report`, `headless-api`),
+  `serve-auth-kit` + `/_owner_admin`, and `/var/lib/opl-serve/` lossless upgrade
+  persistence. See
+  [serve-modular-service-docker-ssot.md](product/serve-modular-service-docker-ssot.md).
 - **OPL Fabric Connect & Compute Expansion**: External data/device connectors
   (`OPL Connect`) and additional SSH/HPC or non-Tencent compute adapters.
 - **Local-to-Cloud Project Sync & Research Lineage**: Bidirectional `OPL App` <->
