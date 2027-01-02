@@ -78,6 +78,7 @@ cannot yet follow is an explicit roadmap gap, not a competing SSOT.
 - [Workspace image lifecycle](./implementation/workspace-images.md)
 - [Agent Package + Runtime + WebUI chain](./implementation/agent-package-runtime-webui-chain.md)
 - [Console Workspace interaction](./product/workspace-experience.md)
+- [OPL Serve modular single-service Docker SSOT](./product/serve-modular-service-docker-ssot.md)
 - [Console experience guide](./product/console-experience-guide.md)
 - [User governance and billing segmentation](./product/user-governance-and-billing-segmentation.md)
 - [Console UI design audit and UniFi UX plan](./product/console-ui-design-audit-and-unifi-ux-plan.md)
