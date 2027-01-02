@@ -1,6 +1,13 @@
 .serve-stack-wizard-panel {
   display: grid;
   gap: 16px;
+  padding: 20px 24px;
+}
+
+@media (max-width: 640px) {
+  .serve-stack-wizard-panel {
+    padding: 16px;
+  }
 }
 
 .serve-stack-wizard-header {
